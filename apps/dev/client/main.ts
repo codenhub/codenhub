@@ -863,7 +863,10 @@ function runningChart(context: Context): HTMLElement {
   const byPath = new Map(context.state.worktrees.map((worktree) => [worktree.path, worktree]));
   const branch = (path: string | null): string => {
     const worktree = path === null ? undefined : byPath.get(path);
-    return worktree === undefined ? "outside the repository" : worktree.isMain ? "" : describeWorktree(worktree);
+    if (worktree === undefined) {
+      return path ?? "an unknown worktree";
+    }
+    return worktree.isMain ? "" : describeWorktree(worktree);
   };
   const name = (text: string, path: string | null): HTMLElement => {
     const where = branch(path);
@@ -2270,7 +2273,6 @@ function releaseGroup(context: Context, info: PackageInfo): HTMLElement {
   return node;
 }
 
-/** An entrypoint as it is imported, `@codenhub/styles/reset` for `./reset`, rather than its bare subpath. */
 /** A bar as long as a part's share of the largest, so the heavy parts stand out down a table. */
 function shareCell(bytes: number, largest: number): HTMLTableCellElement {
   const fill = element("span", "share-fill");
@@ -2283,6 +2285,8 @@ function shareCell(bytes: number, largest: number): HTMLTableCellElement {
 /** An entrypoint's size now, and how each figure moved since the release, empty when nothing measured it now. */
 interface SizeEntry {
   subpath: string;
+  /** Whether the last readiness check measured it now, rather than its figures being the recorded ones. */
+  isMeasured: boolean;
   now: { gzip: number; minified: number };
   change: { gzip: string; minified: string };
 }
@@ -2302,13 +2306,20 @@ function sizeEntries(context: Context, info: PackageInfo): SizeEntry[] {
       const change = describeSizeChange(now[figure], before?.[figure] ?? null);
       return change === "No change" ? "" : change;
     };
-    return { change: { gzip: changed("gzip"), minified: changed("minified") }, now, subpath };
+    return {
+      change: { gzip: changed("gzip"), minified: changed("minified") },
+      isMeasured: measured !== undefined && measured.now !== null,
+      now,
+      subpath,
+    };
   });
 }
 
 /** Where the figures come from, the last readiness check or the release's record, and the bundler that made them. */
-function sizeSource(context: Context, info: PackageInfo): string {
-  const report = releaseOf(context.state.releases, context.worktree.path, info.package)?.report;
+function sizeSource(context: Context, info: PackageInfo, entry: SizeEntry): string {
+  const found = releaseOf(context.state.releases, context.worktree.path, info.package)?.report;
+  // An entrypoint the check left unmeasured shows the recorded figures, so it names the record.
+  const report = entry.isMeasured ? found : undefined;
   // A readiness report names the tag it measured against, which a newer tag does not change.
   const tag = report ? report.releasedTag : info.release?.tag;
   const released = tag ? tagVersion(tag) : null;
@@ -2319,7 +2330,8 @@ function sizeSource(context: Context, info: PackageInfo): string {
     : released === null
       ? "As size.json records them"
       : `As release ${released} recorded them`;
-  return `${source}, bundled with ${info.size!.bundler}.`;
+  const unmeasured = found && !entry.isMeasured ? "Not measured by the last readiness check. " : "";
+  return `${unmeasured}${source}, bundled with ${info.size!.bundler}.`;
 }
 
 function sizeChange(change: string): HTMLElement {
@@ -2481,7 +2493,7 @@ function sizeTab(context: Context, info: PackageInfo): HTMLElement {
       ),
     );
   }
-  sections.push(element("p", "size-source faint", sizeSource(context, info)));
+  sections.push(element("p", "size-source faint", sizeSource(context, info, chosen)));
   return element("div", "package-main wide", ...sections);
 }
 
