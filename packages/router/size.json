@@ -330,10 +330,10 @@
               }
             },
             "src/tracking.ts": {
-              "bytes": 1911,
+              "bytes": 1939,
               "declarations": {
                 "changeOf": 659,
-                "track": 530,
+                "track": 558,
                 "watch": 280,
                 "changedKeys": 157,
                 "encodeReads": 81,
@@ -426,8 +426,8 @@
               }
             }
           },
-          "gzip": 19509,
-          "minified": 53916
+          "gzip": 19519,
+          "minified": 53944
         },
         "enhanceLinks": {
           "files": {
@@ -945,10 +945,10 @@
           }
         },
         "src/tracking.ts": {
-          "bytes": 1921,
+          "bytes": 1949,
           "declarations": {
             "changeOf": 664,
-            "track": 531,
+            "track": 559,
             "watch": 281,
             "changedKeys": 158,
             "decodeReads": 83,
@@ -1070,9 +1070,9 @@
           }
         }
       },
-      "gzip": 21934,
-      "minified": 60668,
-      "sha256": "5879eb552cd55fc88da58cc3412b32a3a15382baf829230974b9c91ee32bae99"
+      "gzip": 21944,
+      "minified": 60696,
+      "sha256": "fcb490e10543335e4e40879cdc200651c53eebd3ac708bcd10192ed4a2389999"
     },
     "./react": {
       "exports": {

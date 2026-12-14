@@ -1420,6 +1420,25 @@ describe("load", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it("loads again once a search value its parser rejected is corrected", async () => {
+    const parse = (value: string | null): number => {
+      const n = Number(value);
+      if (!Number.isInteger(n)) {
+        throw new TypeError("n must be an integer");
+      }
+      return n;
+    };
+    const tree = [
+      route("/", {}),
+      route("/items", { search: (params) => ({ n: parse(params.get("n")) }), load: ({ search }) => search.n }),
+    ] as const;
+    const { router, start, navigation } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/items?n=bad").finished.catch(() => undefined);
+    await navigation.navigate("/items?n=2").finished;
+    expect(router.getState().matches[0]?.data).toBe(2);
+  });
+
   it("loads again on a navigation to the page already shown", async () => {
     let count = 0;
     const tree = [route("/", {}), route("/users", { load: () => ++count })] as const;

@@ -1057,6 +1057,19 @@ describe("track", () => {
     });
   });
 
+  it("records a search that throws as reading all of it, and gives the throw through", () => {
+    const failure = new TypeError("bad query");
+    const context = Object.defineProperty(contextFor({}), "search", {
+      enumerable: true,
+      get: () => {
+        throw failure;
+      },
+    });
+    const tracked = track(context);
+    expect(() => tracked.context.search).toThrow(failure);
+    expect(tracked.reads().search).toBe("all");
+  });
+
   it("records `location` and `parent`, giving `parent` through, a throw included", () => {
     const failure = new Error("parent failed");
     const tracked = track(

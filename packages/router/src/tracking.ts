@@ -71,9 +71,15 @@ export function track<C extends HookContext>(context: C): Tracked<C> {
     },
     search: {
       get() {
-        searchProxy ??= watch(context.search, search, () => {
+        try {
+          searchProxy ??= watch(context.search, search, () => {
+            readsAllSearch = true;
+          });
+        } catch (error) {
+          // A parser that throws depends on the whole query, so correcting it invalidates the failure.
           readsAllSearch = true;
-        });
+          throw error;
+        }
         return searchProxy;
       },
     },
