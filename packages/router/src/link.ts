@@ -46,16 +46,16 @@ const NONE: LinkState = { current: false, active: false, pending: false };
  */
 export const appUrlOf = (router: AnyRouter, href: string, origin: string): URL | null => {
   const url = getInternals(router).codec().fromHref(href);
-  if (url === null || url.origin !== origin) {
+  if (!url || url.origin !== origin) {
     return null;
   }
   const base = router.basePath;
-  return base === "" || url.pathname === base || url.pathname.startsWith(`${base}/`) ? url : null;
+  return !base || url.pathname === base || url.pathname.startsWith(`${base}/`) ? url : null;
 };
 
 // The segments of a pathname as matching reads them: each decoded on its own, so an encoded slash stays
 // inside its segment, and without a trailing slash.
-const pageSegments = (pathname: string): string[] =>
+export const pageSegments = (pathname: string): string[] =>
   (pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname).split("/").map((segment) => {
     try {
       return decodeURIComponent(segment);
@@ -79,7 +79,7 @@ export const pathLinkState = (
   target: string,
   root: string,
 ): Pick<LinkState, "active" | "current"> => {
-  if (pathname === null || target === "") {
+  if (pathname === null || !target) {
     return { active: false, current: false };
   }
   const segments = pageSegments(target);
@@ -113,7 +113,7 @@ const sameSearch = (
   shown: Readonly<Record<string, unknown>> | null,
 ): boolean => {
   const parsed = searchOf(router, target);
-  if (parsed === null || shown === null) {
+  if (!parsed || !shown) {
     return false;
   }
   // The href leaves out default values, so every value the route reads is compared, not only the query's.
@@ -136,25 +136,26 @@ export const linkStateAt = (
   options?: { readonly matchSearch?: boolean | undefined },
 ): LinkState => {
   const reference = location ?? pending?.location;
-  const target = reference === undefined ? null : appUrlOf(router, href, reference.url.origin);
-  if (target === null) {
+  const target = reference ? appUrlOf(router, href, reference.url.origin) : null;
+  if (!target) {
     return NONE;
   }
   const matchSearch = options?.matchSearch ?? target.search !== "";
+  const matchesSearch = (loc: RouterLocation, shown?: RouterState["matches"]): boolean =>
+    !matchSearch || sameSearch(router, target, loc, searchOf(router, loc.url, shown));
   let current = false;
   let active = false;
-  if (location !== null && location.url.origin === target.origin) {
+  if (location && location.url.origin === target.origin) {
     const path = pathLinkState(location.url.pathname, target.pathname, router.basePath || "/");
-    active =
-      path.active && (!matchSearch || sameSearch(router, target, location, searchOf(router, location.url, matches)));
+    active = path.active && matchesSearch(location, matches);
     current = active && path.current;
   }
   const going = pending?.location;
   const isPending =
-    going !== undefined &&
+    !!going &&
     going.url.origin === target.origin &&
     isEqual(pageSegments(target.pathname), pageSegments(going.url.pathname)) &&
-    (!matchSearch || sameSearch(router, target, going, searchOf(router, going.url)));
+    matchesSearch(going);
   return current || active || isPending ? { current, active, pending: isPending } : NONE;
 };
 
@@ -224,7 +225,7 @@ export function preloadInViewport(element: Element, preload: () => void): () => 
     (entries) => {
       for (const entry of entries) {
         const call = inViewport.get(entry.target);
-        if (entry.isIntersecting && call !== undefined) {
+        if (entry.isIntersecting && call) {
           unwatch(entry.target);
           call();
         }

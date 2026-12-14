@@ -11,6 +11,7 @@ import type {
   RegisteredRouter,
   RouteAction,
   RouteData,
+  RouteMatch,
   RouteParams,
   RoutePattern,
   RouterLocation,
@@ -24,18 +25,18 @@ type Updater = (current: Readonly<Record<string, unknown>>) => Readonly<Record<s
 const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRoute<P> | null => {
   const router = useRouterContext(caller);
   const view = useViewContext(caller);
-  const match = view?.matches.findLast((candidate) => candidate.pattern === pattern);
-  // A layout and its index route share a pattern, so the data is the deepest one's that has a `load` hook.
-  const loaded =
+  const find = (option?: "load" | "action"): RouteMatch | undefined =>
     view?.matches.findLast(
       (candidate) =>
-        candidate.pattern === pattern && (candidate.route.options as { load?: unknown }).load !== undefined,
-    ) ?? match;
+        candidate.pattern === pattern &&
+        (option === undefined ||
+          (candidate.route.options as { load?: unknown; action?: unknown })[option] !== undefined),
+    );
+  const match = find();
+  // A layout and its index route share a pattern, so the data is the deepest one's that has a `load` hook.
+  const loaded = find("load") ?? match;
   // The deepest action handles a submission independently of which level loads the page.
-  const handler = view?.matches.findLast(
-    (candidate) =>
-      candidate.pattern === pattern && (candidate.route.options as { action?: unknown }).action !== undefined,
-  );
+  const handler = find("action");
   const leaf = view?.matches.at(-1);
   const location = view?.location ?? null;
   // `setSearch` reads the route as it is when called, so it keeps its identity across navigations, and an effect
@@ -48,7 +49,7 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
   const setSearch = useCallback<ActiveRoute<P>["setSearch"]>(
     (update, options) => {
       const { match, leaf, location } = latest.current;
-      if (match === undefined || leaf === undefined || location === null) {
+      if (!match || !leaf || !location) {
         return Promise.resolve(false);
       }
       const next = update as Updater | Readonly<Record<string, unknown>>;
@@ -76,7 +77,7 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
     [router],
   );
   return useMemo(() => {
-    if (match === undefined || leaf === undefined || location === null) {
+    if (!match || !leaf || !location) {
       return null;
     }
     return {
@@ -106,7 +107,7 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
  */
 export function useRoute<P extends RoutePattern>(pattern: P): ActiveRoute<P> {
   const active = useActiveRoute(pattern, "useRoute()");
-  if (active === null) {
+  if (!active) {
     throw new RouterError("router.inactive_route", `useRoute("${pattern}") was called while that route is not active.`);
   }
   return active;
@@ -174,8 +175,9 @@ export function useNavigate(): RegisteredRouter["navigate"] {
  * @returns The held navigation, with `proceed()` and `cancel()`, or `null`.
  */
 export function useBlocker(when: boolean | Blocker): BlockedNavigation | null {
-  const router = useRouterContext("useBlocker()");
-  const state = useStateContext("useBlocker()");
+  const caller = "useBlocker()";
+  const router = useRouterContext(caller);
+  const state = useStateContext(caller);
   const latest = useRef(when);
   // The destination this blocker last held, which the router passes to `blocked` as the same object.
   const [held, setHeld] = useState<URL | null>(null);
@@ -190,7 +192,7 @@ export function useBlocker(when: boolean | Blocker): BlockedNavigation | null {
     const unblock = router.block((destination) => {
       const current = latest.current;
       const isHeld = typeof current === "function" ? current(destination) : current;
-      if (destination !== null) {
+      if (destination) {
         setHeld(isHeld ? destination : null);
       }
       return isHeld;
@@ -201,7 +203,7 @@ export function useBlocker(when: boolean | Blocker): BlockedNavigation | null {
     };
   }, [router, isEnabled]);
   // Another blocker's navigation is not this one's to decide on.
-  return state.blocked !== null && state.blocked.url === held ? state.blocked : null;
+  return state.blocked?.url === held ? state.blocked : null;
 }
 
 type SearchStateValue<P extends string, K extends keyof RouteSearch<RegisteredRouter, P>> = RouteSearch<
@@ -254,7 +256,7 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
   const setValue = useCallback(
     (next: Value | ((current: Value) => Value)) => {
       const previous = pending.current;
-      const current = previous === null ? latest.current : previous.value;
+      const current = previous ? previous.value : latest.current;
       const value = typeof next === "function" ? (next as (current: Value) => Value)(current) : next;
       clearTimeout(previous?.timer);
       const write: Edit = { field, value };

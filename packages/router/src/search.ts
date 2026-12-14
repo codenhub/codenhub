@@ -1,5 +1,6 @@
 import { isEqual } from "./equal";
-import { RouterError } from "./errors";
+import { invalidTargetError, RouterError } from "./errors";
+import { isThenable } from "./internal";
 import type { Level } from "./match";
 import type { SearchValue, StandardResult } from "./types";
 
@@ -25,8 +26,7 @@ export const appendSearch = (params: URLSearchParams, key: string, value: Search
       return;
     }
     if (typeof written !== "string") {
-      throw new RouterError(
-        "router.invalid_target",
+      throw invalidTargetError(
         `Cannot build a URL for "${pattern}": the search value "${key}" is an object without a toJSON() that returns a string.`,
       );
     }
@@ -58,7 +58,7 @@ export const readSearch = (level: Level, query: URLSearchParams): object => {
   );
   for (;;) {
     const result = search["~standard"].validate(input);
-    if (typeof (result as { then?: unknown }).then === "function") {
+    if (isThenable(result)) {
       throw invalidSearch(level.pattern, "its schema validates asynchronously");
     }
     const { issues, value } = result as StandardResult<object>;

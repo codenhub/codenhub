@@ -41,6 +41,8 @@ export interface RouteTable {
   match(pathname: string, skip?: ReadonlySet<number>): BranchMatch | null;
   /** Every level, indexed by id. */
   readonly levels: readonly Level[];
+  /** Exclusive upper bound of each level's subtree in `levels`, indexed by level id. */
+  readonly ends: readonly number[];
   /** The levels a pattern selects, such as a layout and its `"/"` index, which share one; empty when none. */
   levelsOf(pattern: string): readonly Level[];
   /** Parsed segments of every full path pattern, layouts included. */
@@ -319,6 +321,12 @@ export interface RouterInternals {
    */
   hrefAt(state: RouterState, to: string, target?: TargetOptions<AnyRouter, string>): string;
 }
+
+/** Whether `value` is a promise or thenable. */
+export const isThenable = (value: unknown): value is PromiseLike<unknown> =>
+  (typeof value === "object" || typeof value === "function") &&
+  value !== null &&
+  typeof (value as { then?: unknown }).then === "function";
 
 const internalsOf = new WeakMap<object, RouterInternals>();
 

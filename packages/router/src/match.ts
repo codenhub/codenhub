@@ -1,6 +1,6 @@
-import { RouterError } from "./errors";
-import type { BranchMatch, Level, RouteTable } from "./internal";
-import { joinPatterns, parsePattern, type Segment } from "./pattern";
+import { invalidRoute } from "./errors";
+import { isThenable, type BranchMatch, type Level, type RouteTable } from "./internal";
+import { joinPatterns, paramNames, parsePattern, type Segment } from "./pattern";
 import { isGroup } from "./route";
 import type { AnyRoute, StandardResult, StandardSchema } from "./types";
 
@@ -35,6 +35,8 @@ interface Node {
   readonly splats: Terminal[];
 }
 
+const nullDict = (): Record<string, unknown> => Object.create(null) as Record<string, unknown>;
+
 const createNode = (): Node => ({ statics: new Map(), param: null, optional: null, ends: [], splats: [] });
 
 // What an empty optional param and an empty splat leave unused: nothing beats an empty optional, which beats an
@@ -65,7 +67,7 @@ const insert = (root: Node, segments: readonly Segment[], levels: readonly Level
     leftover: number,
   ): void => {
     const segment = segments[index];
-    if (segment === undefined) {
+    if (!segment) {
       node.ends.push({ levels, params, leftover, order, isSplat: false });
       return;
     }
@@ -75,7 +77,7 @@ const insert = (root: Node, segments: readonly Segment[], levels: readonly Level
     }
     if (segment.kind === "static") {
       let child = node.statics.get(segment.value);
-      if (child === undefined) {
+      if (!child) {
         child = createNode();
         node.statics.set(segment.value, child);
       }
@@ -116,7 +118,7 @@ const parserOf = (route: AnyRoute, names: readonly string[]): ParamsParser | nul
     return null;
   }
   return (params) => {
-    const own = Object.create(null) as Record<string, unknown>;
+    const own = nullDict();
     for (const name of names) {
       own[name] = params[name];
     }
@@ -124,9 +126,8 @@ const parserOf = (route: AnyRoute, names: readonly string[]): ParamsParser | nul
       return parse(own) ?? null;
     }
     const result = parse["~standard"].validate(own);
-    if (typeof (result as { then?: unknown }).then === "function") {
-      throw new RouterError(
-        "router.invalid_route",
+    if (isThenable(result)) {
+      throw invalidRoute(
         `The params schema of "${route.pattern}" validates asynchronously; it must validate synchronously.`,
       );
     }
@@ -144,6 +145,7 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
   // By level id, since a route object mounted twice has a parser per occurrence.
   const parsers = new Map<number, ParamsParser>();
   const levels: Level[] = [];
+  const ends: number[] = [];
   const byPattern = new Map<string, Level[]>();
   const groups = new Set<string>();
 
@@ -153,22 +155,18 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
     let level: Level;
     if (isGroup(route)) {
       if (groups.has(route.pattern)) {
-        throw new RouterError("router.invalid_route", `Two groups are named "${route.pattern.slice(1, -1)}".`);
+        throw invalidRoute(`Two groups are named "${route.pattern.slice(1, -1)}".`);
       }
       groups.add(route.pattern);
       level = { route, path: parentPath, pattern: route.pattern, id };
     } else {
       // Parse the child's own pattern first, so the error names what the developer wrote.
-      const own = parsePattern(route.pattern).flatMap((segment) =>
-        segment.kind === "param" ? [segment.name] : segment.kind === "splat" ? ["*"] : [],
-      );
-      const parser = parserOf(route, own);
-      if (parser !== null) {
+      const parser = parserOf(route, paramNames(parsePattern(route.pattern)));
+      if (parser) {
         parsers.set(id, parser);
       }
       if (route.pattern === "/" && parents.length > 0 && route.options.search !== undefined) {
-        throw new RouterError(
-          "router.invalid_route",
+        throw invalidRoute(
           `The "/" child of "${parentPath}" has a search function. Put it on "${parentPath}", which the "/" child shares its URL with.`,
         );
       }
@@ -185,20 +183,22 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
     }
     const branch = [...parents, level];
     const children = route.options.children ?? [];
+    for (const child of children) {
+      visit(child, branch);
+    }
+    // Children are contiguous in traversal order. Function params use this range to distinguish siblings.
+    ends[id] = levels.length;
     if (children.length > 0) {
-      for (const child of children) {
-        visit(child, branch);
-      }
       return;
     }
     if (isGroup(route)) {
-      throw new RouterError("router.invalid_route", `Group "${route.pattern.slice(1, -1)}" has no routes.`);
+      throw invalidRoute(`Group "${route.pattern.slice(1, -1)}" has no routes.`);
     }
     const segments = segmentsOf.get(level.path) ?? [];
     const shape = shapeOf(segments);
     const existing = shapes.get(shape);
     if (existing !== undefined) {
-      throw new RouterError("router.invalid_route", `Routes "${existing}" and "${level.path}" match the same URLs.`);
+      throw invalidRoute(`Routes "${existing}" and "${level.path}" match the same URLs.`);
     }
     shapes.set(shape, level.path);
     insert(root, segments, branch, count);
@@ -211,6 +211,7 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
   return {
     segmentsOf,
     levels,
+    ends,
     levelsOf: (pattern) => byPattern.get(pattern) ?? [],
     match(pathname, skip) {
       const raw = pathname.split("/").slice(1);
@@ -220,13 +221,16 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
       const decoded = raw.map(decodeSegment);
       // The routes ending at a node, the one leaving the least unused first, then the first declared among equals,
       // each tried until one whose `params` accept the URL's.
-      const resolve = (candidates: (readonly [Terminal, number])[], depth: number): BranchMatch | null => {
-        candidates.sort((a, b) => a[1] - b[1] || a[0].order - b[0].order);
-        for (const [terminal] of candidates) {
-          if (skip !== undefined && terminal.levels.some((level) => skip.has(level.id))) {
+      const resolve = (candidates: Terminal[], depth: number, atEnd = false): BranchMatch | null => {
+        if (candidates.length > 1) {
+          const score = (terminal: Terminal) => terminal.leftover + (atEnd && terminal.isSplat ? EMPTY_SPLAT : 0);
+          candidates.sort((a, b) => score(a) - score(b) || a.order - b.order);
+        }
+        for (const terminal of candidates) {
+          if (skip && terminal.levels.some((level) => skip.has(level.id))) {
             continue;
           }
-          let params: Record<string, unknown> | null = Object.create(null) as Record<string, unknown>;
+          let params: Record<string, unknown> | null = nullDict();
           for (const [index, name] of terminal.params) {
             params[name] = decoded[index] ?? "";
           }
@@ -235,7 +239,7 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
           }
           for (const level of terminal.levels) {
             const parser = parsers.get(level.id);
-            if (parser === undefined) {
+            if (!parser) {
               continue;
             }
             const parsed = parser(params);
@@ -243,9 +247,9 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
               params = null;
               break;
             }
-            params = Object.assign(Object.create(null) as Record<string, unknown>, params, parsed);
+            params = Object.assign(nullDict(), params, parsed);
           }
-          if (params !== null) {
+          if (params) {
             return { levels: terminal.levels, params };
           }
         }
@@ -253,29 +257,18 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
       };
       // Depth first, from the most specific kind of segment to the least: the routes that end at the first node
       // reached share the most specific ranks. A route whose `params` reject the URL's lets the search go on.
-      const walk = (node: Node, depth: number): BranchMatch | null => {
+      const walk = (node: Node | null | undefined, depth: number): BranchMatch | null => {
+        if (!node) {
+          return null;
+        }
         if (depth === raw.length) {
-          return resolve(
-            [
-              ...node.ends.map((terminal) => [terminal, terminal.leftover] as const),
-              ...node.splats.map((terminal) => [terminal, terminal.leftover + EMPTY_SPLAT] as const),
-            ],
-            depth,
-          );
+          return resolve([...node.ends, ...node.splats], depth, true);
         }
         const value = decoded[depth];
-        if (value !== null && value !== undefined && value !== "") {
-          for (const child of [node.statics.get(value), node.param, node.optional]) {
-            const found = child === undefined || child === null ? null : walk(child, depth + 1);
-            if (found !== null) {
-              return found;
-            }
-          }
-        }
-        return resolve(
-          node.splats.map((terminal) => [terminal, terminal.leftover] as const),
-          depth,
-        );
+        const found = value
+          ? (walk(node.statics.get(value), depth + 1) ?? walk(node.param, depth + 1) ?? walk(node.optional, depth + 1))
+          : null;
+        return found ?? resolve([...node.splats], depth);
       };
       return walk(root, 0);
     },

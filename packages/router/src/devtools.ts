@@ -4,7 +4,7 @@
  * @packageDocumentation
  */
 
-import type { InspectEvent, ReadsInfo, SlotInfo } from "./inspect";
+import { now, type InspectEvent, type ReadsInfo, type SlotInfo } from "./inspect";
 import type { AnyRouter, RouterState } from "./types";
 
 /** Options of {@link mountDevtools}. */
@@ -18,17 +18,15 @@ export interface DevtoolsOptions {
 /** How many events the log keeps. */
 const LOG_LIMIT = 300;
 
-const CATEGORIES = ["navigation", "guard", "load", "cache", "action"] as const;
-type Category = (typeof CATEGORIES)[number];
-
-const FILTER_LABELS: Record<Category | "all", string> = {
+const FILTER_LABELS = {
   all: "All events",
   navigation: "Navigations",
   guard: "Guards",
   load: "Loads",
   cache: "Cache",
   action: "Actions",
-};
+} as const;
+type Filter = keyof typeof FILTER_LABELS;
 
 const WHERE_LABELS: Record<SlotInfo["where"], string> = {
   screen: "On screen",
@@ -64,8 +62,6 @@ interface GuardLast {
   ran: string | null;
   outcome: string | null;
 }
-
-const now = (): number => (typeof performance === "undefined" ? Date.now() : performance.now());
 
 /** The pathname of a URL or path, without its query or fragment, which the log never keeps. */
 const pathOf = (url: string): string => {
@@ -120,6 +116,11 @@ const formatReads = ({ params, search, location }: ReadsInfo): string => {
   return `params: ${keys(params)}; search: ${keys(search)}; location: ${location ? "yes" : "no"}`;
 };
 
+const errorNote = (error: unknown): string => (error === undefined ? "" : ` (${describeError(error)})`);
+
+const loadRef = (event: { readonly pattern: string; readonly page: string; readonly slot: number }): string =>
+  `${event.pattern} ${pathOf(event.page)} #${event.slot}`;
+
 /** One line for an event, from safe parts only: patterns, key names, reasons, and paths. */
 const describe = (event: Exclude<InspectEvent, { type: "snapshot" }>): string => {
   switch (event.type) {
@@ -128,29 +129,29 @@ const describe = (event: Exclude<InspectEvent, { type: "snapshot" }>): string =>
     case "navigation-commit":
       return `${pathOf(event.url)}${event.kind === undefined ? "" : ` (${event.kind})`}`;
     case "navigation-cancel":
-      return `${pathOf(event.url)}: ${event.reason}${event.error === undefined ? "" : ` (${describeError(event.error)})`}`;
+      return `${pathOf(event.url)}: ${event.reason}${errorNote(event.error)}`;
     case "navigation-redirect":
       return `${pathOf(event.from)} → ${pathOf(event.to)}`;
     case "guard-start":
       return `${event.pattern} runs: ${withKeys(event.reason, event.keys)}`;
     case "guard-end":
-      return `${event.pattern}: ${event.outcome}${event.error === undefined ? "" : ` (${describeError(event.error)})`}`;
+      return `${event.pattern}: ${event.outcome}${errorNote(event.error)}`;
     case "guard-reuse":
       return `${event.pattern} reused`;
     case "load-start":
-      return `${event.pattern} ${pathOf(event.page)} #${event.slot} runs: ${withKeys(event.reason, event.keys)}`;
+      return `${loadRef(event)} runs: ${withKeys(event.reason, event.keys)}`;
     case "load-settle":
-      return `${event.pattern} ${pathOf(event.page)} #${event.slot} ${event.ok ? "fulfilled" : `failed${event.error === undefined ? "" : ` (${describeError(event.error)})`}`}`;
+      return `${loadRef(event)} ${event.ok ? "fulfilled" : `failed${errorNote(event.error)}`}`;
     case "load-reuse":
-      return `${event.pattern} ${pathOf(event.page)} #${event.slot} reused from ${event.from}`;
+      return `${loadRef(event)} reused from ${event.from}`;
     case "load-abort":
-      return `${event.pattern} ${pathOf(event.page)} #${event.slot} aborted: ${event.reason}`;
+      return `${loadRef(event)} aborted: ${event.reason}`;
     case "cache-stash":
       return `${event.key}: ${event.patterns.join(", ")}`;
     case "cache-evict":
       return `${event.pattern} #${event.slot}${event.key === null ? "" : ` (${event.key})`}: ${event.reason}`;
     case "cache-preload":
-      return `${event.pattern} ${pathOf(event.page)} #${event.slot}`;
+      return loadRef(event);
     case "action-start":
       return `${event.pattern} runs`;
     case "action-end":
@@ -261,7 +262,7 @@ export function mountDevtools(router: AnyRouter, options: DevtoolsOptions = {}):
   const dirty = new Set<Section>();
   const started = now();
   let opened = options.open === true;
-  let filter: Category | "all" = "all";
+  let filter: Filter = "all";
   let mounted = true;
 
   // Layout. Every node is built here; app strings only ever arrive through `textContent`.
@@ -301,8 +302,8 @@ export function mountDevtools(router: AnyRouter, options: DevtoolsOptions = {}):
   );
 
   const filterSelect = h("select", { id: "rd-filter", "data-part": "filter" });
-  for (const value of ["all", ...CATEGORIES] as const) {
-    filterSelect.append(h("option", { value }, FILTER_LABELS[value]));
+  for (const [value, label] of Object.entries(FILTER_LABELS)) {
+    filterSelect.append(h("option", { value }, label));
   }
   const clearButton = h("button", { type: "button", "data-part": "clear" }, "Clear");
 
@@ -608,7 +609,7 @@ export function mountDevtools(router: AnyRouter, options: DevtoolsOptions = {}):
     }
   });
   filterSelect.addEventListener("change", () => {
-    filter = filterSelect.value as Category | "all";
+    filter = filterSelect.value as Filter;
     for (const row of Array.from(logList.children)) {
       applyFilter(row as HTMLElement);
     }

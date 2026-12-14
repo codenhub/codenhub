@@ -22,25 +22,24 @@ export interface InputChange {
 }
 
 // An object whose reads add their keys to `keys`; listing its keys, as spreading it does, reads them all.
-const watch = (target: object, keys: Set<string>, readAll: () => void): object =>
-  new Proxy(target, {
+const watch = (target: object, keys: Set<string>, readAll: () => void): object => {
+  const record = (key: PropertyKey): void => {
+    if (typeof key === "string") {
+      keys.add(key);
+    }
+  };
+  return new Proxy(target, {
     get(object, key, receiver) {
-      if (typeof key === "string") {
-        keys.add(key);
-      }
+      record(key);
       return Reflect.get(object, key, receiver) as unknown;
     },
     // A key read with `in` depends on whether it is there, which its value alone does not show.
     has(object, key) {
-      if (typeof key === "string") {
-        keys.add(key);
-      }
+      record(key);
       return Reflect.has(object, key);
     },
     getOwnPropertyDescriptor(object, key) {
-      if (typeof key === "string") {
-        keys.add(key);
-      }
+      record(key);
       return Reflect.getOwnPropertyDescriptor(object, key);
     },
     ownKeys(object) {
@@ -48,6 +47,7 @@ const watch = (target: object, keys: Set<string>, readAll: () => void): object =
       return Reflect.ownKeys(object);
     },
   });
+};
 
 /** Wraps a context, a `load` one with `parent` included, so reading its `params`, `search`, `location`, and `parent` is recorded. */
 export function track<C extends HookContext>(context: C): Tracked<C> {
@@ -109,8 +109,8 @@ export function track<C extends HookContext>(context: C): Tracked<C> {
   };
 }
 
-// The keys of `reads` whose presence or value differs between two inputs; every key of either when all were read.
-const changedKeys = (
+/** The keys of `reads` whose presence or value differs between two inputs; every key of either when all were read. */
+export const changedKeys = (
   reads: ReadonlySet<string> | "all",
   before: Readonly<Record<string, unknown>>,
   after: Readonly<Record<string, unknown>>,
@@ -168,20 +168,16 @@ export function changeOf(reads: ReadSet, before: HookInputs, after: HookInputs):
   return null;
 }
 
+const listOf = (keys: ReadonlySet<string> | "all"): readonly string[] | "all" => (keys === "all" ? keys : [...keys]);
+
 /** A read set as plain data, for inspection and hydration. */
 export function encodeReads(reads: ReadSet): ReadsInfo {
-  return {
-    params: reads.params === "all" ? "all" : [...reads.params],
-    search: reads.search === "all" ? "all" : [...reads.search],
-    location: reads.location,
-  };
+  return { params: listOf(reads.params), search: listOf(reads.search), location: reads.location };
 }
+
+const setOf = (keys: readonly string[] | "all"): ReadonlySet<string> | "all" => (keys === "all" ? keys : new Set(keys));
 
 /** A read set from its plain data. */
 export function decodeReads(info: ReadsInfo): ReadSet {
-  return {
-    params: info.params === "all" ? "all" : new Set(info.params),
-    search: info.search === "all" ? "all" : new Set(info.search),
-    location: info.location,
-  };
+  return { params: setOf(info.params), search: setOf(info.search), location: info.location };
 }

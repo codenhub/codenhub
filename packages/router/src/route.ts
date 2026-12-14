@@ -1,4 +1,4 @@
-import { RouterError } from "./errors";
+import { invalidRoute } from "./errors";
 import type { SearchInputValues } from "./search";
 import type {
   AnyRoute,
@@ -116,8 +116,7 @@ export function isNotFound(error: unknown): error is NotFound {
 
 function childrenOf(owner: string, children: unknown): readonly AnyRoute[] {
   if (typeof children !== "function") {
-    throw new RouterError(
-      "router.invalid_route",
+    throw invalidRoute(
       `The children of ${owner} must be a function of route and group, such as (route) => [route("/a")], not ${
         Array.isArray(children) ? "an array" : typeof children
       }.`,
@@ -125,7 +124,7 @@ function childrenOf(owner: string, children: unknown): readonly AnyRoute[] {
   }
   const list: unknown = (children as (route: unknown, group: unknown) => unknown)(route, group);
   if (!Array.isArray(list)) {
-    throw new RouterError("router.invalid_route", `The children function of ${owner} must return an array of routes.`);
+    throw invalidRoute(`The children function of ${owner} must return an array of routes.`);
   }
   return list as readonly AnyRoute[];
 }
@@ -182,22 +181,18 @@ export const group: GroupBuilder<"", EmptyObject, EmptyObject> = ((
   options: Readonly<Record<string, unknown>>,
 ): Group => {
   if (typeof name !== "string" || !GROUP_NAME.test(name)) {
-    throw new RouterError(
-      "router.invalid_route",
+    throw invalidRoute(
       `A group name must be made of letters, digits, "_", ".", and "-", not ${JSON.stringify(String(name))}.`,
     );
   }
   for (const key of URL_OPTIONS) {
     if (options?.[key] !== undefined) {
-      throw new RouterError(
-        "router.invalid_route",
-        `Group "${name}" cannot have "${key}", which belongs to a route with a path.`,
-      );
+      throw invalidRoute(`Group "${name}" cannot have "${key}", which belongs to a route with a path.`);
     }
   }
   const owner = `group "${name}"`;
   if (options?.children === undefined) {
-    throw new RouterError("router.invalid_route", `The ${owner} must have children.`);
+    throw invalidRoute(`The ${owner} must have children.`);
   }
   return {
     pattern: `(${name})`,

@@ -6,7 +6,7 @@
  */
 
 import { RouterError } from "./errors";
-import { loadEntry, scriptTag, stateEntry, type LoadEntry } from "./hydration";
+import { streamsSlot, loadEntry, scriptTag, stateEntry, type LoadEntry } from "./hydration";
 import { getInternals, type RenderSnapshot, type RouterInternals, type SlotView } from "./internal";
 import type { AnyRouter } from "./types";
 
@@ -16,13 +16,13 @@ export interface ScriptOptions {
   readonly nonce?: string | undefined;
 }
 
-const renderOf = (router: AnyRouter): { internals: RouterInternals; render: RenderSnapshot } => {
+const renderOf = (router: AnyRouter): readonly [RouterInternals, RenderSnapshot] => {
   const internals = getInternals(router);
   const render = internals.render();
-  if (render === null) {
+  if (!render) {
     throw new RouterError("router.no_navigation", "Nothing to send: router.load has not rendered a page.");
   }
-  return { internals, render };
+  return [internals, render];
 };
 
 /**
@@ -32,7 +32,7 @@ const renderOf = (router: AnyRouter): { internals: RouterInternals; render: Rend
  * @throws {RouterError} `router.no_navigation` when `router.load` has not rendered.
  */
 export function hydrationScript(router: AnyRouter, options?: ScriptOptions): string {
-  const { internals, render } = renderOf(router);
+  const [internals, render] = renderOf(router);
   return scriptTag(stateEntry(render, internals.serialize), options?.nonce);
 }
 
@@ -43,7 +43,7 @@ export function hydrationScript(router: AnyRouter, options?: ScriptOptions): str
  * @throws {RouterError} `router.no_navigation` when `router.load` has not rendered.
  */
 export function loadScripts(router: AnyRouter, options?: ScriptOptions): AsyncIterable<string> {
-  const { internals, render } = renderOf(router);
+  const [internals, render] = renderOf(router);
   const nonce = options?.nonce;
   // Record completions from this call, even while the renderer is writing the shell or an earlier script.
   // Racing promises that already settled would give their declaration order instead.
@@ -54,7 +54,7 @@ export function loadScripts(router: AnyRouter, options?: ScriptOptions): AsyncIt
     waiting.delete(slot.id);
   };
   for (const slot of render.slots) {
-    if (slot !== null && (slot.isPromise() || slot.outcome() === null)) {
+    if (slot && streamsSlot(slot)) {
       waiting.set(slot.id, collect(slot));
     }
   }

@@ -1,8 +1,8 @@
 // The payload a server-rendered page carries for the router: its encoding into script text, and the queue the
 // browser reads it from. Shared by `./server`, the React provider, and the router.
 import { RouterError, type RouterErrorCode } from "./errors";
-import type { ReadsInfo } from "./inspect";
-import type { RenderSnapshot, Serializer, SlotOutcome, SlotView } from "./internal";
+import { report, type ReadsInfo } from "./inspect";
+import { isThenable, type RenderSnapshot, type Serializer, type SlotOutcome, type SlotView } from "./internal";
 import { isNotFound, NotFound } from "./route";
 import { encodeReads } from "./tracking";
 
@@ -13,11 +13,7 @@ export const QUEUE_NAME = "__codenhubRouter";
 export const jsonSerializer: Serializer = {
   stringify: (value) =>
     JSON.stringify(value, (_key, nested: unknown) => {
-      if (
-        (typeof nested === "object" || typeof nested === "function") &&
-        nested !== null &&
-        typeof (nested as { then?: unknown }).then === "function"
-      ) {
+      if (isThenable(nested)) {
         throw new TypeError("A promise cannot be serialized.");
       }
       return nested;
@@ -170,12 +166,15 @@ const encodeSlotReads = (slot: SlotView): EncodedSlotReads => {
   return { reads: encodeReads(reads), readsParent };
 };
 
+/** Whether the slot needs a separate script, even when its promise has already settled. */
+export const streamsSlot = (slot: SlotView): boolean => slot.isPromise() || slot.outcome() === null;
+
 /** The state entry of a render. */
 export function stateEntry(render: RenderSnapshot, serializer: Serializer): StateEntry {
   const slots: StateEntry["slots"][number][] = [];
   render.levels.forEach((route, index) => {
     const slot = render.slots[index];
-    if (slot === undefined || slot === null) {
+    if (!slot) {
       return;
     }
     // A promise always streams, even one that already settled, so the browser's `parent` and `data` stay promises.
@@ -227,17 +226,14 @@ export async function loadEntry(stream: string, slot: SlotView, serializer: Seri
   };
 }
 
-const ESCAPES: Readonly<Record<string, string>> = {
-  "<": "\\u003c",
-  "\u2028": "\\u2028",
-  "\u2029": "\\u2029",
-};
-
 /** The JavaScript that pushes an entry to the queue, safe inside an HTML `<script>`. */
 export function scriptBody(entry: HydrationEntry): string {
   // A JS string literal holding the entry's JSON. Every `<` is escaped, so neither `</script>` nor `<!--` can occur;
   // U+2028 and U+2029 are escaped for engines that read them as line ends in a literal.
-  const literal = JSON.stringify(JSON.stringify(entry)).replace(/[<\u2028\u2029]/g, (char) => ESCAPES[char] ?? char);
+  const literal = JSON.stringify(JSON.stringify(entry)).replace(
+    /[<\u2028\u2029]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
   return `(self.${QUEUE_NAME}||=[]).push(${literal})`;
 }
 
@@ -280,8 +276,6 @@ export interface HydrationQueue {
   listen(stream: string, listener: (entry: LoadEntry) => void): () => void;
 }
 
-const isOutcome = (value: unknown): boolean => isObject(value);
-
 const isEntry = (value: unknown): value is HydrationEntry => {
   if (!isObject(value) || typeof value.stream !== "string") {
     return false;
@@ -289,7 +283,7 @@ const isEntry = (value: unknown): value is HydrationEntry => {
   if (value.t === "load") {
     return (
       typeof value.route === "number" &&
-      isOutcome(value.result) &&
+      isObject(value.result) &&
       isObject(value.reads) &&
       typeof value.readsParent === "boolean"
     );
@@ -305,11 +299,11 @@ const isEntry = (value: unknown): value is HydrationEntry => {
   );
 };
 
-const report = (error: unknown): void => {
-  if (typeof globalThis.reportError === "function") {
-    globalThis.reportError(error);
-  } else {
-    console.error(error);
+const deliver = (listener: (entry: LoadEntry) => void, entry: LoadEntry): void => {
+  try {
+    listener(entry);
+  } catch (error) {
+    report(error);
   }
 };
 
@@ -338,19 +332,15 @@ const attach = (array: unknown[]): HydrationQueue => {
     }
     const subscribed = listeners.get(entry.stream);
     // Buffer only before the first listener. An empty set means this stream was already consumed.
-    if (subscribed === undefined) {
+    if (!subscribed) {
       const list = buffered.get(entry.stream) ?? [];
       list.push(entry);
       buffered.set(entry.stream, list);
       return;
     }
-    // oxlint-disable-next-line no-useless-spread -- a listener added by another listener waits for the next entry
-    for (const listener of [...subscribed]) {
-      try {
-        listener(entry);
-      } catch (error) {
-        report(error);
-      }
+    // A listener added by another listener waits for the next entry.
+    for (const listener of Array.from(subscribed)) {
+      deliver(listener, entry);
     }
   };
 
@@ -380,11 +370,7 @@ const attach = (array: unknown[]): HydrationQueue => {
       const early = buffered.get(stream);
       buffered.delete(stream);
       for (const entry of early ?? []) {
-        try {
-          listener(entry);
-        } catch (error) {
-          report(error);
-        }
+        deliver(listener, entry);
       }
       return () => {
         subscribed.delete(listener);

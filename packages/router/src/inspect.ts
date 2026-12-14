@@ -193,7 +193,7 @@ export const report = (error: unknown): void => {
   }
 };
 
-const now = (): number => (typeof performance === "undefined" ? Date.now() : performance.now());
+export const now = (): number => (typeof performance === "undefined" ? Date.now() : performance.now());
 
 /** Creates the inspection listeners of a router. */
 export function createInspector(): Inspector {

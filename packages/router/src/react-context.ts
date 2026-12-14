@@ -7,31 +7,31 @@ import { RouterError } from "./errors";
 import type { AnyRouter, RouterLocation, RouterState, RouteView } from "./types";
 
 /** The router `RouterProvider` was given. */
-export const RouterContext = createContext<AnyRouter | null>(null);
+export const RouterContext = /* @__PURE__ */ createContext<AnyRouter | null>(null);
 
 /** The router state the provider renders, which may trail the router's own during a transition. */
-export const StateContext = createContext<RouterState | null>(null);
+export const StateContext = /* @__PURE__ */ createContext<RouterState | null>(null);
 
 /**
  * The location being navigated to while its route renders, `null` when none is; `undefined` outside a provider. Its
  * own context, so only the components that show progress render again when a navigation starts.
  */
-export const PendingContext = createContext<RouterLocation | null | undefined>(undefined);
+export const PendingContext = /* @__PURE__ */ createContext<RouterLocation | null | undefined>(undefined);
 
 /** The index of the match the nearest route component renders, in the chain of {@link ViewContext}; `-1` above the root. */
-export const LevelContext = createContext(-1);
+export const LevelContext = /* @__PURE__ */ createContext(-1);
 
 /**
  * The chain `Routes` renders, so `Outlet`, `useRoute`, and `useMatch` inside a background view read its chain, never
  * the foreground's; `null` for the state's own chain.
  */
-export const ViewContext = createContext<RouteView | null>(null);
+export const ViewContext = /* @__PURE__ */ createContext<RouteView | null>(null);
 
 /**
  * The pathname, `basePath` included, of the page the provider renders, as the document's hrefs spell it, so a link
  * that compares only pathnames renders again only when it changes.
  */
-export const PathnameContext = createContext<string | null>(null);
+export const PathnameContext = /* @__PURE__ */ createContext<string | null>(null);
 
 /** Which pathnames a navigation is pending to, subscribed to per pathname, so only the links it concerns update. */
 export interface PendingPathStore {
@@ -46,7 +46,7 @@ export interface PendingPathStore {
 }
 
 /** The provider's {@link PendingPathStore}. */
-export const PendingPathContext = createContext<PendingPathStore | null>(null);
+export const PendingPathContext = /* @__PURE__ */ createContext<PendingPathStore | null>(null);
 
 /** The error a binding used outside `RouterProvider` throws. */
 export const missingProvider = (caller: string): RouterError =>

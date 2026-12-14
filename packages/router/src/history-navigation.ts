@@ -1,4 +1,4 @@
-import { RouterError } from "./errors";
+import { noNavigation } from "./errors";
 import { URLS, type UrlCodec } from "./internal";
 import { NavigationBase, type BaseEntry, type NavigationTask } from "./navigation-base";
 import type { RouterNavigation } from "./types";
@@ -13,6 +13,13 @@ interface Metadata {
 }
 
 const identifier = () => crypto.getRandomValues(new Uint32Array(4)).join("-");
+
+const entryFrom = (url: string, meta: Metadata | null): BaseEntry => ({
+  url,
+  key: meta?.key ?? identifier(),
+  id: meta?.id ?? identifier(),
+  state: meta?.state,
+});
 
 const metadata = (state: unknown): Metadata | null => {
   if (typeof state !== "object" || state === null || !(slot in state)) {
@@ -111,7 +118,7 @@ const sameOrigin = (url: string, origin: string): boolean => {
 const seed = (browser: Window, hash: boolean) => {
   const url = currentUrl(browser, hash);
   const meta = metadata(browser.history.state);
-  const current: BaseEntry = { url, key: meta?.key ?? identifier(), id: meta?.id ?? identifier(), state: meta?.state };
+  const current = entryFrom(url, meta);
   if (meta) {
     const saved = stored(browser, slot);
     const origin = new URL(url).origin;
@@ -338,7 +345,7 @@ class HistoryNavigation extends NavigationBase {
         (browser.history.state === null &&
           (this.hash || withoutFragment(url) === withoutFragment(from.url)) &&
           url !== from.url));
-    const entry: BaseEntry = { url, key: meta?.key ?? identifier(), id: meta?.id ?? identifier(), state: meta?.state };
+    const entry = entryFrom(url, meta);
     const native = this.fragment === url;
     this.fragment = null;
     if (native) {
@@ -450,17 +457,14 @@ export interface HistoryNavigationOptions {
  */
 export function createHistoryNavigation(options?: HistoryNavigationOptions): RouterNavigation {
   if (typeof window === "undefined" || !window.history) {
-    throw new RouterError("router.no_navigation", "A history navigation needs window.history.");
+    throw noNavigation("A history navigation needs window.history.");
   }
   const hash = options?.hash ?? false;
   if (!instance || owner !== window.document) {
     instance = new HistoryNavigation(window, hash);
     owner = window.document;
   } else if (instance.hash !== hash) {
-    throw new RouterError(
-      "router.no_navigation",
-      "A history navigation with other options already runs in this document.",
-    );
+    throw noNavigation("A history navigation with other options already runs in this document.");
   }
   return instance as unknown as RouterNavigation;
 }

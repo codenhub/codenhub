@@ -1,4 +1,4 @@
-import { RouterError } from "./errors";
+import { invalidRoute, invalidTargetError, type RouterError } from "./errors";
 
 export type Segment =
   | { readonly kind: "static"; readonly value: string }
@@ -15,7 +15,7 @@ const DOT_SEGMENT = /^\.{1,2}$/;
 const SEGMENT_SAFE_ESCAPES = /%(?:21|24|26|27|28|29|2A|2B|2C|3A|3B|3D|40)/g;
 
 const invalid = (pattern: string, reason: string): RouterError =>
-  new RouterError("router.invalid_route", `Route pattern "${pattern}" is not valid: ${reason}.`);
+  invalidRoute(`Route pattern "${pattern}" is not valid: ${reason}.`);
 
 /** Parses a full route pattern, such as `/users/:id`, into segments, rejecting any syntax it does not support. */
 export function parsePattern(pattern: string): Segment[] {
@@ -66,6 +66,10 @@ export function parsePattern(pattern: string): Segment[] {
   });
 }
 
+/** The param and splat names of `segments`, in pattern order. */
+export const paramNames = (segments: readonly Segment[]): string[] =>
+  segments.flatMap((segment) => (segment.kind === "param" ? [segment.name] : segment.kind === "splat" ? ["*"] : []));
+
 /** Joins a parent's full pattern with a child's relative one. */
 export function joinPatterns(parent: string, child: string): string {
   if (child === "/") {
@@ -85,7 +89,7 @@ export const encodeSegment = (value: string): string =>
 const isDotSegment = (segment: string): boolean => DOT_SEGMENT.test(segment.replace(/%2e/gi, "."));
 
 const invalidTarget = (pattern: string, reason: string): RouterError =>
-  new RouterError("router.invalid_target", `Cannot build a path for "${pattern}": ${reason}.`);
+  invalidTargetError(`Cannot build a path for "${pattern}": ${reason}.`);
 
 /**
  * Builds an app-local pathname from parsed segments and param values. A splat value is inserted as it is,
@@ -104,56 +108,52 @@ export function buildPathname(
     }
     const name = segment.kind === "splat" ? "*" : segment.name;
     const value = Object.hasOwn(params, name) ? params[name] : undefined;
-    if (value === undefined || value === "") {
-      if (segment.kind === "param" && !segment.isOptional) {
-        throw invalidTarget(pattern, `the param "${name}" is empty`);
-      }
-      continue;
-    }
-    if (segment.kind === "param") {
-      // A value a route's `params` parsed, such as a number or a `Date`, is written back as a URL holds it.
-      const text =
-        typeof value === "number"
-          ? Number.isFinite(value)
-            ? String(value)
-            : null
-          : typeof value === "bigint" || typeof value === "boolean"
-            ? String(value)
-            : typeof value === "object" && typeof (value as { toJSON?: unknown }).toJSON === "function"
-              ? (value as { toJSON: () => unknown }).toJSON()
-              : value;
-      if (typeof text !== "string") {
-        throw invalidTarget(pattern, `the param "${name}" is not a string, a finite number, or a value with toJSON()`);
-      }
-      if (text === "") {
-        if (!segment.isOptional) {
-          throw invalidTarget(pattern, `the param "${name}" is empty`);
-        }
+    const invalidParam = (reason: string): RouterError => invalidTarget(pattern, `the param "${name}" ${reason}`);
+    if (segment.kind === "splat") {
+      if (value === undefined || value === "") {
         continue;
       }
-      if (DOT_SEGMENT.test(text)) {
-        throw invalidTarget(pattern, `the param "${name}" is a dot segment`);
+      if (typeof value !== "string") {
+        throw invalidParam("is not a string");
       }
-      try {
-        pathname += `/${encodeSegment(text)}`;
-      } catch {
-        // `encodeURIComponent` throws a URIError for a lone surrogate.
-        throw invalidTarget(pattern, `the param "${name}" is not well-formed UTF-16`);
+      // The URL parser drops tabs and newlines, so ".\t." would become a dot segment after this check.
+      if (/[?#\\\t\n\r]/.test(value) || value.split("/").some((part) => part === "" || isDotSegment(part))) {
+        throw invalidTarget(
+          pattern,
+          'the "*" param is not a relative path without empty or dot segments, "?", "#", "\\", tabs, or newlines',
+        );
+      }
+      pathname += `/${value}`;
+      continue;
+    }
+    // A value a route's `params` parsed, such as a number or a `Date`, is written back as a URL holds it.
+    const type = typeof value;
+    const text =
+      value === undefined
+        ? ""
+        : (type === "number" && Number.isFinite(value)) || type === "bigint" || type === "boolean"
+          ? String(value)
+          : type === "object" && typeof (value as { toJSON?: unknown }).toJSON === "function"
+            ? (value as { toJSON: () => unknown }).toJSON()
+            : value;
+    if (typeof text !== "string") {
+      throw invalidParam("is not a string, a finite number, or a value with toJSON()");
+    }
+    if (text === "") {
+      if (!segment.isOptional) {
+        throw invalidParam("is empty");
       }
       continue;
     }
-    if (typeof value !== "string") {
-      throw invalidTarget(pattern, `the param "${name}" is not a string`);
+    if (DOT_SEGMENT.test(text)) {
+      throw invalidParam("is a dot segment");
     }
-    const parts = value.split("/");
-    // The URL parser drops tabs and newlines, so ".\t." would become a dot segment after this check.
-    if (/[?#\\\t\n\r]/.test(value) || parts.some((part) => part === "" || isDotSegment(part))) {
-      throw invalidTarget(
-        pattern,
-        'the "*" param is not a relative path without empty or dot segments, "?", "#", "\\", tabs, or newlines',
-      );
+    try {
+      pathname += `/${encodeSegment(text)}`;
+    } catch {
+      // `encodeURIComponent` throws a URIError for a lone surrogate.
+      throw invalidParam("is not well-formed UTF-16");
     }
-    pathname += `/${value}`;
   }
   return pathname === "" ? "/" : pathname;
 }

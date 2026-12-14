@@ -49,6 +49,10 @@ export class RouterError extends Error {
   }
 }
 
+export const invalidRoute = (message: string): RouterError => new RouterError("router.invalid_route", message);
+export const invalidTargetError = (message: string): RouterError => new RouterError("router.invalid_target", message);
+export const noNavigation = (message: string): RouterError => new RouterError("router.no_navigation", message);
+
 const DEVELOPER_MESSAGE =
   "Something went wrong on our side, and it isn't caused by anything you did. Contact support if it keeps happening.";
 

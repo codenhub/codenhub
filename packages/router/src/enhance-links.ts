@@ -1,5 +1,5 @@
 // Gives plain `<a href>` elements the router's link behavior without a framework.
-import { RouterError } from "./errors";
+import { noNavigation } from "./errors";
 import { appUrlOf, getLinkState, HOVER_DELAY, linkAttributes, preloadInViewport, type LinkAttributes } from "./link";
 import type { AnyRouter } from "./types";
 
@@ -17,7 +17,7 @@ const ATTRIBUTES = ["aria-current", "data-active", "data-pending"] as const;
 export function enhanceLinks(router: AnyRouter, root?: ParentNode & Node): () => void {
   const document = (globalThis as { document?: Document }).document;
   if (document === undefined) {
-    throw new RouterError("router.no_navigation", "enhanceLinks() needs a document; call it in the browser.");
+    throw noNavigation("enhanceLinks() needs a document; call it in the browser.");
   }
   const scope = root ?? document;
 

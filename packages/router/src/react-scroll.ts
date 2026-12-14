@@ -38,9 +38,7 @@ const registered = new WeakMap<AnyRouter, Map<string, Pane>>();
 const slot = (key: string, id: string): string => JSON.stringify([key, id]);
 
 const isPosition = (value: unknown): value is Position =>
-  Array.isArray(value) &&
-  value.length === 2 &&
-  value.every((part) => typeof part === "number" && Number.isFinite(part));
+  Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
 
 // What an earlier document of this tab saved. Storage may be unavailable, full, or hold anything.
 const readStorage = (): Map<string, Saved> => {
@@ -62,7 +60,7 @@ const readStorage = (): Map<string, Saved> => {
 
 const positionsOf = (router: AnyRouter): Map<string, Saved> => {
   let map = positions.get(router);
-  if (map === undefined) {
+  if (!map) {
     map = readStorage();
     positions.set(router, map);
   }
@@ -110,12 +108,12 @@ const restore = (router: AnyRouter, id: string, element: HTMLElement, view: View
     if (view.key !== "") {
       remember(router, view, id, [0, 0]);
     }
-  } else if (previous === undefined || previous.key !== view.key) {
+  } else if (!previous || previous.key !== view.key) {
     // A new entry has nothing saved: a push to another page starts at the top, and one that only changes the
     // query keeps the position. Back and Forward find what the entry held when it was left.
-    if (saved !== undefined) {
+    if (saved) {
       place(element, saved.position);
-    } else if (previous !== undefined && previous.pathname !== view.pathname) {
+    } else if (previous && previous.pathname !== view.pathname) {
       place(element, [0, 0]);
     }
   }
@@ -141,8 +139,9 @@ const restore = (router: AnyRouter, id: string, element: HTMLElement, view: View
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
 export function useScrollRestoration(id: string): RefCallback<HTMLElement> {
-  const router = useRouterContext("useScrollRestoration()");
-  const location = useViewContext("useScrollRestoration()")?.location;
+  const caller = "useScrollRestoration()";
+  const router = useRouterContext(caller);
+  const location = useViewContext(caller)?.location;
   // A location that is not a history entry's, such as a server's, has no key, so nothing is saved for it.
   const key = location?.key ?? "";
   const pathname = location?.pathname ?? "";
@@ -151,32 +150,32 @@ export function useScrollRestoration(id: string): RefCallback<HTMLElement> {
   const attach = useCallback<RefCallback<HTMLElement>>(
     (element) => {
       const current = pane.current;
-      if (element === null) {
+      if (!element) {
         return;
       }
       current.element = element;
       let panes = registered.get(router);
-      if (panes === undefined) {
+      if (!panes) {
         panes = new Map();
         registered.set(router, panes);
       }
       const other = panes.get(id);
-      if (other !== undefined && other !== current) {
+      if (other && other !== current) {
         console.warn(
           `@codenhub/router: useScrollRestoration("${id}") is used by two elements at once; the last one is restored.`,
         );
       }
       panes.set(id, current);
       // Before the first layout effect there is no view, and that effect restores.
-      if (current.view !== undefined) {
+      if (current.view) {
         current.restored = element;
         restore(router, id, element, current.view, undefined);
       }
       return () => {
         current.element = null;
         current.restored = null;
-        if (registered.get(router)?.get(id) === current) {
-          registered.get(router)?.delete(id);
+        if (panes.get(id) === current) {
+          panes.delete(id);
         }
       };
     },
@@ -216,7 +215,7 @@ export function useScrollRestoration(id: string): RefCallback<HTMLElement> {
       }
     };
     const stop = router.subscribe((state) => {
-      if (state.pending !== null) {
+      if (state.pending) {
         save();
       }
     });

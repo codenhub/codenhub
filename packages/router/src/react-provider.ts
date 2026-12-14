@@ -22,8 +22,9 @@ import {
 // Read through the namespace, so React 19.0 to 19.2, which lack `addTransitionType`, still load the module.
 import * as React from "react";
 
-import { loadEntry, scriptBody, stateEntry } from "./hydration";
-import { getInternals, type RenderSnapshot, type SlotView } from "./internal";
+import { streamsSlot, loadEntry, scriptBody, stateEntry } from "./hydration";
+import { getInternals, type RenderSnapshot, type Serializer, type SlotView } from "./internal";
+import { pageSegments } from "./link";
 import {
   LevelContext,
   PathnameContext,
@@ -86,23 +87,25 @@ class RouteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 
   override render(): ReactNode {
     const { failure } = this.state;
-    return failure === null
-      ? this.props.children
-      : createElement(this.props.fallback, { error: failure.error, retry: this.retry });
+    return failure
+      ? createElement(this.props.fallback, { error: failure.error, retry: this.retry })
+      : this.props.children;
   }
 }
+
+const memo = <K extends WeakKey, V>(map: WeakMap<K, V>, key: K, create: () => V): V => {
+  let value = map.get(key);
+  if (value === undefined) {
+    value = create();
+    map.set(key, value);
+  }
+  return value;
+};
 
 // One element per component, so a navigation renders a route component again only when it reads the
 // router state through a hook, not because the level above it rendered.
 const elements = new WeakMap<ComponentType, ReactElement>();
-const elementOf = (component: ComponentType): ReactElement => {
-  let element = elements.get(component);
-  if (element === undefined) {
-    element = createElement(component);
-    elements.set(component, element);
-  }
-  return element;
-};
+const elementOf = (component: ComponentType): ReactElement => memo(elements, component, () => createElement(component));
 
 // A level's element inside its pending fallback, then its error boundary, so the boundary also catches what
 // the fallback throws.
@@ -115,46 +118,46 @@ const withFallbacks = (
 ): ReactNode => {
   const { errorComponent, pendingComponent } = match.route.options;
   let suspended = element;
-  if (isRoute && pendingComponent !== undefined) {
+  if (isRoute && pendingComponent) {
     // Siblings at the same depth need distinct boundaries. A change of params on the same route keeps its page.
     const level = getInternals(router)
       .table.levelsOf(match.pattern)
       .find((level) => level.route === match.route);
     suspended = createElement(Suspense, { key: level?.id, fallback: elementOf(pendingComponent) }, element);
   }
-  return errorComponent === undefined
-    ? suspended
-    : createElement(RouteErrorBoundary, { router, location, fallback: errorComponent }, suspended);
+  return errorComponent
+    ? createElement(RouteErrorBoundary, { router, location, fallback: errorComponent }, suspended)
+    : suspended;
 };
+
+const renderMatch = (
+  router: AnyRouter,
+  location: RouterLocation,
+  match: RouteMatch,
+  index: number,
+  component: ComponentType,
+  isRoute: boolean,
+): ReactNode =>
+  createElement(LevelContext, { value: index }, withFallbacks(router, location, match, elementOf(component), isRoute));
 
 const renderLevel = (router: AnyRouter, view: RouteView | null, index: number): ReactNode => {
   const match = view?.matches[index];
-  if (view === null || match === undefined) {
-    return null;
-  }
-  const { component = Outlet } = match.route.options;
-  return createElement(
-    LevelContext.Provider,
-    { value: index },
-    withFallbacks(router, view.location, match, elementOf(component), true),
-  );
+  return view && match
+    ? renderMatch(router, view.location, match, index, match.route.options.component ?? Outlet, true)
+    : null;
 };
 
 // The named slot an `<Outlet name>` at `level` shows: the deepest level's, up to the outlet's own.
 const renderSlot = (router: AnyRouter, view: RouteView | null, level: number, name: string): ReactNode => {
-  if (view === null) {
+  if (!view) {
     return null;
   }
   for (let index = view.matches.length - 1; index >= Math.max(level, 0); index -= 1) {
     const match = view.matches[index];
     const outlets = match?.route.options.outlets;
-    const slot = outlets !== undefined && Object.hasOwn(outlets, name) ? outlets[name] : undefined;
-    if (match !== undefined && slot !== undefined) {
-      return createElement(
-        LevelContext.Provider,
-        { value: index },
-        withFallbacks(router, view.location, match, elementOf(slot), false),
-      );
+    const slot = outlets && Object.hasOwn(outlets, name) ? outlets[name] : undefined;
+    if (match && slot) {
+      return renderMatch(router, view.location, match, index, slot, false);
     }
   }
   return null;
@@ -200,7 +203,7 @@ const shownData = (match: RouteMatch): unknown => {
 
 // Whether a state shows the same routes with the same data as the one before, on the same pathname.
 const isSamePage = (before: RouterState, after: RouterState): boolean =>
-  before.location !== null &&
+  !!before.location &&
   before.location.pathname === after.location?.pathname &&
   before.matches.length === after.matches.length &&
   after.matches.every((match, index) => {
@@ -230,7 +233,7 @@ const useFollowedState = (router: AnyRouter): RouterState => {
   const over = overlay?.router === router ? overlay : null;
   const state = useMemo(
     () =>
-      over === null || (over.pending === page.pending && over.blocked === page.blocked)
+      !over || (over.pending === page.pending && over.blocked === page.blocked)
         ? page
         : { ...page, pending: over.pending, blocked: over.blocked },
     [page, over],
@@ -294,16 +297,7 @@ const useFollowedState = (router: AnyRouter): RouterState => {
 };
 
 // The segments of a pathname as links compare them: each decoded on its own, without a trailing slash.
-const pathKey = (pathname: string): string =>
-  JSON.stringify(
-    (pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname).split("/").map((segment) => {
-      try {
-        return decodeURIComponent(segment);
-      } catch {
-        return segment;
-      }
-    }),
-  );
+const pathKey = (pathname: string): string => JSON.stringify(pageSegments(pathname));
 
 interface PendingPaths extends PendingPathStore {
   /** Sets the pending pathname the provider rendered, waking the listeners of the old and the new one. */
@@ -346,10 +340,10 @@ const createPendingPaths = (): PendingPaths => {
 // Hidden from sight but read by screen readers.
 const VISUALLY_HIDDEN: CSSProperties = {
   position: "absolute",
-  width: "1px",
-  height: "1px",
+  width: 1,
+  height: 1,
   padding: 0,
-  margin: "-1px",
+  margin: -1,
   overflow: "hidden",
   clip: "rect(0, 0, 0, 0)",
   whiteSpace: "nowrap",
@@ -401,7 +395,7 @@ function Announcer({ state, announce }: AnnouncerProps): ReactNode {
 }
 
 // A promise that never settles: what the hydrating browser waits on, so React keeps the server's scripts as they are.
-const NEVER = new Promise<never>(() => {});
+const NEVER = /* @__PURE__ */ new Promise<never>(() => {});
 const subscribeNothing = (): (() => void) => () => {};
 const onClient = (): boolean => false;
 const onServer = (): boolean => true;
@@ -409,25 +403,8 @@ const onServer = (): boolean => true;
 const stateScripts = new WeakMap<RenderSnapshot, string>();
 const loadScripts = new WeakMap<SlotView, Promise<string>>();
 
-const stateScriptOf = (router: AnyRouter, render: RenderSnapshot): string => {
-  let script = stateScripts.get(render);
-  if (script === undefined) {
-    script = scriptBody(stateEntry(render, getInternals(router).serialize));
-    stateScripts.set(render, script);
-  }
-  return script;
-};
-
-// Fulfilled once the slot settled, with its success or failure record, so a rejected `load` still gets its script.
-const loadScriptOf = (router: AnyRouter, render: RenderSnapshot, slot: SlotView): Promise<string> => {
-  let script = loadScripts.get(slot);
-  if (script === undefined) {
-    const { serialize } = getInternals(router);
-    script = (async () => scriptBody(await loadEntry(render.stream, slot, serialize)))();
-    loadScripts.set(slot, script);
-  }
-  return script;
-};
+const scriptElement = (body: string, nonce: string | undefined, key?: string): ReactElement =>
+  createElement("script", { ...(key && { key }), nonce, dangerouslySetInnerHTML: { __html: body } });
 
 interface ScriptProps {
   readonly router: AnyRouter;
@@ -435,13 +412,19 @@ interface ScriptProps {
 }
 
 function LoadScript({
-  router,
+  serialize,
   render,
   slot,
   nonce,
-}: ScriptProps & { render: RenderSnapshot; slot: SlotView }): ReactNode {
-  const body = use(loadScriptOf(router, render, slot));
-  return createElement("script", { nonce, dangerouslySetInnerHTML: { __html: body } });
+}: {
+  readonly serialize: Serializer;
+  readonly render: RenderSnapshot;
+  readonly slot: SlotView;
+  readonly nonce: string | undefined;
+}): ReactNode {
+  // Fulfilled once the slot settled, with its success or failure record, so a rejected `load` still gets its script.
+  const body = use(memo(loadScripts, slot, async () => scriptBody(await loadEntry(render.stream, slot, serialize))));
+  return scriptElement(body, nonce);
 }
 
 // On the server, the state script, then one script per `load` that returned a promise, each in its own boundary so
@@ -452,25 +435,27 @@ function HydrationScripts({ router, nonce }: ScriptProps): ReactNode {
   if (!isServerRender) {
     return null;
   }
-  const render = getInternals(router).render();
-  if (render === null) {
+  const internals = getInternals(router);
+  const render = internals.render();
+  if (!render) {
     // A server render without `router.load` has nothing to send; in a document, this is hydration.
     return typeof document === "undefined" ? null : use(NEVER);
   }
+  const { serialize } = internals;
   return [
-    createElement("script", {
-      key: "state",
+    scriptElement(
+      memo(stateScripts, render, () => scriptBody(stateEntry(render, serialize))),
       nonce,
-      dangerouslySetInnerHTML: { __html: stateScriptOf(router, render) },
-    }),
+      "state",
+    ),
     ...render.slots.flatMap((slot) =>
-      slot === null || (!slot.isPromise() && slot.outcome() !== null)
+      !slot || !streamsSlot(slot)
         ? []
         : [
             createElement(
               Suspense,
               { key: slot.id, fallback: null },
-              createElement(LoadScript, { router, render, slot, nonce }),
+              createElement(LoadScript, { serialize, render, slot, nonce }),
             ),
           ],
     ),
@@ -503,20 +488,14 @@ export function RouterProvider({
     [router, nonce],
   );
 
-  let tree: ReactNode;
-  if (pendingComponent === undefined) {
-    tree = children === undefined ? createElement(Routes) : children;
-  } else {
+  const content = children === undefined ? createElement(Routes) : children;
+  let tree: ReactNode = content;
+  if (pendingComponent) {
     const fallback = elementOf(pendingComponent);
     // Nothing on screen yet while the first page's guards run.
-    const isStarting = state.matches.length === 0 && state.pending !== null;
-    tree = createElement(
-      Suspense,
-      { fallback },
-      isStarting ? fallback : children === undefined ? createElement(Routes) : children,
-    );
+    tree = createElement(Suspense, { fallback }, state.matches.length === 0 && state.pending ? fallback : content);
   }
-  if (errorComponent !== undefined) {
+  if (errorComponent) {
     tree = createElement(RouteErrorBoundary, { router, location: state.location, fallback: errorComponent }, tree);
   }
 
@@ -525,19 +504,19 @@ export function RouterProvider({
     null,
     scripts,
     createElement(
-      RouterContext.Provider,
+      RouterContext,
       { value: router },
       createElement(
-        StateContext.Provider,
+        StateContext,
         { value: state },
         createElement(
-          PendingContext.Provider,
+          PendingContext,
           { value: state.pending?.location ?? null },
           createElement(
-            PathnameContext.Provider,
+            PathnameContext,
             { value: state.location?.url.pathname ?? null },
             createElement(
-              PendingPathContext.Provider,
+              PendingPathContext,
               { value: paths },
               tree,
               announce === false ? null : createElement(Announcer, { state, announce }),
@@ -561,7 +540,7 @@ export function Routes(props: RoutesProps): ReactNode {
   const { view } = props;
   const chain =
     view === undefined ? (state.location === null ? null : { location: state.location, matches: state.matches }) : view;
-  return createElement(ViewContext.Provider, { value: view ?? null }, renderLevel(router, chain, 0));
+  return createElement(ViewContext, { value: view ?? null }, renderLevel(router, chain, 0));
 }
 
 /**
@@ -571,8 +550,9 @@ export function Routes(props: RoutesProps): ReactNode {
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
 export function Outlet(props: OutletProps = {}): ReactNode {
-  const router = useRouterContext("<Outlet>");
-  const view = useViewContext("<Outlet>");
+  const caller = "<Outlet>";
+  const router = useRouterContext(caller);
+  const view = useViewContext(caller);
   const level = useContext(LevelContext);
   return props.name === undefined ? renderLevel(router, view, level + 1) : renderSlot(router, view, level, props.name);
 }
