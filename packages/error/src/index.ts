@@ -4,7 +4,8 @@
  * @packageDocumentation
  */
 
-export { appErrorFromJSON, createAppError, isAppError, DEFAULT_APP_ERROR_MESSAGE } from "./create-app-error";
+export { appErrorFromJSON, createAppError, isAppError } from "./create-app-error";
+export { DEFAULT_APP_ERROR_MESSAGE } from "./default-message";
 export { defineErrors, type DefinedErrors } from "./define-errors";
 export { createErrorRegistry, getErrorRegistry, setErrorRegistry, freezeRegistry } from "./registry";
 export {

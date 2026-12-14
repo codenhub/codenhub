@@ -1,3 +1,4 @@
+import { DEFAULT_APP_ERROR_MESSAGE } from "./default-message";
 import { assertValidMaxDepth, classifyErrorCandidate, getErrorCandidates } from "./normalize";
 import { getErrorRegistry, isReadableErrorRegistry } from "./registry";
 import type {
@@ -41,9 +42,6 @@ interface ResolvedAppErrorOptions {
   hasCustomRegistry: boolean;
   details: AppErrorDetails | null;
 }
-
-/** Default message used when no registry entry or fallback message can describe an error. */
-export const DEFAULT_APP_ERROR_MESSAGE = "An unexpected error occurred.";
 
 const APP_ERROR_INSTANCES = new WeakSet<object>();
 
