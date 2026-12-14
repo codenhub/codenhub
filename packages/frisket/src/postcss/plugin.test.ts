@@ -795,6 +795,47 @@ describe("frisket/postcss: @compose", () => {
     );
   });
 
+  it("reads a plain stylesheet again on each run that only composes from it, so an edit reaches the next", async () => {
+    await writeFiles({ "vendor/kit.css": ".btn{color:red}" });
+
+    const plugin = frisket({ sources: [cssFile("vendor/kit.css")] });
+    const from = path.join(project, "src", "app.css");
+    const input = ".save{@compose btn}";
+
+    expect((await postcss([plugin]).process(input, { from })).css).toBe(".save{color:red}");
+
+    await writeFiles({ "vendor/kit.css": ".btn{color:blue}" });
+
+    expect((await postcss([plugin]).process(input, { from })).css).toBe(".save{color:blue}");
+  });
+
+  it("composes from a listed file as an earlier plugin left it, in rules added after frisket reads it", async () => {
+    const file = path.join(project, "src", "vendor", "widgets.css");
+
+    await writeFiles({ "index.html": `<p class="btn"></p>`, "src/vendor/widgets.css": ".btn{color:red}" });
+
+    const recolor: AcceptedPlugin = {
+      postcssPlugin: "fixture-recolor",
+      Once(root) {
+        root.walkDecls((decl) => {
+          decl.value = "green";
+        });
+      },
+    };
+    const inline: AcceptedPlugin = {
+      postcssPlugin: "fixture-inline",
+      Once(root, { postcss }) {
+        root.append(postcss.parse(`.save{@compose btn}`).nodes);
+      },
+    };
+    const { css } = await postcss([recolor, frisket({ sources: [cssFile("src/vendor/widgets.css")] }), inline]).process(
+      ".btn{color:red}",
+      { from: file },
+    );
+
+    expect(css).toBe(".btn{color:green}.save{color:green}");
+  });
+
   it("keeps what a resolvable @compose reads beside one the scan cannot resolve", async () => {
     await writeFiles({
       "index.html": `<p class="busy"></p>`,

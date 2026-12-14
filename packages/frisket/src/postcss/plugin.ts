@@ -67,6 +67,8 @@ export const frisket = (config?: Config): Plugin => {
   let scanned: { cwd: string; setup: Setup; scan: ProjectScan } | undefined;
   // The notices given, each once, so a stylesheet processed again or another one repeats none.
   const warned = new Set<string>();
+  // The stylesheets whose run loaded the sources' stylesheets, a listed one with the text PostCSS handed over.
+  const loaded = new WeakSet<Root>();
   /* One run at a time: a run loads the sources' stylesheets, the one it
      processes with the text PostCSS hands over, and clears the claims every
      run reads, then awaits the scan, so a bundler running two stylesheets at
@@ -127,6 +129,7 @@ export const frisket = (config?: Config): Plugin => {
       await oneAtATime(async () => {
         // A plain stylesheet may have changed since the run before, and with it the classes it claims.
         await loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" }));
+        loaded.add(root);
         /* The stylesheet being processed is trimmed as PostCSS hands it over,
            with what earlier plugins changed, rather than as the file reads. */
         const read = self === undefined ? undefined : originsOf(root, postcss.stringify);
@@ -282,7 +285,7 @@ export const frisket = (config?: Config): Plugin => {
     },
     /* After every plugin's `Once`, so a rule `postcss-import` brings in from
        another file is expanded too. */
-    async OnceExit(root, { postcss }) {
+    async OnceExit(root, { postcss, result }) {
       if (given === undefined || given.sources.some((source) => stylesheetOf(source) !== undefined)) {
         root.walk((node) => {
           const source = node.source;
@@ -311,14 +314,19 @@ export const frisket = (config?: Config): Plugin => {
       let expanded: string;
 
       try {
-        expanded = await oneAtATime(() =>
-          expandCompose(css, {
+        expanded = await oneAtATime(async () => {
+          // A run that only composes loaded nothing, and a plain stylesheet may have changed since the run before.
+          if (!loaded.has(root)) {
+            await loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" }));
+          }
+
+          return expandCompose(css, {
             file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
             sources,
             edits,
             rebase: rebaseComposed(from, path),
-          }),
-        );
+          });
+        });
       } catch (error) {
         throw pluginError(LABEL, error instanceof Error ? error.message : String(error), error);
       }
