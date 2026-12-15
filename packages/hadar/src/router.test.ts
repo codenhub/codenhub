@@ -833,12 +833,19 @@ describe("match", () => {
     expect(matches[1]?.search).toEqual({ q: "", tab: "posts" });
   });
 
-  it.each(["users/3", "//evil.test/users/3", "https://evil.test/users/3"])(
-    "matches nothing for %j, which is not an app-local path",
-    (path) => {
-      expect(router.match(path)).toEqual([]);
-    },
-  );
+  it.each([
+    "users/3",
+    "//evil.test/users/3",
+    "https://evil.test/users/3",
+    "/\\evil.test/users/3",
+    "/\t/evil.test/users/3",
+    "/\n/evil.test/users/3",
+    "/\r/evil.test/users/3",
+    "/\t\t/evil.test/users/3",
+    "\\\\evil.test/users/3",
+  ])("matches nothing for %j, which is not an app-local path", (path) => {
+    expect(router.match(path)).toEqual([]);
+  });
 });
 
 describe("block", () => {

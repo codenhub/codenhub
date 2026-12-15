@@ -1519,10 +1519,16 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     },
 
     match(path) {
-      if (!path.startsWith("/") || path.startsWith("//")) {
+      if (!path.startsWith("/")) {
         return [];
       }
-      const url = new URL(path, server?.url ?? LOCAL_ORIGIN);
+      // The URL parser reads "//", "/\", and "/" with tabs or newlines before the next "/" as the start of a host,
+      // so the parsed origin, not the spelling, tells whether the path stays on the app.
+      const base = new URL(server?.url ?? LOCAL_ORIGIN);
+      const url = new URL(path, base);
+      if (!isSameOrigin(url, base)) {
+        return [];
+      }
       const found = table.match(url.pathname);
       if (!found) {
         return [];

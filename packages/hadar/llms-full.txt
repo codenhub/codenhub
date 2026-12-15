@@ -1023,7 +1023,7 @@ A form that saves through a route [`action`](docs/forms.md) needs neither: the r
 
 ## Building URLs and matching paths
 
-`router.href(pattern, options)` builds the same URL `navigate` would go to, as a string, without navigating. `router.match(path)` returns the route chain an app-local path such as `/notes/42?mode=edit` would render, or an empty array when nothing matches; reading a match's `data` there runs its `load`. `router.preload(pattern, options)` does what pointing at a link does, and `router.preload(url)` does it for whatever route a `URL` matches, such as for a plain `<a>` the app renders itself.
+`router.href(pattern, options)` builds the same URL `navigate` would go to, as a string, without navigating. `router.match(path)` returns the route chain an app-local path such as `/notes/42?mode=edit` would render, or an empty array when nothing matches or the browser would read the path as another site, such as `//other.test/notes` or `/\other.test/notes`; reading a match's `data` there runs its `load`. `router.preload(pattern, options)` does what pointing at a link does, and `router.preload(url)` does it for whatever route a `URL` matches, such as for a plain `<a>` the app renders itself.
 
 ## While a navigation runs
 
