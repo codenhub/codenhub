@@ -104,13 +104,16 @@ describe("group", () => {
     ).toBe("router.invalid_route");
   });
 
-  it.each(["search", "params", "action", "notFound"])("rejects `%s`, which belongs to a route with a path", (key) => {
-    const options = { [key]: () => ({}) };
-    expect(failure(() => group("auth", options as never, () => [route("/a")]))).toEqual({
-      code: "router.invalid_route",
-      message: `Group "auth" cannot have "${key}", which belongs to a route with a path.`,
-    });
-  });
+  it.each(["search", "params", "action", "notFound", "acceptCrossSite"])(
+    "rejects `%s`, which belongs to a route with a path",
+    (key) => {
+      const options = { [key]: () => ({}) };
+      expect(failure(() => group("auth", options as never, () => [route("/a")]))).toEqual({
+        code: "router.invalid_route",
+        message: `Group "auth" cannot have "${key}", which belongs to a route with a path.`,
+      });
+    },
+  );
 
   it("is rejected by createRouter when two share a name, or when it has no routes", () => {
     const twice = [

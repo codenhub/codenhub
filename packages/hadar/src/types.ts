@@ -191,7 +191,8 @@ type OrEmpty<T> = [T] extends [object] ? T : EmptyObject;
 
 /**
  * Options of a {@link group}: the adapter fields of a route, such as React's `component`, and the `guard`, `load`,
- * and `preload` hooks. A group owns no URL, so it has no `search`, `params`, `action`, or `notFound`.
+ * and `preload` hooks. A group owns no URL, so it has no `search`, `params`, `action`, `notFound`, or
+ * `acceptCrossSite`.
  */
 export type GroupOptions<
   Prefix extends string,
@@ -379,6 +380,18 @@ export interface RouteHooks<
    * @defaultValue `false`
    */
   readonly notFound?: boolean | undefined;
+  /**
+   * Lets this route's `action` handle a submission another site sent to `router.load`, such as a sign-in
+   * provider's callback posted with OpenID Connect's `response_mode=form_post`. Without it, `router.load` answers
+   * 403 to a submission whose `Sec-Fetch-Site` header is not `same-origin` or `none`, or, without that header,
+   * whose `Origin` header differs from the request URL's origin, before any guard or action runs, so another
+   * site cannot submit a form as the user. It applies to the route whose `action` handles the submission: the
+   * deepest one of the matched chain. Such an action must check the submission itself, such as its `state`
+   * parameter.
+   *
+   * @defaultValue `false`
+   */
+  readonly acceptCrossSite?: boolean | undefined;
   /**
    * How long, in milliseconds after it settled, a `load` result may be reused by a navigation: from the history,
    * a preload, or kept on screen by a layout. Older results load again.
@@ -936,10 +949,12 @@ export interface LoadOptions {
 export interface LoadResult<R extends AnyRouter = RegisteredRouter> {
   /**
    * 200, a redirect's 302 (GET or HEAD) or 303 (other methods), 404 when nothing matches, a `notFound` route is the
-   * leaf, or a `load` threw `notFound()` synchronously; 405 for a submission no route's `action` handles; 415 for a
-   * submission whose body is not form data; 500 when a load threw synchronously or the action threw.
+   * leaf, or a `load` threw `notFound()` synchronously; 403 for a submission from another site, before any guard or
+   * action runs, unless the handling route sets `acceptCrossSite`; 405 for a submission no route's `action`
+   * handles; 415 for a submission whose body is not form data; 500 when a load threw synchronously or the action
+   * threw.
    */
-  readonly status: 200 | 302 | 303 | 404 | 405 | 415 | 500;
+  readonly status: 200 | 302 | 303 | 403 | 404 | 405 | 415 | 500;
   /** The redirect's href, including `basePath`, or `null`. */
   readonly redirect: string | null;
   /** The state to render; also `router.getState()`. */

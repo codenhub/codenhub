@@ -1410,6 +1410,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return loads;
     },
     location: (url) => toLocation(url),
+    match: (location) => (location && table.match(location.pathname)) ?? emptyBranch,
     async select(location, run) {
       const found = location && table.match(location.pathname);
       if (!location || !found || !hasGuard(found.levels)) {

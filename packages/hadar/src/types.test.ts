@@ -568,6 +568,8 @@ describe("groups", () => {
     const rejected = (): void => {
       // @ts-expect-error -- A group owns no URL, so it has no search values.
       group("a", { search: (query: URLSearchParams) => ({ q: query.get("q") }) }, () => []);
+      // @ts-expect-error -- A group has no action, so no submission to accept from another site.
+      group("c", { acceptCrossSite: true }, (route) => [route("/c")]);
       // @ts-expect-error -- A group must have children.
       group("b", {});
     };

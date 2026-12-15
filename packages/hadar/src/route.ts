@@ -31,8 +31,8 @@ export const GROUP: unique symbol = Symbol("hadar.group");
 
 const GROUP_NAME = /^[A-Za-z0-9_.-]+$/;
 
-// Options a group cannot have, since they belong to a route that owns a URL.
-const URL_OPTIONS = ["search", "params", "action", "notFound"] as const;
+// Options a group cannot have, since they belong to a route that owns a URL or an action.
+const URL_OPTIONS = ["search", "params", "action", "notFound", "acceptCrossSite"] as const;
 
 /** Whether `route` is a {@link Group}. */
 export function isGroup(route: AnyRoute): route is Group {

@@ -25,6 +25,8 @@ export interface ServerHost {
   begin(run: Run): LoadCache;
   newRun(url: URL): Run;
   location(url: URL): RouterLocation | null;
+  /** The branch the location matches before any guard runs. */
+  match(location: RouterLocation | null): BranchMatch;
   /** The branch the URL renders once its guards ran, or their redirect. */
   select(location: RouterLocation | null, run: Run): Promise<Selection | Redirect>;
   act(
@@ -74,6 +76,24 @@ const statusOf = (
   return status;
 };
 
+// Whether another site sent the submission, as Go's `http.CrossOriginProtection` and SvelteKit's `checkOrigin`
+// decide: by `Sec-Fetch-Site` when the browser sent it, else by `Origin`; a request with neither, such as from
+// curl or another server, is not a browser's, so no other site's page made it.
+const isCrossSite = (request: Request): boolean => {
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site !== null) {
+    return site !== "same-origin" && site !== "none";
+  }
+  const origin = request.headers.get("Origin");
+  return origin !== null && (origin === "null" || origin !== new URL(request.url).origin);
+};
+
+// Whether the route whose `action` would handle a submission to `found` takes one from another site.
+const acceptsCrossSite = (found: BranchMatch): boolean => {
+  const handler = found.levels.findLast((level) => hooksOf(level).action !== undefined);
+  return handler !== undefined && hooksOf(handler).acceptCrossSite === true;
+};
+
 export async function serverLoad(
   host: ServerHost,
   path: URL | string,
@@ -119,6 +139,12 @@ export async function serverLoad(
     }
     return { state: host.state(), status, settled: Promise.resolve(status), redirect: written };
   };
+  if (submission && isCrossSite(request) && !acceptsCrossSite(host.match(location))) {
+    if (inspector.has()) {
+      inspector.emit({ type: "navigation-cancel", navigation: run.id, url: url.href, reason: "blocked" });
+    }
+    return { state: host.state(), status: 403, settled: Promise.resolve(403), redirect: null };
+  }
   try {
     const selected = await host.select(location, run);
     signal.throwIfAborted();
