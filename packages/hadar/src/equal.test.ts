@@ -15,7 +15,7 @@ describe("isEqual", () => {
     expect(isEqual(new URLSearchParams("a=1"), new URLSearchParams("a=1"))).toBe(false);
   });
 
-  it("compares a Map by its entries, keys by identity and values deeply", () => {
+  it("compares a Map by its entries, matching each object key to a distinct equal key", () => {
     const key = { id: 1 };
     expect(isEqual(new Map(), new Map())).toBe(true);
     expect(isEqual(new Map([["a", { b: [1] }]]), new Map([["a", { b: [1] }]]))).toBe(true);
@@ -24,7 +24,48 @@ describe("isEqual", () => {
     expect(isEqual(new Map([["a", undefined]]), new Map([["b", undefined]]))).toBe(false);
     expect(isEqual(new Map([[NaN, 1]]), new Map([[NaN, 1]]))).toBe(true);
     expect(isEqual(new Map([[key, 1]]), new Map([[key, 1]]))).toBe(true);
-    expect(isEqual(new Map([[key, 1]]), new Map([[{ id: 1 }, 1]]))).toBe(false);
+    expect(isEqual(new Map([[key, 1]]), new Map([[{ id: 1 }, 1]]))).toBe(true);
+    expect(isEqual(new Map([[key, 1]]), new Map([[{ id: 1 }, 2]]))).toBe(false);
+    expect(isEqual(new Map([[key, 1]]), new Map([[{ id: 2 }, 1]]))).toBe(false);
+    // Each key pairs with one key of the other Map, as a Set member pairs with one member.
+    expect(
+      isEqual(
+        new Map<unknown, number>([
+          [{ id: 1 }, 1],
+          [{ id: 1 }, 2],
+        ]),
+        new Map<unknown, number>([
+          [{ id: 1 }, 2],
+          [{ id: 1 }, 1],
+        ]),
+      ),
+    ).toBe(true);
+    expect(
+      isEqual(
+        new Map<unknown, number>([
+          [{ id: 1 }, 1],
+          [{ id: 2 }, 1],
+        ]),
+        new Map<unknown, number>([
+          [{ id: 1 }, 1],
+          [{ id: 1 }, 1],
+        ]),
+      ),
+    ).toBe(false);
+    // A key the other Map holds itself matches it, not an equal copy.
+    expect(
+      isEqual(
+        new Map<unknown, number>([
+          [key, 1],
+          [{ id: 1 }, 2],
+        ]),
+        new Map<unknown, number>([
+          [key, 1],
+          [{ id: 1 }, 2],
+        ]),
+      ),
+    ).toBe(true);
+    expect(isEqual(new Map([[key, 1]]), new Map([[structuredClone(key), 1]]))).toBe(true);
     expect(
       isEqual(
         new Map([["a", 1]]),

@@ -68,15 +68,25 @@ const equalObjects = (a: object, b: object, comparing: Comparing): boolean => {
   );
 };
 
-// Keys match as the Map itself matches them; a copy made by `structuredClone` keeps primitive keys.
+// A key the other Map holds itself matches at once; each other object key needs its own equal key there, with an
+// equal value, as a Set member does. A copy made by `structuredClone` keeps primitive keys but not object ones.
 const equalMaps = (a: Map<unknown, unknown>, b: Map<unknown, unknown>, comparing: Comparing): boolean => {
   if (a.size !== b.size) {
     return false;
   }
+  const unmatched = Array.from(b.keys()).filter((key) => !a.has(key));
   for (const [key, value] of a) {
-    if (!b.has(key) || !equal(value, b.get(key), comparing)) {
+    if (b.has(key)) {
+      if (!equal(value, b.get(key), comparing)) {
+        return false;
+      }
+      continue;
+    }
+    const index = unmatched.findIndex((other) => equal(key, other, comparing) && equal(value, b.get(other), comparing));
+    if (index < 0) {
       return false;
     }
+    unmatched.splice(index, 1);
   }
   return true;
 };
