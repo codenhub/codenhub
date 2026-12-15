@@ -15,7 +15,7 @@ const reviewed = new Map([
   ["number", "c41a3c99366c39faf3c43c9815cdb7c29a98721642e6622e39f698aa15a79031"],
 ]);
 
-const internal = "\0optimizer-validation";
+export const internal = "\0optimizer-validation";
 const helpers = `
 export function __emptyString(){
   const checks=[];
@@ -38,7 +38,13 @@ export function specializeCalls(code: string) {
   if (!code.includes("@codenhub/validation") || code.includes("\\u")) {
     return;
   }
-  const body = parseAst(code).body;
+  let body: ReturnType<typeof parseAst>["body"];
+  try {
+    body = parseAst(code).body;
+  } catch {
+    // Left unchanged, so Rolldown builds or reports the module as it would without this step.
+    return;
+  }
   const imports = new Map<string, string>();
   for (const statement of body) {
     if (statement.type !== "ImportDeclaration" || statement.source.value !== "@codenhub/validation") {
@@ -116,12 +122,11 @@ export function specializeCalls(code: string) {
   };
 }
 
-/** Hide the private helpers behind a facade so namespace imports keep exactly their original keys. */
-export async function planSpecialization(file: string) {
-  const code = (await readFile(file, "utf8")).replaceAll("\r\n", "\n");
-  if ([...names.values()].some((name) => code.includes(name)) || code.includes("import.meta")) {
-    return;
-  }
+/**
+ * The names a library exports, when it is one module of declarations ending in a plain export list and
+ * every reviewed declaration has its reviewed hash, so a facade can re-export exactly those names.
+ */
+export function reviewLibrary(code: string, reviewed: ReadonlyMap<string, string>) {
   const remaining = new Map(reviewed);
   const exposed: string[] = [];
   for (const statement of parseAst(code).body) {
@@ -149,7 +154,17 @@ export async function planSpecialization(file: string) {
       remaining.delete(id.name);
     }
   }
-  if (remaining.size || !exposed.includes("string") || !exposed.includes("number")) {
+  return remaining.size ? undefined : exposed;
+}
+
+/** Hide the private helpers behind a facade so namespace imports keep exactly their original keys. */
+export async function planSpecialization(file: string) {
+  const code = (await readFile(file, "utf8")).replaceAll("\r\n", "\n");
+  if ([...names.values()].some((name) => code.includes(name)) || code.includes("import.meta")) {
+    return;
+  }
+  const exposed = reviewLibrary(code, reviewed);
+  if (!exposed?.includes("string") || !exposed.includes("number")) {
     return;
   }
   const calls: string[] = [];
@@ -172,7 +187,9 @@ export async function planSpecialization(file: string) {
       }
       const result = specializeCalls(source);
       if (result) {
-        calls.push(...result.calls);
+        for (const call of result.calls) {
+          calls.push(call);
+        }
         return result.code;
       }
       return null;

@@ -148,6 +148,10 @@ Inherited from [`Config`](index.md#config--languages).
 
 Inherited from [`Config`](index.md#config--output).
 
+#### Config › pages
+
+Inherited from [`Config`](index.md#config--pages).
+
 #### Config › report
 
 Inherited from [`Config`](index.md#config--report).

@@ -60,6 +60,15 @@ Run `npx parcel build src/index.html`. The stylesheet in `dist/` holds the `.wid
 
 **A `postcss.config.mjs` works too,** as `plugins: [frisket(config)]`, but Parcel then warns that a JavaScript config loses its caching, and suggests `.postcssrc.json`.
 
+**Import a package's stylesheet from a stylesheet of yours.** Parcel runs the project's PostCSS config only on the project's own files, never on one inside `node_modules`. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` listed, an `import "bootstrap/dist/css/bootstrap.css"` in `src/index.js`, or a `<link>` to the file, ships it whole. Import it from a stylesheet in `src` instead, and the plugin replaces that `@import` with the trimmed rules:
+
+```css
+/* src/app.css */
+@import "bootstrap/dist/css/bootstrap.css";
+```
+
+Then link or import `src/app.css`. Parcel's own `npm:` prefix, as `@import "npm:bootstrap/dist/css/bootstrap.css"`, is not matched, and ships the file whole.
+
 **Keep `dist` and `.parcel-cache` in `.gitignore`.** The plugin reads every file under the project that `.gitignore` does not exclude, and Parcel keeps the files of earlier builds in `dist`.
 
 ## Next

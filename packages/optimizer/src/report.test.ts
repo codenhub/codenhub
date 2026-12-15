@@ -1,10 +1,10 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, expect, it, vi } from "vitest";
 
-import { analyze, search } from "./analysis.ts";
+import { analyze, complementaryPairs, search, type Candidate } from "./analysis.ts";
 import * as runner from "./benchmark.ts";
 import * as browser from "./browser.ts";
 import { optimize } from "./report.ts";
@@ -13,6 +13,81 @@ const roots: string[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+it("keeps peers out of size comparisons and includes them in both timing runners", async () => {
+  const entry = await fixture();
+  const peer = join(entry.root, "node_modules", "example-peer");
+  await mkdir(peer, { recursive: true });
+  await writeFile(join(peer, "package.json"), JSON.stringify({ type: "module", exports: "./index.js" }));
+  await writeFile(join(peer, "index.js"), 'export const value="peer-value";');
+  await writeFile(entry.file, 'export {value} from "example-peer";');
+  const file = join(entry.root, "workload.mjs");
+  await writeFile(
+    file,
+    `export const fixtures=[{prepare({value}) {
+    return {run:()=>value, inspect:x=>x, check:x=>{if(x!=="peer-value")throw Error()}};
+  }}];`,
+  );
+  const project = { entries: { ".": { ...entry, combinations: [], peers: ["example-peer"] } } };
+  const workloads = {
+    file,
+    fixtures: [
+      {
+        id: "peer",
+        entry: ".",
+        names: ["value"],
+        budget: {},
+        prepare() {
+          throw Error();
+        },
+      },
+    ],
+  };
+  const sizes = await optimize(project, project);
+  const node = await optimize(project, project, workloads);
+  expect(node.entries[0].working).toEqual(sizes.entries[0].working);
+  expect(node.entries[0].timingPeers).toEqual(["example-peer"]);
+  expect(node.entries[0].timings[0].outcome).toBe("no improvement");
+  const measure = vi.spyOn(browser, "measureBrowsers").mockResolvedValue([]);
+  await optimize(project, project, { ...workloads, browser: true });
+  const [item] = measure.mock.calls[0][1];
+  expect(item.before).toBe(item.after);
+  expect(item.before).toContain("peer-value");
+  expect(item.before).not.toContain("example-peer");
+  await rm(peer, { recursive: true });
+  const unavailable = await optimize(project, project, workloads);
+  expect(unavailable.entries[0].timings[0]).toMatchObject({
+    outcome: "inconclusive",
+    reason: "Could not bundle installed peers for timing.",
+  });
+}, 15000);
+
+it("reuses a leading pair across encodings and considers a different transfer winner", async () => {
+  const current = (await analyze(await fixture())).consumers.slice(0, 1);
+  const original = current[0];
+  function change(file: string, minified: number, compressed: number): Candidate {
+    const size = {
+      ...original.size,
+      minified: original.size.minified - minified,
+      gzip: original.size.gzip - compressed,
+      brotli: original.size.brotli - compressed,
+    };
+    return {
+      file,
+      consumers: [{ ...original, size }],
+      changes: [],
+      records: 0,
+      path: [file],
+      declarations: [],
+      kind: "split",
+    };
+  }
+  const singles = [change("a", 30, 1), change("a", 25, 2), change("b", 20, 8), change("c", 10, 12)];
+  expect(complementaryPairs(singles, current).map((pair) => pair.map((item) => item.file))).toEqual([
+    ["a", "b"],
+    ["b", "c"],
+  ]);
 });
 
 it.each(["node", "browser"])("rebundles two modules and reuses an unchanged %s workload", async (runtime) => {

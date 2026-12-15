@@ -54,13 +54,15 @@ module.exports = {
     rules: [
       {
         test: /\.css$/,
-        use: [MiniCssExtractPlugin.loader, "css-loader", "postcss-loader"],
+        use: [MiniCssExtractPlugin.loader, { loader: "css-loader", options: { importLoaders: 1 } }, "postcss-loader"],
       },
     ],
   },
   plugins: [new MiniCssExtractPlugin()],
 };
 ```
+
+`importLoaders: 1` has `css-loader` run each stylesheet it reaches through an `@import` through `postcss-loader` too. Without it, a listed stylesheet imported by a stylesheet that is itself imported, as `app.css` imports `theme.css`, which imports `widgets.css`, ships whole.
 
 Import the listed stylesheet directly from JavaScript. If your rules live in `src/app.css`, list `css("./src/app.css")` and keep your usual import of that file.
 
@@ -78,6 +80,8 @@ Run `npx webpack --mode production`. `dist/main.css` holds the `.widget` rule an
 ## What to know
 
 **Add the output to `.gitignore`, or the watch never stops.** The plugin reads every file under the project that `.gitignore` does not exclude, and tells webpack it depends on each folder it read, so that a template you edit starts a build. An old bundle in `dist` that names a class keeps its rule, and each build's output starts the next one. If the output must stay out of `.gitignore`, `watchOptions: { ignored: "**/dist" }` stops the loop, though not the stale rules.
+
+**Write the [report](../configuration.md#report) where the watch does not look.** The plugin writes it after each stylesheet it changes, and a report under the project, outside `.gitignore`, starts the next build, which writes it again: a `report` of `frisket-report.json` or `src/frisket-report.json` rebuilt hundreds of times in half a minute. Name a folder `.gitignore` excludes, as `report: "node_modules/.cache/frisket/report.json"`.
 
 **A CommonJS config works as well.** `postcss.config.js` or `.cjs` may `require("frisket/postcss")`, and the string form, `plugins: { "frisket/postcss": {} }`, loads `frisket.config.mjs` itself.
 

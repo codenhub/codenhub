@@ -79,6 +79,34 @@ describe("replaying a comparison", () => {
     expect(decide({ ...evidence, deltas: [-1, 1] }).outcome).toBe("review");
     expect(decide({ ...evidence, contract: "unverified" }).outcome).toBe("inconclusive");
   });
+  it.each([
+    ["a non-numeric timing", { comparison: [{ ...evidence.comparison[0], candidate: { startup: "1" } }] }],
+    ["a missing side", { calibration: [{ baseline: evidence.calibration[0].baseline }] }],
+    ["a non-finite size delta", { deltas: [Number.NaN] }],
+    ["an unknown contract", { contract: "skipped" }],
+  ])("refuses to replay %s", (_, change) => {
+    expect(decide({ ...evidence, ...change } as unknown as Evidence)).toEqual({
+      outcome: "inconclusive",
+      reason: "Invalid evidence.",
+    });
+  });
+  it.each([
+    ["a negative startup limit", { startup: -1 }],
+    ["an infinite first-use limit", { firstUse: Number.POSITIVE_INFINITY }],
+    ["a fractional call count", { calls: 1.5 }],
+    ["zero calls", { calls: 0 }],
+    ["an unknown frequency", { frequency: "rare" }],
+  ])("never replaces %s with a default", (_, change) => {
+    expect(decide({ ...evidence, budget: { ...evidence.budget, ...change } } as Evidence)).toEqual({
+      outcome: "inconclusive",
+      reason: "Invalid budget.",
+    });
+  });
+  it("accepts a zero budget as no increase allowed", () => {
+    expect(decide({ ...evidence, comparison: samples(0, 4), budget: { ...evidence.budget, startup: 0 } }).outcome).toBe(
+      "reject",
+    );
+  });
   it("rejects a broken guarantee even without timings", () => {
     expect(decide({ ...evidence, contract: "failed", comparison: [] }).outcome).toBe("reject");
   });

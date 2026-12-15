@@ -69,6 +69,7 @@ it("specializes imported calls only, leaving options, escapes and shadowing alon
   expect(candidate.code).toContain("__emptyString_()");
   expect(candidate.code).toContain("number({min:1}),text,()=>text(),(text)=>text()");
   expect(specializeCalls('import {string} from "other"; export const a=string();')).toBeUndefined();
+  expect(specializeCalls('import {string} from "@codenhub/validation"; return string();')).toBeUndefined();
 });
 
 it("keeps real Validation results, metadata and fresh identities across specialized builds", async () => {
@@ -86,6 +87,16 @@ it("keeps real Validation results, metadata and fresh identities across speciali
     const plan = (await planSpecialization(file))!;
     const example = new URL("../../validation/optimize/signup.mjs", import.meta.url);
     const main = join(root, "consumer.mjs");
+    await writeFile(main, await readFile(example, "utf8"));
+    const app = { file: main, id: "signup" };
+    const normal = await analyzeApplication(app, project, project);
+    expect(normal.candidates.some((candidate) => candidate.kind === "compile-schema")).toBe(false);
+    const enabled = await analyzeApplication({ ...app, compileSchemas: true }, project, project);
+    const compiled = enabled.candidates.find((candidate) => candidate.kind === "compile-schema")!;
+    const leaves = enabled.candidates.find((candidate) => candidate.kind === "specialize")!;
+    expect(compiled.calls).toEqual(["object"]);
+    expect(leaves.calls).toEqual(["number", "string"]);
+    expect(compiled.sizes.total.minified).toBeLessThan(leaves.sizes.total.minified);
     await writeFile(
       main,
       (await readFile(example, "utf8")) +

@@ -1,17 +1,36 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import type { Paths } from "./core/paths.ts";
 import { rebase as rebaseWith } from "./core/rebase.ts";
 import type { Edits } from "./positions.ts";
+
+/** `node:path`, and whether a file is on disk, as the command, `build()`, and the plugins read paths. */
+export const NODE_PATHS: Paths = {
+  sep: path.sep,
+  resolve: path.resolve,
+  relative: path.relative,
+  dirname: path.dirname,
+  basename: path.basename,
+  isAbsolute: path.isAbsolute,
+  isFile: (file) => {
+    try {
+      return fs.statSync(file).isFile();
+    } catch {
+      return false;
+    }
+  },
+};
 
 /**
  * Returns `css`, read from the file `from`, as it reads from the file `to`:
  * each relative path an `@import`, a `url()`, or a `composes` names is rewritten to reach the
  * same file. A stylesheet written elsewhere than the one it trims keeps its
- * fonts, images, and imports.
+ * fonts, images, and imports; a package it imports stays as written, and its source map
+ * comment goes.
  */
 export function rebase(css: string, from: string, to: string, edits?: Edits): string {
-  return rebaseWith(css, from, to, edits, path);
+  return rebaseWith(css, from, to, edits, NODE_PATHS);
 }
 
 /* A replaced import that names a file, as the source of a plain stylesheet

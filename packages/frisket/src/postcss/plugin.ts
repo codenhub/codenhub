@@ -13,10 +13,11 @@ import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
 import { globBase, ProjectScan } from "../plugins/scan.ts";
 import { Edits, type Positions } from "../positions.ts";
-import { fileOf, rebase } from "../rebase.ts";
+import { fileOf, NODE_PATHS, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, type Report, writeReport } from "../report.ts";
 import { type Config, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
 import { dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
+import { resolveImport } from "./resolve.ts";
 
 const LABEL = "frisket/postcss";
 
@@ -25,6 +26,10 @@ interface Replaced {
   source: Source;
   specifier: string;
   file: string | undefined;
+  /* For a `css()` entry that names no file, as a package's stylesheet named
+     without `./node_modules/`, the file it names as an import would, so an
+     import of that file reaches the source, which then fails to read it. */
+  resolved: string | undefined;
 }
 
 // An `@import` of a stylesheet, read: what it names and what follows that, such as `layer(base)` or a media query.
@@ -49,14 +54,15 @@ interface Import {
  *   sources or a `content` that is not an array of non-empty strings. The
  *   stylesheet's processing fails instead for a replaced import followed by
  *   another `@import`, one with conditions, a `content` entry that matches no
- *   file, a file the plugin cannot read, a source that fails, or a `@compose`
- *   it cannot expand.
+ *   file, a file the plugin cannot read, a report it cannot write, a source
+ *   that fails, or a `@compose` it cannot expand.
  *
  * @param config - The sources to write and, optionally, `content`: what a
  *   `frisket.config.js` exports. Without it, or given an empty object, as a
  *   host that names plugins in JSON passes, the plugin loads the config file
  *   the command reads from the working directory when it first runs, and fails
- *   the stylesheet's processing when there is none.
+ *   the stylesheet's processing when there is none or it exports a list of
+ *   configs, which only the command builds.
  * @returns The PostCSS plugin.
  */
 export const frisket = (config?: Config): Plugin => {
@@ -111,15 +117,19 @@ export const frisket = (config?: Config): Plugin => {
       const from = root.source?.input.file;
       const self = from === undefined ? undefined : listedAs(replaced, from);
       const imports = importsOf(root);
+      const dir = from === undefined ? process.cwd() : path.dirname(from);
+      const byFile = replaced.some(({ file, resolved }) => file !== undefined || resolved !== undefined);
       const matchesIn = (found: readonly Import[]) =>
         found.flatMap((imported) => {
-          const match = replaced.find((candidate) => isImportOf(candidate, imported.request, from));
+          // Resolved once, and only when a source replaces a file.
+          const target = byFile ? resolveImport(imported.request, dir) : undefined;
+          const match = replaced.find((candidate) => isImportOf(candidate, imported.request, target));
 
           return match === undefined ? [] : [{ imported, match }];
         });
       const matched = matchesIn(imports);
       const appended = own.filter((source) =>
-        imports.some(({ request }) => "after" in source.delivery && request === source.delivery.after),
+        imports.some(({ request }) => "after" in source.delivery && nameOf(request) === source.delivery.after),
       );
 
       if (self === undefined && matched.length === 0 && appended.length === 0) {
@@ -128,14 +138,14 @@ export const frisket = (config?: Config): Plugin => {
       assertReplaceable(imports, new Set(matched.map(({ imported }) => imported)));
       await oneAtATime(async () => {
         // A plain stylesheet may have changed since the run before, and with it the classes it claims.
-        await loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" }));
+        await loadOrFail(() => loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" })));
         loaded.add(root);
         /* The stylesheet being processed is trimmed as PostCSS hands it over,
            with what earlier plugins changed, rather than as the file reads. */
         const read = self === undefined ? undefined : originsOf(root, postcss.stringify);
 
         if (self !== undefined) {
-          await stylesheetOf(self)!.load(sources, undefined, read!.text);
+          await loadOrFail(() => stylesheetOf(self)!.load(sources, undefined, read!.text));
         }
         claims.forget();
 
@@ -252,6 +262,12 @@ export const frisket = (config?: Config): Plugin => {
         for (const css of rest.slice(matched.length)) {
           root.append(postcss.parse(css, { from }).nodes);
         }
+        // Each listed stylesheet inlined, which a bundler reads no other way, so editing it runs this one again.
+        for (const file of new Set(matched.map(({ match }) => match.file ?? match.resolved))) {
+          if (file !== undefined) {
+            result.messages.push({ type: "dependency", plugin: "frisket", file, parent: from });
+          }
+        }
 
         /* The folders read, so a bundler that watches runs this stylesheet
            again when a file there changes, is created, or is deleted: each
@@ -317,17 +333,20 @@ export const frisket = (config?: Config): Plugin => {
         expanded = await oneAtATime(async () => {
           // A run that only composes loaded nothing, and a plain stylesheet may have changed since the run before.
           if (!loaded.has(root)) {
-            await loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" }));
+            await loadOrFail(() => loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" })));
           }
 
           return expandCompose(css, {
             file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
             sources,
             edits,
-            rebase: rebaseComposed(from, path),
+            rebase: rebaseComposed(from, NODE_PATHS),
           });
         });
       } catch (error) {
+        if (error instanceof Error && error.message.startsWith(`${LABEL}: `)) {
+          throw error;
+        }
         throw pluginError(LABEL, error instanceof Error ? error.message : String(error), error);
       }
       // Expansion reparses the whole root, including the files inlined by other plugins.
@@ -417,7 +436,15 @@ function setupOf(config: Config): Setup {
     }),
     replaced: sources.flatMap((source) =>
       "replaces" in source.delivery
-        ? source.delivery.replaces.map((specifier) => ({ source, specifier, file: fileOf(specifier) }))
+        ? source.delivery.replaces.map((specifier) => {
+            const file = fileOf(specifier);
+            const resolved =
+              file === undefined && stylesheetOf(source) !== undefined
+                ? resolveImport(specifier, process.cwd())
+                : undefined;
+
+            return { source, specifier, file, resolved };
+          })
         : [],
     ),
     own: sources.filter((source) => "module" in source.delivery),
@@ -458,25 +485,35 @@ function listedAs(replaced: readonly Replaced[], from: string): Source | undefin
     return undefined;
   }
 
-  return replaced.find((candidate) => candidate.file === file && stylesheetOf(candidate.source) !== undefined)?.source;
+  return replaced.find(
+    (candidate) => (candidate.file ?? candidate.resolved) === file && stylesheetOf(candidate.source) !== undefined,
+  )?.source;
 }
 
 /* Whether an import names what a source replaces: a package by its exact
-   name, a file by the file it reaches from the importing stylesheet. */
-function isImportOf({ specifier, file }: Replaced, request: string, from: string | undefined): boolean {
-  if (file === undefined) {
-    return request === specifier;
-  }
-  if (!/^\.{0,2}[\\/]/.test(request) && !path.isAbsolute(request)) {
-    return false;
+   name, a file by the file `target` is, the one the import reaches from the
+   importing stylesheet, by its path or its package's. */
+function isImportOf({ specifier, file, resolved }: Replaced, request: string, target: string | undefined): boolean {
+  if (file !== undefined) {
+    return target === file;
   }
 
+  return nameOf(request) === specifier || (resolved !== undefined && target === resolved);
+}
+
+// A package's name as an import writes it, without the `~` webpack writes before it.
+function nameOf(request: string): string {
+  return /^~[^/\\]/.test(request) ? request.slice(1) : request;
+}
+
+/* A source's stylesheet that cannot be read, or whose `@compose` cannot be
+   expanded, fails naming the plugin; the message says why, so the error it
+   wraps, with a stack of its own, is left out. */
+async function loadOrFail(load: () => Promise<void>): Promise<void> {
   try {
-    return (
-      fs.realpathSync.native(path.resolve(from === undefined ? process.cwd() : path.dirname(from), request)) === file
-    );
-  } catch {
-    return false;
+    await load();
+  } catch (error) {
+    throw pluginError(LABEL, error instanceof Error ? error.message : String(error));
   }
 }
 

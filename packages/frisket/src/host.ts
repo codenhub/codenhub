@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { Host } from "./core/build.ts";
-import { fileOf } from "./rebase.ts";
+import { fileOf, NODE_PATHS } from "./rebase.ts";
 
 /** A file as the system resolves it, or resolved as given while nothing is there. */
 export function realPathOf(file: string): string {
@@ -14,4 +14,4 @@ export function realPathOf(file: string): string {
 }
 
 /** How the command, `build()`, and the plugins read paths: as Node.js does, on the files on disk. */
-export const NODE_HOST: Host = { paths: path, realPath: realPathOf, fileOf };
+export const NODE_HOST: Host = { paths: NODE_PATHS, realPath: realPathOf, fileOf };

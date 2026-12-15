@@ -7,7 +7,7 @@ import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanne
 
 import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check.ts";
 import { ask, checkConfig, cssOf, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD } from "./claims.ts";
-import { CONFIG_FILES, configFileOf, loadConfig } from "./config.ts";
+import { CONFIG_FILES, loadConfigs } from "./config.ts";
 import { buildCss as buildFrom, checkFiles, type ScanOptions as CoreScanOptions, scanProject } from "./core/build.ts";
 import { NODE_HOST } from "./host.ts";
 import { minify } from "./minify.ts";
@@ -48,7 +48,8 @@ const USAGE = `Usage: ${BIN} build [<stylesheet.css> ...] [--content <glob> ...]
 
 build writes one stylesheet from the sources a config file lists, and the
 stylesheets the command names, holding only the classes the project's files
-name. With a stylesheet named, the config is optional.
+name. With a stylesheet named, the config is optional. A config file that
+exports a list of configs writes one stylesheet for each, to its own output.
 
 why reads the same inputs and writes nothing. It says where the project shows
 the query, a name such as .card, table, #main, or [data-state], or a whole
@@ -62,12 +63,15 @@ Options:
   -c, --content <glob>   Files to read for classes, relative to the current
                          directory, added to the config's content. Repeat for
                          more globs. Quote each glob.
-  --pages <glob>         Built HTML pages to check, for check only. Repeat for
-                         more globs. Quote each glob.
+  --pages <glob>         Built HTML pages to check, for check only, for each
+                         config that names no pages. Repeat for more globs.
+                         Quote each glob.
   -o, --output <file>    Stylesheet to write, in place of the config's output.
-                         Parent directories are created.
+                         Parent directories are created. Not with a list of
+                         configs, each of which names its own.
   --report <file>        Also write what was removed, and why, as JSON, in
-                         place of the config's report.
+                         place of the config's report. Not with a list of
+                         configs.
   --config <file>        Config file to read. Defaults to the first of
                          ${CONFIG_FILES.join(", ")}
                          in the current directory.
@@ -106,7 +110,7 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     } else if (parsed.command === "check") {
       return await checkAndTell(parsed, io);
     } else if (parsed.query !== undefined) {
-      for (const line of await explainQuery(parsed, parsed.query, io)) {
+      for (const line of await explainQueries(parsed, parsed.query, io)) {
         io.stdout(line);
       }
     } else {
@@ -125,11 +129,20 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
 }
 
 async function buildAndTell(options: CommandOptions, io: CliIo): Promise<void> {
-  const { output, report, notices, kept } = await buildFile(options, io);
+  const { entries } = await configsOf(options, io);
+
+  for (const entry of entries) {
+    // oxlint-disable-next-line no-await-in-loop -- one config at a time, so its lines stay together and a failure stops the rest
+    await buildEntryAndTell(options, entry, io);
+  }
+}
+
+async function buildEntryAndTell(options: CommandOptions, entry: Entry, io: CliIo): Promise<void> {
+  const { output, report, notices, kept } = await within(entry, () => buildFile(options, entry.config, io));
   const { size } = await fs.stat(output);
 
   for (const notice of notices) {
-    io.stderr(`${BIN}: ${notice}`);
+    io.stderr(`${BIN}: ${entry.label === undefined ? "" : `${entry.label}: `}${notice}`);
   }
   io.stdout(`${output} ${size} bytes`);
   if (report !== undefined) {
@@ -142,42 +155,76 @@ async function buildAndTell(options: CommandOptions, io: CliIo): Promise<void> {
 
 /* Builds again on each change to a file the build read, until `io.signal`
    aborts. The config was loaded by the first build, and Node.js keeps it, so
-   a change to it asks for a restart. */
+   a change to it asks for a restart. Each config of a list builds again only
+   for a change in a folder it reads, one build at a time. */
 async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> {
-  const { config, file: configFile, label } = await configOf(options, io);
-  const output = path.resolve(io.cwd, options.output ?? config.output!.trim());
-  const report = options.report ?? config.report?.trim();
-  const stylesheets = config.sources.flatMap((source) => stylesheetOf(source)?.file ?? []);
+  const { entries, file: configFile, label } = await configsOf(options, io);
+  // Every config's output and report, so that one config's write starts no build of another.
+  const written = entries.flatMap(({ config }) => {
+    const report = options.report ?? config.report?.trim();
+
+    return [
+      path.resolve(io.cwd, options.output ?? config.output!.trim()),
+      ...(report === undefined ? [] : [path.resolve(io.cwd, report)]),
+    ];
+  });
+  let building = Promise.resolve();
 
   io.stdout("watching for changes; press Ctrl+C to stop.");
-  await watch({
-    folders: [
-      ...[...(config.content ?? []), ...options.content].map((entry) => folderOf(entry, io.cwd)),
-      ...stylesheets.map((file) => path.dirname(file)),
-    ],
-    written: report === undefined ? [output] : [output, path.resolve(io.cwd, report)],
-    configFile,
-    signal: io.signal ?? new AbortController().signal,
-    rebuild: async () => {
-      try {
-        await buildAndTell(options, io);
-      } catch (error) {
-        io.stderr(`${BIN}: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    },
-    configChanged: () => io.stderr(`${BIN}: ${label!} changed; restart the command to use it.`),
-  });
+  await Promise.all(
+    entries.map(({ config }, index) =>
+      watch({
+        folders: [
+          ...[...(config.content ?? []), ...options.content].map((entry) => folderOf(entry, io.cwd)),
+          ...config.sources.flatMap((source) => stylesheetOf(source)?.file ?? []).map((file) => path.dirname(file)),
+        ],
+        written,
+        // Watched once, so a change asks for a restart once.
+        configFile: index === 0 ? configFile : undefined,
+        signal: io.signal ?? new AbortController().signal,
+        rebuild: () =>
+          (building = building.then(async () => {
+            try {
+              // The config again, as the first build read it, with its stylesheets read afresh.
+              await buildEntryAndTell(options, (await configsOf(options, io)).entries[index]!, io);
+            } catch (error) {
+              io.stderr(`${BIN}: ${error instanceof Error ? error.message : String(error)}`);
+            }
+          })),
+        configChanged: () => io.stderr(`${BIN}: ${label!} changed; restart the command to use it.`),
+      }),
+    ),
+  );
 }
 
-/* The config, with a css() source after its own for each stylesheet the
-   command names, and its file, which a stylesheet named makes optional. A
-   stylesheet keeps the name it was given, relative to the directory css()
-   resolves it against. */
-async function configOf(
+/** One config the command builds, and its name in messages when the file exports a list. */
+interface Entry {
+  readonly config: CheckedConfig;
+  readonly label: string | undefined;
+}
+
+// Runs `step` for one config, naming the config in its failure when the file exports a list.
+async function within<T>(entry: Entry, step: () => Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (error) {
+    if (entry.label === undefined) {
+      throw error;
+    }
+    throw new Error(`${entry.label}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
+}
+
+/* The configs, and their file, which a stylesheet named makes optional. A
+   single config gets a css() source after its own for each stylesheet the
+   command names, keeping the name it was given, relative to the directory
+   css() resolves it against. A list takes no stylesheet, --output, or
+   --report, which would belong to no one of its configs. */
+async function configsOf(
   options: CommandOptions,
   io: CliIo,
 ): Promise<{
-  config: CheckedConfig;
+  entries: readonly Entry[];
   file: string | undefined;
   label: string | undefined;
 }> {
@@ -188,15 +235,39 @@ async function configOf(
     CONFIG_FILES.some((name) => existsSync(path.join(io.cwd, name)));
 
   if (!hasFile) {
-    return { config: { sources: named }, file: undefined, label: undefined };
+    return { entries: [{ config: { sources: named }, label: undefined }], file: undefined, label: undefined };
   }
 
   const other = `name it with --config, or name a stylesheet, as in ${BIN} build app.css`;
-  const { file, label } = configFileOf(options.config, io.cwd, other);
-  const config = await loadConfig(options.config, io.cwd, other);
+  const { entries, isList, file, label } = await loadConfigs(options.config, io.cwd, other);
+
+  if (isList) {
+    const list = `${label} exports a list of configs, so`;
+
+    if (options.stylesheets.length > 0) {
+      throw new Error(
+        `${list} ${options.stylesheets[0]!} belongs to no one config; list it in the sources of the config it is for.`,
+      );
+    }
+    for (const [flag, value] of [
+      ["output", options.output],
+      ["report", options.report],
+    ] as const) {
+      if (value !== undefined) {
+        throw new Error(`${list} --${flag} names no one config's file; set ${flag} in each config instead.`);
+      }
+    }
+
+    return { entries, file, label };
+  }
+
+  const { config } = entries[0]!;
+  // A stylesheet the config lists already, as after the quick start's command gained a config, is trimmed once.
+  const listed = new Set(config.sources.flatMap((source) => stylesheetOf(source)?.file ?? []).map(NODE_HOST.realPath));
+  const added = named.filter((source) => !listed.has(NODE_HOST.realPath(stylesheetOf(source)!.file)));
 
   return {
-    config: { ...config, sources: [...config.sources, ...named] },
+    entries: [{ config: { ...config, sources: [...config.sources, ...added] }, label: undefined }],
     file,
     label,
   };
@@ -264,10 +335,8 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
     const pages = values.pages ?? [];
 
     // A quoted variable left empty, as in `--pages "$PAGES"`, would name the working directory.
-    if (pages.length === 0 || pages.some((entry) => entry.trim() === "")) {
-      throw new Error(
-        'missing --pages; name the HTML your build wrote, as in --pages "dist/**/*.html", after building the site.',
-      );
+    if (pages.some((entry) => entry.trim() === "")) {
+      throw new Error(MISSING_PAGES);
     }
 
     return {
@@ -456,6 +525,7 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
 
 async function buildFile(
   options: CommandOptions,
+  config: CheckedConfig,
   io: CliIo,
 ): Promise<{
   output: string;
@@ -465,7 +535,6 @@ async function buildFile(
 }> {
   assertNodeVersion(io.nodeVersion);
 
-  const { config } = await configOf(options, io);
   const entries = [...(config.content ?? []), ...options.content];
   const given = options.output ?? config.output?.trim();
 
@@ -493,6 +562,7 @@ async function buildFile(
     given,
     shouldMinify: options.shouldMinify,
     isReporting: reportFile !== undefined,
+    isMeasuring: true,
     nodeVersion: io.nodeVersion,
   });
 
@@ -511,14 +581,50 @@ async function buildFile(
 }
 
 /* Runs the trim in memory, then tests each selector it removed against the
-   built pages, one page at a time. Exits with 1 when one matches, so CI can
-   stop a deploy. */
+   built pages, one page at a time, for each config in turn. Exits with 1 when
+   one matches, so CI can stop a deploy. */
 async function checkAndTell(options: CommandOptions, io: CliIo): Promise<number> {
   assertNodeVersion(io.nodeVersion);
 
-  const pages = findPages(options.pages, io.cwd);
+  const { entries } = await configsOf(options, io);
+  // Each config's own pages, or --pages for one that names none; every config needs some.
+  const pagesOf = entries.map((entry) =>
+    within(entry, async () => {
+      const own = entry.config.pages;
+
+      if (own === undefined && options.pages.length === 0) {
+        throw new Error(MISSING_PAGES);
+      }
+
+      return own === undefined ? findPages(options.pages, io.cwd, "--pages") : findPages(own, io.cwd, "pages");
+    }),
+  );
+  const pages = await Promise.all(pagesOf);
   const peers = await loadPeers();
-  const { config } = await configOf(options, io);
+  let code = 0;
+
+  for (const [index, entry] of entries.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- one config at a time, so its lines stay together
+    const lines = await within(entry, () => checkEntry(options, entry.config, pages[index]!, peers, io));
+
+    if (lines.hasMatch) {
+      code = 1;
+    }
+    for (const line of labelled(entry, lines.lines)) {
+      io.stdout(line);
+    }
+  }
+
+  return code;
+}
+
+async function checkEntry(
+  options: CommandOptions,
+  config: CheckedConfig,
+  pages: ReadonlySet<string>,
+  peers: Awaited<ReturnType<typeof loadPeers>>,
+  io: CliIo,
+): Promise<{ lines: string[]; hasMatch: boolean }> {
   const removed: RemovedSelector[] = [];
 
   await buildCss(config, {
@@ -534,7 +640,7 @@ async function checkAndTell(options: CommandOptions, io: CliIo): Promise<number>
   });
 
   const { matches, pageCount } = matchPages(
-    removed,
+    uniqueRemoved(removed),
     (function* () {
       for (const file of pages) {
         for (const text of readFiles([file], { cwd: io.cwd, failOnUnreadable: true })) {
@@ -544,15 +650,38 @@ async function checkAndTell(options: CommandOptions, io: CliIo): Promise<number>
     })(),
     peers,
   );
+  const keep = [...new Set(matches.flatMap((match) => match.missing))];
 
-  for (const match of matches) {
-    io.stdout(describeMatch(match));
-  }
-  io.stdout(
-    `Checked ${count(pageCount, "page")}: ${count(matches.length, "removed selector")} ${matches.length === 1 ? "matches" : "match"} an element.`,
-  );
+  return {
+    lines: [
+      ...matches.map(describeMatch),
+      `Checked ${count(pageCount, "page")}: ${count(matches.length, "removed selector")} ${matches.length === 1 ? "matches" : "match"} an element.`,
+      ...(keep.length === 0 ? [] : [`To keep every selector above, add to keep: ${JSON.stringify(keep)}`]),
+    ],
+    hasMatch: matches.length > 0,
+  };
+}
 
-  return matches.length > 0 ? 1 : 0;
+/* Each selector once per source: a stylesheet that repeats a rule, as in each
+   of its media queries, removes the same selector more than once. */
+function uniqueRemoved(removed: readonly RemovedSelector[]): RemovedSelector[] {
+  const seen = new Set<string>();
+
+  return removed.filter(({ source, selector }) => {
+    const key = `${source}\n${selector}`;
+
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+
+    return true;
+  });
+}
+
+// The lines for one config, under its name and indented, when the file exports a list.
+function labelled(entry: Entry, lines: readonly string[]): string[] {
+  return entry.label === undefined ? [...lines] : [`${entry.label}:`, ...lines.map((line) => `  ${line}`)];
 }
 
 function describeMatch(match: Match & { reason?: string }): string {
@@ -570,8 +699,11 @@ function count(n: number, one: string): string {
   return `${n} ${n === 1 ? one : `${one}s`}`;
 }
 
-/* The files the --pages entries name, each once. Every entry has to name a file. */
-function findPages(entries: readonly string[], cwd: string): Set<string> {
+const MISSING_PAGES =
+  'missing --pages; name the HTML your build wrote, as in --pages "dist/**/*.html", or list it as pages in the config, after building the site.';
+
+/* The files the --pages entries, or a config's pages, name, each once. Every entry has to name a file. */
+function findPages(entries: readonly string[], cwd: string, name: string): Set<string> {
   const pages = new Set<string>();
 
   for (const entry of entries) {
@@ -585,7 +717,7 @@ function findPages(entries: readonly string[], cwd: string): Set<string> {
         pages.add(file);
       }
     } catch (error) {
-      throw error instanceof UnmatchedEntryError ? new Error(`--pages ${error.message}`) : error;
+      throw error instanceof UnmatchedEntryError ? new Error(`${name} ${error.message}`) : error;
     }
   }
 
@@ -618,6 +750,8 @@ async function buildCss(
     isReporting: boolean;
     /** Where to note each selector removed, with nesting resolved, for `check`. */
     removed?: RemovedSelector[];
+    /** Whether to measure how much of each plain stylesheet the trim kept. */
+    isMeasuring?: boolean;
   },
 ): Promise<{
   css: string;
@@ -634,6 +768,7 @@ async function buildCss(
     minify: options.shouldMinify ? minify : undefined,
     isReporting: options.isReporting,
     removed: options.removed,
+    isMeasuring: options.isMeasuring,
   });
 }
 
@@ -670,13 +805,31 @@ function fromDisk(options: ScanOptions): CoreScanOptions {
   };
 }
 
-/* Answers `frisket why`: the same scan and trimming as a build, with what each
-   file showed kept, and no stylesheet or report written. The output, when one
-   is named, is left out of the files read, as a build leaves it out. */
-async function explainQuery(options: CommandOptions, query: Query, io: CliIo): Promise<string[]> {
+/* Answers `frisket why` for each config, under its name when the file exports a list. */
+async function explainQueries(options: CommandOptions, query: Query, io: CliIo): Promise<string[]> {
+  const { entries } = await configsOf(options, io);
+  const lines: string[] = [];
+
+  for (const entry of entries) {
+    // oxlint-disable-next-line no-await-in-loop -- one config at a time, as a build reads them
+    lines.push(...labelled(entry, await within(entry, () => explainQuery(options, entry.config, query, io))));
+  }
+
+  return lines;
+}
+
+/* Answers `frisket why` for one config: the same scan and trimming as a build,
+   with what each file showed kept, and no stylesheet or report written. The
+   output, when one is named, is left out of the files read, as a build leaves
+   it out. */
+async function explainQuery(
+  options: CommandOptions,
+  config: CheckedConfig,
+  query: Query,
+  io: CliIo,
+): Promise<string[]> {
   assertNodeVersion(io.nodeVersion);
 
-  const { config } = await configOf(options, io);
   const given = options.output ?? config.output?.trim();
   const shown: FileShown[] = [];
   // Whether the query is a class no source claims, which the scan does not look for, so each file is read for it again.

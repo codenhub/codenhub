@@ -119,7 +119,13 @@ When the classes of a `css(file)` stylesheet that start with it lost their rules
 frisket: src/Button.tsx builds class names that start with "btn-" at runtime, and no file writes .btn-lg, .btn-sm whole, so their rules were dropped. If the code can build them, add them to keep, as ".btn-{lg,sm}".
 ```
 
-The command prints it on stderr and returns it among `build()`'s `notices`, the Vite plugin logs it once, and the PostCSS plugin adds it to its result's warnings once. It lists up to eight classes and gives a pattern, as `/^btn-/`, past that. Adding the entry ends the warning, since the classes are then found. `frisket` cannot tell which of the classes the code builds, so it names them all; list only those it can build. It says nothing about a package source's classes, since a source writes only the classes it is asked about.
+The command prints it on stderr and returns it among `build()`'s `notices`, the Vite plugin logs it once, and the PostCSS plugin adds it to its result's warnings once. Past eight classes, it names three, puts them in the `keep` entry, and gives a pattern with the count, to add only when the code can build any of them. With Bootstrap and a component that writes `` `btn btn-${variant}` ``:
+
+```text
+frisket: src/Button.js builds class names that start with "btn-" at runtime, and no file writes 26 classes, as .btn-check, .btn-close, .btn-close-white whole, so their rules were dropped. If the code builds some of them, add those to keep, as ".btn-{check,close,close-white}"; the pattern /^btn-/ keeps all 26, so add it only if the code can build any of them.
+```
+
+When the files build names from starts that overlap, as `d-` and `d-md-`, one warning names the shortest start and every class under it, rather than one warning for each. The warning ends once no class it is about is dropped, so keep the pattern, or every such class, not only the examples a long warning names; keeping only the ones the code builds leaves it naming the rest, which is safe to ignore once you have checked them. `frisket` cannot tell which of the classes the code builds, so it names them all; list only those it can build. It says nothing about a package source's classes, since a source writes only the classes it is asked about.
 
 ## The routes read different files
 

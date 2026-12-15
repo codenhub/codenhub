@@ -26,9 +26,13 @@ The first implementation analyzes trusted code locally. It writes build products
 
 Publishing the package is a separate decision after an external project can use it without CodenHub. Editing source automatically, arbitrary program search, runtime unpacking, a public CLI and a timing gate in CI are outside the first version.
 
+The [standalone test](../../packages/optimizer/src/standalone.test.ts) builds a temporary JavaScript distribution and runs a consumer and its benchmark subprocess outside the workspace. Node 26.13.1 refuses to strip TypeScript under `node_modules` with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`. Workspace links can hide this problem. A public release would need to ship JavaScript for both the API and the trial process, emit declarations, decide which report and fixture fields to support, and exercise a packed install on the supported Node versions. The test build uses esbuild only in development. The current manifest remains private.
+
 ## Search for smaller modules
 
-After ranking single-module changes, rebundle one additional combination per entry. Combine the strongest result with the highest-ranked change to a different module. Keep that pair only if it saves bytes over the original and no individual change matches or beats it on every measured import. The report lists both component transformations and their import paths. This bounded search can miss combinations that need a weaker individual change.
+After ranking single-module changes, rebundle the strongest result with the highest-ranked improvement to a different module. Pick the leading pair separately for minified, gzip and Brotli bytes. Reuse a pair when several rankings agree. The earlier minified-only ranking missed candidates that save more transfer bytes. A pair still has to shrink a minified consumer and beat every retained alternative on at least one measurement. The report lists both transformations and their import paths. The search can miss combinations that need a weaker individual change.
+
+The `evaluate` variant interprets calls to earlier, local, constant arrow functions with literal arguments. It reads the syntax tree without running the package. It can emit fresh objects, arrays and primitive values, including simple arithmetic and template strings. It skips closures, side effects, dynamic arguments and values it cannot reproduce exactly. `split+evaluate` tries the same rewrite after partitioning. Literal data can let a bundler drop an unused record, but expanding a whole table can repeat keys. For example, the JWT algorithm fixture grows by 696 minified bytes and the search discards that result.
 
 The primary measure is tree-shaken, minified JavaScript in UTF-8 bytes. Compressed bytes describe transfer. Timing measures work. They have different units and the report keeps them separate.
 
@@ -48,7 +52,7 @@ These experiments never modify a published build. Platform substitutions, proper
 
 ### Consumer bundles
 
-Measure built output with the [bundle size spec](packages-bundle-size.md) settings. Keep the whole entry, each runtime export and selected combinations. For each, report minified UTF-8 bytes, output hash, gzip and Brotli bytes with encoder versions and settings, and the largest changes by file and declaration. Compute each delta from two fresh builds. A release's `size.json` can describe older code.
+Measure built output with the [bundle size spec](packages-bundle-size.md) settings, except that dynamic imports stay inline, since the bundles are also run. Keep the whole entry, each runtime export and selected combinations. For each, report minified UTF-8 bytes, output hash, gzip and Brotli bytes with encoder versions and settings, and the largest changes by file and declaration. Compute each delta from two fresh builds. A release's `size.json` can describe older code.
 
 For a signup form, bundle `object`, `string`, `number` and `optional` together, then add `email`. The cost of adding `email` is the second bundle's size minus the first's. Adding standalone export sizes would count shared helpers repeatedly. Show negative deltas too. A change in minification can make a larger import set smaller.
 
@@ -110,7 +114,17 @@ As a proposed margin, flag a trade as worth review only when the one-time saving
 
 ## Current evidence and limits
 
-The [signup experiment](../../packages/optimizer/src/schema-experiment.test.ts) runs only in the optimizer tests. It replaces generic object traversal for the two fixed signup fixtures while keeping the individual validators. With Rolldown 1.4.0, one signup measured 13,548 minified bytes originally, 10,542 after specializing the leaves and 9,325 after specializing the whole schema. Ten signups measured 14,018, 11,012 and 9,795 bytes respectively. Identical builds exceeded the 2% noise limit on both valid and invalid Node workloads. These results support a size comparison only. Application builds and published Validation code remain unchanged.
+Ten packages provide synchronous fixtures. They exercise ErrorKit feedback lookups, Validation schemas, Crypto hasher setup, locale routing, icon rendering, JWT parsing and encoding, OIDC client setup, route matching, store construction and theme initialization. A constructor measurement says nothing about the asynchronous operation it configures. In particular, the crypto fixture does no hashing and the OIDC fixture makes no requests. Each fixture declares its workload frequency. No startup or first-use limit is inferred from an observed run.
+
+Size results keep peers external. If a timed import retains a peer, the runner rebundles that consumer with the installed peers and the same candidate transformations for both Node and browsers. The comparison reports their names in `timingPeers` and keys timing reuse by the actual executable bundles. A missing required peer leaves the timing inconclusive. Raw and compressed sizes can be reused for identical emitted bytes within a run. The optimizer computes attribution separately with each build's source map.
+
+The [schema compiler](../../packages/optimizer/src/schema-experiment.test.ts) is opt-in through `--compile-schemas`. It recognizes top-level calls through named Validation imports, including aliases. It unrolls literal object shapes with zero-argument `boolean`, `email`, `number` and `string` leaves, nested objects and single-argument `nullable` and `optional` wrappers. Each distinct ordered key list shares a factory. It skips computed, repeated, integer-like and `__proto__` keys, dynamic fields and calls with checks or options. It checks the reviewed library implementation before using its helpers. Application source and published Validation code remain unchanged.
+
+The earlier fixed signup prototype assumed what several helpers returned. The general compiler keeps shape checks, metadata and synchronous validation helpers even when that costs bytes. With Rolldown 1.4.0 the one-schema fixture falls from 13,548 minified bytes to about 9,900 with both transformations. Ten signups fall from 14,018 to about 10,400. These are size comparisons only. The command never runs an application to establish equivalence or speed.
+
+The [two-bundler fixture](../../packages/optimizer/src/bundlers.test.ts) checks a lazy application with nested installs under both Rolldown and esbuild. Both kept two copies of the same dependency. Their chunk boundaries differed. Live measurements use Rolldown. A duplicate estimate groups matching rendered modules after removing source headers and normalizing generated identifier suffixes. This can miss different tree-shaking results and cannot prove that two modules can safely share state.
+
+The separate Node probe estimates allocation per call from the change in V8's cumulative allocated bytes across a warmed batch. Subtract the cost of a no-op batch, keeping result validation outside both windows. Use the smallest of seven windows for each loop to reduce incidental compilation costs. The estimate excludes native memory and is unavailable without the counter. It is diagnostic only. The report records runtime and sampling settings for comparison on the same host.
 
 Within one entry and invocation, the optimizer reuses completed timing observations when the fixture index and both emitted bundle hashes match. Browser reuse requires the same ordered suite. Each comparison carries its own size deltas. A different bundle, failed measurement or new invocation requires fresh trials.
 

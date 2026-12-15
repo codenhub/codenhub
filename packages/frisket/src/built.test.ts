@@ -51,13 +51,29 @@ describe("builtNotices", () => {
     expect(notices(".card{a:b}", { "a.js": ["api/users-", "size-"] })).toEqual([]);
   });
 
-  it("gives a pattern for many classes and counts the files past two", () => {
+  it("asks for only the classes the code builds when there are many, and counts what a pattern would keep", () => {
     const classes = Array.from({ length: 12 }, (_, n) => `.btn-${n}{a:b}`).join("");
     const [notice] = notices(classes, { "a.js": ["btn-"], "b.js": ["btn-"], "c.js": ["btn-"] });
 
-    expect(notice).toContain("a.js, b.js, and 1 more file build");
-    expect(notice).toContain("no file writes 12 classes, as .btn-0, .btn-1, .btn-10 whole");
-    expect(notice).toContain("as /^btn-/.");
+    expect(notice).toBe(
+      'a.js, b.js, and 1 more file build class names that start with "btn-" at runtime, and no file writes 12 classes, ' +
+        "as .btn-0, .btn-1, .btn-10 whole, so their rules were dropped. If the code builds some of them, add those to keep, " +
+        'as ".btn-{0,1,10}"; the pattern /^btn-/ keeps all 12, so add it only if the code can build any of them.',
+    );
+  });
+
+  it("gives one notice for starts that overlap, under the shortest", () => {
+    const found = notices(".d-none{a:b}.d-block{a:b}.d-md-none{a:b}.text-red{a:b}", {
+      "a.js": ["d-"],
+      "b.js": ["d-md-", "text-"],
+    });
+
+    expect(found).toEqual([
+      'a.js and b.js build class names that start with "d-" at runtime, and no file writes .d-block, .d-md-none, ' +
+        '.d-none whole, so their rules were dropped. If the code can build them, add them to keep, as ".d-{block,md-none,none}".',
+      'b.js builds class names that start with "text-" at runtime, and no file writes .text-red whole, so their rules ' +
+        'were dropped. If the code can build them, add them to keep, as ".text-red".',
+    ]);
   });
 
   it("writes each name as keep reads it, escaping the characters keep reserves", () => {

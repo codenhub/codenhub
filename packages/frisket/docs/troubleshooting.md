@@ -50,6 +50,36 @@ Start with [`frisket why .card`](command.md#why-a-rule-stayed-or-went) with your
 - **A class inside `:not()` or `:where()`.** `.card:not(.flush)` needs only `card`. A rule is dropped only when a class it requires is missing.
 - **The import misses the source.** Import a package by the name its source replaces, as `@codenhub/styles` or, for a Sass `pkg:` URL, a plain `@use "@codenhub/styles"`. A path into its `dist/` folder misses it. For `css(file)`, check that the import reaches that same file. If PostCSS processes the file directly, pass its path as `from` so the plugin can match it.
 
+## A listed stylesheet ships whole under Vite
+
+```text
+frisket/vite: no import reached node_modules/bootstrap/dist/css/bootstrap.css, so nothing was trimmed for it; import the file sources lists, as an import of another copy of it, such as a .min.css, ships whole.
+```
+
+The plugin trims the file `sources` lists and nothing else. An import of `bootstrap.min.css` with `bootstrap.css` listed reaches another file, which ships whole. Import the file you list, and let Vite minify it. If nothing imports the stylesheet at all, it was never part of the build: remove it from `sources`. [The Vite plugin](vite.md#when-no-import-reaches-a-listed-stylesheet) has the rest. Under PostCSS, the same import ships whole without a warning, so check which file the stylesheet imports.
+
+## A stylesheet in sources is refused or cannot be read
+
+```text
+css(./src/app.scss): frisket trims CSS, so it lists the compiled .css file in place of the stylesheet it compiles from.
+```
+
+`sources` lists CSS. A Sass, Less, or Stylus file is refused, since its own syntax would be read as CSS. List the `.css` file it compiles to, or the package's compiled stylesheet, as [Configuration](configuration.md#a-stylesheet-of-your-own-cssfile) explains.
+
+```text
+cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …
+```
+
+A path in `sources` is read from the working directory, not resolved as a package name. Write it from the project root, starting with `./node_modules/`.
+
+## A plugin refuses the config file
+
+`frisket()`, with no config, loads `frisket.config.js`, `.mjs`, `.ts`, or `.mts` from the folder the build runs in. It fails, naming the file:
+
+- **`exports a list of configs, which only the frisket command builds`.** A plugin trims one set of stylesheets, so it takes one config. Pass the one it is for, as `frisket(configs[0])`, or export one object. [Several stylesheets](configuration.md#several-stylesheets) explains the list.
+- **`cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead`.** The Vite plugin loads the file at once, as `require` does, which a file with a top-level `await` refuses. Import the config in `vite.config.mjs` and pass it, as `frisket(config)`.
+- **`no frisket.config.js, … in /home/me/app`.** The build runs from another folder, or the file is not written yet. Run from the project root, or pass the config.
+
 ## A content entry matches no file
 
 Every route fails rather than build without the files you named, and the message names the entry. When `frisket` can tell why, it says so instead of the generic "check the path":

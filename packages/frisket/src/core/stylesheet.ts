@@ -98,6 +98,12 @@ export interface Config {
    * The plugins write no file, so they ignore it.
    */
   readonly output?: string;
+  /**
+   * The built pages `frisket check` reads for this config, as paths or globs relative to the folder
+   * it runs in, in the place of `--pages`, which then reads for each config that names none. In a
+   * list of configs, each config's pages are the ones that load its stylesheet. Everything else ignores it.
+   */
+  readonly pages?: readonly string[];
 }
 
 /** A configuration once checked, each path in `sources` made the `css()` source it names. */
@@ -126,6 +132,8 @@ interface Stylesheet {
   positions(): Positions;
   /** Its size in bytes before trimming, with each `@compose` expanded, to compare the trimmed copy with. */
   bytes(): number;
+  /** Its CSS before trimming, with each `@compose` expanded, to lay out as the trimmed copy is and measure. */
+  untrimmed(): string;
   /** Each selector a `frisket keep` comment keeps, as written and as it matches, with the comment and its line. */
   keptByComment(): { selector: string; resolved: string; comment: string; line: number }[];
 }
@@ -278,6 +286,7 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
       return serialize(purgeWithin(read(), found, inside ?? new Set(), onDrop, edits));
     },
     bytes: () => new TextEncoder().encode(serialize(read())).length,
+    untrimmed: () => serialize(read()),
   });
 
   return source;

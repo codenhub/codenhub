@@ -54,7 +54,7 @@ A stylesheet does not say which of its rules belong to which class, so `css(file
 | `@scope (.btn) { .icon { … } }`                          | `@scope (.btn-save) { .icon { … } }` |
 | `.card:not(.btn)`, or `.btn` only nested in another rule | nothing: the rule is not `btn`'s     |
 
-The whole stylesheet is read, so a class no page names composes too. A relative `url()` in a composed rule is rewritten to reach the same file from your stylesheet, as for the stylesheet's own copy; on Vite, which has resolved your stylesheet's paths before `@compose` is expanded, such a path is not resolved again and breaks in the build, so write a path from the root or a full URL there. What a composed rule reads, a custom property, keyframes, or a font, stays under [`dropUnreferenced`](configuration.md#dropunreferenced).
+The whole stylesheet is read, so a class no page names composes too. A relative `url()` in a composed rule still reaches its file: `url(./bg.png)` in `vendor/kit/kit.css` is rewritten to reach `vendor/kit/bg.png` from your stylesheet. On Vite, which has resolved your stylesheet's own paths by the time `@compose` is expanded, the plugin resolves it instead: the dev server serves the file from where it is, and a build emits it as an asset, as Vite does with your own images. What a composed rule reads, a custom property, keyframes, or a font, stays under [`dropUnreferenced`](configuration.md#dropunreferenced).
 
 Where the result differs from writing the classes in your markup, write the rule by hand, or keep the class in the markup:
 
@@ -84,7 +84,7 @@ Where the result differs from writing the classes in your markup, write the rule
 
 The same stylesheet works on every route, with no option to set:
 
-- **[Vite](vite.md):** every `.css` stylesheet Vite builds, including a file one `@import`s. An edit updates the page as any CSS edit does.
+- **[Vite](vite.md):** every `.css` stylesheet Vite builds, including a file one `@import`s. An edit updates the page as any CSS edit does, and so does an edit to a `css(file)` stylesheet your stylesheet composes from, unless it is under `node_modules`, which Vite's watcher leaves out: restart `vite dev` after changing one there.
 - **[PostCSS](postcss.md):** every stylesheet the plugin runs on, including the files `postcss-import` inlines, whichever runs first.
 - **[The command](command.md):** list your stylesheet as a `css(file)` source, as you would to trim it, and the command expands it before trimming it.
 

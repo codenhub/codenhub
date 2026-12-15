@@ -7,17 +7,19 @@ import type { Alias, AliasOptions, HtmlTagDescriptor, Logger, Plugin, ViteDevSer
 
 import { Claims } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
+import { loadConfigSync } from "../config.ts";
 import { realPathOf } from "../host.ts";
 import { isModuleFile } from "../modules.ts";
 import { readOptions } from "../plugins/options.ts";
 import { type FileEvent, globBase, ProjectScan } from "../plugins/scan.ts";
 import { Edits, Positions } from "../positions.ts";
-import { fileOf } from "../rebase.ts";
+import { fileOf, NODE_PATHS } from "../rebase.ts";
 import { keptLine } from "../savings.ts";
-import { type Config, rebaseComposed, type Source } from "../source.ts";
+import { type Config, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
 import { Builder, type OwnModule, type ReplacedImport, type Written } from "./builder.ts";
 import { LABEL, pluginError } from "./errors.ts";
 import { GUARD_EVENT, GUARD_MODULE, GuardLog, guardModuleOf } from "./guard.ts";
+import { Imports, rewriteImports } from "./imports.ts";
 import { sourceMap } from "./map.ts";
 import { createOutputFolder } from "./output.ts";
 
@@ -29,6 +31,8 @@ import { createOutputFolder } from "./output.ts";
 const CHANGE_KEPT_MS = 60_000;
 // A stylesheet Vite serves as text rather than as a module that injects it, which can import nothing.
 const CSS_AS_TEXT = /[?&](?:inline|raw|url|direct|worker|sharedworker)(?:[=&]|$)/;
+// The module of Vite's client in dev, by its file in Vite's package.
+const VITE_CLIENT = /[\\/]vite[\\/]dist[\\/]client[\\/]client\.mjs(?:\?|$)/;
 // Vite's test for a module it processes as CSS, which matches a Vue or Svelte style block by its `lang.css` query too.
 const CSS_REQUEST = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/;
 
@@ -67,9 +71,19 @@ export interface ViteOptions {
  *   start or build fails instead for a `content` entry that matches no file, a
  *   file the plugin cannot read, a source that fails, or a stylesheet it cannot
  *   write; a stylesheet fails to load for a `@compose` it cannot expand.
+ *   Without `config`, it also throws when the working directory has no config
+ *   file, when the file exports a list of configs, which only the command
+ *   builds, or when the file awaits at its top level.
+ *
+ * @param config - The sources to write and, optionally, `content`: what a
+ *   `frisket.config.js` exports. Without it, the plugin reads the config file
+ *   the command reads from the working directory, at once, as `require` loads
+ *   it.
+ * @param options - What the plugin does in `vite dev` beyond the trim.
+ * @returns The plugins to add to Vite's `plugins`, as one entry.
  */
-export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
-  const { sources, content, keep, languages, dropUnreferenced, report } = readOptions(LABEL, config);
+export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
+  const { sources, content, keep, languages, dropUnreferenced, report } = readOptions(LABEL, config ?? configFile());
   const isGuarding = guardOption(options);
   const claims = new Claims(sources, {
     isMentioning: dropUnreferenced.size > 0,
@@ -82,6 +96,10 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
     "module" in source.delivery ? [{ source, name: source.delivery.module, id: cssIdOf(source.delivery.module) }] : [],
   );
   let imports: ReplacedImport[] = [];
+  // Every import a source replaces, those the project's aliases keep among them.
+  let every: ReplacedImport[] = [];
+  // Which import reaches each replaced stylesheet, and which sources an import has reached.
+  let replacing = new Imports([]);
   // The first replaced import each of the project's aliases maps, which keeps that alias.
   let aliased: string[] = [];
   // Each own module's stylesheet asset in the build in progress.
@@ -92,6 +110,8 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
   // Vite's root, as Vite names it and as the system resolves it.
   let root = { vite: "", real: "" };
   let isServe = false;
+  // Whether this build is only for the server, whose imports of a stylesheet another build may make instead.
+  let isSsrBuild = false;
   // What the dev server's pages have reported, so a page loaded later tests only the rest.
   let guardLog = new GuardLog();
   let maps = false;
@@ -111,6 +131,8 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
   const rewritten = { sinceBuild: false, forBuild: false };
   // Whether a build in watch mode has run, so the next one reads the project again.
   let hasBuilt = false;
+  // Each stylesheet the dev server expanded a `@compose` in, which a change to a source expands again.
+  const composing = new Set<string>();
   // Whether this build logged what it kept, once however many environments it builds.
   let hasLogged = false;
 
@@ -182,6 +204,18 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
       throw error;
     }
   };
+  /* What a change rewrote, with every stylesheet that composes when the change
+     is to a plain stylesheet's file, since its expansion may have read it. */
+  const withComposing = (written: Written, file: string): Written => {
+    const real = realPathOf(file);
+    const isSource = sources.some((source) => {
+      const stylesheet = stylesheetOf(source)?.file;
+
+      return stylesheet !== undefined && realPathOf(stylesheet) === real;
+    });
+
+    return isSource && composing.size > 0 ? { ...written, files: [...written.files, ...composing] } : written;
+  };
   const started = (): Builder => {
     if (builder === undefined) {
       throw pluginError("a file changed before the plugin read the project; restart Vite.");
@@ -217,7 +251,7 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
         const key = keyOf(configuredRoot, content, sources);
         const folder = path.join(cacheDir, "frisket", maps ? `${key}-maps` : key);
         const output = createOutputFolder(folder);
-        const every = sources.flatMap((source, index) =>
+        every = sources.flatMap((source, index) =>
           "replaces" in source.delivery
             ? source.delivery.replaces.map((specifier, entry) => ({
                 source,
@@ -241,10 +275,11 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
         imports = every.filter(
           (replaced) => !isPackage(replaced) || !finds.some((find) => isAliasedBy(find, replaced.specifier)),
         );
+        replacing = new Imports(imports);
 
         return {
           resolve: {
-            alias: aliasesOf(imports, configuredRoot),
+            alias: aliasesOf(imports),
           },
         };
       },
@@ -270,6 +305,7 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
       logger = config.logger;
       base = config.base;
       isServe = config.command === "serve";
+      isSsrBuild = Boolean(config.build.ssr);
       hasBuilt = false;
       hasLogged = false;
       recent.clear();
@@ -331,6 +367,20 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
       }
 
       const file = id.split("?")[0]!;
+      const rebase = rebaseComposed(file, NODE_PATHS);
+
+      if (isServe) {
+        composing.add(file);
+      }
+      /* Vite has resolved the stylesheet's own `url()`s by now, so a relative one a
+         composed rule brings is resolved here: served from where it is in dev, and
+         emitted as an asset of the build, as Vite does its own. */
+      const assetUrl = (target: string): string =>
+        isServe
+          ? isInside(root.vite, target)
+            ? `${base}${toPosix(path.relative(root.vite, target))}`
+            : `${base}@fs/${toPosix(target).replace(/^\//, "")}`
+          : `__VITE_ASSET__${this.emitFile({ type: "asset", name: path.basename(target), source: fs.readFileSync(target) })}__`;
 
       try {
         const edits = maps ? new Edits() : undefined;
@@ -338,7 +388,7 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
           file: root.vite === "" ? file : path.relative(root.vite, file),
           sources,
           edits,
-          rebase: rebaseComposed(file, path),
+          rebase: (rules, source) => resolveUrls(rebase(rules, source), path.dirname(file), assetUrl),
         });
 
         return {
@@ -449,7 +499,7 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
 
         return updateWritten({
           graph: this.environment.moduleGraph,
-          written,
+          written: withComposing(written, file),
           modules,
           isPageReload: modules.length === 0 && file.endsWith(".html") && this.environment.name === "client",
           timestamp,
@@ -465,7 +515,7 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
 
         return updateWritten({
           graph: server.moduleGraph,
-          written,
+          written: withComposing(written, file),
           modules,
           isPageReload: modules.length === 0 && file.endsWith(".html"),
           timestamp,
@@ -496,8 +546,21 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
     closeBundle() {
       if (!isServe && !hasLogged) {
         hasLogged = true;
-        for (const kept of started().kept()) {
+
+        const delivered = replacing.delivered();
+
+        for (const kept of started().kept(delivered)) {
           logger?.info(`${LABEL}: ${keptLine(kept, root.real)}`);
+        }
+        if (!isSsrBuild) {
+          // A source the project's alias keeps an import of was warned of already.
+          const kept = new Set(every.filter((replaced) => !imports.includes(replaced)).map(({ source }) => source));
+
+          for (const source of new Set(imports.map(({ source }) => source))) {
+            if (!delivered.has(source) && !kept.has(source)) {
+              logger?.warn(pluginError(undeliveredLine(source, root.real)).message);
+            }
+          }
         }
       }
     },
@@ -528,7 +591,17 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
     apply: "serve",
     enforce: "post",
     transform(code, id, transformOptions) {
-      if (!isGuarding || transformOptions?.ssr === true || !CSS_REQUEST.test(id) || CSS_AS_TEXT.test(id)) {
+      if (!isGuarding || transformOptions?.ssr === true) {
+        return undefined;
+      }
+      /* Vite's client, which every dev page loads, imports the guard too: a framework that writes
+         its own HTML and inlines its stylesheets, as Astro, loads it so. It imports it once its own
+         body has run, since the guard imports the client back, for `import.meta.hot`, and a static
+         import would run the guard first, before the client it reads is ready. */
+      if (VITE_CLIENT.test(id)) {
+        return { code: `${code}\nimport(${JSON.stringify(GUARD_MODULE)});\n`, map: null };
+      }
+      if (!CSS_REQUEST.test(id) || CSS_AS_TEXT.test(id)) {
         return undefined;
       }
 
@@ -536,7 +609,69 @@ export function frisket(config: Config, options: ViteOptions = {}): Plugin[] {
     },
   };
 
-  return [plugin, guard];
+  /* Before Vite's own resolving, so an import of a replaced stylesheet
+     reaches the file it is written to, however the import names it. */
+  const importing: Plugin = {
+    name: "frisket:imports",
+    enforce: "pre",
+    async resolveId(id, importer, resolveOptions) {
+      if (isPreview || importer === undefined || id.startsWith("\0")) {
+        return undefined;
+      }
+      // An alias led here, to a written file, which Vite resolves as it is.
+      if (replacing.isWritten(id)) {
+        return undefined;
+      }
+
+      const [request = "", query = ""] = id.split(/(?=\?)/);
+      const replaced = await replacing.find(
+        request,
+        async (specifier) => {
+          const resolved = await this.resolve(specifier, importer, { ...resolveOptions, skipSelf: true });
+
+          return resolved === null || resolved.external ? undefined : resolved.id;
+        },
+        "script",
+      );
+
+      return replaced === undefined ? undefined : `${toPosix(replaced.file)}${query}`;
+    },
+    async transform(code, id) {
+      if (isPreview || !CSS_REQUEST.test(id) || id.startsWith("\0") || replacing.isWritten(id)) {
+        return undefined;
+      }
+
+      const file = id.split("?")[0]!;
+      const rewritten = await rewriteImports(code, id, replacing, async (specifier) => {
+        const resolved = await this.resolve(specifier, file, { skipSelf: true });
+
+        return resolved === null || resolved.external ? undefined : resolved.id;
+      });
+
+      // Only the import's own text moves, on its own line, so the rules keep their lines.
+      return rewritten === undefined ? undefined : { code: rewritten, map: null };
+    },
+  };
+
+  return [importing, plugin, guard];
+}
+
+// The warning for a source no import reached, whose stylesheet the build ships whole, or not at all.
+function undeliveredLine(source: Source, root: string): string {
+  const file = stylesheetOf(source)?.file;
+
+  return file === undefined
+    ? `no import of "${source.name}" reached the build, so none of its CSS was written.`
+    : `no import reached ${path.relative(root, file)}, so nothing was trimmed for it; import the file sources lists, as an import of another copy of it, such as a .min.css, ships whole.`;
+}
+
+// The config file in the working directory, as the command and the PostCSS plugin read it, for `frisket()`.
+function configFile(): Config {
+  try {
+    return loadConfigSync(process.cwd(), "or pass frisket({ sources: [...] })");
+  } catch (error) {
+    throw pluginError(error instanceof Error ? error.message : String(error), error);
+  }
 }
 
 // `options.guard`, checked, so a typo such as `guard: "false"` fails rather than leaving it on.
@@ -698,6 +833,30 @@ function realPathOrSelf(folder: string): string {
   }
 }
 
+// A `url()` whose path is relative: neither a scheme's, as `data:`, a path from the root, nor a fragment.
+const NOT_RELATIVE_URL = String.raw`[a-z][a-z\d+.-]*:|\/|#|__VITE_ASSET__`;
+// A quoted one may hold a space or a parenthesis, as `url("bg image.png")`.
+const RELATIVE_URL = new RegExp(
+  String.raw`\burl\(\s*(?:"(?!${NOT_RELATIVE_URL})([^"]+)"|'(?!${NOT_RELATIVE_URL})([^']+)'|(?!${NOT_RELATIVE_URL})([^"'()\s]+))\s*\)`,
+  "gi",
+);
+
+/* `css` with each relative `url()` that reaches a file from `folder` naming it
+   as `urlOf` gives, its query and fragment kept; one that reaches none stays. */
+function resolveUrls(css: string, folder: string, urlOf: (file: string) => string): string {
+  return css.replaceAll(RELATIVE_URL, (match, double?: string, single?: string, bare?: string) => {
+    const quote = double === undefined ? (single === undefined ? "" : "'") : '"';
+    const url = double ?? single ?? bare!;
+    const at = url.search(/[?#]/);
+    const [file, rest] = at === -1 ? [url, ""] : [url.slice(0, at), url.slice(at)];
+    const target = path.resolve(folder, file);
+
+    return fs.statSync(target, { throwIfNoEntry: false })?.isFile() === true
+      ? `url(${quote}${urlOf(target)}${rest}${quote})`
+      : match;
+  });
+}
+
 function escapeRegExp(text: string): string {
   return text.replaceAll(/[.*+?^${}()|[\]\\/]/g, String.raw`\$&`);
 }
@@ -706,58 +865,22 @@ function toPosix(file: string): string {
   return file.split(path.sep).join("/");
 }
 
-/* The aliases that resolve each import to the file its CSS is written to. A
-   package's import is matched by its name, as `@codenhub/styles` and not
-   `@codenhub/styles/tw`, its query kept. A file's is matched by its name
-   only, then resolved from the importer, so `./widgets.css` and
-   `../vendor/widgets.css` both reach it while another `widgets.css` keeps its
-   own; the files of one name share an alias, since Vite asks only the first
-   alias that matches. Every route Vite resolves an import by reads `resolve.alias` first, a
-   CSS `@import` and a Sass `@use` among them. */
-function aliasesOf(imports: readonly ReplacedImport[], root: string): Alias[] {
-  const aliases: Alias[] = [];
-  const byName = new Map<string, Map<string, string>>();
-
-  for (const { specifier, file, from } of imports) {
-    if (from === undefined) {
-      aliases.push({
-        find: new RegExp(`^${escapeRegExp(specifier)}(?=$|\\?)`),
-        replacement: toPosix(file).replaceAll("$", "$$$$"),
-      });
-    } else {
-      const name = path.basename(from);
-      const targets = byName.get(name) ?? new Map<string, string>();
-
-      if (!targets.has(from)) {
-        targets.set(from, toPosix(file));
-      }
-      byName.set(name, targets);
-    }
-  }
-  for (const [name, targets] of byName) {
-    aliases.push({
-      find: new RegExp(`(?:^|[\\\\/])${escapeRegExp(name)}(?=$|\\?)`),
-      replacement: "$&",
-      customResolver(id: string, importer: string | undefined) {
-        const [request = "", query = ""] = id.split(/(?=\?)/);
-        let resolved: string | undefined;
-
-        if (request.startsWith(".") && importer !== undefined) {
-          resolved = path.resolve(path.dirname(importer.split("?")[0]!), request);
-        } else if (request.startsWith("/") && fs.existsSync(path.join(root, request))) {
-          resolved = path.join(root, request);
-        } else if (path.isAbsolute(request)) {
-          resolved = request;
-        }
-
-        const target = resolved === undefined ? undefined : targets.get(fileOf(resolved) ?? "");
-
-        return target === undefined ? null : `${target}${query}`;
-      },
-    });
-  }
-
-  return aliases;
+/* The aliases that resolve each import of a package's name to the file its CSS is
+   written to, matched by its name, as `@codenhub/styles` and not
+   `@codenhub/styles/tw`, its query kept. Every route Vite resolves an import by
+   reads `resolve.alias` first, a CSS `@import` and a Sass `@use` among them. An
+   import of a file is resolved by `Imports` instead. */
+function aliasesOf(imports: readonly ReplacedImport[]): Alias[] {
+  return imports.flatMap(({ specifier, file, from }) =>
+    from === undefined
+      ? [
+          {
+            find: new RegExp(`^${escapeRegExp(specifier)}(?=$|\\?)`),
+            replacement: toPosix(file).replaceAll("$", "$$$$"),
+          },
+        ]
+      : [],
+  );
 }
 
 /* A file name that keeps what an import names readable, as `0-1-_codenhub_styles_native.css`,

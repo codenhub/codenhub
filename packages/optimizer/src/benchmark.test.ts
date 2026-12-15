@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { getHeapStatistics } from "node:v8";
 
 import { expect, it } from "vitest";
 
@@ -40,6 +41,10 @@ it("runs identical fixtures once and suppresses failed check output", async () =
     expect(identical.diagnostics?.before.throughFirstUse).toBeGreaterThan(0);
     expect(identical.diagnostics?.memory.before?.peakRssBytes).toBeGreaterThan(0);
     expect(identical.diagnostics?.memory.before?.retainedHeapBytes).toEqual(expect.any(Number));
+    // Older Node.js releases lack the counter and report allocation as unavailable.
+    const counter = typeof getHeapStatistics().total_allocated_bytes === "number";
+    expect(typeof identical.diagnostics?.memory.before?.allocatedBytesPerCall).toBe(counter ? "number" : "object");
+    expect(identical.diagnostics?.reproducibility.runtime).toMatchObject({ name: "node", version: process.version });
     const failed = await run(2);
     expect(failed.outcome).toBe("inconclusive");
     expect(JSON.stringify(failed)).not.toContain("private fixture details");

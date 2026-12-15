@@ -23,11 +23,11 @@ Returns a PostCSS plugin that writes the CSS of `config`'s sources for the class
 
 **Parameters**
 
-- `config` — The sources to write and, optionally, `content`: what a `frisket.config.js` exports. Without it, or given an empty object, as a host that names plugins in JSON passes, the plugin loads the config file the command reads from the working directory when it first runs, and fails the stylesheet's processing when there is none.
+- `config` — The sources to write and, optionally, `content`: what a `frisket.config.js` exports. Without it, or given an empty object, as a host that names plugins in JSON passes, the plugin loads the config file the command reads from the working directory when it first runs, and fails the stylesheet's processing when there is none or it exports a list of configs, which only the command builds.
 
 **Returns** — The PostCSS plugin.
 
-**Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings. The stylesheet's processing fails instead for a replaced import followed by another `@import`, one with conditions, a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a `@compose` it cannot expand.
+**Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings. The stylesheet's processing fails instead for a replaced import followed by another `@import`, one with conditions, a `content` entry that matches no file, a file the plugin cannot read, a report it cannot write, a source that fails, or a `@compose` it cannot expand.
 
 Also exported as `default`.
 
@@ -44,8 +44,8 @@ Returns a PostCSS plugin that writes the CSS of `config`'s sources for the class
 
 **Parameters**
 
-- `config` — The sources to write and, optionally, `content`: what a `frisket.config.js` exports. Without it, or given an empty object, as a host that names plugins in JSON passes, the plugin loads the config file the command reads from the working directory when it first runs, and fails the stylesheet's processing when there is none.
+- `config` — The sources to write and, optionally, `content`: what a `frisket.config.js` exports. Without it, or given an empty object, as a host that names plugins in JSON passes, the plugin loads the config file the command reads from the working directory when it first runs, and fails the stylesheet's processing when there is none or it exports a list of configs, which only the command builds.
 
 **Returns** — The PostCSS plugin.
 
-**Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings. The stylesheet's processing fails instead for a replaced import followed by another `@import`, one with conditions, a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a `@compose` it cannot expand.
+**Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings. The stylesheet's processing fails instead for a replaced import followed by another `@import`, one with conditions, a `content` entry that matches no file, a file the plugin cannot read, a report it cannot write, a source that fails, or a `@compose` it cannot expand.

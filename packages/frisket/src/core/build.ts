@@ -59,12 +59,14 @@ export async function buildCss(
     isReporting: boolean;
     /** Where to note each selector removed, with nesting resolved, for `check`. */
     removed?: RemovedSelector[];
+    /** Whether to measure how much of each plain stylesheet the trim kept, which lays each out twice more. */
+    isMeasuring?: boolean;
   },
 ): Promise<{
   css: string;
   report: Report | undefined;
   notices: readonly string[];
-  /** How much of each plain stylesheet the trim kept. */
+  /** How much of each plain stylesheet the trim kept, when `isMeasuring`, or nothing. */
   kept: readonly Kept[];
 }> {
   const { output, host } = options;
@@ -75,6 +77,13 @@ export async function buildCss(
 
   notices.push(...builtNotices(built, config.sources, classes, found.inside, options.cwd, host.paths));
   const isDropping = kinds.size > 0;
+  // A plain stylesheet's relative paths, rewritten to reach the same files from the output.
+  const rebased = (source: Source, css: string): string => {
+    const { replaces } = source.delivery as { replaces?: readonly string[] };
+    const from = replaces?.map((specifier) => host.fileOf(specifier)).find(Boolean);
+
+    return from === undefined || output === undefined ? css : rebase(css, from, output, undefined, host.paths);
+  };
 
   const written: string[] = [];
   const selectors: DroppedSelector[] = [];
@@ -91,30 +100,40 @@ export async function buildCss(
           };
     // oxlint-disable-next-line no-await-in-loop -- one source at a time, so a failure names the first that failed
     const css = await cssOf(source, classes.get(source)!, found, undefined, onDrop);
-    // A plain stylesheet's relative paths, rewritten to reach the same files from the output.
-    const { replaces } = source.delivery as { replaces?: readonly string[] };
-    const from = replaces?.map((specifier) => host.fileOf(specifier)).find(Boolean);
-
-    written.push(from === undefined || output === undefined ? css : rebase(css, from, output, undefined, host.paths));
+    written.push(rebased(source, css));
   }
 
   const unreferenced = isDropping
     ? dropUnreferenced(written, names, keep.patterns, kinds)
     : { sheets: written, dropped: [] };
   const body = unreferenced.sheets.join("");
-  const encoder = new TextEncoder();
-  const kept = config.sources.flatMap((source, index) => {
-    const sheet = stylesheetOf(source);
-
-    return sheet === undefined
-      ? []
-      : [{ file: sheet.file, before: sheet.bytes(), after: encoder.encode(unreferenced.sheets[index]!).length }];
-  });
-  const minified =
-    options.minify === undefined ? { css: format(parse(body)), notice: undefined } : await options.minify(body);
+  const layOut = async (css: string): Promise<{ css: string; notice: string | undefined }> =>
+    options.minify === undefined ? { css: format(parse(css)), notice: undefined } : options.minify(css);
+  const minified = await layOut(body);
 
   if (minified.notice !== undefined) {
     notices.push(minified.notice);
+  }
+
+  /* Both sizes are the stylesheet as the output writes it, its paths
+     rewritten and laid out or minified, before the trim and after. */
+  const kept: Kept[] = [];
+  const bytesOf = async (css: string): Promise<number> => new TextEncoder().encode((await layOut(css)).css).length;
+
+  for (const [index, source] of config.sources.entries()) {
+    const sheet = stylesheetOf(source);
+
+    if (options.isMeasuring === true && sheet !== undefined) {
+      /* The minifier may refuse a rule the trim removed, as an old browser's
+         `*zoom:1`, which leaves the stylesheet unmeasured but its output written. */
+      // oxlint-disable-next-line no-await-in-loop -- one stylesheet at a time, as the build lays them out
+      const before = await bytesOf(rebased(source, sheet.untrimmed())).catch(() => undefined);
+
+      if (before !== undefined) {
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        kept.push({ file: sheet.file, before, after: await bytesOf(unreferenced.sheets[index]!) });
+      }
+    }
   }
 
   return {

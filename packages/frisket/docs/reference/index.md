@@ -38,6 +38,12 @@ export declare function defineConfig(config: Config): Config;
 
 Returns `config` as given, typed as a `Config`, so an editor checks a config file and completes its keys: `export default defineConfig({ sources: [css("./src/app.css")] })`.
 
+```ts
+export declare function defineConfig(configs: readonly Config[]): readonly Config[];
+```
+
+Returns `configs` as given, each typed as a `Config`, for a config file whose entries the `frisket` command builds each as its own stylesheet: `export default defineConfig([{ sources: ["./site.css"], output: "dist/site.css" }, { sources: ["./admin.css"], output: "dist/admin.css" }])`. The plugins take one config.
+
 ## Interfaces
 
 ### BuildFile
@@ -168,6 +174,7 @@ export interface Config {
     readonly dropUnreferenced?: boolean | readonly UnreferencedKind[];
     readonly report?: string;
     readonly output?: string;
+    readonly pages?: readonly string[];
 }
 ```
 
@@ -212,6 +219,14 @@ readonly output?: string;
 ```
 
 The stylesheet `frisket build` writes, relative to the folder it runs in, when no `--output` is given. The plugins write no file, so they ignore it.
+
+#### Config › pages
+
+```ts
+readonly pages?: readonly string[];
+```
+
+The built pages `frisket check` reads for this config, as paths or globs relative to the folder it runs in, in the place of `--pages`, which then reads for each config that names none. In a list of configs, each config's pages are the ones that load its stylesheet. Everything else ignores it.
 
 #### Config › report
 
