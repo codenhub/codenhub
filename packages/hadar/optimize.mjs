@@ -12,15 +12,13 @@ function scenario(id, operation, check) {
         run() {
           router ??= createRouter({
             routes: [
-              route("/", {
-                children: (child) => [
-                  child("/", {}),
-                  child("/notes/:id", {
-                    search: (query) => ({ mode: query.get("mode") === "edit" ? "edit" : "view" }),
-                  }),
-                  child("/*", { notFound: true }),
-                ],
-              }),
+              route("/", {}, (child) => [
+                child("/", {}),
+                child("/notes/:id", {
+                  search: (query) => ({ mode: query.get("mode") === "edit" ? "edit" : "view" }),
+                }),
+                child("/*", { notFound: true }),
+              ]),
             ],
           });
           return operation(router);
