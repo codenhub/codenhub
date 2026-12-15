@@ -34,7 +34,9 @@ const WRAPPED = ["navigate", "reload", "traverseTo", "back", "forward", "submit"
 /**
  * Creates a memory navigation, as `createMemoryNavigation` does, whose `navigate()`, `reload()`, `traverseTo()`,
  * `back()`, `forward()`, `submit()`, and followed link clicks run inside React's `act`, so awaiting their `finished`
- * promise awaits what the navigation renders. Set `globalThis.IS_REACT_ACT_ENVIRONMENT = true` in the test setup.
+ * promise awaits what the navigation renders. Started inside an `act` the test opened, such as the one Testing
+ * Library's `fireEvent.click` clicks a link in, a navigation runs in that `act` instead of opening another. Set
+ * `globalThis.IS_REACT_ACT_ENVIRONMENT = true` in the test setup.
  *
  * @example
  * ```tsx
@@ -53,9 +55,6 @@ export function createTestNavigation(url?: string | URL, options?: MemoryNavigat
   const methods = navigation as unknown as Record<string, (...args: unknown[]) => Result>;
   // One `act` per operation: a method that calls another is not wrapped twice.
   let running = false;
-  // The asynchronous `act` that is open. Operations that start while it is open run inside it, as `act` scopes
-  // that overlap are an error in React.
-  let open: Promise<void> | null = null;
   for (const name of WRAPPED) {
     const original = methods[name]?.bind(navigation);
     if (original === undefined) {
@@ -67,36 +66,29 @@ export function createTestNavigation(url?: string | URL, options?: MemoryNavigat
       }
       let result: Result | undefined;
       let failure: { readonly error: unknown } | undefined;
-      const start = (): void => {
-        try {
-          result = original(...args);
-        } catch (error) {
-          failure = { error };
-        }
-      };
-      let flushed: Promise<void>;
+      let scope: PromiseLike<null>;
       running = true;
       try {
-        if (open === null) {
-          // The callback starts the operation and returns at once, so React can commit what it renders; waiting
-          // for `finished` inside would never end, because the provider acknowledges the commit in a layout
-          // effect that `act` runs only after its callback returns. `act` returns a thenable, so a promise is
-          // built from it.
-          const scope = Promise.resolve(act(async () => start()));
-          // Registered first, so the scope is closed before anything waiting for it continues.
-          const close = async (): Promise<void> => {
-            await handled(scope);
-            open = open === scope ? null : open;
-          };
-          void close();
-          open = flushed = scope;
-        } else {
-          act(() => start());
-          flushed = open;
-        }
+        // Synchronous, so it nests in an `act` the test has open, such as the one Testing Library's
+        // `fireEvent.click` dispatches a link click in: an asynchronous `act` opened there closes after the
+        // test's, which React reports as overlapping, leaving later tests rendering nothing.
+        scope = act(() => {
+          try {
+            result = original(...args);
+          } catch (error) {
+            failure = { error };
+          }
+          return null;
+        });
       } finally {
         running = false;
       }
+      // Awaiting what a synchronous `act` returns keeps flushing what the navigation renders, suspended work
+      // included, until it settles; nested in the test's `act`, it resolves at once and that `act` flushes it.
+      const flushed = new Promise<void>((resolve, reject) => {
+        // oxlint-disable-next-line promise/prefer-await-to-then -- called now: `await` would call it a microtask later, leaving the navigation's first microtask outside `act`
+        scope.then(() => resolve(), reject);
+      });
       if (result === undefined) {
         // As the navigation itself does, throw what it threw, here, once `act` has closed.
         void handled(flushed);

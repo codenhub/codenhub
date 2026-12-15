@@ -193,4 +193,63 @@ describe("createTestNavigation", () => {
     await navigation.navigate("/b").finished;
     expect(container.textContent).toBe("layout:b");
   });
+
+  // What Testing Library's `fireEvent.click` does: dispatch the click inside a synchronous `act`.
+  const click = (element: Element | null): void => {
+    act(() => {
+      element?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+  };
+
+  // Every call of `console.error`, so a warning about overlapping `act` scopes shows too.
+  const errors = (spy: { mock: { calls: unknown[][] } }): string[] => spy.mock.calls.map((call) => String(call[0]));
+
+  describe("inside the test's own act", () => {
+    it("follows a link clicked in a synchronous act, as fireEvent.click does", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const navigation = createTestNavigation("/");
+      mount(navigation);
+      click(container.querySelector("a"));
+      await vi.waitFor(() => expect(container.textContent).toBe("user 7"));
+      await navigation.navigate("/users/3").finished;
+      expect(container.textContent).toBe("user 3");
+      expect(errors(error)).toEqual([]);
+    });
+
+    it("follows a link clicked in an asynchronous act", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const navigation = createTestNavigation("/");
+      mount(navigation);
+      await act(async () => {
+        (container.querySelector("a") as HTMLElement).click();
+      });
+      expect(container.textContent).toBe("user 7");
+      await navigation.navigate("/users/3").finished;
+      expect(container.textContent).toBe("user 3");
+      expect(errors(error)).toEqual([]);
+    });
+
+    it("navigates from an onClick handler run in a synchronous act", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const navigation = createTestNavigation("/");
+      const Button = (): ReactNode =>
+        createElement("button", { onClick: () => void navigation.navigate("/users/5") }, "go");
+      mount(navigation, [route("/", { component: Button }), ...routes().slice(1)]);
+      click(container.querySelector("button"));
+      await vi.waitFor(() => expect(container.textContent).toBe("user 5"));
+      await navigation.navigate("/users/3").finished;
+      expect(container.textContent).toBe("user 3");
+      expect(errors(error)).toEqual([]);
+    });
+
+    it("leaves later tests in the file rendering", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const navigation = createTestNavigation("/users/1");
+      mount(navigation);
+      expect(container.textContent).toBe("user 1");
+      await navigation.navigate("/users/2").finished;
+      expect(container.textContent).toBe("user 2");
+      expect(errors(error)).toEqual([]);
+    });
+  });
 });
