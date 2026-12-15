@@ -5,6 +5,7 @@ import { setImmediate } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RouterError } from "./errors";
+import type * as HistoryNavigation from "./history-navigation";
 import { drainQueue, QUEUE_NAME, type StateEntry } from "./hydration";
 import type { InspectEvent } from "./inspect";
 import { getInternals, URLS } from "./internal";
@@ -2155,6 +2156,78 @@ describe("search schemas", () => {
 });
 
 describe("navigate to a URL", () => {
+  describe("in hash mode", () => {
+    const hashMode = async () => {
+      vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+      history.replaceState(null, "", "/index.html#/");
+      const { createHistoryNavigation } = await vi.importActual<typeof HistoryNavigation>("./history-navigation");
+      const navigation = createHistoryNavigation({ hash: true });
+      const router = createRouter({
+        routes: [
+          route("/"),
+          route("/login", {
+            guard: () => {
+              throw redirect(new URL(`${location.origin}/index.html#/github?wt=X`));
+            },
+          }),
+          route("/github", { search: (query) => ({ wt: query.get("wt") ?? "" }), load }),
+          route("/*", { notFound: true, preload: catchAll }),
+        ],
+        navigation,
+      });
+      stops.push(router.start());
+      return router;
+    };
+    const load = vi.fn((_context: unknown) => "github");
+    const catchAll = vi.fn();
+
+    afterEach(() => {
+      history.replaceState(null, "", "/");
+    });
+
+    it("reads a URL of the document whose fragment is a path as the app URL it holds", async () => {
+      const router = await hashMode();
+      await expect(router.navigate(new URL(`${location.origin}/index.html#/github?wt=X`))).resolves.toBe(true);
+      expect(location.hash).toBe("#/github?wt=X");
+      expect(patternsOf(router.getState())).toEqual(["/github"]);
+      expect(router.getState().matches[0]?.search).toEqual({ wt: "X" });
+    });
+
+    it("reads a redirect to a URL of the document as the app URL it holds", async () => {
+      const router = await hashMode();
+      await router.navigate("/login");
+      await vi.waitFor(() => expect(location.hash).toBe("#/github?wt=X"));
+      expect(patternsOf(router.getState())).toEqual(["/github"]);
+    });
+
+    it("preloads the app URL a URL of the document holds", async () => {
+      const router = await hashMode();
+      load.mockClear();
+      router.preload(new URL(`${location.origin}/index.html#/github?wt=Z`));
+      expect(load).toHaveBeenCalledWith(expect.objectContaining({ search: { wt: "Z" } }));
+    });
+
+    it("preloads a catch-all page, since the document is the only page the server has", async () => {
+      const router = await hashMode();
+      catchAll.mockClear();
+      router.preload(new URL(`${location.origin}/index.html#/missing`));
+      await vi.waitFor(() => expect(catchAll).toHaveBeenCalledOnce());
+    });
+
+    it("renders a catch-all page, since the document is the only page the server has", async () => {
+      const router = await hashMode();
+      await expect(router.navigate(new URL(`${location.origin}/missing`))).resolves.toBe(true);
+      expect(location.hash).toBe("#/missing");
+      expect(patternsOf(router.getState())).toEqual(["/*"]);
+    });
+
+    it("still takes an app URL as it is", async () => {
+      const router = await hashMode();
+      await expect(router.navigate(new URL(`${location.origin}/github?wt=Y`))).resolves.toBe(true);
+      expect(location.hash).toBe("#/github?wt=Y");
+    });
+  });
+
   it("navigates to a stored URL on the same origin", async () => {
     const { navigation, router, start } = setup();
     start();

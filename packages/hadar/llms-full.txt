@@ -1068,7 +1068,7 @@ import { createHistoryNavigation } from "hadar/history";
 const router = createRouter({ routes, navigation: createHistoryNavigation({ hash: true }) });
 ```
 
-Routes, links, and hooks stay the same: patterns still read `/notes/:id`, `location.pathname` is still `/notes/42`, and `href` and `<Link>` write `#/notes/42?mode=edit`. A fragment of the page itself goes after the route, as in `#/notes/42#attachments`. On `file://`, which has no origin of its own, `location.url` uses `http://router.invalid` in its place. A document has one history, so it has one such navigation: a second `createHistoryNavigation()` with other options throws `router.no_navigation`.
+Routes, links, and hooks stay the same: patterns still read `/notes/:id`, `location.pathname` is still `/notes/42`, and `href` and `<Link>` write `#/notes/42?mode=edit`. A fragment of the page itself goes after the route, as in `#/notes/42#attachments`. A `URL` given to `navigate()`, `preload()`, or `redirect()` can be either the app's URL, `https://example.test/notes/42`, or the document's, `https://example.test/index.html#/notes/42`, such as a link's `href` read from the page: a URL of the document whose fragment starts with `/` is read as the app URL in that fragment. On `file://`, which has no origin of its own, `location.url` uses `http://router.invalid` in its place. A document has one history, so it has one such navigation: a second `createHistoryNavigation()` with other options throws `router.no_navigation`.
 
 ## Unsaved changes
 

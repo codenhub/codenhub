@@ -614,9 +614,17 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return params;
   };
 
+  // In hash mode, a URL of the document whose fragment is a path, such as a link's `href` of
+  // `/index.html#/notes?tab=a`, holds the app URL `/notes?tab=a`; the navigation's codec reads it.
+  const appUrlOf = (url: URL): URL => {
+    const navigation = activeNavigation();
+    return url.hash.startsWith("#/") && navigation && URLS in navigation ? (codec().fromHref(url.href) ?? url) : url;
+  };
+
   // The href of a URL the app holds, such as where to return after signing in, which the app does not build from a
   // pattern. Another origin is refused, so a crafted `returnTo` cannot send the user to another site.
-  const sameOrigin = (to: URL): string => {
+  const sameOrigin = (url: URL): string => {
+    const to = appUrlOf(url);
     if (!isSameOrigin(to, baseUrl())) {
       throw invalidTargetError(`Cannot navigate to another origin: ${to.origin === "null" ? to.protocol : to.origin}.`);
     }
@@ -1549,7 +1557,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
     preload(to: string | URL, target?: TargetInput) {
       const base = baseUrl();
-      const url = to instanceof URL ? to : new URL(appHref(to, target), base);
+      const url = to instanceof URL ? appUrlOf(to) : new URL(appHref(to, target), base);
       const location = isSameOrigin(url, base) ? toLocation(url) : null;
       const found = location && table.match(location.pathname);
       // A link to a URL the router leaves to the browser leads to no page of the app.
