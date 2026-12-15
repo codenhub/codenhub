@@ -10,6 +10,7 @@ import type { Validator } from "../core/types";
 import { datetime } from "../formats/datetime";
 import { email } from "../formats/email";
 import { searchParams } from "../formats/search-params";
+import { standard } from "../interop/standard";
 import { bigint } from "../primitives/bigint";
 import { date } from "../primitives/date";
 import { literal } from "../primitives/literal";
@@ -21,18 +22,24 @@ import { array } from "./array";
 import { codec } from "./codec";
 import { encode } from "./encode";
 import { fallback } from "./fallback";
+import { intersection } from "./intersection";
 import { json } from "./json";
 import { lazy } from "./lazy";
+import { looseObject } from "./loose-object";
 import { map } from "./map";
 import { meta } from "./meta";
 import { nullable } from "./nullable";
+import { nullish } from "./nullish";
 import { object } from "./object";
+import { objectLike } from "./object-like";
 import { objectWithRest } from "./object-with-rest";
 import { optional } from "./optional";
+import { pick } from "./pick";
 import { pipe } from "./pipe";
 import { readonly } from "./readonly";
 import { record } from "./record";
 import { set } from "./set";
+import { strictObject } from "./strict-object";
 import { tagged } from "./tagged";
 import { transform } from "./transform";
 import { tuple } from "./tuple";
@@ -209,6 +216,44 @@ describe("encode", () => {
       safe: "9",
       wrapped: "10",
     });
+  });
+
+  it("should write back the composers met only through a wrapper, a reshaper or another object factory", () => {
+    const strict = strictObject({ at: isoDate });
+    const full = object({ at: isoDate, amount: decimal });
+    const picked = pick(full, ["at"]);
+    const event = object({
+      both: intersection(object({ at: isoDate }), object({ amount: decimal })),
+      like: objectLike({ at: isoDate }),
+      maybe: nullish(decimal),
+      strict,
+      loose: looseObject({ at: isoDate }),
+      picked,
+      standard: standard(array(decimal)),
+      described: meta(tuple([decimal]), { title: "Pair" }),
+    });
+    const written = encode(event, {
+      both: { at: moment, amount: 1n },
+      like: { at: moment },
+      maybe: undefined,
+      strict: { at: moment },
+      // A loose object keeps a key its shape does not list, which its type does not name.
+      loose: { at: moment, extra: true } as { at: Date },
+      picked: { at: moment },
+      standard: [2n],
+      described: [3n],
+    });
+    expect(valueOf(written)).toEqual({
+      both: { at: "2026-10-07T12:00:00.000Z", amount: "1" },
+      like: { at: "2026-10-07T12:00:00.000Z" },
+      maybe: undefined,
+      strict: { at: "2026-10-07T12:00:00.000Z" },
+      loose: { at: "2026-10-07T12:00:00.000Z", extra: true },
+      picked: { at: "2026-10-07T12:00:00.000Z" },
+      standard: ["2"],
+      described: ["3"],
+    });
+    expect(codesOf(encode(strict, { at: moment, extra: 1 } as never))).toEqual(["unrecognized_key"]);
   });
 
   it("should give back what validating gives for a part that produces what it accepts", () => {
