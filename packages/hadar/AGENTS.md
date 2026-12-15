@@ -14,6 +14,7 @@ Measured with Playwright 1.63.0, WebKit 26.6, React 19.3.1, TypeScript 6.0.3 unl
 - **A click before the lazy History fallback loads is a full page load**, so a later Back reloads. Shim tests wait for `history.scrollRestoration === "manual"`, which the fallback sets once listening.
 - **WebKit sometimes loads a guard's redirect target in full** (about 3 runs in 10), on the right page either way; a hook that threw synchronously did it 8 in 10 until `src/router.ts` started the redirect after a microtask. The redirect test checks for the same document outside WebKit only.
 - **"follows back and forward" times out about 1 run in 25 in WebKit**, on `main` too. Rerun with `--repeat-each` before blaming a change.
+- **Internal reads of the default `RouterState`/`RouteView` compute the registered match union** in the registered type tests: about 170,000 more instantiations at 1,100 routes (`types.cost.test.ts`). Prefer `<AnyRouter>` inside the package.
 - **`RouteBuilder` and `GroupBuilder` need explicit `in out`**: measured structurally, one route with `children` cost about 235,000 type instantiations instead of under 1,000 (`types.cost.test.ts`).
 - **React streams nothing while a pending boundary sits at the stream's root**: render `RouterProvider` inside an element (`ssr.test.ts`).
 - **React hydrates a pending boundary only while `document.readyState` is `"loading"`**; jsdom reports `"complete"`, so `ssr.test.ts` stubs it.

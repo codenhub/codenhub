@@ -39,6 +39,7 @@ import { appendSearch, omitDefaults, parseSearch, readSearch } from "./search";
 import { changeOf, decodeReads, encodeReads } from "./tracking";
 import type {
   AnyRoute,
+  AnyRouter,
   CreateRouterOptions,
   HookContext,
   LoadResult,
@@ -61,7 +62,7 @@ interface Selection {
   readonly skip: readonly number[];
 }
 
-interface Page extends Selection, RouteView {
+interface Page extends Selection, RouteView<AnyRouter> {
   // Kept only with the live background, never in the entry's serialized state.
   readonly opener?: Element | null;
 }
@@ -88,7 +89,13 @@ interface EntryState {
 }
 
 type Action = RenderSnapshot["action"];
-const emptyState = (): RouterState => ({ location: null, matches: [], pending: null, background: null, blocked: null });
+const emptyState = (): RouterState<AnyRouter> => ({
+  location: null,
+  matches: [],
+  pending: null,
+  background: null,
+  blocked: null,
+});
 const emptyBranch: BranchMatch = { levels: [], params: {} };
 const selection = (found: BranchMatch): Selection => ({ found, book: { records: [] }, skip: [] });
 const hasGuard = (levels: readonly Level[]): boolean => levels.some((level) => hooksOf(level).guard !== undefined);
@@ -232,7 +239,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const hasGuards = hasGuard(table.levels);
 
   const serialize = options.serialize ?? jsonSerializer;
-  const listeners = new Set<RouterListener>();
+  const listeners = new Set<RouterListener<AnyRouter>>();
   const events = createInspector();
   let state = emptyState();
   let shown: Page | null = null;
@@ -472,7 +479,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return Promise.all([...listeners].map(async (listener) => listeners.has(listener) && listener(state, stateKind)));
   };
 
-  const publish = (patch?: Partial<RouterState>): void => {
+  const publish = (patch?: Partial<RouterState<AnyRouter>>): void => {
     state = { ...state, ...patch };
     void observe(notify());
   };
@@ -592,7 +599,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return outcome instanceof Redirect ? outcome : { level: level.id, outcome };
   };
 
-  const currentParams = (pattern: string, snapshot: RouterState): Record<string, unknown> => {
+  const currentParams = (pattern: string, snapshot: RouterState<AnyRouter>): Record<string, unknown> => {
     const params: Record<string, unknown> = {};
     const found = branches.get(snapshot.matches);
     const target = table.levelsOf(pattern).at(-1);
@@ -628,13 +635,13 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return to.href;
   };
 
-  const currentQuery = (snapshot: RouterState): URLSearchParams => {
+  const currentQuery = (snapshot: RouterState<AnyRouter>): URLSearchParams => {
     // The current request can have a query even before guards finish or outside the app's base path.
     const request = snapshot === state ? server?.url : undefined;
     return snapshot.location?.searchParams ?? request?.searchParams ?? new URLSearchParams();
   };
 
-  const appHref = (to: string, target: TargetInput = {}, snapshot?: RouterState): string => {
+  const appHref = (to: string, target: TargetInput = {}, snapshot?: RouterState<AnyRouter>): string => {
     const segments = table.segmentsOf.get(to) ?? parseTarget(to);
     const params =
       typeof target.params === "function" ? target.params(currentParams(to, snapshot ?? readState())) : target.params;
@@ -657,7 +664,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return `${basePath}${basePath !== "" && pathname === "/" ? "" : pathname}${query}${hash}`;
   };
 
-  const href = (to: string, target?: TargetInput, snapshot?: RouterState): string => {
+  const href = (to: string, target?: TargetInput, snapshot?: RouterState<AnyRouter>): string => {
     const path = appHref(to, target, snapshot);
     const navigation = activeNavigation();
     if (navigation && URLS in navigation) {
@@ -1263,7 +1270,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
     store(page, null, location, "navigate");
   };
-  const readState = (): RouterState => {
+  const readState = (): RouterState<AnyRouter> => {
     if (!starts && !server) {
       readEntry(false);
     }

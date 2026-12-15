@@ -11,7 +11,7 @@ import type { AnyRouter, RouterLocation, RouterState, RouteView } from "./types"
 export const RouterContext = /* @__PURE__ */ createContext<AnyRouter | null>(null);
 
 /** The router state the provider renders, which may trail the router's own during a transition. */
-export const StateContext = /* @__PURE__ */ createContext<RouterState | null>(null);
+export const StateContext = /* @__PURE__ */ createContext<RouterState<AnyRouter> | null>(null);
 
 /**
  * The location being navigated to while its route renders, `null` when none is; `undefined` outside a provider. Its
@@ -26,7 +26,7 @@ export const LevelContext = /* @__PURE__ */ createContext(-1);
  * The chain `Routes` renders, so `Outlet`, `useRoute`, and `useMatch` inside a background view read its chain, never
  * the foreground's; `null` for the state's own chain.
  */
-export const ViewContext = /* @__PURE__ */ createContext<RouteView | null>(null);
+export const ViewContext = /* @__PURE__ */ createContext<RouteView<AnyRouter> | null>(null);
 
 /**
  * The pathname, `basePath` included, of the page the provider renders, as the document's hrefs spell it, so a link
@@ -71,7 +71,7 @@ export const useRouterContext = (caller: string): AnyRouter => {
  *
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
-export const useStateContext = (caller: string): RouterState => {
+export const useStateContext = (caller: string): RouterState<AnyRouter> => {
   const state = useContext(StateContext);
   if (state === null) {
     throw missingProvider(caller);
@@ -84,7 +84,7 @@ export const useStateContext = (caller: string): RouterState => {
  *
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
-export const useViewContext = (caller: string): RouteView | null => {
+export const useViewContext = (caller: string): RouteView<AnyRouter> | null => {
   const state = useStateContext(caller);
   const view = useContext(ViewContext);
   if (view !== null) {

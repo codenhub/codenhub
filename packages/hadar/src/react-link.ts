@@ -32,7 +32,7 @@ interface HrefInput {
 // Functions, on the other hand, must see exactly the page that React is rendering.
 const useHref = (
   router: AnyRouter,
-  snapshot: RouterState | null,
+  snapshot: RouterState<AnyRouter> | null,
   to: string,
   { params, search, hash }: LinkOptions<string>,
 ): string => {

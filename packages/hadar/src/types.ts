@@ -746,12 +746,36 @@ export interface RouteMatch<
   readonly action: Action | undefined;
 }
 
-/** A location with its route chain, as the router shows it. */
-export interface RouteView {
+// A level of a router's route chain, as its state holds it: for a router whose routes are typed, one member per
+// pattern, so checking `pattern` narrows `params` and `search` to that route's; otherwise `RouteMatch`.
+type StateMatch<R extends AnyRouter> =
+  string extends RoutePattern<R> ? RouteMatch : { [P in RoutePattern<R>]: PatternMatch<R, P> }[RoutePattern<R>];
+
+// An interface, whose members TypeScript computes only when read, so a union of every route's costs little until a
+// narrowed member is used: built from `RouteMatch` with each member's params and search values, the union cost
+// about 175,000 more type instantiations for an app of 1,100 routes (`types.cost.test.ts`).
+interface PatternMatch<R extends AnyRouter, P extends string> extends RouteMatch<
+  P,
+  Readonly<Record<string, unknown>>,
+  unknown,
+  Readonly<Record<string, unknown>>
+> {
+  readonly params: RouteParams<R, P>;
+  readonly search: RouteSearch<R, P>;
+}
+
+/**
+ * A location with its route chain, as the router shows it. The matches are typed by `R`'s routes, the router
+ * declared through {@link Register} by default.
+ */
+export interface RouteView<in out R extends AnyRouter = RegisteredRouter> {
   /** The location. */
   readonly location: RouterLocation;
-  /** Its route chain, from the root route to the leaf. */
-  readonly matches: readonly RouteMatch[];
+  /**
+   * Its route chain, from the root route to the leaf. Checking a match's `pattern` narrows its `params` and
+   * `search` to that route's.
+   */
+  readonly matches: readonly StateMatch<R>[];
 }
 
 /** A navigation the router is handling and has not shown yet. */
@@ -772,16 +796,23 @@ export interface BlockedNavigation {
   cancel(): void;
 }
 
-/** What the router shows now. */
-export interface RouterState {
+/**
+ * What the router shows now. The matches are typed by `R`'s routes, the router declared through {@link Register}
+ * by default.
+ */
+export interface RouterState<in out R extends AnyRouter = RegisteredRouter> {
   /** The current URL, or `null` when there is none, such as before `router.load` on a server, or it is outside `basePath`. */
   readonly location: RouterLocation | null;
-  /** The active route chain, from the root route to the leaf, or empty when no route matches. */
-  readonly matches: readonly RouteMatch[];
+  /**
+   * The active route chain, from the root route to the leaf, or empty when no route matches. Checking a match's
+   * `pattern` narrows its `params` and `search` to that route's, as in
+   * `if (match.pattern === "/users/:id") match.params.id`.
+   */
+  readonly matches: readonly StateMatch<R>[];
   /** The navigation the router is handling and has not shown yet, set before its guards run, or `null`. */
   readonly pending: PendingNavigation | null;
   /** The page kept on screen behind this one, such as under a modal, as `navigate({ background })` set it, or `null`. */
-  readonly background: RouteView | null;
+  readonly background: RouteView<R> | null;
   /** The navigation a blocker is holding, if any. */
   readonly blocked: BlockedNavigation | null;
 }
@@ -792,7 +823,10 @@ export interface RouterState {
  * settles. `kind` says how a navigation the router handles moved through the history; it is `undefined` for any
  * other change, such as the first state, a pending navigation, or a held one.
  */
-export type RouterListener = (state: RouterState, kind?: NavigationKind) => unknown;
+export type RouterListener<R extends AnyRouter = RegisteredRouter> = (
+  state: RouterState<R>,
+  kind?: NavigationKind,
+) => unknown;
 
 /**
  * How a navigation moved through the session history: a new entry, a replaced one, or a step back or
@@ -924,14 +958,14 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * the current URL and updates the state without calling listeners; `start()` then calls them only if the URL
    * changed since. After `load()`, the state it rendered.
    */
-  getState(): RouterState;
+  getState(): RouterState<Router<Routes>>;
 
   /**
    * Calls `listener` after every state change.
    *
    * @returns A function that removes the listener.
    */
-  subscribe(listener: RouterListener): () => void;
+  subscribe(listener: RouterListener<Router<Routes>>): () => void;
 
   // The URL forms come first: TypeScript reports a call that matches no form against the last one, so a
   // misspelled pattern is reported against the pattern form.

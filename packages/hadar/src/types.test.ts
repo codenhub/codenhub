@@ -29,6 +29,7 @@ import type {
   AnyRouter,
   RouteAction,
   RouteData,
+  RouteMatch,
   RouteParams,
   RoutePattern,
   RouteSearch,
@@ -611,6 +612,22 @@ describe("contract", () => {
     expectTypeOf(navigate).toBeFunction();
   });
 
+  it("types the state's matches by pattern, for a router's own routes", () => {
+    const read = (state: ReturnType<AppRouter["getState"]>): void => {
+      for (const match of state.matches) {
+        if (match.pattern === "/users/:id") {
+          expectTypeOf(match.params).toEqualTypeOf<{ readonly id: string }>();
+          expectTypeOf(match.search).toEqualTypeOf<{ readonly q: string; readonly tab: "posts" | "profile" }>();
+        }
+      }
+    };
+    router.subscribe(read);
+    expectTypeOf<ReturnType<AppRouter["getState"]>["matches"][number]["pattern"]>().toEqualTypeOf<
+      RoutePattern<AppRouter>
+    >();
+    expectTypeOf<ReturnType<AnyRouter["getState"]>["matches"][number]>().toEqualTypeOf<RouteMatch>();
+  });
+
   it("loads a URL into a result, and invalidates by pattern or predicate", () => {
     expectTypeOf(router.load).returns.toEqualTypeOf<Promise<LoadResult>>();
     const invalidate = (): void => {
@@ -773,6 +790,48 @@ void missing;
 export const without = createRouter({ routes: [route("/other")] });
 `;
 
+// An app that reads the state's matches, from the router and from \`useRouterState\`.
+const matches = (router: string, react: string): string => `import { expectTypeOf } from "vitest";
+import { createRouter, route } from ${JSON.stringify(router)};
+import { useRouterState } from ${JSON.stringify(react)};
+
+export const router = createRouter({
+  routes: [
+    route("/", {}, (route, group) => [
+      route("/notes"),
+      route("/notes/:id", { search: (q) => ({ tab: q.get("tab") ?? "text" }) }),
+      group("auth", {}, (route) => [route("/settings")]),
+    ]),
+  ],
+});
+
+declare module ${JSON.stringify(router)} {
+  interface Register {
+    router: typeof router;
+  }
+}
+
+// Checking a match's pattern narrows its params and search values to that route's.
+export const Title = () => {
+  const state = useRouterState();
+  for (const match of [...state.matches, ...(state.background?.matches ?? [])]) {
+    if (match.pattern === "/notes/:id") {
+      expectTypeOf(match.params).toEqualTypeOf<{ readonly id: string }>();
+      expectTypeOf(match.search).toEqualTypeOf<{ readonly tab: string }>();
+    }
+  }
+  return null;
+};
+
+expectTypeOf(router.getState().matches[0]!.pattern).toEqualTypeOf<"/" | "/notes" | "/notes/:id" | "(auth)" | "/settings">();
+router.subscribe((state) => {
+  const match = state.matches.find((candidate) => candidate.pattern === "/notes/:id");
+  if (match?.pattern === "/notes/:id") {
+    expectTypeOf(match.params.id).toEqualTypeOf<string>();
+  }
+});
+`;
+
 // A lazily loaded route module whose component reads the registered router.
 const archive = (react: string): string => `import { use } from "react";
 import { useRoute } from ${JSON.stringify(react)};
@@ -827,6 +886,10 @@ describe("registered router", () => {
 
   it("requires options for a target that may have params, even one typed as every route", { timeout: 60_000 }, () => {
     expect(check({ "params.tsx": paramTargets(source("./index"), source("./react")) })["params.tsx"]).toEqual([]);
+  });
+
+  it("narrows the state's matches by pattern", { timeout: 60_000 }, () => {
+    expect(check({ "matches.tsx": matches(source("./index"), source("./react")) })["matches.tsx"]).toEqual([]);
   });
 
   it("types `CreateRouterOptions` as `createRouter` takes it, with the registered context", { timeout: 60_000 }, () => {

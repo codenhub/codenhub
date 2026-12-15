@@ -220,7 +220,7 @@ const renderMatch = (
   isRoute: boolean,
 ): ReactNode => createElement(LevelContext, { value: index }, withFallbacks(router, location, match, element, isRoute));
 
-const renderLevel = (router: AnyRouter, view: RouteView | null, index: number): ReactNode => {
+const renderLevel = (router: AnyRouter, view: RouteView<AnyRouter> | null, index: number): ReactNode => {
   const match = view?.matches[index];
   if (!view || !match) {
     return null;
@@ -239,7 +239,7 @@ const renderLevel = (router: AnyRouter, view: RouteView | null, index: number): 
 };
 
 // The named slot an `<Outlet name>` at `level` shows: the deepest level's, up to the outlet's own.
-const renderSlot = (router: AnyRouter, view: RouteView | null, level: number, name: string): ReactNode => {
+const renderSlot = (router: AnyRouter, view: RouteView<AnyRouter> | null, level: number, name: string): ReactNode => {
   if (!view) {
     return null;
   }
@@ -266,7 +266,7 @@ const tagTransition = (kind: NavigationKind | undefined): void => {
 };
 
 interface PendingRender {
-  readonly state: RouterState;
+  readonly state: RouterState<AnyRouter>;
   readonly resolve: () => void;
 }
 
@@ -274,7 +274,7 @@ interface PendingRender {
 // one's state before its effect runs.
 interface Followed {
   readonly router: AnyRouter;
-  readonly state: RouterState;
+  readonly state: RouterState<AnyRouter>;
   readonly transition?: PendingClock | undefined;
 }
 
@@ -295,7 +295,7 @@ const shownData = (match: RouteMatch): unknown => {
 };
 
 // Whether a state shows the same routes with the same data as the one before, on the same pathname.
-const isSamePage = (before: RouterState, after: RouterState): boolean =>
+const isSamePage = (before: RouterState<AnyRouter>, after: RouterState<AnyRouter>): boolean =>
   !!before.location &&
   before.location.pathname === after.location?.pathname &&
   before.matches.length === after.matches.length &&
@@ -305,7 +305,7 @@ const isSamePage = (before: RouterState, after: RouterState): boolean =>
   });
 
 // Whether only what shows progress changed: a navigation started, was blocked, or was released.
-const isOverlayOnly = (before: RouterState, after: RouterState): boolean =>
+const isOverlayOnly = (before: RouterState<AnyRouter>, after: RouterState<AnyRouter>): boolean =>
   after.location === before.location &&
   after.matches === before.matches &&
   after.background === before.background &&
@@ -337,7 +337,7 @@ const useFollowedState = (router: AnyRouter): Omit<Followed, "router"> => {
   const committed = useRef(page);
 
   useEffect(() => {
-    const follow = (next: RouterState, kind: NavigationKind | undefined): Promise<void> | undefined => {
+    const follow = (next: RouterState<AnyRouter>, kind: NavigationKind | undefined): Promise<void> | undefined => {
       const before = seen.current;
       seen.current = next;
       if (isOverlayOnly(before, next)) {
@@ -443,12 +443,12 @@ const VISUALLY_HIDDEN: CSSProperties = {
   border: 0,
 };
 
-const pageText = (state: RouterState): string =>
+const pageText = (state: RouterState<AnyRouter>): string =>
   document.title.trim() || document.querySelector("h1")?.textContent?.trim() || (state.location?.pathname ?? "");
 
 interface AnnouncerProps {
-  readonly state: RouterState;
-  readonly announce: ((state: RouterState) => string) | undefined;
+  readonly state: RouterState<AnyRouter>;
+  readonly announce: ((state: RouterState<AnyRouter>) => string) | undefined;
 }
 
 // Announces a new page after it painted: a new pathname or leaf route, never a change of search values or the
@@ -642,7 +642,8 @@ export function RouterProvider({
 export function Routes(props: RoutesProps): ReactNode {
   const router = useRouterContext("<Routes>");
   const state = useStateContext("<Routes>");
-  const { view } = props;
+  // The untyped view, so the chain is not a union of the registered routes' matches and untyped ones.
+  const view: RouteView<AnyRouter> | null | undefined = props.view;
   const chain =
     view === undefined ? (state.location === null ? null : { location: state.location, matches: state.matches }) : view;
   return createElement(ViewContext, { value: view ?? null }, renderLevel(router, chain, 0));

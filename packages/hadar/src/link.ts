@@ -93,7 +93,7 @@ export const pathLinkState = (
 const searchOf = (
   router: AnyRouter,
   url: URL,
-  matches?: RouterState["matches"],
+  matches?: RouterState<AnyRouter>["matches"],
 ): Readonly<Record<string, unknown>> | null => {
   try {
     const path = url.pathname.slice(router.basePath.length) || "/";
@@ -136,7 +136,7 @@ const sameSearch = (
  */
 export const linkStateAt = (
   router: AnyRouter,
-  { location, matches, pending }: RouterState,
+  { location, matches, pending }: RouterState<AnyRouter>,
   href: string,
   options?: { readonly matchSearch?: boolean | undefined },
 ): LinkState => {
@@ -146,7 +146,7 @@ export const linkStateAt = (
     return NONE;
   }
   const matchSearch = options?.matchSearch ?? target.search !== "";
-  const matchesSearch = (loc: RouterLocation, shown?: RouterState["matches"]): boolean =>
+  const matchesSearch = (loc: RouterLocation, shown?: RouterState<AnyRouter>["matches"]): boolean =>
     !matchSearch || sameSearch(router, target, loc, searchOf(router, loc.url, shown));
   let current = false;
   let active = false;

@@ -12,7 +12,7 @@ import { getInternals, URLS } from "./internal";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
 import { notFound } from "./route";
 import { createRouter, group, Redirect, redirect, route } from "./router";
-import type { AnyRoute, NavigationKind, RouterState, StandardSchema } from "./types";
+import type { AnyRoute, AnyRouter, NavigationKind, RouterState, StandardSchema } from "./types";
 
 const historyFactory = vi.hoisted(() => vi.fn<() => Navigation>());
 vi.mock("./history-navigation", () => ({ createHistoryNavigation: historyFactory }));
@@ -42,14 +42,14 @@ const setup = (options: { url?: string; basePath?: string; routes?: readonly Any
     navigation: asNavigation(navigation),
     ...(options.basePath === undefined ? {} : { basePath: options.basePath }),
   });
-  const states: RouterState[] = [];
+  const states: RouterState<AnyRouter>[] = [];
   router.subscribe((state) => {
     states.push(state);
   });
   return { navigation, router, states, start: () => stops.push(router.start()) };
 };
 
-const patternsOf = (state: RouterState): string[] => state.matches.map((match) => match.pattern);
+const patternsOf = (state: RouterState<AnyRouter>): string[] => state.matches.map((match) => match.pattern);
 
 afterEach(() => {
   for (const stop of stops.splice(0)) {

@@ -290,7 +290,7 @@ export interface Serializer {
 export interface RenderSnapshot {
   /** The render's id, which its load scripts carry. */
   readonly stream: string;
-  readonly state: RouterState;
+  readonly state: RouterState<AnyRouter>;
   /** The matched URL's href. */
   readonly href: string;
   /** The compiled level ids of the branch shown. */
@@ -319,7 +319,7 @@ export interface RouterInternals {
    * `router.href(to, target)` with function `params` and `search` given the params and search of `state`, such as the
    * state a framework is rendering, which can be behind `router.getState()` during a transition.
    */
-  hrefAt(state: RouterState, to: string, target?: TargetOptions<AnyRouter, string>): string;
+  hrefAt(state: RouterState<AnyRouter>, to: string, target?: TargetOptions<AnyRouter, string>): string;
 }
 
 /**

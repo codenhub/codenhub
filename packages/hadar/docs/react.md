@@ -84,6 +84,19 @@ function Breadcrumbs() {
 }
 ```
 
+Checking a match's `pattern` narrows it to that route, so its `params` and `search` take the route's types, as `useRoute` gives them; `router.getState()` and a `router.subscribe` listener type their matches the same way:
+
+```tsx
+function NoteTitle() {
+  for (const match of useRouterState().matches) {
+    if (match.pattern === "/notes/:id") {
+      return <title>{`Note ${match.params.id}`}</title>; // `match.params.id` is a string
+    }
+  }
+  return null;
+}
+```
+
 It follows the routes on screen, so while a lazy page loads it still describes the page the user sees.
 
 `useRoute` and `useMatch` read `search` when they are called, so they throw whatever the route's `search` function throws, even in a component that only uses `params` or checks for `null`. `params` and `search` keep their identity while their values stay the same, so an effect that depends on them runs again only when they change.

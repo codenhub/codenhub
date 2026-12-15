@@ -1028,8 +1028,8 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
     readonly routes: Routes;
     readonly basePath: string;
     start(): () => void;
-    getState(): RouterState;
-    subscribe(listener: RouterListener): () => void;
+    getState(): RouterState<Router<Routes>>;
+    subscribe(listener: RouterListener<Router<Routes>>): () => void;
     navigate(to: URL, options?: NavigateBehavior): Promise<boolean>;
     navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
     reload(): Promise<boolean>;
@@ -1075,7 +1075,7 @@ Holds navigations for which `blocker` returns `true` while it is registered, exp
 #### Router › getState
 
 ```ts
-getState(): RouterState;
+getState(): RouterState<Router<Routes>>;
 ```
 
 The current state. The same object is returned until the state changes. Before `start()`, each call reads the current URL and updates the state without calling listeners; `start()` then calls them only if the URL changed since. After `load()`, the state it rendered.
@@ -1182,7 +1182,7 @@ Starts handling navigations: links, form submissions to a route with an `action`
 #### Router › subscribe
 
 ```ts
-subscribe(listener: RouterListener): () => void;
+subscribe(listener: RouterListener<Router<Routes>>): () => void;
 ```
 
 Calls `listener` after every state change.
@@ -1255,21 +1255,21 @@ The URL. In hash mode, the app's URL, whose path the document keeps in its fragm
 ### RouterState
 
 ```ts
-export interface RouterState {
+export interface RouterState<in out R extends AnyRouter = RegisteredRouter> {
     readonly location: RouterLocation | null;
-    readonly matches: readonly RouteMatch[];
+    readonly matches: readonly StateMatch<R>[];
     readonly pending: PendingNavigation | null;
-    readonly background: RouteView | null;
+    readonly background: RouteView<R> | null;
     readonly blocked: BlockedNavigation | null;
 }
 ```
 
-What the router shows now.
+What the router shows now. The matches are typed by `R`'s routes, the router declared through [`Register`](#register) by default.
 
 #### RouterState › background
 
 ```ts
-readonly background: RouteView | null;
+readonly background: RouteView<R> | null;
 ```
 
 The page kept on screen behind this one, such as under a modal, as `navigate({ background })` set it, or `null`.
@@ -1293,10 +1293,10 @@ The current URL, or `null` when there is none, such as before `router.load` on a
 #### RouterState › matches
 
 ```ts
-readonly matches: readonly RouteMatch[];
+readonly matches: readonly StateMatch<R>[];
 ```
 
-The active route chain, from the root route to the leaf, or empty when no route matches.
+The active route chain, from the root route to the leaf, or empty when no route matches. Checking a match's `pattern` narrows its `params` and `search` to that route's, as in `if (match.pattern === "/users/:id") match.params.id`.
 
 #### RouterState › pending
 
@@ -1309,13 +1309,13 @@ The navigation the router is handling and has not shown yet, set before its guar
 ### RouteView
 
 ```ts
-export interface RouteView {
+export interface RouteView<in out R extends AnyRouter = RegisteredRouter> {
     readonly location: RouterLocation;
-    readonly matches: readonly RouteMatch[];
+    readonly matches: readonly StateMatch<R>[];
 }
 ```
 
-A location with its route chain, as the router shows it.
+A location with its route chain, as the router shows it. The matches are typed by `R`'s routes, the router declared through [`Register`](#register) by default.
 
 #### RouteView › location
 
@@ -1328,10 +1328,10 @@ The location.
 #### RouteView › matches
 
 ```ts
-readonly matches: readonly RouteMatch[];
+readonly matches: readonly StateMatch<R>[];
 ```
 
-Its route chain, from the root route to the leaf.
+Its route chain, from the root route to the leaf. Checking a match's `pattern` narrows its `params` and `search` to that route's.
 
 ### StandardSchema
 
@@ -1620,7 +1620,7 @@ Why a router call failed, as `RouterError.code` names it.
 ### RouterListener
 
 ```ts
-export type RouterListener = (state: RouterState, kind?: NavigationKind) => unknown;
+export type RouterListener<R extends AnyRouter = RegisteredRouter> = (state: RouterState<R>, kind?: NavigationKind) => unknown;
 ```
 
 Called after the router state changes. What it returns is ignored, except a promise: when a navigation's listener returns one, the navigation finishes, and the browser restores scroll and resets focus, only once it settles. `kind` says how a navigation the router handles moved through the history; it is `undefined` for any other change, such as the first state, a pending navigation, or a held one.
@@ -1865,7 +1865,7 @@ Not exported; declared in `src/pattern.ts`.
 ```ts
 type InspectEventBody = {
     readonly type: "snapshot";
-    readonly state: RouterState;
+    readonly state: RouterState<AnyRouter>;
     readonly slots: readonly SlotInfo[];
     readonly guards: readonly {
         readonly level: number;
@@ -2195,6 +2195,17 @@ Param values accepted to build a path for a pattern: optional params and `*` may
 
 Not exported; declared in `src/pattern.ts`.
 
+### PatternMatch
+
+```ts
+interface PatternMatch<R extends AnyRouter, P extends string> extends RouteMatch<P, Readonly<Record<string, unknown>>, unknown, Readonly<Record<string, unknown>>> {
+    readonly params: RouteParams<R, P>;
+    readonly search: RouteSearch<R, P>;
+}
+```
+
+Not exported; declared in `src/types.ts`.
+
 ### ReadsInfo
 
 ```ts
@@ -2319,6 +2330,16 @@ type StandardResult<Output> = {
 ```
 
 What a [`StandardSchema`](#standardschema) returns for a value, as Standard Schema defines it. Internal: not exported by the package.
+
+Not exported; declared in `src/types.ts`.
+
+### StateMatch
+
+```ts
+type StateMatch<R extends AnyRouter> = string extends RoutePattern<R> ? RouteMatch : {
+    [P in RoutePattern<R>]: PatternMatch<R, P>;
+}[RoutePattern<R>];
+```
 
 Not exported; declared in `src/types.ts`.
 
