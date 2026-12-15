@@ -837,6 +837,10 @@ describe("match", () => {
     "/\r/evil.test/users/3",
     "/\t\t/evil.test/users/3",
     "\\\\evil.test/users/3",
+    "//",
+    "//[",
+    "/\\[",
+    "/\t/[",
   ])("matches nothing for %j, which is not an app-local path", (path) => {
     expect(router.match(path)).toEqual([]);
   });

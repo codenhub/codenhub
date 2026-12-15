@@ -1469,7 +1469,13 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       // The URL parser reads "//", "/\", and "/" with tabs or newlines before the next "/" as the start of a host,
       // so the parsed origin, not the spelling, tells whether the path stays on the app.
       const base = new URL(server?.url ?? LOCAL_ORIGIN);
-      const url = new URL(path, base);
+      let url: URL;
+      try {
+        url = new URL(path, base);
+      } catch {
+        // A path that reads as a host the URL parser rejects, such as "//[", names no page of the app either.
+        return [];
+      }
       if (!isSameOrigin(url, base)) {
         return [];
       }
