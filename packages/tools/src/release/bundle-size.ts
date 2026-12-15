@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 
 import { attributeBytes, BUNDLER, bundleConsumer, importSets } from "@codenhub/optimizer/measurement";
-import type { OutputChunk } from "rolldown";
+import type { OutputChunk, Plugin } from "rolldown";
 
 import { withBuildLock } from "../process/build-lock.ts";
 import { execute } from "../process/execute.ts";
@@ -29,6 +29,20 @@ function sizeOf(chunk: OutputChunk): { code: Buffer; gzip: number; minified: num
   return { code, gzip: gzipSync(code, { level: 9 }).length, minified: code.length };
 }
 
+/**
+ * Leaves every dynamic `import()` external, so a bundle holds only what its
+ * entry loads up front, not code that loads when the import runs.
+ */
+const upFrontOnly: Plugin = {
+  name: "codenhub-size-up-front",
+  resolveId: (source, _importer, { kind }) => (kind === "dynamic-import" ? { external: true, id: source } : null),
+};
+
+/** Bundles the entry, or only the named exports, keeping the static graph alone. */
+function bundleUpFront(file: string, peers: readonly string[], names?: readonly string[]): Promise<OutputChunk> {
+  return bundleConsumer(file, peers, names, [upFrontOnly]);
+}
+
 async function measureMarginals(
   file: string,
   peers: readonly string[],
@@ -49,7 +63,7 @@ async function measureMarginals(
         const bytes =
           names.length === 1
             ? exports[names[0]].minified
-            : Buffer.byteLength((await bundleConsumer(file, peers, names)).code);
+            : Buffer.byteLength((await bundleUpFront(file, peers, names)).code);
         return [JSON.stringify(names), bytes] as const;
       }),
     ),
@@ -65,9 +79,9 @@ async function measureMarginals(
  * Measures one built entrypoint the way `docs/specs/packages-bundle-size.md` defines.
  *
  * The file is bundled as an entry, which keeps every export it has, with its
- * dependencies inlined, its peers and Node.js builtins external, and dynamic
- * imports inlined so the result is one file. An import that does not resolve
- * fails the measurement instead of being left external, which would understate
+ * dependencies inlined, and its peers, Node.js builtins, and dynamic imports
+ * external, so the result is what loads up front. A static import that does not
+ * resolve fails the measurement instead of being left external, which would understate
  * the size. Each runtime export is then bundled alone, the way a consumer
  * importing only it would get it. Every bundle's bytes are attributed to the
  * files and top-level declarations they came from, through any source maps the
@@ -85,12 +99,12 @@ export async function measureEntrypoint(
   packageDirectory: string = dirname(dirname(file)),
   combinations: string[][] = [],
 ): Promise<EntrypointSize> {
-  const whole = await bundleConsumer(file, peers);
+  const whole = await bundleUpFront(file, peers);
   const { code, gzip, minified } = sizeOf(whole);
   const exports: Record<string, ExportSize> = Object.fromEntries(
     await Promise.all(
       whole.exports.map(async (name) => {
-        const alone = await bundleConsumer(file, peers, [name]);
+        const alone = await bundleUpFront(file, peers, [name]);
         const { gzip: exportGzip, minified: exportMinified } = sizeOf(alone);
         const exportFiles = await attributeBytes(alone, packageDirectory);
         return [name, { files: exportFiles, gzip: exportGzip, minified: exportMinified }] as const;

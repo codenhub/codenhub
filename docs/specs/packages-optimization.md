@@ -52,7 +52,7 @@ These experiments never modify a published build. Platform substitutions, proper
 
 ### Consumer bundles
 
-Measure built output with the [bundle size spec](packages-bundle-size.md) settings. Keep the whole entry, each runtime export and selected combinations. For each, report minified UTF-8 bytes, output hash, gzip and Brotli bytes with encoder versions and settings, and the largest changes by file and declaration. Compute each delta from two fresh builds. A release's `size.json` can describe older code.
+Measure built output with the [bundle size spec](packages-bundle-size.md) settings, except that dynamic imports stay inline, since the bundles are also run. Keep the whole entry, each runtime export and selected combinations. For each, report minified UTF-8 bytes, output hash, gzip and Brotli bytes with encoder versions and settings, and the largest changes by file and declaration. Compute each delta from two fresh builds. A release's `size.json` can describe older code.
 
 For a signup form, bundle `object`, `string`, `number` and `optional` together, then add `email`. The cost of adding `email` is the second bundle's size minus the first's. Adding standalone export sizes would count shared helpers repeatedly. Show negative deltas too. A change in minification can make a larger import set smaller.
 
