@@ -847,7 +847,8 @@ function resolveUrls(css: string, folder: string, urlOf: (file: string) => strin
   return css.replaceAll(RELATIVE_URL, (match, double?: string, single?: string, bare?: string) => {
     const quote = double === undefined ? (single === undefined ? "" : "'") : '"';
     const url = double ?? single ?? bare!;
-    const [file = "", rest = ""] = url.split(/(?=[?#])/);
+    const at = url.search(/[?#]/);
+    const [file, rest] = at === -1 ? [url, ""] : [url.slice(0, at), url.slice(at)];
     const target = path.resolve(folder, file);
 
     return fs.statSync(target, { throwIfNoEntry: false })?.isFile() === true

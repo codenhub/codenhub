@@ -626,6 +626,22 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     ]);
   });
 
+  it("writes what it kept when the minifier refuses only a rule the trim removed, with no line of what it kept", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    // An old browser's hack, which Lightning CSS cannot parse.
+    await writeFile(path.join(project, "site.css"), ".primary{color:green}.legacy{*zoom:1}");
+    const { minify: real } = await vi.importActual<typeof MinifyModule>("./minify.ts");
+    vi.mocked(minify).mockImplementation(real);
+
+    try {
+      expect(await build("build", "site.css", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    } finally {
+      vi.mocked(minify).mockImplementation(async (css: string) => ({ css, notice: undefined }));
+    }
+    expect(await readFile(path.join(project, "app.css"), "utf8")).toBe("/*! frisket */\n.primary{color:green}");
+    expect(stdout).toEqual([expect.stringMatching(/app\.css \d+ bytes$/)]);
+  });
+
   it.each([[["--no-minify"]], [[]]])(
     "measures the stylesheet before the trim as it measures what it writes (%j)",
     async (flags) => {
@@ -1081,7 +1097,7 @@ describe("why", () => {
   });
 
   it("says when a bare name matches nothing but the class or id of that name would", async () => {
-    await writeFile(path.join(project, "vendor.css"), ".dropdown-menu{a:b}#dropdown-menu{a:b}.panel{a:b}");
+    await writeFile(path.join(project, "vendor.css"), ".dropdown-menu{a:b}#dropdown-menu{a:b}.panel{a:b}#sidebar{a:b}");
     await writeFile(path.join(project, "menu.html"), '<ul class="dropdown-menu"></ul>');
 
     expect(await build("why", "dropdown-menu", "vendor.css", "-c", "menu.html")).toBe(0);
@@ -1094,6 +1110,13 @@ describe("why", () => {
     expect(await build("why", "panel", "vendor.css", "-c", "menu.html")).toBe(0);
     expect(stdout.at(-1)).toBe(
       "panel appears in no stylesheet, as an element; .panel does, so ask about it, as in frisket why .panel.",
+    );
+
+    // Quoted, since a shell reads an unquoted # as the start of a comment.
+    stdout.length = 0;
+    expect(await build("why", "sidebar", "vendor.css", "-c", "menu.html")).toBe(0);
+    expect(stdout.at(-1)).toBe(
+      'sidebar appears in no stylesheet, as an element; #sidebar does, so ask about it, as in frisket why "#sidebar".',
     );
 
     stdout.length = 0;

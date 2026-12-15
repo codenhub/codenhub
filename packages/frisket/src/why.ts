@@ -250,7 +250,7 @@ function noName(name: SelectorName, sources: readonly SourceOutcome[]): string {
     return `${said}.`;
   }
 
-  return `${said}, as an element; ${held.join(" and ")} ${held.length === 1 ? "does, so ask about it" : "do, so ask about one of them"}, as in frisket why ${held[0]!}.`;
+  return `${said}, as an element; ${held.join(" and ")} ${held.length === 1 ? "does, so ask about it" : "do, so ask about one of them"}, as in frisket why ${held[0]!.startsWith("#") ? `"${held[0]!}"` : held[0]!}.`;
 }
 
 /* A selector with its whitespace collapsed, and none around a combinator or a

@@ -608,6 +608,10 @@ describe("frisket/vite: every way an import names a plain stylesheet", () => {
       { "main.js": 'import "./app.scss";', "app.scss": '@use "fixture-css/dist/widgets";' },
     ],
     [
+      "a Sass stylesheet, by @use with .css",
+      { "main.js": 'import "./app.scss";', "app.scss": '@use "fixture-css/dist/widgets.css";' },
+    ],
+    [
       "a Sass stylesheet, by a plain CSS @import",
       { "main.js": 'import "./app.scss";', "app.scss": '@import "fixture-css/dist/widgets.css";' },
     ],
@@ -638,6 +642,21 @@ describe("frisket/vite: every way an import names a plain stylesheet", () => {
 
     expect(hasRuleFor(css, "sassy")).toBe(true);
     expect(hasRuleFor(css, "widget")).toBe(false);
+  });
+
+  it("leaves a Sass @use to the Sass file beside a listed stylesheet of the same name", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget sassy">Hi</p>`),
+      "main.js": 'import "./src/app.scss";',
+      "src/app.scss": '@use "./widgets" as w;\n.app{color:w.$tone}',
+      "src/widgets.scss": "$tone: red;\n.sassy{color:$tone}",
+      "src/widgets.css": WIDGETS,
+    });
+
+    const { css } = await build([cssFile("src/widgets.css")], { customLogger: collectingLogger([]) });
+
+    // From widgets.scss, its variable read, and nothing from widgets.css.
+    expect(css.trim()).toBe(".sassy,.app{color:red}");
   });
 
   it("trims the stylesheet a Sass style block of a component reaches by @use", async () => {
@@ -1155,7 +1174,8 @@ describe("frisket/vite: @compose", () => {
     const FILES = {
       "index.html": PAGE(`<button class="btn-save">Save</button>`, "/src/main.js"),
       "src/main.js": `import "./styles/app.css";\n`,
-      "vendor/kit/kit.css": ".btn{background:url(./bg.png?v=1);mask:url(data:image/png;base64,AA==)}.card{color:blue}",
+      "vendor/kit/kit.css":
+        ".btn{background:url(./bg.png?v=1);mask:url(data:image/png;base64,AA==);border-image:url(./bg.png?v=2#frame)}.card{color:blue}",
       "vendor/kit/bg.png": "png",
       "src/styles/app.css": ".btn-save{@compose btn}\n",
     };
@@ -1169,6 +1189,7 @@ describe("frisket/vite: @compose", () => {
       expect(asset).toBeDefined();
       expect(await readFile(path.join(project, "dist", "assets", asset!), "utf8")).toBe("png");
       expect(css).toContain("url(data:image/png;base64,AA==)");
+      expect(css).toMatch(/url\("?\/assets\/bg-[\w-]+\.png\?v=2#frame"?\)/);
     });
 
     it("is emitted when its quoted path holds a space or a parenthesis", async () => {

@@ -102,6 +102,7 @@ export class Imports {
     }
 
     const candidates: string[] = [];
+    const withCss = new Set<string>();
     const add = (candidate: string) => {
       const name = path.posix.basename(candidate.replaceAll("\\", "/"));
 
@@ -110,6 +111,7 @@ export class Imports {
       }
       if (from === "sass" && !name.includes(".") && this.#names.has(`${name}.css`)) {
         candidates.push(`${candidate}.css`);
+        withCss.add(`${candidate}.css`);
       }
     };
 
@@ -121,7 +123,11 @@ export class Imports {
     for (const candidate of candidates) {
       // oxlint-disable-next-line no-await-in-loop -- in order, so the first candidate that resolves to a listed file wins
       const resolved = await resolve(candidate);
-      const replaced = resolved === undefined ? undefined : this.#byFile.get(realPathOf(resolved.split("?")[0]!));
+      const file = resolved?.split("?")[0];
+      const replaced =
+        file === undefined || (withCss.has(candidate) && hasSassBeside(file))
+          ? undefined
+          : this.#byFile.get(realPathOf(file));
 
       if (replaced !== undefined) {
         this.#delivered.add(replaced.source);
@@ -205,7 +211,8 @@ export async function rewriteImports(
       continue;
     }
 
-    const [request = "", query = ""] = specifier.split(/(?=[?#])/);
+    const at = specifier.search(/[?#]/);
+    const [request, query] = at === -1 ? [specifier, ""] : [specifier.slice(0, at), specifier.slice(at)];
     // oxlint-disable-next-line no-await-in-loop -- one import at a time, as each records the sources it delivers
     const replaced = await imports.find(request, resolve, isSass ? "sass" : "stylesheet");
 
@@ -213,15 +220,18 @@ export async function rewriteImports(
       continue;
     }
 
-    // Sass loads a stylesheet it names without `.css` as one of its own, and with it as a plain CSS `@import`.
-    const isSassModule = isSass && !/\.css$/i.test(request);
+    // Sass loads a stylesheet as one of its own by `@use`, `@forward`, or an `@import` without `.css`, which is plain CSS's.
+    const isSassModule = isSass && (keyword !== "import" || !/\.css$/i.test(request));
     let text = isSassModule
       ? JSON.stringify(sassUrl(file, replaced.file.replace(/\.css$/i, "")))
       : `${replaced.file.split(path.sep).join("/")}${query}`;
 
     // Sass names a module after its file, so the copy's keeps the name the stylesheet uses, unless it gives one.
     if (keyword === "use" && isSassModule && !/^\s*as\b/.test(scanned.slice(match.index + whole.length))) {
-      text += ` as ${path.posix.basename(request).replace(/^_/, "")}`;
+      text += ` as ${path.posix
+        .basename(request)
+        .replace(/^_/, "")
+        .replace(/\.css$/i, "")}`;
     }
 
     const quote = match[2]!;
@@ -263,4 +273,12 @@ function sassUrl(importer: string, file: string): string {
   const url = relative.split(path.sep).join("/");
 
   return url.startsWith(".") ? url : `./${url}`;
+}
+
+// Whether Sass finds a file of its own for `widgets.css` named without `.css`, as `widgets.scss` or `_widgets.sass`, which it loads first.
+function hasSassBeside(file: string): boolean {
+  const base = path.join(path.dirname(file), path.basename(file, path.extname(file)));
+  const partial = path.join(path.dirname(file), `_${path.basename(base)}`);
+
+  return [base, partial].some((each) => fs.existsSync(`${each}.scss`) || fs.existsSync(`${each}.sass`));
 }

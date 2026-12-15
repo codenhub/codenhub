@@ -124,13 +124,15 @@ export async function buildCss(
     const sheet = stylesheetOf(source);
 
     if (options.isMeasuring === true && sheet !== undefined) {
-      kept.push({
-        file: sheet.file,
-        // oxlint-disable-next-line no-await-in-loop -- one stylesheet at a time, as the build lays them out
-        before: await bytesOf(rebased(source, sheet.untrimmed())),
+      /* The minifier may refuse a rule the trim removed, as an old browser's
+         `*zoom:1`, which leaves the stylesheet unmeasured but its output written. */
+      // oxlint-disable-next-line no-await-in-loop -- one stylesheet at a time, as the build lays them out
+      const before = await bytesOf(rebased(source, sheet.untrimmed())).catch(() => undefined);
+
+      if (before !== undefined) {
         // oxlint-disable-next-line no-await-in-loop -- as above
-        after: await bytesOf(unreferenced.sheets[index]!),
-      });
+        kept.push({ file: sheet.file, before, after: await bytesOf(unreferenced.sheets[index]!) });
+      }
     }
   }
 

@@ -125,7 +125,7 @@ The command prints it on stderr and returns it among `build()`'s `notices`, the 
 frisket: src/Button.js builds class names that start with "btn-" at runtime, and no file writes 26 classes, as .btn-check, .btn-close, .btn-close-white whole, so their rules were dropped. If the code builds some of them, add those to keep, as ".btn-{check,close,close-white}"; the pattern /^btn-/ keeps all 26, so add it only if the code can build any of them.
 ```
 
-When the files build names from starts that overlap, as `d-` and `d-md-`, one warning names the shortest start and every class under it, rather than one warning for each. Adding the entry ends the warning, since the classes are then found. `frisket` cannot tell which of the classes the code builds, so it names them all; list only those it can build. It says nothing about a package source's classes, since a source writes only the classes it is asked about.
+When the files build names from starts that overlap, as `d-` and `d-md-`, one warning names the shortest start and every class under it, rather than one warning for each. Keeping every class it names, or the pattern, ends the warning; keeping only the ones the code builds leaves it naming the rest, which is safe to ignore once you have checked them. `frisket` cannot tell which of the classes the code builds, so it names them all; list only those it can build. It says nothing about a package source's classes, since a source writes only the classes it is asked about.
 
 ## The routes read different files
 

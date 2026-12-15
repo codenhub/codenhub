@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire, SourceMap } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -573,6 +573,18 @@ describe("frisket/postcss: a listed stylesheet of a package", () => {
     `@import "~bootstrap";`,
   ])("is trimmed where a stylesheet imports it by its package: %s", async (input) => {
     expect((await run(input, { sources: [LISTED] })).css).toBe(".btn{color:red}");
+  });
+
+  it("is reported as a dependency of the stylesheet that imports it, so a watching bundler runs again when it changes", async () => {
+    const from = path.join(project, "src", "app.css");
+    const { messages } = await run(`@import "~bootstrap";`, { sources: [LISTED] }, from);
+
+    expect(messages).toContainEqual({
+      type: "dependency",
+      plugin: "frisket",
+      file: await realpath(path.join(project, LISTED)),
+      parent: from,
+    });
   });
 
   it("is trimmed where an import reaches it through the package's exports, by the style condition", async () => {

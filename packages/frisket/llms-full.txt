@@ -691,7 +691,7 @@ The command prints it on stderr and returns it among `build()`'s `notices`, the 
 frisket: src/Button.js builds class names that start with "btn-" at runtime, and no file writes 26 classes, as .btn-check, .btn-close, .btn-close-white whole, so their rules were dropped. If the code builds some of them, add those to keep, as ".btn-{check,close,close-white}"; the pattern /^btn-/ keeps all 26, so add it only if the code can build any of them.
 ```
 
-When the files build names from starts that overlap, as `d-` and `d-md-`, one warning names the shortest start and every class under it, rather than one warning for each. Adding the entry ends the warning, since the classes are then found. `frisket` cannot tell which of the classes the code builds, so it names them all; list only those it can build. It says nothing about a package source's classes, since a source writes only the classes it is asked about.
+When the files build names from starts that overlap, as `d-` and `d-md-`, one warning names the shortest start and every class under it, rather than one warning for each. Keeping every class it names, or the pattern, ends the warning; keeping only the ones the code builds leaves it naming the rest, which is safe to ignore once you have checked them. `frisket` cannot tell which of the classes the code builds, so it names them all; list only those it can build. It says nothing about a package source's classes, since a source writes only the classes it is asked about.
 
 ## The routes read different files
 
@@ -760,7 +760,7 @@ Inside a script, `frisket` is on the path already; outside one, `npx frisket` ru
 
 On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`. With a [report](docs/configuration.md#report), a second line gives its path and what was removed: `/home/me/site/frisket-report.json: Dropped 812 selectors and 34 custom properties.`
 
-Then each plain stylesheet gets a line saying how much of it the trim kept, named from the folder the command runs in: `assets/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Both sizes are the stylesheet as the output writes it: its relative paths rewritten, each [`@compose`](docs/composing.md) expanded, and minified, or laid out as `--no-minify` lays it out. The first is the whole stylesheet, the second what the trim kept of it, so the share is what the trim removed, not what the minifier saved, and it never reads below `0%`. A package's source prints no such line, since it generates its CSS and has no original to compare with.
+Then each plain stylesheet gets a line saying how much of it the trim kept, named from the folder the command runs in: `assets/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Both sizes are the stylesheet as the output writes it: its relative paths rewritten, each [`@compose`](docs/composing.md) expanded, and minified, or laid out as `--no-minify` lays it out. The first is what the trim kept, the second the whole stylesheet, so the share is what the trim removed, not what the minifier saved, and it never reads below `0%`. A package's source prints no such line, since it generates its CSS and has no original to compare with.
 
 A stylesheet both named on the command line and listed in the config is trimmed once, at its place in the config, however each spells its path.
 
@@ -1210,7 +1210,7 @@ A `css(file)` source reads its stylesheet again when it changes, and the plugin 
 
 The plugin [warns about an unclosed block](docs/troubleshooting.md#a-block-is-never-closed) through Vite's logger when it reads a `css(file)` stylesheet, including when you edit it.
 
-After a build, the plugin logs how much of each `css(file)` stylesheet it kept, once however many environments the build has, through Vite's logger: `frisket/vite: src/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Both sizes are the stylesheet as the plugin writes it for Vite, before Vite minifies: the first is the whole stylesheet, each [`@compose`](docs/composing.md) expanded and its paths rewritten as the copy's are, and the second is the trimmed copy, so the share is what the trim removed. Only a stylesheet an import reached gets a line; one no import reached gets [the warning above](#when-no-import-reaches-a-listed-stylesheet) instead. The dev server logs no sizes, since it trims again on every change.
+After a build, the plugin logs how much of each `css(file)` stylesheet it kept, once however many environments the build has, through Vite's logger: `frisket/vite: src/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Both sizes are the stylesheet as the plugin writes it for Vite, before Vite minifies: the first is the trimmed copy, and the second the whole stylesheet, each [`@compose`](docs/composing.md) expanded and its paths rewritten as the copy's are, so the share is what the trim removed. Only a stylesheet an import reached gets a line; one no import reached gets [the warning above](#when-no-import-reaches-a-listed-stylesheet) instead. The dev server logs no sizes, since it trims again on every change.
 
 A stylesheet that composes from a `css(file)` stylesheet updates too when you edit the stylesheet it composes from: change `.btn` in `vendor/kit.css`, and `src/app.css`, whose `.btn-save` composes `btn`, gets the new rules, with no restart.
 

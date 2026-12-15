@@ -104,7 +104,7 @@ export function rebase(css: string, from: string, to: string, edits: Edits | und
 }
 
 /* An import not written `./` or `../`, as `tailwindcss` or `bootstrap/dist/css/bootstrap-grid.css`,
-   names a package when no file beside the stylesheet has its name, as Vite and `postcss-import`
+   names a package when no file beside the stylesheet has its name, or that name with `.css` added, as Vite and `postcss-import`
    resolve it, and reads the same from any folder. Where the build cannot look, one whose last
    segment has no extension names a package. */
 function isPackage(specifier: string, from: string, paths: Paths): boolean {
@@ -114,9 +114,14 @@ function isPackage(specifier: string, from: string, paths: Paths): boolean {
 
   const path = specifier.replace(/[?#][\s\S]*$/, "");
 
-  return paths.isFile === undefined
-    ? !/\.[^/\\]+$/.test(path)
-    : !paths.isFile(paths.resolve(paths.dirname(from), path));
+  if (paths.isFile === undefined) {
+    return !/\.[^/\\]+$/.test(path);
+  }
+
+  const beside = paths.resolve(paths.dirname(from), path);
+
+  // As Vite and `postcss-import` add `.css` to an import without an extension.
+  return !paths.isFile(beside) && !(!/\.[^/\\]+$/.test(path) && paths.isFile(`${beside}.css`));
 }
 
 function unquote(text: string): string {

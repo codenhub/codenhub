@@ -262,6 +262,12 @@ export const frisket = (config?: Config): Plugin => {
         for (const css of rest.slice(matched.length)) {
           root.append(postcss.parse(css, { from }).nodes);
         }
+        // Each listed stylesheet inlined, which a bundler reads no other way, so editing it runs this one again.
+        for (const file of new Set(matched.map(({ match }) => match.file ?? match.resolved))) {
+          if (file !== undefined) {
+            result.messages.push({ type: "dependency", plugin: "frisket", file, parent: from });
+          }
+        }
 
         /* The folders read, so a bundler that watches runs this stylesheet
            again when a file there changes, is created, or is deleted: each
