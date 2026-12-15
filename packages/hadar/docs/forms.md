@@ -53,7 +53,7 @@ What the action does next decides what the user sees:
 
 - **It throws `redirect()`.** The router goes to the target, replacing the submission's history entry, so Back does not return to a form that was already sent. This is the usual ending for a save. A URL on another site needs `redirect(url, { external: true })`, as [Guards and redirects](routes.md#guards-and-redirects) warns.
 - **It returns a value.** The page renders again with the value, awaited, as `useRoute(pattern).action`, typed from the action. Use it for what the user must fix, as with the empty title above. The next navigation clears it.
-- **It throws.** Reading `action` throws the error, which reaches the route's [`errorComponent`](react.md#when-a-page-fails). Throw [`notFound()`](routes.md#pages-that-do-not-exist) for a record that is gone.
+- **It throws.** Reading `action` throws the error, which reaches the route's [`errorComponent`](react.md#when-a-page-fails). Throw [`notFound()`](routes.md#pages-that-do-not-exist) for a record that is gone. On the server, the error component shows in the HTML it sends, with an error that says only that the page failed, and the response is 500.
 
 After a redirect or a returned value, a change happened, so the router forgets every `load` result it kept, for this page, the pages in the history, and the links pointed at, and loads the page's data again. A redirect's target loads fresh data too. Nothing needs `router.invalidate()` after an action.
 

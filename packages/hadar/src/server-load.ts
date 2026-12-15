@@ -193,10 +193,18 @@ export async function serverLoad(
     const slots = host.show(location, selected, action, owner, run);
     const state = host.state();
     const results = slots.filter((slot) => slot !== null);
-    status = statusOf(
-      status,
-      results.map((slot) => (slot.isPromise() ? null : slot.outcome())),
-    );
+    status = statusOf(status, [
+      // A search function that throws fails the render of its level and every level below it, as a `load` would.
+      ...state.matches.map((match): SlotOutcome | null => {
+        try {
+          void match.search;
+          return null;
+        } catch (error) {
+          return { ok: false, error };
+        }
+      }),
+      ...results.map((slot) => (slot.isPromise() ? null : slot.outcome())),
+    ]);
     // A client that disconnected reads no more, and a load that ignores its signal would hold the router forever.
     const aborted = new Promise<LoadResult<AnyRouter>["status"]>((resolve) => {
       signal.addEventListener("abort", () => resolve(status), { once: true });
