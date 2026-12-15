@@ -1718,17 +1718,26 @@ routing.localizeAll("/products/:id");
 // [{ locale: "en", pathname: "/products/:id" }, { locale: "pt", pathname: "/pt/produtos/:id" }, { locale: "es", pathname: "/es/products/:id" }]
 ```
 
-Register each one with its locale. With `hadar`, that is:
+Register each one with its locale. With `hadar`, that is one `route()` per path, all rendering the same component:
 
 ```ts
-for (const { locale, pathname } of routing.localizeAll("/products/:id")) {
-  router.on(pathname, ({ params }) => renderProduct(params["id"], locale));
-}
+import { createRouter, route } from "hadar";
+
+const productRoutes = routing.localizeAll("/products/:id").map(({ locale, pathname }) =>
+  route(pathname, {
+    component: Product,
+    load: ({ params }) => fetchProduct(String(params["id"]), locale),
+  }),
+);
+
+export const router = createRouter({ routes: productRoutes });
 ```
 
-`hadar` takes the first route that matches, in the order you register them. When two of a locale's paths can match the same URL, such as `/pt/produtos/novo` and `/pt/produtos/:id`, register the one with fixed words first.
+A pattern built at runtime is a plain `string`, so `hadar` types its params as `unknown`. `Product` renders under several patterns, so it reads its data from the last of `useRouterState().matches` rather than from `useRoute()`, which takes one pattern.
 
-A pattern that ends in `:name*` is translated through the table's catch-all, never through a parameter: with `/help/:id` and `/help/:path*` both listed, `localizeAll("/help/:path*")` gives the Portuguese `/pt/ajuda/:path*`, not the one-segment `/pt/ajuda/artigo/:path*`. `localizeAll()` writes a catch-all as `:name*`. Translate that into your framework's own syntax when you register it, such as `[...path]` in a file-based router. `hadar` has no catch-all, so with it, route such paths by rewriting to the canonical path instead.
+The order you declare them in doesn't matter: `hadar` picks the most specific route, so `/pt/produtos/novo` wins over `/pt/produtos/:id` at that URL, the same rule the table follows.
+
+A pattern that ends in `:name*` is translated through the table's catch-all, never through a parameter: with `/help/:id` and `/help/:path*` both listed, `localizeAll("/help/:path*")` gives the Portuguese `/pt/ajuda/:path*`, not the one-segment `/pt/ajuda/artigo/:path*`. `localizeAll()` writes a catch-all as `:name*`. Translate that into your framework's own syntax when you register it, such as `[...path]` in a file-based router, or `/*` in `hadar`, as `pathname.replace(/\/:\w+\*$/, "/*")`, where the value is `params["*"]`, still percent-encoded. A `hadar` `/*` also matches nothing at all, so `/pt/ajuda` goes to the catch-all unless `/help` is registered too.
 
 ## Drop the prefix
 

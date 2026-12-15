@@ -2,7 +2,7 @@
 title: URLs localizadas
 description: Pon el locale en la ruta, traduce la propia ruta, lee ambas de vuelta, enlaza a otros idiomas, genera cada página localizada y lleva a cada visitante a su propio idioma en un sitio estático.
 order: 4
-source: 3f5bc336754d0d37dd0736c7fffcf50f6465188a
+source: 9fe3a440ac2ecfe0960d3e242b88518cbdb4b5ba
 ---
 
 # URLs localizadas
@@ -265,17 +265,26 @@ routing.localizeAll("/products/:id");
 // [{ locale: "en", pathname: "/products/:id" }, { locale: "pt", pathname: "/pt/produtos/:id" }, { locale: "es", pathname: "/es/products/:id" }]
 ```
 
-Registra cada una con su locale. Con `hadar`, queda así:
+Registra cada una con su locale. Con `hadar`, es un `route()` por ruta, todas con el mismo componente:
 
 ```ts
-for (const { locale, pathname } of routing.localizeAll("/products/:id")) {
-  router.on(pathname, ({ params }) => renderProduct(params["id"], locale));
-}
+import { createRouter, route } from "hadar";
+
+const productRoutes = routing.localizeAll("/products/:id").map(({ locale, pathname }) =>
+  route(pathname, {
+    component: Product,
+    load: ({ params }) => fetchProduct(String(params["id"]), locale),
+  }),
+);
+
+export const router = createRouter({ routes: productRoutes });
 ```
 
-`hadar` toma la primera ruta que coincide, en el orden en que las registras. Cuando dos rutas de un locale pueden coincidir con la misma URL, como `/pt/produtos/novo` y `/pt/produtos/:id`, registra primero la que tiene palabras fijas.
+Un patrón construido en tiempo de ejecución es un `string` cualquiera, así que `hadar` tipa sus parámetros como `unknown`. `Product` se renderiza bajo varios patrones, así que lee sus datos del último de `useRouterState().matches` en vez de `useRoute()`, que recibe un solo patrón.
 
-Un patrón que termina en `:name*` se traduce por el comodín de la tabla, nunca por un parámetro: con `/help/:id` y `/help/:path*` en la tabla, `localizeAll("/help/:path*")` da el portugués `/pt/ajuda/:path*`, no el `/pt/ajuda/artigo/:path*` de un segmento. `localizeAll()` escribe un comodín como `:name*`. Tradúcelo a la sintaxis de tu framework cuando lo registres, como `[...path]` en un router basado en archivos. `hadar` no tiene comodines, así que con él enruta esas rutas reescribiéndolas a la ruta canónica.
+El orden en que las declaras no importa: `hadar` elige la ruta más específica, así que `/pt/produtos/novo` gana sobre `/pt/produtos/:id` en esa URL, la misma regla que sigue la tabla.
+
+Un patrón que termina en `:name*` se traduce por el comodín de la tabla, nunca por un parámetro: con `/help/:id` y `/help/:path*` en la tabla, `localizeAll("/help/:path*")` da el portugués `/pt/ajuda/:path*`, no el `/pt/ajuda/artigo/:path*` de un segmento. `localizeAll()` escribe un comodín como `:name*`. Tradúcelo a la sintaxis de tu framework cuando lo registres, como `[...path]` en un router basado en archivos, o `/*` en `hadar`, con `pathname.replace(/\/:\w+\*$/, "/*")`, donde el valor es `params["*"]`, todavía con codificación porcentual. Un `/*` de `hadar` también coincide con nada, así que `/pt/ajuda` va al comodín a menos que registres también `/help`.
 
 ## Quita el prefijo
 

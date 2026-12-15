@@ -2,7 +2,7 @@
 title: URLs localizadas
 description: Coloque o locale no caminho, traduza o próprio caminho, leia os dois de volta, crie links para outros idiomas, gere todas as páginas localizadas e mande os visitantes para o idioma deles num site estático.
 order: 4
-source: 3f5bc336754d0d37dd0736c7fffcf50f6465188a
+source: 9fe3a440ac2ecfe0960d3e242b88518cbdb4b5ba
 ---
 
 # URLs localizadas
@@ -265,17 +265,26 @@ routing.localizeAll("/products/:id");
 // [{ locale: "en", pathname: "/products/:id" }, { locale: "pt", pathname: "/pt/produtos/:id" }, { locale: "es", pathname: "/es/products/:id" }]
 ```
 
-Registre cada uma com o seu locale. Com o `hadar`, fica assim:
+Registre cada uma com o seu locale. Com o `hadar`, é um `route()` por caminho, todos com o mesmo componente:
 
 ```ts
-for (const { locale, pathname } of routing.localizeAll("/products/:id")) {
-  router.on(pathname, ({ params }) => renderProduct(params["id"], locale));
-}
+import { createRouter, route } from "hadar";
+
+const productRoutes = routing.localizeAll("/products/:id").map(({ locale, pathname }) =>
+  route(pathname, {
+    component: Product,
+    load: ({ params }) => fetchProduct(String(params["id"]), locale),
+  }),
+);
+
+export const router = createRouter({ routes: productRoutes });
 ```
 
-O `hadar` pega a primeira rota que corresponder, na ordem em que você as registra. Quando dois caminhos de um locale podem corresponder à mesma URL, como `/pt/produtos/novo` e `/pt/produtos/:id`, registre primeiro o que tem palavras fixas.
+Um padrão montado em tempo de execução é uma `string` qualquer, então o `hadar` tipa os parâmetros dele como `unknown`. `Product` renderiza sob vários padrões, então lê os dados do último de `useRouterState().matches` em vez de `useRoute()`, que recebe um padrão só.
 
-Um padrão que termina em `:name*` é traduzido pelo catch-all da tabela, nunca por um parâmetro: com `/help/:id` e `/help/:path*` na tabela, `localizeAll("/help/:path*")` dá o português `/pt/ajuda/:path*`, e não o `/pt/ajuda/artigo/:path*` de um segmento. `localizeAll()` escreve um catch-all como `:name*`. Traduza isso para a sintaxe do seu framework quando registrá-lo, como `[...path]` num router baseado em arquivos. O `hadar` não tem catch-all, então, com ele, roteie esses caminhos reescrevendo para o caminho canônico.
+A ordem em que você as declara não importa: o `hadar` escolhe a rota mais específica, então `/pt/produtos/novo` ganha de `/pt/produtos/:id` nessa URL, a mesma regra que a tabela segue.
+
+Um padrão que termina em `:name*` é traduzido pelo catch-all da tabela, nunca por um parâmetro: com `/help/:id` e `/help/:path*` na tabela, `localizeAll("/help/:path*")` dá o português `/pt/ajuda/:path*`, e não o `/pt/ajuda/artigo/:path*` de um segmento. `localizeAll()` escreve um catch-all como `:name*`. Traduza isso para a sintaxe do seu framework quando registrá-lo, como `[...path]` num router baseado em arquivos, ou `/*` no `hadar`, com `pathname.replace(/\/:\w+\*$/, "/*")`, onde o valor é `params["*"]`, ainda com codificação percentual. Um `/*` do `hadar` também corresponde a nada, então `/pt/ajuda` vai para o catch-all, a não ser que `/help` também esteja registrado.
 
 ## Dispense o prefixo
 
