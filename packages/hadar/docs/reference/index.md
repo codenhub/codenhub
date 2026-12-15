@@ -1142,11 +1142,11 @@ navigate(to: URL, options?: NavigateBehavior): Promise<boolean>;
 navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
 ```
 
-Navigates to a URL the app holds, such as one stored before sending the user to sign in. Only a URL of the page's origin is followed; the router handles it when a route matches it, as it does a link.
+Navigates to a route, or to a URL the app holds, such as one stored before sending the user to sign in. A navigation to the URL on screen replaces its history entry, as a link to it does, and loads its routes again. Only a URL of the page's origin is followed; the router handles it when a route matches it, as it does a link.
 
 **Returns** — `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker or a newer navigation.
 
-**Throws** — `RouterError` — Rejects with `router.invalid_target` when the URL is on another origin, and with `router.no_navigation` without a navigation.
+**Throws** — `RouterError` — Rejects with `router.invalid_target` when the target cannot be built or the URL is on another origin, and with `router.no_navigation` without a navigation, such as on a server.
 
 #### Router › preload
 
@@ -1155,7 +1155,9 @@ preload(url: URL): void;
 preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
 ```
 
-Preloads whatever route `url` matches, as `Router.preload` does for a pattern, such as for a plain `<a href>`. A URL on another origin or outside `basePath` is ignored.
+Calls the `preload` hooks of a route and its parents for a target, and starts their `load` hooks, as hovering a link to it does. Given a `URL`, such as for a plain `<a href>`, it preloads whatever route the URL matches; a URL on another origin or outside `basePath` is ignored.
+
+**Throws** — `RouterError` — `router.invalid_target` when the target cannot be built.
 
 #### Router › reload
 

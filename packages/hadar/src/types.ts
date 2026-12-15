@@ -968,26 +968,19 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
   subscribe(listener: RouterListener<Router<Routes>>): () => void;
 
   // The URL forms come first: TypeScript reports a call that matches no form against the last one, so a
-  // misspelled pattern is reported against the pattern form.
+  // misspelled pattern is reported against the pattern form. The reference shows one comment for every form of a
+  // member, the first one's, so it describes both.
   /**
-   * Navigates to a URL the app holds, such as one stored before sending the user to sign in. Only a URL of the
-   * page's origin is followed; the router handles it when a route matches it, as it does a link.
+   * Navigates to a route, or to a URL the app holds, such as one stored before sending the user to sign in. A
+   * navigation to the URL on screen replaces its history entry, as a link to it does, and loads its routes again.
+   * Only a URL of the page's origin is followed; the router handles it when a route matches it, as it does a link.
    *
    * @returns `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker or a
    *   newer navigation.
-   * @throws {RouterError} Rejects with `router.invalid_target` when the URL is on another origin, and with
-   *   `router.no_navigation` without a navigation.
+   * @throws {RouterError} Rejects with `router.invalid_target` when the target cannot be built or the URL is on
+   *   another origin, and with `router.no_navigation` without a navigation, such as on a server.
    */
   navigate(to: URL, options?: NavigateBehavior): Promise<boolean>;
-  /**
-   * Navigates to a route. A navigation to the URL on screen replaces its history entry, as a link to it does,
-   * and loads its routes again.
-   *
-   * @returns `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker
-   *   or a newer navigation.
-   * @throws {RouterError} Rejects with `router.invalid_target` when the target cannot be built, and with
-   *   `router.no_navigation` without a navigation, such as on a server.
-   */
   navigate<P extends RouteTarget<Router<Routes>>>(
     to: P,
     ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>
@@ -1028,18 +1021,15 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    */
   href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
 
-  // The URL form comes first, as `navigate`'s does.
-  /**
-   * Preloads whatever route `url` matches, as {@link Router.preload} does for a pattern, such as for a plain
-   * `<a href>`. A URL on another origin or outside `basePath` is ignored.
-   */
-  preload(url: URL): void;
+  // The URL form comes first, as `navigate`'s does, and its comment describes both forms.
   /**
    * Calls the `preload` hooks of a route and its parents for a target, and starts their `load` hooks, as hovering
-   * a link to it does.
+   * a link to it does. Given a `URL`, such as for a plain `<a href>`, it preloads whatever route the URL matches; a
+   * URL on another origin or outside `basePath` is ignored.
    *
    * @throws {RouterError} `router.invalid_target` when the target cannot be built.
    */
+  preload(url: URL): void;
   preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
 
   /**
