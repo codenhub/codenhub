@@ -3045,7 +3045,7 @@ describe("server rendering", () => {
     const stop = router.start();
     const result = await router.load("/old", { request: new Request("https://app.test/") });
     expect(result.status).toBe(302);
-    expect(result.redirect).toBe("https://app.test/new");
+    expect(result.redirect).toBe("/new");
     await expect(router.navigate("/old")).rejects.toMatchObject({ code: "router.no_navigation" });
     await expect(router.reload()).rejects.toMatchObject({ code: "router.no_navigation" });
     await expect(router.invalidate()).rejects.toMatchObject({ code: "router.no_navigation" });
@@ -3059,6 +3059,34 @@ describe("server rendering", () => {
     start();
     await expect(router.load("/")).rejects.toMatchObject({ code: "router.running" });
     await expect(router.navigate("/users")).resolves.toBe(true);
+  });
+
+  it("writes a same-origin URL redirect as a path, as a pattern redirect is", async () => {
+    // Behind a proxy, the request URL holds the address the server listens on, not the one the browser used.
+    const router = createRouter({
+      routes: [
+        route("/login", {
+          guard: ({ location }) => {
+            throw redirect(new URL(location.searchParams.get("next") ?? "/", location.url));
+          },
+        }),
+        route("/sessions", {
+          action: ({ location }) => {
+            throw redirect(new URL("/account/sessions?tab=all#current", location.url));
+          },
+        }),
+      ],
+    });
+    const guarded = await router.load("http://127.0.0.1:3000/login?next=/account", {
+      request: new Request("http://127.0.0.1:3000/login?next=/account"),
+    });
+    expect(guarded.status).toBe(302);
+    expect(guarded.redirect).toBe("/account");
+    const submitted = await router.load("http://127.0.0.1:3000/sessions", {
+      request: new Request("http://127.0.0.1:3000/sessions", { method: "POST", body: new URLSearchParams() }),
+    });
+    expect(submitted.status).toBe(303);
+    expect(submitted.redirect).toBe("/account/sessions?tab=all#current");
   });
 
   it("uses the request query in a guard redirect's search updater", async () => {

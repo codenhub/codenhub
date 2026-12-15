@@ -663,6 +663,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return path;
   };
 
+  const localHref = (url: URL): string => `${url.pathname}${url.search}${url.hash}`;
+
   const targetOf = (redirect: Redirect): string =>
     redirect.to instanceof URL ? sameOrigin(redirect.to) : appHref(redirect.to, redirect.options);
 
@@ -1316,11 +1318,14 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
     const redirected = (redirect: Redirect): LoadResult => {
       const target = targetOf(redirect);
+      // A URL on the app's origin is written as a path, as a pattern redirect is: behind a proxy, the request's
+      // origin is the address the server listens on, not the one the browser used.
+      const written = redirect.to instanceof URL && isSameOrigin(redirect.to, url) ? localHref(redirect.to) : target;
       const status = submission ? 303 : 302;
       if (inspector.has()) {
         inspector.emit({ type: "navigation-redirect", navigation: run.id, from: url.href, to: target });
       }
-      return { state, status, settled: Promise.resolve(status), redirect: target };
+      return { state, status, settled: Promise.resolve(status), redirect: written };
     };
     try {
       const found = location && table.match(location.pathname);
