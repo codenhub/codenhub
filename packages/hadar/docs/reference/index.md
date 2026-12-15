@@ -549,15 +549,15 @@ The incoming request: its URL's origin is the base for relative URLs, and a form
 ### LoadResult
 
 ```ts
-export interface LoadResult {
+export interface LoadResult<R extends AnyRouter = RegisteredRouter> {
     readonly status: 200 | 302 | 303 | 404 | 405 | 415 | 500;
     readonly redirect: string | null;
-    readonly state: RouterState;
-    readonly settled: Promise<LoadResult["status"]>;
+    readonly state: RouterState<R>;
+    readonly settled: Promise<LoadResult<R>["status"]>;
 }
 ```
 
-What `Router.load` resolves to.
+What `Router.load` resolves to. The state's matches are typed by `R`'s routes, the router declared through [`Register`](#register) by default.
 
 #### LoadResult › redirect
 
@@ -570,7 +570,7 @@ The redirect's href, including `basePath`, or `null`.
 #### LoadResult › settled
 
 ```ts
-readonly settled: Promise<LoadResult["status"]>;
+readonly settled: Promise<LoadResult<R>["status"]>;
 ```
 
 The status once every load has settled: 404 when one threw `notFound()`, 500 when another threw, else `status`. For a renderer that waits for all data before sending headers.
@@ -578,7 +578,7 @@ The status once every load has settled: 404 when one threw `notFound()`, 500 whe
 #### LoadResult › state
 
 ```ts
-readonly state: RouterState;
+readonly state: RouterState<R>;
 ```
 
 The state to render; also `router.getState()`.
@@ -1039,7 +1039,7 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
     preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
     match(path: string): readonly RouteMatch[];
     block(blocker: Blocker): () => void;
-    load(url: string | URL, options?: LoadOptions): Promise<LoadResult>;
+    load(url: string | URL, options?: LoadOptions): Promise<LoadResult<Router<Routes>>>;
     inspect(listener: (event: InspectEvent) => void): () => void;
 }
 ```
@@ -1118,7 +1118,7 @@ Forgets `load` results the router keeps, of the pages in the history and of the 
 #### Router › load
 
 ```ts
-load(url: string | URL, options?: LoadOptions): Promise<LoadResult>;
+load(url: string | URL, options?: LoadOptions): Promise<LoadResult<Router<Routes>>>;
 ```
 
 Matches `url`, runs its guards and its action, and starts its loads, without a navigation, such as to render on a server. Create one router per request.
