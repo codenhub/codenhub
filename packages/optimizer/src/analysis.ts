@@ -280,11 +280,25 @@ async function withoutSideEffects(entry: Entry, current: Analysis, cache: Map<st
   if (!changes.some((change) => change.delta !== null && change.delta < 0)) {
     return;
   }
-  // Files that contributed bytes before and none after, so modules that only re-export never count.
+  // A dropped package module counts when it contributed bytes, so one that only re-exports never does. A dropped
+  // dependency stops running because the package module importing it was dropped, so that module is the one named.
   const dropped = new Set<string>();
   for (const [i, consumer] of consumers.entries()) {
-    for (const [path, { bytes }] of Object.entries(current.consumers[i].size.files)) {
-      if (bytes > 0 && !consumer.size.files[path] && path !== "(unattributed)") {
+    const before = current.consumers[i];
+    const kept = new Set(consumer.modules.map((id) => resolve(id)));
+    for (const id of before.modules) {
+      if (kept.has(id) || id.startsWith("\0")) {
+        continue;
+      }
+      const path = own(id);
+      if (path === undefined) {
+        const chain = current.paths.get(id) ?? [];
+        const importer = chain.findIndex((step) => own(step) === undefined);
+        const name = importer > 0 ? own(chain[importer - 1]) : undefined;
+        if (name !== undefined) {
+          dropped.add(name);
+        }
+      } else if ((before.size.files[path]?.bytes ?? 0) > 0) {
         dropped.add(path);
       }
     }

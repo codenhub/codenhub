@@ -13,15 +13,15 @@ import { writeMachineResult } from "../reporting/machine-output.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
 
 /**
- * Whether bundlers may drop the package's unused scripts: `false`, or a list naming only other files, such as
- * `["*.css"]`. A pattern that could match a script, such as `dist/*`, keeps every script.
+ * Whether bundlers may drop the package's unused scripts: `false`, or a list naming only stylesheets, such as
+ * `["*.css"]`. Any other pattern, such as `dist/*` or `*.svelte`, may match a script and keeps every script.
  */
 export function declaresScriptsSideEffectFree(sideEffects: unknown): boolean {
   return (
     sideEffects === false ||
     (Array.isArray(sideEffects) &&
       sideEffects.every(
-        (pattern) => typeof pattern === "string" && /\.[a-z\d]+$/iu.test(pattern) && !/\.[cm]?[jt]sx?$/iu.test(pattern),
+        (pattern) => typeof pattern === "string" && /\.(?:css|less|pcss|sass|scss|styl)$/iu.test(pattern),
       ))
   );
 }

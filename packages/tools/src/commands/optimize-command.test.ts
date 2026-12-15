@@ -60,6 +60,9 @@ describe("hub optimize", () => {
     [["src/*.ts"], false],
     [["dist/*"], false],
     [["**/*.{css,js}"], false],
+    [["*.es6"], false],
+    [["src/*.svelte"], false],
+    [["*.json"], false],
   ])("reads sideEffects %j as scripts free of side effects: %s", (sideEffects, expected) => {
     expect(declaresScriptsSideEffectFree(sideEffects)).toBe(expected);
   });

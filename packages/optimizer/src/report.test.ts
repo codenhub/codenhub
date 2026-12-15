@@ -207,14 +207,29 @@ it("measures what declaring no side effects would save, naming the modules impor
     join(root, "register.js"),
     `globalThis.registered = new Map([["${"x".repeat(200)}", 1]]);\nexport const register = () => 2;`,
   );
-  await writeFile(file, 'export { pure } from "./pure.js";\nexport { register } from "./register.js";');
+  // A module that only imports a dependency for its effects is the one to read, not the dependency.
+  await mkdir(join(root, "node_modules", "polyfill"), { recursive: true });
+  await writeFile(join(root, "node_modules", "polyfill", "package.json"), JSON.stringify({ type: "module" }));
+  await writeFile(join(root, "node_modules", "polyfill", "index.js"), `globalThis.polyfilled = "${"y".repeat(200)}";`);
+  await writeFile(join(root, "setup.js"), 'import "polyfill";\nexport const setup = () => 3;');
+  await writeFile(
+    file,
+    'export { pure } from "./pure.js";\nexport { register } from "./register.js";\nexport { setup } from "./setup.js";',
+  );
   const entry = { root, file, combinations: [["pure", "register"]] };
   const [candidate] = await search(entry, await analyze(entry));
-  expect(candidate).toMatchObject({ kind: "side-effect-free", declarations: ["register.js"], path: ["package.json"] });
+  expect(candidate).toMatchObject({
+    kind: "side-effect-free",
+    declarations: ["register.js", "setup.js"],
+    path: ["package.json"],
+  });
   const delta = (names: string) => candidate.changes.find((change) => change.names.join() === names)?.delta;
   expect(delta("pure")).toBeLessThan(-200);
-  expect(delta("register")).toBe(0);
+  // Importing `register` keeps its own effect and loses only the polyfill.
+  expect(delta("register")).toBeLessThan(-200);
+  expect(delta("register")).toBeGreaterThan(delta("pure") ?? 0);
   await writeFile(join(root, "register.js"), "export const register = () => 2;");
+  await writeFile(join(root, "setup.js"), "export const setup = () => 3;");
   expect(await search(entry, await analyze(entry))).toEqual([]);
 });
 
