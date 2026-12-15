@@ -2,7 +2,7 @@
 title: Sin bundler
 description: Enlazar las hojas de estilos compiladas desde HTML simple, Rails, Laravel, Django o cualquier aplicación renderizada en el servidor, y generar solo las clases que usas con frisket.
 order: 7
-source: f360f56731d4be837894aea7fea408524e9d45b9
+source: b9cbd44a61748a7b7c81231ee8fc743287dae04c
 ---
 
 # Sin bundler
@@ -198,7 +198,7 @@ Escribe la salida en una carpeta incluida en `STATICFILES_DIRS`, aquí `static/`
 
 ### Opciones
 
-Las opciones del comando son las de frisket: `--content` (`-c`) indica los archivos que se leen, una vez por glob, `--output` (`-o`) la hoja de estilos que se escribe, `--config` otro archivo de configuración, `--watch` vuelve a generar cada vez que cambia un archivo que leyó, y `--no-minify` escribe una declaración por línea, para leer la salida. Pon cada glob entre comillas, con `\"` dentro de un script de `package.json`, o tu shell lo expande a una lista de archivos antes de que el comando lo vea. [El comando de frisket](https://docs.codenhub.dev/frisket/command/) explica cada opción, cómo se lee un glob y cuándo el comando se niega a reemplazar un archivo existente. Una hoja de estilos que `chs build` escribió antes de 0.13.0 se reemplaza como una que escribió frisket, así que la ruta de salida puede quedarse igual.
+Las opciones del comando son las de frisket: `--content` (`-c`) indica los archivos que se leen, una vez por glob, `--output` (`-o`) la hoja de estilos que se escribe, `--config` otro archivo de configuración, `--watch` vuelve a generar cada vez que cambia un archivo que leyó, salvo el archivo de configuración, ante el cual solo avisa que hay que reiniciarlo, y `--no-minify` escribe una declaración por línea, para leer la salida. Pon cada glob entre comillas, con `\"` dentro de un script de `package.json`, o tu shell lo expande a una lista de archivos antes de que el comando lo vea. [El comando de frisket](https://docs.codenhub.dev/frisket/command/) explica cada opción, cómo se lee un glob y cuándo el comando se niega a reemplazar un archivo existente. Una hoja de estilos que `chs build` escribió antes de 0.13.0 se reemplaza como una que escribió frisket, así que la ruta de salida puede quedarse igual.
 
 `content` en el archivo de configuración enumera globs que el comando lee siempre, junto a los que añade `--content`, como describe [la configuración de frisket](https://docs.codenhub.dev/frisket/configuration/#content).
 

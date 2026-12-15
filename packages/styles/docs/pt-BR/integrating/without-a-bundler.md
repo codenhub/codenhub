@@ -2,7 +2,7 @@
 title: Sem bundler
 description: Como referenciar as folhas de estilos compiladas a partir de HTML puro, Rails, Laravel, Django ou qualquer aplicação renderizada no servidor, e como gerar só as classes que você usa com o frisket.
 order: 7
-source: f360f56731d4be837894aea7fea408524e9d45b9
+source: b9cbd44a61748a7b7c81231ee8fc743287dae04c
 ---
 
 # Sem bundler
@@ -198,7 +198,7 @@ Escreva a saída numa pasta listada em `STATICFILES_DIRS`, aqui `static/`, para 
 
 ### Opções
 
-As opções do comando são as do frisket: `--content` (`-c`) indica os arquivos a ler, uma vez por glob, `--output` (`-o`) a folha de estilos a escrever, `--config` outro arquivo de configuração, `--watch` gera de novo cada vez que um arquivo que ele leu muda, e `--no-minify` escreve uma declaração por linha, para ler a saída. Coloque cada glob entre aspas, com `\"` dentro de um script do `package.json`, senão o seu shell o expande numa lista de arquivos antes de o comando vê-lo. [O comando do frisket](https://docs.codenhub.dev/frisket/command/) explica cada opção, como um glob é lido e quando o comando se recusa a substituir um arquivo existente. Uma folha de estilos que o `chs build` escreveu antes da 0.13.0 é substituída como uma que o frisket escreveu, então o caminho de saída pode ficar como está.
+As opções do comando são as do frisket: `--content` (`-c`) indica os arquivos a ler, uma vez por glob, `--output` (`-o`) a folha de estilos a escrever, `--config` outro arquivo de configuração, `--watch` gera de novo cada vez que um arquivo que ele leu muda, exceto o arquivo de configuração, para o qual só avisa que é preciso reiniciá-lo, e `--no-minify` escreve uma declaração por linha, para ler a saída. Coloque cada glob entre aspas, com `\"` dentro de um script do `package.json`, senão o seu shell o expande numa lista de arquivos antes de o comando vê-lo. [O comando do frisket](https://docs.codenhub.dev/frisket/command/) explica cada opção, como um glob é lido e quando o comando se recusa a substituir um arquivo existente. Uma folha de estilos que o `chs build` escreveu antes da 0.13.0 é substituída como uma que o frisket escreveu, então o caminho de saída pode ficar como está.
 
 O `content` no arquivo de configuração lista globs que o comando sempre lê, além dos que o `--content` acrescenta, como [a configuração do frisket](https://docs.codenhub.dev/frisket/configuration/#content) descreve.
 
