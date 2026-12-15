@@ -136,31 +136,6 @@ Calls `preload` when the pointer rests on `element` for 50 ms, or it is focused 
 ### redirect
 
 ```ts
-export declare function redirect<P extends RouteTarget<RegisteredRouter>>(to: P, ...args: TargetArgs<TargetOptions<RegisteredRouter, P>, P>): Redirect;
-```
-
-Describes a redirect for a route's `guard` or `action` to throw, typed like a link through `Register`. Throwing it, rather than returning it, keeps the hook's return type free of the router, so the routes need no annotation.
-
-**Parameters**
-
-- `to` — The pattern of the target route.
-- `args` — Its params, search values, and fragment, as for `href()`.
-
-**Returns** — The redirect, which the router builds into a URL under its `basePath`.
-
-**Example**
-
-```ts
-route("/account", {
-  guard: async ({ location }) => {
-    if (!(await isSignedIn())) {
-      throw redirect("/login", { search: { next: location.url.pathname } });
-    }
-  },
-});
-```
-
-```ts
 export declare function redirect(to: URL, options?: {
     readonly external?: boolean;
 }): Redirect;
@@ -184,6 +159,31 @@ route("/oauth/consent", {
     const callback = new URL(client.redirectUri);
     callback.searchParams.set("code", await issueCode(client));
     throw redirect(callback, { external: true });
+  },
+});
+```
+
+```ts
+export declare function redirect<P extends RouteTarget<RegisteredRouter>>(to: P, ...args: TargetArgs<TargetOptions<RegisteredRouter, P>, P>): Redirect;
+```
+
+Describes a redirect for a route's `guard` or `action` to throw, typed like a link through `Register`. Throwing it, rather than returning it, keeps the hook's return type free of the router, so the routes need no annotation.
+
+**Parameters**
+
+- `to` — The pattern of the target route.
+- `args` — Its params, search values, and fragment, as for `href()`.
+
+**Returns** — The redirect, which the router builds into a URL under its `basePath`.
+
+**Example**
+
+```ts
+route("/account", {
+  guard: async ({ location }) => {
+    if (!(await isSignedIn())) {
+      throw redirect("/login", { search: { next: location.url.pathname } });
+    }
   },
 });
 ```
@@ -1037,13 +1037,13 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
     start(): () => void;
     getState(): RouterState;
     subscribe(listener: RouterListener): () => void;
-    navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
     navigate(to: URL, options?: NavigateBehavior): Promise<boolean>;
+    navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
     reload(): Promise<boolean>;
     invalidate(filter?: RoutePattern<Router<Routes>> | ((match: RouteMatch) => boolean)): Promise<boolean>;
     href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
-    preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
     preload(url: URL): void;
+    preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
     match(path: string): readonly RouteMatch[];
     block(blocker: Blocker): () => void;
     load(url: string | URL, options?: LoadOptions): Promise<LoadResult>;
@@ -1145,26 +1145,24 @@ Matches an app-local path, such as `/users/42?tab=posts`, without navigating.
 #### Router › navigate
 
 ```ts
-navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
 navigate(to: URL, options?: NavigateBehavior): Promise<boolean>;
+navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
 ```
 
-Navigates to a route. A navigation to the URL on screen replaces its history entry, as a link to it does, and loads its routes again.
+Navigates to a URL the app holds, such as one stored before sending the user to sign in. Only a URL of the page's origin is followed; the router handles it when a route matches it, as it does a link.
 
 **Returns** — `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker or a newer navigation.
 
-**Throws** — `RouterError` — Rejects with `router.invalid_target` when the target cannot be built, and with `router.no_navigation` without a navigation, such as on a server.
+**Throws** — `RouterError` — Rejects with `router.invalid_target` when the URL is on another origin, and with `router.no_navigation` without a navigation.
 
 #### Router › preload
 
 ```ts
-preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
 preload(url: URL): void;
+preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
 ```
 
-Calls the `preload` hooks of a route and its parents for a target, and starts their `load` hooks, as hovering a link to it does.
-
-**Throws** — `RouterError` — `router.invalid_target` when the target cannot be built.
+Preloads whatever route `url` matches, as `Router.preload` does for a pattern, such as for a plain `<a href>`. A URL on another origin or outside `basePath` is ignored.
 
 #### Router › reload
 

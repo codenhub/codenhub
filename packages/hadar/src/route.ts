@@ -57,28 +57,8 @@ export class Redirect extends Error {
   }
 }
 
-/**
- * Describes a redirect for a route's `guard` or `action` to throw, typed like a link through `Register`. Throwing
- * it, rather than returning it, keeps the hook's return type free of the router, so the routes need no annotation.
- *
- * @example
- * ```ts
- * route("/account", {
- *   guard: async ({ location }) => {
- *     if (!(await isSignedIn())) {
- *       throw redirect("/login", { search: { next: location.url.pathname } });
- *     }
- *   },
- * });
- * ```
- * @param to - The pattern of the target route.
- * @param args - Its params, search values, and fragment, as for `href()`.
- * @returns The redirect, which the router builds into a URL under its `basePath`.
- */
-export function redirect<P extends RouteTarget<RegisteredRouter>>(
-  to: P,
-  ...args: TargetArgs<TargetOptions<RegisteredRouter, P>, P>
-): Redirect;
+// The URL form comes first, as `Router.navigate`'s does: TypeScript reports a call that matches no form against the
+// last one, so a misspelled pattern is reported against the pattern form.
 /**
  * Describes a redirect to a URL the app holds, such as one stored before sending the user to sign in. As with
  * `navigate()`, only a URL of the page's origin is followed: another origin makes the navigation fail with
@@ -103,6 +83,28 @@ export function redirect<P extends RouteTarget<RegisteredRouter>>(
  * @returns The redirect.
  */
 export function redirect(to: URL, options?: { readonly external?: boolean }): Redirect;
+/**
+ * Describes a redirect for a route's `guard` or `action` to throw, typed like a link through `Register`. Throwing
+ * it, rather than returning it, keeps the hook's return type free of the router, so the routes need no annotation.
+ *
+ * @example
+ * ```ts
+ * route("/account", {
+ *   guard: async ({ location }) => {
+ *     if (!(await isSignedIn())) {
+ *       throw redirect("/login", { search: { next: location.url.pathname } });
+ *     }
+ *   },
+ * });
+ * ```
+ * @param to - The pattern of the target route.
+ * @param args - Its params, search values, and fragment, as for `href()`.
+ * @returns The redirect, which the router builds into a URL under its `basePath`.
+ */
+export function redirect<P extends RouteTarget<RegisteredRouter>>(
+  to: P,
+  ...args: TargetArgs<TargetOptions<RegisteredRouter, P>, P>
+): Redirect;
 export function redirect(to: string | URL, ...args: readonly unknown[]): Redirect {
   if (to instanceof URL) {
     return new Redirect(to, undefined, (args[0] as { external?: boolean } | undefined)?.external === true);

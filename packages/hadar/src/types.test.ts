@@ -694,6 +694,57 @@ export const Notes = () => {
 };
 `;
 
+// A misspelled pattern in a call that also takes a URL, reported in its own file.
+const typo = (): string => `import { router } from "./app";
+
+void router.navigate("/notse/:id", { params: { id: "a" } });
+router.preload("/notse");
+`;
+
+// An app with a param route: options stay required wherever the target may need params, including a target typed
+// as every route, such as a menu item's, at the cost of a misspelled pattern being reported against the URL form.
+const paramTargets = (
+  router: string,
+  react: string,
+): string => `import { createRouter, redirect, route, type RouteTarget } from ${JSON.stringify(router)};
+import { Link, useLinkProps, useNavigate } from ${JSON.stringify(react)};
+
+export const router = createRouter({ routes: [route("/", {}, (route) => [route("/notes"), route("/notes/:id")])] });
+
+declare module ${JSON.stringify(router)} {
+  interface Register {
+    router: typeof router;
+  }
+}
+
+// @ts-expect-error -- \`id\` is required.
+router.href("/notes/:id");
+router.href("/notes");
+declare const to: "/notes" | "/notes/:id";
+// @ts-expect-error -- \`id\` may be required.
+router.href(to, {});
+router.href(to, { params: { id: "1" } });
+
+declare const item: RouteTarget;
+// @ts-expect-error -- \`id\` may be required.
+router.href(item);
+// @ts-expect-error -- \`id\` may be required.
+void router.navigate(item);
+// @ts-expect-error -- \`id\` may be required.
+router.preload(item);
+// @ts-expect-error -- \`id\` may be required.
+void redirect(item);
+
+export const Item = () => {
+  // @ts-expect-error -- \`id\` may be required.
+  void useNavigate()(item);
+  // @ts-expect-error -- \`id\` may be required.
+  void useLinkProps(item);
+  // @ts-expect-error -- \`id\` may be required.
+  return <Link to={item} />;
+};
+`;
+
 // A lazily loaded route module whose component reads the registered router.
 const archive = (react: string): string => `import { use } from "react";
 import { useRoute } from ${JSON.stringify(react)};
@@ -703,24 +754,50 @@ export default function Archive() {
 }
 `;
 
+// Type-checks `files` in a program of their own, rooted at the first, and returns each file's errors.
+const check = (files: Record<string, string>): Record<string, string[]> => {
+  for (const [name, text] of Object.entries(files)) {
+    writeFileSync(join(directory, name), text);
+  }
+  const config = ts.getParsedCommandLineOfConfigFile(
+    fileURLToPath(new URL("../tsconfig.src.json", import.meta.url)),
+    {},
+    { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+  );
+  const roots = Object.keys(files).map((name) => join(directory, name));
+  const program = ts.createProgram(roots, {
+    ...config?.options,
+    composite: false,
+    incremental: false,
+    jsx: ts.JsxEmit.ReactJSX,
+  });
+  const errors: Record<string, string[]> = Object.fromEntries(Object.keys(files).map((name) => [name, []]));
+  for (const diagnostic of ts.getPreEmitDiagnostics(program)) {
+    const name = diagnostic.file ? diagnostic.file.fileName.split("/").at(-1)! : "(global)";
+    (errors[name] ??= []).push(ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
+  }
+  return errors;
+};
+
+const source = (path: string): string => fileURLToPath(new URL(path, import.meta.url)).replaceAll("\\", "/");
+
 describe("registered router", () => {
   it("types hooks, links, and state through Register", { timeout: 60_000 }, () => {
-    const source = (path: string): string => fileURLToPath(new URL(path, import.meta.url)).replaceAll("\\", "/");
-    const file = join(directory, "app.tsx");
-    writeFileSync(file, registered(source("./index"), source("./react")));
-    writeFileSync(join(directory, "archive.tsx"), archive(source("./react")));
-    const config = ts.getParsedCommandLineOfConfigFile(
-      fileURLToPath(new URL("../tsconfig.src.json", import.meta.url)),
-      {},
-      { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
-    );
-    const program = ts.createProgram([file], {
-      ...config?.options,
-      composite: false,
-      incremental: false,
-      jsx: ts.JsxEmit.ReactJSX,
+    const errors = check({
+      "app.tsx": registered(source("./index"), source("./react")),
+      "archive.tsx": archive(source("./react")),
+      "typo.tsx": typo(),
     });
-    const diagnostics = ts.getPreEmitDiagnostics(program);
-    expect(diagnostics.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"))).toEqual([]);
+    const { "typo.tsx": typos, ...rest } = errors;
+    expect(rest).toEqual({ "app.tsx": [], "archive.tsx": [] });
+    // TypeScript explains the last overload's error last, the one an editor shows first: the pattern form's.
+    expect(typos?.map((message) => message.split("\n").at(-1))).toEqual([
+      `    Argument of type '"/notse/:id"' is not assignable to parameter of type '"/notes" | "/archive" | "/settings"'.`,
+      `    Argument of type '"/notse"' is not assignable to parameter of type '"/notes" | "/archive" | "/settings"'.`,
+    ]);
+  });
+
+  it("requires options for a target that may have params, even one typed as every route", { timeout: 60_000 }, () => {
+    expect(check({ "params.tsx": paramTargets(source("./index"), source("./react")) })["params.tsx"]).toEqual([]);
   });
 });

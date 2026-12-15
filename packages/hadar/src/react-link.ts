@@ -15,14 +15,9 @@ import {
 import { isEqual } from "./equal";
 import { getInternals } from "./internal";
 import { linkAttributes, linkStateAt, pathLinkState, preloadInViewport, preloadOnIntent } from "./link";
-import type { HasRequiredParams } from "./pattern";
 import { PathnameContext, StateContext, usePendingPathContext, useRouterContext } from "./react-context";
 import type { LinkAnchorProps, LinkHandlers, LinkOptions, LinkProps } from "./react-types";
-import type { AnyRouter, RouterState, RouteTarget } from "./types";
-
-// The options after a pattern: required when the pattern has required params.
-type HasOptions<P extends string, Options> =
-  HasRequiredParams<P> extends true ? [options: Options] : [options?: Options];
+import type { AnyRouter, RouterState, RouteTarget, TargetArgs } from "./types";
 
 interface HrefInput {
   readonly router: AnyRouter;
@@ -104,7 +99,7 @@ const attach = (ref: Ref<HTMLAnchorElement> | undefined, element: HTMLAnchorElem
  */
 export function useLinkProps<P extends RouteTarget>(
   to: P,
-  ...args: HasOptions<P, LinkOptions<P> & LinkHandlers>
+  ...args: TargetArgs<LinkOptions<P> & LinkHandlers, P>
 ): LinkAnchorProps {
   const options = args[0] as (LinkOptions<string> & LinkHandlers) | undefined;
   const {
@@ -205,6 +200,6 @@ export function useLinkProps<P extends RouteTarget>(
 export function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode {
   const { to, params, search, hash, replace, state, background, preload, matchSearch, onClick, ref, ...anchor } = props;
   const options = { params, search, hash, replace, state, background, preload, matchSearch, onClick, ref };
-  const link = useLinkProps(to, ...([options] as HasOptions<P, LinkOptions<P> & LinkHandlers>));
+  const link = useLinkProps(to, ...([options] as TargetArgs<LinkOptions<P> & LinkHandlers, P>));
   return createElement("a", { ...anchor, ...link });
 }

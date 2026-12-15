@@ -682,7 +682,10 @@ interface NavigateBehavior {
   readonly background?: true | RouterLocation | undefined;
 }
 
-/** The rest arguments after a pattern: required when the pattern has required params. Internal: not exported by the package. */
+/**
+ * The rest arguments after a pattern: required when the pattern has required params. Internal: not exported by
+ * the package.
+ */
 export type TargetArgs<Options, P extends string> =
   HasRequiredParams<P> extends true ? [options: Options] : [options?: Options];
 
@@ -911,6 +914,18 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    */
   subscribe(listener: RouterListener): () => void;
 
+  // The URL forms come first: TypeScript reports a call that matches no form against the last one, so a
+  // misspelled pattern is reported against the pattern form.
+  /**
+   * Navigates to a URL the app holds, such as one stored before sending the user to sign in. Only a URL of the
+   * page's origin is followed; the router handles it when a route matches it, as it does a link.
+   *
+   * @returns `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker or a
+   *   newer navigation.
+   * @throws {RouterError} Rejects with `router.invalid_target` when the URL is on another origin, and with
+   *   `router.no_navigation` without a navigation.
+   */
+  navigate(to: URL, options?: NavigateBehavior): Promise<boolean>;
   /**
    * Navigates to a route. A navigation to the URL on screen replaces its history entry, as a link to it does,
    * and loads its routes again.
@@ -924,15 +939,6 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
     to: P,
     ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>
   ): Promise<boolean>;
-  /**
-   * Navigates to a URL the app holds, such as one stored before sending the user to sign in. Only a URL of the
-   * page's origin is followed; the router handles it when a route matches it, as it does a link.
-   *
-   * @returns What `navigate` to a pattern returns.
-   * @throws {RouterError} Rejects with `router.invalid_target` when the URL is on another origin, and with
-   *   `router.no_navigation` without a navigation.
-   */
-  navigate(to: URL, options?: NavigateBehavior): Promise<boolean>;
 
   /**
    * Loads the page on screen again without adding a history entry: runs its routes' `guard` and `load` hooks
@@ -969,6 +975,12 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    */
   href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
 
+  // The URL form comes first, as `navigate`'s does.
+  /**
+   * Preloads whatever route `url` matches, as {@link Router.preload} does for a pattern, such as for a plain
+   * `<a href>`. A URL on another origin or outside `basePath` is ignored.
+   */
+  preload(url: URL): void;
   /**
    * Calls the `preload` hooks of a route and its parents for a target, and starts their `load` hooks, as hovering
    * a link to it does.
@@ -976,11 +988,6 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * @throws {RouterError} `router.invalid_target` when the target cannot be built.
    */
   preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
-  /**
-   * Preloads whatever route `url` matches, as {@link Router.preload} does for a pattern, such as for a plain
-   * `<a href>`. A URL on another origin or outside `basePath` is ignored.
-   */
-  preload(url: URL): void;
 
   /**
    * Matches an app-local path, such as `/users/42?tab=posts`, without navigating.

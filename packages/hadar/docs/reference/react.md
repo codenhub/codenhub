@@ -83,7 +83,7 @@ Holds navigations away from the page while `when` is `true`, or while it returns
 ### useLinkProps
 
 ```ts
-export declare function useLinkProps<P extends RouteTarget>(to: P, ...args: HasOptions<P, LinkOptions<P> & LinkHandlers>): LinkAnchorProps;
+export declare function useLinkProps<P extends RouteTarget>(to: P, ...args: TargetArgs<LinkOptions<P> & LinkHandlers, P>): LinkAnchorProps;
 ```
 
 The props of an `<a>` to a route, for a custom link component: spread them on the anchor. Pass your own `onClick` and `ref` in the options; `onClick` runs first, and calling `preventDefault()` in it stops the router.
@@ -581,14 +581,6 @@ type AnchorProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">;
 
 Not exported; declared in `src/react-types.ts`.
 
-### HasOptions
-
-```ts
-type HasOptions<P extends string, Options> = HasRequiredParams<P> extends true ? [options: Options] : [options?: Options];
-```
-
-Not exported; declared in `src/react-link.ts`.
-
 ### HasRequiredParams
 
 ```ts
@@ -653,3 +645,13 @@ type Segments<P extends string> = P extends `/${infer Head}/${infer Rest}` ? Hea
 ```
 
 Not exported; declared in `src/pattern.ts`.
+
+### TargetArgs
+
+```ts
+type TargetArgs<Options, P extends string> = HasRequiredParams<P> extends true ? [options: Options] : [options?: Options];
+```
+
+The rest arguments after a pattern: required when the pattern has required params. Internal: not exported by the package.
+
+Not exported; declared in `src/types.ts`.
