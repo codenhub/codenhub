@@ -131,7 +131,8 @@ const instantiations = (name: string, shape: Shape): number => {
 
 describe("type-checking cost", () => {
   it("stays about linear in the number of routes, for an app of 1,100", { timeout: 60_000 }, () => {
-    // 796,130 with TypeScript 6.0.3, 758,621 before the state's matches were typed, and 695,329 before groups and
+    // 830,596 with TypeScript 6.0.3, 796,130 before matches typed `data` and `action` and `navigate` took one
+    // signature, 758,621 before the state's matches were typed, and 695,329 before groups and
     // `parent`. Finding a route's search values by filtering every route, as 0.1.0 did, took 7.8 million, and grows
     // with the square of the number of routes.
     expect(instantiations("large", { sections: 100, groups: false })).toBeLessThan(1_000_000);
@@ -141,7 +142,8 @@ describe("type-checking cost", () => {
     "stays within 1.2 times the cost before groups, for an app of about 200 routes in groups",
     { timeout: 60_000 },
     () => {
-      // 208,748 with TypeScript 6.0.3, 198,337 before the state's matches were typed (168,538 without the groups).
+      // 215,435 with TypeScript 6.0.3, 208,748 before matches typed `data` and `action` and `navigate` took one
+      // signature, 198,337 before the state's matches were typed (168,538 without the groups).
       // Before groups and `parent`, the same app with a pathless layout, `route("/", { children })`, in place of each
       // group took 189,325.
       expect(instantiations("groups", { sections: 18, groups: true })).toBeLessThanOrEqual(Math.round(189_325 * 1.2));
@@ -152,8 +154,9 @@ describe("type-checking cost", () => {
     "stays under 1.2 million for an app of about 600 routes that parses params, loads from parents, and uses groups",
     { timeout: 60_000 },
     () => {
-      // 1,120,624 with TypeScript 6.0.3, about twice the 546,373 of the same app without params parsers and loads,
-      // which the fixtures above measure. Their shape alone understated a real app's cost.
+      // 1,144,219 with TypeScript 6.0.3, and 1,120,624 before matches typed `data` and `action` and `navigate` took
+      // one signature: about twice the 546,373 of the same app without params parsers and loads, which the fixtures
+      // above measure. Their shape alone understated a real app's cost.
       expect(instantiations("rich", { sections: 55, groups: true, rich: true })).toBeLessThan(1_200_000);
     },
   );

@@ -768,7 +768,7 @@ const states = new Set<unknown>();
 router.subscribe((state) => states.add(state));
 `;
 
-// A misspelled pattern in a call that also takes a URL, reported in its own file.
+// A misspelled pattern with options, in a call that also takes a URL, reported in its own file.
 const typo = (): string => `import { router } from "./app";
 
 void router.navigate("/notse/:id", { params: { id: "a" } });
@@ -776,7 +776,7 @@ router.preload("/notse");
 `;
 
 // An app with a param route: options stay required wherever the target may need params, including a target typed
-// as every route, such as a menu item's, at the cost of a misspelled pattern being reported against the URL form.
+// as every route, such as a menu item's.
 const paramTargets = (
   router: string,
   react: string,
@@ -817,6 +817,53 @@ export const Item = () => {
   // @ts-expect-error -- \`id\` may be required.
   return <Link to={item} />;
 };
+`;
+
+// Targets given wrong to each call that also takes a URL, one per line, whose errors must name the patterns or
+// params, never only the URL form; and URLs given with the options a URL takes.
+const targets = (
+  router: string,
+  react: string,
+): string => `import { createRouter, redirect, route } from ${JSON.stringify(router)};
+import { useNavigate } from ${JSON.stringify(react)};
+
+export const router = createRouter({
+  routes: [
+    route("/", {}, (route) => [
+      route("/notes"),
+      route("/notes/:id", { search: (q) => ({ tab: q.get("tab") === "b" ? ("b" as const) : ("a" as const) }) }),
+    ]),
+  ],
+});
+
+declare module ${JSON.stringify(router)} {
+  interface Register {
+    router: typeof router;
+  }
+}
+
+const url = new URL("https://app.test/notes");
+void router.navigate(url, { replace: true, state: undefined, background: true });
+router.preload(url);
+void redirect(url);
+void redirect(new URL("https://client.test/callback"), { external: true });
+
+export const Note = () => {
+  const navigate = useNavigate();
+  void navigate(url, { replace: true });
+  void navigate("/notse");
+  return null;
+};
+
+void router.navigate("/notse");
+void router.navigate("/notes/:id");
+void router.navigate("/notes/1");
+void router.navigate("/notes/:id", { params: { id: "1" }, search: { tab: "c" } });
+router.preload("/notse");
+router.preload("/notes/:id");
+void redirect("/logn");
+void redirect("/notes/:id");
+void redirect(url, { search: { tab: "a" } });
 `;
 
 // An app that registers a context, which `createRouter` then requires.
@@ -958,12 +1005,33 @@ describe("registered router", () => {
     });
     const { "typo.tsx": typos, ...rest } = errors;
     expect(rest).toEqual({ "app.tsx": [], "archive.tsx": [] });
-    // TypeScript explains the last overload's error last, the one an editor shows first: the pattern form's.
-    expect(typos?.map((message) => message.split("\n").at(-1))).toEqual([
-      `    Argument of type '"/notse/:id"' is not assignable to parameter of type '"/notes" | "/archive" | "/settings"'.`,
-      `    Argument of type '"/notse"' is not assignable to parameter of type '"/notes" | "/archive" | "/settings"'.`,
+    expect(typos).toEqual([
+      `Argument of type '"/notse/:id"' is not assignable to parameter of type '"/notes" | "/archive" | "/settings" | URL'.`,
+      `Argument of type '"/notse"' is not assignable to parameter of type '"/notes" | "/archive" | "/settings" | URL'.`,
     ]);
   });
+
+  it(
+    "names the patterns and params in the error for a wrong target, and takes a URL with its options",
+    {
+      timeout: 60_000,
+    },
+    () => {
+      const patterns = `'"/notes" | "/notes/:id" | URL'`;
+      expect(check({ "targets.tsx": targets(source("./index"), source("./react")) })["targets.tsx"]).toEqual([
+        `Argument of type '"/notse"' is not assignable to parameter of type ${patterns}.`,
+        `Argument of type '"/notse"' is not assignable to parameter of type ${patterns}.`,
+        "Expected 2 arguments, but got 1.",
+        `Argument of type '"/notes/1"' is not assignable to parameter of type ${patterns}.`,
+        `Type '"c"' is not assignable to type '"b" | "a" | undefined'.`,
+        `Argument of type '"/notse"' is not assignable to parameter of type ${patterns}.`,
+        "Expected 2 arguments, but got 1.",
+        `Argument of type '"/logn"' is not assignable to parameter of type ${patterns}.`,
+        "Expected 2 arguments, but got 1.",
+        "Object literal may only specify known properties, and 'search' does not exist in type '{ readonly external?: boolean; }'.",
+      ]);
+    },
+  );
 
   it("requires options for a target that may have params, even one typed as every route", { timeout: 60_000 }, () => {
     expect(check({ "params.tsx": paramTargets(source("./index"), source("./react")) })["params.tsx"]).toEqual([]);
