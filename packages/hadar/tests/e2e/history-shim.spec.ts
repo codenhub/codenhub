@@ -89,6 +89,11 @@ for (const { port, label } of servers) {
         await expect(page.locator("#title")).toHaveText("Users");
         await page.locator("#users a", { hasText: "grace" }).click();
         await expect(page.locator("#user")).toHaveText("grace");
+        // The entry keeps its scroll restoration across a reload, so reset it: only the reloaded fallback may set
+        // it again. A Back before that is the browser's own, which the router then renders as a fresh start.
+        await page.evaluate(() => {
+          history.scrollRestoration = "auto";
+        });
         await page.reload();
         await expect(page.locator("#user")).toHaveText("grace");
         await shimListening(page);

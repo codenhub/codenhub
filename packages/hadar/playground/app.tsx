@@ -57,6 +57,9 @@ function usePageTitle(title: string): void {
   }, [title]);
 }
 
+/** The `localStorage` key that turns the view transitions of the main playground page off. */
+export const STILL_KEY = "hadar-playground-still";
+
 function AnimatedLayout(): ReactNode {
   return <Layout animate />;
 }
