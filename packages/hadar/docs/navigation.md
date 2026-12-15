@@ -16,7 +16,7 @@ This page covers what happens around a navigation: starting one from code, loadi
 const isDone = await router.navigate("/notes/:id", { params: { id: "42" }, replace: true });
 ```
 
-It resolves to `true` once the navigation finishes, after the new page has rendered, and to `false` when the navigation did not happen: a blocker held it, or a newer navigation replaced it. It rejects with a `RouterError` for a mistake in the call: `router.invalid_target` when the URL cannot be built, such as an empty required param or a search value that is an object, and `router.no_navigation` where there is no history to navigate, such as on a server. It also rejects with a `subscribe` listener's own error when that listener throws or rejects while the new page renders.
+It resolves to `true` once the navigation finishes, after the new page has rendered, and to `false` when the navigation did not happen: a blocker held it, or a newer navigation replaced it. It rejects with a `RouterError` for a mistake in the call: `router.invalid_target` when the URL cannot be built, such as an empty required param or a search value that is an object, and `router.no_navigation` where there is no history to navigate, such as on a server. It also rejects with a `subscribe` listener's own error when that listener throws or rejects while the new page renders. A navigation the router leaves to the browser, to a URL no route matches, does not settle while the browser loads the new document. When the server answers with a download or a `204 No Content`, the page stays as it was, `pending` stays `null`, and the promise resolves to `false` once the next navigation starts, in every browser and in the History API fallback.
 
 `state` is stored with the new history entry, and the page reads it back as `location.state`, from `router.getState()` or [`useRouterState()`](react.md#reading-the-route), such as a "note saved" message that should not live in the URL. It stays with its entry, so Back to that entry shows it again, and a navigation to the same URL with new state shows the new state. The browser copies it into the history entry, so it must be something [`structuredClone`](https://developer.mozilla.org/en-US/docs/Web/API/Window/structuredClone) accepts. It is `undefined` in a location that is not a history entry's, such as one `router.match()` or a server built. `background` opens the page as a [modal](react.md#modals) over the current one.
 
@@ -47,9 +47,9 @@ await saveNote(note);
 await router.reload();
 ```
 
-`router.reload()` keeps the data the router holds for other pages, such as the ones Back and Forward return to. When a save changes what several pages show, such as a note's title in the list and on its page, call `router.invalidate()` instead: it forgets the `load` results the router kept, for the pages in the history and the links pointed at, then reloads the page on screen and resolves as `reload()` does. Give it a pattern, such as `router.invalidate("/notes")`, or a function of each match, to forget only some of them, as [Routes](routes.md#when-data-loads-again) describes. Call it after the user signs in or out, too: the router does not watch `context`, and `invalidate()` asks every guard again.
+`router.reload()` keeps the data the router holds for other pages, such as the ones Back and Forward return to. When a save changes what several pages show, such as a note's title in the list and on its page, call `router.invalidate()` instead: it forgets the `load` results the router kept, for the pages in the history and the links pointed at, then reloads the page on screen and resolves as `reload()` does. Give it a pattern, such as `router.invalidate("/notes")`, a group's `"(name)"`, or a function of each match, to forget only some of them, as [Routes](routes.md#when-data-loads-again) describes. A filtered call asks again only the guards of the levels it selects, so `router.invalidate("/notes")` leaves a session guard above the list alone; and when it selects nothing on screen, it only forgets the kept results and resolves `true` without loading the page again. Call `router.invalidate()` without a filter after the user signs in or out: the router does not watch `context`, and only the unfiltered call asks every guard again.
 
-A form that saves through a route [`action`](forms.md) needs neither: the router reloads the page's data after the action runs.
+A form that saves through a route [`action`](forms.md) needs neither: the router reloads the page's data after the action runs. When the user leaves, reloads, or submits again before the action finishes, the page on screen loads its data again once the action does.
 
 ## Building URLs and matching paths
 
@@ -167,6 +167,10 @@ Plain `<a href>` elements already navigate through the router once it is started
 ```ts
 const unenhance = enhanceLinks(router, document.querySelector("nav")!);
 ```
+
+A link with a query is current only while the page's search values are the ones it names, compared as the route's `search` function reads them; one without a query is current on its page whatever the query. In a row of tab links where `/users/1` opens the default tab, the plain `/users/1` link would stay current on `/users/1?tab=posts` too, so give it `data-match-search="true"`: `<a href="/users/1" data-match-search="true">Profile</a>` is current only while the profile tab is open. `data-match-search="false"` ignores the query of an href that has one. Any other value keeps the default.
+
+A link that only moves within the page, such as a skip link with `href="#main"`, or `href=""`, is not a link to a page: it gets none of these attributes and never preloads.
 
 For a framework of your own, `getLinkState(router, href)` and `linkAttributes(state)` compute those attributes for one link, and `preloadOnIntent(element, preload)` and `preloadInViewport(element, preload)` attach the preloading.
 

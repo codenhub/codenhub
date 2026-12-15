@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { asNavigation, FakeNavigation } from "./memory-navigation";
 import { lazyRoute, Outlet, RouterProvider, useRoute } from "./react";
-import type { LazyRoute } from "./react";
+import type { LazyRoute, RouteErrorProps } from "./react";
 import { createRouter, route } from "./router";
 import type { AnyRoute, AnyRouter } from "./types";
 
@@ -167,21 +167,48 @@ describe("lazyRoute", () => {
     });
   };
 
-  it("does not reload again in the page a reload opened, however long after it started", async () => {
-    // The previous page reloaded five seconds before this one started; this import fails twenty seconds in.
-    const marker = String(performance.timeOrigin - 5000);
+  const failAfterReload = async (marker: string): Promise<void> => {
     sessionStorage.setItem("hadar:reloaded", marker);
-    vi.spyOn(Date, "now").mockReturnValue(performance.timeOrigin + 20_000);
     await failAt();
-    expect(text()).toBe("error Error: missing chunk");
-    expect(sessionStorage.getItem("hadar:reloaded")).toBe(marker);
+  };
+  const now = 1_800_000_000_000;
+  const NOT_RELOADED = "error Error: missing chunk";
+
+  it.each([
+    ["10 seconds", 10_000],
+    ["25 seconds, as in a slow first load", 25_000],
+    ["just under five minutes", 299_999],
+  ])("does not reload for a failure %s after the last reload", async (_, elapsed) => {
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    await failAfterReload(String(now - elapsed));
+    expect(text()).toBe(NOT_RELOADED);
+    expect(sessionStorage.getItem("hadar:reloaded")).toBe(String(now - elapsed));
   });
 
-  it("reloads in a page opened long after an earlier reload", async () => {
-    sessionStorage.setItem("hadar:reloaded", String(performance.timeOrigin - 60_000));
-    await failAt();
+  it.each([
+    ["five minutes after the last reload", String(now - 300_000)],
+    ["hours after the reload that opened this page, as for a second deploy", String(now - 3 * 3_600_000)],
+    ["after a reload stored in the future, as when the clock was set back", String(now + 3_600_000)],
+    ["after a marker that is not a time", "not a time"],
+  ])("reloads for a failure %s", async (_, marker) => {
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    await failAfterReload(marker);
     expect(text()).toBe("home");
-    expect(Number(sessionStorage.getItem("hadar:reloaded"))).toBeGreaterThan(performance.timeOrigin);
+    expect(sessionStorage.getItem("hadar:reloaded")).toBe(String(now));
+  });
+
+  // Not `Storage.prototype`: Node's own `Storage` global is not the one jsdom's storage is made from.
+  const storage = (): Storage => Object.getPrototypeOf(sessionStorage) as Storage;
+  it.each([
+    ["reading session storage throws", () => vi.spyOn(storage(), "getItem")],
+    ["writing session storage throws", () => vi.spyOn(storage(), "setItem")],
+    ["session storage is not available", () => vi.spyOn(window, "sessionStorage", "get")],
+  ])("does not reload when %s", async (_, spy) => {
+    spy().mockImplementation(() => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    });
+    await failAt();
+    expect(text()).toBe(NOT_RELOADED);
   });
 
   it("does not reload while the browser is offline", async () => {
@@ -189,5 +216,51 @@ describe("lazyRoute", () => {
     await failAt();
     expect(text()).toBe("error Error: missing chunk");
     expect(sessionStorage.getItem("hadar:reloaded")).toBeNull();
+  });
+
+  describe("after an import that failed offline", () => {
+    const Failed = ({ retry }: RouteErrorProps): ReactNode =>
+      createElement("button", { onClick: () => void retry() }, "failed");
+
+    // The first import fails while the browser is offline, so the page shows the error instead of reloading.
+    const failOffline = async (): Promise<ReturnType<typeof vi.fn>> => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      const importer = vi.fn(async (): Promise<{ default: ComponentType }> => {
+        if (!navigator.onLine) {
+          throw new TypeError("Failed to fetch dynamically imported module");
+        }
+        return { default: () => "settings" };
+      });
+      provide([
+        route("/", { component: Home }),
+        route("/settings", { ...lazyRoute(importer), errorComponent: Failed }),
+      ]);
+      await act(async () => {
+        void navigation.navigate("/settings");
+      });
+      expect(text()).toBe("failed");
+      // Once: the navigation's preload and the component share the import, and rendering never starts another.
+      expect(importer).toHaveBeenCalledTimes(1);
+      online.mockReturnValue(true);
+      return importer;
+    };
+
+    it("imports again and renders the page on retry", async () => {
+      const importer = await failOffline();
+      await act(async () => container.querySelector("button")?.click());
+      expect(text()).toBe("settings");
+      expect(importer).toHaveBeenCalledTimes(2);
+      expect(sessionStorage.getItem("hadar:reloaded")).toBeNull();
+    });
+
+    it("imports again and renders the page when a later navigation returns to it", async () => {
+      await failOffline();
+      await go("/");
+      expect(text()).toBe("home");
+      await go("/settings");
+      expect(text()).toBe("settings");
+    });
   });
 });

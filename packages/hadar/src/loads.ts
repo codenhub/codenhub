@@ -333,6 +333,7 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf, inspect
             params: reads?.params ?? EMPTY_SET,
             search: "all",
             location: reads?.location ?? false,
+            ...(reads?.paramKeys === true ? { paramKeys: true } : {}),
           },
           readsParent: true,
         };
@@ -771,6 +772,7 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf, inspect
       }
       dropSelected(preloads, null);
       abortUnheld(dropped, 0, heldMatches);
+      return heldMatches.some((match) => slotOf.get(match)?.invalid === true);
     },
 
     seed(request, seeds) {

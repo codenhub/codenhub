@@ -123,6 +123,13 @@ export function buildPathname(
           'the "*" param is not a relative path without empty or dot segments, "?", "#", "\\", tabs, or newlines',
         );
       }
+      // The value is an encoded path, so a "%" that starts no escape, as in "100% done", was never encoded.
+      if (/%(?![\da-f]{2})/i.test(value)) {
+        throw invalidTarget(
+          pattern,
+          'the "*" param holds a "%" not followed by two hex digits; encode each part with encodeURIComponent',
+        );
+      }
       // The URL parser strips spaces and C0 controls from the end of a URL, so "/files/.. " would end in a dot
       // segment; encoding each one, as the parser does mid-path, keeps the value one path wherever it ends.
       // oxlint-disable-next-line no-control-regex -- The class is the C0 controls and space the parser strips.

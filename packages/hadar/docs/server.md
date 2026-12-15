@@ -27,16 +27,67 @@ export async function handle(request: Request): Promise<Response> {
 
 `router.load(url, { request })` matches the URL, asks its guards, runs its [`action`](forms.md) for a form submission, and starts its loads. It resolves once the guards and the action have answered, without waiting for the loads, to:
 
-- `status`: 200, or 404 when no route matches (including after every guard that could take the URL threw `notFound()`), the leaf route has [`notFound: true`](routes.md#pages-that-do-not-exist), or a `load` threw `notFound()` right away; 302 for a guard's redirect (303 after a form submission); and 405, 415, or 500 for a submission, as [Forms](forms.md#without-javascript) lists. A `load` that throws right away also gives 500.
+- `status`: 200, or 404 when no route matches (including after every guard that could take the URL threw `notFound()`), the leaf route has [`notFound: true`](routes.md#pages-that-do-not-exist), or a `load` threw `notFound()` right away; 302 for a guard's redirect (303 after a form submission); and 403, 405, 415, or 500 for a submission, as [Forms](forms.md#without-javascript) lists, 403 being for one [another site sent](forms.md#submissions-from-other-sites), answered before any guard runs. A `load` that throws right away also gives 500, and so does a `search` function that throws, or 404 for one that throws `notFound()`.
 - `redirect`: the target of a redirect, including the `basePath`, or `null`. Send it as the `Location` header. It is a path with its query and fragment, such as `/account/sessions?tab=all`, also for `redirect(new URL(...))` on the app's origin, so a server behind a proxy never sends the address it listens on. Only a [`redirect(url, { external: true })`](routes.md#guards-and-redirects) to another site gives an absolute URL.
 - `state`: what to render, the same object as `router.getState()`: the location and the route chain, each match with its `params`, `search`, `data`, and `action`.
 - `settled`: a promise of the status once every load has settled, [described below](#status-codes-and-settled).
 
 A guard that throws something other than `redirect()` or `notFound()` makes `router.load` reject with what it threw. The request's own `signal` aborts the guards and loads when the client disconnects.
 
+The request's URL must be the one the browser used, with its public origin: a submission whose `Origin` header differs from it is refused as coming from another site. Behind a proxy, where the server sees its own address, rebuild the URL from the forwarded host and protocol, and create the `Request` with it.
+
 ### One router per request
 
 A router holds the state of the page it rendered, so it serves one request: create it inside the handler, as above, and give it the request's own `context`, such as an API client acting for the request's user. A router shared between requests would mix one user's page into another's. For the same reason, `router.load` throws `router.running` on a router that `start()` is handling.
+
+### Limiting the request body
+
+For a form submission to a page with an [`action`](forms.md), `router.load` reads the whole body into memory, however large, so a single large POST can exhaust the server's memory. Cap the body before passing the request: read at most one byte past the limit, answer 413 when it is over, and otherwise pass a new request holding the bytes read.
+
+```ts
+const BODY_LIMIT = 1024 * 1024; // 1 MiB
+
+async function capped(request: Request, limit: number): Promise<Request | null> {
+  if (request.body === null) {
+    return request;
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new Request(request.url, {
+    method: request.method,
+    headers: request.headers,
+    body: new Blob(chunks),
+    signal: request.signal,
+  });
+}
+
+export async function handle(request: Request): Promise<Response> {
+  const limited = await capped(request, BODY_LIMIT);
+  if (!limited) {
+    return new Response("Payload too large", { status: 413 });
+  }
+  const router = createRouter({ routes, context: { api: apiFor(request) } });
+  const result = await router.load(limited.url, { request: limited });
+  // …
+}
+```
+
+Keep the request's `signal`, as above, so a client that disconnects still aborts the guards and loads. A server or framework that already limits the body, such as with a proxy's maximum body size, needs none of this.
+
+`router.load` consumes the body of a submission. A server that also needs the body for its own checks reads a copy taken first, with `request.clone()`, and passes the original to `router.load`.
 
 ### Headers and cookies from an action
 
@@ -71,6 +122,8 @@ route("/sign-in", {
   },
 });
 ```
+
+`router.load` answers 403 to this form when another site posts it, before the action runs, so a page elsewhere cannot sign the user into an account of its choosing; see [Submissions from other sites](forms.md#submissions-from-other-sites).
 
 Declare `response` as optional in `Register`'s `context`, as `response?: { status?: number; headers: Headers }`: the router in the browser gets a context without one, and when the action runs there, after the app has loaded, the cookie has to come from the server's API, such as `context.api.signIn`'s own response. Each request creates its own router and its own `response`, so one user's cookie never reaches another's response.
 
@@ -117,7 +170,7 @@ hydrateRoot(document.querySelector("#root")!, <RouterProvider router={router} />
 
 Keep `RouterProvider` inside an element, such as the `#root` div above. React sends nothing while a pending `Suspense` boundary sits at the very top of the stream, outside every element, so a provider rendered at the root of the stream waits for every load before sending a byte.
 
-The page renders as it would in the browser: a route's `pendingComponent` shows where its data is still loading, and React streams the content in when the `load` resolves. A `load` that fails shows its error component, the route's own `errorComponent`, a parent route's, or the provider's, in the HTML the server sends. On a first load, in the server's HTML and once the page hydrates, a failed `load` that an error component covers shows that error component whether or not the page reads its data. On a later navigation in the browser, it shows only when the page reads the data, with `use()`, so a page whose `load` may fail should read it. To know which to send, the server waits for each `load` an error component covers before rendering its route, even one whose component never reads its data: an `errorComponent` covers its own route and the routes below it until the next one with an `errorComponent` or a `pendingComponent`, and the provider's covers the routes above the first one with either. A `load` no error component covers is not waited for. A route with a `pendingComponent` but no `errorComponent` has already sent its placeholder by then, so a `load` that fails below it is shown by the parent's or the provider's error component only once the page is hydrated. The provider writes small inline scripts carrying the router's state and each `load` result, before the route tree; `nonce` puts the page's Content Security Policy nonce on them, the same one React's `nonce` option takes. The browser does not need it.
+The page renders as it would in the browser: a route's `pendingComponent` shows where its data is still loading, and React streams the content in when the `load` resolves. A `load`, an `action`, or a `search` function that fails shows its error component, the route's own `errorComponent`, a parent route's, or the provider's, in the HTML the server sends. On a first load, in the server's HTML and once the page hydrates, a failed `load` that an error component covers shows that error component whether or not the page reads its data. On a later navigation in the browser, it shows only when the page reads the data, with `use()`, so a page whose `load` may fail should read it. To know which to send, the server waits for each `load` an error component covers before rendering its route, even one whose component never reads its data: an `errorComponent` covers its own route and the routes below it until the next one with an `errorComponent` or a `pendingComponent`, and the provider's covers the routes above the first one with either. A `load` no error component covers is not waited for. A route with a `pendingComponent` but no `errorComponent` has already sent its placeholder by then, so a `load` that fails below it is shown by the parent's or the provider's error component only once the page is hydrated. The provider writes small inline scripts carrying the router's state and each `load` result, before the route tree; `nonce` puts the page's Content Security Policy nonce on them, the same one React's `nonce` option takes. The browser does not need it.
 
 In the browser, the router adopts the server's state the first time it starts: neither the guards nor the loads run again for the first page, and a `load` still streaming resolves when its script arrives. Create one router per document, as above; a second router would not see what the first one adopted. If the browser's URL differs from the one rendered, such as after a redirect the server did not follow, the router loads the page as it would without a server.
 
@@ -125,7 +178,7 @@ In the browser, the router adopts the server's state the first time it starts: n
 
 The status a response sends must be known before its first byte, and a streamed page starts before its loads finish. A `load` that throws `notFound()` after a `fetch`, as most do, is too late for `status`: the page shows the route's error component, but the response said 200.
 
-`result.settled` resolves to the status once every load has settled: 404 when one threw `notFound()`, 500 when another failed, or `status` otherwise. To send an accurate status, wait for it before answering, at the cost of streaming:
+`result.settled` resolves to the status once every load has settled: 404 when one threw `notFound()`, 500 when another failed, or `status` otherwise. When the client disconnects first, or a newer `router.load` replaces the render, it resolves at once to the status known then, without waiting for loads nobody will read. To send an accurate status, wait for it before answering, at the cost of streaming:
 
 ```ts
 const status = await result.settled;
@@ -157,16 +210,17 @@ Everything a `load` returns is written into the page, where anyone who can see t
 
 ## Pages rendered as HTML strings
 
-A server that renders HTML strings, with templates and no React, uses the same routes and the same `router.load`. The templates build links with `router.href`, so a typo in a pattern is still a type error, and read params and data from the result's matches:
+A server that renders HTML strings, with templates and no React, uses the same routes and the same `router.load`. The templates build links with `router.href`, so a typo in a pattern is still a type error, and read params and data from the result's matches. Checking a match's `pattern` types its `params`, `data`, and `action` as that route's:
 
 ```ts
 const result = await router.load(request.url, { request });
 const status = await result.settled;
-// `data` is what the leaf's `load` returned: await it, as a `load` that fetches returns a promise.
-const note = await result.state.matches.at(-1)?.data;
-if (note === undefined) {
+const leaf = result.state.matches.at(-1);
+if (leaf?.pattern !== "/notes/:id") {
   return new Response("Not found", { status: 404 });
 }
+// `data` is what the route's `load` returned: await it, as a `load` that fetches returns a promise.
+const note = await leaf.data;
 const html = notePage({ title: note.title, backHref: router.href("/notes") });
 return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
 ```
@@ -184,14 +238,14 @@ const router = createRouter({ routes });
 enhanceLinks(router);
 ```
 
-A link's `data-preload` attribute chooses when it preloads: `intent` (the default), `viewport`, or `false`. A value it does not know means no preloading.
+A link's `data-preload` attribute chooses when it preloads: `intent` (the default), `viewport`, or `false`. A value it does not know means no preloading. Its `data-match-search` attribute chooses whether the query decides that it is current: `true` or `false`, and by default only when the href has a query, as [Without React](navigation.md#without-react) describes.
 
 ### When the browser renders too
 
 To render pages in the browser after the first one, start the router there and render on each change, as [Without React](navigation.md#without-react) shows. The browser's router then reads the server's results instead of loading them again, once the page carries them. `hadar/server` writes the scripts that do it, which React's provider writes itself:
 
 - `hydrationScript(router, { nonce })` is the `<script>` element carrying the state `router.load` rendered. Put it in the page before the app's own scripts.
-- `loadScripts(router, { nonce })` yields one `<script>` element for each `load` that returned a promise, as it settles. Write every one of them, after the page's content, whenever the browser's router may read that data: the browser waits for each promise's script, and a missing one leaves it waiting. It keeps waiting for a `load` that never settles, so give slow loads their own timeout. A newer `router.load` on the same router ends it, but only once one of its pending loads settles.
+- `loadScripts(router, { nonce })` yields one `<script>` element for each `load` that returned a promise, as it settles. Write every one of them, after the page's content, whenever the browser's router may read that data: the browser waits for each promise's script, and a missing one leaves it waiting. It keeps waiting for a `load` that never settles, so give slow loads their own timeout. It ends at once when the request's `signal` aborts, as when the client disconnects, or when a newer `router.load` on the same router replaces the render.
 
 ```ts
 const encoder = new TextEncoder();

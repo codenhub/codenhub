@@ -314,6 +314,85 @@ describe("errorComponent", () => {
     expect(text()).toBe("home");
   });
 
+  describe("a guard that throws", () => {
+    let isFailing: boolean;
+    const guard = (): void => {
+      if (isFailing) {
+        throw new Error("no session");
+      }
+    };
+
+    beforeEach(() => {
+      isFailing = true;
+    });
+
+    it("shows its route's errorComponent after a link click, though the page reads no data", async () => {
+      provide([
+        route("/", { component: Layout }, (route) => [
+          route("/", { component: Home }),
+          route("/notes", { component: () => "notes", errorComponent: Failed, guard }),
+        ]),
+      ]);
+      await go("/notes");
+      expect(text()).toBe("layout:failed: no session");
+    });
+
+    it("shows the error of a nested level's guard under its parent layout", async () => {
+      provide([
+        route("/", { component: Layout }, (route) => [
+          route("/", { component: Home }),
+          route("/notes", { component: Layout, errorComponent: () => "parent failed" }, (route) => [
+            route("/:id", { component: () => "note", errorComponent: Failed, guard }, (route) => [
+              route("/", { component: () => "below" }),
+            ]),
+          ]),
+        ]),
+      ]);
+      await go("/notes/1");
+      expect(text()).toBe("layout:layout:failed: no session");
+    });
+
+    it("falls back to the nearest errorComponent above a level without its own", async () => {
+      const router = createRouter({
+        routes: [
+          route("/", { component: Layout }, (route) => [
+            route("/", { component: Home }),
+            route("/notes", { component: () => "notes", guard }),
+          ]),
+        ],
+      });
+      render(createElement(RouterProvider, { router, errorComponent: Failed }));
+      await go("/notes");
+      expect(text()).toBe("failed: no session");
+    });
+
+    it("asks the guard again on retry and shows the page once it passes", async () => {
+      provide([
+        route("/", { component: Layout }, (route) => [
+          route("/", { component: Home }),
+          route("/notes", { component: () => "notes", errorComponent: Failed, guard }),
+        ]),
+      ]);
+      await go("/notes");
+      expect(text()).toBe("layout:failed: no session");
+      isFailing = false;
+      await act(async () => container.querySelector("button")?.click());
+      await vi.waitFor(() => expect(text()).toBe("layout:notes"));
+    });
+
+    it("keeps the error on retry while the guard still throws", async () => {
+      provide([
+        route("/", { component: Layout }, (route) => [
+          route("/", { component: Home }),
+          route("/notes", { component: () => "notes", errorComponent: Failed, guard }),
+        ]),
+      ]);
+      await go("/notes");
+      await act(async () => container.querySelector("button")?.click());
+      expect(text()).toBe("layout:failed: no session");
+    });
+  });
+
   it("renders a route without load again on retry", async () => {
     let isBroken = true;
     const Flaky = (): ReactNode => {
@@ -541,6 +620,58 @@ describe("pendingComponent", () => {
     expect(text()).toBe("layout:note");
   });
 
+  it.each([
+    { place: "the route's", route: { pendingComponent: () => "loading" }, provider: {} },
+    { place: "the provider's", route: {}, provider: { pendingComponent: () => "loading" } },
+  ])("waits $place delay and holds its minimum again for each later suspension of a page on screen", async (spec) => {
+    const results = new Map<string, ReturnType<typeof deferred<string>>>();
+    const resultOf = (q: string): Promise<string> => {
+      const result = results.get(q) ?? deferred<string>();
+      results.set(q, result);
+      return result.promise;
+    };
+    const Search = (): ReactNode => use(resultOf(String((useRoute("/" as never).search as { q: string }).q)));
+    navigation = new FakeNavigation("https://app.test/?q=a");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const router = createRouter({
+      routes: [
+        route("/", {
+          component: Search,
+          search: (query) => ({ q: query.get("q") ?? "" }),
+          ...spec.route,
+        }),
+      ],
+    });
+    await act(async () => root.render(createElement(RouterProvider, { router, ...spec.provider })));
+    await advance(300);
+    expect(text()).toBe("loading");
+    await act(async () => results.get("a")?.resolve("results a"));
+    await advance(400);
+    expect(text()).toBe("results a");
+
+    // A search value nothing loads from renders at once, so the component reading it suspends outside a transition.
+    for (const q of ["b", "c"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await act(async () => {
+        void navigation.navigate(`/?q=${q}`);
+      });
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await advance(299);
+      expect(text()).not.toContain("loading");
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await advance(1);
+      expect(text()).toBe("loading");
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await act(async () => results.get(q)?.resolve(`results ${q}`));
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await advance(399);
+      expect(text()).toBe("loading");
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await advance(1);
+      expect(text()).toBe(`results ${q}`);
+    }
+  });
+
   it("does not start timers for a route that renders immediately", () => {
     const timer = vi.spyOn(globalThis, "setTimeout");
     provide([route("/", { component: Home, pendingComponent: () => "loading" })]);
@@ -731,6 +862,46 @@ describe("announcer", () => {
     expect(announced()).toBe("/plain");
   });
 
+  it("announces the h1, then the pathname, instead of a title the app never changes", async () => {
+    document.title = "Notes app";
+    provide([
+      route("/", { component: Home }),
+      route("/about", { component: () => createElement("h1", null, "About us") }),
+      route("/plain", { component: () => "plain" }),
+    ]);
+    await go("/about");
+    flushFrame();
+    expect(announced()).toBe("About us");
+    await go("/plain");
+    flushFrame();
+    expect(announced()).toBe("/plain");
+  });
+
+  it("announces a title only when it differs from the one before", async () => {
+    document.title = "Notes app";
+    const Titled =
+      (title: string, heading: string): (() => ReactNode) =>
+      () => {
+        document.title = title;
+        return createElement("h1", null, heading);
+      };
+    provide([
+      route("/", { component: Home }),
+      route("/a", { component: Titled("Page A", "Heading A") }),
+      route("/b", { component: Titled("Page A", "Heading B") }),
+      route("/c", { component: Titled("Page C", "Heading C") }),
+    ]);
+    await go("/a");
+    flushFrame();
+    expect(announced()).toBe("Page A");
+    await go("/b");
+    flushFrame();
+    expect(announced()).toBe("Heading B");
+    await go("/c");
+    flushFrame();
+    expect(announced()).toBe("Page C");
+  });
+
   it("announces nothing on the first render", () => {
     document.title = "Home";
     provide();
@@ -740,13 +911,13 @@ describe("announcer", () => {
   });
 
   it("announces nothing for a change of search values or fragment, nor while a navigation is pending", async () => {
-    document.title = "User";
     const gate = deferred<void>();
     provide([
       route("/", { component: Home }),
       route("/users/:id", { component: () => "user", search: (query) => ({ tab: query.get("tab") ?? "" }) }),
       route("/held", { component: () => "held", guard: () => gate.promise }),
     ]);
+    document.title = "User";
     await go("/users/7?tab=a");
     flushFrame();
     expect(announced()).toBe("User");
@@ -775,8 +946,8 @@ describe("announcer", () => {
   });
 
   it("announces the same text twice by clearing it first", async () => {
-    document.title = "Same";
-    provide();
+    const router = createRouter({ routes: tree() });
+    render(createElement(RouterProvider, { router, announce: () => "Same" }));
     await go("/users/1");
     flushFrame();
     expect(announced()).toBe("Same");
@@ -825,6 +996,66 @@ describe("Routes", () => {
     });
     await finished;
     expect(text()).toBe("[/]home");
+  });
+
+  describe("skipShared", () => {
+    const Modal = (): ReactNode => {
+      const { background } = useRouterState();
+      return [
+        createElement(Routes, { key: "page", view: background ?? undefined }),
+        background === null ? null : createElement(Routes, { key: "modal", skipShared: true }),
+      ];
+    };
+
+    const open = async (router: AnyRouter, url: string): Promise<void> => {
+      let done: Promise<boolean> = Promise.resolve(true);
+      await act(async () => {
+        done = router.navigate(new URL(url), { background: true });
+      });
+      await done;
+    };
+
+    it("renders only the levels the page behind does not, with hooks reading the shared levels", async () => {
+      const Preview = (): ReactNode => {
+        const shell = useRoute("/" as never);
+        const { params } = useRoute("/photos/:id" as never);
+        return `preview ${(params as { id: string }).id} in ${String(shell.data)}`;
+      };
+      const router = createRouter({
+        routes: [
+          route("/", { component: Shell, load: () => "shell data" }, (route) => [
+            route("/", { component: Home }),
+            route("/photos/:id", { component: Preview }),
+          ]),
+        ],
+      });
+      render(createElement(RouterProvider, { router }, createElement(Modal)));
+      await open(router, "https://app.test/photos/1");
+      expect(text()).toBe("[/]homepreview 1 in shell data");
+    });
+
+    it("renders a shared level again when its params differ from the page behind", async () => {
+      const router = createRouter({
+        routes: [
+          route("/users/:id", { component: Shell }, (route) => [
+            route("/", { component: () => `user ${useViewContext("User")?.location.pathname}` }),
+            route("/preview", { component: () => "preview" }),
+          ]),
+        ],
+      });
+      navigation = new FakeNavigation("https://app.test/users/1");
+      vi.stubGlobal("navigation", asNavigation(navigation));
+      render(createElement(RouterProvider, { router }, createElement(Modal)));
+      await open(router, "https://app.test/users/2/preview");
+      expect(text()).toBe("[/users/1]user /users/1[/users/2/preview]preview");
+    });
+
+    it("renders the whole chain when there is no page behind, as for a shared link", async () => {
+      navigation = new FakeNavigation("https://app.test/photos/1");
+      vi.stubGlobal("navigation", asNavigation(navigation));
+      render(createElement(RouterProvider, { router: photos() }, createElement(Routes, { skipShared: true })));
+      expect(text()).toBe("[/photos/1]photo /photos/1");
+    });
   });
 
   it("renders nothing for a null view", () => {

@@ -365,6 +365,17 @@ describe("layout data", () => {
     expectTypeOf<RouteData<typeof layout, "/notes/:id">>().toEqualTypeOf<Promise<number>>();
     expectTypeOf<RouteData<typeof layout, "/notes/:id/edit">>().toEqualTypeOf<undefined>();
   });
+
+  it("types a match of a shared pattern as either level's data, since its index level holds none", () => {
+    const layout = createRouter({
+      routes: [route("/notes/:id", { load: () => Promise.resolve(1) }, (route) => [route("/"), route("/edit")])],
+    });
+    for (const match of layout.match("/notes/1")) {
+      if (match.pattern === "/notes/:id") {
+        expectTypeOf(match.data).toEqualTypeOf<Promise<number> | undefined>();
+      }
+    }
+  });
 });
 
 describe("parent data", () => {
@@ -557,6 +568,8 @@ describe("groups", () => {
     const rejected = (): void => {
       // @ts-expect-error -- A group owns no URL, so it has no search values.
       group("a", { search: (query: URLSearchParams) => ({ q: query.get("q") }) }, () => []);
+      // @ts-expect-error -- A group has no action, so no submission to accept from another site.
+      group("c", { acceptCrossSite: true }, (route) => [route("/c")]);
       // @ts-expect-error -- A group must have children.
       group("b", {});
     };
@@ -626,6 +639,48 @@ describe("contract", () => {
       RoutePattern<AppRouter>
     >();
     expectTypeOf<ReturnType<AnyRouter["getState"]>["matches"][number]>().toEqualTypeOf<RouteMatch>();
+  });
+
+  it("types a narrowed match's data and action, in the state, a load's result, and `match()`", () => {
+    const notes = createRouter({
+      routes: [
+        route("/", {}, (route) => [
+          route("/notes/:id", {
+            params: ({ id }) => ({ id: Number(id) }),
+            load: async ({ params }) => ({ id: params.id, title: "A" }),
+            action: async () => ({ saved: true }),
+          }),
+          route("/about"),
+        ]),
+      ],
+    });
+    type Note = Promise<{ id: number; title: string }>;
+    const read = (matches: ReturnType<typeof notes.match>): void => {
+      for (const match of matches) {
+        if (match.pattern === "/notes/:id") {
+          expectTypeOf(match.params).toEqualTypeOf<{ readonly id: number }>();
+          expectTypeOf(match.data).toEqualTypeOf<Note>();
+          expectTypeOf(match.action).toEqualTypeOf<{ saved: boolean } | undefined>();
+        }
+        if (match.pattern === "/about") {
+          expectTypeOf(match.data).toEqualTypeOf<undefined>();
+          expectTypeOf(match.action).toEqualTypeOf<undefined>();
+        }
+      }
+    };
+    read(notes.getState().matches);
+    const rendered = async (): Promise<void> => {
+      const result = await notes.load("/notes/1");
+      read(result.state.matches);
+      const leaf = result.state.matches.at(-1);
+      if (leaf?.pattern === "/notes/:id") {
+        expectTypeOf((await leaf.data).title).toEqualTypeOf<string>();
+      }
+    };
+    expectTypeOf(rendered).toBeFunction();
+    read(notes.match("/notes/1"));
+    expectTypeOf(notes.match("/notes/1")[0]!.data).toEqualTypeOf<Note | undefined>();
+    expectTypeOf<ReturnType<AnyRouter["match"]>[number]>().toEqualTypeOf<RouteMatch>();
   });
 
   it("loads a URL into a result, and invalidates by pattern or predicate", () => {
@@ -715,7 +770,7 @@ const states = new Set<unknown>();
 router.subscribe((state) => states.add(state));
 `;
 
-// A misspelled pattern in a call that also takes a URL, reported in its own file.
+// A misspelled pattern with options, in a call that also takes a URL, reported in its own file.
 const typo = (): string => `import { router } from "./app";
 
 void router.navigate("/notse/:id", { params: { id: "a" } });
@@ -723,7 +778,7 @@ router.preload("/notse");
 `;
 
 // An app with a param route: options stay required wherever the target may need params, including a target typed
-// as every route, such as a menu item's, at the cost of a misspelled pattern being reported against the URL form.
+// as every route, such as a menu item's.
 const paramTargets = (
   router: string,
   react: string,
@@ -766,6 +821,53 @@ export const Item = () => {
 };
 `;
 
+// Targets given wrong to each call that also takes a URL, one per line, whose errors must name the patterns or
+// params, never only the URL form; and URLs given with the options a URL takes.
+const targets = (
+  router: string,
+  react: string,
+): string => `import { createRouter, redirect, route } from ${JSON.stringify(router)};
+import { useNavigate } from ${JSON.stringify(react)};
+
+export const router = createRouter({
+  routes: [
+    route("/", {}, (route) => [
+      route("/notes"),
+      route("/notes/:id", { search: (q) => ({ tab: q.get("tab") === "b" ? ("b" as const) : ("a" as const) }) }),
+    ]),
+  ],
+});
+
+declare module ${JSON.stringify(router)} {
+  interface Register {
+    router: typeof router;
+  }
+}
+
+const url = new URL("https://app.test/notes");
+void router.navigate(url, { replace: true, state: undefined, background: true });
+router.preload(url);
+void redirect(url);
+void redirect(new URL("https://client.test/callback"), { external: true });
+
+export const Note = () => {
+  const navigate = useNavigate();
+  void navigate(url, { replace: true });
+  void navigate("/notse");
+  return null;
+};
+
+void router.navigate("/notse");
+void router.navigate("/notes/:id");
+void router.navigate("/notes/1");
+void router.navigate("/notes/:id", { params: { id: "1" }, search: { tab: "c" } });
+router.preload("/notse");
+router.preload("/notes/:id");
+void redirect("/logn");
+void redirect("/notes/:id");
+void redirect(url, { search: { tab: "a" } });
+`;
+
 // An app that registers a context, which `createRouter` then requires.
 const withContext = (
   router: string,
@@ -799,7 +901,11 @@ export const router = createRouter({
   routes: [
     route("/", {}, (route, group) => [
       route("/notes"),
-      route("/notes/:id", { search: (q) => ({ tab: q.get("tab") ?? "text" }) }),
+      route("/notes/:id", {
+        search: (q) => ({ tab: q.get("tab") ?? "text" }),
+        load: async () => ({ title: "A" }),
+        action: async () => ({ saved: true }),
+      }),
       group("auth", {}, (route) => [route("/settings")]),
     ]),
   ],
@@ -818,6 +924,8 @@ export const Title = () => {
     if (match.pattern === "/notes/:id") {
       expectTypeOf(match.params).toEqualTypeOf<{ readonly id: string }>();
       expectTypeOf(match.search).toEqualTypeOf<{ readonly tab: string }>();
+      expectTypeOf(match.data).toEqualTypeOf<Promise<{ title: string }>>();
+      expectTypeOf(match.action).toEqualTypeOf<{ saved: boolean } | undefined>();
     }
   }
   return null;
@@ -830,6 +938,20 @@ router.subscribe((state) => {
     expectTypeOf(match.params.id).toEqualTypeOf<string>();
   }
 });
+
+// The server example of \`docs/server.md\`, rendering HTML strings.
+declare const notePage: (page: { readonly title: string; readonly backHref: string }) => string;
+export async function handle(request: Request): Promise<Response> {
+  const result = await router.load(request.url, { request });
+  const status = await result.settled;
+  const leaf = result.state.matches.at(-1);
+  if (leaf?.pattern !== "/notes/:id") {
+    return new Response("Not found", { status: 404 });
+  }
+  const note = await leaf.data;
+  const html = notePage({ title: note.title, backHref: router.href("/notes") });
+  return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
 
 // A second router's server render is typed by its own routes, not the registered one's.
 export const admin = createRouter({ routes: [route("/admin/:user")] });
@@ -885,12 +1007,33 @@ describe("registered router", () => {
     });
     const { "typo.tsx": typos, ...rest } = errors;
     expect(rest).toEqual({ "app.tsx": [], "archive.tsx": [] });
-    // TypeScript explains the last overload's error last, the one an editor shows first: the pattern form's.
-    expect(typos?.map((message) => message.split("\n").at(-1))).toEqual([
-      `    Argument of type '"/notse/:id"' is not assignable to parameter of type '"/notes" | "/archive" | "/settings"'.`,
-      `    Argument of type '"/notse"' is not assignable to parameter of type '"/notes" | "/archive" | "/settings"'.`,
+    expect(typos).toEqual([
+      `Argument of type '"/notse/:id"' is not assignable to parameter of type '"/notes" | "/archive" | "/settings" | URL'.`,
+      `Argument of type '"/notse"' is not assignable to parameter of type '"/notes" | "/archive" | "/settings" | URL'.`,
     ]);
   });
+
+  it(
+    "names the patterns and params in the error for a wrong target, and takes a URL with its options",
+    {
+      timeout: 60_000,
+    },
+    () => {
+      const patterns = `'"/notes" | "/notes/:id" | URL'`;
+      expect(check({ "targets.tsx": targets(source("./index"), source("./react")) })["targets.tsx"]).toEqual([
+        `Argument of type '"/notse"' is not assignable to parameter of type ${patterns}.`,
+        `Argument of type '"/notse"' is not assignable to parameter of type ${patterns}.`,
+        "Expected 2 arguments, but got 1.",
+        `Argument of type '"/notes/1"' is not assignable to parameter of type ${patterns}.`,
+        `Type '"c"' is not assignable to type '"b" | "a" | undefined'.`,
+        `Argument of type '"/notse"' is not assignable to parameter of type ${patterns}.`,
+        "Expected 2 arguments, but got 1.",
+        `Argument of type '"/logn"' is not assignable to parameter of type ${patterns}.`,
+        "Expected 2 arguments, but got 1.",
+        "Object literal may only specify known properties, and 'search' does not exist in type '{ readonly external?: boolean; }'.",
+      ]);
+    },
+  );
 
   it("requires options for a target that may have params, even one typed as every route", { timeout: 60_000 }, () => {
     expect(check({ "params.tsx": paramTargets(source("./index"), source("./react")) })["params.tsx"]).toEqual([]);

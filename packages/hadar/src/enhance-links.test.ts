@@ -6,7 +6,7 @@ import { RouterError } from "./errors";
 import { createMemoryNavigation } from "./memory-navigation";
 import { route } from "./route";
 import { createRouter } from "./router";
-import type { AnyRouter } from "./types";
+import type { AnyRoute, AnyRouter } from "./types";
 
 // One observer for the whole file, as `link.ts` creates it once.
 class MockObserver {
@@ -57,9 +57,9 @@ const routes = [
 ];
 
 // A router started on `url`, once its first state is in, with `router.preload` recorded.
-const startAt = async (url: string, basePath?: string) => {
+const startAt = async (url: string, basePath?: string, tree: readonly AnyRoute[] = routes) => {
   const router = createRouter({
-    routes,
+    routes: tree,
     navigation: createMemoryNavigation(url, { followLinks: false }),
     ...(basePath === undefined ? {} : { basePath }),
   });
@@ -219,6 +219,50 @@ describe("enhanceLinks", () => {
       anchor.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     }
     expect(preloaded()).toEqual(["tauri://localhost/users"]);
+  });
+
+  it("leaves fragment-only links unmarked and unpreloaded", async () => {
+    const { router, preloaded } = await startAt("https://app.test/users/1");
+    const anchors = links(
+      '<a href="#main" data-preload="viewport">a</a><a href="">b</a><a href="#">c</a><a href="/users/1">d</a>',
+    );
+    enhance(router);
+    expect(states(anchors)).toEqual(["", "", "", "aria-current data-active"]);
+    expect(anchors.map(observed)).toEqual([false, false, false, false]);
+    for (const anchor of anchors) {
+      anchor.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    }
+    expect(preloaded()).toEqual(["https://app.test/users/1"]);
+  });
+
+  it("compares the query as a link's data-match-search says", async () => {
+    const tabs = [
+      route("/users/:id", { search: (query) => ({ tab: query.get("tab") === "posts" ? "posts" : "profile" }) }),
+    ];
+    const { router } = await startAt("https://app.test/users/1?tab=posts", undefined, tabs);
+    const anchors = links(
+      [
+        '<a href="/users/1">profile</a>',
+        '<a href="/users/1" data-match-search="true">profile</a>',
+        '<a href="/users/1?tab=posts">posts</a>',
+        '<a href="/users/1?tab=profile">profile</a>',
+        '<a href="/users/1?tab=profile" data-match-search="false">profile</a>',
+        '<a href="/users/1" data-match-search="other">profile</a>',
+      ].join(""),
+    );
+    enhance(router);
+    expect(states(anchors)).toEqual([
+      "aria-current data-active",
+      "",
+      "aria-current data-active",
+      "",
+      "aria-current data-active",
+      "aria-current data-active",
+    ]);
+
+    anchors[0]?.setAttribute("data-match-search", "true");
+    await settle();
+    expect(states(anchors.slice(0, 1))).toEqual([""]);
   });
 
   it("removes everything once stopped", async () => {

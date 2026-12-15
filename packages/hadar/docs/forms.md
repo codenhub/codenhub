@@ -53,7 +53,7 @@ What the action does next decides what the user sees:
 
 - **It throws `redirect()`.** The router goes to the target, replacing the submission's history entry, so Back does not return to a form that was already sent. This is the usual ending for a save. A URL on another site needs `redirect(url, { external: true })`, as [Guards and redirects](routes.md#guards-and-redirects) warns.
 - **It returns a value.** The page renders again with the value, awaited, as `useRoute(pattern).action`, typed from the action. Use it for what the user must fix, as with the empty title above. The next navigation clears it.
-- **It throws.** Reading `action` throws the error, which reaches the route's [`errorComponent`](react.md#when-a-page-fails). Throw [`notFound()`](routes.md#pages-that-do-not-exist) for a record that is gone.
+- **It throws.** Reading `action` throws the error, which reaches the route's [`errorComponent`](react.md#when-a-page-fails). Throw [`notFound()`](routes.md#pages-that-do-not-exist) for a record that is gone. On the server, the error component shows in the HTML it sends, with an error that says only that the page failed, and the response is 500.
 
 After a redirect or a returned value, a change happened, so the router forgets every `load` result it kept, for this page, the pages in the history, and the links pointed at, and loads the page's data again. A redirect's target loads fresh data too. Nothing needs `router.invalidate()` after an action.
 
@@ -84,7 +84,7 @@ const router = createRouter({ routes, context: { api } });
 const result = await router.load(request.url, { request });
 ```
 
-`router.load` reads the form from the request and answers with a status for the response:
+`router.load` reads the whole form into memory, with no size limit, so the server must cap the request body before passing the request, answering 413 when it is too large, as [Limiting the request body](server.md#limiting-the-request-body) shows; it consumes the body, so a server that needs it too reads a `request.clone()` first. It reads the form from the request and answers with a status for the response:
 
 | What happened                                             | `result.status`                   | `result.redirect` |
 | --------------------------------------------------------- | --------------------------------- | ----------------- |
@@ -95,9 +95,30 @@ const result = await router.load(request.url, { request });
 | No route of the page has an action                        | 405                               | `null`            |
 | No route matches, or a `notFound` route without an action | 404                               | `null`            |
 | The body is not form data, such as JSON                   | 415                               | `null`            |
+| [Another site sent it](#submissions-from-other-sites)     | 403                               | `null`            |
 
 For a 303, send the redirect and stop: the browser then loads the target with a GET, so reloading it does not post the form again. That is why a successful save should end in `redirect()`: a page rendered from a POST that returned a value is resubmitted when the user reloads it, after the browser asks. For a 200, render the page as usual: the action's value is on the page's matches, and `useRoute(pattern).action` reads it in the server render as in the browser. In the action, `request` holds the server's request, such as to read a cookie; in the browser it is `undefined`. To set a cookie or answer with a status of the action's own, such as 422 for a form with errors, the server passes an object for the response in each request's `context`, as [Headers and cookies from an action](server.md#headers-and-cookies-from-an-action) shows.
 
-A request with any method other than GET or HEAD counts as a submission. The router does not check where a submission came from, so protect actions on the server as you would any form handler, such as with a CSRF token or a check of the request's `Origin` header.
+A request with any method other than GET or HEAD counts as a submission.
+
+### Submissions from other sites
+
+A page on another site can hold a form that posts to yours, and the user's browser sends it with their cookies. To stop such a form from acting as the user, such as signing them into the attacker's account, `router.load` answers 403 to a submission another site sent, before any guard, action, or load runs, as Go's `http.CrossOriginProtection` and SvelteKit do. The browser says where a submission came from: when the request has a `Sec-Fetch-Site` header, only `same-origin`, and `none`, which marks a request the user started, such as from a bookmark, pass; without it, an `Origin` header must equal the request URL's origin. A request with neither header, such as from curl or another server, is not a browser's, so no page made it, and it passes. The request URL must carry the origin the browser used: behind a proxy, rebuild it from the forwarded host and protocol before creating the `Request`, or every submission gets 403.
+
+A 403 renders nothing: `result.state` holds no location or matches, and `hydrationScript` throws, as after a redirect. Answer with a short error page.
+
+A route whose action must take posts from another site, such as a sign-in provider's callback sent with OpenID Connect's `response_mode=form_post`, sets `acceptCrossSite: true`. It applies to the route whose `action` handles the submission, the deepest one with an action, and that action must check the submission itself, such as its `state` parameter against the one stored in the user's session:
+
+```ts
+route("/auth/callback", {
+  acceptCrossSite: true,
+  action: async ({ formData, context }) => {
+    await context.api.finishSignIn(String(formData.get("code")), String(formData.get("state")));
+    throw redirect("/");
+  },
+});
+```
+
+A form the router handles in the browser never reaches `router.load`, and is the page's own, so it needs no check.
 
 Next, [Server rendering](server.md) renders those pages on the server.

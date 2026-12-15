@@ -52,8 +52,13 @@ export function createBlocking(host: BlockingHost): Blocking {
   // Browsers differ on whether `beforeunload` fires before or after `navigate`, so both checks read the flags.
   let isUnloadAllowed = false;
   // Set when `beforeunload` asked the user to confirm leaving, which a `navigate` event right after it means
-  // they did.
+  // they did. WebKit sends that event before a timer the prompt's task set runs, so the timer clears the flag
+  // when the user stayed, and so does their next pointer or key press. See the package's AGENTS.md.
   let isLeaveConfirmed = false;
+
+  const forgetConfirmation = (): void => {
+    isLeaveConfirmed = false;
+  };
 
   const onBeforeUnload = (event: BeforeUnloadEvent): void => {
     if (bypass !== null || isUnloadAllowed) {
@@ -62,6 +67,7 @@ export function createBlocking(host: BlockingHost): Blocking {
     if ([...blockers].some((blocker) => blocker(null))) {
       event.preventDefault();
       isLeaveConfirmed = true;
+      setTimeout(forgetConfirmation, 0);
     }
   };
 
@@ -69,11 +75,10 @@ export function createBlocking(host: BlockingHost): Blocking {
     if (typeof document === "undefined" || typeof window === "undefined") {
       return;
     }
-    if (isRunning && blockers.size > 0) {
-      globalThis.addEventListener?.("beforeunload", onBeforeUnload);
-    } else {
-      globalThis.removeEventListener?.("beforeunload", onBeforeUnload);
-    }
+    const listen = isRunning && blockers.size > 0 ? globalThis.addEventListener : globalThis.removeEventListener;
+    listen?.call(globalThis, "beforeunload", onBeforeUnload as EventListener);
+    listen?.call(globalThis, "pointerdown", forgetConfirmation, true);
+    listen?.call(globalThis, "keydown", forgetConfirmation, true);
   };
 
   const pass = (): object => {

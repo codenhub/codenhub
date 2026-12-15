@@ -29,6 +29,7 @@ import {
   type Run,
   type SeededSlot,
   type Selection,
+  type GuardFailure,
   type SlotOutcome,
   type SlotReads,
   type SlotView,
@@ -65,6 +66,8 @@ interface Page extends Selection, RouteView<AnyRouter> {
 
 interface Command {
   readonly mode: LoadMode;
+  // The levels a filtered `invalidate()` selected, whose guards alone are asked again.
+  readonly guards?: ReadonlySet<number>;
   readonly formData?: FormData | null;
   readonly redirects?: number;
   intercepted?: boolean;
@@ -97,6 +100,10 @@ const envelope = (state: unknown): EntryState | null => {
   const background = value?.["~router"]?.background;
   return typeof background?.href === "string" && typeof background.key === "string" ? value : null;
 };
+
+// Schemes a browser runs or renders in the navigating page's origin, which `external: true` does not let through.
+// `blob:` is left out: a blob URL belongs to the origin that created it, so another site's loads in its own.
+const SCRIPT_SCHEMES: ReadonlySet<string> = new Set(["javascript:", "data:", "vbscript:"]);
 
 // A pathname as matching reads it: without a trailing slash, so `/users/` and `/users` are the same page.
 const appPath = (pathname: string): string => (pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname);
@@ -156,6 +163,20 @@ const parseTarget = (to: string): ReturnType<typeof parsePattern> => {
 // The search values of each match, as computed or as the match it replaced last had them, readable without
 // computing them, so the next state can share equal values even when a state in between never read them.
 const knownSearch = new WeakMap<RouteMatch, object>();
+// The match of each level whose own guard threw, with its error.
+const guardErrors = new WeakMap<RouteMatch, { readonly error: unknown }>();
+
+// The levels a selection lets load: those above a guard that threw.
+const allowedOf = ({ found, failed }: Selection): BranchMatch =>
+  failed
+    ? {
+        ...found,
+        levels: found.levels.slice(
+          0,
+          found.levels.findIndex((level) => level.id === failed.level),
+        ),
+      }
+    : found;
 
 // How a navigation moved through the history, from the index of the entry it left to the one it reached.
 const kindOf = (type: NavigationType, from: number, to: number): NavigationKind | undefined =>
@@ -228,6 +249,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   let shim: RouterNavigation | null = null;
   let pendingShim: Promise<RouterNavigation> | null = null;
   let interceptedUrl: string | null = null;
+  // Whether the last `navigate` event was left to the browser, and the callers still awaiting one that was.
+  let leftToBrowser = false;
+  const leaving = new Set<() => void>();
   let hydrated = false;
   let triedHydration = false;
   let detachQueue: (() => void) | undefined;
@@ -356,11 +380,10 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       }),
       guards: [shown, background].flatMap(
         (page) =>
-          page?.book.records.map(({ level, reads }) => ({
-            level,
-            pattern: table.levels[level]?.pattern ?? "",
-            reads: encodeReads(reads),
-          })) ?? [],
+          page?.book.records.map(({ level, reads }) => {
+            const { params, search, location } = encodeReads(reads);
+            return { level, pattern: table.levels[level]?.pattern ?? "", reads: { params, search, location } };
+          }) ?? [],
       ),
     };
   };
@@ -373,7 +396,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     location: RouterLocation,
     previous: readonly RouteMatch[] = [],
     action: Action = null,
+    failed?: GuardFailure,
   ): readonly RouteMatch[] => {
+    const failedAt = failed ? found.levels.findIndex((level) => level.id === failed.level) : -1;
     const { searchParams } = location;
     const before = previous[0]?.params;
     const params = before && isEqual(before, found.params) ? before : found.params;
@@ -403,6 +428,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           return search;
         },
         get data() {
+          if (failed && failedAt <= index) {
+            throw failed.error;
+          }
           return owner.read(match);
         },
         get action() {
@@ -415,6 +443,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           return action.outcome.value;
         },
       } as RouteMatch;
+      if (failed && index === failedAt) {
+        guardErrors.set(match, { error: failed.error });
+      }
       const known = priorSearch[index];
       if (known) {
         knownSearch.set(match, known);
@@ -428,7 +459,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const requestFor = (page: Page, mode: LoadMode, navigation: number): ChainRequest => ({
     location: page.location,
     matches: page.matches,
-    found: page.found,
+    found: allowedOf(page),
     mode,
     navigation,
   });
@@ -436,7 +467,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const pageFor = (location: RouterLocation, selected: Selection, previous?: Page | null, action?: Action): Page => ({
     location,
     ...selected,
-    matches: toMatches(selected.found, loads, location, previous?.matches, action),
+    matches: toMatches(selected.found, loads, location, previous?.matches, action, selected.failed),
   });
 
   const held = (): readonly RouteMatch[] => (background ? [...state.matches, ...background.matches] : state.matches);
@@ -498,6 +529,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     book: GuardBook | null,
     force: GuardReason | null,
     run: Run,
+    forced?: ReadonlySet<number>,
   ): Promise<Selection | Redirect> => {
     let found = initial;
     let passed: GuardBook | null = null;
@@ -510,6 +542,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         inputsOf: (index) => inputsOf(location, found, index),
         book,
         force,
+        forced,
         passed,
         context: options.context,
         signal,
@@ -521,7 +554,12 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         case "pass":
           return { found, book: outcome.book, skip: [...skip] };
         case "error":
-          throw outcome.error;
+          return {
+            found,
+            book: outcome.passed,
+            skip: [...skip],
+            failed: { level: outcome.levelId, error: outcome.error },
+          };
         case "redirect":
           return outcome.redirect;
         case "notFound":
@@ -529,6 +567,23 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           skip.add(outcome.levelId);
           found = table.match(location.pathname, skip) ?? emptyBranch;
       }
+    }
+  };
+
+  // An action's run ended before its turn: what is kept from before it is dropped, and the page on screen, which a
+  // navigation or a reload may have loaded while it ran, loads again. A navigation still entering binds after this.
+  const dropAfterAction = (): void => {
+    loads.invalidate(null, held());
+    const navigation = attached;
+    // An entry the router left to the browser, or never showed, is not reloaded into a page.
+    if (navigation && shown && !entering && entryOf(navigation)?.key === shown.location.key) {
+      void (async () => {
+        try {
+          await send((info) => navigation.reload({ info }), { mode: "invalidate" });
+        } catch {
+          // A failure of this reload is the page's own, already published by its run.
+        }
+      })();
     }
   };
 
@@ -557,9 +612,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     } catch (error) {
       outcome = error instanceof Redirect ? error : { ok: false, error };
     }
-    if (signal.aborted) {
+    if (signal.aborted && request === undefined) {
       // The action may have changed data, and the turn that would drop what was kept from before it never comes.
-      loads.invalidate(null, held());
+      dropAfterAction();
     }
     throwIfAborted(signal);
     if (inspector.has()) {
@@ -654,11 +709,19 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const localHref = (url: URL): string =>
     `${url.pathname.startsWith("//") ? "/." : ""}${url.pathname}${url.search}${url.hash}`;
 
-  // An external URL is followed whatever its origin: the app stated that it trusts it.
+  // An external URL is followed whatever its origin, since the app stated that it trusts it, but never one whose
+  // scheme runs script or builds a document in the page's origin; another scheme, such as a native app's, is kept.
+  const external = (url: URL): string => {
+    if (SCRIPT_SCHEMES.has(url.protocol)) {
+      throw invalidTargetError(`Cannot redirect to a ${url.protocol} URL.`);
+    }
+    return url.href;
+  };
+
   const targetOf = (redirect: Redirect): string =>
     redirect.to instanceof URL
       ? redirect.external
-        ? redirect.to.href
+        ? external(redirect.to)
         : sameOrigin(redirect.to)
       : appHref(redirect.to, redirect.options);
 
@@ -730,6 +793,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     mode: LoadMode,
     force: GuardReason | null,
     focused: Element | null = null,
+    forced?: ReadonlySet<number>,
   ): Promise<Page | null> => {
     const { href, key } = value["~router"].background;
     const previous = [shown, background].find((page) => page?.location.key === key && page.location.url.href === href);
@@ -752,15 +816,17 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       if (!location || !found) {
         return null;
       }
+      const isForced = !!forced && found.levels.some((level) => forced.has(level.id));
       const selected =
-        previous && force === null
+        previous && force === null && !isForced
           ? previous
           : hasGuard(found.levels)
-            ? await select(location, found, previous?.book ?? null, force ?? "first", run)
+            ? await select(location, found, previous?.book ?? null, previous ? force : (force ?? "first"), run, forced)
             : selection(found);
       throwIfAborted(run.signal);
       if (
         selected instanceof Redirect ||
+        selected.failed !== undefined ||
         selected.found.levels.length === 0 ||
         (selected.skip.length > 0 && selected !== previous)
       ) {
@@ -868,12 +934,16 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     if (mode === "navigate" && !initial && type !== "traverse" && same) {
       mode = "refresh";
     }
+    // A filtered `invalidate()` asks only the guards of the levels it selected.
+    const forced = mode === "invalidate" ? command?.guards : undefined;
     const force: GuardReason | null = body
       ? "submit"
       : initial || type === "traverse"
         ? type
         : mode === "invalidate"
-          ? mode
+          ? forced
+            ? null
+            : mode
           : type === "reload"
             ? type
             : mode !== "navigate"
@@ -919,7 +989,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         publish({ pending: { location, formData: body }, blocked: null });
         throwIfAborted(signal);
       }
-      const selected = guarded ? await select(location, found, shown?.book ?? null, force, run) : selection(found);
+      const selected = guarded
+        ? await select(location, found, shown?.book ?? null, force, run, forced)
+        : selection(found);
       throwIfAborted(signal);
       if (selected instanceof Redirect) {
         // A navigation to the page on screen skipped the blockers, but its guard's redirect leaves that page.
@@ -928,7 +1000,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         return;
       }
       let action: Action = null;
-      if (body) {
+      // A guard that failed let nothing through, so no action of the page runs.
+      if (body && !selected.failed) {
         const result = await act(run, location, selected.found, body);
         if (!result) {
           throwIfAborted(signal);
@@ -948,9 +1021,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         action = result;
       }
       const wrapper = envelope(entryOf(attached)?.getState());
-      const behind = wrapper ? await restoreBackground(run, wrapper, mode, force, focused) : null;
+      const behind = wrapper ? await restoreBackground(run, wrapper, mode, force, focused, forced) : null;
       throwIfAborted(signal);
-      runPreloads(location, selected.found, signal);
+      runPreloads(location, allowedOf(selected), signal);
       throwIfAborted(signal);
       const page = pageFor(location, selected, shown, action);
       loads.bind(requestFor(page, mode, run.id), type === "traverse" ? location.key : null);
@@ -976,7 +1049,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     } catch (error) {
       if (owesDrop) {
         // The action ran, but this run ended before its turn dropped what was kept from before it.
-        loads.invalidate(null, held());
+        dropAfterAction();
       }
       if (!signal.aborted) {
         cancel(run, "error", error);
@@ -1008,6 +1081,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     if (!navigation || event.downloadRequest !== null) {
       return;
     }
+    for (const stop of leaving) {
+      stop();
+    }
+    leaving.clear();
+    leftToBrowser = false;
     if (event.navigationType === "push") {
       pushedFrom = entryOf(navigation)?.index ?? null;
       if (navigation.canGoForward) {
@@ -1040,7 +1118,15 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
             : navigation.navigate(url.href, { history: type, state: destination.getState(), info: nextInfo });
       return type === "reload" && !command
         ? settle(go(pass))
-        : send(go, { mode: command?.mode ?? "navigate", formData: body }, pass);
+        : send(
+            go,
+            {
+              mode: command?.mode ?? "navigate",
+              formData: body,
+              ...(command?.guards ? { guards: command.guards } : {}),
+            },
+            pass,
+          );
     };
     // The current entry already holds a navigation still loading, while the page before it is on screen.
     const screen = state.location?.url ?? current;
@@ -1052,6 +1138,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return;
     }
     if (!intercepted || !location || !found) {
+      leftToBrowser = true;
       return;
     }
     if (command) {
@@ -1311,6 +1398,25 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
     return operation(navigation);
   };
+  // A navigation left to the browser settles only if the document stays, after a download or a 204 response, and
+  // then only when a newer navigation aborts it. Firefox 155 never settles it, so settle it then here.
+  const untilLeft = async (start: () => Promise<boolean>): Promise<boolean> => {
+    leftToBrowser = false;
+    const task = start();
+    if (!leftToBrowser) {
+      return task;
+    }
+    let stop = (): void => {};
+    const superseded = new Promise<boolean>((resolve) => {
+      stop = () => resolve(false);
+    });
+    leaving.add(stop);
+    try {
+      return await Promise.race([task, superseded]);
+    } finally {
+      leaving.delete(stop);
+    }
+  };
   const reload = (navigation: RouterNavigation, mode: LoadMode) =>
     send((info) => navigation.reload({ info }), { mode });
 
@@ -1332,11 +1438,18 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return loads;
     },
     location: (url) => toLocation(url),
-    select(location, run) {
+    match: (location) => (location && table.match(location.pathname)) ?? emptyBranch,
+    async select(location, run) {
       const found = location && table.match(location.pathname);
-      return location && found && hasGuard(found.levels)
-        ? select(location, found, null, "first", run)
-        : Promise.resolve(selection(found ?? emptyBranch));
+      if (!location || !found || !hasGuard(found.levels)) {
+        return selection(found ?? emptyBranch);
+      }
+      const selected = await select(location, found, null, "first", run);
+      // `router.load` rejects with a guard's error rather than rendering it.
+      if (!(selected instanceof Redirect) && selected.failed) {
+        throw selected.failed.error;
+      }
+      return selected;
     },
     act,
     show(location, selected, action, owner, run) {
@@ -1443,9 +1556,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           : target?.state;
         const navOptions = { history: target?.replace === true ? "replace" : "auto", state: value } as const;
         // A plain GET only needs redirect-chain bookkeeping if a guard could redirect it.
-        return !hasGuards
-          ? settle(navigation.navigate(url, navOptions))
-          : send((info) => navigation.navigate(url, { ...navOptions, info }));
+        return untilLeft(() =>
+          !hasGuards
+            ? settle(navigation.navigate(url, navOptions))
+            : send((info) => navigation.navigate(url, { ...navOptions, info })),
+        );
       });
     },
 
@@ -1454,9 +1569,31 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     },
 
     invalidate(filter?: string | ((match: RouteMatch) => boolean)) {
-      return operate((navigation) => {
-        loads.invalidate(typeof filter === "string" ? (match) => match.pattern === filter : (filter ?? null), held());
-        return reload(navigation, "invalidate");
+      return operate(async (navigation) => {
+        if (filter === undefined) {
+          loads.invalidate(null, held());
+          return reload(navigation, "invalidate");
+        }
+        const isSelected = typeof filter === "string" ? (match: RouteMatch) => match.pattern === filter : filter;
+        // The filter is asked once per match on screen, for both its guard and its result.
+        const onScreen = new Map<RouteMatch, boolean>();
+        const guards = new Set<number>();
+        for (const page of [shown, background]) {
+          for (const [index, match] of (page?.matches ?? []).entries()) {
+            const level = page?.found.levels[index];
+            const is = isSelected(match);
+            onScreen.set(match, is);
+            if (is && level && hooksOf(level).guard !== undefined) {
+              guards.add(level.id);
+            }
+          }
+        }
+        const isStale = loads.invalidate((match) => onScreen.get(match) ?? isSelected(match), held());
+        // Nothing on screen changes: the forgotten results were only kept for later.
+        if (!isStale && guards.size === 0 && !entering) {
+          return true;
+        }
+        return send((info) => navigation.reload({ info }), { mode: "invalidate", guards });
       });
     },
 
@@ -1530,6 +1667,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     snapshot,
     hrefAt: (state, to, target) => href(to, target as TargetInput | undefined, state),
     pendingKind: () => (state.pending ? pendingKind : undefined),
+    guardError: (match) => guardErrors.get(match) ?? null,
   });
   return router;
 }

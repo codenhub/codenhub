@@ -84,7 +84,7 @@ function Breadcrumbs() {
 }
 ```
 
-Checking a match's `pattern` narrows it to that route, so its `params` and `search` take the route's types, as `useRoute` gives them; `router.getState()` and a `router.subscribe` listener type their matches the same way:
+Checking a match's `pattern` narrows it to that route, so its `params`, `search`, `data`, and `action` take the route's types, as `useRoute` gives them; `router.getState()` and a `router.subscribe` listener type their matches the same way:
 
 ```tsx
 function NoteTitle() {
@@ -243,7 +243,15 @@ For a change made by a form, a route [`action`](forms.md) does the reloading for
 
 ## Showing progress
 
-The router renders each navigation in a [transition](https://react.dev/reference/react/startTransition). While the next page's code loads, or a promise it reads with `use()` waits, the page on screen stays, and the browser shows its own loading indicator, as it does for a page loaded from the server. A navigation that keeps the same path, routes, and data, such as a filter bound to the URL, renders at once instead: nothing in it can suspend, and in a transition a controlled input bound to the URL would lose its caret and the characters typed while it rendered.
+The router renders each navigation in a [transition](https://react.dev/reference/react/startTransition). While the next page's code loads, or a promise it reads with `use()` waits, the page on screen stays, and the browser shows its own loading indicator, as it does for a page loaded from the server. A navigation that keeps the same path, routes, and data, such as a filter bound to the URL, renders at once instead, because in a transition a controlled input bound to the URL would lose its caret and the characters typed while it rendered. No `load` runs for it, but a component that reads a value derived from the new search values with `use()`, such as search results fetched for `?q=`, still suspends, and the nearest `pendingComponent` replaces the page once its delay passes, counted anew for each suspension, as is its minimum. Pass such a value through [`useDeferredValue`](https://react.dev/reference/react/useDeferredValue) to keep the previous results on screen while the new ones load, with `fetchResults` returning the same promise for the same query, as a data library's cache does:
+
+```tsx
+function Results() {
+  const { q } = useRoute("/search").search;
+  const deferred = useDeferredValue(q);
+  return <List items={use(fetchResults(deferred))} stale={deferred !== q} />;
+}
+```
 
 Give a route a `pendingComponent` to show a placeholder if the wait takes long enough for someone to notice.
 
@@ -295,21 +303,17 @@ Most navigations render at once, so delay the indicator, or it flashes on every 
 
 ## Lazy routes
 
-A route's component can be a `React.lazy` component, so a page's code loads only when someone opens it:
-
-```tsx
-const Settings = lazy(() => import("./settings"));
-
-route("/settings/:section?", { component: Settings });
-```
-
-To start loading the code before the click, use `lazyRoute` instead, and `<Link>` starts the import as soon as the user rests the mouse on the link, touches it, or focuses it. It also reloads the page once when the import fails after a deploy, as [Loading ahead](routes.md#loading-ahead) describes:
+To load a page's code only when someone opens it, give the route `lazyRoute`, which also starts the import as soon as the user rests the mouse on a `<Link>` to it, touches it, or focuses it:
 
 ```tsx
 import { lazyRoute } from "hadar/react";
 
 route("/settings/:section?", { ...lazyRoute(() => import("./settings")) });
 ```
+
+When the import fails after a deploy, it reloads the page to load the new build, as [Loading ahead](routes.md#loading-ahead) describes. When it fails otherwise, such as while the browser is offline, the error reaches the route's [`errorComponent`](#when-a-page-fails), and its `retry()`, or a later visit to the page, imports the module again.
+
+A `React.lazy` component also works as a route's `component`, such as `component: lazy(() => import("./settings"))`, but its code starts loading only when the page renders, and once its import has failed it stays failed: `retry()` and later visits show the same error until the page is loaded again.
 
 ## Scroll, focus, and announcements
 
@@ -330,7 +334,7 @@ function NoteList() {
 
 The element's position is saved per history entry, so Back and Forward put it back, even after the tab reloaded. A new page scrolls it to the top; a change of the query alone keeps its position. The `id` names the element among those saved, so give it the same `id` on every page that renders it, and a different one to each element: a second element with the same `id` makes the hook warn. Positions live in `sessionStorage` under the key `hadar:scroll`, the newest 200 of them.
 
-Screen readers hear about a new page too. `RouterProvider` announces each page change in a polite live region: the document's title, or the first `<h1>` when the title is empty, or the pathname. Set the title in each page, for example with React 19's `<title>` element, so the announcement and the browser history both name the page; a title that never changes is announced as is on every page. The first page is not announced, since the screen reader reads the page that loaded, and neither is a change of search values or the fragment. Pass `announce={(state) => text}` to choose the words, or `announce={false}` when the app announces pages itself.
+Screen readers hear about a new page too. `RouterProvider` announces each page change in a polite live region: the document's title when it differs from the previous page's, or else the first `<h1>`, or else the pathname, so an app whose title only names the site announces each page's heading. Set the title in each page, for example with React 19's `<title>` element, so the announcement and the browser history both name the page. The first page is not announced, since the screen reader reads the page that loaded, and neither is a change of search values or the fragment. Pass `announce={(state) => text}` to choose the words, or `announce={false}` when the app announces pages itself.
 
 ## Named outlets
 
@@ -373,7 +377,7 @@ function App() {
   return (
     <>
       <Routes view={background ?? undefined} />
-      {background && <Routes />}
+      {background && <Routes skipShared />}
     </>
   );
 }
@@ -385,19 +389,21 @@ createRoot(root).render(
 );
 ```
 
-Without a background, the first `<Routes>` renders the current page, and the second renders nothing. Each `<Routes>` renders its whole chain, from the root route down, so declare the modal route beside the root layout rather than inside it, or the layout renders twice:
+Without a background, the first `<Routes>` renders the current page, and the second renders nothing. With one, `skipShared` renders only the levels of the modal's chain that the page behind does not already render: from the first level whose route, or whose pattern's params, differ. So the modal route can stay inside the layout it shares with the list, and that layout renders once, behind:
 
 ```ts
-const routes = [route("/", { component: Layout }, (route) => [/* ... */]), route("/notes/:id/preview", { component: NotePreview })];
+const routes = [route("/", { component: Layout }, (route) => [route("/notes", { component: NoteList, load: loadNotes }), route("/notes/:id/preview", { component: NotePreview })])];
 ```
 
-Hooks inside each `<Routes>` read that tree's chain, so the page behind keeps its params and data. The preview can check `useRouterState().background` to draw itself as a dialog over a page, or as a page of its own when opened directly. A link inside the modal with `background` keeps the same page behind. The pattern is the `background` option rather than history state the app builds, because a location holds a `URL`, which history entries cannot store.
+Without `skipShared`, each `<Routes>` renders its whole chain from the root route down, so the layout would render a second time around the preview. A link that opens the preview directly, with no page behind, renders the whole chain either way, so the preview shows inside its layout as a page.
+
+Hooks inside each `<Routes>` read that tree's chain, so the page behind keeps its params and data, and the preview still reads the levels it skipped, such as `useRoute("/").data` of the layout. The preview can check `useRouterState().background` to draw itself as a dialog over a page, or as a page of its own when opened directly. A link inside the modal with `background` keeps the same page behind. The pattern is the `background` option rather than history state the app builds, because a location holds a `URL`, which history entries cannot store.
 
 Close the preview with Back, for example by calling `history.back()`. When Back reaches the background entry, the router returns focus to the element that had it when the preview opened, usually the Preview link. That lets a keyboard user tab to the next note. If the link was removed, can no longer take focus, or the document reloaded, the [usual focus behavior](#scroll-focus-and-announcements) applies.
 
 ## When a page fails
 
-Give a route an `errorComponent` to show in its place when it, or a route below it without its own, throws while rendering, such as when its [`load`](routes.md#loading-data) failed. The layouts above it stay on screen:
+Give a route an `errorComponent` to show in its place when it, or a route below it without its own, throws while rendering, such as when its [`load`](routes.md#loading-data) failed, or when its [`guard`](routes.md#guards-and-redirects) threw something other than a redirect or `notFound()`. The layouts above it stay on screen:
 
 ```tsx
 import { isNotFound } from "hadar";
@@ -484,7 +490,9 @@ await navigation.navigate("/notes/7").finished;
 expect(screen.getByRole("heading")).toHaveTextContent("Groceries");
 ```
 
-Don't wrap the call in another `act`: the navigation opens its own. It starts at the given path on `http://localhost`, and its `navigate()`, `back()`, `forward()`, `reload()`, and `submit()` behave as the browser's do for the router, down to rejecting entry state that `structuredClone` cannot copy. While a router is started on it, it also follows a plain left click on a same-origin link in the document, as a browser does, so a test can click a `<Link>` and await what the page shows next. A click a handler prevented, a click with a modifier key, a `download` link, and a link with another `target` are left alone, as the browser would leave them to someone else. Work that settles after the navigation finished, such as a `load` the page did not wait for, renders outside `act`, and React warns about it; await what the page shows instead.
+The call needs no `act` around it, since the navigation opens its own; started inside one the test opened, such as the `act` that Testing Library's `fireEvent.click(link)` clicks in, it runs in that one instead, so React renders it when that `act` ends. It starts at the given path on `http://localhost`, and its `navigate()`, `back()`, `forward()`, `reload()`, and `submit()` behave as the browser's do for the router, down to rejecting entry state that `structuredClone` cannot copy. While a router is started on it, it also follows a plain left click on a same-origin link in the document, as a browser does, so a test can click a `<Link>` and await what the page shows next. A click a handler prevented, a click with a modifier key, a `download` link, and a link with another `target` are left alone, as the browser would leave them to someone else. Work that settles after the navigation finished, such as a `load` the page did not wait for, renders outside `act`, and React warns about it; await what the page shows instead.
+
+One difference from a browser: a [blocker](navigation.md#back-and-forward) can hold every back and forward navigation here, while a browser lets a page cancel one only after a user interaction, once per interaction. So code that calls `back()` after an async save, with no click in between, is held in a test and goes through in a browser; test that path in a real browser.
 
 This entry imports React. Tests without React use `createMemoryNavigation` from `hadar`, as [Navigation and blocking](navigation.md#without-react) shows.
 

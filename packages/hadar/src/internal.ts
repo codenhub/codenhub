@@ -67,6 +67,10 @@ export interface ReadSet {
   readonly search: ReadonlySet<string> | "all";
   /** Whether `location` was read, which stands for the whole URL and the entry's state. */
   readonly location: boolean;
+  /** Whether `params` was taken at all, which makes the set of its keys an input, since `in` leaves no trace. */
+  readonly paramKeys?: boolean;
+  /** Whether `search` was taken at all, which makes the set of its keys an input. */
+  readonly searchKeys?: boolean;
 }
 
 /** The inputs a hook of one level saw, kept to compare with the next navigation's. */
@@ -109,7 +113,8 @@ export type GuardOutcome =
    * the levels above it that passed in this navigation, so an unchanged one is not asked again.
    */
   | { readonly type: "notFound"; readonly levelId: number; readonly passed: GuardBook }
-  | { readonly type: "error"; readonly error: unknown };
+  /** A guard threw anything else: the page shows with `error` on its level and those below, which do not load. */
+  | { readonly type: "error"; readonly levelId: number; readonly error: unknown; readonly passed: GuardBook };
 
 /** What `runGuards` needs to ask the guards of a branch. */
 export interface RunGuardsInput {
@@ -122,6 +127,8 @@ export interface RunGuardsInput {
   readonly passed: GuardBook | null;
   /** The reason every guard runs, such as `"traverse"`, or `null` to ask only those whose inputs changed. */
   readonly force: GuardReason | null;
+  /** Levels whose guard runs again whatever its inputs, as a filtered `invalidate()` selects them. */
+  readonly forced?: ReadonlySet<number> | undefined;
   /** The value of `createRouter({ context })`. */
   readonly context: unknown;
   readonly signal: AbortSignal;
@@ -234,8 +241,10 @@ export interface LoadCache {
   /**
    * Drops the kept slots the filter selects and marks the selected slots on screen and behind it stale, so the next
    * `invalidate` mode navigation reruns them and what depends on them. `null` selects every slot.
+   *
+   * @returns Whether a slot on screen or behind it is marked stale, by this call or an earlier one.
    */
-  invalidate(filter: ((match: RouteMatch) => boolean) | null, held: readonly RouteMatch[]): void;
+  invalidate(filter: ((match: RouteMatch) => boolean) | null, held: readonly RouteMatch[]): boolean;
   /** Binds slots a server rendered to the matches of the first state. */
   seed(request: ChainRequest, seeds: readonly SeededSlot[]): readonly (SlotView | null)[];
   /**
@@ -301,6 +310,14 @@ export interface Selection {
   readonly found: BranchMatch;
   readonly book: GuardBook;
   readonly skip: readonly number[];
+  /** The level whose guard threw an error, which it and the levels below show instead of loading. */
+  readonly failed?: GuardFailure;
+}
+
+/** A guard's error, and the compiled id of its level. */
+export interface GuardFailure {
+  readonly level: number;
+  readonly error: unknown;
 }
 
 /** How `load` results are turned into text and back for a page a server rendered. */
@@ -325,6 +342,20 @@ export interface RenderSnapshot {
   readonly slots: readonly (SlotView | null)[];
   /** The submission's action result, or `null`. */
   readonly action: { readonly level: number; readonly outcome: SlotOutcome } | null;
+  /** Aborts when the request's client disconnects or a newer `router.load` replaces the render. */
+  readonly signal: AbortSignal;
+  /** Writes the render's scripts; attached by `router.load`, so a browser bundle never carries the writers. */
+  readonly scripts: ScriptWriter;
+}
+
+/** What writes the hydration scripts of a render, for `RouterProvider` on the server. */
+export interface ScriptWriter {
+  /** Whether a slot needs a script of its own, even when its promise has already settled. */
+  streams(slot: SlotView): boolean;
+  /** The body of the render's state script. */
+  state(render: RenderSnapshot, serializer: Serializer): string;
+  /** The body of a slot's script, once its promise settled; never rejects. */
+  load(render: RenderSnapshot, slot: SlotView, serializer: Serializer): Promise<string>;
 }
 
 /** What the router's other modules and entries need from a router that its public interface does not offer. */
@@ -345,6 +376,8 @@ export interface RouterInternals {
   hrefAt(state: RouterState<AnyRouter>, to: string, target?: TargetOptions<AnyRouter, string>): string;
   /** How the navigation in `pending` moves through the history, known before it commits; `undefined` without one. */
   pendingKind(): NavigationKind | undefined;
+  /** The error a match's own guard threw, which the levels below it also show, or `null`. */
+  guardError(match: RouteMatch): { readonly error: unknown } | null;
 }
 
 /**

@@ -18,7 +18,8 @@ export interface LinkState {
 /**
  * How a link to `href` relates to the router's state, such as to style a link a framework renders.
  *
- * @param href - The link's href as the document holds it, resolved against the document's base.
+ * @param href - The link's href as the document holds it, resolved against the document's base. A fragment-only
+ *   href, such as `#main` or `""`, moves within the page and has no state.
  * @param options - `matchSearch` compares the query too. @defaultValue `true` when `href` has a query
  */
 export function getLinkState(
@@ -41,13 +42,20 @@ export const HOVER_DELAY = 50;
 
 const NONE: LinkState = { current: false, active: false, pending: false };
 
+const withoutHash = (url: URL): string => url.href.split("#", 1)[0] ?? "";
+
+// Whether an href only moves within the page, as `""`, `#`, and `#main` do. In hash mode, `#/notes` is a page's
+// href, which the codec reads as a path without a fragment, so only an href it reads as a fragment of `page` is.
+const isFragmentOnly = (href: string, url: URL, page: URL): boolean =>
+  href === "" || (href.startsWith("#") && (href === "#" || url.hash !== "") && withoutHash(url) === withoutHash(page));
+
 /**
- * The app URL of a link's href, or `null` when the href is not the router's: unparsable, on another origin than
- * `page`, or outside `basePath`.
+ * The app URL of a link's href, or `null` when the href is not the router's: unparsable, fragment-only, on
+ * another origin than `page`, or outside `basePath`.
  */
 export const appUrlOf = (router: AnyRouter, href: string, page: URL): URL | null => {
   const url = getInternals(router).codec().fromHref(href);
-  if (!url || !isSameOrigin(url, page)) {
+  if (!url || !isSameOrigin(url, page) || isFragmentOnly(href, url, page)) {
     return null;
   }
   const base = router.basePath;

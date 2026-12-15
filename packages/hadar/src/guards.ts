@@ -12,7 +12,7 @@ import type { HookContext, RouteHooks } from "./types";
  * @returns How they answered; never rejects.
  */
 export async function runGuards(input: RunGuardsInput): Promise<GuardOutcome> {
-  const { levels, passed, book, force, inspector, navigation, signal } = input;
+  const { levels, passed, book, force, forced, inspector, navigation, signal } = input;
   const records: GuardRecord[] = [];
   for (const [index, level] of levels.entries()) {
     const { guard } = level.route.options as RouteHooks;
@@ -26,7 +26,8 @@ export async function runGuards(input: RunGuardsInput): Promise<GuardOutcome> {
       // A forced navigation still asks an ancestor only once across fall-throughs. Its inputs can
       // change on rematch (e.g. the child parsed a param the parent read).
       const answered = passed?.records.find((record) => record.level === id);
-      const previous = answered ?? (force === null ? book?.records.find((record) => record.level === id) : undefined);
+      const reason = force ?? (forced?.has(id) === true ? "invalidate" : null);
+      const previous = answered ?? (reason === null ? book?.records.find((record) => record.level === id) : undefined);
       const change = previous && changeOf(previous.reads, previous.inputs, inputs);
       if (previous !== undefined && change === null) {
         records.push({ level: id, inputs, reads: previous.reads });
@@ -41,7 +42,7 @@ export async function runGuards(input: RunGuardsInput): Promise<GuardOutcome> {
           level: id,
           pattern,
           navigation,
-          reason: change?.reason ?? force ?? "first",
+          reason: change?.reason ?? reason ?? "first",
           ...(change?.keys.length ? { keys: change.keys } : {}),
         });
       }
@@ -69,7 +70,7 @@ export async function runGuards(input: RunGuardsInput): Promise<GuardOutcome> {
           ? { type: "redirect", redirect: error }
           : isNotFound(error)
             ? { type: "notFound", levelId: id, passed: { records } }
-            : { type: "error", error };
+            : { type: "error", levelId: id, error, passed: { records } };
       if (inspector.has()) {
         inspector.emit({
           type: "guard-end",

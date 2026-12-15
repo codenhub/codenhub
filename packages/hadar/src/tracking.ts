@@ -22,66 +22,57 @@ export interface InputChange {
   readonly keys: readonly string[];
 }
 
-// An object whose reads add their keys to `keys`; listing its keys, as spreading it does, reads them all.
-const watch = (target: object, keys: Set<string>, readAll: () => void): object => {
-  const record = (key: PropertyKey): void => {
-    if (typeof key === "string") {
-      keys.add(key);
-    }
-  };
-  return new Proxy(target, {
-    get(object, key, receiver) {
-      record(key);
-      return Reflect.get(object, key, receiver) as unknown;
-    },
-    // A key read with `in` depends on whether it is there, which its value alone does not show.
-    has(object, key) {
-      record(key);
-      return Reflect.has(object, key);
-    },
-    getOwnPropertyDescriptor(object, key) {
-      record(key);
-      return Reflect.getOwnPropertyDescriptor(object, key);
-    },
-    ownKeys(object) {
-      readAll();
-      return Reflect.ownKeys(object);
-    },
-  });
+// A copy of `target` whose own properties are getters that add their key to `keys` when read. Plain getters, not a
+// `Proxy`, so `structuredClone`, `postMessage`, and IndexedDB accept it: cloning reads every key. `in`, `Object.keys`,
+// and descriptors read no getter, so whoever takes the object also depends on which keys it holds.
+const watch = (target: object, keys: Set<string>): object => {
+  const copy = Object.create(Object.getPrototypeOf(target) as object | null) as object;
+  for (const key of Reflect.ownKeys(target)) {
+    Object.defineProperty(copy, key, {
+      configurable: true,
+      enumerable: Object.prototype.propertyIsEnumerable.call(target, key),
+      get() {
+        if (typeof key === "string") {
+          keys.add(key);
+        }
+        return Reflect.get(target, key) as unknown;
+      },
+    });
+  }
+  return copy;
 };
 
 /** Wraps a context, a `load` one with `parent` included, so reading its `params`, `search`, `location`, and `parent` is recorded. */
 export function track<C extends HookContext>(context: C): Tracked<C> {
   const params = new Set<string>();
   const search = new Set<string>();
-  let readsAllParams = false;
   let readsAllSearch = false;
   let readsLocation = false;
   let readsParent = false;
-  let paramsProxy: object | undefined;
-  let searchProxy: object | undefined;
+  let takesParams = false;
+  let takesSearch = false;
+  let paramsCopy: object | undefined;
+  let searchCopy: object | undefined;
   // Each getter reads the original, so a lazy value such as `search` is computed, and throws, where it is read.
   const getters: PropertyDescriptorMap = {
     params: {
       get() {
-        paramsProxy ??= watch(context.params, params, () => {
-          readsAllParams = true;
-        });
-        return paramsProxy;
+        takesParams = true;
+        paramsCopy ??= watch(context.params, params);
+        return paramsCopy;
       },
     },
     search: {
       get() {
         try {
-          searchProxy ??= watch(context.search, search, () => {
-            readsAllSearch = true;
-          });
+          searchCopy ??= watch(context.search, search);
+          takesSearch = true;
         } catch (error) {
           // A parser that throws depends on the whole query, so correcting it invalidates the failure.
           readsAllSearch = true;
           throw error;
         }
-        return searchProxy;
+        return searchCopy;
       },
     },
     location: {
@@ -108,23 +99,35 @@ export function track<C extends HookContext>(context: C): Tracked<C> {
   return {
     context: tracked,
     reads: () => ({
-      params: readsAllParams ? "all" : params,
+      params,
       search: readsAllSearch ? "all" : search,
       location: readsLocation,
+      ...(takesParams ? { paramKeys: true } : {}),
+      ...(takesSearch ? { searchKeys: true } : {}),
     }),
     readsParent: () => readsParent,
   };
 }
 
-/** The keys of `reads` whose presence or value differs between two inputs; every key of either when all were read. */
+/**
+ * The keys of `reads` whose presence or value differs between two inputs, then, with `keysRead`, the keys only one
+ * of them holds; every key of either when all were read.
+ */
 export const changedKeys = (
   reads: ReadonlySet<string> | "all",
   before: Readonly<Record<string, unknown>>,
   after: Readonly<Record<string, unknown>>,
+  keysRead = false,
 ): string[] => {
-  const keys = reads === "all" ? new Set([...Object.keys(before), ...Object.keys(after)]) : reads;
+  const keys = new Set(
+    reads === "all" || keysRead
+      ? [...(reads === "all" ? [] : reads), ...Object.keys(before), ...Object.keys(after)]
+      : reads,
+  );
   return [...keys].filter(
-    (key) => Object.hasOwn(before, key) !== Object.hasOwn(after, key) || !isEqual(before[key], after[key]),
+    (key) =>
+      Object.hasOwn(before, key) !== Object.hasOwn(after, key) ||
+      ((reads === "all" || reads.has(key)) && !isEqual(before[key], after[key])),
   );
 };
 
@@ -151,19 +154,19 @@ const readSearch = (inputs: HookInputs): Readonly<Record<string, unknown>> | nul
  * read `location` depends on the pathname, the query, and the entry's state, but not on the fragment.
  */
 export function changeOf(reads: ReadSet, before: HookInputs, after: HookInputs): InputChange | null {
-  if (reads.params === "all" || reads.params.size > 0) {
-    const keys = changedKeys(reads.params, before.params, after.params);
+  if (reads.params === "all" || reads.params.size > 0 || reads.paramKeys === true) {
+    const keys = changedKeys(reads.params, before.params, after.params, reads.paramKeys);
     if (keys.length > 0) {
       return { reason: "params", keys };
     }
   }
-  if (reads.search === "all" || reads.search.size > 0) {
+  if (reads.search === "all" || reads.search.size > 0 || reads.searchKeys === true) {
     const old = readSearch(before);
     const next = readSearch(after);
     if (old === null || next === null) {
       return { reason: "search", keys: [] };
     }
-    const keys = changedKeys(reads.search, old, next);
+    const keys = changedKeys(reads.search, old, next, reads.searchKeys);
     if (keys.length > 0) {
       return { reason: "search", keys };
     }
@@ -191,14 +194,32 @@ export function changeOf(reads: ReadSet, before: HookInputs, after: HookInputs):
 
 const listOf = (keys: ReadonlySet<string> | "all"): readonly string[] | "all" => (keys === "all" ? keys : [...keys]);
 
-/** A read set as plain data, for inspection and hydration. */
-export function encodeReads(reads: ReadSet): ReadsInfo {
-  return { params: listOf(reads.params), search: listOf(reads.search), location: reads.location };
+/** A read set as plain data, with which inputs' key sets it read, as hydration carries it. */
+export interface EncodedReadSet extends ReadsInfo {
+  readonly paramKeys?: true;
+  readonly searchKeys?: true;
+}
+
+/** A read set as plain data, for hydration; an inspection event lists only the `ReadsInfo` fields. */
+export function encodeReads(reads: ReadSet): EncodedReadSet {
+  return {
+    params: listOf(reads.params),
+    search: listOf(reads.search),
+    location: reads.location,
+    ...(reads.paramKeys === true ? { paramKeys: true } : {}),
+    ...(reads.searchKeys === true ? { searchKeys: true } : {}),
+  };
 }
 
 const setOf = (keys: readonly string[] | "all"): ReadonlySet<string> | "all" => (keys === "all" ? keys : new Set(keys));
 
 /** A read set from its plain data. */
-export function decodeReads(info: ReadsInfo): ReadSet {
-  return { params: setOf(info.params), search: setOf(info.search), location: info.location };
+export function decodeReads(info: EncodedReadSet): ReadSet {
+  return {
+    params: setOf(info.params),
+    search: setOf(info.search),
+    location: info.location,
+    ...(info.paramKeys === true ? { paramKeys: true } : {}),
+    ...(info.searchKeys === true ? { searchKeys: true } : {}),
+  };
 }

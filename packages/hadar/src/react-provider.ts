@@ -23,7 +23,8 @@ import {
 // Read through the namespace, so React 19.0 to 19.2, which lack `addTransitionType`, still load the module.
 import * as React from "react";
 
-import { browserError, streamsSlot, loadEntry, scriptBody, stateEntry } from "./hydration";
+import { isEqual } from "./equal";
+import { browserError } from "./hydration";
 import {
   getInternals,
   isThenable,
@@ -164,6 +165,12 @@ function Content({ clock, children }: { readonly clock: PendingClock; readonly c
   if (clock.minimum) {
     use(clock.minimum);
   }
+  // Runs each time the content shows, including again after React hid it for a later suspension, so that suspension
+  // waits its own delay and minimum instead of the spent ones.
+  useLayoutEffect(() => {
+    delete clock.delay;
+    delete clock.minimum;
+  }, [clock]);
   return children;
 }
 
@@ -209,10 +216,43 @@ interface GateProps {
   readonly children?: ReactNode;
 }
 
-// React runs no error boundary on the server, so a `load` that failed would fail the whole render there. Before the
-// levels a boundary answers for render, the server waits for their loads to settle and shows the boundary's error
-// component for one that failed, and hydration renders the same from the seeded results. On a later navigation in the
-// browser, a failure is left to the component that reads it and the boundary, so an unread failure shows nothing.
+// The error reading a match's value throws, or `null`.
+const failureOf = (read: () => unknown): { readonly error: unknown } | null => {
+  try {
+    read();
+    return null;
+  } catch (error) {
+    return { error };
+  }
+};
+
+// How a level's `load` failed, waiting on the server for a promise to settle, or `null`.
+const loadFailureOf = (match: RouteMatch, isServerRender: boolean): { readonly error: unknown } | null => {
+  if ((match.route.options as { load?: unknown }).load === undefined) {
+    return null;
+  }
+  let data: unknown;
+  const thrown = failureOf(() => (data = match.data));
+  if (thrown) {
+    return thrown;
+  }
+  const tagged = data as { readonly status?: unknown; readonly reason?: unknown } | undefined;
+  if (isThenable(data) && tagged?.status === "rejected") {
+    return { error: tagged.reason };
+  }
+  if (isThenable(data) && tagged?.status !== "fulfilled" && isServerRender) {
+    // Outside any `try`: `use` throws to suspend.
+    const outcome = use(settlementOf(data));
+    return outcome.ok ? null : { error: outcome.error };
+  }
+  return null;
+};
+
+// React runs no error boundary on the server, so a search function, an action, or a `load` that failed would fail the
+// whole render there. Before the levels a boundary answers for render, the server waits for their loads to settle and
+// shows the boundary's error component for the first level whose search values, action, or load failed, and hydration
+// renders the same from the seeded results. On a later navigation in the browser, a failure is left to the component
+// that reads it and the boundary, so an unread failure shows nothing.
 function LoadGate({ router, matches, from, to, fallback, children }: GateProps): ReactNode {
   const isServerRender = useSyncExternalStore(subscribeNothing, onClient, onServer);
   // The page hydrated keeps what the server showed once React renders it again for the browser.
@@ -221,24 +261,8 @@ function LoadGate({ router, matches, from, to, fallback, children }: GateProps):
     return children;
   }
   for (const match of matches.slice(from, to)) {
-    if ((match.route.options as { load?: unknown }).load === undefined) {
-      continue;
-    }
-    let failure: { readonly error: unknown } | null = null;
-    let data: unknown;
-    try {
-      data = match.data;
-    } catch (error) {
-      failure = { error };
-    }
-    const tagged = data as { readonly status?: unknown; readonly reason?: unknown } | undefined;
-    if (isThenable(data) && tagged?.status === "rejected") {
-      failure = { error: tagged.reason };
-    } else if (isThenable(data) && tagged?.status !== "fulfilled" && isServerRender) {
-      // Outside the `try`: `use` throws to suspend.
-      const outcome = use(settlementOf(data));
-      failure = outcome.ok ? null : { error: outcome.error };
-    }
+    const failure =
+      failureOf(() => match.search) ?? failureOf(() => match.action) ?? loadFailureOf(match, isServerRender);
     if (failure) {
       return createElement(fallback, {
         // The server shows what the browser will receive, never the error's own message.
@@ -317,15 +341,18 @@ const renderLevel = (router: AnyRouter, view: RouteView<AnyRouter> | null, index
     return null;
   }
   const { component } = match.route.options;
-  return renderMatch(
-    router,
-    view,
-    index,
-    component === undefined
-      ? elementOf(Outlet)
-      : checkedElementOf(component, `The component of route "${match.pattern}"`),
-    true,
-  );
+  // A level whose own guard threw shows the error at its boundary, as a failed `load` does, even when its component
+  // would read no data; the levels below it never render.
+  const guardFailure = getInternals(router).guardError(match);
+  let element: ReactElement;
+  if (guardFailure) {
+    element = createElement(Rethrow, { error: guardFailure.error });
+  } else if (component === undefined) {
+    element = elementOf(Outlet);
+  } else {
+    element = checkedElementOf(component, `The component of route "${match.pattern}"`);
+  }
+  return renderMatch(router, view, index, element, true);
 };
 
 // The named slot an `<Outlet name>` at `level` shows: the deepest level's, up to the outlet's own.
@@ -437,8 +464,9 @@ const useFollowedState = (router: AnyRouter): Omit<Followed, "router"> & { reado
       return new Promise<void>((resolve) => {
         renders.current.push({ state: next, resolve });
         if (isSamePage(committed.current, next)) {
-          // Only search values or the hash changed and nothing loads, so nothing suspends: rendered at once, as an
-          // input bound to the URL needs to keep what the user types and where the caret is.
+          // Only search values or the hash changed and nothing loads: rendered at once, as an input bound to the URL
+          // needs to keep what the user types and where the caret is. A component that suspends on the new values
+          // shows its pending fallback; `useDeferredValue` keeps its last content instead.
           setShown({ router, state: next });
           setOverlay(null);
           return;
@@ -518,8 +546,16 @@ const VISUALLY_HIDDEN: CSSProperties = {
   border: 0,
 };
 
-const pageText = (state: RouterState<AnyRouter>): string =>
-  document.title.trim() || document.querySelector("h1")?.textContent?.trim() || (state.location?.pathname ?? "");
+// The page's title when it differs from the last page's, since a title an app never changes names the site, not the
+// page; otherwise its first `<h1>`, then its pathname.
+const pageText = (state: RouterState<AnyRouter>, lastTitle: string): string => {
+  const title = document.title.trim();
+  return (
+    (title !== lastTitle && title) ||
+    document.querySelector("h1")?.textContent?.trim() ||
+    (state.location?.pathname ?? "")
+  );
+};
 
 interface AnnouncerProps {
   readonly state: RouterState<AnyRouter>;
@@ -532,6 +568,8 @@ function Announcer({ state, announce }: AnnouncerProps): ReactNode {
   const [text, setText] = useState("");
   const latest = useRef({ state, announce });
   const shown = useRef<{ readonly pathname: string | undefined; readonly leaf: unknown } | null>(null);
+  // The title of the page shown last, read once it painted.
+  const lastTitle = useRef("");
   const pathname = state.location?.pathname;
   const leaf = state.matches.at(-1)?.route;
 
@@ -542,6 +580,9 @@ function Announcer({ state, announce }: AnnouncerProps): ReactNode {
   useEffect(() => {
     const before = shown.current;
     shown.current = { pathname, leaf };
+    if (before === null) {
+      lastTitle.current = document.title.trim();
+    }
     // The first page, the first page again once its guards let it show, and StrictMode running the effect again.
     if (
       before === null ||
@@ -554,7 +595,9 @@ function Announcer({ state, announce }: AnnouncerProps): ReactNode {
     setText("");
     const frame = requestAnimationFrame(() => {
       const current = latest.current;
-      setText(current.announce === undefined ? pageText(current.state) : current.announce(current.state));
+      const title = lastTitle.current;
+      lastTitle.current = document.title.trim();
+      setText(current.announce === undefined ? pageText(current.state, title) : current.announce(current.state));
     });
     return () => cancelAnimationFrame(frame);
   }, [pathname, leaf]);
@@ -591,13 +634,14 @@ function LoadScript({
   readonly nonce: string | undefined;
 }): ReactNode {
   // Fulfilled once the slot settled, with its success or failure record, so a rejected `load` still gets its script.
-  const body = use(memo(loadScripts, slot, async () => scriptBody(await loadEntry(render.stream, slot, serialize))));
+  const body = use(memo(loadScripts, slot, () => render.scripts.load(render, slot, serialize)));
   return scriptElement(body, nonce);
 }
 
 // On the server, the state script, then one script per `load` that returned a promise, each in its own boundary so
 // it streams as its promise settles, whatever the route tree does with it. A hydrating browser suspends here for
 // good, so React keeps the server's nodes and never runs or queues an entry again; a browser render shows nothing.
+// The script writers come with the render, which only `router.load` makes, so a browser bundle never carries them.
 function HydrationScripts({ router, nonce }: ScriptProps): ReactNode {
   const isServerRender = useSyncExternalStore(subscribeNothing, onClient, onServer);
   if (!isServerRender) {
@@ -610,14 +654,15 @@ function HydrationScripts({ router, nonce }: ScriptProps): ReactNode {
     return typeof document === "undefined" ? null : use(NEVER);
   }
   const { serialize } = internals;
+  const { scripts } = render;
   return [
     scriptElement(
-      memo(stateScripts, render, () => scriptBody(stateEntry(render, serialize))),
+      memo(stateScripts, render, () => scripts.state(render, serialize)),
       nonce,
       "state",
     ),
     ...render.slots.flatMap((slot) =>
-      !slot || !streamsSlot(slot)
+      !slot || !scripts.streams(slot)
         ? []
         : [
             createElement(
@@ -728,8 +773,26 @@ export function Routes(props: RoutesProps): ReactNode {
   const view: RouteView<AnyRouter> | null | undefined = props.view;
   const chain =
     view === undefined ? (state.location === null ? null : { location: state.location, matches: state.matches }) : view;
-  return createElement(ViewContext, { value: view ?? null }, renderLevel(router, chain, 0));
+  const first = props.skipShared && chain && state.background ? sharedLength(router, chain, state.background) : 0;
+  return createElement(ViewContext, { value: view ?? null }, renderLevel(router, chain, first));
 }
+
+// How many levels from the root `chain` shares with `background`: the same route with the same values for the params
+// its pattern names, which renders the same there.
+const sharedLength = (router: AnyRouter, chain: RouteView<AnyRouter>, background: RouteView<AnyRouter>): number => {
+  const { segmentsOf } = getInternals(router).table;
+  const index = chain.matches.findIndex((match, index) => {
+    const behind = background.matches[index];
+    return (
+      behind?.route !== match.route ||
+      (segmentsOf.get(match.pattern) ?? []).some((segment) => {
+        const key = segment.kind === "param" ? segment.name : segment.kind === "splat" ? "*" : null;
+        return key !== null && !isEqual(match.params[key], behind.params[key]);
+      })
+    );
+  });
+  return index === -1 ? chain.matches.length : index;
+};
 
 /**
  * Renders the active child of the route whose component renders it, or nothing when the route is the leaf. With

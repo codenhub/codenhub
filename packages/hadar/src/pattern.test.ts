@@ -139,6 +139,25 @@ describe("buildPathname", () => {
     },
   );
 
+  // A splat value is an encoded path, so a "%" that starts no escape is text the caller forgot to encode.
+  it.each(["100% done.md", "%", "a%", "a%2", "a%2/b", "a%zz", "%g0", "a/%/b"])(
+    "rejects the splat value %j, whose % starts no escape",
+    (value) => {
+      const error = errorOf(() => build("/files/*", { "*": value }));
+      expect(error.code).toBe("router.invalid_target");
+      expect(error.message).toBe(
+        'Cannot build a path for "/files/*": the "*" param holds a "%" not followed by two hex digits; encode each part with encodeURIComponent.',
+      );
+    },
+  );
+
+  it.each(["a%2Fb", "%E2%9C%93.txt", "%aF", "100%25%20done.md"])(
+    "accepts the escapes in the splat value %j",
+    (value) => {
+      expect(build("/files/*", { "*": value })).toBe(`/files/${value}`);
+    },
+  );
+
   // The URL parser strips spaces and C0 controls from the end of a URL, so these would end in a dot segment.
   it.each([
     ["..\u0000", "..%00"],

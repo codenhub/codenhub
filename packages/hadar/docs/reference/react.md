@@ -18,7 +18,7 @@ export declare function lazyRoute(importer: () => Promise<{
 }>): LazyRoute;
 ```
 
-Splits a route's component into its own module, loaded when a navigation enters the route or a link to it is pointed at, whichever comes first. When the module fails to load, as it does once a deploy has removed it, the page reloads to fetch the new build, once; a module that fails again in the reloaded page, or while the browser is offline, is thrown to the error boundary.
+Splits a route's component into its own module, loaded when a navigation enters the route or a link to it is pointed at, whichever comes first. When the module fails to load, as it does once a deploy has removed it, the page reloads to fetch the new build; a module that fails again within five minutes of that reload, or while the browser is offline, is thrown to the error boundary, and imported again by the error component's `retry()` or the next navigation to the route.
 
 **Example**
 
@@ -416,7 +416,7 @@ readonly announce?: false | ((state: RouterState) => string) | undefined;
 
 Announces each page change to screen readers in a polite live region. `false` turns it off; a function returns the text.
 
-**Default** — reads `document.title`, then the first `<h1>`'s text, then the pathname
+**Default** — reads `document.title` when it differs from the previous page's, then the first `<h1>`'s text, then the pathname
 
 #### RouterProviderProps › children
 
@@ -483,10 +483,21 @@ The router, from `createRouter`.
 ```ts
 export interface RoutesProps {
     readonly view?: RouteView | null | undefined;
+    readonly skipShared?: boolean | undefined;
 }
 ```
 
 Props of `Routes`.
+
+#### RoutesProps › skipShared
+
+```ts
+readonly skipShared?: boolean | undefined;
+```
+
+Renders only the levels the page behind a modal, `useRouterState().background`, does not render already: from the first level whose route, or whose pattern's params, differ. Hooks inside still read the levels above, such as a shared layout's data. Without a page behind, the whole chain renders, as for a modal's URL opened directly. Lets a modal route stay inside the layout it shares with the page behind, which would otherwise render twice.
+
+**Default** — false
 
 #### RoutesProps › view
 

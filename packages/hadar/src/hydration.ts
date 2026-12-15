@@ -1,10 +1,10 @@
 // The payload a server-rendered page carries for the router: its encoding into script text, and the queue the
 // browser reads it from. Shared by `./server`, the React provider, and the router.
 import { RouterError, type RouterErrorCode } from "./errors";
-import { report, type ReadsInfo } from "./inspect";
-import { isThenable, type RenderSnapshot, type Serializer, type SlotOutcome, type SlotView } from "./internal";
+import { report } from "./inspect";
+import { isThenable, type Serializer, type SlotOutcome } from "./internal";
 import { isNotFound, NotFound } from "./route";
-import { encodeReads } from "./tracking";
+import type { EncodedReadSet } from "./tracking";
 
 /** The global array the scripts push their entries to. */
 export const QUEUE_NAME = "__hadar";
@@ -22,7 +22,7 @@ export const jsonSerializer: Serializer = {
 };
 
 /** What a hook read, as the payload holds it. */
-export type EncodedReads = ReadsInfo;
+export type EncodedReads = EncodedReadSet;
 
 /** An error as the payload holds it: never its stack, cause, or own properties, and a generic message unless known. */
 export interface ErrorRecord {
@@ -91,11 +91,11 @@ const CODES: Readonly<Record<RouterErrorCode, true>> = {
 const GENERIC_MESSAGE = "The server could not complete this request.";
 
 // A load that returned `undefined` has no JSON text, so it is the one value written as nothing.
-const UNDEFINED_VALUE = "";
+export const UNDEFINED_VALUE = "";
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
-const encodeError = (error: unknown): ErrorRecord => {
+export const encodeError = (error: unknown): ErrorRecord => {
   if (isNotFound(error)) {
     return { name: "NotFound", message: "Not found", notFound: true };
   }
@@ -123,23 +123,6 @@ const reviveError = (record: unknown): Error => {
 /** The error the browser gets when a server's `load` threw, so a server render shows the same one. */
 export const browserError = (error: unknown): Error => reviveError(encodeError(error));
 
-/** Encodes how a hook settled, serializing its value, or `skip` when the value cannot be serialized. */
-export function encodeOutcome(outcome: SlotOutcome, serializer: Serializer): Outcome {
-  if (!outcome.ok) {
-    return { ok: false, error: encodeError(outcome.error) };
-  }
-  if (outcome.value === undefined) {
-    return { ok: true, value: UNDEFINED_VALUE };
-  }
-  try {
-    const text: unknown = serializer.stringify(outcome.value);
-    // Nothing means the serializer could not write it (JSON does this for a function); "" would read as `undefined`.
-    return typeof text === "string" && text !== UNDEFINED_VALUE ? { ok: true, value: text } : { skip: true };
-  } catch {
-    return { skip: true };
-  }
-}
-
 /** Decodes an outcome, reviving `NotFound` and `RouterError`, or `null` for `skip`. */
 export function decodeOutcome(outcome: Outcome, serializer: Serializer): SlotOutcome | null {
   if (!isObject(outcome)) {
@@ -162,90 +145,6 @@ export function decodeOutcome(outcome: Outcome, serializer: Serializer): SlotOut
     }
   }
   return null;
-}
-
-const encodeSlotReads = (slot: SlotView): EncodedSlotReads => {
-  const { reads, readsParent } = slot.reads();
-  return { reads: encodeReads(reads), readsParent };
-};
-
-/** Whether the slot needs a separate script, even when its promise has already settled. */
-export const streamsSlot = (slot: SlotView): boolean => slot.isPromise() || slot.outcome() === null;
-
-/** The state entry of a render. */
-export function stateEntry(render: RenderSnapshot, serializer: Serializer): StateEntry {
-  const slots: StateEntry["slots"][number][] = [];
-  render.levels.forEach((route, index) => {
-    const slot = render.slots[index];
-    if (!slot) {
-      return;
-    }
-    // A promise always streams, even one that already settled, so the browser's `parent` and `data` stay promises.
-    const outcome = slot.outcome();
-    if (slot.isPromise() || outcome === null) {
-      slots.push({ route, kind: "promise" });
-    } else {
-      slots.push({
-        route,
-        kind: "value",
-        result: encodeOutcome(outcome, serializer),
-        ...encodeSlotReads(slot),
-      });
-    }
-  });
-  return {
-    t: "state",
-    stream: render.stream,
-    v: 1,
-    href: render.href,
-    routes: render.levels,
-    skip: render.skip,
-    guards: render.guards.records.map((record) => ({
-      route: record.level,
-      reads: encodeReads(record.reads),
-    })),
-    slots,
-    ...(render.action === null
-      ? {}
-      : {
-          action: {
-            route: render.action.level,
-            result: encodeOutcome(render.action.outcome, serializer),
-          },
-        }),
-  };
-}
-
-/** The entry of a promise slot of a render once it settled. */
-export async function loadEntry(stream: string, slot: SlotView, serializer: Serializer): Promise<LoadEntry> {
-  const outcome = await slot.settled();
-  // Read after settlement: a load reads `parent` and its inputs while it runs.
-  return {
-    t: "load",
-    stream,
-    route: slot.level,
-    result: encodeOutcome(outcome, serializer),
-    ...encodeSlotReads(slot),
-  };
-}
-
-/** The JavaScript that pushes an entry to the queue, safe inside an HTML `<script>`. */
-export function scriptBody(entry: HydrationEntry): string {
-  // A JS string literal holding the entry's JSON. Every `<` is escaped, so neither `</script>` nor `<!--` can occur;
-  // U+2028 and U+2029 are escaped for engines that read them as line ends in a literal.
-  const literal = JSON.stringify(JSON.stringify(entry)).replace(
-    /[<\u2028\u2029]/g,
-    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
-  return `(self.${QUEUE_NAME}||=[]).push(${literal})`;
-}
-
-const escapeAttribute = (text: string): string => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-
-/** A whole `<script>` element pushing an entry, with the nonce escaped as an HTML attribute. */
-export function scriptTag(entry: HydrationEntry, nonce?: string): string {
-  const attribute = nonce === undefined || nonce === "" ? "" : ` nonce="${escapeAttribute(nonce)}"`;
-  return `<script${attribute}>${scriptBody(entry)}</script>`;
 }
 
 /**

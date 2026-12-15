@@ -1,5 +1,6 @@
 // `router.load`, which only a server calls. `createRouter` imports it on first use, so no browser downloads it.
 import { RouterError } from "./errors";
+import { loadEntry, scriptBody, stateEntry, streamsSlot } from "./hydration-scripts";
 import type { Inspector } from "./inspect";
 import {
   isSameOrigin,
@@ -7,6 +8,7 @@ import {
   type LoadCache,
   type RenderSnapshot,
   type Run,
+  type ScriptWriter,
   type Selection,
   type SlotOutcome,
   type SlotView,
@@ -25,6 +27,8 @@ export interface ServerHost {
   begin(run: Run): LoadCache;
   newRun(url: URL): Run;
   location(url: URL): RouterLocation | null;
+  /** The branch the location matches before any guard runs. */
+  match(location: RouterLocation | null): BranchMatch;
   /** The branch the URL renders once its guards ran, or their redirect. */
   select(location: RouterLocation | null, run: Run): Promise<Selection | Redirect>;
   act(
@@ -55,6 +59,13 @@ const LOCAL_ORIGIN = "http://localhost";
 
 let nextStream = 0;
 
+// Attached to each render, so `RouterProvider` writes its scripts without the browser's bundle importing the writers.
+const SCRIPTS: ScriptWriter = {
+  streams: streamsSlot,
+  state: (render, serializer) => scriptBody(stateEntry(render, serializer)),
+  load: async (render, slot, serializer) => scriptBody(await loadEntry(render.stream, slot, serializer)),
+};
+
 const hooksOf = (level: BranchMatch["levels"][number]): RouteHooks => level.route.options as RouteHooks;
 
 const statusOf = (
@@ -72,6 +83,24 @@ const statusOf = (
     }
   }
   return status;
+};
+
+// Whether another site sent the submission, as Go's `http.CrossOriginProtection` and SvelteKit's `checkOrigin`
+// decide: by `Sec-Fetch-Site` when the browser sent it, else by `Origin`; a request with neither, such as from
+// curl or another server, is not a browser's, so no other site's page made it.
+const isCrossSite = (request: Request): boolean => {
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site !== null) {
+    return site !== "same-origin" && site !== "none";
+  }
+  const origin = request.headers.get("Origin");
+  return origin !== null && (origin === "null" || origin !== new URL(request.url).origin);
+};
+
+// Whether the route whose `action` would handle a submission to `found` takes one from another site.
+const acceptsCrossSite = (found: BranchMatch): boolean => {
+  const handler = found.levels.findLast((level) => hooksOf(level).action !== undefined);
+  return handler !== undefined && hooksOf(handler).acceptCrossSite === true;
 };
 
 export async function serverLoad(
@@ -119,6 +148,12 @@ export async function serverLoad(
     }
     return { state: host.state(), status, settled: Promise.resolve(status), redirect: written };
   };
+  if (submission && isCrossSite(request) && !acceptsCrossSite(host.match(location))) {
+    if (inspector.has()) {
+      inspector.emit({ type: "navigation-cancel", navigation: run.id, url: url.href, reason: "blocked" });
+    }
+    return { state: host.state(), status: 403, settled: Promise.resolve(403), redirect: null };
+  }
   try {
     const selected = await host.select(location, run);
     signal.throwIfAborted();
@@ -158,11 +193,26 @@ export async function serverLoad(
     const slots = host.show(location, selected, action, owner, run);
     const state = host.state();
     const results = slots.filter((slot) => slot !== null);
-    status = statusOf(
-      status,
-      results.map((slot) => (slot.isPromise() ? null : slot.outcome())),
-    );
-    const settled = (async () => statusOf(status, await Promise.all(results.map((slot) => slot.settled()))))();
+    status = statusOf(status, [
+      // A search function that throws fails the render of its level and every level below it, as a `load` would.
+      ...state.matches.map((match): SlotOutcome | null => {
+        try {
+          void match.search;
+          return null;
+        } catch (error) {
+          return { ok: false, error };
+        }
+      }),
+      ...results.map((slot) => (slot.isPromise() ? null : slot.outcome())),
+    ]);
+    // A client that disconnected reads no more, and a load that ignores its signal would hold the router forever.
+    const aborted = new Promise<LoadResult<AnyRouter>["status"]>((resolve) => {
+      signal.addEventListener("abort", () => resolve(status), { once: true });
+    });
+    const settled = Promise.race([
+      (async () => statusOf(status, await Promise.all(results.map((slot) => slot.settled()))))(),
+      aborted,
+    ]);
     host.rendered({
       stream: String(++nextStream),
       href: url.href,
@@ -172,6 +222,8 @@ export async function serverLoad(
       action,
       levels: selected.found.levels.map((level) => level.id),
       skip: selected.skip,
+      signal,
+      scripts: SCRIPTS,
     });
     if (inspector.has()) {
       inspector.emit({ type: "navigation-commit", url: url.href, kind: undefined, navigation: run.id });

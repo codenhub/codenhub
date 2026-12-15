@@ -90,6 +90,30 @@ describe("compileRoutes", () => {
       expect(leafPattern(routes, "/notes/x")).toBe("/*");
     });
 
+    const failing = new SyntaxError("Cannot convert abc to a BigInt");
+    it.each([
+      ["a function that throws", () => route("/n/:id", { params: ({ id }) => ({ id: BigInt(id) }) })],
+      [
+        "a schema whose validate throws",
+        () =>
+          route("/n/:id", {
+            params: {
+              "~standard": {
+                version: 1 as const,
+                vendor: "test",
+                validate: (): { value: { id: bigint } } => {
+                  throw failing;
+                },
+              },
+            },
+          }),
+      ],
+    ])("treats %s as rejecting the URL, so it falls through", (_, build) => {
+      const routes = [build(), route("/*")];
+      expect(leafPattern(routes, "/n/abc")).toBe("/*");
+      expect(leafPattern([build()], "/n/abc")).toBeNull();
+    });
+
     it("throws for a schema that validates asynchronously", () => {
       const schema = {
         "~standard": {
@@ -174,6 +198,28 @@ describe("compileRoutes", () => {
         "*": "a%2Fb/c%20d",
       });
       expect(paramsOf([route("/files/*")], "/files")).toEqual({ "*": "" });
+    });
+
+    it.each([
+      ["/files//x", "x"],
+      ["/files/a//b", "a/b"],
+      ["/files/x/", "x"],
+      ["/files/x//", "x"],
+      ["/files//", ""],
+    ])("leaves empty segments out of a splat value, so %s gives %j", (pathname, rest) => {
+      expect(paramsOf([route("/files/*")], pathname)).toEqual({ "*": rest });
+    });
+
+    it.each([
+      ["/files/100%", "100%25"],
+      ["/files/a%zz/b%2", "a%25zz/b%252"],
+      ["/files/%/a%2Fb", "%25/a%2Fb"],
+    ])("encodes each percent sign that starts no escape in the splat value of %s", (pathname, rest) => {
+      expect(paramsOf([route("/files/*")], pathname)).toEqual({ "*": rest });
+    });
+
+    it("leaves empty segments out of a root splat value", () => {
+      expect(paramsOf([route("/*")], "//files/x")).toEqual({ "*": "files/x" });
     });
 
     it("matches a root catch-all on the root path", () => {

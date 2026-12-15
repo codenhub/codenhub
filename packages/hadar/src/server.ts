@@ -6,7 +6,8 @@
  */
 
 import { RouterError } from "./errors";
-import { streamsSlot, loadEntry, scriptTag, stateEntry, type LoadEntry } from "./hydration";
+import type { LoadEntry } from "./hydration";
+import { loadEntry, scriptTag, stateEntry, streamsSlot } from "./hydration-scripts";
 import { getInternals, type RenderSnapshot, type RouterInternals, type SlotView } from "./internal";
 import type { AnyRouter } from "./types";
 
@@ -38,7 +39,8 @@ export function hydrationScript(router: AnyRouter, options?: ScriptOptions): str
 
 /**
  * One `<script>` element per `load` result that is a promise, yielded as each settles, then ending; for a renderer
- * that streams the page.
+ * that streams the page. It ends early, yielding nothing more, when the request's `signal` aborts or a newer
+ * `router.load` replaces the render.
  *
  * @throws {RouterError} `router.no_navigation` when `router.load` has not rendered.
  */
@@ -58,14 +60,21 @@ export function loadScripts(router: AnyRouter, options?: ScriptOptions): AsyncIt
       waiting.set(slot.id, collect(slot));
     }
   }
+  // The client disconnected, or a newer `router.load` replaced this render: nobody reads the rest, and a `load`
+  // that ignores its signal would otherwise keep the stream, and the router, waiting forever.
+  const { signal } = render;
+  const aborted = signal.aborted
+    ? Promise.resolve()
+    : new Promise<void>((resolve) => {
+        signal.addEventListener("abort", () => resolve(), { once: true });
+      });
   async function* stream(): AsyncGenerator<string> {
     while (ready.length > 0 || waiting.size > 0) {
       if (ready.length === 0) {
         // oxlint-disable-next-line no-await-in-loop -- send the next script as soon as any result is ready
-        await Promise.race(waiting.values());
+        await Promise.race([...waiting.values(), aborted]);
       }
-      // A newer `router.load` replaced this render, and the browser will never read the old one's results.
-      if (internals.render() !== render) {
+      if (signal.aborted) {
         return;
       }
       yield scriptTag(ready.shift()!, nonce);

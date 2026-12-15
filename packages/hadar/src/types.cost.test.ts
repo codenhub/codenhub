@@ -6,30 +6,56 @@ import ts from "typescript";
 import { afterAll, describe, expect, it } from "vitest";
 
 // An app of sections of 11 routes each, with search values at two levels, registered, and using every typed
-// entry point once: `href` with params and search values, a search function, the hooks, `Link`, and the state's
-// matches. With `groups`, each section puts its last six routes in a group, which takes the place of one of them,
-// so the app has as many levels as without.
-const fixture = (router: string, react: string, sections: number, groups: boolean): string => {
+// entry point once: `href` with params and search values, a search function, the hooks, `Link`, the state's
+// matches, and `router.match`. With `groups`, each section puts its last six routes in a group, which takes the
+// place of one of them, so the app has as many levels as without. A `rich` app, as real ones are, also parses its
+// first param with `params`, loads data in each section and group, loads in each child from its `parent`, and
+// reads the data it loaded.
+interface Shape {
+  readonly sections: number;
+  readonly groups: boolean;
+  readonly rich?: boolean;
+}
+
+const fixture = (router: string, react: string, { sections, groups, rich = false }: Shape): string => {
   const children = ["/item", "/:id", "/:id/edit", "/:a/:b?", "/files/*"];
-  const rows = (offset: number): string[] => [
-    `route("${children[offset]!.replaceAll(/(:[a-z]+)/g, `$1${offset}`)}", { search: (q) => ({ tab: q.get("tab") ?? "x" }) }),`,
-    `route("${children[offset]!.replaceAll(/(:[a-z]+)/g, `$1${offset + 5}`).replace("/item", "/item2")}"),`,
-  ];
+  const options = (pattern: string, search: string): string => {
+    const name = /:([a-z]+\d+)/.exec(pattern)?.[1];
+    const entries = [
+      search,
+      rich && name ? `params: ({ ${name} }) => (${name} === "" ? null : { ${name}: Number(${name}) })` : "",
+      rich ? `load: async ({ parent }) => ({ ...(await parent), at: "${pattern}" as const })` : "",
+    ].filter(Boolean);
+    return entries.length === 0 ? "" : `, { ${entries.join(", ")} }`;
+  };
+  const rows = (offset: number): string[] => {
+    const first = children[offset]!.replaceAll(/(:[a-z]+)/g, `$1${offset}`);
+    const second = children[offset]!.replaceAll(/(:[a-z]+)/g, `$1${offset + 5}`).replace("/item", "/item2");
+    return [
+      `route("${first}"${options(first, `search: (q) => ({ tab: q.get("tab") ?? "x" })`)}),`,
+      `route("${second}"${options(second, "")}),`,
+    ];
+  };
   const section = (index: number): string => {
     const own = [0, 1].flatMap(rows);
     const grouped = [2, 3, 4].flatMap(rows);
+    const groupOptions = rich
+      ? `{ load: async ({ parent }) => ({ section: (await parent).section, group: ${index} }) }`
+      : "{}";
     const inner = groups
-      ? [...own, `group("g${index}", {}, (route) => [\n${grouped.slice(0, -1).join("\n")}\n]),`]
+      ? [...own, `group("g${index}", ${groupOptions}, (route) => [\n${grouped.slice(0, -1).join("\n")}\n]),`]
       : [...own, ...grouped];
     return `    route("/section${index}", {
-      search: (q) => ({ page: Number(q.get("page") ?? "1"), sort: q.get("sort") === "asc" ? ("asc" as const) : ("desc" as const) }),
+      search: (q) => ({ page: Number(q.get("page") ?? "1"), sort: q.get("sort") === "asc" ? ("asc" as const) : ("desc" as const) }),${rich ? `\n      load: async () => ({ section: ${index} }),` : ""}
     }, (route${groups ? ", group" : ""}) => [
         route("/"),
 ${inner.join("\n")}
     ]),`;
   };
+  // A parsed param is a number, which a link then takes.
+  const id = rich ? "1" : `"1"`;
   return `import { createRouter, route } from ${JSON.stringify(router)};
-import { Link, useNavigate, useRoute, useRouterState } from ${JSON.stringify(react)};
+import { Link, useMatch, useNavigate, useRoute, useRouterState } from ${JSON.stringify(react)};
 
 export const router = createRouter({
   routes: [
@@ -44,16 +70,19 @@ declare module ${JSON.stringify(router)} {
   }
 }
 
-export const href = router.href("/section7/:id1", { params: { id1: "1" }, search: { page: 2, tab: "y" } });
+export const href = router.href("/section7/:id1", { params: { id1: ${id} }, search: { page: 2, tab: "y" } });
+
+export const leaf = ${rich ? "await " : ""}router.match("/section2/item").at(-1)${rich ? "?.data" : ""};
 
 router.subscribe((state) => state.matches.find((match) => match.pattern === "/section3/:a3/:b3?")?.search);
 
 export const Page = () => {
   for (const match of useRouterState().matches) {
     if (match.pattern === "/section9/:id1") {
-      void [match.params.id1, match.search.tab];
+      void [match.params.id1, match.search.tab${rich ? ", match.data, match.action" : ""}];
     }
   }
+  void useMatch("/section5/:id6")${rich ? "?.data" : ""};
   const { params, search, setSearch } = useRoute("/section12/:a3/:b3?");
   const navigate = useNavigate();
   void navigate("/section4/:id2/edit", { params: { id2: params.a3 }, search: { page: search.page } });
@@ -61,7 +90,7 @@ export const Page = () => {
   return (
     <>
       <Link to="/section1/item" search={{ sort: "asc" }} />
-      <Link to="/section17/:id6" params={{ id6: "1" }} search={(current) => ({ ...current, page: 3 })} />
+      <Link to="/section17/:id6" params={{ id6: ${id} }} search={(current) => ({ ...current, page: 3 })} />
     </>
   );
 };
@@ -79,10 +108,10 @@ afterAll(() => {
 
 // Type-checks the fixture against the package's source, expecting no errors, and returns how many types the
 // checker instantiated.
-const instantiations = (name: string, sections: number, groups: boolean): number => {
+const instantiations = (name: string, shape: Shape): number => {
   const source = (path: string): string => fileURLToPath(new URL(path, import.meta.url)).replaceAll("\\", "/");
   const file = join(directory, `${name}.tsx`);
-  writeFileSync(file, fixture(source("./index"), source("./react"), sections, groups));
+  writeFileSync(file, fixture(source("./index"), source("./react"), shape));
   const config = ts.getParsedCommandLineOfConfigFile(
     fileURLToPath(new URL("../tsconfig.src.json", import.meta.url)),
     {},
@@ -102,20 +131,33 @@ const instantiations = (name: string, sections: number, groups: boolean): number
 
 describe("type-checking cost", () => {
   it("stays about linear in the number of routes, for an app of 1,100", { timeout: 60_000 }, () => {
-    // 797,805 with TypeScript 6.0.3, 758,621 before the state's matches were typed, and 695,329 before groups and
+    // 830,596 with TypeScript 6.0.3, 796,130 before matches typed `data` and `action` and `navigate` took one
+    // signature, 758,621 before the state's matches were typed, and 695,329 before groups and
     // `parent`. Finding a route's search values by filtering every route, as 0.1.0 did, took 7.8 million, and grows
     // with the square of the number of routes.
-    expect(instantiations("large", 100, false)).toBeLessThan(1_000_000);
+    expect(instantiations("large", { sections: 100, groups: false })).toBeLessThan(1_000_000);
   });
 
   it(
     "stays within 1.2 times the cost before groups, for an app of about 200 routes in groups",
     { timeout: 60_000 },
     () => {
-      // 208,836 with TypeScript 6.0.3, 198,337 before the state's matches were typed (168,538 without the groups).
+      // 215,435 with TypeScript 6.0.3, 208,748 before matches typed `data` and `action` and `navigate` took one
+      // signature, 198,337 before the state's matches were typed (168,538 without the groups).
       // Before groups and `parent`, the same app with a pathless layout, `route("/", { children })`, in place of each
       // group took 189,325.
-      expect(instantiations("groups", 18, true)).toBeLessThanOrEqual(Math.round(189_325 * 1.2));
+      expect(instantiations("groups", { sections: 18, groups: true })).toBeLessThanOrEqual(Math.round(189_325 * 1.2));
+    },
+  );
+
+  it(
+    "stays under 1.2 million for an app of about 600 routes that parses params, loads from parents, and uses groups",
+    { timeout: 60_000 },
+    () => {
+      // 1,144,219 with TypeScript 6.0.3, and 1,120,624 before matches typed `data` and `action` and `navigate` took
+      // one signature: about twice the 546,373 of the same app without params parsers and loads, which the fixtures
+      // above measure. Their shape alone understated a real app's cost.
+      expect(instantiations("rich", { sections: 55, groups: true, rich: true })).toBeLessThan(1_200_000);
     },
   );
 });

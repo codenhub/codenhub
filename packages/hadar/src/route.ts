@@ -31,8 +31,8 @@ export const GROUP: unique symbol = Symbol("hadar.group");
 
 const GROUP_NAME = /^[A-Za-z0-9_.-]+$/;
 
-// Options a group cannot have, since they belong to a route that owns a URL.
-const URL_OPTIONS = ["search", "params", "action", "notFound"] as const;
+// Options a group cannot have, since they belong to a route that owns a URL or an action.
+const URL_OPTIONS = ["search", "params", "action", "notFound", "acceptCrossSite"] as const;
 
 /** Whether `route` is a {@link Group}. */
 export function isGroup(route: AnyRoute): route is Group {
@@ -57,35 +57,14 @@ export class Redirect extends Error {
   }
 }
 
-// The URL form comes first, as `Router.navigate`'s does: TypeScript reports a call that matches no form against the
-// last one, so a misspelled pattern is reported against the pattern form.
+// One signature for patterns and URLs, as `Router.navigate` has: as two overloads, a call matching neither was
+// reported against the URL form, "not assignable to parameter of type 'URL'", for a misspelled pattern.
 /**
- * Describes a redirect to a URL the app holds, such as one stored before sending the user to sign in. As with
- * `navigate()`, only a URL of the page's origin is followed: another origin makes the navigation fail with
+ * Describes a redirect for a route's `guard` or `action` to throw: to a route, typed like a link through
+ * `Register`, or to a URL the app holds, such as one stored before sending the user to sign in. Throwing it,
+ * rather than returning it, keeps the hook's return type free of the router, so the routes need no annotation. As
+ * with `navigate()`, only a URL of the page's origin is followed: another origin makes the navigation fail with
  * `router.invalid_target`, unless `external` is set.
- *
- * @example
- * ```ts
- * route("/oauth/consent", {
- *   action: async ({ formData }) => {
- *     const client = await registeredClient(formData.get("client_id"));
- *     const callback = new URL(client.redirectUri);
- *     callback.searchParams.set("code", await issueCode(client));
- *     throw redirect(callback, { external: true });
- *   },
- * });
- * ```
- * @param to - The URL to go to.
- * @param options - `external: true` states that the app trusts `to`, so a URL of another origin is followed: the
- *   browser loads it as a document, without asking blockers again, and `router.load` returns it as an absolute
- *   `redirect`. Pass only a URL the app built or checked, such as a client's registered redirect URI, never one
- *   read from the request, such as a `next` query value, which would make the app an open redirect.
- * @returns The redirect.
- */
-export function redirect(to: URL, options?: { readonly external?: boolean }): Redirect;
-/**
- * Describes a redirect for a route's `guard` or `action` to throw, typed like a link through `Register`. Throwing
- * it, rather than returning it, keeps the hook's return type free of the router, so the routes need no annotation.
  *
  * @example
  * ```ts
@@ -96,14 +75,30 @@ export function redirect(to: URL, options?: { readonly external?: boolean }): Re
  *     }
  *   },
  * });
+ *
+ * route("/oauth/consent", {
+ *   action: async ({ formData }) => {
+ *     const client = await registeredClient(formData.get("client_id"));
+ *     const callback = new URL(client.redirectUri);
+ *     callback.searchParams.set("code", await issueCode(client));
+ *     throw redirect(callback, { external: true });
+ *   },
+ * });
  * ```
- * @param to - The pattern of the target route.
- * @param args - Its params, search values, and fragment, as for `href()`.
- * @returns The redirect, which the router builds into a URL under its `basePath`.
+ * @param to - The pattern of the target route, or the URL to go to.
+ * @param args - For a pattern, its params, search values, and fragment, as for `href()`. For a URL,
+ *   `external: true` states that the app trusts `to`, so a URL of another origin is followed: the browser loads it
+ *   as a document, without asking blockers again, and `router.load` returns it as an absolute `redirect`. Pass only
+ *   a URL the app built or checked, such as a client's registered redirect URI, never one read from the request,
+ *   such as a `next` query value, which would make the app an open redirect. A `javascript:`, `data:`, or
+ *   `vbscript:` URL fails with `router.invalid_target` even when external.
+ * @returns The redirect, which the router builds into a URL under its `basePath` for a pattern.
  */
-export function redirect<P extends RouteTarget<RegisteredRouter>>(
+export function redirect<P extends RouteTarget<RegisteredRouter> | URL>(
   to: P,
-  ...args: TargetArgs<TargetOptions<RegisteredRouter, P>, P>
+  ...args: [P] extends [string]
+    ? TargetArgs<TargetOptions<RegisteredRouter, P>, P>
+    : [options?: { readonly external?: boolean }]
 ): Redirect;
 export function redirect(to: string | URL, ...args: readonly unknown[]): Redirect {
   if (to instanceof URL) {
