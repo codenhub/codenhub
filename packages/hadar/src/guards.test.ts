@@ -140,9 +140,25 @@ describe("runGuards", () => {
     expect(denied.events.at(-1)).toMatchObject({ outcome: "redirect" });
     const error = new Error("unavailable");
     const failed = branch(() => Promise.reject(error), child);
-    expect(await failed.run(inputs())).toEqual({ type: "error", error });
+    expect(await failed.run(inputs())).toEqual({ type: "error", levelId: 0, error, passed: { records: [] } });
     expect(failed.events.at(-1)).toMatchObject({ outcome: "error", error });
     expect(child).not.toHaveBeenCalled();
+  });
+
+  it("names the level whose guard failed and keeps the records of the levels above it", async () => {
+    const error = new Error("unavailable");
+    const { run } = branch(
+      () => {},
+      () => {
+        throw error;
+      },
+    );
+    expect(await run(inputs())).toMatchObject({
+      type: "error",
+      levelId: 1,
+      error,
+      passed: { records: [{ level: 0 }] },
+    });
   });
 
   it("does not enter the next level after cancellation", async () => {

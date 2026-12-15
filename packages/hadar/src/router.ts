@@ -29,6 +29,7 @@ import {
   type Run,
   type SeededSlot,
   type Selection,
+  type GuardFailure,
   type SlotOutcome,
   type SlotReads,
   type SlotView,
@@ -162,6 +163,20 @@ const parseTarget = (to: string): ReturnType<typeof parsePattern> => {
 // The search values of each match, as computed or as the match it replaced last had them, readable without
 // computing them, so the next state can share equal values even when a state in between never read them.
 const knownSearch = new WeakMap<RouteMatch, object>();
+// The match of each level whose own guard threw, with its error.
+const guardErrors = new WeakMap<RouteMatch, { readonly error: unknown }>();
+
+// The levels a selection lets load: those above a guard that threw.
+const allowedOf = ({ found, failed }: Selection): BranchMatch =>
+  failed
+    ? {
+        ...found,
+        levels: found.levels.slice(
+          0,
+          found.levels.findIndex((level) => level.id === failed.level),
+        ),
+      }
+    : found;
 
 // How a navigation moved through the history, from the index of the entry it left to the one it reached.
 const kindOf = (type: NavigationType, from: number, to: number): NavigationKind | undefined =>
@@ -378,7 +393,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     location: RouterLocation,
     previous: readonly RouteMatch[] = [],
     action: Action = null,
+    failed?: GuardFailure,
   ): readonly RouteMatch[] => {
+    const failedAt = failed ? found.levels.findIndex((level) => level.id === failed.level) : -1;
     const { searchParams } = location;
     const before = previous[0]?.params;
     const params = before && isEqual(before, found.params) ? before : found.params;
@@ -408,6 +425,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           return search;
         },
         get data() {
+          if (failed && failedAt <= index) {
+            throw failed.error;
+          }
           return owner.read(match);
         },
         get action() {
@@ -420,6 +440,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           return action.outcome.value;
         },
       } as RouteMatch;
+      if (failed && index === failedAt) {
+        guardErrors.set(match, { error: failed.error });
+      }
       const known = priorSearch[index];
       if (known) {
         knownSearch.set(match, known);
@@ -433,7 +456,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const requestFor = (page: Page, mode: LoadMode, navigation: number): ChainRequest => ({
     location: page.location,
     matches: page.matches,
-    found: page.found,
+    found: allowedOf(page),
     mode,
     navigation,
   });
@@ -441,7 +464,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const pageFor = (location: RouterLocation, selected: Selection, previous?: Page | null, action?: Action): Page => ({
     location,
     ...selected,
-    matches: toMatches(selected.found, loads, location, previous?.matches, action),
+    matches: toMatches(selected.found, loads, location, previous?.matches, action, selected.failed),
   });
 
   const held = (): readonly RouteMatch[] => (background ? [...state.matches, ...background.matches] : state.matches);
@@ -528,7 +551,12 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         case "pass":
           return { found, book: outcome.book, skip: [...skip] };
         case "error":
-          throw outcome.error;
+          return {
+            found,
+            book: outcome.passed,
+            skip: [...skip],
+            failed: { level: outcome.levelId, error: outcome.error },
+          };
         case "redirect":
           return outcome.redirect;
         case "notFound":
@@ -795,6 +823,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       throwIfAborted(run.signal);
       if (
         selected instanceof Redirect ||
+        selected.failed !== undefined ||
         selected.found.levels.length === 0 ||
         (selected.skip.length > 0 && selected !== previous)
       ) {
@@ -968,7 +997,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         return;
       }
       let action: Action = null;
-      if (body) {
+      // A guard that failed let nothing through, so no action of the page runs.
+      if (body && !selected.failed) {
         const result = await act(run, location, selected.found, body);
         if (!result) {
           throwIfAborted(signal);
@@ -990,7 +1020,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       const wrapper = envelope(entryOf(attached)?.getState());
       const behind = wrapper ? await restoreBackground(run, wrapper, mode, force, focused, forced) : null;
       throwIfAborted(signal);
-      runPreloads(location, selected.found, signal);
+      runPreloads(location, allowedOf(selected), signal);
       throwIfAborted(signal);
       const page = pageFor(location, selected, shown, action);
       loads.bind(requestFor(page, mode, run.id), type === "traverse" ? location.key : null);
@@ -1380,11 +1410,17 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return loads;
     },
     location: (url) => toLocation(url),
-    select(location, run) {
+    async select(location, run) {
       const found = location && table.match(location.pathname);
-      return location && found && hasGuard(found.levels)
-        ? select(location, found, null, "first", run)
-        : Promise.resolve(selection(found ?? emptyBranch));
+      if (!location || !found || !hasGuard(found.levels)) {
+        return selection(found ?? emptyBranch);
+      }
+      const selected = await select(location, found, null, "first", run);
+      // `router.load` rejects with a guard's error rather than rendering it.
+      if (!(selected instanceof Redirect) && selected.failed) {
+        throw selected.failed.error;
+      }
+      return selected;
     },
     act,
     show(location, selected, action, owner, run) {
@@ -1600,6 +1636,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     snapshot,
     hrefAt: (state, to, target) => href(to, target as TargetInput | undefined, state),
     pendingKind: () => (state.pending ? pendingKind : undefined),
+    guardError: (match) => guardErrors.get(match) ?? null,
   });
   return router;
 }

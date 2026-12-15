@@ -1625,19 +1625,128 @@ describe("guard", () => {
     expect(navigation.documentLoads).toEqual(["com.example.app:/oauth2redirect?code=1"]);
   });
 
-  it("fails the navigation with any other error a guard throws", async () => {
-    const failure = new Error("session check failed");
+  // A team page whose member level's guard throws `failure` while `failing` is set; every hook is counted.
+  const failingTeam = (failure: Error) => {
+    const state = { failing: true };
+    const calls: string[] = [];
     const tree = [
       route("/", {}),
-      route("/admin", {
-        guard: () => {
-          throw failure;
+      route(
+        "/teams/:team",
+        {
+          guard: () => void calls.push("team guard"),
+          load: () => {
+            calls.push("team load");
+            return "team";
+          },
         },
-      }),
+        (route) => [
+          route(
+            "/:member",
+            {
+              guard: () => {
+                calls.push("member guard");
+                if (state.failing) {
+                  throw failure;
+                }
+              },
+              preload: () => void calls.push("member preload"),
+              load: () => {
+                calls.push("member load");
+                return "member";
+              },
+            },
+            (route) => [
+              route("/", {
+                preload: () => void calls.push("profile preload"),
+                load: () => {
+                  calls.push("profile load");
+                  return "profile";
+                },
+              }),
+            ],
+          ),
+        ],
+      ),
     ] as const;
+    return { state, calls, tree };
+  };
+
+  const dataOf = (match: { readonly data: unknown } | undefined): unknown => {
+    try {
+      return match?.data;
+    } catch (error) {
+      return { threw: error };
+    }
+  };
+
+  it("shows the page with a guard's error on its level and the levels below, loading none of them", async () => {
+    const failure = new Error("session check failed");
+    const { calls, tree } = failingTeam(failure);
     const { router, start } = setup({ routes: tree });
     start();
-    await expect(router.navigate("/admin" as never)).rejects.toBe(failure);
+    await expect(router.navigate("/teams/a/b" as never)).resolves.toBe(true);
+    const { location, matches } = router.getState();
+    expect(location?.pathname).toBe("/teams/a/b");
+    expect(patternsOf(router.getState())).toEqual(["/teams/:team", "/teams/:team/:member", "/teams/:team/:member"]);
+    expect(matches.map(dataOf)).toEqual(["team", { threw: failure }, { threw: failure }]);
+    expect(calls).toEqual(["team guard", "member guard", "team load"]);
+    const { guardError } = getInternals(router);
+    expect(matches.map((match) => guardError(match))).toEqual([null, { error: failure }, null]);
+  });
+
+  it("shows the page a link opens with the error its guard throws", async () => {
+    const failure = new Error("session check failed");
+    const { tree } = failingTeam(failure);
+    const { navigation, router, start } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/teams/a/b").finished;
+    expect(router.getState().location?.pathname).toBe("/teams/a/b");
+    expect(dataOf(router.getState().matches[1])).toEqual({ threw: failure });
+  });
+
+  it("shows the first page with the error its guard throws", async () => {
+    const failure = new Error("session check failed");
+    const { calls, tree } = failingTeam(failure);
+    const { router, start } = setup({ routes: tree, url: "https://app.test/teams/a/b" });
+    start();
+    await vi.waitFor(() => expect(router.getState().matches).toHaveLength(3));
+    expect(router.getState().matches.map(dataOf)).toEqual(["team", { threw: failure }, { threw: failure }]);
+    expect(calls).not.toContain("member load");
+  });
+
+  it("reports a guard's error and commits the page it failed on", async () => {
+    const failure = new Error("session check failed");
+    const { tree } = failingTeam(failure);
+    const { router, start } = setup({ routes: tree });
+    start();
+    const events: InspectEvent[] = [];
+    router.inspect((event) => events.push(event));
+    await router.navigate("/teams/a/b" as never);
+    expect(events).toContainEqual(expect.objectContaining({ type: "guard-end", outcome: "error", error: failure }));
+    expect(events).toContainEqual(expect.objectContaining({ type: "navigation-commit" }));
+    expect(events).not.toContainEqual(expect.objectContaining({ type: "navigation-cancel" }));
+  });
+
+  it.each([
+    ["reload()", (router: AnyRouter) => router.reload()],
+    ["a navigation to the same page", (router: AnyRouter) => router.navigate("/teams/a/b" as never)],
+  ])("asks a guard that failed again on %s, then loads what it lets through", async (_, again) => {
+    const failure = new Error("session check failed");
+    const { state, calls, tree } = failingTeam(failure);
+    const { router, start } = setup({ routes: tree });
+    start();
+    await router.navigate("/teams/a/b" as never);
+    state.failing = false;
+    calls.length = 0;
+    await expect(again(router)).resolves.toBe(true);
+    expect(calls).toContain("member guard");
+    expect(router.getState().matches.map(dataOf)).toEqual(["team", "member", "profile"]);
+    expect(router.getState().matches.map((match) => getInternals(router).guardError(match))).toEqual([
+      null,
+      null,
+      null,
+    ]);
   });
 
   it("shows the route when every guard returns, asking parents first with each one's params", async () => {
@@ -1692,7 +1801,28 @@ describe("guard", () => {
     expect(guard).toHaveBeenCalledTimes(2);
   });
 
-  it("rejects the navigation with the error a layout's guard throws", async () => {
+  it("runs no action of a page whose guard throws an error, and shows that error", async () => {
+    const failure = new Error("session check failed");
+    const action = vi.fn(() => "saved");
+    const { navigation, router, start } = setup({
+      routes: [
+        route("/"),
+        route("/edit", {
+          guard: () => {
+            throw failure;
+          },
+          action,
+        }),
+      ],
+    });
+    start();
+    await navigation.submit("/edit", new FormData()).finished;
+    expect(action).not.toHaveBeenCalled();
+    expect(router.getState().location?.pathname).toBe("/edit");
+    expect(router.getState().matches.map(dataOf)).toEqual([{ threw: failure }]);
+  });
+
+  it("shows the page a layout's guard failed on with its error on every level", async () => {
     const failure = new Error("guard failed");
     const { router, start } = setup({
       routes: guarded(() => {
@@ -1700,7 +1830,8 @@ describe("guard", () => {
       }),
     });
     start();
-    await expect(router.navigate("/admin" as never)).rejects.toBe(failure);
+    await expect(router.navigate("/admin" as never)).resolves.toBe(true);
+    expect(router.getState().matches.map(dataOf)).toEqual([{ threw: failure }, { threw: failure }]);
   });
 
   it("replaces the page through the lazy adapter on a guard redirect", async () => {
@@ -2717,7 +2848,7 @@ describe("pending navigation", () => {
         route("/"),
         route("/users", {
           guard: () => {
-            throw new Error("denied");
+            throw redirect("/users" as never);
           },
         }),
       ],
@@ -2727,7 +2858,7 @@ describe("pending navigation", () => {
     expect(await router.navigate("/users")).toBe(false);
     expect(states.every((state) => state.pending === null)).toBe(true);
     unblock();
-    await expect(router.navigate("/users")).rejects.toThrow("denied");
+    await expect(router.navigate("/users")).rejects.toMatchObject({ code: "router.redirect_loop" });
     expect(states.at(-2)?.pending?.location.pathname).toBe("/users");
     expect(states.at(-1)?.pending).toBeNull();
     expect(router.getState().location?.pathname).toBe("/");
@@ -3608,6 +3739,22 @@ describe("modal routes", () => {
     expect(router.getState().background).toBeNull();
     expect(router.getState().location?.pathname).toBe("/users");
     expect(guard).toHaveBeenCalledTimes(3);
+  });
+
+  it("drops a background whose guard throws an error and shows the modal alone", async () => {
+    const guard = vi.fn(() => {});
+    const load = vi.fn(() => "home");
+    const { router, start } = setup({ routes: [route("/", { load, guard }), route("/users")] });
+    start();
+    await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+    await router.navigate("/users" as never, { background: true });
+    expect(router.getState().background?.location.pathname).toBe("/");
+    guard.mockImplementation(() => {
+      throw new Error("session check failed");
+    });
+    await expect(router.reload()).resolves.toBe(true);
+    expect(router.getState().background).toBeNull();
+    expect(router.getState().location?.pathname).toBe("/users");
   });
 });
 

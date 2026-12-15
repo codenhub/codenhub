@@ -113,7 +113,8 @@ export type GuardOutcome =
    * the levels above it that passed in this navigation, so an unchanged one is not asked again.
    */
   | { readonly type: "notFound"; readonly levelId: number; readonly passed: GuardBook }
-  | { readonly type: "error"; readonly error: unknown };
+  /** A guard threw anything else: the page shows with `error` on its level and those below, which do not load. */
+  | { readonly type: "error"; readonly levelId: number; readonly error: unknown; readonly passed: GuardBook };
 
 /** What `runGuards` needs to ask the guards of a branch. */
 export interface RunGuardsInput {
@@ -309,6 +310,14 @@ export interface Selection {
   readonly found: BranchMatch;
   readonly book: GuardBook;
   readonly skip: readonly number[];
+  /** The level whose guard threw an error, which it and the levels below show instead of loading. */
+  readonly failed?: GuardFailure;
+}
+
+/** A guard's error, and the compiled id of its level. */
+export interface GuardFailure {
+  readonly level: number;
+  readonly error: unknown;
 }
 
 /** How `load` results are turned into text and back for a page a server rendered. */
@@ -353,6 +362,8 @@ export interface RouterInternals {
   hrefAt(state: RouterState<AnyRouter>, to: string, target?: TargetOptions<AnyRouter, string>): string;
   /** How the navigation in `pending` moves through the history, known before it commits; `undefined` without one. */
   pendingKind(): NavigationKind | undefined;
+  /** The error a match's own guard threw, which the levels below it also show, or `null`. */
+  guardError(match: RouteMatch): { readonly error: unknown } | null;
 }
 
 /**

@@ -70,7 +70,7 @@ export async function runGuards(input: RunGuardsInput): Promise<GuardOutcome> {
           ? { type: "redirect", redirect: error }
           : isNotFound(error)
             ? { type: "notFound", levelId: id, passed: { records } }
-            : { type: "error", error };
+            : { type: "error", levelId: id, error, passed: { records } };
       if (inspector.has()) {
         inspector.emit({
           type: "guard-end",
