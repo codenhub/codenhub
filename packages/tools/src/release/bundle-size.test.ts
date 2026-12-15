@@ -107,6 +107,10 @@ describe("measureEntrypoint", () => {
   it("agrees with optimization on the whole bundle and every individual import", async () => {
     const root = await createBuiltPackage();
     const file = join(root, "dist/index.js");
+    // Optimization runs its bundles, so it keeps dynamic imports inline, while
+    // the release measures only what loads up front; they agree on the rest.
+    const contents = await readFile(file, "utf8");
+    await writeFile(file, contents.replace(`import("./lazy.js")`, `"not lazy"`));
     const peers = ["peer"];
     const release = await measureEntrypoint(file, peers, root);
     const { consumers } = await analyze({ root, file, peers });
@@ -122,7 +126,7 @@ describe("measureEntrypoint", () => {
     }
   });
 
-  it("inlines dependencies and dynamic imports and leaves peers and builtins external", async () => {
+  it("inlines dependencies and leaves dynamic imports, peers, and builtins external", async () => {
     const directory = await createBuiltPackage();
     const entry = join(directory, "dist/index.js");
     const grow = async (file: string, text: string): Promise<void> => {
@@ -139,7 +143,9 @@ describe("measureEntrypoint", () => {
     // A string literal grown by 100 characters grows the bundle by exactly that
     // much only when the module holding it is inside the bundle.
     expect(withLongerDependency.minified - before.minified).toBe(100);
-    expect(withLongerLazyModule.minified - withLongerDependency.minified).toBe(100);
+    // The lazy module loads only when `later` runs, so it is not part of what
+    // the entrypoint costs up front.
+    expect(withLongerLazyModule).toEqual(withLongerDependency);
     expect(before.gzip).toBeGreaterThan(0);
     expect(before.sha256).toMatch(/^[0-9a-f]{64}$/u);
     // Neither `peer` nor `node:fs/promises` is installed, so bundling succeeds
@@ -162,14 +168,15 @@ describe("measureEntrypoint", () => {
     const entry = join(directory, "dist/index.js");
 
     const before = await measureEntrypoint(entry, ["peer"]);
-    const contents = await readFile(join(directory, "dist/lazy.js"), "utf8");
-    await writeFile(join(directory, "dist/lazy.js"), contents.replace("lazily", `lazily${"x".repeat(100)}`));
+    const dependency = join(directory, "node_modules/dependency/index.js");
+    const contents = await readFile(dependency, "utf8");
+    await writeFile(dependency, contents.replace("INLINED_TEXT", `INLINED_TEXT${"x".repeat(100)}`));
     const after = await measureEntrypoint(entry, ["peer"]);
 
     expect(Object.keys(before.exports ?? {})).toEqual(["answer", "later"]);
-    // Only `later` reaches the lazy module, so only it grows.
-    expect(after.exports?.later?.minified).toBe((before.exports?.later?.minified ?? 0) + 100);
-    expect(after.exports?.answer).toEqual(before.exports?.answer);
+    // Only `answer` reaches the dependency, so only it grows.
+    expect(after.exports?.answer?.minified).toBe((before.exports?.answer?.minified ?? 0) + 100);
+    expect(after.exports?.later).toEqual(before.exports?.later);
     expect(before.exports?.answer?.minified).toBeLessThan(before.minified);
     expect(before.exports?.answer?.gzip).toBeGreaterThan(0);
   });
@@ -179,12 +186,7 @@ describe("measureEntrypoint", () => {
 
     const { files, minified } = await measureEntrypoint(join(directory, "dist/index.js"), ["peer"]);
 
-    expect(Object.keys(files ?? {}).sort()).toEqual([
-      "(unattributed)",
-      "dist/index.js",
-      "dist/lazy.js",
-      "node_modules/dependency",
-    ]);
+    expect(Object.keys(files ?? {}).sort()).toEqual(["(unattributed)", "dist/index.js", "node_modules/dependency"]);
     expect(sumBytes(files)).toBe(minified);
     // A dependency is one entry: its own files are not the package's to break down.
     expect(files?.["node_modules/dependency"]?.declarations).toBeUndefined();
@@ -448,7 +450,7 @@ describe("checkBundleSize", () => {
       join(directory, "size.json"),
       serializeSizeReport(await measurePackage(workspacePackage, { build: built })),
     );
-    await writeFile(join(directory, "dist/lazy.js"), `export const lazy = "changed after the cut";\n`);
+    await writeFile(join(directory, "dist/index.js"), `export const answer = "changed after the cut";\n`);
 
     const check = await checkBundleSize(workspacePackage, { build: built });
 
