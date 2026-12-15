@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -34,6 +36,30 @@ describe("rebase", () => {
     expect(rebase(`.a{background:url(icon.svg?q=/../x#a/../b)}`, from, to)).toBe(
       `.a{background:url(../../src/vendor/icon.svg?q=/../x#a/../b)}`,
     );
+  });
+
+  it("leaves an @import of a package alone, and rewrites one of a file beside the stylesheet", () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "frisket-rebase-"));
+    const sheet = path.join(folder, "src", "app.css");
+
+    fs.mkdirSync(path.dirname(sheet));
+    fs.writeFileSync(path.join(folder, "src", "theme.css"), "");
+
+    try {
+      expect(
+        rebase(
+          `@import "tailwindcss";@import "bootstrap/dist/css/bootstrap-grid.css";@import "theme.css";`,
+          sheet,
+          path.join(folder, "cache", "app.css"),
+        ),
+      ).toBe(`@import "tailwindcss";@import "bootstrap/dist/css/bootstrap-grid.css";@import "../src/theme.css";`);
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("drops the source map comment, whose map no longer matches the copy", () => {
+    expect(rebase(`.a{color:red}\n/*# sourceMappingURL=bootstrap.css.map */`, from, to)).toBe(`.a{color:red}\n`);
   });
 
   it("leaves a url( inside a string alone", () => {

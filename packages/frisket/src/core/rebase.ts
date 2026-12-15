@@ -2,21 +2,23 @@ import type { Edits } from "../positions.ts";
 import type { Paths } from "./paths.ts";
 
 const STRING = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
-/* An `@import` string, a `url()`, a CSS module's `composes: x from "…"`, or
-   any other string, which is matched so a `url(` inside it, as in
-   `content:"url(x)"`, is left alone. */
+/* An `@import` string, a `url()`, a CSS module's `composes: x from "…"`, a
+   source map comment, or any other string, which is matched so a `url(`
+   inside it, as in `content:"url(x)"`, is left alone. */
 const REFERENCE = new RegExp(
-  String.raw`(@import\s*)(${STRING})|url\(\s*(${STRING}|[^)'"\s]*)\s*\)|(\bcomposes\s*:[^;{}"']*?\bfrom\s*)(${STRING})|${STRING}`,
+  String.raw`(@import\s*)(${STRING})|url\(\s*(${STRING}|[^)'"\s]*)\s*\)|(\bcomposes\s*:[^;{}"']*?\bfrom\s*)(${STRING})|(\/\*[#@]\s*sourceMappingURL=[^*]*\*\/)|${STRING}`,
   "g",
 );
 // A scheme, as `data:` or `https:`, a path from the root, or a fragment, which mean the same from any folder.
 const NOT_RELATIVE = /^(?:[a-z][\d+.a-z-]*:|[/\\#])/i;
+const DOTTED = /^\.{1,2}[/\\]/;
 
 /**
  * Returns `css`, read from the file `from`, as it reads from the file `to`:
  * each relative path an `@import`, a `url()`, or a `composes` names is rewritten to reach the
  * same file. A stylesheet written elsewhere than the one it trims keeps its
- * fonts, images, and imports. `paths` reads the paths, as `node:path` or `posix`.
+ * fonts, images, and imports; a package it imports stays as written, and its source map comment
+ * goes, since the map no longer matches. `paths` reads the paths, as `node:path` or `posix`.
  */
 export function rebase(css: string, from: string, to: string, edits: Edits | undefined, paths: Paths): string {
   const move = (reference: string): string | undefined => {
@@ -50,6 +52,7 @@ export function rebase(css: string, from: string, to: string, edits: Edits | und
       url: string | undefined,
       composesAt: string,
       composed: string | undefined,
+      annotation: string | undefined,
       offset: number,
     ) => {
       const rewrite = (text: string) => {
@@ -58,8 +61,19 @@ export function rebase(css: string, from: string, to: string, edits: Edits | und
         return text;
       };
 
+      // The map describes the file as written, which the copy no longer is, and sits beside that file.
+      if (annotation !== undefined) {
+        return rewrite("");
+      }
+
       if (imported !== undefined || composed !== undefined) {
-        const moved = move(unquote(imported ?? composed!));
+        const specifier = unquote(imported ?? composed!);
+
+        if (isPackage(specifier, from, paths)) {
+          return match;
+        }
+
+        const moved = move(specifier);
 
         return moved === undefined
           ? match
@@ -79,6 +93,22 @@ export function rebase(css: string, from: string, to: string, edits: Edits | und
       return match;
     },
   );
+}
+
+/* An import not written `./` or `../`, as `tailwindcss` or `bootstrap/dist/css/bootstrap-grid.css`,
+   names a package when no file beside the stylesheet has its name, as Vite and `postcss-import`
+   resolve it, and reads the same from any folder. Where the build cannot look, one whose last
+   segment has no extension names a package. */
+function isPackage(specifier: string, from: string, paths: Paths): boolean {
+  if (specifier === "" || DOTTED.test(specifier) || NOT_RELATIVE.test(specifier)) {
+    return false;
+  }
+
+  const path = specifier.replace(/[?#][\s\S]*$/, "");
+
+  return paths.isFile === undefined
+    ? !/\.[^/\\]+$/.test(path)
+    : !paths.isFile(paths.resolve(paths.dirname(from), path));
 }
 
 function unquote(text: string): string {

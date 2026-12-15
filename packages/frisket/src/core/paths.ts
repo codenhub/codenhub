@@ -6,6 +6,8 @@ export interface Paths {
   dirname(file: string): string;
   basename(file: string): string;
   isAbsolute(file: string): boolean;
+  /** Whether a file is there, where the build can look; without it, a path is read by its form alone. */
+  isFile?(file: string): boolean;
 }
 
 /**
