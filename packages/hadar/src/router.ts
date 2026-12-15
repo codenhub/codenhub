@@ -43,7 +43,6 @@ import type {
   HookContext,
   LoadResult,
   NavigationKind,
-  RegisteredContext,
   RouteHooks,
   RouteMatch,
   Router,
@@ -226,9 +225,7 @@ let nextStream = 0;
  *   static path.
  */
 export function createRouter<const Routes extends readonly AnyRoute[]>(
-  // A context `Register` declares is required, unless `undefined` is one of its values.
-  options: CreateRouterOptions<Routes> &
-    (undefined extends RegisteredContext ? unknown : { readonly context: RegisteredContext }),
+  options: CreateRouterOptions<Routes>,
 ): Router<Routes> {
   const basePath = normalizeBasePath(options.basePath ?? "");
   const table = routeTableOf(options.routes);

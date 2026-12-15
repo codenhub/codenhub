@@ -749,6 +749,30 @@ export const Item = () => {
 };
 `;
 
+// An app that registers a context, which `createRouter` then requires.
+const withContext = (
+  router: string,
+): string => `import { createRouter, route, type CreateRouterOptions } from ${JSON.stringify(router)};
+
+export const router = createRouter({ routes: [route("/")], context: { session: "a" } });
+
+declare module ${JSON.stringify(router)} {
+  interface Register {
+    router: typeof router;
+    context: { readonly session: string };
+  }
+}
+
+const options: CreateRouterOptions = { routes: [route("/other")], context: { session: "b" } };
+export const other = createRouter(options);
+
+// @ts-expect-error -- The registered context is required.
+const missing: CreateRouterOptions = { routes: [route("/other")] };
+void missing;
+// @ts-expect-error -- The registered context is required.
+export const without = createRouter({ routes: [route("/other")] });
+`;
+
 // A lazily loaded route module whose component reads the registered router.
 const archive = (react: string): string => `import { use } from "react";
 import { useRoute } from ${JSON.stringify(react)};
@@ -803,5 +827,10 @@ describe("registered router", () => {
 
   it("requires options for a target that may have params, even one typed as every route", { timeout: 60_000 }, () => {
     expect(check({ "params.tsx": paramTargets(source("./index"), source("./react")) })["params.tsx"]).toEqual([]);
+  });
+
+  it("types `CreateRouterOptions` as `createRouter` takes it, with the registered context", { timeout: 60_000 }, () => {
+    // Only the app's own file: without `hadar/react`, the package's sources have an unused type param.
+    expect(check({ "context.ts": withContext(source("./index")) })["context.ts"]).toEqual([]);
   });
 });

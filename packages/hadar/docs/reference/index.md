@@ -37,9 +37,7 @@ await router.navigate("/users/:id", { params: { id: "7" } });
 ### createRouter
 
 ```ts
-export declare function createRouter<const Routes extends readonly AnyRoute[]>(options: CreateRouterOptions<Routes> & (undefined extends RegisteredContext ? unknown : {
-    readonly context: RegisteredContext;
-})): Router<Routes>;
+export declare function createRouter<const Routes extends readonly AnyRoute[]>(options: CreateRouterOptions<Routes>): Router<Routes>;
 ```
 
 Creates a router for a route tree. Creating it has no side effects; call `start()` to handle navigations, which `RouterProvider` does for a React app.
@@ -327,11 +325,10 @@ Runs the navigation again, past every blocker.
 ### CreateRouterOptions
 
 ```ts
-export interface CreateRouterOptions<Routes extends readonly AnyRoute[]> {
+export interface CreateRouterOptions<Routes extends readonly AnyRoute[] = readonly AnyRoute[]> extends ContextOption {
     readonly routes: Routes;
     readonly basePath?: string | undefined;
     readonly navigation?: RouterNavigation | undefined;
-    readonly context?: RegisteredContext;
     readonly serialize?: {
         readonly stringify: (value: unknown) => string;
         readonly parse: (text: string) => unknown;
@@ -339,7 +336,7 @@ export interface CreateRouterOptions<Routes extends readonly AnyRoute[]> {
 }
 ```
 
-Options of [`createRouter`](#createrouter).
+Options of [`createRouter`](#createrouter). Besides those below, `context`: a value every hook receives as `context`, such as the session or a query client, so hooks need no module singletons and tests can pass their own. Its type is declared as `Register`'s `context`, which makes it required unless `undefined` is one of its values.
 
 #### CreateRouterOptions › basePath
 
@@ -353,11 +350,7 @@ The path the app lives under, such as `/app`. Only URLs under it are routed.
 
 #### CreateRouterOptions › context
 
-```ts
-readonly context?: RegisteredContext;
-```
-
-A value every hook receives as `context`, such as the session or a query client, so hooks need no module singletons and tests can pass their own. Its type is declared as `Register`'s `context`.
+Inherited from [`ContextOption`](#contextoption).
 
 #### CreateRouterOptions › navigation
 
@@ -1781,6 +1774,27 @@ Not exported; declared in `src/types.ts`.
 
 ```ts
 type ChildParentData<Data, ParentData> = [Data] extends [NoLoad] ? ParentData : Data;
+```
+
+Not exported; declared in `src/types.ts`.
+
+### ContextOption
+
+```ts
+type ContextOption = undefined extends RegisteredContext ? {
+    /**
+     * A value every hook receives as `context`, such as the session or a query client, so hooks need no module
+     * singletons and tests can pass their own. Its type is declared as `Register`'s `context`.
+     */
+    readonly context?: RegisteredContext;
+} : {
+    /**
+     * A value every hook receives as `context`, such as the session or a query client, so hooks need no module
+     * singletons and tests can pass their own. Its type is declared as `Register`'s `context`, which makes it
+     * required.
+     */
+    readonly context: RegisteredContext;
+};
 ```
 
 Not exported; declared in `src/types.ts`.

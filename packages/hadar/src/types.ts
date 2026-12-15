@@ -825,8 +825,32 @@ export type RouterNavigation = Pick<
   | "removeEventListener"
 >;
 
-/** Options of {@link createRouter}. */
-export interface CreateRouterOptions<Routes extends readonly AnyRoute[]> {
+// A context `Register` declares is required, unless `undefined` is one of its values.
+type ContextOption = undefined extends RegisteredContext
+  ? {
+      /**
+       * A value every hook receives as `context`, such as the session or a query client, so hooks need no module
+       * singletons and tests can pass their own. Its type is declared as `Register`'s `context`.
+       */
+      readonly context?: RegisteredContext;
+    }
+  : {
+      /**
+       * A value every hook receives as `context`, such as the session or a query client, so hooks need no module
+       * singletons and tests can pass their own. Its type is declared as `Register`'s `context`, which makes it
+       * required.
+       */
+      readonly context: RegisteredContext;
+    };
+
+/**
+ * Options of {@link createRouter}. Besides those below, `context`: a value every hook receives as `context`, such
+ * as the session or a query client, so hooks need no module singletons and tests can pass their own. Its type is
+ * declared as `Register`'s `context`, which makes it required unless `undefined` is one of its values.
+ */
+// `context` comes from a conditional type, the only way an interface's property can be required for some apps and
+// optional for others, so the reference cannot show its description on the property itself.
+export interface CreateRouterOptions<Routes extends readonly AnyRoute[] = readonly AnyRoute[]> extends ContextOption {
   /** The route tree. */
   readonly routes: Routes;
   /**
@@ -842,11 +866,6 @@ export interface CreateRouterOptions<Routes extends readonly AnyRoute[]> {
    * @defaultValue `globalThis.navigation`, or the History API fallback
    */
   readonly navigation?: RouterNavigation | undefined;
-  /**
-   * A value every hook receives as `context`, such as the session or a query client, so hooks need no module
-   * singletons and tests can pass their own. Its type is declared as `Register`'s `context`.
-   */
-  readonly context?: RegisteredContext;
   /**
    * Turns `load` results into text and back for the page a server rendered, such as with devalue for Dates and
    * Maps.
