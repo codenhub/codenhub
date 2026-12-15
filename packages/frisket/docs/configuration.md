@@ -272,7 +272,7 @@ The plugins write no file of their own, so they ignore `output`, and one config 
 
 ## `pages`
 
-`pages` lists the built HTML that [`frisket check`](command.md#checking-the-built-pages) reads, as paths or globs relative to the folder it runs in, so the command needs no `--pages`. `--pages` reads only for a config that names no `pages`. Everything but `check` ignores it. It must be a list of strings, and each entry must match a file.
+`pages` lists the built HTML that [`frisket check`](command.md#checking-the-built-pages) reads, as paths or globs relative to the folder it runs in, so the command needs no `--pages`. `--pages` reads only for a config that names no `pages`. Everything but `check` ignores it. It must be a list of strings, not empty, since an empty one would check no page, and each entry must match a file.
 
 ```js
 export default {
@@ -299,7 +299,7 @@ export default [
 
 - **One config, one file.** Two stylesheets in one config's `sources` are trimmed into one output. Two configs write two files, each trimmed for its own `content`. Pick by what the pages load, not by how the source files are split.
 - **Each config names its own `output`**, and its `report` when it has one. Two configs that write the same file fail, and so does `--output` or `--report` on the command line, or a stylesheet named after `build`, since none of them says which config it belongs to. `--content` and the other options apply to every config.
-- **Each config's messages carry its place in the list**, counted from 1, as `frisket.config.mjs, config 2 has no output; each config of a list writes its own stylesheet, so name it, as in output: "dist/admin.css".` A config that fails stops the command with `1`: the configs before it have written their files, and those after it are not built.
+- **Each config's messages carry its place in the list**, counted from 1, as `frisket.config.mjs, config 2 has no output; each config of a list writes its own stylesheet, so name it, as in output: "dist/admin.css".` A config the file gets wrong, as one with no `output`, stops the command with `1` before any config is built; a config whose build fails stops it with `1` after the configs before it have written their files, and those after it are not built.
 
 `frisket why` and `frisket check` read every config of the list and print each one's answer under its label. Give each config the [`pages`](#pages) that load its stylesheet, as `pages: ["dist/admin/**/*.html"]` for the admin's, so `check` tests what the admin trim removed against admin pages only: an admin page using a class only the site's trim removed is no breakage. The plugins take one configuration, so they refuse a file that exports a list: pass the plugin the config it is for, as `frisket(configs[0])`.
 

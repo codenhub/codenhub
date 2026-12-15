@@ -8,7 +8,7 @@ scope: Where `frisket` is going, what its next release holds, and what it does n
 
 ## Purpose
 
-`frisket` started as the build behind `@codenhub/styles` and `@codenhub/icons`, and is meant to stand on its own: a tool a project picks up for any stylesheet, whether or not it uses either package. It is the engine and nothing else: it trims, bundles, and generates CSS, and a project hands it its CSS without depending on Vite, PostCSS, or another tool for any of the three, as `@codenhub/styles` made Tailwind CSS an adapter rather than a dependency. This roadmap records that direction and the work that gets it there.
+`frisket` started as the build behind `@codenhub/styles` and `@codenhub/icons`, and is meant to stand on its own: a tool a project picks up for any stylesheet, whether or not it uses either package. It is meant to be the engine and nothing else: to trim, bundle, and generate CSS, so a project hands it its CSS without depending on Vite, PostCSS, or another tool for any of the three, as `@codenhub/styles` made Tailwind CSS an adapter rather than a dependency. Today it trims; this roadmap records that direction and the work that gets it there.
 
 ## Current Focus
 

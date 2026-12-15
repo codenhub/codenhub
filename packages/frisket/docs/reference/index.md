@@ -42,7 +42,7 @@ Returns `config` as given, typed as a `Config`, so an editor checks a config fil
 export declare function defineConfig(configs: readonly Config[]): readonly Config[];
 ```
 
-Returns `configs` as given, each typed as a `Config`, for a config file the `frisket` command builds each entry of as its own stylesheet: `export default defineConfig([{ sources: ["./site.css"], output: "dist/site.css" }, { sources: ["./admin.css"], output: "dist/admin.css" }])`. The plugins take one config.
+Returns `configs` as given, each typed as a `Config`, for a config file whose entries the `frisket` command builds each as its own stylesheet: `export default defineConfig([{ sources: ["./site.css"], output: "dist/site.css" }, { sources: ["./admin.css"], output: "dist/admin.css" }])`. The plugins take one config.
 
 ## Interfaces
 

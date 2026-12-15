@@ -149,7 +149,7 @@ The rest stop the processing of the stylesheet:
 - with no `config`, a config file that exports a list, as `frisket/postcss: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ sources: [...] }).`;
 - the two import-order errors above;
 - a `css(file)` stylesheet that cannot be read, as `frisket/postcss: cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …`. The hint after the semicolon appears when the path starts with a name rather than `./`, `../` or `/`, since a package name in `css()` is read as a folder of the project;
-- `frisket/postcss: cannot write the report dist/frisket.json: …`, followed by the reason, when `report` names a file it cannot write;
+- `frisket/postcss: cannot write the report /home/me/app/dist/frisket.json: …`, followed by the reason, when `report` names a file it cannot write;
 - `frisket/postcss: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the working directory.`, or a likelier cause, as in [Troubleshooting](troubleshooting.md#a-content-entry-matches-no-file);
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;
 - a `@compose` that cannot be expanded, as `frisket/postcss: src/app.css:4: no source composes "btn"`, which [Composing classes](composing.md#errors) lists;

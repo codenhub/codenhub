@@ -15,7 +15,7 @@ pnpm add -D frisket lightningcss
 npm install -D frisket lightningcss
 ```
 
-Install it in the project that builds, beside the packages it lists as sources. `lightningcss` is optional: the command minifies the stylesheet it writes with it, and the Vite and PostCSS plugins leave minifying to the bundler.
+Install it in the project that builds, beside the packages it lists as sources. `lightningcss` is optional: the command minifies the stylesheet it writes with it, while the Vite plugin leaves minifying to Vite, and the PostCSS plugin to whatever runs after it, as `cssnano` or a bundler.
 
 ## Usage
 

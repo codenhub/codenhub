@@ -64,7 +64,7 @@ import "bootstrap/dist/css/bootstrap.css";
 @import "bootstrap/dist/css/bootstrap.css"; // a plain CSS import, with .css
 ```
 
-A relative path, as `./vendor/widgets.css` from `src/main.js` or `../vendor/widgets.css` from `src/app/app.css`, a path from the root, a bare name a stylesheet gives for a file beside it, as `@import "widgets.css"`, and an alias of your own all count the same way. A package's name alone is read as Vite reads it for a stylesheet: its `exports["."]` entry under the `style` condition, else its `style` field. A query, as in `?inline`, is kept.
+A relative path, as `./vendor/widgets.css` from `src/main.js` or `../vendor/widgets.css` from `src/app/app.css`, a path from the root, a bare name a stylesheet gives for a file beside it, as `@import "widgets.css"`, and an alias of your own all count the same way, except an alias in a stylesheet's `@import` that names the file under another name, as `@import "@theme"` for `vendor/widgets.css`, which ships the file whole; write the file's name there, as `@vendor/widgets.css`. A package's name alone is read as Vite reads it for a stylesheet: its `exports["."]` entry under the `style` condition, else its `style` field. A query, as in `?inline`, is kept.
 
 Another file is left whole, even one with the same name or the same rules. That includes another copy of the listed stylesheet: with `bootstrap.css` listed, `import "bootstrap/dist/css/bootstrap.min.css"` loads the whole minified file. List the file your code imports, or import the file you listed.
 
