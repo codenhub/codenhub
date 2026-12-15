@@ -777,6 +777,14 @@ export function checkConfig(
         `${label}: source ${index + 1}, ${name}, has variants that are not CSS by name; give it { md: "@media (width >= 48rem){$s{$b}}" }.`,
       );
     }
+    // A class is written under a variant as `md:btn-save`, which no name with a colon or a space can be.
+    const unnamed = Object.keys(variants ?? {}).find((key) => key === "" || /[:\s]/.test(key));
+
+    if (unnamed !== undefined) {
+      throw new Error(
+        `${label}: source ${index + 1}, ${name}, has the variant ${JSON.stringify(unnamed)}, which no class can be written under; name it without a colon or a space, as "md".`,
+      );
+    }
 
     return [source as Source];
   });

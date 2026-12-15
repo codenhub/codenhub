@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { isInside } from "@codenhub/file-scanner";
-import type { AtRule, Input, Plugin, Root, Source as PostcssSource, Stringifier } from "postcss";
+import type { AtRule, Input, Plugin, Result, Root, Source as PostcssSource, Stringifier } from "postcss";
 
 import { builtNotices } from "../built.ts";
 import { Claims, cssOf, foundIn } from "../claims.ts";
@@ -140,7 +140,7 @@ export const frisket = (config?: Config): Plugin => {
     postcssPlugin: "frisket",
     async Once(root, { postcss, result }) {
       const setup = await ready();
-      const { sources, content, kinds, report, claims, replaced, own } = setup;
+      const { sources, kinds, report, claims, replaced, own } = setup;
       const from = root.source?.input.file;
       const self = from === undefined ? undefined : listedAs(replaced, from);
       const imports = importsOf(root);
@@ -274,36 +274,7 @@ export const frisket = (config?: Config): Plugin => {
           }
         }
 
-        /* The folders read, so a bundler that watches runs this stylesheet
-           again when a file there changes, is created, or is deleted: each
-           `content` entry's folder, and each folder at the top of the working
-           directory that holds a file read. Not the working directory itself,
-           which holds the bundler's output, so each build would start the next,
-           and `node_modules`. A folder created at the top is seen on the next run. */
-        const real = fs.realpathSync.native(cwd);
-        const tops = scan.files().flatMap((file) => {
-          const [top, ...rest] = path.relative(real, file).split(path.sep);
-
-          return rest.length > 0 && top !== ".." && !path.isAbsolute(top!) ? [path.join(real, top!)] : [];
-        });
-        const folders = new Set([
-          ...splitContent(content)
-            .include.map((entry) => path.resolve(cwd, globBase(entry)))
-            .filter((dir) => dir !== cwd),
-          ...new Set(tops).values().toArray().toSorted(),
-        ]);
-        // The `.gitignore` of the working directory, which decides what is read, though it holds no class.
-        const ignore = path.join(real, ".gitignore");
-        const files = new Set([...(fs.existsSync(ignore) ? [ignore] : []), ...scan.files().toSorted()]);
-
-        for (const dir of folders) {
-          result.messages.push({ type: "dir-dependency", plugin: "frisket", dir, glob: "**/*", parent: from });
-        }
-        for (const file of files) {
-          if (![...folders].some((dir) => isInside(dir, file))) {
-            result.messages.push({ type: "dependency", plugin: "frisket", file, parent: from });
-          }
-        }
+        watchScanned(result, scan, setup.content, from);
       });
     },
     /* After every plugin's `Once`, so a rule `postcss-import` brings in from
@@ -346,8 +317,17 @@ export const frisket = (config?: Config): Plugin => {
           }
 
           // The composed classes under a variant the project names, read only when a source gives variants.
-          const shown =
-            Object.keys(variantTable(sources).table).length === 0 ? new Set() : (await scanned(setup)).classes();
+          let shown = new Set<string>();
+
+          if (Object.keys(variantTable(sources).table).length > 0) {
+            const scan = await scanned(setup);
+
+            shown = scan.classes();
+            // A run whose `Once` read nothing, so editing a page that names a new one runs this stylesheet again.
+            if (!loaded.has(root)) {
+              watchScanned(result, scan, setup.content, from);
+            }
+          }
 
           return expandCompose(css, {
             file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
@@ -575,5 +555,39 @@ async function writeReportOrFail(file: string, report: Report): Promise<void> {
     await writeReport(file, report);
   } catch (error) {
     throw pluginError(LABEL, `cannot write the report ${file}: ${(error as Error).message}`);
+  }
+}
+
+/* The folders read, so a bundler that watches runs the stylesheet `from`
+   again when a file there changes, is created, or is deleted: each
+   `content` entry's folder, and each folder at the top of the working
+   directory that holds a file read. Not the working directory itself,
+   which holds the bundler's output, so each build would start the next,
+   and `node_modules`. A folder created at the top is seen on the next run. */
+function watchScanned(result: Result, scan: ProjectScan, content: Setup["content"], from: string | undefined): void {
+  const cwd = process.cwd();
+  const real = fs.realpathSync.native(cwd);
+  const tops = scan.files().flatMap((file) => {
+    const [top, ...rest] = path.relative(real, file).split(path.sep);
+
+    return rest.length > 0 && top !== ".." && !path.isAbsolute(top!) ? [path.join(real, top!)] : [];
+  });
+  const folders = new Set([
+    ...splitContent(content)
+      .include.map((entry) => path.resolve(cwd, globBase(entry)))
+      .filter((dir) => dir !== cwd),
+    ...new Set(tops).values().toArray().toSorted(),
+  ]);
+  // The `.gitignore` of the working directory, which decides what is read, though it holds no class.
+  const ignore = path.join(real, ".gitignore");
+  const files = new Set([...(fs.existsSync(ignore) ? [ignore] : []), ...scan.files().toSorted()]);
+
+  for (const dir of folders) {
+    result.messages.push({ type: "dir-dependency", plugin: "frisket", dir, glob: "**/*", parent: from });
+  }
+  for (const file of files) {
+    if (![...folders].some((dir) => isInside(dir, file))) {
+      result.messages.push({ type: "dependency", plugin: "frisket", file, parent: from });
+    }
   }
 }

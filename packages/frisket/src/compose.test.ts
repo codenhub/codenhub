@@ -292,6 +292,39 @@ describe("a composed class under a variant", () => {
     );
   });
 
+  it("writes a class whose name is not ASCII under a variant", async () => {
+    await expect(under(".café{@compose primary}", ["md:café"])).resolves.toContain(
+      String.raw`@media (width >= 48rem){.md\:café{--intent:blue}}`,
+    );
+  });
+
+  it("writes a class under a variant named __proto__", async () => {
+    const css = await under(
+      ".a{@compose primary}",
+      ["__proto__:a"],
+      [withVariants({ ["__proto__"]: "@media print{$s{$b}}" })],
+    );
+
+    expect(css).toContain(String.raw`@media print{.__proto__\:a{--intent:blue}}`);
+  });
+
+  it("fails on a form whose rules cannot be written under a variant only where it is used, naming the line", async () => {
+    const spinning = { ...withVariants(), compose: () => "&{rotate:0}@keyframes spin{to{rotate:1turn}}" };
+    const refused: string[] = [];
+
+    await expect(under("a{}\n.a{@compose spin}", ["md:a"], [spinning])).rejects.toThrow(/^src\/app\.css:2: /);
+    await expect(under("a{}\n.a{@compose spin}", [], [spinning])).resolves.not.toContain("md");
+    await expect(
+      expandCompose(".a{@compose spin}", {
+        file: "src/app.css",
+        sources: [spinning],
+        under: () => true,
+        refuse: (candidate) => refused.push(candidate),
+      }),
+    ).resolves.not.toContain("md");
+    expect(refused).toEqual(["md:a", "lg:a", "hover:a"]);
+  });
+
   it("fails on a variant two sources give different CSS only where it is used, naming both", async () => {
     const sources = [withVariants(), withVariants({ md: "@media (width >= 40rem){$s{$b}}" }, "other-kit")];
 
@@ -318,6 +351,17 @@ describe("a composed class under a variant", () => {
     expect(md).not.toContain("64rem");
     expect(app.css(new Set(["btn-save"]))).not.toContain("@media");
     expect(stylesheetOf(app)!.untrimmed()).toBe("@layer utilities{@layer families{.btn-save{--intent:blue}}}");
+  });
+
+  it("writes a css(file) form whose rules cannot be written under a variant only once a page names it", async () => {
+    const spinning = { ...withVariants(), compose: () => "&{rotate:0}@keyframes spin{to{rotate:1turn}}" };
+    const app = css("src/app.css", { text: "a{}\n.btn-save{@compose spin}" });
+
+    await loadStylesheets([spinning, app]);
+
+    expect(app.isClass("md:btn-save")).toBe(true);
+    expect(app.css(new Set(["btn-save"]))).toContain("@keyframes spin");
+    expect(() => app.css(new Set(["md:btn-save"]))).toThrow(/^src\/app\.css:2: /);
   });
 
   it("claims a css(file) form under a variant two sources disagree on, and fails once a page names it", async () => {

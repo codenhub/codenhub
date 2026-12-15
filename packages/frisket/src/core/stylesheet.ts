@@ -53,7 +53,10 @@ export interface Source {
   /**
    * The variants a class composed in a project's stylesheet takes, as `md:btn-save`: each
    * variant's CSS by name, with `$s` for the selector and `$b` for the body, the table
-   * `writeCandidate` takes. A variant two sources give different CSS fails where it is used.
+   * `writeCandidate` takes. The forms are written in the table's order, its properties' order as
+   * JavaScript enumerates them, which puts a name that is a whole number, as `2`, before the
+   * others. A composed class written under a variant two sources give different CSS fails,
+   * naming both sources.
    */
   readonly variants?: Readonly<Record<string, string>>;
 }
@@ -193,9 +196,9 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
   let expansion = new Edits();
   let classes = new Set<string>();
   let rules: ModuleRules | undefined;
-  // The sources' variants and the classes the file composes, which it writes under each variant.
-  let variants = variantTable([]);
-  let composed: readonly string[] = [];
+  /* Each composed class under a variant that cannot be written, as `md:btn-save` under a variant
+     two sources give different CSS, with the error it fails with once a page names it. */
+  let refused = new Map<string, Error>();
 
   const use = (read: string, expanded: string, forms = ""): void => {
     text = read;
@@ -205,18 +208,12 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
     classes = classesOf(tree);
     rules = undefined;
   };
-  // A composed class under a variant two sources give different CSS, which fails only once a page names it.
-  const conflicted = (word: string): string | undefined => {
-    const form = formOf(word, variants);
-
-    return form !== undefined && variants.conflicts.has(form[0]) && composed.includes(form[1]) ? form[0] : undefined;
-  };
-  const assertNoConflict = (found: ReadonlySet<string>): void => {
+  const assertWritable = (found: ReadonlySet<string>): void => {
     for (const word of found) {
-      const variant = conflicted(word);
+      const error = refused.get(word);
 
-      if (variant !== undefined) {
-        throw conflictError(word, variant, variants.conflicts.get(variant)!);
+      if (error !== undefined) {
+        throw error;
       }
     }
   };
@@ -239,7 +236,7 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
     isClass(word) {
       read();
 
-      return classes.has(word) || conflicted(word) !== undefined;
+      return classes.has(word) || refused.has(word);
     },
     isCopy(content) {
       read();
@@ -247,7 +244,7 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
       return content === text;
     },
     css(found) {
-      assertNoConflict(found);
+      assertWritable(found);
 
       return serialize(purgeWithin(read(), found, new Set()));
     },
@@ -294,20 +291,28 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
       }
       // Read before expanding, so a `@compose` of this file composes the file's own classes.
       original = parse(read);
-      variants = variantTable(sources);
+      const variants = variantTable(sources);
+      const unwritable = new Map<string, Error>();
 
       /* Every composed class under every variant, which the trim keeps only
-         where a page names it, as it does the file's other classes. */
+         where a page names it, as it does the file's other classes. One it
+         cannot write fails only then. */
       const expanded = await expandParts(read, {
         file,
         sources,
         edits,
         rebase: rebaseComposed(resolved, paths),
         under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)![0]),
+        refuse: (candidate, message) => unwritable.set(candidate, new Error(message)),
       });
 
+      for (const [variant, conflict] of variants.conflicts) {
+        for (const name of expanded.composed) {
+          unwritable.set(`${variant}:${name}`, conflictError(`${variant}:${name}`, variant, conflict));
+        }
+      }
       use(read, expanded.css, expanded.forms);
-      composed = expanded.composed;
+      refused = unwritable;
       expansion = edits;
 
       const lineOf = lineIn(text, expansion);
@@ -326,7 +331,7 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
       }
     },
     cssFor(found, inside, onDrop, edits) {
-      assertNoConflict(found);
+      assertWritable(found);
 
       return serialize(purgeWithin(read(), found, inside ?? new Set(), onDrop, edits));
     },

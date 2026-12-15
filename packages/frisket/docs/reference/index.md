@@ -435,7 +435,7 @@ Named in messages, as `@codenhub/icons`.
 readonly variants?: Readonly<Record<string, string>>;
 ```
 
-The variants a class composed in a project's stylesheet takes, as `md:btn-save`: each variant's CSS by name, with `$s` for the selector and `$b` for the body, the table `writeCandidate` takes. A variant two sources give different CSS fails where it is used.
+The variants a class composed in a project's stylesheet takes, as `md:btn-save`: each variant's CSS by name, with `$s` for the selector and `$b` for the body, the table `writeCandidate` takes. The forms are written in the table's order, its properties' order as JavaScript enumerates them, which puts a name that is a whole number, as `2`, before the others. A composed class written under a variant two sources give different CSS fails, naming both sources.
 
 #### Source › compose
 

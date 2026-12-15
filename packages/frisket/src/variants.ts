@@ -3,14 +3,17 @@
 import type { Source } from "./core/stylesheet.ts";
 
 export interface VariantTable {
-  /** Each variant's CSS, by name, in the order the sources first give them. */
+  /**
+   * Each variant's CSS, by name, in the order the sources first give them, each source's in its
+   * properties' order. With no prototype, so a variant may be named `__proto__`.
+   */
   readonly table: Readonly<Record<string, string>>;
   /** Each variant two sources give different CSS for, with those two sources' names. */
   readonly conflicts: ReadonlyMap<string, readonly [string, string]>;
 }
 
 export function variantTable(sources: readonly Source[]): VariantTable {
-  const table: Record<string, string> = {};
+  const table = Object.create(null) as Record<string, string>;
   const givenBy = new Map<string, string>();
   const conflicts = new Map<string, readonly [string, string]>();
 
@@ -30,14 +33,17 @@ export function variantTable(sources: readonly Source[]): VariantTable {
   return { table, conflicts };
 }
 
+/* A class name as the scan reads it in a word, letters and digits of any script included, so
+   `md:café` is a form and `md:btn-save\">` in a page's script, which no class is, is not. */
+const CLASS_NAME = /^[\p{L}\p{M}\p{N}_\-./]+$/u;
+
 /** The variant and class of `word`, as `md` and `btn-save` for `md:btn-save`, when its variant is in `table`. */
 export function formOf(word: string, { table }: VariantTable): [variant: string, name: string] | undefined {
   const colon = word.indexOf(":");
   const variant = word.slice(0, colon);
   const name = word.slice(colon + 1);
 
-  // The name is a word the scan reads whole, so `md:btn"` in a page's markup is not a form.
-  return colon > 0 && /^[\w\-./]+$/.test(name) && Object.hasOwn(table, variant) ? [variant, name] : undefined;
+  return colon > 0 && CLASS_NAME.test(name) && Object.hasOwn(table, variant) ? [variant, name] : undefined;
 }
 
 /** The error for `candidate`, written under a variant two sources give different CSS for. */

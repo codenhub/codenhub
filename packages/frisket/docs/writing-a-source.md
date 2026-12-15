@@ -107,7 +107,9 @@ variants: {
 },
 ```
 
-`frisket` writes a form only where a project's file names it, after the project's stylesheet, in the order of your table. When two sources give a variant different CSS, a class written under it fails, naming both, so give the same CSS as the other packages a project uses alongside yours.
+`frisket` writes a form only where a project's file names it, after the project's stylesheet, in the order of your table, so a later variant overrides an earlier one. That order is the properties' order as JavaScript enumerates them, which puts a name that is a whole number, as `2`, before every other: give such a variant a letter, as `x2`, to keep it in place. A name that is empty, or holds a colon or a space, fails, since no class can be written under it.
+
+When two sources give a variant different CSS, a class written under it fails, naming both, so give the same CSS as the other packages a project uses alongside yours.
 
 ## Packaging a source
 

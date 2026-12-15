@@ -1192,8 +1192,10 @@ describe("frisket/vite: @compose", () => {
 
     const { css } = await build([{ ...composing(), variants }]);
 
-    expect(css).toContain(String.raw`.md\:btn-save{padding:1rem}`);
-    expect(css.indexOf("48rem")).toBeGreaterThan(css.indexOf(".btn-save{padding:1rem}"));
+    // The build's minifier joins the two `@layer components` blocks into one.
+    expect(css).toContain(
+      String.raw`@layer components{.btn-save{padding:1rem}@media (width>=48rem){.md\:btn-save{padding:1rem}}}`,
+    );
     expect(css).not.toContain("64rem");
   });
 
@@ -1804,7 +1806,9 @@ import "./view.js";
         await writeFiles({ "view.js": VIEW(`<button class="btn-save md:btn-save">Save</button>`) });
         await dev.waitFor((message) => updates(message, stylesheet!), from);
 
-        expect(await dev.fetch(stylesheet!, "text/css")).toContain("48rem");
+        expect(await dev.fetch(stylesheet!, "text/css")).toContain(
+          String.raw`.btn-save{color:red}@media (width >= 48rem){.md\:btn-save{color:red}}`,
+        );
       },
       { sources: [{ ...cssFile("vendor/kit.css"), variants: { md: "@media (width >= 48rem){$s{$b}}" } }] },
     );

@@ -31,6 +31,11 @@ interface ComposeOptions {
   rebase?: (css: string, source: Source) => string;
   /** Whether to write `candidate`, a composed class under one of the sources' variants, as `md:btn-save`. */
   under?: (candidate: string) => boolean;
+  /**
+   * Given, a form `under` takes whose rules `writeCandidate` refuses is passed to it, with the
+   * message naming the file and line, and left out, rather than failing the stylesheet.
+   */
+  refuse?: (candidate: string, message: string) => void;
 }
 
 /** A stylesheet expanded: its rules, then the composed classes written under a variant, and the classes it composes. */
@@ -88,7 +93,7 @@ export async function expandCompose(css: string, options: ComposeOptions): Promi
 /** As {@link expandCompose}, with the composed classes under a variant apart, and the classes composed. */
 export async function expandParts(
   css: string,
-  { file, sources, edits, rebase, under }: ComposeOptions,
+  { file, sources, edits, rebase, under, refuse }: ComposeOptions,
 ): Promise<Expanded> {
   const inert = blankInert(css);
   const directives = [...inert.matchAll(DIRECTIVE)].map((match) => match.index);
@@ -98,8 +103,9 @@ export async function expandParts(
   }
 
   const lineAt = (index: number) => css.slice(0, index).split("\n").length;
+  const at = (index: number, message: string): string => `${file}:${lineAt(index)}: ${message}`;
   const fail = (index: number, message: string): never => {
-    throw new Error(`${file}:${lineAt(index)}: ${message}`);
+    throw new Error(at(index, message));
   };
   const nodes = parse(css);
   const composed = new Map<string, Composed>();
@@ -260,12 +266,18 @@ export async function expandParts(
 
       // oxlint-disable-next-line no-await-in-loop -- as above
       const rules = await rulesOf(name, [], own.at);
-      let copy = "";
+      let copy: string;
 
       try {
         copy = writeCandidate(candidate, withSubject(rules, classSelector(name)), variants!.table);
       } catch (error) {
-        fail(own.at, error instanceof Error ? error.message : String(error));
+        const message = error instanceof Error ? error.message : String(error);
+
+        if (refuse === undefined) {
+          throw new Error(at(own.at, message));
+        }
+        refuse(candidate, at(own.at, message));
+        continue;
       }
       edits?.replace(css.length, 0, copy.length, own.at);
       forms += copy;
