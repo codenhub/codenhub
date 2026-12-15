@@ -1401,6 +1401,18 @@ describe("--watch", () => {
     return { stop, done };
   }
 
+  it("watches no folder for a ! entry, which names no file to read", async () => {
+    const { stop, done } = await watching("-c", "app/views/**/*.html", "-c", "!**/*.stories.*", "-o", "app.css");
+
+    await settled();
+    writeNow("notes.html", '<i class="ic-heart"></i>\n');
+    await settled();
+    expect(builds()).toBe(1);
+
+    stop.abort();
+    expect(await done).toBe(0);
+  });
+
   it("builds again when a content file changes, and not when it writes its own output", async () => {
     // The output sits in the folder it watches, so a build that saw its own write would never stop.
     const { stop, done } = await watching("-c", "app/views/**/*.html", "-o", "app/views/app.css");
@@ -1897,6 +1909,118 @@ describe("build()", () => {
     await expect(buildCss({} as never, { cwd: project, content: ["app/views/**/*.html"] })).rejects.toThrow(
       /^build\(\)/,
     );
+  });
+});
+
+describe("content ! entries", () => {
+  const STORY = '<table class="data-table"></table>\n';
+
+  async function failureOf(...argv: string[]): Promise<string> {
+    expect(await build(...argv)).toBe(1);
+    expect(stderr).toHaveLength(1);
+
+    return stderr[0] ?? "";
+  }
+
+  beforeEach(async () => {
+    await writeFile(path.join(project, "app", "views", "table.stories.html"), STORY);
+  });
+
+  it("reads a file no ! entry matches", async () => {
+    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+
+    expect(await readOutput()).toContain(".data-table{");
+  });
+
+  it("leaves out the files a ! entry matches, from every other entry", async () => {
+    expect(await build("build", "-c", "app/views/**/*.html", "-c", "!**/*.stories.*", "-o", "app.css")).toBe(0);
+
+    expect(await readOutput()).toBe(
+      `/*! frisket */\n@layer components{.btn{--styles:1}.primary{--styles:1}}@layer utilities{}`,
+    );
+  });
+
+  it("reads a ! entry in the config from the folder the command runs in, with a leading ./", async () => {
+    const config = await writeConfig("stories.config.mjs", 'fixture("styles", ["btn", "data-table"], "components")', [
+      "app/views/**/*.html",
+      "!./app/views/*.stories.html",
+    ]);
+
+    expect(await build("build", "--config", config, "-o", "app.css")).toBe(0);
+
+    expect(await readOutput()).not.toContain(".data-table{");
+  });
+
+  it("builds with a ! entry that matches no file", async () => {
+    expect(await build("build", "-c", "app/views/**/*.html", "-c", "!**/*.none.*", "-o", "app.css")).toBe(0);
+
+    expect(await readOutput()).toContain(".data-table{");
+  });
+
+  it("counts no ! entry as content", async () => {
+    expect(await failureOf("build", "-c", "!**/*.stories.*", "-o", "app.css")).toBe(
+      'frisket: missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
+    );
+  });
+
+  it("fails on an entry whose every file a ! entry leaves out", async () => {
+    expect(
+      await failureOf(
+        "build",
+        "-c",
+        "app/views/**/*.html",
+        "-c",
+        "app/views/*.stories.html",
+        "-c",
+        "!**/*.stories.*",
+        "-o",
+        "app.css",
+      ),
+    ).toBe(
+      'frisket: --content "app/views/*.stories.html" matches only files a ! entry leaves out; name the files to read.',
+    );
+  });
+
+  it.each([
+    ["!", 'frisket: content "!" leaves out nothing; write a glob after the !, as in "!**/*.stories.*".'],
+    ["! ", 'frisket: content "! " leaves out nothing; write a glob after the !, as in "!**/*.stories.*".'],
+    [
+      "!!**/*.stories.*",
+      'frisket: content "!!**/*.stories.*" starts with more than one !; write one, as in "!**/*.stories.*".',
+    ],
+  ])("fails on the ! entry %j", async (entry, message) => {
+    expect(await failureOf("build", "-c", "app/views/**/*.html", "-c", entry, "-o", "app.css")).toBe(message);
+  });
+
+  it.each(["app/views", "app/views/"])(
+    "fails on a ! entry that names the folder %j, with the glob that does",
+    async (folder) => {
+      expect(await failureOf("build", "-c", "app/views/**/*.html", "-c", `!${folder}`, "-o", "app.css")).toBe(
+        `frisket: content "!${folder}" is a folder, and leaves out no file; leave out the files in it, as in "!app/views/**".`,
+      );
+    },
+  );
+
+  it("leaves out files from build()'s content, and never a file given as text", async () => {
+    const { fixture } = (await import(pathToFileURL(path.join(project, "fixtures.mjs")).href)) as {
+      fixture: (name: string, classes: string[], layer: string) => Parameters<typeof buildCss>[0]["sources"][number];
+    };
+    const sources = [fixture("api", ["btn", "data-table", "px-1"], "components")];
+
+    const fromDisk = await buildCss({ sources }, { cwd: project, content: ["app/views/**/*.html", "!**/*.stories.*"] });
+    const fromText = await buildCss(
+      { sources },
+      { cwd: project, content: ["!**/*.stories.*"], files: [{ path: "a.stories.html", text: '<p class="px-1"></p>' }] },
+    );
+
+    expect(fromDisk.css).not.toContain(".data-table{");
+    expect(fromText.css).toContain(".px-1{");
+  });
+
+  it("answers why from the files left after the ! entries", async () => {
+    expect(await build("why", ".data-table", "-c", "app/views/**/*.html", "-c", "!**/*.stories.*")).toBe(0);
+
+    expect(stdout[0]).toBe(".data-table not found");
   });
 });
 

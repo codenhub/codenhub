@@ -43,9 +43,9 @@ Start with [`frisket why .card`](command.md#why-a-rule-stayed-or-went) with your
 
 `frisket` keeps a rule whenever it cannot prove the rule unused. The usual reasons:
 
-- **A file shows the name.** A string that happens to be `"card"` keeps `.card`, a test fixture's `<table>` keeps `table { … }`, and any Markdown file keeps the elements Markdown renders, `table` and `pre` among them. A file read as words, such as `.json`, `.yaml`, or `.py`, shows every word it holds. That is the price of reading without running: an extra rule, never a missing one. Exclude the file through `.gitignore`, or narrow your `--content` globs.
+- **A file shows the name.** A string that happens to be `"card"` keeps `.card`, a test fixture's `<table>` keeps `table { … }`, and any Markdown file keeps the elements Markdown renders, `table` and `pre` among them. A file read as words, such as `.json`, `.yaml`, or `.py`, shows every word it holds. That is the price of reading without running: an extra rule, never a missing one. Leave the file out with a `!` entry in `content`, as `"!**/*.stories.*"` for stories, or narrow your `--content` globs.
 - **Build output is read back.** Under PostCSS, a build folder that `.gitignore` does not exclude is read like any other, and it names every class your last build kept. Ignore it. The command never reads its own output, and skips any file that starts with `/*! frisket */`.
-- **A copy of a package's stylesheet is read.** A copy the source does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or ignore it.
+- **A copy of a package's stylesheet is read.** A copy the source does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or leave it out with a `!` entry, as `"!vendor/**"`.
 - **The rule needs nothing `frisket` checks.** `body`, `:root`, `[open]`, `@font-face`, `@keyframes`, and `@property` always stay, since every page has a body and a root, and the browser sets `open` itself.
 - **A class inside `:not()` or `:where()`.** `.card:not(.flush)` needs only `card`. A rule is dropped only when a class it requires is missing.
 - **The import misses the source.** Import a package by the name its source replaces, as `@codenhub/styles` or, for a Sass `pkg:` URL, a plain `@use "@codenhub/styles"`. A path into its `dist/` folder misses it. For `css(file)`, check that the import reaches that same file. If PostCSS processes the file directly, pass its path as `from` so the plugin can match it.
@@ -87,6 +87,8 @@ Every route fails rather than build without the files you named, and the message
 - **`is a folder … not a file; name the files in it, as in "templates/**/*"`.** An entry names files, not folders. Add a glob for the files inside.
 - **`a * or ** does not enter node_modules, so name the folder to read one`.** A wildcard never wanders into `node_modules`, so a dependency's demo pages cannot keep classes. Name the folder in the entry: `"node_modules/@acme/ui/dist/**/*.js"`.
 - **`a [ in a glob starts a set of characters, so write [[] for a bracket in a name`.** A route file such as `src/routes/[slug]/page.svelte` reads as a glob. Write `src/routes/[[]slug]/page.svelte`, or name the file exactly, since an existing literal path is read as it is.
+- **`matches only files a ! entry leaves out`.** Every file the entry names, a `!` entry leaves out, so it reads nothing. Remove the entry, or narrow the `!` entry.
+- **`is a folder, and leaves out no file`**, for a `!` entry. A glob names files, so `!stories` matches none of the files inside the folder. Write `!stories/**`.
 - **`check the path, or run from the project root`**, from the command, and **`check the path, which is read from the Vite root`** or **`… the working directory`**, from the plugins. The entry is relative to that folder, so the same entry works from one folder and not from another. Run from the project root, or fix the path.
 
 Under Vite, an entry that matched at startup and later matches nothing, because its last file was deleted, does not stop the server; it reads nothing until a file appears.

@@ -8,6 +8,7 @@ import { builtNotices } from "../built.ts";
 import { Claims, cssOf, foundIn } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
 import { loadConfig } from "../config.ts";
+import { splitContent } from "../content.ts";
 import { realPathOf } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
@@ -282,7 +283,9 @@ export const frisket = (config?: Config): Plugin => {
           return rest.length > 0 && top !== ".." && !path.isAbsolute(top!) ? [path.join(real, top!)] : [];
         });
         const folders = new Set([
-          ...content.map((entry) => path.resolve(cwd, globBase(entry))).filter((dir) => dir !== cwd),
+          ...splitContent(content)
+            .include.map((entry) => path.resolve(cwd, globBase(entry)))
+            .filter((dir) => dir !== cwd),
           ...new Set(tops).values().toArray().toSorted(),
         ]);
         // The `.gitignore` of the working directory, which decides what is read, though it holds no class.

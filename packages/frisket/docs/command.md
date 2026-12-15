@@ -86,17 +86,17 @@ frisket.config.mjs, config 2:
 
 ## Options
 
-| Option                   | What it does                                                                                                                                 |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. |
-| `--pages <glob>`         | Built HTML to check, for each config that names no `pages`. `check` needs one of the two; `build` refuses it. Repeat it for more globs.      |
-| `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. `build` requires one of the two. Missing parent folders are created.      |
-| `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                      |
-| `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](configuration.md#report).                          |
-| `--no-minify`            | Write one declaration to a line, for reading the output, rather than minify it.                                                              |
-| `--watch`                | Build again each time a file it read changes, until `Ctrl+C`. See [Watching](#watching).                                                     |
-| `--help`                 | Print the usage and exit.                                                                                                                    |
-| `--version`              | Print the installed version of `frisket` and exit.                                                                                           |
+| Option                   | What it does                                                                                                                                                                                                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. One that starts with `!` leaves files out, as `-c '!**/*.test.*'` ([Leaving files out](configuration.md#leaving-files-out)). |
+| `--pages <glob>`         | Built HTML to check, for each config that names no `pages`. `check` needs one of the two; `build` refuses it. Repeat it for more globs.                                                                                                                                   |
+| `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. `build` requires one of the two. Missing parent folders are created.                                                                                                                                   |
+| `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                                                                                                                                                   |
+| `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](configuration.md#report).                                                                                                                                                       |
+| `--no-minify`            | Write one declaration to a line, for reading the output, rather than minify it.                                                                                                                                                                                           |
+| `--watch`                | Build again each time a file it read changes, until `Ctrl+C`. See [Watching](#watching).                                                                                                                                                                                  |
+| `--help`                 | Print the usage and exit.                                                                                                                                                                                                                                                 |
+| `--version`              | Print the installed version of `frisket` and exit.                                                                                                                                                                                                                        |
 
 **Quote every glob.** Unquoted, your shell expands `templates/**/*.html` into a list of files before `frisket` sees it, and the command stops at the second one with `unexpected argument`. Quoted, `frisket` expands it itself, the same way on every shell and system.
 

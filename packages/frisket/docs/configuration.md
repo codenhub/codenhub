@@ -90,7 +90,22 @@ An entry is a literal path first: a file whose name looks like a glob, such as a
 
 An entry is read relative to the folder the command runs in, or, for the plugins, relative to the Vite root or the working directory. An entry that matches no file stops the build or the server's start, naming the entry, rather than ship a stylesheet without its classes. [Troubleshooting](troubleshooting.md#a-content-entry-matches-no-file) has each reason it gives and its fix.
 
-`content` must be an array of strings, and none may be empty; anything else fails naming the plugin, with an example of the right form.
+### Leaving files out
+
+An entry that starts with `!` leaves out every file its glob matches, on every route: the files the plugins find in the project and the files the other entries name. Stories, tests, and fixtures name classes that no page uses, and their rules ship until they are left out:
+
+```js
+export default {
+  sources: ["./src/app.css"],
+  content: ["!**/*.stories.*", "!**/*.{test,spec}.*", "!src/fixtures/**"],
+};
+```
+
+The glob is matched against each file's path from the folder entries are read from, so `!src/fixtures/**` leaves out that folder of the project and `!**/*.stories.*` every story in it. The order of the entries does not matter, and no entry brings back a file a `!` entry leaves out. `*` and `**` do not match a name that starts with a dot, as in the other entries.
+
+A `!` entry names no file to read, so the command still needs one that does. An entry whose every file a `!` entry leaves out fails, naming it, as does a `!` entry that names a folder, since a glob names files: write `!stories/**`, not `!stories`. A `!` entry that matches no file is fine, so one config file serves projects that have no stories yet. On the command line, quote a `!` entry with single quotes, as `-c '!**/*.stories.*'`, since an interactive Bash or Zsh reads `!` inside double quotes as its history.
+
+`content` must be an array of strings, and none may be empty; anything else fails naming the plugin, with an example of the right form. A `!` with no glob after it, or a second `!`, fails too.
 
 ## `keep`
 

@@ -259,7 +259,22 @@ An entry is a literal path first: a file whose name looks like a glob, such as a
 
 An entry is read relative to the folder the command runs in, or, for the plugins, relative to the Vite root or the working directory. An entry that matches no file stops the build or the server's start, naming the entry, rather than ship a stylesheet without its classes. [Troubleshooting](docs/troubleshooting.md#a-content-entry-matches-no-file) has each reason it gives and its fix.
 
-`content` must be an array of strings, and none may be empty; anything else fails naming the plugin, with an example of the right form.
+### Leaving files out
+
+An entry that starts with `!` leaves out every file its glob matches, on every route: the files the plugins find in the project and the files the other entries name. Stories, tests, and fixtures name classes that no page uses, and their rules ship until they are left out:
+
+```js
+export default {
+  sources: ["./src/app.css"],
+  content: ["!**/*.stories.*", "!**/*.{test,spec}.*", "!src/fixtures/**"],
+};
+```
+
+The glob is matched against each file's path from the folder entries are read from, so `!src/fixtures/**` leaves out that folder of the project and `!**/*.stories.*` every story in it. The order of the entries does not matter, and no entry brings back a file a `!` entry leaves out. `*` and `**` do not match a name that starts with a dot, as in the other entries.
+
+A `!` entry names no file to read, so the command still needs one that does. An entry whose every file a `!` entry leaves out fails, naming it, as does a `!` entry that names a folder, since a glob names files: write `!stories/**`, not `!stories`. A `!` entry that matches no file is fine, so one config file serves projects that have no stories yet. On the command line, quote a `!` entry with single quotes, as `-c '!**/*.stories.*'`, since an interactive Bash or Zsh reads `!` inside double quotes as its history.
+
+`content` must be an array of strings, and none may be empty; anything else fails naming the plugin, with an example of the right form. A `!` with no glob after it, or a second `!`, fails too.
 
 ## `keep`
 
@@ -699,7 +714,7 @@ The command reads only what you name. The plugins read the whole project and let
 
 ### The command
 
-`frisket build` reads the files its `--content` entries and the configuration's `content` name, and nothing else. It does not look around the folder it runs in. An entry that matches no file, or a file it cannot read, fails the build, naming it.
+`frisket build` reads the files its `--content` entries and the configuration's `content` name, less those a `!` entry leaves out, and nothing else. It does not look around the folder it runs in. An entry that matches no file, or a file it cannot read, fails the build, naming it.
 
 ### The plugins
 
@@ -713,7 +728,7 @@ The command reads only what you name. The plugins read the whole project and let
 
 A link to a file is read; a link to a folder is not followed, so a link cycle cannot hang the read. A file or folder the plugin cannot read stops the build, naming it, rather than ship a stylesheet without its classes. The message says to fix its permissions or add it to `.gitignore`.
 
-`content` adds files on top. A file it names is read whatever the rules above say, a stylesheet or a file `.gitignore` excludes included.
+`content` adds files on top. A file it names is read whatever the rules above say, a stylesheet or a file `.gitignore` excludes included. An entry that starts with `!`, as `!**/*.stories.*`, leaves files out instead, for files a project commits that no page uses, such as stories and tests; [Leaving files out](docs/configuration.md#leaving-files-out) has the rules.
 
 ## Copies are skipped
 
@@ -812,17 +827,17 @@ frisket.config.mjs, config 2:
 
 ## Options
 
-| Option                   | What it does                                                                                                                                 |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. |
-| `--pages <glob>`         | Built HTML to check, for each config that names no `pages`. `check` needs one of the two; `build` refuses it. Repeat it for more globs.      |
-| `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. `build` requires one of the two. Missing parent folders are created.      |
-| `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                      |
-| `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](docs/configuration.md#report).                          |
-| `--no-minify`            | Write one declaration to a line, for reading the output, rather than minify it.                                                              |
-| `--watch`                | Build again each time a file it read changes, until `Ctrl+C`. See [Watching](#watching).                                                     |
-| `--help`                 | Print the usage and exit.                                                                                                                    |
-| `--version`              | Print the installed version of `frisket` and exit.                                                                                           |
+| Option                   | What it does                                                                                                                                                                                                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. One that starts with `!` leaves files out, as `-c '!**/*.test.*'` ([Leaving files out](docs/configuration.md#leaving-files-out)). |
+| `--pages <glob>`         | Built HTML to check, for each config that names no `pages`. `check` needs one of the two; `build` refuses it. Repeat it for more globs.                                                                                                                                   |
+| `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. `build` requires one of the two. Missing parent folders are created.                                                                                                                                   |
+| `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                                                                                                                                                   |
+| `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](docs/configuration.md#report).                                                                                                                                                       |
+| `--no-minify`            | Write one declaration to a line, for reading the output, rather than minify it.                                                                                                                                                                                           |
+| `--watch`                | Build again each time a file it read changes, until `Ctrl+C`. See [Watching](#watching).                                                                                                                                                                                  |
+| `--help`                 | Print the usage and exit.                                                                                                                                                                                                                                                 |
+| `--version`              | Print the installed version of `frisket` and exit.                                                                                                                                                                                                                        |
 
 **Quote every glob.** Unquoted, your shell expands `templates/**/*.html` into a list of files before `frisket` sees it, and the command stops at the second one with `unexpected argument`. Quoted, `frisket` expands it itself, the same way on every shell and system.
 
@@ -1758,9 +1773,9 @@ Start with [`frisket why .card`](docs/command.md#why-a-rule-stayed-or-went) with
 
 `frisket` keeps a rule whenever it cannot prove the rule unused. The usual reasons:
 
-- **A file shows the name.** A string that happens to be `"card"` keeps `.card`, a test fixture's `<table>` keeps `table { … }`, and any Markdown file keeps the elements Markdown renders, `table` and `pre` among them. A file read as words, such as `.json`, `.yaml`, or `.py`, shows every word it holds. That is the price of reading without running: an extra rule, never a missing one. Exclude the file through `.gitignore`, or narrow your `--content` globs.
+- **A file shows the name.** A string that happens to be `"card"` keeps `.card`, a test fixture's `<table>` keeps `table { … }`, and any Markdown file keeps the elements Markdown renders, `table` and `pre` among them. A file read as words, such as `.json`, `.yaml`, or `.py`, shows every word it holds. That is the price of reading without running: an extra rule, never a missing one. Leave the file out with a `!` entry in `content`, as `"!**/*.stories.*"` for stories, or narrow your `--content` globs.
 - **Build output is read back.** Under PostCSS, a build folder that `.gitignore` does not exclude is read like any other, and it names every class your last build kept. Ignore it. The command never reads its own output, and skips any file that starts with `/*! frisket */`.
-- **A copy of a package's stylesheet is read.** A copy the source does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or ignore it.
+- **A copy of a package's stylesheet is read.** A copy the source does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or leave it out with a `!` entry, as `"!vendor/**"`.
 - **The rule needs nothing `frisket` checks.** `body`, `:root`, `[open]`, `@font-face`, `@keyframes`, and `@property` always stay, since every page has a body and a root, and the browser sets `open` itself.
 - **A class inside `:not()` or `:where()`.** `.card:not(.flush)` needs only `card`. A rule is dropped only when a class it requires is missing.
 - **The import misses the source.** Import a package by the name its source replaces, as `@codenhub/styles` or, for a Sass `pkg:` URL, a plain `@use "@codenhub/styles"`. A path into its `dist/` folder misses it. For `css(file)`, check that the import reaches that same file. If PostCSS processes the file directly, pass its path as `from` so the plugin can match it.
@@ -1802,6 +1817,8 @@ Every route fails rather than build without the files you named, and the message
 - **`is a folder … not a file; name the files in it, as in "templates/**/*"`.** An entry names files, not folders. Add a glob for the files inside.
 - **`a * or ** does not enter node_modules, so name the folder to read one`.** A wildcard never wanders into `node_modules`, so a dependency's demo pages cannot keep classes. Name the folder in the entry: `"node_modules/@acme/ui/dist/**/*.js"`.
 - **`a [ in a glob starts a set of characters, so write [[] for a bracket in a name`.** A route file such as `src/routes/[slug]/page.svelte` reads as a glob. Write `src/routes/[[]slug]/page.svelte`, or name the file exactly, since an existing literal path is read as it is.
+- **`matches only files a ! entry leaves out`.** Every file the entry names, a `!` entry leaves out, so it reads nothing. Remove the entry, or narrow the `!` entry.
+- **`is a folder, and leaves out no file`**, for a `!` entry. A glob names files, so `!stories` matches none of the files inside the folder. Write `!stories/**`.
 - **`check the path, or run from the project root`**, from the command, and **`check the path, which is read from the Vite root`** or **`… the working directory`**, from the plugins. The entry is relative to that folder, so the same entry works from one folder and not from another. Run from the project root, or fix the path.
 
 Under Vite, an entry that matched at startup and later matches nothing, because its last file was deleted, does not stop the server; it reads nothing until a file appears.
