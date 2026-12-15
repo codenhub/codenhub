@@ -715,7 +715,7 @@ describe("href", () => {
       expect(href).toBe(`/files/${encodeURIComponent(splat)}`);
       const [match] = context.router.match(href);
       expect(match?.pattern).toBe("/files/*");
-      expect(decodeURIComponent(String(match?.params["*"]))).toBe(splat);
+      expect(decodeURIComponent(String((match?.params as Record<string, unknown> | undefined)?.["*"]))).toBe(splat);
       await context.router.navigate("/files/*" as never, { params: { "*": splat } } as never);
       expect(context.navigation.historyUrls.at(-1)).toBe(`https://app.test${href}`);
     },
