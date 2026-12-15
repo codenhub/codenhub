@@ -2,7 +2,7 @@
 title: Temas
 description: Modo claro y oscuro, reemplazar la paleta con los colores de marca, definir una intención propia, fijar un tamaño más denso para una interfaz de aplicación, y cada token de color, intención, base y fuente con su valor por defecto.
 order: 5
-source: 7c49075a24130f613ce848ce08a3d7b9d92b139b
+source: c691423cb52fd3d37eda20f759a5ecabdad3d711
 ---
 
 # Temas
@@ -236,6 +236,18 @@ Una clase de intención define estos siete huecos, y los componentes los leen. C
 `--intent-color` e `--intent-strong` no son intercambiables. El color base se elige para rellenar con él; el tono strong se elige para leerse sobre la página, y sobre una superficie `.solid` neutra, donde un componente con intención conserva su propio color de texto. Un componente soft o ghost imprime el tono strong, y por eso un warning soft se lee en amber-950 mientras que uno sólido se rellena con amber-600.
 
 El tono strong también tiene que seguir siendo reconociblemente de su propio matiz. En una página oscura, el tono `-100` de cada familia es un tinte pálido casi sin color en tamaños pequeños: un badge success soft y uno destructive soft se leerían los dos como blancos. Por eso los tonos strong oscuros son `-300`, y los tintes bajo ellos son `-900`, que mide 5.0:1 o más dondequiera que un relleno parcial contenga texto, y más de 9:1 sobre la página.
+
+Los tonos strong claros de success, warning, destructive e info son `-950`, el tono más oscuro, porque una superficie `.solid` neutral es el fondo más difícil que encuentran: un relleno del 20% del color de texto de la página, bajo un componente que conserva el texto de su propia intención. Un paso más claro no aguanta ahí: con `-800`, un botón destructive soft sobre esa superficie midió 3.72:1 en reposo y 2.93:1 bajo el puntero, por debajo del 4.5:1 que necesita el texto normal, y `-900` todavía dejaba los botones soft destructive, success y warning entre 3.56:1 y 4.17:1 bajo el puntero. Con `-950` el mínimo es 5.73:1. El coste es el matiz: en tamaños pequeños, un `.hint.destructive` se lee casi negro junto a un hint neutral.
+
+Cuando una parte de tu página solo pone texto de intención sobre la propia página, nunca sobre una superficie `.solid`, define ahí un tono strong más claro. Los mensajes de error bajo los campos de un formulario son el caso habitual:
+
+```css
+.form-errors {
+  --color-destructive-strong: light-dark(var(--color-rose-700), var(--color-rose-300));
+}
+```
+
+`rose-700` mide 5.80:1 sobre la página y 5.04:1 sobre el tinte destructive, así que se lee claramente como rojo y sigue superando 4.5:1. Vuelve a medir el mismo par antes de usarlo sobre una superficie que el paquete rellena.
 
 `--intent-border` existe para que un borde neutro siga siendo el gris discreto de los bordes y no el color del texto. Todo lo que dibuja una línea lo lee: bordes de los controles, líneas divisorias de las tablas, divisores, teclas y barras de las citas.
 
