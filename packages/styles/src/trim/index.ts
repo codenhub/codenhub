@@ -1,4 +1,4 @@
-import { type ClassSet, type Node, parse } from "frisket";
+import { type ClassSet, type Node, parse } from "frisket/source";
 
 import type { Utilities } from "./generate";
 import { type ClassTable, CLASSES_TABLE, withVariants } from "./own";
@@ -8,7 +8,7 @@ export { CLASSES_TABLE } from "./own";
    stylesheets, the tables its build writes, and the classes a project names. */
 import { readPackageFile } from "./package";
 
-export { findClasses } from "frisket";
+export { findClasses } from "frisket/source";
 export { isPackageCopy } from "./classes";
 export { findPackageRoot, readAestheticNames, readPackageFileSync, readShippedSizes, resolveExport } from "./package";
 export { generate, UTILITIES_TABLE, utilitiesOf } from "./generate";

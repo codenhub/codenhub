@@ -7,7 +7,8 @@
  */
 import path from "node:path";
 
-import { purge, serialize, type Source } from "frisket";
+import { LAYER_ORDER } from "@codenhub/style-system";
+import { purge, serialize, type Source } from "frisket/source";
 
 import {
   CLASSES_TABLE,
@@ -117,7 +118,7 @@ export function styles({ aesthetics = [] }: StylesOptions = {}): Source {
       const trees = await Promise.all(sources.map((source) => readSource(source, own)));
 
       // The utilities go into the package's complete stylesheets, never into an aesthetic.
-      return trees
+      const css = trees
         .map((tree, index) => {
           const source = sources[index]!;
           const written = Object.hasOwn(utilities.table.rules, source)
@@ -127,8 +128,31 @@ export function styles({ aesthetics = [] }: StylesOptions = {}): Source {
           return serialize(purge(written, used));
         })
         .join("");
+
+      return withLayerOrder(css);
     },
   };
+}
+
+/* The order of the four layers, after the stylesheet's head comments, so it
+   holds whichever stylesheet a page loads first, even when the trimmed rules
+   leave a layer out. `frisket` writes it for no source since 0.6. */
+function withLayerOrder(css: string): string {
+  let head = 0;
+
+  while (css.startsWith("/*!", head)) {
+    const end = css.indexOf("*/", head);
+
+    if (end === -1) {
+      break;
+    }
+    head = end + 2;
+    if (css[head] === "\n") {
+      head += 1;
+    }
+  }
+
+  return css.slice(0, head) + LAYER_ORDER + css.slice(head);
 }
 
 export default styles;

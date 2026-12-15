@@ -248,7 +248,7 @@
     "build:classes": "node scripts/build-classes.mjs",
     "build:utilities": "node scripts/build-utilities.mjs",
     "build:compose": "node scripts/build-compose.mjs",
-    "build:frisket": "tsdown src/frisket.ts --format esm --no-clean --no-fixed-extension --dts --deps.never-bundle frisket",
+    "build:frisket": "tsdown src/frisket.ts --format esm --no-clean --no-fixed-extension --dts --deps.never-bundle frisket --deps.always-bundle @codenhub/style-system",
     "prepublishOnly": "pnpm --filter=@codenhub/icons build && pnpm build && pnpm typecheck && pnpm test",
     "status:npm": "npm view @codenhub/styles version dist-tags time --json && npm dist-tag ls @codenhub/styles && npm access get status @codenhub/styles",
     "status:pack": "npm pack --dry-run --ignore-scripts",
@@ -278,7 +278,7 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "frisket": "^0.3.0 || ^0.4.0 || ^0.5.1"
+    "frisket": "^0.6.0"
   },
   "peerDependenciesMeta": {
     "frisket": {
@@ -289,6 +289,9 @@
     "node": ">=24"
   },
   "codenhub": {
+    "bundled": [
+      "@codenhub/style-system"
+    ],
     "label": "StyleKit",
     "status": "active",
     "docs": {

@@ -20,7 +20,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { compile, optimize, Polyfills } from "@tailwindcss/node";
-import { parse, serialize, splitTop } from "frisket";
+import { parse, serialize, splitTop } from "frisket/source";
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const PROBE = "zz-probe";

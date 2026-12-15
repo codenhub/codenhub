@@ -1,5 +1,5 @@
 import { LAYERS, VARIANTS } from "@codenhub/style-system";
-import { classSelector, format, parse, writeCandidate } from "frisket";
+import { classSelector, format, parse, writeCandidate } from "frisket/source";
 
 import { carriesNotice, describeFamilyNotice } from "../catalog/attribution.js";
 import { isMotionName, parseIconClass, resolveIconClassName, splitIconCandidate } from "../core/class-names.js";
@@ -501,7 +501,7 @@ function iconSetCss(
       order.indexOf(first.variant) - order.indexOf(second.variant) || first.candidate.localeCompare(second.candidate),
   );
   for (const { candidate, source } of sorted) {
-    chunks.push(format(parse(writeCandidate(candidate, source))).trimEnd());
+    chunks.push(format(parse(writeCandidate(candidate, source, VARIANTS))).trimEnd());
   }
 
   return {

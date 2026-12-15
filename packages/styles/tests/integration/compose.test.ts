@@ -2,8 +2,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { type Node, parse, serialize } from "frisket";
 import { frisket } from "frisket/postcss";
+import { type Node, parse, serialize } from "frisket/source";
 import postcss, { type AtRule, type Rule } from "postcss";
 import { describe, expect, it } from "vitest";
 
