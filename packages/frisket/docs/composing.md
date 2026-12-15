@@ -78,7 +78,23 @@ Where the result differs from writing the classes in your markup, write the rule
   ```
 
 - **A class you composed in the same stylesheet**, in any order: `.btn-danger { @compose btn-save destructive; }` takes `.btn-save`'s rules and its declarations. A class composed in another stylesheet cannot be composed, since each stylesheet is expanded on its own.
-- **No variant.** `@compose md:btn` fails. A composed class under a variant in your markup, as `md:btn-save`, gets no rule either, for now: write the variant classes themselves, as `md:btn md:primary`, where you need one.
+- **No variant inside `@compose`.** `@compose md:btn` fails. Write the variant in your markup instead, as the next section shows.
+
+## Under a variant
+
+A composed class takes the variants of your sources, in your markup, as any of their classes does:
+
+```html
+<!-- A plain link on a phone, the saved button from `md` up. -->
+<a class="link md:btn-save" href="/save">Save</a>
+```
+
+`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` included, inside the variant's media query. The variants are the ones your sources list in their [`variants`](writing-a-source.md#variants-optional) table; with no source that lists one, `md:btn-save` gets no rule.
+
+- **Only the forms your files name are written**, on every route, so a class you compose costs nothing under the variants no page uses. In `vite dev`, the stylesheet updates when a page first names a new one.
+- **After your stylesheet's own rules**, in the `@layer` its rule was in, and in the order of the variants in the table: a variant the table lists later comes after one it lists earlier, so it wins between selectors of the same specificity. With a table that lists `md` before `lg`, `lg:btn-save` overrides `md:btn-save`, which overrides `btn-save`. A variant that adds to the selector, as `hover` writes `.hover\:btn-save:hover`, outweighs `btn-save` wherever it matches, wherever the table lists it.
+- **Two sources that give a variant different CSS** fail when you write a class under that variant, naming the variant and both sources. A variant only one source gives, or that both give alike, works.
+- **A form whose rules cannot be copied fails only when you write it.** A composed class whose rules include one that cannot be written under a variant, such as an `@keyframes`, works as it is, and fails, naming your stylesheet and line, when your markup names it under a variant.
 
 ## Where it works
 
@@ -88,7 +104,7 @@ The same stylesheet works on every route, with no option to set:
 - **[PostCSS](postcss.md):** every stylesheet the plugin runs on, including the files `postcss-import` inlines, whichever runs first.
 - **[The command](command.md):** list your stylesheet as a `css(file)` source, as you would to trim it, and the command expands it before trimming it.
 
-On the command, a composed class no file names is trimmed with the rest of the stylesheet. On the plugins it is always written, as every rule of your own stylesheet is.
+On the command, a composed class no file names is trimmed with the rest of the stylesheet. On the plugins it is always written, as every rule of your own stylesheet is. A composed class under a variant is written only where a file names it, on every route.
 
 ## Errors
 

@@ -1,4 +1,4 @@
-import { expandCompose, hasCompose, rulesNaming } from "../compose.ts";
+import { expandParts, hasCompose, rulesNaming } from "../compose.ts";
 import { type ModuleRules, moduleRulesOf } from "../modules.ts";
 import { Edits, Positions } from "../positions.ts";
 import type { LanguageName, Reader } from "../readers.ts";
@@ -15,6 +15,7 @@ import {
   unescapeIdent,
 } from "../tree.ts";
 import type { UnreferencedKind } from "../unreferenced.ts";
+import { conflictError, formOf, variantTable } from "../variants.ts";
 import type { Paths } from "./paths.ts";
 import { rebase } from "./rebase.ts";
 
@@ -49,6 +50,15 @@ export interface Source {
    * `undefined` when `name` is not a class it composes, so the next source is asked.
    */
   compose?(name: string): string | undefined | Promise<string | undefined>;
+  /**
+   * The variants a class composed in a project's stylesheet takes, as `md:btn-save`: each
+   * variant's CSS by name, with `$s` for the selector and `$b` for the body, the table
+   * `writeCandidate` takes. The forms are written in the table's order, its properties' order as
+   * JavaScript enumerates them, which puts a name that is a whole number, as `2`, before the
+   * others. A composed class written under a variant two sources give different CSS fails,
+   * naming both sources.
+   */
+  readonly variants?: Readonly<Record<string, string>>;
 }
 
 /** What a configuration file exports, and the plugins take. */
@@ -177,6 +187,8 @@ export async function loadStylesheets(sources: readonly Source[], onNotice?: (no
  */
 export function stylesheet(file: string, resolved: string, readText: () => string, paths: Paths): Source {
   let tree: readonly Node[] | undefined;
+  // The tree without its composed classes under a variant, which only a page that names one keeps.
+  let plain: readonly Node[] | undefined;
   // The file as read, before `@compose` is expanded, which `compose` gives the rules of.
   let original: readonly Node[] | undefined;
   // The file as read, which a copy of it matches, and as expanded.
@@ -184,13 +196,26 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
   let expansion = new Edits();
   let classes = new Set<string>();
   let rules: ModuleRules | undefined;
+  /* Each composed class under a variant that cannot be written, as `md:btn-save` under a variant
+     two sources give different CSS, with the error it fails with once a page names it. */
+  let refused = new Map<string, Error>();
 
-  const use = (read: string, expanded: string): void => {
+  const use = (read: string, expanded: string, forms = ""): void => {
     text = read;
     original = undefined;
-    tree = parse(expanded);
+    plain = parse(expanded);
+    tree = forms === "" ? plain : [...plain, ...parse(forms)];
     classes = classesOf(tree);
     rules = undefined;
+  };
+  const assertWritable = (found: ReadonlySet<string>): void => {
+    for (const word of found) {
+      const error = refused.get(word);
+
+      if (error !== undefined) {
+        throw error;
+      }
+    }
   };
   const read = (): readonly Node[] => {
     if (tree === undefined) {
@@ -211,7 +236,7 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
     isClass(word) {
       read();
 
-      return classes.has(word);
+      return classes.has(word) || refused.has(word);
     },
     isCopy(content) {
       read();
@@ -219,6 +244,8 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
       return content === text;
     },
     css(found) {
+      assertWritable(found);
+
       return serialize(purgeWithin(read(), found, new Set()));
     },
     compose(name) {
@@ -264,7 +291,28 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
       }
       // Read before expanding, so a `@compose` of this file composes the file's own classes.
       original = parse(read);
-      use(read, await expandCompose(read, { file, sources, edits, rebase: rebaseComposed(resolved, paths) }));
+      const variants = variantTable(sources);
+      const unwritable = new Map<string, Error>();
+
+      /* Every composed class under every variant, which the trim keeps only
+         where a page names it, as it does the file's other classes. One it
+         cannot write fails only then. */
+      const expanded = await expandParts(read, {
+        file,
+        sources,
+        edits,
+        rebase: rebaseComposed(resolved, paths),
+        under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)![0]),
+        refuse: (candidate, message) => unwritable.set(candidate, new Error(message)),
+      });
+
+      for (const [variant, conflict] of variants.conflicts) {
+        for (const name of expanded.composed) {
+          unwritable.set(`${variant}:${name}`, conflictError(`${variant}:${name}`, variant, conflict));
+        }
+      }
+      use(read, expanded.css, expanded.forms);
+      refused = unwritable;
       expansion = edits;
 
       const lineOf = lineIn(text, expansion);
@@ -283,10 +331,21 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
       }
     },
     cssFor(found, inside, onDrop, edits) {
+      assertWritable(found);
+
       return serialize(purgeWithin(read(), found, inside ?? new Set(), onDrop, edits));
     },
-    bytes: () => new TextEncoder().encode(serialize(read())).length,
-    untrimmed: () => serialize(read()),
+    // Without the composed classes under a variant, which no copy of the file holds.
+    bytes() {
+      read();
+
+      return new TextEncoder().encode(serialize(plain!)).length;
+    },
+    untrimmed() {
+      read();
+
+      return serialize(plain!);
+    },
   });
 
   return source;

@@ -884,6 +884,54 @@ describe("frisket/postcss: @compose", () => {
     expect(css).toBe(`@layer components{.btn-save{padding:1rem}}.btn-save:hover{color:blue}.btn-save{margin:0}`);
   });
 
+  it("writes a composed class under each variant a page names, after the stylesheet's rules", async () => {
+    const variants = { md: "@media (width >= 48rem){$s{$b}}", lg: "@media (width >= 64rem){$s{$b}}" };
+    await writeFiles({ "index.html": `<p class="btn-save lg:btn-save">Hi</p>` });
+
+    const { css } = await run(`.btn-save{@compose btn;margin:0}a{}`, { sources: [{ ...composing(), variants }] });
+
+    expect(css).toBe(
+      "@layer components{.btn-save{padding:1rem}}.btn-save{margin:0}a{}" +
+        String.raw`@layer components{@media (width >= 64rem){.lg\:btn-save{padding:1rem}}}@media (width >= 64rem){.lg\:btn-save{margin:0}}`,
+    );
+  });
+
+  it("writes a class whose name is not ASCII under a variant a page names", async () => {
+    const variants = { md: "@media (width >= 48rem){$s{$b}}" };
+    await writeFiles({ "index.html": `<p class="md:café">Hi</p>` });
+
+    const { css } = await run(`.café{@compose btn}`, { sources: [{ ...composing(), variants }] });
+
+    expect(css).toContain(String.raw`@layer components{@media (width >= 48rem){.md\:café{padding:1rem}}}`);
+  });
+
+  it("watches the files it read for the forms under a variant, in a stylesheet that only composes", async () => {
+    const variants = { md: "@media (width >= 48rem){$s{$b}}" };
+    await writeFiles({ "templates/page.html": `<p class="md:btn-save">Hi</p>` });
+    const from = path.join(project, "src", "app.css");
+
+    const { css, messages } = await run(`.btn-save{@compose btn}`, {
+      sources: [{ ...composing(), variants }],
+      content: ["templates/*.html"],
+    });
+
+    expect(css).toContain(String.raw`.md\:btn-save{padding:1rem}`);
+    expect(messages).toEqual([
+      { type: "dir-dependency", plugin: "frisket", dir: path.join(project, "templates"), glob: "**/*", parent: from },
+    ]);
+  });
+
+  it("watches nothing in a stylesheet that only composes, with no source that gives variants", async () => {
+    await writeFiles({ "templates/page.html": `<p class="btn-save">Hi</p>` });
+
+    const { messages } = await run(`.btn-save{@compose btn}`, {
+      sources: [composing()],
+      content: ["templates/*.html"],
+    });
+
+    expect(messages).toEqual([]);
+  });
+
   it("is expanded in rules another plugin adds after frisket reads the stylesheet, as postcss-import inlines them", async () => {
     const inline: AcceptedPlugin = {
       postcssPlugin: "fixture-inline",

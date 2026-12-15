@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { expandCompose } from "./compose.ts";
-import { css, loadStylesheets, rebaseComposed, type Source } from "./source.ts";
+import { css, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "./source.ts";
 
 // A source that composes `btn` and `primary`, each with a rule in its own layer, as a package's would.
 const RULES: Record<string, string> = {
@@ -243,6 +243,136 @@ describe("css(file): compose", () => {
       }),
     ).resolves.toBe(
       '.btn-save{background:url(../vendor/kit/bg.png),url("data:image/png;base64,AA"),url(/root.png),url(https://x.test/a.png)}',
+    );
+  });
+});
+
+describe("a composed class under a variant", () => {
+  const VARIANTS = {
+    md: "@media (width >= 48rem){$s{$b}}",
+    lg: "@media (width >= 64rem){$s{$b}}",
+    hover: "$s:hover{$b}",
+  };
+  const withVariants = (variants: Record<string, string> = VARIANTS, name = "fixture-kit"): Source => ({
+    ...kit(),
+    name,
+    variants,
+  });
+  const under = (css: string, found: readonly string[], sources: readonly Source[] = [withVariants()]) =>
+    expandCompose(css, { file: "src/app.css", sources, under: (candidate) => found.includes(candidate) });
+
+  it("writes the found form after every rule of the stylesheet, in the layer its rule was in", async () => {
+    await expect(under(".btn-save{@compose primary}\na{}", ["md:btn-save"])).resolves.toBe(
+      "@layer utilities{@layer families{.btn-save{--intent:blue}}}\na{}" +
+        String.raw`@layer utilities{@layer families{@media (width >= 48rem){.md\:btn-save{--intent:blue}}}}`,
+    );
+  });
+
+  it("brings the declarations beside @compose along", async () => {
+    await expect(under(".btn-save{@compose primary;margin:0}", ["hover:btn-save"])).resolves.toBe(
+      "@layer utilities{@layer families{.btn-save{--intent:blue}}}.btn-save{margin:0}" +
+        String.raw`@layer utilities{@layer families{.hover\:btn-save:hover{--intent:blue}}}.hover\:btn-save:hover{margin:0}`,
+    );
+  });
+
+  it("writes only the found forms, in the order of the variants", async () => {
+    const css = await under(".a{@compose primary}.b{@compose primary}", ["lg:a", "md:b", "md:a"]);
+    const forms = [...css.matchAll(/\.(\w+)\\:(\w)\{/g)].map(([, variant, name]) => `${variant}:${name}`);
+
+    expect(forms).toEqual(["md:a", "md:b", "lg:a"]);
+    expect(css).not.toContain("hover");
+  });
+
+  it("writes nothing under a variant when no source gives one, or none is found", async () => {
+    await expect(under(".a{@compose primary}", ["md:a"], [kit()])).resolves.toBe(
+      "@layer utilities{@layer families{.a{--intent:blue}}}",
+    );
+    await expect(under(".a{@compose primary}", [])).resolves.toBe(
+      "@layer utilities{@layer families{.a{--intent:blue}}}",
+    );
+  });
+
+  it("writes a class whose name is not ASCII under a variant", async () => {
+    await expect(under(".café{@compose primary}", ["md:café"])).resolves.toContain(
+      String.raw`@media (width >= 48rem){.md\:café{--intent:blue}}`,
+    );
+  });
+
+  it("writes a class under a variant named __proto__", async () => {
+    const css = await under(
+      ".a{@compose primary}",
+      ["__proto__:a"],
+      [withVariants({ ["__proto__"]: "@media print{$s{$b}}" })],
+    );
+
+    expect(css).toContain(String.raw`@media print{.__proto__\:a{--intent:blue}}`);
+  });
+
+  it("fails on a form whose rules cannot be written under a variant only where it is used, naming the line", async () => {
+    const spinning = { ...withVariants(), compose: () => "&{rotate:0}@keyframes spin{to{rotate:1turn}}" };
+    const refused: string[] = [];
+
+    await expect(under("a{}\n.a{@compose spin}", ["md:a"], [spinning])).rejects.toThrow(/^src\/app\.css:2: /);
+    await expect(under("a{}\n.a{@compose spin}", [], [spinning])).resolves.not.toContain("md");
+    await expect(
+      expandCompose(".a{@compose spin}", {
+        file: "src/app.css",
+        sources: [spinning],
+        under: () => true,
+        refuse: (candidate) => refused.push(candidate),
+      }),
+    ).resolves.not.toContain("md");
+    expect(refused).toEqual(["md:a", "lg:a", "hover:a"]);
+  });
+
+  it("fails on a variant two sources give different CSS only where it is used, naming both", async () => {
+    const sources = [withVariants(), withVariants({ md: "@media (width >= 40rem){$s{$b}}" }, "other-kit")];
+
+    await expect(under(".a{@compose primary}", ["md:a"], sources)).rejects.toThrow(
+      'src/app.css:1: md:a cannot be written: fixture-kit and other-kit give the variant "md" different CSS.',
+    );
+    await expect(under(".a{@compose primary}", ["lg:a"], sources)).resolves.toContain(String.raw`.lg\:a`);
+    await expect(
+      under(".a{@compose primary}", ["md:a"], [withVariants(), withVariants(VARIANTS, "same")]),
+    ).resolves.toContain(String.raw`.md\:a`);
+  });
+
+  it("keeps the forms of a css(file) stylesheet a page names, and leaves them out of its size", async () => {
+    const app = css("src/app.css", { text: ".btn-save{@compose primary}" });
+
+    await loadStylesheets([withVariants(), app]);
+
+    expect(app.isClass("md:btn-save")).toBe(true);
+    expect(app.isClass("sm:btn-save")).toBe(false);
+    const md = app.css(new Set(["md:btn-save"]));
+
+    expect(md).toContain(String.raw`@media (width >= 48rem){.md\:btn-save{--intent:blue}}`);
+    expect(md).not.toContain(".btn-save{");
+    expect(md).not.toContain("64rem");
+    expect(app.css(new Set(["btn-save"]))).not.toContain("@media");
+    expect(stylesheetOf(app)!.untrimmed()).toBe("@layer utilities{@layer families{.btn-save{--intent:blue}}}");
+  });
+
+  it("writes a css(file) form whose rules cannot be written under a variant only once a page names it", async () => {
+    const spinning = { ...withVariants(), compose: () => "&{rotate:0}@keyframes spin{to{rotate:1turn}}" };
+    const app = css("src/app.css", { text: "a{}\n.btn-save{@compose spin}" });
+
+    await loadStylesheets([spinning, app]);
+
+    expect(app.isClass("md:btn-save")).toBe(true);
+    expect(app.css(new Set(["btn-save"]))).toContain("@keyframes spin");
+    expect(() => app.css(new Set(["md:btn-save"]))).toThrow(/^src\/app\.css:2: /);
+  });
+
+  it("claims a css(file) form under a variant two sources disagree on, and fails once a page names it", async () => {
+    const app = css("src/app.css", { text: ".btn-save{@compose primary}" });
+
+    await loadStylesheets([withVariants(), withVariants({ md: "x" }, "other-kit"), app]);
+
+    expect(app.isClass("md:btn-save")).toBe(true);
+    expect(app.css(new Set(["lg:btn-save"]))).toContain(String.raw`.lg\:btn-save`);
+    expect(() => app.css(new Set(["md:btn-save"]))).toThrow(
+      'md:btn-save cannot be written: fixture-kit and other-kit give the variant "md" different CSS.',
     );
   });
 });

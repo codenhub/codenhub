@@ -442,6 +442,28 @@ export default { sources: [fixture("kit", [], "components", { compose: (name) =>
     );
   });
 
+  it("writes a composed class under each variant a file names, and no other", async () => {
+    await writeFile(path.join(project, "app.src.css"), ".btn-save{@compose btn;margin:0}\n.card{color:red}");
+    await writeFile(
+      path.join(project, "compose.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+import { fixture } from "./fixtures.mjs";
+const variants = { md: "@media (width >= 48rem){$s{$b}}", lg: "@media (width >= 64rem){$s{$b}}" };
+export default { sources: [fixture("kit", [], "components", { compose: (name) => ({ btn: "&{padding:1rem}" })[name], variants }), css(${JSON.stringify(path.join(project, "app.src.css"))})] };
+`,
+    );
+    await writeFile(path.join(project, "app", "views", "show.html"), '<button class="md:btn-save">Save</button>\n');
+
+    expect(await build("build", "--config", "compose.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      0,
+    );
+
+    expect(await readOutput()).toBe(
+      String.raw`/*! frisket */
+@layer components{}@media (width >= 48rem){.md\:btn-save{padding:1rem}}@media (width >= 48rem){.md\:btn-save{margin:0}}`,
+    );
+  });
+
   it("composes the classes of a plain stylesheet, keeping its paths and what the copy reads", async () => {
     const kit = path.join(project, "vendor", "kit", "kit.css");
     const app = path.join(project, "styles", "app.src.css");
@@ -469,6 +491,39 @@ export default { dropUnreferenced: true, sources: [css(${JSON.stringify(kit)}), 
       `/*! frisket */
 :root{--kit-speed:1s}@keyframes kit-spin{to{rotate:1turn}}.btn-save{background:url(./vendor/kit/bg.png)}.btn-save:not(.btn-save:disabled):hover{color:red}.btn-save{animation:kit-spin var(--kit-speed)}`,
     );
+  });
+
+  // A composed class whose rules hold one no variant can wrap, which fails only under a variant a file names.
+  const writeSpinning = async (page: string): Promise<void> => {
+    await writeFile(path.join(project, "app.src.css"), ".card{color:red}\n.btn-save{@compose btn}");
+    await writeFile(
+      path.join(project, "compose.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+import { fixture } from "./fixtures.mjs";
+const variants = { md: "@media (width >= 48rem){$s{$b}}" };
+const compose = () => "&{rotate:0}@keyframes spin{to{rotate:1turn}}";
+export default { sources: [fixture("kit", [], "components", { compose, variants }), css(${JSON.stringify(path.join(project, "app.src.css"))})] };
+`,
+    );
+    await writeFile(path.join(project, "app", "views", "show.html"), `${page}\n`);
+  };
+
+  it("writes a composed class whose rules no variant can wrap when no file names it under one", async () => {
+    await writeSpinning('<button class="btn-save">Save</button>');
+
+    expect(await build("build", "--config", "compose.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      0,
+    );
+    expect(await readOutput()).toContain("@keyframes spin");
+  });
+
+  it("fails naming the stylesheet and line of a composed class whose rules no variant can wrap, named under one", async () => {
+    await writeSpinning('<button class="md:btn-save">Save</button>');
+
+    expect(await build("build", "--config", "compose.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      1,
+    );
+    expect(stderr).toEqual([expect.stringMatching(/^frisket: .*app\.src\.css:2: /)]);
   });
 
   it("fails naming the stylesheet and line of a @compose it cannot expand", async () => {
@@ -2340,6 +2395,26 @@ describe("failures", () => {
       "a source with no delivery",
       'export default { sources: [{ name: "x", isClass: () => true, css: () => "" }] };',
       "source 1, x, has no delivery",
+    ],
+    [
+      "variants that are not CSS by name",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "", variants: { md: 1 } }] };',
+      "source 1, x, has variants that are not CSS by name",
+    ],
+    [
+      "a variant named with a colon",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "", variants: { "md:x": "$s{$b}" } }] };',
+      'source 1, x, has the variant "md:x", which no class can be written under',
+    ],
+    [
+      "a variant named with a space",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "", variants: { "md x": "$s{$b}" } }] };',
+      'source 1, x, has the variant "md x", which no class can be written under',
+    ],
+    [
+      "a variant named with nothing",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "", variants: { "": "$s{$b}" } }] };',
+      'source 1, x, has the variant "", which no class can be written under',
     ],
     [
       "content that is not a list",

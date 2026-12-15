@@ -327,6 +327,7 @@ export interface Source {
     isCopy?(text: string): boolean | Promise<boolean>;
     css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
     compose?(name: string): string | undefined | Promise<string | undefined>;
+    readonly variants?: Readonly<Record<string, string>>;
 }
 ```
 
@@ -347,6 +348,14 @@ readonly name: string;
 ```
 
 Named in messages, as `@codenhub/icons`.
+
+#### Source › variants
+
+```ts
+readonly variants?: Readonly<Record<string, string>>;
+```
+
+The variants a class composed in a project's stylesheet takes, as `md:btn-save`: each variant's CSS by name, with `$s` for the selector and `$b` for the body, the table `writeCandidate` takes. The forms are written in the table's order, its properties' order as JavaScript enumerates them, which puts a name that is a whole number, as `2`, before the others. A composed class written under a variant two sources give different CSS fails, naming both sources.
 
 #### Source › compose
 

@@ -16,6 +16,7 @@ import {
   unescapeIdent,
 } from "./tree.ts";
 import { mentionsIn, UNREFERENCED_KINDS } from "./unreferenced.ts";
+import { formOf, type VariantTable, variantTable } from "./variants.ts";
 
 /** What every stylesheet the command writes starts with. */
 export const HEAD = "/*! frisket */";
@@ -76,8 +77,10 @@ export class Claims {
   #modules: readonly ListedModule[] | undefined;
   // The classes `keep` names, which a module keeps whatever its importers read.
   readonly #kept: ReadonlySet<string>;
-  /** The words any source claims, as `findClasses` asks. */
-  readonly known = { has: (word: string) => this.claimants(word).length > 0 };
+  /** The words any source claims, and each {@link isUnclaimedForm}, as `findClasses` asks. */
+  readonly known = { has: (word: string) => this.claimants(word).length > 0 || this.isUnclaimedForm(word) };
+  // Every source's variants, merged, read the first time a word is.
+  #variants: VariantTable | undefined;
 
   /** How each file is read, by the ending of its name. */
   readonly #languages: LanguageTable;
@@ -168,6 +171,23 @@ export class Claims {
     );
 
     return this.#ownFiles.has(this.#realPath(file));
+  }
+
+  /**
+   * Whether `word` is a class under one of the sources' variants that no source claims, nor any
+   * part of it, as `md:btn-save` for a class a project's stylesheet composes. It is found whole,
+   * so the plugins write it, and reading it by its parts would find no class anyway.
+   */
+  isUnclaimedForm(word: string): boolean {
+    this.#variants ??= variantTable(this.sources);
+
+    const form = formOf(word, this.#variants);
+
+    return (
+      form !== undefined &&
+      this.claimants(word).length === 0 &&
+      [form[0], ...form[1].split(/[:./]/)].every((part) => part === "" || this.claimants(part).length === 0)
+    );
   }
 
   /** The sources that claim `word`. */
@@ -741,6 +761,28 @@ export function checkConfig(
     if (!isDelivery((source as Source).delivery)) {
       throw new Error(
         `${label}: source ${index + 1}, ${name}, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.`,
+      );
+    }
+
+    const { variants } = source as Source;
+
+    if (
+      variants !== undefined &&
+      (typeof variants !== "object" ||
+        variants === null ||
+        Array.isArray(variants) ||
+        !Object.values(variants).every((css) => typeof css === "string"))
+    ) {
+      throw new Error(
+        `${label}: source ${index + 1}, ${name}, has variants that are not CSS by name; give it { md: "@media (width >= 48rem){$s{$b}}" }.`,
+      );
+    }
+    // A class is written under a variant as `md:btn-save`, which no name with a colon or a space can be.
+    const unnamed = Object.keys(variants ?? {}).find((key) => key === "" || /[:\s]/.test(key));
+
+    if (unnamed !== undefined) {
+      throw new Error(
+        `${label}: source ${index + 1}, ${name}, has the variant ${JSON.stringify(unnamed)}, which no class can be written under; name it without a colon or a space, as "md".`,
       );
     }
 

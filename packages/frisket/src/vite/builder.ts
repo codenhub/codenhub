@@ -60,6 +60,8 @@ interface BuilderOptions {
   report?: string;
   // Whether the dev server's guard tests the removed selectors in the page.
   guard?: boolean;
+  // The stylesheets that compose, which a change to the composed classes under a variant the project names rewrites.
+  composing?: () => Iterable<string>;
 }
 
 /* The CSS of one configuration, written again as the files the scan reads
@@ -88,6 +90,8 @@ export class Builder {
   readonly #changed: Written = { files: [], modules: [] };
   // The notices given, each once, so a rewrite in the dev server repeats none.
   readonly #warned = new Set<string>();
+  // The classes under a variant no source claims that the last write found, as `md:btn-save`.
+  #forms: string | undefined;
 
   private constructor(options: BuilderOptions) {
     this.#options = options;
@@ -164,6 +168,11 @@ export class Builder {
     return this.#options.scan.files();
   }
 
+  // The classes the project's files show, the composed ones under a variant among them.
+  classes(): Set<string> {
+    return this.#options.scan.classes();
+  }
+
   // What the guard tests in the page, as last written.
   guardEntries(): readonly GuardEntry[] {
     return this.#guardEntries;
@@ -190,8 +199,19 @@ export class Builder {
 
   async #write(): Promise<Written> {
     const { claims, imports, modules, scan, report, kinds } = this.#options;
-    const found = claims.split(scan.classes(), scan.patterns(), scan.modules());
+    const shown = scan.classes();
+    const found = claims.split(shown, scan.patterns(), scan.modules());
     const names = scan.names();
+    // A stylesheet that composes writes the classes under a variant the project names, so it is expanded again when they change.
+    const forms = [...shown]
+      .filter((word) => claims.isUnclaimedForm(word))
+      .toSorted()
+      .join(" ");
+
+    if (this.#forms !== undefined && forms !== this.#forms) {
+      this.#changed.files.push(...(this.#options.composing?.() ?? []));
+    }
+    this.#forms = forms;
 
     for (const notice of builtNotices(scan.built(), claims.sources, found, scan.inside(), scan.root)) {
       if (!this.#warned.has(notice)) {
