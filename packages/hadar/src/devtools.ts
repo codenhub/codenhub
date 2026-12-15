@@ -255,7 +255,7 @@ export function mountDevtools(router: AnyRouter, options: DevtoolsOptions = {}):
   };
 
   // What the panel knows. Snapshots replace it; events keep it current between them.
-  let routerState: RouterState | null = null;
+  let routerState: RouterState<AnyRouter> | null = null;
   let slots = new Map<number, SlotRecord>();
   let guards: readonly GuardRecord[] = [];
   const guardLast = new Map<number, GuardLast>();

@@ -145,6 +145,24 @@ describe("useRoute and useMatch", () => {
     expect(navigation.currentEntry.url).toBe("https://app.test/users/2?tab=posts#details");
   });
 
+  it("gives a layout and its index page that both load their own data, reading by caller", async () => {
+    const read = (): string => String(useMatch("/")?.data);
+    const Header = (): ReactNode => `header:${read()} `;
+    const Shell = (): ReactNode => createElement("main", null, `layout:${read()} `, createElement(Outlet));
+    const Feed = (): ReactNode => `page:${String(useRoute("/").data)}`;
+    const router = createRouter({
+      routes: [
+        route("/", { component: Shell, load: () => "session" }, (route) => [
+          route("/", { component: Feed, load: () => "feed" }),
+        ]),
+      ],
+    });
+    render(createElement(RouterProvider, { router, announce: false }, createElement(Header), createElement(Routes)));
+    await act(async () => {});
+    // Above the route tree, no level is the caller's, so it reads the deepest, as before.
+    expect(text()).toBe("header:feed layout:session page:feed");
+  });
+
   it("reads the action from a layout even when the index has the same pattern", async () => {
     const Page = (): ReactNode => String(useRoute("/").action);
     provide([route("/", { action: async () => "saved" }, (route) => [route("/", { component: Page })])]);
@@ -329,6 +347,20 @@ describe("useRoute and useMatch", () => {
       search: { tab: "x" },
       keys: ["params", "search", "data", "action", "setSearch"],
     });
+  });
+
+  it("renders a component reading its route once per page change, not again when the navigation starts", async () => {
+    const renders = vi.fn();
+    const Layout = (): ReactNode => {
+      renders(useMatch("/users/:id")?.params.id ?? "none");
+      useRoute("/");
+      return createElement(Outlet);
+    };
+    provide([route("/", { component: Layout }, (route) => [route("/users/:id")])]);
+    await go("/users/1");
+    renders.mockClear();
+    await go("/users/2");
+    expect(renders.mock.calls).toEqual([["2"]]);
   });
 
   it("gives a route's data to its component, keeping the current page on screen while use() waits for it", async () => {
@@ -525,8 +557,11 @@ describe("usePendingLocation", () => {
 });
 
 describe("useSearchState", () => {
-  const setup = (debounce?: number) => {
-    type SetPage = (value: number | ((current: number) => number)) => void;
+  const setup = (debounce?: number, guard?: () => Promise<void> | undefined) => {
+    type SetPage = (
+      value: number | ((current: number) => number),
+      extra?: { readonly page?: number | undefined; readonly tab?: string | undefined },
+    ) => void;
     let write!: SetPage;
     const Page = (): ReactNode => {
       // This test router parses a numeric page, unlike the registered playground router.
@@ -538,10 +573,38 @@ describe("useSearchState", () => {
       route("/", {
         component: Page,
         search: (query) => ({ page: Number(query.get("page") ?? 1), tab: query.get("tab") ?? "" }),
+        ...(guard === undefined ? {} : { guard }),
       }),
     ]);
-    return (value: Parameters<typeof write>[0]): void => write(value);
+    return (...args: Parameters<typeof write>): void => write(...args);
   };
+
+  it("writes other search values in the same navigation, removing one given undefined", async () => {
+    const set = setup();
+    await go("/?page=3&tab=posts");
+    const navigate = vi.spyOn(navigation, "navigate");
+    await act(async () => {
+      set(2, { tab: undefined });
+    });
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigation.currentEntry.url).toBe("https://app.test/?page=2");
+  });
+
+  it("writes the latest call's other values with the debounced value", async () => {
+    vi.useFakeTimers();
+    const set = setup(100);
+    await go("/?page=3&tab=posts");
+    const navigate = vi.spyOn(navigation, "navigate");
+    act(() => {
+      set(4, { tab: "likes" });
+      set(5, { tab: undefined });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigation.currentEntry.url).toBe("https://app.test/?page=5");
+  });
 
   it("writes synchronously by default and follows external navigations while idle", async () => {
     const set = setup();
@@ -591,6 +654,69 @@ describe("useSearchState", () => {
     expect(navigation.currentEntry.url).toBe("https://app.test/?page=3&tab=posts");
     await go("/?page=5");
     expect(text()).toBe("5");
+  });
+
+  it("drops a pending edit when Back or Forward moves to another entry, leaving that entry as it was", async () => {
+    vi.useFakeTimers();
+    const set = setup(100);
+    await go("/?page=2");
+    await go("/?page=3");
+    act(() => set(9));
+    let back!: Promise<unknown>;
+    await act(async () => {
+      back = navigation.back().finished;
+    });
+    await back;
+    expect(text()).toBe("2");
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(navigation.historyUrls).toEqual([
+      "https://app.test/",
+      "https://app.test/?page=2",
+      "https://app.test/?page=3",
+    ]);
+    expect(navigation.currentEntry.url).toBe("https://app.test/?page=2");
+    act(() => set(7));
+    let forward!: Promise<unknown>;
+    await act(async () => {
+      forward = navigation.forward().finished;
+    });
+    await forward;
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(text()).toBe("3");
+    expect(navigation.currentEntry.url).toBe("https://app.test/?page=3");
+  });
+
+  it("drops a pending edit when Back starts, before its guards let it commit", async () => {
+    vi.useFakeTimers();
+    let gate: PromiseWithResolvers<void> | null = null;
+    const set = setup(100, () => gate?.promise);
+    await go("/?page=2");
+    await go("/?page=3");
+    act(() => set(9));
+    gate = Promise.withResolvers<void>();
+    let back!: Promise<unknown>;
+    await act(async () => {
+      back = navigation.back().finished;
+    });
+    // The write's timer runs out while the guard still decides on Back.
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    await act(async () => {
+      gate?.resolve();
+    });
+    await back;
+    expect(navigation.currentEntry.url).toBe("https://app.test/?page=2");
+    expect(navigation.historyUrls).toEqual([
+      "https://app.test/",
+      "https://app.test/?page=2",
+      "https://app.test/?page=3",
+    ]);
+    expect(text()).toBe("2");
   });
 
   it("keeps the latest edit when an earlier navigation finishes", async () => {

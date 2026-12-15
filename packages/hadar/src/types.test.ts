@@ -29,6 +29,7 @@ import type {
   AnyRouter,
   RouteAction,
   RouteData,
+  RouteMatch,
   RouteParams,
   RoutePattern,
   RouteSearch,
@@ -180,8 +181,13 @@ describe("route types", () => {
 
   it("takes a pattern or a URL as a redirect's target", () => {
     expectTypeOf(redirect(new URL("https://app.test/login"))).toEqualTypeOf<ReturnType<typeof redirect>>();
-    // @ts-expect-error -- A URL is a `URL`; a string is a pattern.
-    redirect(new URL("https://app.test/login"), {});
+    expectTypeOf(redirect(new URL("https://client.test/callback"), { external: true })).toEqualTypeOf<
+      ReturnType<typeof redirect>
+    >();
+    // @ts-expect-error -- A URL takes no params, search values, or fragment; they are in the URL.
+    redirect(new URL("https://app.test/login"), { search: { next: "/" } });
+    // @ts-expect-error -- Only a URL can be external; a pattern is always the app's.
+    redirect("/login", { external: true });
   });
 
   it("accepts any pattern on an untyped router", () => {
@@ -606,8 +612,24 @@ describe("contract", () => {
     expectTypeOf(navigate).toBeFunction();
   });
 
+  it("types the state's matches by pattern, for a router's own routes", () => {
+    const read = (state: ReturnType<AppRouter["getState"]>): void => {
+      for (const match of state.matches) {
+        if (match.pattern === "/users/:id") {
+          expectTypeOf(match.params).toEqualTypeOf<{ readonly id: string }>();
+          expectTypeOf(match.search).toEqualTypeOf<{ readonly q: string; readonly tab: "posts" | "profile" }>();
+        }
+      }
+    };
+    router.subscribe(read);
+    expectTypeOf<ReturnType<AppRouter["getState"]>["matches"][number]["pattern"]>().toEqualTypeOf<
+      RoutePattern<AppRouter>
+    >();
+    expectTypeOf<ReturnType<AnyRouter["getState"]>["matches"][number]>().toEqualTypeOf<RouteMatch>();
+  });
+
   it("loads a URL into a result, and invalidates by pattern or predicate", () => {
-    expectTypeOf(router.load).returns.toEqualTypeOf<Promise<LoadResult>>();
+    expectTypeOf(router.load).returns.toEqualTypeOf<Promise<LoadResult<AppRouter>>>();
     const invalidate = (): void => {
       void router.invalidate("/users");
       void router.invalidate((match) => match.pattern === "/users");
@@ -687,6 +709,135 @@ export const Notes = () => {
     </>
   );
 };
+
+// A listener may return any value, such as what \`Set.add\` returns.
+const states = new Set<unknown>();
+router.subscribe((state) => states.add(state));
+`;
+
+// A misspelled pattern in a call that also takes a URL, reported in its own file.
+const typo = (): string => `import { router } from "./app";
+
+void router.navigate("/notse/:id", { params: { id: "a" } });
+router.preload("/notse");
+`;
+
+// An app with a param route: options stay required wherever the target may need params, including a target typed
+// as every route, such as a menu item's, at the cost of a misspelled pattern being reported against the URL form.
+const paramTargets = (
+  router: string,
+  react: string,
+): string => `import { createRouter, redirect, route, type RouteTarget } from ${JSON.stringify(router)};
+import { Link, useLinkProps, useNavigate } from ${JSON.stringify(react)};
+
+export const router = createRouter({ routes: [route("/", {}, (route) => [route("/notes"), route("/notes/:id")])] });
+
+declare module ${JSON.stringify(router)} {
+  interface Register {
+    router: typeof router;
+  }
+}
+
+// @ts-expect-error -- \`id\` is required.
+router.href("/notes/:id");
+router.href("/notes");
+declare const to: "/notes" | "/notes/:id";
+// @ts-expect-error -- \`id\` may be required.
+router.href(to, {});
+router.href(to, { params: { id: "1" } });
+
+declare const item: RouteTarget;
+// @ts-expect-error -- \`id\` may be required.
+router.href(item);
+// @ts-expect-error -- \`id\` may be required.
+void router.navigate(item);
+// @ts-expect-error -- \`id\` may be required.
+router.preload(item);
+// @ts-expect-error -- \`id\` may be required.
+void redirect(item);
+
+export const Item = () => {
+  // @ts-expect-error -- \`id\` may be required.
+  void useNavigate()(item);
+  // @ts-expect-error -- \`id\` may be required.
+  void useLinkProps(item);
+  // @ts-expect-error -- \`id\` may be required.
+  return <Link to={item} />;
+};
+`;
+
+// An app that registers a context, which `createRouter` then requires.
+const withContext = (
+  router: string,
+): string => `import { createRouter, route, type CreateRouterOptions } from ${JSON.stringify(router)};
+
+export const router = createRouter({ routes: [route("/")], context: { session: "a" } });
+
+declare module ${JSON.stringify(router)} {
+  interface Register {
+    router: typeof router;
+    context: { readonly session: string };
+  }
+}
+
+const options: CreateRouterOptions = { routes: [route("/other")], context: { session: "b" } };
+export const other = createRouter(options);
+
+// @ts-expect-error -- The registered context is required.
+const missing: CreateRouterOptions = { routes: [route("/other")] };
+void missing;
+// @ts-expect-error -- The registered context is required.
+export const without = createRouter({ routes: [route("/other")] });
+`;
+
+// An app that reads the state's matches, from the router and from \`useRouterState\`.
+const matches = (router: string, react: string): string => `import { expectTypeOf } from "vitest";
+import { createRouter, route } from ${JSON.stringify(router)};
+import { useRouterState } from ${JSON.stringify(react)};
+
+export const router = createRouter({
+  routes: [
+    route("/", {}, (route, group) => [
+      route("/notes"),
+      route("/notes/:id", { search: (q) => ({ tab: q.get("tab") ?? "text" }) }),
+      group("auth", {}, (route) => [route("/settings")]),
+    ]),
+  ],
+});
+
+declare module ${JSON.stringify(router)} {
+  interface Register {
+    router: typeof router;
+  }
+}
+
+// Checking a match's pattern narrows its params and search values to that route's.
+export const Title = () => {
+  const state = useRouterState();
+  for (const match of [...state.matches, ...(state.background?.matches ?? [])]) {
+    if (match.pattern === "/notes/:id") {
+      expectTypeOf(match.params).toEqualTypeOf<{ readonly id: string }>();
+      expectTypeOf(match.search).toEqualTypeOf<{ readonly tab: string }>();
+    }
+  }
+  return null;
+};
+
+expectTypeOf(router.getState().matches[0]!.pattern).toEqualTypeOf<"/" | "/notes" | "/notes/:id" | "(auth)" | "/settings">();
+router.subscribe((state) => {
+  const match = state.matches.find((candidate) => candidate.pattern === "/notes/:id");
+  if (match?.pattern === "/notes/:id") {
+    expectTypeOf(match.params.id).toEqualTypeOf<string>();
+  }
+});
+
+// A second router's server render is typed by its own routes, not the registered one's.
+export const admin = createRouter({ routes: [route("/admin/:user")] });
+export const rendered = admin.load("/admin/ada");
+expectTypeOf((await rendered).state.matches[0]!.pattern).toEqualTypeOf<"/admin/:user">();
+expectTypeOf((await router.load("/")).state.matches[0]!.pattern).toEqualTypeOf<
+  "/" | "/notes" | "/notes/:id" | "(auth)" | "/settings"
+>();
 `;
 
 // A lazily loaded route module whose component reads the registered router.
@@ -698,24 +849,59 @@ export default function Archive() {
 }
 `;
 
+// Type-checks `files` in a program of their own, rooted at the first, and returns each file's errors.
+const check = (files: Record<string, string>): Record<string, string[]> => {
+  for (const [name, text] of Object.entries(files)) {
+    writeFileSync(join(directory, name), text);
+  }
+  const config = ts.getParsedCommandLineOfConfigFile(
+    fileURLToPath(new URL("../tsconfig.src.json", import.meta.url)),
+    {},
+    { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+  );
+  const roots = Object.keys(files).map((name) => join(directory, name));
+  const program = ts.createProgram(roots, {
+    ...config?.options,
+    composite: false,
+    incremental: false,
+    jsx: ts.JsxEmit.ReactJSX,
+  });
+  const errors: Record<string, string[]> = Object.fromEntries(Object.keys(files).map((name) => [name, []]));
+  for (const diagnostic of ts.getPreEmitDiagnostics(program)) {
+    const name = diagnostic.file ? diagnostic.file.fileName.split("/").at(-1)! : "(global)";
+    (errors[name] ??= []).push(ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
+  }
+  return errors;
+};
+
+const source = (path: string): string => fileURLToPath(new URL(path, import.meta.url)).replaceAll("\\", "/");
+
 describe("registered router", () => {
   it("types hooks, links, and state through Register", { timeout: 60_000 }, () => {
-    const source = (path: string): string => fileURLToPath(new URL(path, import.meta.url)).replaceAll("\\", "/");
-    const file = join(directory, "app.tsx");
-    writeFileSync(file, registered(source("./index"), source("./react")));
-    writeFileSync(join(directory, "archive.tsx"), archive(source("./react")));
-    const config = ts.getParsedCommandLineOfConfigFile(
-      fileURLToPath(new URL("../tsconfig.src.json", import.meta.url)),
-      {},
-      { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
-    );
-    const program = ts.createProgram([file], {
-      ...config?.options,
-      composite: false,
-      incremental: false,
-      jsx: ts.JsxEmit.ReactJSX,
+    const errors = check({
+      "app.tsx": registered(source("./index"), source("./react")),
+      "archive.tsx": archive(source("./react")),
+      "typo.tsx": typo(),
     });
-    const diagnostics = ts.getPreEmitDiagnostics(program);
-    expect(diagnostics.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"))).toEqual([]);
+    const { "typo.tsx": typos, ...rest } = errors;
+    expect(rest).toEqual({ "app.tsx": [], "archive.tsx": [] });
+    // TypeScript explains the last overload's error last, the one an editor shows first: the pattern form's.
+    expect(typos?.map((message) => message.split("\n").at(-1))).toEqual([
+      `    Argument of type '"/notse/:id"' is not assignable to parameter of type '"/notes" | "/archive" | "/settings"'.`,
+      `    Argument of type '"/notse"' is not assignable to parameter of type '"/notes" | "/archive" | "/settings"'.`,
+    ]);
+  });
+
+  it("requires options for a target that may have params, even one typed as every route", { timeout: 60_000 }, () => {
+    expect(check({ "params.tsx": paramTargets(source("./index"), source("./react")) })["params.tsx"]).toEqual([]);
+  });
+
+  it("narrows the state's matches by pattern", { timeout: 60_000 }, () => {
+    expect(check({ "matches.tsx": matches(source("./index"), source("./react")) })["matches.tsx"]).toEqual([]);
+  });
+
+  it("types `CreateRouterOptions` as `createRouter` takes it, with the registered context", { timeout: 60_000 }, () => {
+    // Only the app's own file: without `hadar/react`, the package's sources have an unused type param.
+    expect(check({ "context.ts": withContext(source("./index")) })["context.ts"]).toEqual([]);
   });
 });

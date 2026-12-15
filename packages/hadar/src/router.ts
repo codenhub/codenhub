@@ -26,7 +26,9 @@ import {
   type LoadMode,
   type RenderSnapshot,
   type RouterInternals,
+  type Run,
   type SeededSlot,
+  type Selection,
   type SlotOutcome,
   type SlotReads,
   type SlotView,
@@ -34,16 +36,16 @@ import {
 import { createLoadCache } from "./loads";
 import { routeTableOf } from "./match";
 import { buildPathname, paramNames, parsePattern } from "./pattern";
-import { isNotFound, Redirect, type TargetInput } from "./route";
+import { Redirect, type TargetInput } from "./route";
 import { appendSearch, omitDefaults, parseSearch, readSearch } from "./search";
+import type { ServerHost } from "./server-load";
 import { changeOf, decodeReads, encodeReads } from "./tracking";
 import type {
   AnyRoute,
+  AnyRouter,
   CreateRouterOptions,
   HookContext,
-  LoadResult,
   NavigationKind,
-  RegisteredContext,
   RouteHooks,
   RouteMatch,
   Router,
@@ -56,22 +58,9 @@ import type {
 
 export { group, Redirect, redirect, route } from "./route";
 
-interface Selection {
-  readonly found: BranchMatch;
-  readonly book: GuardBook;
-  readonly skip: readonly number[];
-}
-
-interface Page extends Selection, RouteView {
+interface Page extends Selection, RouteView<AnyRouter> {
   // Kept only with the live background, never in the entry's serialized state.
   readonly opener?: Element | null;
-}
-
-interface Run {
-  readonly id: number;
-  readonly signal: AbortSignal;
-  readonly url: URL;
-  abort(): void;
 }
 
 interface Command {
@@ -89,7 +78,13 @@ interface EntryState {
 }
 
 type Action = RenderSnapshot["action"];
-const emptyState = (): RouterState => ({ location: null, matches: [], pending: null, background: null, blocked: null });
+const emptyState = (): RouterState<AnyRouter> => ({
+  location: null,
+  matches: [],
+  pending: null,
+  background: null,
+  blocked: null,
+});
 const emptyBranch: BranchMatch = { levels: [], params: {} };
 const selection = (found: BranchMatch): Selection => ({ found, book: { records: [] }, skip: [] });
 const hasGuard = (levels: readonly Level[]): boolean => levels.some((level) => hooksOf(level).guard !== undefined);
@@ -101,20 +96,6 @@ const envelope = (state: unknown): EntryState | null => {
   const value = state as EntryState | null;
   const background = value?.["~router"]?.background;
   return typeof background?.href === "string" && typeof background.key === "string" ? value : null;
-};
-
-const statusOf = (status: LoadResult["status"], results: readonly (SlotOutcome | null)[]): LoadResult["status"] => {
-  for (const outcome of results) {
-    if (outcome && !outcome.ok) {
-      if (!isNotFound(outcome.error)) {
-        return 500;
-      }
-      if (status !== 500) {
-        status = 404;
-      }
-    }
-  }
-  return status;
 };
 
 // A pathname as matching reads it: without a trailing slash, so `/users/` and `/users` are the same page.
@@ -213,8 +194,6 @@ const settle = async (result: NavigationResult): Promise<boolean> => {
   }
 };
 
-let nextStream = 0;
-
 /**
  * Creates a router for a route tree. Creating it has no side effects; call `start()` to handle navigations,
  * which `RouterProvider` does for a React app.
@@ -226,16 +205,14 @@ let nextStream = 0;
  *   static path.
  */
 export function createRouter<const Routes extends readonly AnyRoute[]>(
-  // A context `Register` declares is required, unless `undefined` is one of its values.
-  options: CreateRouterOptions<Routes> &
-    (undefined extends RegisteredContext ? unknown : { readonly context: RegisteredContext }),
+  options: CreateRouterOptions<Routes>,
 ): Router<Routes> {
   const basePath = normalizeBasePath(options.basePath ?? "");
   const table = routeTableOf(options.routes);
   const hasGuards = hasGuard(table.levels);
 
   const serialize = options.serialize ?? jsonSerializer;
-  const listeners = new Set<RouterListener>();
+  const listeners = new Set<RouterListener<AnyRouter>>();
   const events = createInspector();
   let state = emptyState();
   let shown: Page | null = null;
@@ -467,6 +444,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   // How the current state was reached. A listener that navigates makes a newer state before the later listeners
   // are called, so each reads the state and its kind as they are when it is called, never a mismatched pair.
   let stateKind: NavigationKind | undefined;
+  // How the navigation in `state.pending` moves through the history.
+  let pendingKind: NavigationKind | undefined;
 
   // Calls every listener now; a throw becomes a rejection, so one failing listener does not skip the rest.
   const notify = (kind?: NavigationKind): Promise<unknown> => {
@@ -475,7 +454,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return Promise.all([...listeners].map(async (listener) => listeners.has(listener) && listener(state, stateKind)));
   };
 
-  const publish = (patch?: Partial<RouterState>): void => {
+  const publish = (patch?: Partial<RouterState<AnyRouter>>): void => {
     state = { ...state, ...patch };
     void observe(notify());
   };
@@ -595,7 +574,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return outcome instanceof Redirect ? outcome : { level: level.id, outcome };
   };
 
-  const currentParams = (pattern: string, snapshot: RouterState): Record<string, unknown> => {
+  const currentParams = (pattern: string, snapshot: RouterState<AnyRouter>): Record<string, unknown> => {
     const params: Record<string, unknown> = {};
     const found = branches.get(snapshot.matches);
     const target = table.levelsOf(pattern).at(-1);
@@ -614,22 +593,30 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return params;
   };
 
+  // In hash mode, a URL of the document whose fragment is a path, such as a link's `href` of
+  // `/index.html#/notes?tab=a`, holds the app URL `/notes?tab=a`; the navigation's codec reads it.
+  const appUrlOf = (url: URL): URL => {
+    const navigation = activeNavigation();
+    return url.hash.startsWith("#/") && navigation && URLS in navigation ? (codec().fromHref(url.href) ?? url) : url;
+  };
+
   // The href of a URL the app holds, such as where to return after signing in, which the app does not build from a
   // pattern. Another origin is refused, so a crafted `returnTo` cannot send the user to another site.
-  const sameOrigin = (to: URL): string => {
+  const sameOrigin = (url: URL): string => {
+    const to = appUrlOf(url);
     if (!isSameOrigin(to, baseUrl())) {
       throw invalidTargetError(`Cannot navigate to another origin: ${to.origin === "null" ? to.protocol : to.origin}.`);
     }
     return to.href;
   };
 
-  const currentQuery = (snapshot: RouterState): URLSearchParams => {
+  const currentQuery = (snapshot: RouterState<AnyRouter>): URLSearchParams => {
     // The current request can have a query even before guards finish or outside the app's base path.
     const request = snapshot === state ? server?.url : undefined;
     return snapshot.location?.searchParams ?? request?.searchParams ?? new URLSearchParams();
   };
 
-  const appHref = (to: string, target: TargetInput = {}, snapshot?: RouterState): string => {
+  const appHref = (to: string, target: TargetInput = {}, snapshot?: RouterState<AnyRouter>): string => {
     const segments = table.segmentsOf.get(to) ?? parseTarget(to);
     const params =
       typeof target.params === "function" ? target.params(currentParams(to, snapshot ?? readState())) : target.params;
@@ -652,7 +639,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return `${basePath}${basePath !== "" && pathname === "/" ? "" : pathname}${query}${hash}`;
   };
 
-  const href = (to: string, target?: TargetInput, snapshot?: RouterState): string => {
+  const href = (to: string, target?: TargetInput, snapshot?: RouterState<AnyRouter>): string => {
     const path = appHref(to, target, snapshot);
     const navigation = activeNavigation();
     if (navigation && URLS in navigation) {
@@ -663,8 +650,33 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return path;
   };
 
+  // A path starting with `//` would name a host; `/.` keeps it a path, which resolves to the same one.
+  const localHref = (url: URL): string =>
+    `${url.pathname.startsWith("//") ? "/." : ""}${url.pathname}${url.search}${url.hash}`;
+
+  // An external URL is followed whatever its origin: the app stated that it trusts it.
   const targetOf = (redirect: Redirect): string =>
-    redirect.to instanceof URL ? sameOrigin(redirect.to) : appHref(redirect.to, redirect.options);
+    redirect.to instanceof URL
+      ? redirect.external
+        ? redirect.to.href
+        : sameOrigin(redirect.to)
+      : appHref(redirect.to, redirect.options);
+
+  // The keys of the history's entries, read in full only after a push that may have removed some, since reading
+  // them copies the whole history: an entry leaves only when a push drops the entries ahead of it, or the oldest
+  // ones once the history is full. Every other key the history gains is the current entry's when it is added.
+  let liveKeys: Set<string> | null = null;
+  // The index a push left, to tell whether the history dropped its oldest entries.
+  let pushedFrom: number | null = null;
+
+  const liveKeysOf = (navigation: RouterNavigation): ReadonlySet<string> => {
+    liveKeys ??= new Set(navigation.entries().map((entry) => entry.key));
+    const current = entryOf(navigation)?.key;
+    if (current) {
+      liveKeys.add(current);
+    }
+    return liveKeys;
+  };
 
   const store = (
     page: Page | null,
@@ -684,7 +696,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       to: location?.key || null,
       mode,
       navigation: run?.id ?? 0,
-      live: navigation ? () => new Set(navigation.entries().map((entry) => entry.key)) : null,
+      live: navigation ? () => liveKeysOf(navigation) : null,
     });
     // Aborting a dropped load can synchronously start a newer navigation.
     run?.signal.throwIfAborted();
@@ -794,7 +806,13 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
   };
 
-  const follow = (run: Run, redirect: Redirect, command: Command | undefined, mode: LoadMode): void => {
+  // `isAsked` sends the redirect through the blockers, which a redirect otherwise skips: the user chose to leave.
+  const follow = (
+    run: Run,
+    redirect: Redirect,
+    next: { readonly command: Command | undefined; readonly mode: LoadMode; readonly isAsked?: boolean },
+  ): void => {
+    const { command, mode } = next;
     const navigation = attached;
     if (!navigation) {
       return;
@@ -810,24 +828,24 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     throwIfAborted(run.signal);
     // Hand pending directly to the redirect's handler, even when the platform aborts the old event first.
     entering = null;
-    const pass = blocking.pass();
-    const next: Command = { redirects, mode };
+    const pass = next.isAsked === true ? {} : blocking.pass();
+    const redirecting: Command = { redirects, mode };
     const redirected = (async () => {
       let success = false;
       try {
-        success = await send((info) => navigation.navigate(target, { history: "replace", info }), next, pass);
+        success = await send((info) => navigation.navigate(target, { history: "replace", info }), redirecting, pass);
         return success;
       } finally {
         blocking.release(pass, success);
       }
     })();
-    if (command && next.intercepted) {
+    if (command && redirecting.intercepted) {
       command.redirected = redirected;
     } else {
       // A document load never settles here. Release the original caller and stop showing pending.
       void observe(redirected);
     }
-    if (!next.intercepted && !entering && state.pending) {
+    if (!redirecting.intercepted && !entering && state.pending) {
       publish({ pending: null });
     }
   };
@@ -897,13 +915,16 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       }
       const guarded = hasGuard(found.levels);
       if (!initial || guarded) {
+        pendingKind = kind;
         publish({ pending: { location, formData: body }, blocked: null });
         throwIfAborted(signal);
       }
       const selected = guarded ? await select(location, found, shown?.book ?? null, force, run) : selection(found);
       throwIfAborted(signal);
       if (selected instanceof Redirect) {
-        follow(run, selected, command, mode === "action" ? mode : "navigate");
+        // A navigation to the page on screen skipped the blockers, but its guard's redirect leaves that page.
+        const isAsked = same && !initial && command?.redirects === undefined;
+        follow(run, selected, { command, mode: mode === "action" ? mode : "navigate", isAsked });
         return;
       }
       let action: Action = null;
@@ -921,7 +942,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           loads.invalidate(null, held());
           owesDrop = false;
           throwIfAborted(signal);
-          follow(run, result, command, mode);
+          follow(run, result, { command, mode });
           return;
         }
         action = result;
@@ -966,10 +987,32 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
   };
 
+  const isNewEntry = (type: NavigationType): boolean => type === "push" || type === "replace";
+
+  // A URL only a `notFound: true` route matches, such as `/oauth/authorize` under a `/*` catch-all, may be one the
+  // server answers, so a navigation to it is left to the browser, as one no route matches is. The first page, a
+  // traversal, and a reload still render it, and so does a URL a guard sends there with `notFound()`. In hash mode,
+  // the document is the only page the server has, so the app renders it.
+  const isServerUrl = (found: BranchMatch): boolean => {
+    const leaf = found.levels.at(-1);
+    return !!leaf && !!hooksOf(leaf).notFound && !isHashMode();
+  };
+
+  const isHashMode = (): boolean => {
+    const navigation = activeNavigation();
+    return !!navigation && URLS in navigation && codec().toHref(new URL(LOCAL_ORIGIN)).startsWith("#");
+  };
+
   const onNavigate = (event: NavigateEvent): void => {
     const navigation = attached;
     if (!navigation || event.downloadRequest !== null) {
       return;
+    }
+    if (event.navigationType === "push") {
+      pushedFrom = entryOf(navigation)?.index ?? null;
+      if (navigation.canGoForward) {
+        liveKeys = null;
+      }
     }
     const { navigationType: type, destination, info } = event;
     const command = commands.get(info);
@@ -982,10 +1025,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     const url = new URL(destination.url);
     const current = currentUrl();
     const location = toLocation(url, destination.getState(), destination.key);
-    const found =
+    const matched =
       location && event.canIntercept && !!current && isSameOrigin(url, current) && (type !== "reload" || !!command)
         ? table.match(location.pathname)
         : null;
+    const found = matched && !(isNewEntry(type) && isServerUrl(matched)) ? matched : null;
     const intercepted = !!found && (!body || actionIndex(found) !== -1);
     const replay = (pass: object): Promise<boolean> => {
       const go = (nextInfo: object) =>
@@ -998,7 +1042,10 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         ? settle(go(pass))
         : send(go, { mode: command?.mode ?? "navigate", formData: body }, pass);
     };
-    if (blocking.check(event, url, intercepted, replay)) {
+    // The current entry already holds a navigation still loading, while the page before it is on screen.
+    const screen = state.location?.url ?? current;
+    const isOnScreen = !!screen && pageOf(url) === pageOf(screen);
+    if (blocking.check(event, { url, isIntercepted: intercepted, isOnScreen, replay })) {
       if (inspector.has()) {
         inspector.emit({ type: "navigation-cancel", reason: "blocked", url: url.href, navigation: ++nextId });
       }
@@ -1033,6 +1080,13 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
   const onEntryChange = (event: NavigationCurrentEntryChangeEvent): void => {
     const entry = entryOf(attached);
+    if (event.navigationType === "push" && (pushedFrom === null || entry?.index !== pushedFrom + 1)) {
+      liveKeys = null;
+    }
+    pushedFrom = null;
+    if (entry?.key) {
+      liveKeys?.add(entry.key);
+    }
     if (!entry?.url) {
       return;
     }
@@ -1204,7 +1258,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
     store(page, null, location, "navigate");
   };
-  const readState = (): RouterState => {
+  const readState = (): RouterState<AnyRouter> => {
     if (!starts && !server) {
       readEntry(false);
     }
@@ -1232,6 +1286,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return;
     }
     attached = navigation;
+    // The history may have changed while no listener watched it.
+    liveKeys = null;
     navigation.addEventListener("navigate", onNavigate);
     navigation.addEventListener("currententrychange", onEntryChange);
     blocking.sync(true);
@@ -1258,128 +1314,46 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const reload = (navigation: RouterNavigation, mode: LoadMode) =>
     send((info) => navigation.reload({ info }), { mode });
 
-  const serverLoad = async (path: URL | string, request?: Request): Promise<LoadResult> => {
-    if (starts) {
-      throw new RouterError("router.running", "Cannot load a server render while handling navigations.");
-    }
-    const url = new URL(path, request?.url ?? LOCAL_ORIGIN);
-    const run = newRun(url);
-    const { signal } = run;
-    server?.abort();
-    stopStream();
-    hydrated = false;
-    loads.clear();
-    loads = cache();
-    const owner = loads;
-    server = run;
-    shown = null;
-    background = null;
-    render = null;
-    state = emptyState();
-    const disconnect = () => {
-      owner.clear();
-      request?.signal.removeEventListener("abort", run.abort);
-    };
-    signal.addEventListener("abort", disconnect, { once: true });
-    request?.signal.addEventListener("abort", run.abort, { once: true });
-    if (request?.signal.aborted) {
-      run.abort();
-    }
-    throwIfAborted(signal);
-    const location = toLocation(url);
-    const submission = request !== undefined && request.method !== "GET" && request.method !== "HEAD";
-    if (inspector.has()) {
-      inspector.emit({
-        type: "navigation-start",
-        url: url.href,
-        navigationType: "load",
-        formData: submission,
-        navigation: run.id,
-      });
-    }
-    const redirected = (redirect: Redirect): LoadResult => {
-      const target = targetOf(redirect);
-      const status = submission ? 303 : 302;
-      if (inspector.has()) {
-        inspector.emit({ type: "navigation-redirect", navigation: run.id, from: url.href, to: target });
-      }
-      return { state, status, settled: Promise.resolve(status), redirect: target };
-    };
-    try {
+  const serverHost: ServerHost = {
+    inspector,
+    running: () => starts !== 0,
+    newRun,
+    begin(run) {
+      server?.abort();
+      stopStream();
+      hydrated = false;
+      loads.clear();
+      loads = cache();
+      server = run;
+      shown = null;
+      background = null;
+      render = null;
+      state = emptyState();
+      return loads;
+    },
+    location: (url) => toLocation(url),
+    select(location, run) {
       const found = location && table.match(location.pathname);
-      const selected =
-        location && found && hasGuard(found.levels)
-          ? await select(location, found, null, "first", run)
-          : selection(found ?? emptyBranch);
-      throwIfAborted(signal);
-      if (selected instanceof Redirect) {
-        return redirected(selected);
-      }
-      const leaf = selected.found.levels.at(-1);
-      let status: LoadResult["status"] = !leaf || hooksOf(leaf).notFound ? 404 : 200;
-      let action: Action = null;
-      if (submission && location) {
-        if (actionIndex(selected.found) === -1) {
-          status = 405;
-        } else {
-          let form: FormData | null;
-          try {
-            form = await request.formData();
-          } catch {
-            form = null;
-          }
-          throwIfAborted(signal);
-          if (!form) {
-            status = 415;
-          } else {
-            const result = await act(run, location, selected.found, form, request);
-            throwIfAborted(signal);
-            if (result instanceof Redirect) {
-              return redirected(result);
-            }
-            action = result;
-            status = statusOf(status, [action?.outcome ?? null]);
-          }
-        }
-      }
+      return location && found && hasGuard(found.levels)
+        ? select(location, found, null, "first", run)
+        : Promise.resolve(selection(found ?? emptyBranch));
+    },
+    act,
+    show(location, selected, action, owner, run) {
       const page = location ? pageFor(location, selected, null, action) : null;
       const slots = page ? owner.bind(requestFor(page, "navigate", run.id), null) : [];
-      throwIfAborted(signal);
+      throwIfAborted(run.signal);
       store(page, null, location, "navigate", run);
       owner.start(state.matches);
-      throwIfAborted(signal);
-      const results = slots.filter((slot) => slot !== null);
-      status = statusOf(
-        status,
-        results.map((slot) => (slot.isPromise() ? null : slot.outcome())),
-      );
-      const settled = (async () => statusOf(status, await Promise.all(results.map((slot) => slot.settled()))))();
-      render = {
-        stream: String(++nextStream),
-        href: url.href,
-        state,
-        slots,
-        guards: selected.book,
-        action,
-        levels: selected.found.levels.map((level) => level.id),
-        skip: selected.skip,
-      };
-      if (inspector.has()) {
-        inspector.emit({ type: "navigation-commit", url: url.href, kind: undefined, navigation: run.id });
-      }
-      return { state, status, settled, redirect: null };
-    } catch (error) {
-      if (inspector.has()) {
-        inspector.emit({
-          type: "navigation-cancel",
-          navigation: run.id,
-          url: url.href,
-          reason: signal.aborted ? "superseded" : "error",
-          error,
-        });
-      }
-      throw error;
-    }
+      throwIfAborted(run.signal);
+      return slots;
+    },
+    state: () => state,
+    rendered(snapshot) {
+      render = snapshot;
+    },
+    target: targetOf,
+    local: localHref,
   };
 
   const router: Router<Routes> = {
@@ -1490,10 +1464,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
     preload(to: string | URL, target?: TargetInput) {
       const base = baseUrl();
-      const url = to instanceof URL ? to : new URL(appHref(to, target), base);
+      const url = to instanceof URL ? appUrlOf(to) : new URL(appHref(to, target), base);
       const location = isSameOrigin(url, base) ? toLocation(url) : null;
       const found = location && table.match(location.pathname);
-      if (location && found) {
+      // A link to a URL the router leaves to the browser leads to no page of the app.
+      if (location && found && !isServerUrl(found)) {
         runPreloads(location, found);
         const allowed = { ...found, levels: found.levels.slice(0, unguardedDepth(location, found)) };
         loads.preload(requestFor(pageFor(location, selection(allowed), shown), "navigate", 0), held());
@@ -1501,10 +1476,22 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     },
 
     match(path) {
-      if (!path.startsWith("/") || path.startsWith("//")) {
+      if (!path.startsWith("/")) {
         return [];
       }
-      const url = new URL(path, server?.url ?? LOCAL_ORIGIN);
+      // The URL parser reads "//", "/\", and "/" with tabs or newlines before the next "/" as the start of a host,
+      // so the parsed origin, not the spelling, tells whether the path stays on the app.
+      const base = new URL(server?.url ?? LOCAL_ORIGIN);
+      let url: URL;
+      try {
+        url = new URL(path, base);
+      } catch {
+        // A path that reads as a host the URL parser rejects, such as "//[", names no page of the app either.
+        return [];
+      }
+      if (!isSameOrigin(url, base)) {
+        return [];
+      }
       const found = table.match(url.pathname);
       if (!found) {
         return [];
@@ -1518,8 +1505,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
     block: blocking.block,
 
-    load(path: string | URL, options?: { request?: Request }) {
-      return serverLoad(path, options?.request);
+    async load(path: string | URL, options?: { request?: Request }) {
+      const { serverLoad } = await import("./server-load");
+      return serverLoad(serverHost, path, options?.request);
     },
 
     inspect(listener: Parameters<Inspector["add"]>[0]) {
@@ -1541,6 +1529,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     render: () => render,
     snapshot,
     hrefAt: (state, to, target) => href(to, target as TargetInput | undefined, state),
+    pendingKind: () => (state.pending ? pendingKind : undefined),
   });
   return router;
 }

@@ -9,6 +9,18 @@ interface BlockingHost {
   readonly setBlocked: (blocked: BlockedNavigation | null) => void;
 }
 
+/** What the router knows of a navigation the blockers are asked about. */
+interface CheckedNavigation {
+  /** The destination, as the blockers receive it. */
+  readonly url: URL;
+  /** Whether the router handles the navigation in the document. */
+  readonly isIntercepted: boolean;
+  /** Whether it goes to the page on screen, same path and query, which stays mounted, so nothing is lost. */
+  readonly isOnScreen: boolean;
+  /** Sends the navigation again with an `info` that passes the blockers. */
+  readonly replay: (info: object) => Promise<boolean>;
+}
+
 /** The blockers of a router, and the rules for which navigations they hold. */
 export interface Blocking {
   /** Registers a blocker; see `Router.block`. */
@@ -21,12 +33,11 @@ export interface Blocking {
   /** Ends a pass that its navigation did not use, so a later navigation does not take it. */
   release(info: object, isLeft: boolean): void;
   /**
-   * Decides on a `navigate` event, holding it when a blocker asks to. `isIntercepted` says whether the router
-   * handles it in the document; `replay` sends it again with an `info` that passes the blockers.
+   * Decides on a `navigate` event, holding it when a blocker asks to.
    *
    * @returns Whether the navigation was held.
    */
-  check(event: NavigateEvent, url: URL, isIntercepted: boolean, replay: (info: object) => Promise<boolean>): boolean;
+  check(event: NavigateEvent, target: CheckedNavigation): boolean;
   /** Listens for `beforeunload` while the router runs and a blocker is registered. */
   sync(isRunning: boolean): void;
 }
@@ -133,7 +144,7 @@ export function createBlocking(host: BlockingHost): Blocking {
     pass,
     release,
 
-    check(event, url, isIntercepted, replay) {
+    check(event, { url, isIntercepted, isOnScreen, replay }) {
       // WebKit fires `beforeunload` before `navigate` for a navigation that leaves the document, so the user has
       // answered the browser's prompt for this one already. See the package's AGENTS.md.
       const isConfirmed = isLeaveConfirmed && !isIntercepted;
@@ -146,6 +157,8 @@ export function createBlocking(host: BlockingHost): Blocking {
       }
       if (
         isConfirmed ||
+        // Such as `router.reload()` or a save posting to the page's own action.
+        (isOnScreen && isIntercepted) ||
         // Only the router's own actions can receive the original body again on replay.
         (event.formData !== null && !isIntercepted) ||
         !event.cancelable ||

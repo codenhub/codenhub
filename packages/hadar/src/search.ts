@@ -54,8 +54,9 @@ const invalidSearch = (pattern: string, reason: string): RouterError =>
   new RouterError("router.invalid_search", `The search values of "${pattern}" cannot be read: ${reason}.`);
 
 // The search values a level reads from a query, through its search function or its schema. A schema gets the
-// query as an object, a repeated key as an array; each key it rejects is left out and the rest validated again,
-// so the schema's default applies, as a search function falls back to one.
+// query as an object, a repeated key as an array. A key given once that it rejects is tried again as a list of
+// one, since a query cannot tell a list of one from a single value; each key it still rejects is left out and the
+// rest validated again, so the schema's default applies, as a search function falls back to one.
 export const readSearch = (level: Level, query: URLSearchParams): object => {
   const search = level.route.options.search;
   if (search === undefined) {
@@ -67,6 +68,8 @@ export const readSearch = (level: Level, query: URLSearchParams): object => {
   let input: Record<string, unknown> = Object.fromEntries(
     [...groupQuery(query)].map(([key, values]) => [key, values.length === 1 ? values[0] : values]),
   );
+  // The keys given once that were tried again as a list of one.
+  const listed = new Set<string>();
   for (;;) {
     const result = search["~standard"].validate(input);
     if (isThenable(result)) {
@@ -82,11 +85,23 @@ export const readSearch = (level: Level, query: URLSearchParams): object => {
         return typeof key === "object" ? key.key : key;
       }),
     );
-    const kept = Object.entries(input).filter(([key]) => !rejected.has(key));
-    if (kept.length === Object.keys(input).length) {
+    let changed = false;
+    const next: [string, unknown][] = [];
+    for (const [key, value] of Object.entries(input)) {
+      if (!rejected.has(key)) {
+        next.push([key, value]);
+      } else if (typeof value === "string" && !listed.has(key)) {
+        listed.add(key);
+        next.push([key, [value]]);
+        changed = true;
+      } else {
+        changed = true;
+      }
+    }
+    if (!changed) {
       throw invalidSearch(level.pattern, "its schema rejects them, even with every rejected key left out");
     }
-    input = Object.fromEntries(kept);
+    input = Object.fromEntries(next);
   }
 };
 

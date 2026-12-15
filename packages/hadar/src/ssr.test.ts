@@ -9,8 +9,15 @@ import { renderToReadableStream } from "react-dom/server";
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { QUEUE_NAME } from "./hydration";
-import { createMemoryNavigation, createRouter, route } from "./index";
-import { Outlet, RouterProvider, useRoute, useRouterState, type RouteErrorProps } from "./react";
+import { createMemoryNavigation, createRouter, isNotFound, notFound, route } from "./index";
+import {
+  Outlet,
+  RouterProvider,
+  useRoute,
+  useRouterState,
+  type RouteErrorProps,
+  type RouterProviderProps,
+} from "./react";
 import type { AnyRoute, AnyRouter } from "./types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -307,5 +314,164 @@ describe("server rendering, then hydration", () => {
     expect(client.load).not.toHaveBeenCalled();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(unhandled).not.toHaveBeenCalled();
+  });
+});
+
+describe("a load that fails on the server", () => {
+  const Failure = ({ error }: RouteErrorProps): ReactNode =>
+    createElement("p", null, isNotFound(error) ? "missing" : `failed: ${error instanceof Error ? error.message : "?"}`);
+  const Placeholder = (): ReactNode => createElement("p", null, "loading");
+  // Reads its data, as most pages do.
+  const Consent = (): ReactNode =>
+    createElement("h1", null, String(use(useRoute("/consent" as "/ssr").data as unknown as Promise<unknown>)));
+  const Layout = (): ReactNode =>
+    createElement("main", null, createElement("nav", null, "menu"), createElement(Outlet));
+
+  interface Case {
+    readonly name: string;
+    // The failing page's own options, its layout's, and the provider's.
+    readonly own?: Record<string, unknown>;
+    readonly layout?: Record<string, unknown>;
+    readonly provider?: Partial<RouterProviderProps>;
+  }
+
+  const appOf = (spec: Case, load: () => unknown): readonly AnyRoute[] => [
+    route("/", { component: Layout, ...spec.layout }, (route) => [
+      route("/consent", { component: Consent, load, ...spec.own }),
+    ]),
+  ];
+
+  const serveWith = async (spec: Case, load: () => unknown, url: string) => {
+    vi.stubGlobal("document", undefined);
+    vi.stubGlobal("window", undefined);
+    vi.stubGlobal("navigation", undefined);
+    const router = createRouter({ routes: appOf(spec, load) });
+    const result = await router.load(url, { request: new Request(url) });
+    const errors = vi.fn();
+    const app = createElement("div", null, createElement(RouterProvider, { router, nonce: NONCE, ...spec.provider }));
+    try {
+      const stream = await renderToReadableStream(app, { nonce: NONCE, onError: errors });
+      const html = await reader(stream).rest();
+      return { result, errors, html };
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  };
+
+  const hydrateWith = async (container: HTMLElement, router: AnyRouter, spec: Case) => {
+    Object.defineProperty(document, "readyState", { value: "loading", configurable: true });
+    cleanups.push(() => {
+      delete (document as { readyState?: unknown }).readyState;
+    });
+    const recoverable = vi.fn();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    let root!: Root;
+    await act(async () => {
+      root = hydrateRoot(
+        container,
+        createElement(
+          StrictMode,
+          null,
+          createElement("div", null, createElement(RouterProvider, { router, nonce: NONCE, ...spec.provider })),
+        ),
+        { onRecoverableError: recoverable },
+      );
+    });
+    cleanups.push(() => act(() => root.unmount()));
+    return { recoverable, logged };
+  };
+
+  const cases: readonly Case[] = [
+    { name: "the route's own error component", own: { errorComponent: Failure } },
+    {
+      name: "the route's own error component, around its pending component",
+      own: { errorComponent: Failure, pendingComponent: Placeholder },
+    },
+    { name: "the layout's error component", layout: { errorComponent: Failure } },
+    {
+      name: "the layout's error component, around its pending component",
+      layout: { errorComponent: Failure, pendingComponent: Placeholder },
+    },
+    { name: "the provider's error component", provider: { errorComponent: Failure } },
+    {
+      name: "the provider's error component, around its pending component",
+      provider: { errorComponent: Failure, pendingComponent: Placeholder },
+    },
+  ];
+
+  const failures = [
+    { kind: "notFound()", status: 404, error: () => notFound(), shown: "missing" },
+    {
+      kind: "another error",
+      status: 500,
+      error: () => new Error("database detail"),
+      shown: /failed: (?!.*database detail)/,
+    },
+  ] as const;
+
+  describe.each(cases)("with $name", (spec) => {
+    it.each(failures)(
+      "sends the error page for a load rejecting with $kind, and hydrates it as is",
+      async (failure) => {
+        const url = "https://app.test/consent";
+        const load = async (): Promise<never> => {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          throw failure.error();
+        };
+        const served = await serveWith(spec, load, url);
+        expect(served.result.status).toBe(200);
+        await expect(served.result.settled).resolves.toBe(failure.status);
+        const container = insert(served.html);
+        // React reveals a streamed boundary on a timer.
+        await vi.waitFor(() => expect(text(container)).not.toContain("loading"));
+        expect(text(container)).toMatch(failure.shown);
+        // The browser shows it where its boundary is: the layout's and the provider's replace the layout.
+        expect(text(container).includes("menu")).toBe(spec.own !== undefined);
+        const shown = container.firstElementChild?.innerHTML;
+
+        const client = calls();
+        const router = clientRouter(
+          appOf(spec, () => {
+            client.load("/consent");
+            return new Promise(() => {});
+          }),
+          url,
+        );
+        const { recoverable, logged } = await hydrateWith(container, router, spec);
+        expect(recoverable).not.toHaveBeenCalled();
+        // The server and client renderers sharing this process's contexts is the test's doing, not the page's.
+        const messages = logged.mock.calls
+          .map((call) => call.join(" "))
+          .filter((m) => !m.includes("multiple renderers"));
+        expect(messages).toEqual([]);
+        expect(client.load).not.toHaveBeenCalled();
+        expect(container.firstElementChild?.innerHTML).toBe(shown);
+      },
+    );
+  });
+
+  it("sends the error page for a load that throws at once", async () => {
+    const served = await serveWith(
+      { name: "", own: { errorComponent: Failure } },
+      () => {
+        throw notFound();
+      },
+      "https://app.test/consent",
+    );
+    await expect(served.result.settled).resolves.toBe(404);
+    expect(text(insert(served.html))).toBe("menumissing");
+  });
+
+  it("sends the page of a load that succeeds, waiting for it", async () => {
+    const served = await serveWith(
+      { name: "", own: { errorComponent: Failure } },
+      async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return "consent";
+      },
+      "https://app.test/consent",
+    );
+    expect(text(insert(served.html))).toBe("menuconsent");
+    expect(served.errors).not.toHaveBeenCalled();
   });
 });

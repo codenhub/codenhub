@@ -1,9 +1,19 @@
 // The hooks that read the router and its state.
-import { useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useInsertionEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { RouterError } from "./errors";
 import { report } from "./inspect";
-import { usePendingContext, useRouterContext, useStateContext, useViewContext } from "./react-context";
+import { getInternals } from "./internal";
+import { LevelContext, usePendingContext, useRouterContext, useStateContext, useViewContext } from "./react-context";
 import type { ActiveRoute } from "./react-types";
 import type {
   BlockedNavigation,
@@ -25,16 +35,19 @@ type Updater = (current: Readonly<Record<string, unknown>>) => Readonly<Record<s
 const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRoute<P> | null => {
   const router = useRouterContext(caller);
   const view = useViewContext(caller);
-  const find = (option?: "load" | "action"): RouteMatch | undefined =>
+  const level = useContext(LevelContext);
+  const find = (option?: "load" | "action", deepest = Infinity): RouteMatch | undefined =>
     view?.matches.findLast(
-      (candidate) =>
+      (candidate, index) =>
+        index <= deepest &&
         candidate.pattern === pattern &&
         (option === undefined ||
           (candidate.route.options as { load?: unknown; action?: unknown })[option] !== undefined),
     );
   const match = find();
-  // A layout and its index route share a pattern, so the data is the deepest one's that has a `load` hook.
-  const loaded = find("load") ?? match;
+  // A layout and its index route share a pattern. When both load, each reads its own: the data is the deepest
+  // loading level at or above the caller's, or, for a caller outside them, the deepest loading level.
+  const loaded = find("load", level) ?? find("load") ?? match;
   // The deepest action handles a submission independently of which level loads the page.
   const handler = find("action");
   const leaf = view?.matches.at(-1);
@@ -219,7 +232,9 @@ type SearchStateValue<P extends string, K extends keyof RouteSearch<RegisteredRo
  * @param pattern - The route's full pattern.
  * @param key - The search key.
  * @param options - `debounce`, in milliseconds. @defaultValue `0`
- * @returns The value and its setter, which takes a value or a function of the current one.
+ * @returns The value and its setter, which takes a value or a function of the current one, and other search values of
+ * the route to write in the same navigation, where `undefined` removes one; with `debounce`, the latest call's values
+ * are written.
  * @throws {RouterError} `router.inactive_route` when the route is not active.
  */
 export function useSearchState<P extends RoutePattern, K extends keyof RouteSearch<RegisteredRouter, P> & string>(
@@ -230,14 +245,20 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
   value: RouteSearch<RegisteredRouter, P>[K],
   setValue: (
     next: SearchStateValue<P, K> | ((current: RouteSearch<RegisteredRouter, P>[K]) => SearchStateValue<P, K>),
+    extra?: SearchValues<RegisteredRouter, P>,
   ) => void,
 ] {
   type Value = SearchStateValue<P, K>;
+  const router = useRouterContext("useSearchState()");
   const { search, setSearch } = useRoute(pattern);
   const parsed = search[key];
   const debounce = options?.debounce ?? 0;
   const field = useMemo(() => ({ pattern, key, setSearch }), [pattern, key, setSearch]);
-  type Edit = { field: typeof field; value: Value; timer?: ReturnType<typeof setTimeout> };
+  type Edit = {
+    field: typeof field;
+    value: Value;
+    timer?: ReturnType<typeof setTimeout> | undefined;
+  };
   const [edit, setEdit] = useState<Edit | null>(null);
   // A second functional update in the same event must see the first, even before React renders it.
   const pending = useRef<Edit | null>(null);
@@ -252,9 +273,24 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
     },
     [field],
   );
+  // Back or Forward lands on another entry, which the waiting write would replace with the value typed on the one
+  // left; it is dropped instead, and the value follows the entry. It is dropped once Back starts, since a write
+  // while its guards decide would cancel it.
+  useEffect(() => {
+    const internals = getInternals(router);
+    return router.subscribe((_state, committed) => {
+      const kind = committed ?? internals.pendingKind();
+      const waiting = pending.current;
+      if ((kind === "back" || kind === "forward") && waiting?.timer !== undefined) {
+        clearTimeout(waiting.timer);
+        pending.current = null;
+        setEdit(null);
+      }
+    });
+  }, [router]);
 
   const setValue = useCallback(
-    (next: Value | ((current: Value) => Value)) => {
+    (next: Value | ((current: Value) => Value), extra?: SearchValues<RegisteredRouter, P>) => {
       const previous = pending.current;
       const current = previous ? previous.value : latest.current;
       const value = typeof next === "function" ? (next as (current: Value) => Value)(current) : next;
@@ -265,7 +301,7 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
       const commit = async (): Promise<void> => {
         try {
           // A computed property loses its key type. The setter takes the parsed type even for a custom parser.
-          const update = { [field.key]: value } as unknown as SearchValues<RegisteredRouter, P>;
+          const update = { ...extra, [field.key]: value } as unknown as SearchValues<RegisteredRouter, P>;
           await field.setSearch(update, { replace: true });
         } catch (error) {
           report(error);
@@ -278,7 +314,10 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
         }
       };
       if (debounce > 0) {
-        write.timer = setTimeout(() => void commit(), debounce);
+        write.timer = setTimeout(() => {
+          write.timer = undefined;
+          void commit();
+        }, debounce);
       } else {
         void commit();
       }

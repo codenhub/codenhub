@@ -1,4 +1,4 @@
-import type { NavigationKind, RouterState } from "./types";
+import type { AnyRouter, NavigationKind, RouterState } from "./types";
 
 /** Why a guard runs: the input it read that changed, or the kind of navigation that always asks again. */
 export type GuardReason =
@@ -62,7 +62,7 @@ export interface SlotInfo {
 type InspectEventBody =
   | {
       readonly type: "snapshot";
-      readonly state: RouterState;
+      readonly state: RouterState<AnyRouter>;
       readonly slots: readonly SlotInfo[];
       readonly guards: readonly { readonly level: number; readonly pattern: string; readonly reads: ReadsInfo }[];
     }

@@ -23,7 +23,7 @@ function NotesLayout() {
 }
 ```
 
-When no route matches the current URL, `RouterProvider` renders nothing. In practice that's rare: the router leaves a URL no route matches to the browser, which loads it from the server, and a `/*` route catches the rest (see [Routes](routes.md#pages-that-do-not-exist)). Unmounting `RouterProvider` stops the router: link clicks go back to being ordinary page loads.
+When no route matches the current URL, `RouterProvider` renders nothing. In practice that's rare: the router leaves a URL no route matches, or only a `notFound: true` route such as a `/*` catch-all matches, to the browser, which loads it from the server, where the catch-all can render (see [Routes](routes.md#pages-that-do-not-exist)). In [hash mode](navigation.md#hash-mode), the document is the only page the server has, so the router renders the catch-all itself. Unmounting `RouterProvider` stops the router: link clicks go back to being ordinary page loads.
 
 A route's `component`, its `outlets`, and a lazy module's default export are typed `unknown`, so a component whose return type comes from the router's own types, such as a list built from `use(useRoute("/notes").data)`, needs no return type written: typed as components, they made the router's type depend on itself, and TypeScript reported that the router references itself (TS7022). The router checks each one when it renders it instead, and a value that is not a component, such as the element `<Settings />` in place of `Settings`, reaches the [error boundary](#when-a-page-fails) as `router.invalid_route`.
 
@@ -43,7 +43,7 @@ function Note() {
 
 It also returns `data`, what the route's [`load`](routes.md#loading-data) returned, such as a promise to read with `use()`; `action`, what its [`action`](forms.md) returned for the form just submitted; and [`setSearch`](#updating-search-values). It says nothing about the rest of the URL: the path and fragment are on `useRouterState().location`, described below. A [group](routes.md#groups) is read by its name in parentheses, such as `useRoute("(account)").data`.
 
-A layout and its `/` child share a pattern: with `/notes/:id` rendering `NoteLayout`, and `/` and `/edit` below it, the page at `/notes/42` is the `/` child, whose full pattern is `/notes/:id` too. `useRoute("/notes/:id").data` reads the level of that pattern that has a `load` hook, so a layout's data reads the same from the layout, its index page, and anything they render, and its type is the layout's `load` result, not `undefined`.
+A layout and its `/` child share a pattern: with `/notes/:id` rendering `NoteLayout`, and `/` and `/edit` below it, the page at `/notes/42` is the `/` child, whose full pattern is `/notes/:id` too. `useRoute("/notes/:id").data` reads the level of that pattern that has a `load` hook, so a layout's data reads the same from the layout, its index page, and anything they render, and its type is the layout's `load` result, not `undefined`. When both levels have a `load`, each reads its own: the layout and what it renders around the outlet get the layout's data, and the index page and what it renders get the page's. A component outside both, such as one rendered beside the routes, gets the page's. The type is then either result, so cast it to the one the component reads, such as `useRoute("/notes/:id").data as Promise<Note>`.
 
 `useRoute` throws `router.inactive_route` when its route is not active. That means the hook sits in a component the route does not render, which is a bug better found early. When the component legitimately renders on other routes, such as a sidebar that highlights the open note, use `useMatch`, which returns `null` instead:
 
@@ -84,6 +84,19 @@ function Breadcrumbs() {
 }
 ```
 
+Checking a match's `pattern` narrows it to that route, so its `params` and `search` take the route's types, as `useRoute` gives them; `router.getState()` and a `router.subscribe` listener type their matches the same way:
+
+```tsx
+function NoteTitle() {
+  for (const match of useRouterState().matches) {
+    if (match.pattern === "/notes/:id") {
+      return <title>{`Note ${match.params.id}`}</title>; // `match.params.id` is a string
+    }
+  }
+  return null;
+}
+```
+
 It follows the routes on screen, so while a lazy page loads it still describes the page the user sees.
 
 `useRoute` and `useMatch` read `search` when they are called, so they throw whatever the route's `search` function throws, even in a component that only uses `params` or checks for `null`. `params` and `search` keep their identity while their values stay the same, so an effect that depends on them runs again only when they change.
@@ -119,7 +132,9 @@ function NoteSearch() {
 }
 ```
 
-The setter takes the value as the route's `search` function returns it, such as a number for `page`, or a function of the current value.
+The setter takes the value as the route's `search` function returns it, such as a number for `page`, or a function of the current value. A second argument writes other search values of the route in the same navigation, typed as in `setSearch`, where `undefined` removes one, so a new query can return the list to its first page: `setQ(event.target.value, { page: undefined })`. With `debounce`, the values of the latest call are written with the value.
+
+A write still waiting when Back or Forward moves to another entry is dropped, and the value follows that entry, so the text typed on one entry never lands on another. A write waiting through a navigation that moves to a new entry, such as a link to another tab, is written over the new URL.
 
 ## Links
 
@@ -156,7 +171,7 @@ A menu usually highlights its section on every page inside it, not only on the s
 
 While a navigation to the link's page is running, such as while its guards check the session, the link carries `data-pending`, so the clicked link can show that something is happening.
 
-A link without `search` renders again only when the pathname changes, so a list of a thousand note links stays still while the user types into a filter.
+A link renders again only when its own marks change, or its href when `params` or `search` is a function, so a list of a thousand note links stays still while the user types into a filter, and a page change renders only the links it marks or unmarks.
 
 ### Preloading
 
@@ -469,7 +484,7 @@ await navigation.navigate("/notes/7").finished;
 expect(screen.getByRole("heading")).toHaveTextContent("Groceries");
 ```
 
-Don't wrap the call in another `act`: the navigation opens its own. It starts at the given path on `http://localhost`, and its `navigate()`, `back()`, `forward()`, `reload()`, and `submit()` behave as the browser's do for the router. While a router is started on it, it also follows a plain left click on a same-origin link in the document, as a browser does, so a test can click a `<Link>` and await what the page shows next. A click a handler prevented, a click with a modifier key, a `download` link, and a link with another `target` are left alone, as the browser would leave them to someone else. Work that settles after the navigation finished, such as a `load` the page did not wait for, renders outside `act`, and React warns about it; await what the page shows instead.
+Don't wrap the call in another `act`: the navigation opens its own. It starts at the given path on `http://localhost`, and its `navigate()`, `back()`, `forward()`, `reload()`, and `submit()` behave as the browser's do for the router, down to rejecting entry state that `structuredClone` cannot copy. While a router is started on it, it also follows a plain left click on a same-origin link in the document, as a browser does, so a test can click a `<Link>` and await what the page shows next. A click a handler prevented, a click with a modifier key, a `download` link, and a link with another `target` are left alone, as the browser would leave them to someone else. Work that settles after the navigation finished, such as a `load` the page did not wait for, renders outside `act`, and React warns about it; await what the page shows instead.
 
 This entry imports React. Tests without React use `createMemoryNavigation` from `hadar`, as [Navigation and blocking](navigation.md#without-react) shows.
 

@@ -32,13 +32,15 @@ if (returnTo.origin === location.origin) {
 }
 ```
 
+To leave for another site on purpose, call `location.assign(url)`; a guard or an action uses [`redirect(url, { external: true })`](routes.md#guards-and-redirects).
+
 Patterns stay the way to navigate inside the app, since a typo in a pattern is a type error and a typo in a URL is not.
 
 A navigation to the URL already on screen replaces its history entry, as a link to it does, so Back does not land on the same page twice.
 
 ## Loading the page again
 
-`router.reload()` loads the page on screen again, such as after the app saved what it shows: it runs the page's `guard` and `load` hooks again, without adding a history entry, and keeps scroll, focus, and the entry's state. It resolves like `navigate`, to `false` when a blocker held it. The browser's reload button still loads the whole document again, and so does a `navigation.reload()` the app calls itself: call `router.reload()` instead.
+`router.reload()` loads the page on screen again, such as after the app saved what it shows: it runs the page's `guard` and `load` hooks again, without adding a history entry, and keeps scroll, focus, and the entry's state. It resolves like `navigate`, but blockers are not asked, since the page stays on screen. The browser's reload button still loads the whole document again, and so does a `navigation.reload()` the app calls itself: call `router.reload()` instead.
 
 ```ts
 await saveNote(note);
@@ -51,7 +53,7 @@ A form that saves through a route [`action`](forms.md) needs neither: the router
 
 ## Building URLs and matching paths
 
-`router.href(pattern, options)` builds the same URL `navigate` would go to, as a string, without navigating. `router.match(path)` returns the route chain an app-local path such as `/notes/42?mode=edit` would render, or an empty array when nothing matches; reading a match's `data` there runs its `load`. `router.preload(pattern, options)` does what pointing at a link does, and `router.preload(url)` does it for whatever route a `URL` matches, such as for a plain `<a>` the app renders itself.
+`router.href(pattern, options)` builds the same URL `navigate` would go to, as a string, without navigating. `router.match(path)` returns the route chain an app-local path such as `/notes/42?mode=edit` would render, or an empty array when nothing matches or the browser would read the path as another site, such as `//other.test/notes` or `/\other.test/notes`; reading a match's `data` there runs its `load`. `router.preload(pattern, options)` does what pointing at a link does, and `router.preload(url)` does it for whatever route a `URL` matches, such as for a plain `<a>` the app renders itself.
 
 ## While a navigation runs
 
@@ -77,7 +79,7 @@ Some places an app runs have no Navigation API: Safari before 26.2, and the webv
 
 The fallback takes a moment to load. A link clicked in that moment, before it is ready, loads its page from the server, as it would without a router; `navigate()` waits for it.
 
-The fallback does what the browser would: it intercepts link clicks and form submissions, restores the window's scroll position on Back and Forward, moves focus to the new page, and holds navigations for blockers. Two things differ. The browser tells the fallback about a Back or Forward only after the URL has changed, so holding one moves the history back to where it was, and the address bar can flicker. And only a step to an entry the fallback recorded can be held: Back to a page from before the app's document loaded, such as the site the user came from, goes through.
+The fallback does what the browser would: it intercepts link clicks and form submissions, restores the window's scroll position on Back and Forward, moves focus to the new page, and holds navigations for blockers. Two things differ. The browser tells the fallback about a Back or Forward only after the URL has changed, so holding one moves the history back to where it was, and the address bar can flicker. And only a step to an entry the fallback recorded can be held: Back to a page from before the app's document loaded, such as the site the user came from, goes through. The fallback records the newest 100 entries, about as many as browsers keep, so a Back past them goes through the same way.
 
 The fallback remembers the entries it recorded in the tab's session storage, as JSON, so they survive a reload. After a reload, the current entry keeps its state as it was, but the state of the other entries, read through `navigation.entries()`, comes back as JSON holds it: a `Date` becomes a string and a `Map` an empty object. Going Back or Forward to one of them still gives its full state. A state JSON cannot hold, such as a `BigInt` or an object that refers to itself, stops the list from being saved, so after a reload the fallback knows only the current entry, and a Back to an earlier one cannot be held.
 
@@ -92,7 +94,7 @@ import { createHistoryNavigation } from "hadar/history";
 const router = createRouter({ routes, navigation: createHistoryNavigation({ hash: true }) });
 ```
 
-Routes, links, and hooks stay the same: patterns still read `/notes/:id`, `location.pathname` is still `/notes/42`, and `href` and `<Link>` write `#/notes/42?mode=edit`. A fragment of the page itself goes after the route, as in `#/notes/42#attachments`. On `file://`, which has no origin of its own, `location.url` uses `http://router.invalid` in its place. A document has one history, so it has one such navigation: a second `createHistoryNavigation()` with other options throws `router.no_navigation`.
+Routes, links, and hooks stay the same: patterns still read `/notes/:id`, `location.pathname` is still `/notes/42`, and `href` and `<Link>` write `#/notes/42?mode=edit`. A fragment of the page itself goes after the route, as in `#/notes/42#attachments`. A `URL` given to `navigate()`, `preload()`, or `redirect()` can be either the app's URL, `https://example.test/notes/42`, or the document's, `https://example.test/index.html#/notes/42`, such as a link's `href` read from the page: a URL of the document whose fragment starts with `/` is read as the app URL in that fragment. On `file://`, which has no origin of its own, `location.url` uses `http://router.invalid` in its place. A document has one history, so it has one such navigation: a second `createHistoryNavigation()` with other options throws `router.no_navigation`.
 
 ## Unsaved changes
 
@@ -121,6 +123,15 @@ useBlocker((destination) => isDirty && !/^\/notes\/42(\/|$)/.test(destination?.p
 
 A link to another site or outside the base path is held too, with its URL as the destination. A form the router handles, one posting to a route with an [`action`](forms.md), is held like a link, and `proceed()` sends it again with the data the user typed. The destination is `null` when the browser is leaving the page without telling the router where to: the tab closing, the reload button, an address typed in, or a form the router does not handle. A page being left that way cannot show its own dialog, so while a blocker returns `true` for `null`, the browser shows its own "Leave site?" prompt. The router listens for that only while a blocker is registered, so pages without one stay eligible for the browser's back-forward cache.
 
+A navigation to the page on screen, with the same path and query, is never held, since the page stays mounted and nothing typed is lost: `router.reload()`, `router.invalidate()`, a form posting to the page's own action, such as the editor's Save, and a link to the URL already open. A change of fragment alone is never held either. When a guard redirects such a navigation to another page, such as the editor's Save to the login page once the session expired, blockers are asked about the redirect, since it leaves the page. So `useBlocker(isDirty)` lets the editor save and load its data again while `isDirty` is still `true`, and holds the navigation that follows if the app navigates before clearing it. Clear it before navigating away after a save, and keep in mind that React state changes only on the next render: `setIsDirty(false)` followed by `navigate()` in the same handler still sees `true` and holds the navigation. Navigate in an effect once the new value has rendered, or wrap the update in React's `flushSync`:
+
+```tsx
+import { flushSync } from "react-dom";
+
+flushSync(() => setIsDirty(false));
+await router.navigate("/notes/:id", { params: { id } });
+```
+
 ### Back and forward
 
 The router holds a back or forward navigation the same way, but only when the browser lets the page cancel it. Browsers allow that once per user interaction, so a page cannot trap someone who presses Back repeatedly, however much an editor full of unsaved changes might want to. When it is not allowed, the navigation happens and the blocker is not asked.
@@ -137,11 +148,13 @@ Safari differs from Chrome, Edge, and Firefox in two ways, both checked with Saf
 The core runs without React: `router.start()` begins handling navigations and returns a function that stops; `router.subscribe(listener)` calls the listener after every state change; and `router.getState()` returns the current location, the active route chain, and the pending, held, and background navigations:
 
 ```ts
-const stop = router.start();
 const unsubscribe = router.subscribe(async (state) => {
   await render(state.matches);
 });
+const stop = router.start();
 ```
+
+Subscribe before starting: `start()` calls the listeners with the first page, so a listener added after it misses that page. When something read `router.getState()` before `start()`, the router already holds the first page and `start()` calls the listeners only if the URL changed since; render `router.getState()` once yourself in that case.
 
 A route's own fields, such as a view to render, are added by augmenting `RouteOptions`, as `hadar/react` adds `component`; [Reading the route](react.md#reading-the-route) shows the declaration. Each match exposes them as `match.route.options`, along with its `params`, `search`, `data`, and `action`.
 
@@ -170,6 +183,6 @@ router.start();
 await router.navigate("/notes/:id", { params: { id: "7" } });
 ```
 
-A navigation no route intercepts would load a document in a browser; the memory navigation records its URL in `navigation.documentLoads` instead. `navigation.submit(url, formData)` submits a form as a browser would. React tests use `createTestNavigation` from `hadar/testing`, as [React](react.md#testing-components) shows.
+A navigation no route intercepts would load a document in a browser; the memory navigation records its URL in `navigation.documentLoads` instead. `navigation.submit(url, formData)` submits a form as a browser would. Entry state is copied with `structuredClone`, as a browser copies it: a `navigate()` or `reload()` with state it cannot clone, such as a function, rejects with a `DataCloneError` before any `navigate` event, and each `getState()` returns a fresh copy, so changing what it returned leaves the entry as it was. React tests use `createTestNavigation` from `hadar/testing`, as [React](react.md#testing-components) shows.
 
 Next, [Forms](forms.md) handles form submissions with route actions.

@@ -37,9 +37,7 @@ await router.navigate("/users/:id", { params: { id: "7" } });
 ### createRouter
 
 ```ts
-export declare function createRouter<const Routes extends readonly AnyRoute[]>(options: CreateRouterOptions<Routes> & (undefined extends RegisteredContext ? unknown : {
-    readonly context: RegisteredContext;
-})): Router<Routes>;
+export declare function createRouter<const Routes extends readonly AnyRoute[]>(options: CreateRouterOptions<Routes>): Router<Routes>;
 ```
 
 Creates a router for a route tree. Creating it has no side effects; call `start()` to handle navigations, which `RouterProvider` does for a React app.
@@ -136,6 +134,34 @@ Calls `preload` when the pointer rests on `element` for 50 ms, or it is focused 
 ### redirect
 
 ```ts
+export declare function redirect(to: URL, options?: {
+    readonly external?: boolean;
+}): Redirect;
+```
+
+Describes a redirect to a URL the app holds, such as one stored before sending the user to sign in. As with `navigate()`, only a URL of the page's origin is followed: another origin makes the navigation fail with `router.invalid_target`, unless `external` is set.
+
+**Parameters**
+
+- `to` — The URL to go to.
+- `options` — `external: true` states that the app trusts `to`, so a URL of another origin is followed: the browser loads it as a document, without asking blockers again, and `router.load` returns it as an absolute `redirect`. Pass only a URL the app built or checked, such as a client's registered redirect URI, never one read from the request, such as a `next` query value, which would make the app an open redirect.
+
+**Returns** — The redirect.
+
+**Example**
+
+```ts
+route("/oauth/consent", {
+  action: async ({ formData }) => {
+    const client = await registeredClient(formData.get("client_id"));
+    const callback = new URL(client.redirectUri);
+    callback.searchParams.set("code", await issueCode(client));
+    throw redirect(callback, { external: true });
+  },
+});
+```
+
+```ts
 export declare function redirect<P extends RouteTarget<RegisteredRouter>>(to: P, ...args: TargetArgs<TargetOptions<RegisteredRouter, P>, P>): Redirect;
 ```
 
@@ -159,18 +185,6 @@ route("/account", {
   },
 });
 ```
-
-```ts
-export declare function redirect(to: URL): Redirect;
-```
-
-Describes a redirect to a URL the app holds, such as one stored before sending the user to sign in. As with `navigate()`, only a URL of the page's origin is followed: another origin makes the navigation fail with `router.invalid_target`.
-
-**Parameters**
-
-- `to` — The URL to go to.
-
-**Returns** — The redirect.
 
 ## Classes
 
@@ -311,11 +325,10 @@ Runs the navigation again, past every blocker.
 ### CreateRouterOptions
 
 ```ts
-export interface CreateRouterOptions<Routes extends readonly AnyRoute[]> {
+export interface CreateRouterOptions<Routes extends readonly AnyRoute[] = readonly AnyRoute[]> extends ContextOption {
     readonly routes: Routes;
     readonly basePath?: string | undefined;
     readonly navigation?: RouterNavigation | undefined;
-    readonly context?: RegisteredContext;
     readonly serialize?: {
         readonly stringify: (value: unknown) => string;
         readonly parse: (text: string) => unknown;
@@ -323,7 +336,7 @@ export interface CreateRouterOptions<Routes extends readonly AnyRoute[]> {
 }
 ```
 
-Options of [`createRouter`](#createrouter).
+Options of [`createRouter`](#createrouter). Besides those below, `context`: a value every hook receives as `context`, such as the session or a query client, so hooks need no module singletons and tests can pass their own. Its type is declared as `Register`'s `context`, which makes it required unless `undefined` is one of its values.
 
 #### CreateRouterOptions › basePath
 
@@ -337,11 +350,7 @@ The path the app lives under, such as `/app`. Only URLs under it are routed.
 
 #### CreateRouterOptions › context
 
-```ts
-readonly context?: RegisteredContext;
-```
-
-A value every hook receives as `context`, such as the session or a query client, so hooks need no module singletons and tests can pass their own. Its type is declared as `Register`'s `context`.
+Inherited from [`ContextOption`](#contextoption).
 
 #### CreateRouterOptions › navigation
 
@@ -540,15 +549,15 @@ The incoming request: its URL's origin is the base for relative URLs, and a form
 ### LoadResult
 
 ```ts
-export interface LoadResult {
+export interface LoadResult<R extends AnyRouter = RegisteredRouter> {
     readonly status: 200 | 302 | 303 | 404 | 405 | 415 | 500;
     readonly redirect: string | null;
-    readonly state: RouterState;
-    readonly settled: Promise<LoadResult["status"]>;
+    readonly state: RouterState<R>;
+    readonly settled: Promise<LoadResult<R>["status"]>;
 }
 ```
 
-What `Router.load` resolves to.
+What `Router.load` resolves to. The state's matches are typed by `R`'s routes, the router declared through [`Register`](#register) by default.
 
 #### LoadResult › redirect
 
@@ -561,7 +570,7 @@ The redirect's href, including `basePath`, or `null`.
 #### LoadResult › settled
 
 ```ts
-readonly settled: Promise<LoadResult["status"]>;
+readonly settled: Promise<LoadResult<R>["status"]>;
 ```
 
 The status once every load has settled: 404 when one threw `notFound()`, 500 when another threw, else `status`. For a renderer that waits for all data before sending headers.
@@ -569,7 +578,7 @@ The status once every load has settled: 404 when one threw `notFound()`, 500 whe
 #### LoadResult › state
 
 ```ts
-readonly state: RouterState;
+readonly state: RouterState<R>;
 ```
 
 The state to render; also `router.getState()`.
@@ -708,6 +717,14 @@ export declare class Redirect extends Error
 ```
 
 Where a route's `guard` sends the user, as [`redirect`](#redirect) describes it.
+
+#### Redirect › external
+
+```ts
+readonly external: boolean;
+```
+
+Whether the app trusts the URL to be on another origin, which then loads as a document.
 
 #### Redirect › name
 
@@ -1011,18 +1028,18 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
     readonly routes: Routes;
     readonly basePath: string;
     start(): () => void;
-    getState(): RouterState;
-    subscribe(listener: RouterListener): () => void;
-    navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
+    getState(): RouterState<Router<Routes>>;
+    subscribe(listener: RouterListener<Router<Routes>>): () => void;
     navigate(to: URL, options?: NavigateBehavior): Promise<boolean>;
+    navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
     reload(): Promise<boolean>;
     invalidate(filter?: RoutePattern<Router<Routes>> | ((match: RouteMatch) => boolean)): Promise<boolean>;
     href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
-    preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
     preload(url: URL): void;
+    preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
     match(path: string): readonly RouteMatch[];
     block(blocker: Blocker): () => void;
-    load(url: string | URL, options?: LoadOptions): Promise<LoadResult>;
+    load(url: string | URL, options?: LoadOptions): Promise<LoadResult<Router<Routes>>>;
     inspect(listener: (event: InspectEvent) => void): () => void;
 }
 ```
@@ -1051,14 +1068,14 @@ The route tree, as given.
 block(blocker: Blocker): () => void;
 ```
 
-Holds navigations for which `blocker` returns `true` while it is registered, exposing each as `getState().blocked`. A held form submission the router handles is sent again with its data on `proceed()`. Closing or reloading the page, or submitting a form the router does not handle, asks the browser to confirm instead. A back or forward navigation is held only when the browser lets the page cancel it, which needs a user interaction since the last time one was cancelled.
+Holds navigations for which `blocker` returns `true` while it is registered, exposing each as `getState().blocked`. A navigation to the page on screen, same path and query, such as `reload()` or a submission to its own action, is not held, since the page stays mounted. A held form submission the router handles is sent again with its data on `proceed()`. Closing or reloading the page, or submitting a form the router does not handle, asks the browser to confirm instead. A back or forward navigation is held only when the browser lets the page cancel it, which needs a user interaction since the last time one was cancelled.
 
 **Returns** — A function that removes the blocker.
 
 #### Router › getState
 
 ```ts
-getState(): RouterState;
+getState(): RouterState<Router<Routes>>;
 ```
 
 The current state. The same object is returned until the state changes. Before `start()`, each call reads the current URL and updates the state without calling listeners; `start()` then calls them only if the URL changed since. After `load()`, the state it rendered.
@@ -1101,7 +1118,7 @@ Forgets `load` results the router keeps, of the pages in the history and of the 
 #### Router › load
 
 ```ts
-load(url: string | URL, options?: LoadOptions): Promise<LoadResult>;
+load(url: string | URL, options?: LoadOptions): Promise<LoadResult<Router<Routes>>>;
 ```
 
 Matches `url`, runs its guards and its action, and starts its loads, without a navigation, such as to render on a server. Create one router per request.
@@ -1121,24 +1138,24 @@ Matches an app-local path, such as `/users/42?tab=posts`, without navigating.
 #### Router › navigate
 
 ```ts
-navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
 navigate(to: URL, options?: NavigateBehavior): Promise<boolean>;
+navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
 ```
 
-Navigates to a route. A navigation to the URL on screen replaces its history entry, as a link to it does, and loads its routes again.
+Navigates to a route, or to a URL the app holds, such as one stored before sending the user to sign in. A navigation to the URL on screen replaces its history entry, as a link to it does, and loads its routes again. Only a URL of the page's origin is followed; the router handles it when a route matches it, as it does a link.
 
 **Returns** — `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker or a newer navigation.
 
-**Throws** — `RouterError` — Rejects with `router.invalid_target` when the target cannot be built, and with `router.no_navigation` without a navigation, such as on a server.
+**Throws** — `RouterError` — Rejects with `router.invalid_target` when the target cannot be built or the URL is on another origin, and with `router.no_navigation` without a navigation, such as on a server.
 
 #### Router › preload
 
 ```ts
-preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
 preload(url: URL): void;
+preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
 ```
 
-Calls the `preload` hooks of a route and its parents for a target, and starts their `load` hooks, as hovering a link to it does.
+Calls the `preload` hooks of a route and its parents for a target, and starts their `load` hooks, as hovering a link to it does. Given a `URL`, such as for a plain `<a href>`, it preloads whatever route the URL matches; a URL on another origin or outside `basePath` is ignored.
 
 **Throws** — `RouterError` — `router.invalid_target` when the target cannot be built.
 
@@ -1148,9 +1165,9 @@ Calls the `preload` hooks of a route and its parents for a target, and starts th
 reload(): Promise<boolean>;
 ```
 
-Loads the page on screen again without adding a history entry: runs its routes' `guard` and `load` hooks again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state. A blocker holds it like any other navigation. The browser's own reload, such as the user pressing F5, still loads the document again.
+Loads the page on screen again without adding a history entry: runs its routes' `guard` and `load` hooks again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state. Blockers are not asked, since the page stays mounted and nothing on it is lost. The browser's own reload, such as the user pressing F5, still loads the document again.
 
-**Returns** — `true` once the page has loaded again, or `false` when it was cancelled, such as by a blocker or a newer navigation.
+**Returns** — `true` once the page has loaded again, or `false` when it was cancelled, such as by a newer navigation.
 
 **Throws** — `RouterError` — Rejects with `router.no_navigation` without a navigation.
 
@@ -1167,7 +1184,7 @@ Starts handling navigations: links, form submissions to a route with an `action`
 #### Router › subscribe
 
 ```ts
-subscribe(listener: RouterListener): () => void;
+subscribe(listener: RouterListener<Router<Routes>>): () => void;
 ```
 
 Calls `listener` after every state change.
@@ -1240,21 +1257,21 @@ The URL. In hash mode, the app's URL, whose path the document keeps in its fragm
 ### RouterState
 
 ```ts
-export interface RouterState {
+export interface RouterState<in out R extends AnyRouter = RegisteredRouter> {
     readonly location: RouterLocation | null;
-    readonly matches: readonly RouteMatch[];
+    readonly matches: readonly StateMatch<R>[];
     readonly pending: PendingNavigation | null;
-    readonly background: RouteView | null;
+    readonly background: RouteView<R> | null;
     readonly blocked: BlockedNavigation | null;
 }
 ```
 
-What the router shows now.
+What the router shows now. The matches are typed by `R`'s routes, the router declared through [`Register`](#register) by default.
 
 #### RouterState › background
 
 ```ts
-readonly background: RouteView | null;
+readonly background: RouteView<R> | null;
 ```
 
 The page kept on screen behind this one, such as under a modal, as `navigate({ background })` set it, or `null`.
@@ -1278,10 +1295,10 @@ The current URL, or `null` when there is none, such as before `router.load` on a
 #### RouterState › matches
 
 ```ts
-readonly matches: readonly RouteMatch[];
+readonly matches: readonly StateMatch<R>[];
 ```
 
-The active route chain, from the root route to the leaf, or empty when no route matches.
+The active route chain, from the root route to the leaf, or empty when no route matches. Checking a match's `pattern` narrows its `params` and `search` to that route's, as in `if (match.pattern === "/users/:id") match.params.id`.
 
 #### RouterState › pending
 
@@ -1294,13 +1311,13 @@ The navigation the router is handling and has not shown yet, set before its guar
 ### RouteView
 
 ```ts
-export interface RouteView {
+export interface RouteView<in out R extends AnyRouter = RegisteredRouter> {
     readonly location: RouterLocation;
-    readonly matches: readonly RouteMatch[];
+    readonly matches: readonly StateMatch<R>[];
 }
 ```
 
-A location with its route chain, as the router shows it.
+A location with its route chain, as the router shows it. The matches are typed by `R`'s routes, the router declared through [`Register`](#register) by default.
 
 #### RouteView › location
 
@@ -1313,10 +1330,10 @@ The location.
 #### RouteView › matches
 
 ```ts
-readonly matches: readonly RouteMatch[];
+readonly matches: readonly StateMatch<R>[];
 ```
 
-Its route chain, from the root route to the leaf.
+Its route chain, from the root route to the leaf. Checking a match's `pattern` narrows its `params` and `search` to that route's.
 
 ### StandardSchema
 
@@ -1605,10 +1622,10 @@ Why a router call failed, as `RouterError.code` names it.
 ### RouterListener
 
 ```ts
-export type RouterListener = (state: RouterState, kind?: NavigationKind) => void | Promise<void>;
+export type RouterListener<R extends AnyRouter = RegisteredRouter> = (state: RouterState<R>, kind?: NavigationKind) => unknown;
 ```
 
-Called after the router state changes. When a navigation's listener returns a promise, the navigation finishes, and the browser restores scroll and resets focus, only once it settles. `kind` says how a navigation the router handles moved through the history; it is `undefined` for any other change, such as the first state, a pending navigation, or a held one.
+Called after the router state changes. What it returns is ignored, except a promise: when a navigation's listener returns one, the navigation finishes, and the browser restores scroll and resets focus, only once it settles. `kind` says how a navigation the router handles moved through the history; it is `undefined` for any other change, such as the first state, a pending navigation, or a held one.
 
 ### RouterNavigation
 
@@ -1763,6 +1780,27 @@ type ChildParentData<Data, ParentData> = [Data] extends [NoLoad] ? ParentData : 
 
 Not exported; declared in `src/types.ts`.
 
+### ContextOption
+
+```ts
+type ContextOption = undefined extends RegisteredContext ? {
+    /**
+     * A value every hook receives as `context`, such as the session or a query client, so hooks need no module
+     * singletons and tests can pass their own. Its type is declared as `Register`'s `context`.
+     */
+    readonly context?: RegisteredContext;
+} : {
+    /**
+     * A value every hook receives as `context`, such as the session or a query client, so hooks need no module
+     * singletons and tests can pass their own. Its type is declared as `Register`'s `context`, which makes it
+     * required.
+     */
+    readonly context: RegisteredContext;
+};
+```
+
+Not exported; declared in `src/types.ts`.
+
 ### DataByPattern
 
 ```ts
@@ -1829,7 +1867,7 @@ Not exported; declared in `src/pattern.ts`.
 ```ts
 type InspectEventBody = {
     readonly type: "snapshot";
-    readonly state: RouterState;
+    readonly state: RouterState<AnyRouter>;
     readonly slots: readonly SlotInfo[];
     readonly guards: readonly {
         readonly level: number;
@@ -2159,6 +2197,17 @@ Param values accepted to build a path for a pattern: optional params and `*` may
 
 Not exported; declared in `src/pattern.ts`.
 
+### PatternMatch
+
+```ts
+interface PatternMatch<R extends AnyRouter, P extends string> extends RouteMatch<P, Readonly<Record<string, unknown>>, unknown, Readonly<Record<string, unknown>>> {
+    readonly params: RouteParams<R, P>;
+    readonly search: RouteSearch<R, P>;
+}
+```
+
+Not exported; declared in `src/types.ts`.
+
 ### ReadsInfo
 
 ```ts
@@ -2283,6 +2332,16 @@ type StandardResult<Output> = {
 ```
 
 What a [`StandardSchema`](#standardschema) returns for a value, as Standard Schema defines it. Internal: not exported by the package.
+
+Not exported; declared in `src/types.ts`.
+
+### StateMatch
+
+```ts
+type StateMatch<R extends AnyRouter> = string extends RoutePattern<R> ? RouteMatch : {
+    [P in RoutePattern<R>]: PatternMatch<R, P>;
+}[RoutePattern<R>];
+```
 
 Not exported; declared in `src/types.ts`.
 

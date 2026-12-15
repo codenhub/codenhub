@@ -4,6 +4,8 @@ import { NavigationBase, type BaseEntry, type NavigationTask } from "./navigatio
 import type { RouterNavigation } from "./types";
 
 const slot = "hadar";
+// Browsers keep 50 to 100 session history entries, so the user cannot reach an older one anyway.
+const MAX_ENTRIES = 100;
 
 interface Metadata {
   readonly key: string;
@@ -106,6 +108,12 @@ const currentUrl = (browser: Window, hash: boolean) => (hash ? appUrl(browser.lo
 const matches = (entry: BaseEntry | undefined, meta: Metadata, url: string) =>
   entry?.key === meta.key && entry.id === meta.id && entry.url === url;
 
+// Found by key, since dropping the oldest entries moves the rest away from the index stamped on them.
+const position = (list: readonly BaseEntry[], meta: Metadata, url: string): number => {
+  const index = list.findIndex((entry) => entry.key === meta.key);
+  return matches(list[index], meta, url) ? index : -1;
+};
+
 const sameOrigin = (url: string, page: URL): boolean => {
   try {
     return isSameOrigin(new URL(url), page);
@@ -132,12 +140,14 @@ const seed = (browser: Window, hash: boolean) => {
           typeof item.id === "string" &&
           typeof item.url === "string" &&
           sameOrigin(item.url, page),
-      ) &&
-      matches(saved[meta.index], meta, url)
+      )
     ) {
       const entries: BaseEntry[] = saved;
-      entries[meta.index] = current;
-      return { entries, index: meta.index };
+      const index = position(entries, meta, url);
+      if (index >= 0) {
+        entries[index] = current;
+        return { entries, index };
+      }
     }
   }
   if (meta?.index !== 0) {
@@ -222,19 +232,30 @@ class HistoryNavigation extends NavigationBase {
     write(this.browser, entry, index, this[URLS].toHref(new URL(entry.url)), !observed && type === "push");
     // Only a successful push permanently discards the forward entries.
     if (type === "push") {
-      for (const { key } of this.list.slice(index)) {
-        this.positions.delete(key);
-        try {
-          this.browser.sessionStorage.removeItem(slot + ".scroll." + key);
-        } catch {
-          // Storage is best effort, as when saving a position.
-        }
-      }
+      this.forget(this.list.slice(index));
     }
   }
 
   protected override committed(): void {
+    // Drop the oldest entries, never the current one.
+    const dropped = Math.min(this.list.length - MAX_ENTRIES, this.index);
+    if (dropped > 0) {
+      this.forget(this.list.slice(0, dropped));
+      this.list = this.list.slice(dropped);
+      this.index -= dropped;
+    }
     store(this.browser, slot, this.list);
+  }
+
+  private forget(entries: readonly BaseEntry[]): void {
+    for (const { key } of entries) {
+      this.positions.delete(key);
+      try {
+        this.browser.sessionStorage.removeItem(slot + ".scroll." + key);
+      } catch {
+        // Storage is best effort, as when saving a position.
+      }
+    }
   }
 
   protected override nativeFragment(url: string, _type: NavigationType, event?: Event): boolean {
@@ -327,7 +348,7 @@ class HistoryNavigation extends NavigationBase {
       return;
     }
 
-    const index = meta && matches(this.list[meta.index], meta, url) ? meta.index : -1;
+    const index = meta ? position(this.list, meta, url) : -1;
     const requested = this.pending;
     this.pending = null;
     const matched =

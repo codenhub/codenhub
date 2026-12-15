@@ -3,7 +3,6 @@ import {
   createElement,
   use,
   useCallback,
-  useContext,
   useMemo,
   useRef,
   useSyncExternalStore,
@@ -14,15 +13,18 @@ import {
 
 import { isEqual } from "./equal";
 import { getInternals } from "./internal";
-import { linkAttributes, linkStateAt, pathLinkState, preloadInViewport, preloadOnIntent } from "./link";
-import type { HasRequiredParams } from "./pattern";
-import { PathnameContext, StateContext, usePendingPathContext, useRouterContext } from "./react-context";
+import {
+  linkAttributes,
+  linkStateAt,
+  pageSegments,
+  pathLinkState,
+  preloadInViewport,
+  preloadOnIntent,
+  type LinkState,
+} from "./link";
+import { PageContext, useRenderedStateContext, useRouterContext } from "./react-context";
 import type { LinkAnchorProps, LinkHandlers, LinkOptions, LinkProps } from "./react-types";
-import type { AnyRouter, RouterState, RouteTarget } from "./types";
-
-// The options after a pattern: required when the pattern has required params.
-type HasOptions<P extends string, Options> =
-  HasRequiredParams<P> extends true ? [options: Options] : [options?: Options];
+import type { AnyRouter, RouterState, RouteTarget, TargetArgs } from "./types";
 
 interface HrefInput {
   readonly router: AnyRouter;
@@ -37,13 +39,13 @@ interface HrefInput {
 // Functions, on the other hand, must see exactly the page that React is rendering.
 const useHref = (
   router: AnyRouter,
-  snapshot: RouterState | null,
+  page: RouterState<AnyRouter> | null,
   to: string,
   { params, search, hash }: LinkOptions<string>,
 ): string => {
   const last = useRef<HrefInput | null>(null);
-  if (snapshot !== null && (typeof params === "function" || typeof search === "function")) {
-    return getInternals(router).hrefAt(snapshot, to, { params, search, hash });
+  if (page !== null) {
+    return getInternals(router).hrefAt(page, to, { params, search, hash });
   }
   const cached = last.current;
   if (
@@ -60,6 +62,29 @@ const useHref = (
   last.current = { router, to, params, search, hash, href };
   return href;
 };
+
+const marksOf = (router: AnyRouter, state: RouterState<AnyRouter>, href: string, matchSearch: boolean): string => {
+  let marks: LinkState;
+  if (matchSearch) {
+    marks = linkStateAt(router, state, href, { matchSearch });
+  } else {
+    // Without a query to compare, the pathnames decide, which is all most links need.
+    const target = getInternals(router).codec().fromHref(href)?.pathname ?? "";
+    const going = state.pending?.location.url.pathname;
+    marks = {
+      ...pathLinkState(state.location?.url.pathname ?? null, target, router.basePath || "/"),
+      pending: going !== undefined && !!target && isEqual(pageSegments(going), pageSegments(target)),
+    };
+  }
+  // Three characters: current, active, pending.
+  return `${+marks.current}${+marks.active}${+marks.pending}`;
+};
+
+const flagsOf = (shown: string): LinkState => ({
+  current: shown[0] === "1",
+  active: shown[1] === "1",
+  pending: shown[2] === "1",
+});
 
 const isPlainClick = (event: MouseEvent<HTMLAnchorElement>): boolean =>
   !event.defaultPrevented &&
@@ -104,7 +129,7 @@ const attach = (ref: Ref<HTMLAnchorElement> | undefined, element: HTMLAnchorElem
  */
 export function useLinkProps<P extends RouteTarget>(
   to: P,
-  ...args: HasOptions<P, LinkOptions<P> & LinkHandlers>
+  ...args: TargetArgs<LinkOptions<P> & LinkHandlers, P>
 ): LinkAnchorProps {
   const options = args[0] as (LinkOptions<string> & LinkHandlers) | undefined;
   const {
@@ -120,30 +145,28 @@ export function useLinkProps<P extends RouteTarget>(
     onClick,
   } = options ?? {};
   const router = useRouterContext("useLinkProps()");
-  const pathname = useContext(PathnameContext);
-  const store = usePendingPathContext("useLinkProps()");
-  // React's use() can read a context conditionally, even when a link changes modes between renders.
-  const needsState = search !== undefined || typeof params === "function" || matchSearch === true;
-  const snapshot = needsState ? use(StateContext) : null;
-  const href = useHref(router, snapshot, to, { params, search, hash });
-  const url = useMemo(() => getInternals(router).codec().fromHref(href), [router, href]);
-  const target = url?.pathname ?? "";
-  const subscribe = useCallback(
-    (notify: () => void) => (needsState ? () => {} : store.subscribe(target, notify)),
-    [store, target, needsState],
-  );
-  const isPending = (): boolean => !needsState && store.isPending(target);
-  const pending = useSyncExternalStore(subscribe, isPending, isPending);
+  const committed = useRenderedStateContext("useLinkProps()");
+  const isBuilt = typeof params === "function" || typeof search === "function";
+  // An href built from the current values follows the page being rendered, which a link mounting with it needs
+  // before the provider commits it. React's use() can read a context conditionally, even when a link changes modes.
+  const page = isBuilt ? use(PageContext) : null;
+  const href = useHref(router, page, to, { params, search, hash });
   const compareSearch = matchSearch ?? search !== undefined;
-  const attributes = useMemo(
-    () =>
-      linkAttributes(
-        snapshot === null
-          ? { ...pathLinkState(pathname, target, router.basePath || "/"), pending }
-          : linkStateAt(router, snapshot, href, { matchSearch: compareSearch }),
-      ),
-    [router, snapshot, href, compareSearch, pathname, target, pending],
-  );
+  // The link's marks against the committed state, as text, so a new state renders the link again only when they
+  // change.
+  const marks = useMemo(() => {
+    let seen: { readonly state: RouterState<AnyRouter>; readonly marks: string } | null = null;
+    return (): string => {
+      const state = committed.get();
+      if (seen?.state !== state) {
+        seen = { state, marks: marksOf(router, state, href, compareSearch) };
+      }
+      return seen.marks;
+    };
+  }, [committed, router, href, compareSearch]);
+  const shown = useSyncExternalStore(committed.subscribe, marks, marks);
+  const url = useMemo(() => getInternals(router).codec().fromHref(href), [router, href]);
+  const attributes = useMemo(() => linkAttributes(flagsOf(shown)), [shown]);
 
   // Detaching a ref (including Strict Mode's extra cycle) must not preload the same element and href twice.
   const preloaded = useMemo(() => new WeakMap<HTMLAnchorElement, Set<string>>(), [router]);
@@ -205,6 +228,6 @@ export function useLinkProps<P extends RouteTarget>(
 export function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode {
   const { to, params, search, hash, replace, state, background, preload, matchSearch, onClick, ref, ...anchor } = props;
   const options = { params, search, hash, replace, state, background, preload, matchSearch, onClick, ref };
-  const link = useLinkProps(to, ...([options] as HasOptions<P, LinkOptions<P> & LinkHandlers>));
+  const link = useLinkProps(to, ...([options] as TargetArgs<LinkOptions<P> & LinkHandlers, P>));
   return createElement("a", { ...anchor, ...link });
 }

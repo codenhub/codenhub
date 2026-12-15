@@ -56,7 +56,7 @@ The params of a match are decoded: `/notes/caf%C3%A9` gives `id` the value `"caf
 
 The types follow the pattern: on `/notes/:id`, `params.id` is a `string`; on `/settings/:section?`, `params.section` is `string | undefined`; on a splat, `params["*"]` is a `string`.
 
-To build a URL, a named param also accepts a finite number, so `params={{ id: note.id }}` works with numeric ids; it is written as its decimal string, and read back as a string.
+To build a URL, a named param also accepts a finite number, so `params={{ id: note.id }}` works with numeric ids; it is written as its decimal string, and read back as a string. A `*` value is written as the path it already is, except that spaces and control characters are percent-encoded, so on `/files/*`, `{ "*": "notes/draft 1" }` builds `/files/notes/draft%201`, and a value ending in a space cannot end in a `..` the browser would resolve to the parent. Tabs, newlines, and carriage returns are the exception: browsers drop them from a URL, so a value holding one throws `router.invalid_target`, as `?`, `#`, `\`, an empty segment, and a `.` or `..` segment do.
 
 Params are user input. Anyone can type any URL, so check that `groceries` is a note that exists, and that the user may see it, before showing it.
 
@@ -155,7 +155,7 @@ A value given to a link or `navigate` can be any value the route reads, includin
 
 ### With a schema
 
-`search` also takes a [Standard Schema](https://standardschema.dev), such as one from zod, Valibot, or ArkType, and the schema's output type becomes the route's search values. The schema receives the query as an object of strings, with a repeated key as an array of them, so give it coercions and defaults:
+`search` also takes a [Standard Schema](https://standardschema.dev), such as one from zod, Valibot, or ArkType, and the schema's output type becomes the route's search values. The schema receives the query as an object of strings, with a repeated key as an array of them, so give it coercions and defaults. A key given once arrives as a string; when the schema rejects it there, the router tries it again as a list of one, so `z.array(z.string()).default([])` reads `?tag=react` as `["react"]`:
 
 ```ts
 import { z } from "zod";
@@ -189,13 +189,15 @@ route(
 );
 ```
 
-It receives the URL being opened as `location`, the route's `params` and `search` values, the app's [`context`](#giving-hooks-the-apps-services), and a `signal` that aborts when a newer navigation replaces this one. The router asks every guard of the page, parents first, and goes to the first redirect one throws, replacing the history entry so Back does not land on the page that redirected. Blockers are not asked again: the user already left the page they guard. Until the answers are in, the current page stays on screen, and on a first load nothing below a guard renders, so a guarded page never flashes; React's `RouterProvider` shows its [`pendingComponent`](react.md#showing-progress) meanwhile. If a guard throws anything other than `redirect()` or `notFound()`, the navigation fails with its error.
+It receives the URL being opened as `location`, the route's `params` and `search` values, the app's [`context`](#giving-hooks-the-apps-services), and a `signal` that aborts when a newer navigation replaces this one. The router asks every guard of the page, parents first, and goes to the first redirect one throws, replacing the history entry so Back does not land on the page that redirected. Blockers are not asked again: the user already left the page they guard. A navigation to the page on screen, which blockers let through, such as `router.reload()` or a form posting to the page's own action, is the exception: its redirect leaves the page the user stayed on, so blockers are asked about it. Until the answers are in, the current page stays on screen, and on a first load nothing below a guard renders, so a guarded page never flashes; React's `RouterProvider` shows its [`pendingComponent`](react.md#showing-progress) meanwhile. If a guard throws anything other than `redirect()` or `notFound()`, the navigation fails with its error.
 
 A guard runs again only when something it read changed: a param or search value it read, or the URL when it read `location`. Moving between two notes asks a guard that read `params.id` again, and leaves one that read nothing alone. Back and Forward, `router.reload()`, `router.invalidate()`, a form submission, and the first page always ask every guard. The router does not watch `context`, so after the user signs in or out, call `router.invalidate()` to ask the guards again.
 
 A target that redirects back loops. After 20 redirects in one navigation, the router stops and the navigation fails with `router.redirect_loop`, so make sure each redirect's target does not redirect to it.
 
 To go to a URL the app stored, such as the address a user asked for before signing in, throw `redirect(url)` with a `URL`. As with [`navigate(url)`](navigation.md#navigating-from-code), only a URL of the page's origin is followed; another origin fails the navigation with `router.invalid_target`, so a crafted `next` cannot send the user to another site.
+
+To send the user to another site on purpose, such as back to an OAuth client after its consent page, pass `{ external: true }`: `throw redirect(callback, { external: true })`. The browser then loads that URL as a page of its own, without asking blockers again, and on a server [`router.load`](server.md#loading-a-request) returns it as an absolute `redirect` with the usual status. The option states that the app trusts the URL, so only pass one the app built or checked, such as a client's registered redirect URI. Never pass one read from the request, such as a `next` value, or anyone can make a link to your app that ends on their site.
 
 A guard is a convenience for the user, not access control. Anyone can change the code running in their browser, so the server must still refuse data the user may not see.
 
@@ -204,6 +206,8 @@ A guard is a convenience for the user, not access control. Anyone can change the
 Two things mean "not found", and the router handles both.
 
 A URL no route matches, such as `/nots`, is caught by a splat route. Mark it with `notFound: true`, as the tree above does, and a server rendering the page answers 404 instead of 200. A splat ranks below every route without one, so it only catches what those do not. Without such a route, the router leaves a URL nothing matches to the browser, which loads it from the server, as it would without a router. That keeps links to pages your app does not own working, such as `/admin`, served by another app, or a static `/privacy.html`.
+
+The router leaves a link or a `navigate()` to a URL only a `notFound: true` route matches to the browser too, since the server may answer it, such as `/oauth/authorize` or `/api/export.csv` under a `/*` catch-all. The catch-all renders when the server sends the page, on a first load, and on Back, Forward, and reload, and when a guard sends a URL there with `notFound()`. In [hash mode](navigation.md#hash-mode), the document is the only page the server has, so the router renders the catch-all for every URL it catches.
 
 A URL that matches but names nothing, such as `/notes/deleted-yesterday`, is the page's to discover. Throw `notFound()`:
 

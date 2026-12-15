@@ -8,7 +8,7 @@ An app with more than one screen needs URLs that mean something: `/notes/groceri
 
 `hadar` does that work. You declare routes once, as a typed tree, and TypeScript then checks every link and every `navigate` call against it: a typo in a path or a missing `:id` is a compile error, not a 404 in production. The browser's Navigation API does the heavy lifting (it intercepts clicks on plain `<a>` elements and restores scroll and focus), so the router mostly gets to take the credit. Where a browser or webview lacks that API, the router loads a small History API fallback on its own. The same routes render on a server, in React or as plain HTML strings.
 
-A React app that uses `createRouter`, `route`, `RouterProvider`, `Link`, `Outlet`, and a few hooks downloads about 22 kB gzipped of the router up front, about 17 kB of it the core. The History API fallback, about 5 kB more, is downloaded only by browsers without the Navigation API.
+A React app that uses `createRouter`, `route`, `RouterProvider`, `Link`, `Outlet`, and a few hooks downloads about 23 kB gzipped of the router up front, about 17 kB of it the core. The History API fallback, about 5 kB more, is downloaded only by browsers without the Navigation API.
 
 ## Setup
 
@@ -59,7 +59,7 @@ createRoot(document.querySelector("#root")!).render(<RouterProvider router={rout
 
 ## Requirements
 
-- In a browser, nothing beyond a modern one. With the Navigation API (Chrome or Edge 105, Firefox 147, Safari 26.2, or later), the router uses it directly. Without it, such as in an older Safari or a desktop app's webview, the router loads its History API fallback the first time it starts, and navigations still stay in the page.
+- In a browser, nothing beyond a modern one. With the Navigation API (Chrome or Edge 105, Firefox 147, Safari 26.2, or later), the router uses it directly. Without it, such as in an older Safari or a desktop app's webview, the router loads its History API fallback the first time it starts, and navigations still stay in the page. Either way, the browser or webview needs Chrome or Edge 98, Firefox 104, Safari 15.4, or later, for JavaScript the router uses, such as `structuredClone` and `Array.prototype.findLast`.
 - React 19 or later for `hadar/react`. The core, `hadar`, needs no framework.
 - On a server, any runtime with `URL`, `Request`, and `AbortController`, such as Node, Deno, Bun, or a Worker. Every entry is safe to import there.
 

@@ -682,7 +682,10 @@ interface NavigateBehavior {
   readonly background?: true | RouterLocation | undefined;
 }
 
-/** The rest arguments after a pattern: required when the pattern has required params. Internal: not exported by the package. */
+/**
+ * The rest arguments after a pattern: required when the pattern has required params. Internal: not exported by
+ * the package.
+ */
 export type TargetArgs<Options, P extends string> =
   HasRequiredParams<P> extends true ? [options: Options] : [options?: Options];
 
@@ -743,12 +746,36 @@ export interface RouteMatch<
   readonly action: Action | undefined;
 }
 
-/** A location with its route chain, as the router shows it. */
-export interface RouteView {
+// A level of a router's route chain, as its state holds it: for a router whose routes are typed, one member per
+// pattern, so checking `pattern` narrows `params` and `search` to that route's; otherwise `RouteMatch`.
+type StateMatch<R extends AnyRouter> =
+  string extends RoutePattern<R> ? RouteMatch : { [P in RoutePattern<R>]: PatternMatch<R, P> }[RoutePattern<R>];
+
+// An interface, whose members TypeScript computes only when read, so a union of every route's costs little until a
+// narrowed member is used: built from `RouteMatch` with each member's params and search values, the union cost
+// about 175,000 more type instantiations for an app of 1,100 routes (`types.cost.test.ts`).
+interface PatternMatch<R extends AnyRouter, P extends string> extends RouteMatch<
+  P,
+  Readonly<Record<string, unknown>>,
+  unknown,
+  Readonly<Record<string, unknown>>
+> {
+  readonly params: RouteParams<R, P>;
+  readonly search: RouteSearch<R, P>;
+}
+
+/**
+ * A location with its route chain, as the router shows it. The matches are typed by `R`'s routes, the router
+ * declared through {@link Register} by default.
+ */
+export interface RouteView<in out R extends AnyRouter = RegisteredRouter> {
   /** The location. */
   readonly location: RouterLocation;
-  /** Its route chain, from the root route to the leaf. */
-  readonly matches: readonly RouteMatch[];
+  /**
+   * Its route chain, from the root route to the leaf. Checking a match's `pattern` narrows its `params` and
+   * `search` to that route's.
+   */
+  readonly matches: readonly StateMatch<R>[];
 }
 
 /** A navigation the router is handling and has not shown yet. */
@@ -769,27 +796,37 @@ export interface BlockedNavigation {
   cancel(): void;
 }
 
-/** What the router shows now. */
-export interface RouterState {
+/**
+ * What the router shows now. The matches are typed by `R`'s routes, the router declared through {@link Register}
+ * by default.
+ */
+export interface RouterState<in out R extends AnyRouter = RegisteredRouter> {
   /** The current URL, or `null` when there is none, such as before `router.load` on a server, or it is outside `basePath`. */
   readonly location: RouterLocation | null;
-  /** The active route chain, from the root route to the leaf, or empty when no route matches. */
-  readonly matches: readonly RouteMatch[];
+  /**
+   * The active route chain, from the root route to the leaf, or empty when no route matches. Checking a match's
+   * `pattern` narrows its `params` and `search` to that route's, as in
+   * `if (match.pattern === "/users/:id") match.params.id`.
+   */
+  readonly matches: readonly StateMatch<R>[];
   /** The navigation the router is handling and has not shown yet, set before its guards run, or `null`. */
   readonly pending: PendingNavigation | null;
   /** The page kept on screen behind this one, such as under a modal, as `navigate({ background })` set it, or `null`. */
-  readonly background: RouteView | null;
+  readonly background: RouteView<R> | null;
   /** The navigation a blocker is holding, if any. */
   readonly blocked: BlockedNavigation | null;
 }
 
 /**
- * Called after the router state changes. When a navigation's listener returns a promise, the navigation
- * finishes, and the browser restores scroll and resets focus, only once it settles. `kind` says how a
- * navigation the router handles moved through the history; it is `undefined` for any other change, such as
- * the first state, a pending navigation, or a held one.
+ * Called after the router state changes. What it returns is ignored, except a promise: when a navigation's
+ * listener returns one, the navigation finishes, and the browser restores scroll and resets focus, only once it
+ * settles. `kind` says how a navigation the router handles moved through the history; it is `undefined` for any
+ * other change, such as the first state, a pending navigation, or a held one.
  */
-export type RouterListener = (state: RouterState, kind?: NavigationKind) => void | Promise<void>;
+export type RouterListener<R extends AnyRouter = RegisteredRouter> = (
+  state: RouterState<R>,
+  kind?: NavigationKind,
+) => unknown;
 
 /**
  * How a navigation moved through the session history: a new entry, a replaced one, or a step back or
@@ -822,8 +859,32 @@ export type RouterNavigation = Pick<
   | "removeEventListener"
 >;
 
-/** Options of {@link createRouter}. */
-export interface CreateRouterOptions<Routes extends readonly AnyRoute[]> {
+// A context `Register` declares is required, unless `undefined` is one of its values.
+type ContextOption = undefined extends RegisteredContext
+  ? {
+      /**
+       * A value every hook receives as `context`, such as the session or a query client, so hooks need no module
+       * singletons and tests can pass their own. Its type is declared as `Register`'s `context`.
+       */
+      readonly context?: RegisteredContext;
+    }
+  : {
+      /**
+       * A value every hook receives as `context`, such as the session or a query client, so hooks need no module
+       * singletons and tests can pass their own. Its type is declared as `Register`'s `context`, which makes it
+       * required.
+       */
+      readonly context: RegisteredContext;
+    };
+
+/**
+ * Options of {@link createRouter}. Besides those below, `context`: a value every hook receives as `context`, such
+ * as the session or a query client, so hooks need no module singletons and tests can pass their own. Its type is
+ * declared as `Register`'s `context`, which makes it required unless `undefined` is one of its values.
+ */
+// `context` comes from a conditional type, the only way an interface's property can be required for some apps and
+// optional for others, so the reference cannot show its description on the property itself.
+export interface CreateRouterOptions<Routes extends readonly AnyRoute[] = readonly AnyRoute[]> extends ContextOption {
   /** The route tree. */
   readonly routes: Routes;
   /**
@@ -839,11 +900,6 @@ export interface CreateRouterOptions<Routes extends readonly AnyRoute[]> {
    * @defaultValue `globalThis.navigation`, or the History API fallback
    */
   readonly navigation?: RouterNavigation | undefined;
-  /**
-   * A value every hook receives as `context`, such as the session or a query client, so hooks need no module
-   * singletons and tests can pass their own. Its type is declared as `Register`'s `context`.
-   */
-  readonly context?: RegisteredContext;
   /**
    * Turns `load` results into text and back for the page a server rendered, such as with devalue for Dates and
    * Maps.
@@ -861,8 +917,11 @@ export interface LoadOptions {
   readonly request?: Request | undefined;
 }
 
-/** What {@link Router.load} resolves to. */
-export interface LoadResult {
+/**
+ * What {@link Router.load} resolves to. The state's matches are typed by `R`'s routes, the router declared through
+ * {@link Register} by default.
+ */
+export interface LoadResult<R extends AnyRouter = RegisteredRouter> {
   /**
    * 200, a redirect's 302 (GET or HEAD) or 303 (other methods), 404 when nothing matches, a `notFound` route is the
    * leaf, or a `load` threw `notFound()` synchronously; 405 for a submission no route's `action` handles; 415 for a
@@ -872,12 +931,12 @@ export interface LoadResult {
   /** The redirect's href, including `basePath`, or `null`. */
   readonly redirect: string | null;
   /** The state to render; also `router.getState()`. */
-  readonly state: RouterState;
+  readonly state: RouterState<R>;
   /**
    * The status once every load has settled: 404 when one threw `notFound()`, 500 when another threw, else
    * `status`. For a renderer that waits for all data before sending headers.
    */
-  readonly settled: Promise<LoadResult["status"]>;
+  readonly settled: Promise<LoadResult<R>["status"]>;
 }
 
 /** A router created by {@link createRouter}. */
@@ -902,46 +961,42 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * the current URL and updates the state without calling listeners; `start()` then calls them only if the URL
    * changed since. After `load()`, the state it rendered.
    */
-  getState(): RouterState;
+  getState(): RouterState<Router<Routes>>;
 
   /**
    * Calls `listener` after every state change.
    *
    * @returns A function that removes the listener.
    */
-  subscribe(listener: RouterListener): () => void;
+  subscribe(listener: RouterListener<Router<Routes>>): () => void;
 
+  // The URL forms come first: TypeScript reports a call that matches no form against the last one, so a
+  // misspelled pattern is reported against the pattern form. The reference shows one comment for every form of a
+  // member, the first one's, so it describes both.
   /**
-   * Navigates to a route. A navigation to the URL on screen replaces its history entry, as a link to it does,
-   * and loads its routes again.
+   * Navigates to a route, or to a URL the app holds, such as one stored before sending the user to sign in. A
+   * navigation to the URL on screen replaces its history entry, as a link to it does, and loads its routes again.
+   * Only a URL of the page's origin is followed; the router handles it when a route matches it, as it does a link.
    *
-   * @returns `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker
-   *   or a newer navigation.
-   * @throws {RouterError} Rejects with `router.invalid_target` when the target cannot be built, and with
-   *   `router.no_navigation` without a navigation, such as on a server.
+   * @returns `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker or a
+   *   newer navigation.
+   * @throws {RouterError} Rejects with `router.invalid_target` when the target cannot be built or the URL is on
+   *   another origin, and with `router.no_navigation` without a navigation, such as on a server.
    */
+  navigate(to: URL, options?: NavigateBehavior): Promise<boolean>;
   navigate<P extends RouteTarget<Router<Routes>>>(
     to: P,
     ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>
   ): Promise<boolean>;
-  /**
-   * Navigates to a URL the app holds, such as one stored before sending the user to sign in. Only a URL of the
-   * page's origin is followed; the router handles it when a route matches it, as it does a link.
-   *
-   * @returns What `navigate` to a pattern returns.
-   * @throws {RouterError} Rejects with `router.invalid_target` when the URL is on another origin, and with
-   *   `router.no_navigation` without a navigation.
-   */
-  navigate(to: URL, options?: NavigateBehavior): Promise<boolean>;
 
   /**
    * Loads the page on screen again without adding a history entry: runs its routes' `guard` and `load` hooks
-   * again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state. A
-   * blocker holds it like any other navigation. The browser's own reload, such as the user pressing F5, still
-   * loads the document again.
+   * again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state.
+   * Blockers are not asked, since the page stays mounted and nothing on it is lost. The browser's own reload, such
+   * as the user pressing F5, still loads the document again.
    *
-   * @returns `true` once the page has loaded again, or `false` when it was cancelled, such as by a blocker or a
-   *   newer navigation.
+   * @returns `true` once the page has loaded again, or `false` when it was cancelled, such as by a newer
+   *   navigation.
    * @throws {RouterError} Rejects with `router.no_navigation` without a navigation.
    */
   reload(): Promise<boolean>;
@@ -969,18 +1024,16 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    */
   href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
 
+  // The URL form comes first, as `navigate`'s does, and its comment describes both forms.
   /**
    * Calls the `preload` hooks of a route and its parents for a target, and starts their `load` hooks, as hovering
-   * a link to it does.
+   * a link to it does. Given a `URL`, such as for a plain `<a href>`, it preloads whatever route the URL matches; a
+   * URL on another origin or outside `basePath` is ignored.
    *
    * @throws {RouterError} `router.invalid_target` when the target cannot be built.
    */
-  preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
-  /**
-   * Preloads whatever route `url` matches, as {@link Router.preload} does for a pattern, such as for a plain
-   * `<a href>`. A URL on another origin or outside `basePath` is ignored.
-   */
   preload(url: URL): void;
+  preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
 
   /**
    * Matches an app-local path, such as `/users/42?tab=posts`, without navigating.
@@ -991,7 +1044,8 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
 
   /**
    * Holds navigations for which `blocker` returns `true` while it is registered, exposing each as
-   * `getState().blocked`. A held form submission the router handles is sent again with its data on `proceed()`.
+   * `getState().blocked`. A navigation to the page on screen, same path and query, such as `reload()` or a
+   * submission to its own action, is not held, since the page stays mounted. A held form submission the router handles is sent again with its data on `proceed()`.
    * Closing or reloading the page, or submitting a form the router does not handle, asks the browser to confirm
    * instead. A back or forward navigation is held only when the browser lets the page cancel it, which needs a
    * user interaction since the last time one was cancelled.
@@ -1007,7 +1061,7 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * @throws {RouterError} `router.running` while `start()` is in effect. Rejects with what a guard threw that is
    *   not `redirect()` or `notFound()`.
    */
-  load(url: string | URL, options?: LoadOptions): Promise<LoadResult>;
+  load(url: string | URL, options?: LoadOptions): Promise<LoadResult<Router<Routes>>>;
 
   /**
    * Calls `listener` with every inspection event, starting with a `snapshot`, such as for devtools and logs.

@@ -4,7 +4,15 @@ import { RouterError } from "./errors";
 import type { GuardReason, InspectEvent, Inspector } from "./inspect";
 import type { Segment } from "./pattern";
 import type { Redirect } from "./route";
-import type { AnyRoute, AnyRouter, RouteMatch, RouterLocation, RouterState, TargetOptions } from "./types";
+import type {
+  AnyRoute,
+  AnyRouter,
+  NavigationKind,
+  RouteMatch,
+  RouterLocation,
+  RouterState,
+  TargetOptions,
+} from "./types";
 
 // --- Route table (`match.ts`) ---
 
@@ -280,6 +288,21 @@ export const codecOf = (navigation: object | null, base: string): UrlCodec => {
 
 // --- Router internals ---
 
+/** A navigation or server render, aborted when a newer one replaces it. */
+export interface Run {
+  readonly id: number;
+  readonly signal: AbortSignal;
+  readonly url: URL;
+  abort(): void;
+}
+
+/** The branch the guards let through, with what they read and the levels their `notFound()` skipped. */
+export interface Selection {
+  readonly found: BranchMatch;
+  readonly book: GuardBook;
+  readonly skip: readonly number[];
+}
+
 /** How `load` results are turned into text and back for a page a server rendered. */
 export interface Serializer {
   stringify(value: unknown): string;
@@ -290,7 +313,7 @@ export interface Serializer {
 export interface RenderSnapshot {
   /** The render's id, which its load scripts carry. */
   readonly stream: string;
-  readonly state: RouterState;
+  readonly state: RouterState<AnyRouter>;
   /** The matched URL's href. */
   readonly href: string;
   /** The compiled level ids of the branch shown. */
@@ -319,7 +342,9 @@ export interface RouterInternals {
    * `router.href(to, target)` with function `params` and `search` given the params and search of `state`, such as the
    * state a framework is rendering, which can be behind `router.getState()` during a transition.
    */
-  hrefAt(state: RouterState, to: string, target?: TargetOptions<AnyRouter, string>): string;
+  hrefAt(state: RouterState<AnyRouter>, to: string, target?: TargetOptions<AnyRouter, string>): string;
+  /** How the navigation in `pending` moves through the history, known before it commits; `undefined` without one. */
+  pendingKind(): NavigationKind | undefined;
 }
 
 /**

@@ -51,7 +51,7 @@ The form has no `action` attribute, so it posts to the page's own URL, `/notes/4
 
 What the action does next decides what the user sees:
 
-- **It throws `redirect()`.** The router goes to the target, replacing the submission's history entry, so Back does not return to a form that was already sent. This is the usual ending for a save.
+- **It throws `redirect()`.** The router goes to the target, replacing the submission's history entry, so Back does not return to a form that was already sent. This is the usual ending for a save. A URL on another site needs `redirect(url, { external: true })`, as [Guards and redirects](routes.md#guards-and-redirects) warns.
 - **It returns a value.** The page renders again with the value, awaited, as `useRoute(pattern).action`, typed from the action. Use it for what the user must fix, as with the empty title above. The next navigation clears it.
 - **It throws.** Reading `action` throws the error, which reaches the route's [`errorComponent`](react.md#when-a-page-fails). Throw [`notFound()`](routes.md#pages-that-do-not-exist) for a record that is gone.
 
@@ -73,7 +73,7 @@ function SaveButton() {
 }
 ```
 
-A submission is held by a [blocker](navigation.md#unsaved-changes) like any navigation, and `proceed()` sends it again with the same data. A submission always asks the page's guards again, so a session that expired while the user typed redirects to the login page instead of running the action.
+A submission to another page is held by a [blocker](navigation.md#unsaved-changes) like any navigation, and `proceed()` sends it again with the same data. A submission to the page on screen, same path and query, such as the editor's own Save, is not held, since the page stays mounted. A submission always asks the page's guards again, so a session that expired while the user typed redirects to the login page instead of running the action. When the submission was to the page on screen, blockers are asked about that redirect, so an editor holding unsaved changes can keep them.
 
 ## Without JavaScript
 
@@ -86,16 +86,17 @@ const result = await router.load(request.url, { request });
 
 `router.load` reads the form from the request and answers with a status for the response:
 
-| What happened                           | `result.status` | `result.redirect` |
-| --------------------------------------- | --------------- | ----------------- |
-| The action threw `redirect()`           | 303             | the target's href |
-| The action returned a value             | 200             | `null`            |
-| The action threw `notFound()`           | 404             | `null`            |
-| The action threw anything else          | 500             | `null`            |
-| No route of the page has an action      | 405             | `null`            |
-| The body is not form data, such as JSON | 415             | `null`            |
+| What happened                                             | `result.status`                   | `result.redirect` |
+| --------------------------------------------------------- | --------------------------------- | ----------------- |
+| The action threw `redirect()`                             | 303                               | the target's href |
+| The action returned a value                               | 200, or 404 on a `notFound` route | `null`            |
+| The action threw `notFound()`                             | 404                               | `null`            |
+| The action threw anything else                            | 500                               | `null`            |
+| No route of the page has an action                        | 405                               | `null`            |
+| No route matches, or a `notFound` route without an action | 404                               | `null`            |
+| The body is not form data, such as JSON                   | 415                               | `null`            |
 
-For a 303, send the redirect and stop: the browser then loads the target with a GET, so reloading it does not post the form again. That is why a successful save should end in `redirect()`: a page rendered from a POST that returned a value is resubmitted when the user reloads it, after the browser asks. For a 200, render the page as usual: the action's value is on the page's matches, and `useRoute(pattern).action` reads it in the server render as in the browser. In the action, `request` holds the server's request, such as to read a cookie; in the browser it is `undefined`.
+For a 303, send the redirect and stop: the browser then loads the target with a GET, so reloading it does not post the form again. That is why a successful save should end in `redirect()`: a page rendered from a POST that returned a value is resubmitted when the user reloads it, after the browser asks. For a 200, render the page as usual: the action's value is on the page's matches, and `useRoute(pattern).action` reads it in the server render as in the browser. In the action, `request` holds the server's request, such as to read a cookie; in the browser it is `undefined`. To set a cookie or answer with a status of the action's own, such as 422 for a form with errors, the server passes an object for the response in each request's `context`, as [Headers and cookies from an action](server.md#headers-and-cookies-from-an-action) shows.
 
 A request with any method other than GET or HEAD counts as a submission. The router does not check where a submission came from, so protect actions on the server as you would any form handler, such as with a CSRF token or a check of the request's `Origin` header.
 

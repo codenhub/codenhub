@@ -104,7 +104,7 @@ it("keeps the entry list on failed writes", async () => {
   vi.spyOn(history, "pushState").mockImplementationOnce(() => {
     throw new DOMException("clone", "DataCloneError");
   });
-  const result = navigation.navigate("/failed", { state: () => {} });
+  const result = navigation.navigate("/failed");
   await expect(result.committed).rejects.toMatchObject({ name: "DataCloneError" });
   await expect(result.finished).rejects.toMatchObject({ name: "DataCloneError" });
   expect(navigation.entries().map((entry) => entry.key)).toEqual([before?.key]);
@@ -419,6 +419,38 @@ it("forgets scroll positions for forward entries discarded by a push", async () 
   expect(stored()).not.toBeNull();
   await navigation.navigate("/new").finished;
   expect(stored()).toBeNull();
+});
+
+it("keeps the newest 100 entries, forgetting the scroll positions of older ones, and finds them after a reload", async () => {
+  const navigation = await fresh();
+  listen(navigation);
+  const keys = [navigation.currentEntry?.key];
+  let previous = snapshot();
+  for (let page = 1; page <= 104; page += 1) {
+    previous = snapshot();
+    // oxlint-disable-next-line no-await-in-loop -- Each navigation follows the one before.
+    await navigation.navigate(`/${page}`).finished;
+    keys.push(navigation.currentEntry?.key);
+  }
+  const kept = keys.slice(-100);
+  expect(navigation.entries().map((entry) => entry.key)).toEqual(kept);
+  expect(navigation.currentEntry?.index).toBe(99);
+  expect((JSON.parse(window.sessionStorage.getItem(slot) ?? "[]") as unknown[]).length).toBe(100);
+  for (const key of keys.slice(0, 5)) {
+    expect(window.sessionStorage.getItem(`${slot}.scroll.${key}`)).toBeNull();
+  }
+  expect(window.sessionStorage.getItem(`${slot}.scroll.${keys[5]}`)).not.toBeNull();
+
+  const backs: NavigateEvent[] = [];
+  listen(navigation, (event) => backs.push(event));
+  pop(previous);
+  expect(backs[0]?.cancelable).toBe(true);
+  expect(navigation.currentEntry?.key).toBe(kept[98]);
+  expect(navigation.entries()).toHaveLength(100);
+
+  const reloaded = await fresh();
+  expect(reloaded.entries().map((entry) => entry.key)).toEqual(kept);
+  expect(reloaded.currentEntry?.key).toBe(kept[98]);
 });
 
 it("scrolls once on early request and preserves focus moved by the adapter", async () => {

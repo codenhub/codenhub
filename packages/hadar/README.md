@@ -66,7 +66,7 @@ function Note() {
 createRoot(document.querySelector("#root")!).render(<RouterProvider router={router} />);
 ```
 
-Links are plain `<a href>` elements: the router takes over clicks through the browser's Navigation API, so opening in a new tab, copying, and middle-clicking work as on any link. The router borrows the click; the browser keeps the rest. The `/*` route renders every path the others do not match, and `notFound: true` makes a server rendering it answer 404; without such a route, a URL nothing matches loads from the server like any other page.
+Links are plain `<a href>` elements: the router takes over clicks through the browser's Navigation API, so opening in a new tab, copying, and middle-clicking work as on any link. The router borrows the click; the browser keeps the rest. The `/*` route renders every path the others do not match, and `notFound: true` makes a server rendering it answer 404. A link to such a path loads from the server like any other page, so the server's own URLs, such as `/api/export.csv`, keep working.
 
 ## Documentation
 
@@ -81,7 +81,7 @@ Links are plain `<a href>` elements: the router takes over clicks through the br
 
 ## Requirements
 
-- In a browser, the Navigation API (Chrome or Edge 105, Firefox 147, Safari 26.2, or later) is used when present; elsewhere, such as in older Safari or a desktop app's webview, the router loads its History API fallback by itself.
+- In a browser, the Navigation API (Chrome or Edge 105, Firefox 147, Safari 26.2, or later) is used when present; elsewhere, such as in older Safari or a desktop app's webview, the router loads its History API fallback by itself. Either needs Chrome or Edge 98, Firefox 104, Safari 15.4, or later.
 - React 19 or later for `hadar/react`. React is an optional peer dependency; the core needs no framework.
 - On a server, a runtime with `URL`, `Request`, and `AbortController`, such as Node, Deno, Bun, or a Worker. Every entry is safe to import there.
 

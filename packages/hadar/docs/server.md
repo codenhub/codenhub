@@ -28,7 +28,7 @@ export async function handle(request: Request): Promise<Response> {
 `router.load(url, { request })` matches the URL, asks its guards, runs its [`action`](forms.md) for a form submission, and starts its loads. It resolves once the guards and the action have answered, without waiting for the loads, to:
 
 - `status`: 200, or 404 when no route matches (including after every guard that could take the URL threw `notFound()`), the leaf route has [`notFound: true`](routes.md#pages-that-do-not-exist), or a `load` threw `notFound()` right away; 302 for a guard's redirect (303 after a form submission); and 405, 415, or 500 for a submission, as [Forms](forms.md#without-javascript) lists. A `load` that throws right away also gives 500.
-- `redirect`: the target of a redirect, including the `basePath`, or `null`. Send it as the `Location` header.
+- `redirect`: the target of a redirect, including the `basePath`, or `null`. Send it as the `Location` header. It is a path with its query and fragment, such as `/account/sessions?tab=all`, also for `redirect(new URL(...))` on the app's origin, so a server behind a proxy never sends the address it listens on. Only a [`redirect(url, { external: true })`](routes.md#guards-and-redirects) to another site gives an absolute URL.
 - `state`: what to render, the same object as `router.getState()`: the location and the route chain, each match with its `params`, `search`, `data`, and `action`.
 - `settled`: a promise of the status once every load has settled, [described below](#status-codes-and-settled).
 
@@ -37,6 +37,42 @@ A guard that throws something other than `redirect()` or `notFound()` makes `rou
 ### One router per request
 
 A router holds the state of the page it rendered, so it serves one request: create it inside the handler, as above, and give it the request's own `context`, such as an API client acting for the request's user. A router shared between requests would mix one user's page into another's. For the same reason, `router.load` throws `router.running` on a router that `start()` is handling.
+
+### Headers and cookies from an action
+
+`result.status` and `result.redirect` are all the router says about the response. For an action that sets a cookie, such as a sign-in, or answers with a status of its own, such as 422 for a form with errors, give the request's `context` an object for the response, and apply it in the handler:
+
+```ts
+export async function handle(request: Request): Promise<Response> {
+  const response: { status?: number; headers: Headers } = { headers: new Headers() };
+  const router = createRouter({ routes, context: { api: apiFor(request), response } });
+  const result = await router.load(request.url, { request });
+  if (result.redirect !== null) {
+    response.headers.set("Location", result.redirect);
+    return new Response(null, { status: result.status, headers: response.headers });
+  }
+  const html = await render(result.state);
+  // The action's status replaces a 200, never a 404 or a 500.
+  const status = result.status === 200 ? (response.status ?? 200) : result.status;
+  return new Response(html, { status, headers: response.headers });
+}
+```
+
+```ts
+route("/sign-in", {
+  action: async ({ formData, context }) => {
+    const session = await context.api.signIn(String(formData.get("email")), String(formData.get("password")));
+    if (!session) {
+      if (context.response) context.response.status = 422;
+      return { error: "Wrong email or password" };
+    }
+    context.response?.headers.append("Set-Cookie", `session=${session.id}; Path=/; HttpOnly; Secure; SameSite=Lax`);
+    throw redirect("/");
+  },
+});
+```
+
+Declare `response` as optional in `Register`'s `context`, as `response?: { status?: number; headers: Headers }`: the router in the browser gets a context without one, and when the action runs there, after the app has loaded, the cookie has to come from the server's API, such as `context.api.signIn`'s own response. Each request creates its own router and its own `response`, so one user's cookie never reaches another's response.
 
 ### Safe to import on a server
 
@@ -81,7 +117,7 @@ hydrateRoot(document.querySelector("#root")!, <RouterProvider router={router} />
 
 Keep `RouterProvider` inside an element, such as the `#root` div above. React sends nothing while a pending `Suspense` boundary sits at the very top of the stream, outside every element, so a provider rendered at the root of the stream waits for every load before sending a byte.
 
-The page renders as it would in the browser: a route's `pendingComponent` shows where its data is still loading, and React streams the content in when the `load` resolves. The provider writes small inline scripts carrying the router's state and each `load` result, before the route tree; `nonce` puts the page's Content Security Policy nonce on them, the same one React's `nonce` option takes. The browser does not need it.
+The page renders as it would in the browser: a route's `pendingComponent` shows where its data is still loading, and React streams the content in when the `load` resolves. A `load` that fails shows its error component, the route's own `errorComponent`, a parent route's, or the provider's, in the HTML the server sends. On a first load, in the server's HTML and once the page hydrates, a failed `load` that an error component covers shows that error component whether or not the page reads its data. On a later navigation in the browser, it shows only when the page reads the data, with `use()`, so a page whose `load` may fail should read it. To know which to send, the server waits for each `load` an error component covers before rendering its route, even one whose component never reads its data: an `errorComponent` covers its own route and the routes below it until the next one with an `errorComponent` or a `pendingComponent`, and the provider's covers the routes above the first one with either. A `load` no error component covers is not waited for. A route with a `pendingComponent` but no `errorComponent` has already sent its placeholder by then, so a `load` that fails below it is shown by the parent's or the provider's error component only once the page is hydrated. The provider writes small inline scripts carrying the router's state and each `load` result, before the route tree; `nonce` puts the page's Content Security Policy nonce on them, the same one React's `nonce` option takes. The browser does not need it.
 
 In the browser, the router adopts the server's state the first time it starts: neither the guards nor the loads run again for the first page, and a `load` still streaming resolves when its script arrives. Create one router per document, as above; a second router would not see what the first one adopted. If the browser's URL differs from the one rendered, such as after a redirect the server did not follow, the router loads the page as it would without a server.
 
@@ -115,7 +151,7 @@ const router = createRouter({ routes, serialize: { stringify, parse } });
 
 The default writer refuses a value with a promise inside it, which JSON would turn into `{}`, and the browser loads it again; a custom one is trusted with whatever it accepts.
 
-A `load` that fails on the server reaches the browser without its message, since a message can hold what the server knows and the user may not: the route's `errorComponent` receives an `Error` that says only that the page failed to load. A `notFound()` arrives as `NotFound`, and a `RouterError` keeps its code.
+A `load` that fails on the server reaches the browser without its message, since a message can hold what the server knows and the user may not: the route's `errorComponent` receives an `Error` that says only that the page failed to load, on the server too, so the HTML never holds the message either. A `notFound()` arrives as `NotFound`, and a `RouterError` keeps its code.
 
 Everything a `load` returns is written into the page, where anyone who can see the page can read it. Return what the page shows, never a token or a record with fields the user may not see.
 
