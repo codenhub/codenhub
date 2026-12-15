@@ -99,8 +99,11 @@ export interface MemoryNavigation extends RouterNavigation {
  * `traverseTo()`, and `submit()` fire the `navigate` event the router handles. A navigation no handler intercepts is
  * recorded in `documentLoads` instead of loading a document. While a router is started on it, a plain click on a
  * same-origin link in the document navigates, as in a browser; a click a handler prevented, a modified click, and a
- * link with `download` or another `target` are left alone. For React tests, `createTestNavigation` from
- * `hadar/testing` runs each navigation inside `act`.
+ * link with `download` or another `target` are left alone. Unlike a browser, it lets a `navigate` listener, such as a
+ * blocker, cancel every back, forward, and `traverseTo()`: browsers let a page cancel a traversal only after a user
+ * interaction, once per interaction, so code that goes back after an async save, with no click since, is held here
+ * and goes through in a browser. For React tests, `createTestNavigation` from `hadar/testing` runs each navigation
+ * inside `act`.
  *
  * @example
  * ```ts
