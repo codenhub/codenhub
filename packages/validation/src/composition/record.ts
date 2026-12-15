@@ -147,5 +147,6 @@ export function record(key: AnyValidator, value: AnyValidator, ...rest: unknown[
     return settleEntries(names, items, names, runKey, runValue, tools, message, accept, putRecord, {}, inspectRecord);
   };
   run.w = tools;
+  run.m = record;
   return toValidator(run, { kind: "record", options, checks, key, value }, [wordType, wordSize, wordKey], [key, value]);
 }

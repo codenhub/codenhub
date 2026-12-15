@@ -450,6 +450,7 @@ export function intersection(left: AnyValidator, right: AnyValidator, ...rest: u
     );
   };
   run.w = tools;
+  run.m = intersection;
   return toValidator(
     run,
     { kind: "intersection", options, checks, members: Object.freeze([left, right]) },

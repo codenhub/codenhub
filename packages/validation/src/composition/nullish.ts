@@ -26,6 +26,7 @@ export function nullish<TValidator extends AnyValidator>(
   const runInner = runOf(validator, "validator");
   const run: Run = (input) => (input === null || input === undefined ? input : runInner(input));
   run.w = runInner.w;
+  run.m = nullish;
   return toValidator<
     Composed<TValidator, Infer<TValidator> | null | undefined, InferInput<TValidator> | null | undefined>
   >(run, { kind: "nullish", inner: validator }, NO_WORDS, [validator]);

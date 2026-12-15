@@ -151,6 +151,7 @@ export function tuple(items: readonly AnyValidator[], ...args: unknown[]): AnyVa
     return settle(size, runAt, message, tools, accept, undefined, undefined, input);
   };
   run.w = tools;
+  run.m = tuple;
   return toValidator(
     run,
     { kind: "tuple", options, checks, items: Object.freeze(fixed), rest },

@@ -1,7 +1,7 @@
 ---
 title: Moldando valores
 description: Encadeie validadores, converta valores, escreva-os de volta, marque e congele valores, descreva-os, troque uma falha por um fallback e reaproveite a estrutura de um objeto.
-source: df61dba3615740cc76b1ee005c48dc1690c374b8
+source: f78cf64df0e2e1b81ab14d50851eb1b5d84ecbef
 order: 8
 ---
 
@@ -99,7 +99,7 @@ Assim, um valor que o validador não poderia ter produzido falha com os problema
 
 - Ele é síncrono, a menos que uma parte espere.
 - Uma conversão escreve de volta o valor que produziu, que ela aceita. Então, dentro de `json`, um `bigint` vindo de `coerceBigint()` não pode ser escrito como JSON, e lança um `TypeError` que indica onde está. Use um codec que o escreva como texto, como faz `amount` acima.
-- A cada chamada, ele constrói um validador de cada parte do schema no sentido inverso, a partir das mesmas factories. Então um programa que o chama leva todos os compositores no bundle.
+- A cada chamada, ele constrói um validador de cada parte do schema no sentido inverso, a partir das mesmas factories, que ele alcança pelo schema que recebe. Então um programa que o chama não leva no bundle nenhum compositor que já não use.
 
 ## `brand`
 

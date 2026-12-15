@@ -3,26 +3,10 @@ import { decided } from "../core/decide";
 import { describe, type Description } from "../core/describe";
 import { runChecks } from "../core/finish";
 import { assertFunction } from "../core/result";
-import { after, call, count, cut, FAIL, RUN, type Run } from "../core/run";
+import { after, call, count, cut, detached, FAIL, RUN, type Run } from "../core/run";
 import type { AnyValidator, AsyncCheck, Infer, InferInput, Message, ValidationResult, Validator } from "../core/types";
 import { tools } from "../core/wait";
-import { unknown } from "../primitives/unknown";
-import { array } from "./array";
-import { intersection } from "./intersection";
-import { lazy } from "./lazy";
-import { map } from "./map";
-import { nullable } from "./nullable";
-import { nullish } from "./nullish";
-import { objectOf, type Shape, type UnknownKeys, type Way } from "./object";
-import { objectLike } from "./object-like";
-import { optional } from "./optional";
-import { pipe } from "./pipe";
-import { record as recordOf } from "./record";
-import { set } from "./set";
-import { tagged } from "./tagged";
-import { transform } from "./transform";
-import { tuple } from "./tuple";
-import { union } from "./union";
+import type { objectOf, Shape, UnknownKeys, Way } from "./object";
 
 /** The result of `encode`: ready for a synchronous validator, and to be awaited for an asynchronous one. */
 export type Encoded<TValidator extends AnyValidator> = [TValidator] extends [Validator<unknown>]
@@ -201,13 +185,17 @@ export function encode<TValidator extends AnyValidator>(
     if (record === undefined) {
       return refuse("a validator written by hand", path);
     }
-    if (ownRun(target) === undefined) {
+    const run = ownRun(target);
+    if (run === undefined) {
       // Its parts would run in the copy that made them, and report where this one does not look.
       return refuse("a validator another copy of the package made", path);
     }
     if (PRODUCE_WHAT_THEY_ACCEPT.has(record.kind)) {
       return target;
     }
+    // The factory that made a composer, reached through it, so this module imports none of them and a
+    // program bundles only the composers it uses.
+    const make = run.m as Make;
     const options = record.options ?? {};
     const part = (name: string, at = path): AnyValidator => encoderOf(record[name] as AnyValidator, at);
     const parts = (name: string): AnyValidator[] =>
@@ -220,12 +208,18 @@ export function encode<TValidator extends AnyValidator>(
         ]),
       );
     const over = (encoded: AnyValidator): AnyValidator => checked(encoded, record);
-    // The text `json` or `searchParams` wrote, once the validator it came from reads it back, so text it
-    // would refuse, such as JSON of `undefined` or a list written as a key it reads only once, fails.
-    const readBack = (writer: AnyValidator): AnyValidator => {
-      const runWriter = runOf(writer, "writer");
+    // The text `json` or `searchParams` writes from what `encoded` wrote back, once the validator it came
+    // from reads it back, so text it would refuse, such as JSON of `undefined` or a list written as a key it
+    // reads only once, fails.
+    const readBack = (encoded: AnyValidator, write: (value: unknown) => string): AnyValidator => {
+      const runEncoded = runOf(encoded, "encoder");
       const runTarget = runOf(target, "validator");
-      return fromRun((given) => then(runWriter(given), (written) => then(runTarget(written), () => written)));
+      return fromRun((given) =>
+        then(runEncoded(given), (value) => {
+          const written = detached(write, value);
+          return then(runTarget(written), () => written);
+        }),
+      );
     };
 
     switch (record.kind) {
@@ -251,7 +245,7 @@ export function encode<TValidator extends AnyValidator>(
         // Written back by an object that treats the keys its shape does not list as this one does.
         const rest = record["unknownKeys"] as UnknownKeys;
         return over(
-          objectOf(
+          (make as unknown as typeof objectOf)(
             shape(),
             [options],
             typeof rest === "function" ? encoderOf(rest, `${path}{}`) : rest,
@@ -260,32 +254,32 @@ export function encode<TValidator extends AnyValidator>(
         );
       }
       case "objectLike":
-        return over((objectLike as unknown as Make)(shape(), options));
+        return over(make(shape(), options));
       case "array":
-        return over((array as unknown as Make)(part("item", `${path}[]`), options));
+        return over(make(part("item", `${path}[]`), options));
       case "set":
-        return over((set as unknown as Make)(part("item", `${path}[]`), options));
+        return over(make(part("item", `${path}[]`), options));
       case "map":
-        return over((map as unknown as Make)(part("key", `${path}{}`), part("value", `${path}{}`), options));
+        return over(make(part("key", `${path}{}`), part("value", `${path}{}`), options));
       case "record":
-        return over((recordOf as unknown as Make)(part("key", `${path}{}`), part("value", `${path}{}`), options));
+        return over(make(part("key", `${path}{}`), part("value", `${path}{}`), options));
       case "tuple": {
         const items = (record["items"] as AnyValidator[]).map((each, index) => encoderOf(each, `${path}[${index}]`));
         const rest = record["rest"] === undefined ? {} : { rest: part("rest", `${path}[]`) };
-        return over((tuple as unknown as Make)(items, { ...options, ...rest }));
+        return over(make(items, { ...options, ...rest }));
       }
       case "union":
-        return over((union as unknown as Make)(parts("members"), options));
+        return over(make(parts("members"), options));
       case "intersection":
-        return over((intersection as unknown as Make)(...parts("members"), options));
+        return over(make(...parts("members"), options));
       case "tagged": {
         const variants = Object.fromEntries(
           Object.entries(record["variants"] as Shape).map(([tag, variant]) => [tag, encoderOf(variant, path)]),
         );
-        return over((tagged as unknown as Make)(record["key"], variants, options));
+        return over(make(record["key"], variants, options));
       }
       case "optional": {
-        const kept = (optional as unknown as Make)(part("inner"));
+        const kept = make(part("inner"));
         const given = record["default"];
         // A default the inner part refuses was produced from `undefined` alone, so it is written back as that.
         // One a function makes cannot be compared, and is written back as the inner part writes it.
@@ -304,9 +298,9 @@ export function encode<TValidator extends AnyValidator>(
         );
       }
       case "nullable":
-        return (nullable as unknown as Make)(part("inner"));
+        return make(part("inner"));
       case "nullish":
-        return (nullish as unknown as Make)(part("inner"));
+        return make(part("inner"));
       case "readonly":
       case "fallback":
       case "meta":
@@ -314,19 +308,20 @@ export function encode<TValidator extends AnyValidator>(
       case "pipe": {
         // Each step reads what the one before produced, so the steps are written back from the last.
         const steps = (record["steps"] as AnyValidator[]).map((step) => encoderOf(step, path)).toReversed();
-        return (pipe as unknown as Make)(...steps);
+        return make(...steps);
       }
       case "lazy": {
         const getter = record["getter"] as () => AnyValidator;
         // The validator the getter returns is met again at every level, and has one encoder.
-        return over((lazy as unknown as Make)(() => encoderOf(getter(), path), options));
+        return over(make(() => encoderOf(getter(), path), options));
       }
       case "json": {
-        const inner = record["inner"] === undefined ? (unknown as unknown as Make)() : part("inner");
-        return readBack((transform as unknown as Make)(over(inner), (written: unknown) => toJson(written, path)));
+        // `json()` with no validator accepts any value JSON gives, and writes back what it is given.
+        const inner = record["inner"] === undefined ? fromRun((given) => given) : part("inner");
+        return readBack(over(inner), (written) => toJson(written, path));
       }
       case "searchParams":
-        return readBack((transform as unknown as Make)(over(part("inner")), toQuery));
+        return readBack(over(part("inner")), toQuery);
       case "transform":
         return refuse("a transform", path);
       default:

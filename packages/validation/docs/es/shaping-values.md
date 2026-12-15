@@ -2,7 +2,7 @@
 title: Dar forma a los valores
 description: Encadena validadores, convierte valores, vuelve a escribirlos, márcalos y congélalos, descríbelos, reemplaza un fallo por un valor de respaldo y reutiliza la forma de un objeto.
 order: 8
-source: df61dba3615740cc76b1ee005c48dc1690c374b8
+source: f78cf64df0e2e1b81ab14d50851eb1b5d84ecbef
 ---
 
 # Dar forma a los valores
@@ -99,7 +99,7 @@ Así, un valor que el validador no pudo haber producido falla con los problemas 
 
 - Es síncrono a menos que una parte espere.
 - Una conversión vuelve a escribir el valor que produjo, que acepta. Así, dentro de `json`, un `bigint` de `coerceBigint()` no se puede escribir como JSON, y lanza un `TypeError` que indica su lugar. Usa un codec que lo escriba como texto, como hace `amount` más arriba.
-- En cada llamada, construye un validador de cada parte del esquema en el sentido contrario, con las mismas fábricas. Así, un programa que lo llama empaqueta todos los compositores.
+- En cada llamada, construye un validador de cada parte del esquema en el sentido contrario, con las mismas fábricas, a las que llega a través del esquema que recibe. Así, un programa que lo llama no empaqueta ningún compositor que no use ya.
 
 ## `brand`
 

@@ -122,6 +122,7 @@ export function objectLike(shape: Shape, ...rest: unknown[]): AnyValidator {
         );
   };
   run.w = tools;
+  run.m = objectLike;
   return toValidator(
     run,
     { kind: "objectLike", options, checks, shape: Object.freeze(read) },

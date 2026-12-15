@@ -329,6 +329,7 @@ export function lazy(getter: () => AnyValidator, ...rest: unknown[]): AnyValidat
     return value;
   };
   run.w = tools;
+  run.m = lazy;
   // What the validator the getter returns reports is worded by that validator's words, which are not
   // known when this one is made. It may hold this one, so a word asked for while one is looked for is none.
   let isWording = false;

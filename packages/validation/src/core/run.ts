@@ -89,9 +89,14 @@ export interface Pending {
 
 /**
  * The run of a validator: the value it produced, {@link FAIL}, or a result that is not ready. `w` is set
- * on a run that may return one that is not ready, and holds the helpers to wait for it.
+ * on a run that may return one that is not ready, and holds the helpers to wait for it. `m` is set on the
+ * run of a composer, and holds the factory that made it, so `encode` makes a composer of the same kind
+ * through the validator it is given, and a program that never meets one does not bundle its factory.
  */
-export type Run = ((input: unknown) => unknown) & { w?: Tools | undefined };
+export type Run = ((input: unknown) => unknown) & {
+  w?: Tools | undefined;
+  m?: ((...args: never[]) => unknown) | undefined;
+};
 
 /** The issues of the validation running now, made by the first one reported. */
 let issues: Draft[] | undefined;

@@ -61,5 +61,6 @@ export function optional(validator: AnyValidator, value?: Fallback<unknown>): An
   const run: Run = (input) =>
     input === undefined ? (make === undefined ? value : detached(make, undefined)) : runInner(input);
   run.w = runInner.w;
+  run.m = optional;
   return toValidator(run, { kind: "optional", inner: validator, default: value }, NO_WORDS, [validator]);
 }

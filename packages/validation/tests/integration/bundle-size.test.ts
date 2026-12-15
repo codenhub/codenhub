@@ -46,20 +46,20 @@ const scenarios: Scenario[] = [
     name: "object of three fields",
     source: `import { email, number, object, optional, string } from "DIST";
 export const check = object({ name: string({ min: 2 }), email: email(), age: optional(number({ int: true })) });`,
-    budget: 5870,
+    budget: 5900,
   },
   {
     name: "object of three fields with messages",
     source: `import { email, englishMessages, formatIssue, number, object, optional, string } from "DIST";
 export const check = object({ name: string({ min: 2 }), email: email(), age: optional(number({ int: true })) });
 export const describe = (input: unknown) => { const result = check(input); return result.ok ? [] : result.error.issues.map((issue) => formatIssue(issue, englishMessages)); };`,
-    budget: 8070,
+    budget: 8100,
   },
   {
     name: "object with checkFields",
     source: `import { checkFields, object, string } from "DIST";
 export const check = object({ password: string(), confirm: string() }, checkFields(["password", "confirm"], (data) => data.password === data.confirm));`,
-    budget: 5210,
+    budget: 5380,
   },
   { name: "uuid", source: `import { uuid } from "DIST"; export const check = uuid();`, budget: 2080 },
   { name: "url", source: `import { url } from "DIST"; export const check = url();`, budget: 6610 },
@@ -82,7 +82,7 @@ export const check = object({ password: string(), confirm: string() }, checkFiel
   {
     name: "array",
     source: `import { array, string } from "DIST"; export const check = array(string(), { max: 5 });`,
-    budget: 3330,
+    budget: 3320,
   },
   {
     name: "set",
@@ -92,28 +92,28 @@ export const check = object({ password: string(), confirm: string() }, checkFiel
   {
     name: "map",
     source: `import { map, number, string } from "DIST"; export const check = map(string(), number());`,
-    budget: 4760,
+    budget: 4750,
   },
   {
     name: "tuple",
     source: `import { number, tuple } from "DIST"; export const check = tuple([number(), number()]);`,
-    budget: 3930,
+    budget: 3900,
   },
   {
     name: "record",
     source: `import { number, record, string } from "DIST"; export const check = record(string(), number());`,
-    budget: 4790,
+    budget: 4780,
   },
   {
     name: "union",
     source: `import { literal, union } from "DIST"; export const check = union([literal("a"), literal("b")]);`,
-    budget: 2390,
+    budget: 2590,
   },
   {
     name: "tagged",
     source: `import { object, string, tagged } from "DIST";
 export const check = tagged("type", { a: object({ a: string() }), b: object({ b: string() }) });`,
-    budget: 3990,
+    budget: 4000,
   },
   { name: "json", source: `import { json } from "DIST"; export const check = json();`, budget: 2040 },
   {
@@ -145,7 +145,7 @@ export const check = tagged("type", { a: object({ a: string() }), b: object({ b:
   {
     name: "standard with an object and no map",
     source: `import { object, standard, string } from "DIST"; export const check = standard(object({ name: string() }));`,
-    budget: 5940,
+    budget: 5920,
   },
   {
     name: "formatIssue with your own wording",
@@ -185,12 +185,12 @@ export const check = tagged("type", { a: object({ a: string() }), b: object({ b:
   {
     name: "objectLike",
     source: `import { boolean, objectLike, string } from "DIST"; export const check = objectLike({ a: string(), b: boolean() });`,
-    budget: 3480,
+    budget: 3420,
   },
   {
     name: "toJsonSchema",
     source: `import { object, string, toJsonSchema } from "DIST"; export const schema = toJsonSchema(object({ name: string() }));`,
-    budget: 7020,
+    budget: 7190,
   },
   {
     name: "pick",
@@ -205,12 +205,12 @@ export const check = tagged("type", { a: object({ a: string() }), b: object({ b:
   {
     name: "toJsonSchema with meta",
     source: `import { meta, object, string, toJsonSchema } from "DIST"; export const schema = toJsonSchema(object({ name: meta(string(), { description: "Name" }) }));`,
-    budget: 7520,
+    budget: 7700,
   },
   {
     name: "audit",
     source: `import { array, audit, object, string } from "DIST"; export const findings = audit(object({ tags: array(string()) }));`,
-    budget: 5570,
+    budget: 5620,
   },
   {
     name: "codec",
@@ -220,12 +220,18 @@ export const check = tagged("type", { a: object({ a: string() }), b: object({ b:
   {
     name: "encode with an object and a codec",
     source: `import { codec, date, datetime, encode, object } from "DIST"; const at = codec(datetime(), date(), { decode: (text) => new Date(text), encode: (value) => value.toISOString() }); export const written = encode(object({ at }), { at: new Date(0) });`,
-    budget: 11820,
+    budget: 6100,
+  },
+  {
+    // `encode` reaches each composer through the validator it is given, so alone it carries none of them.
+    name: "encode",
+    source: `import { encode } from "DIST"; export { encode };`,
+    budget: 2670,
   },
   {
     name: "standardJsonSchema with an object",
     source: `import { object, standardJsonSchema, string } from "DIST"; export const check = standardJsonSchema(object({ name: string() }));`,
-    budget: 9440,
+    budget: 9590,
   },
   { name: "file", source: `import { file } from "DIST"; export const check = file({ maxSize: 1000 });`, budget: 2530 },
   {
@@ -236,7 +242,7 @@ export const check = tagged("type", { a: object({ a: string() }), b: object({ b:
   {
     name: "formData with an object",
     source: `import { file, formData, object, string } from "DIST"; export const check = formData(object({ name: string(), avatar: file() }));`,
-    budget: 4670,
+    budget: 4720,
   },
   {
     name: "internationalEmail",
@@ -246,7 +252,7 @@ export const check = tagged("type", { a: object({ a: string() }), b: object({ b:
   {
     name: "strictObject",
     source: `import { strictObject, string } from "DIST"; export const check = strictObject({ name: string() });`,
-    budget: 3820,
+    budget: 3810,
   },
   {
     name: "looseObject",
@@ -256,7 +262,7 @@ export const check = tagged("type", { a: object({ a: string() }), b: object({ b:
   {
     name: "objectWithRest",
     source: `import { boolean, objectWithRest, string } from "DIST"; export const check = objectWithRest({ name: string() }, boolean());`,
-    budget: 4240,
+    budget: 4300,
   },
   {
     name: "string with a check",
@@ -271,7 +277,7 @@ export const check = tagged("type", { a: object({ a: string() }), b: object({ b:
   {
     name: "everything",
     source: `export * from "DIST";`,
-    budget: 35620,
+    budget: 37090,
   },
 ];
 
