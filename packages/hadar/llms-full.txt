@@ -68,7 +68,7 @@ function Note() {
 createRoot(document.querySelector("#root")!).render(<RouterProvider router={router} />);
 ```
 
-Links are plain `<a href>` elements: the router takes over clicks through the browser's Navigation API, so opening in a new tab, copying, and middle-clicking work as on any link. The router borrows the click; the browser keeps the rest. The `/*` route renders every path the others do not match, and `notFound: true` makes a server rendering it answer 404; without such a route, a URL nothing matches loads from the server like any other page.
+Links are plain `<a href>` elements: the router takes over clicks through the browser's Navigation API, so opening in a new tab, copying, and middle-clicking work as on any link. The router borrows the click; the browser keeps the rest. The `/*` route renders every path the others do not match, and `notFound: true` makes a server rendering it answer 404. A link to such a path loads from the server like any other page, so the server's own URLs, such as `/api/export.csv`, keep working.
 
 ## Documentation
 
@@ -382,6 +382,8 @@ Two things mean "not found", and the router handles both.
 
 A URL no route matches, such as `/nots`, is caught by a splat route. Mark it with `notFound: true`, as the tree above does, and a server rendering the page answers 404 instead of 200. A splat ranks below every route without one, so it only catches what those do not. Without such a route, the router leaves a URL nothing matches to the browser, which loads it from the server, as it would without a router. That keeps links to pages your app does not own working, such as `/admin`, served by another app, or a static `/privacy.html`.
 
+The router leaves a link or a `navigate()` to a URL only a `notFound: true` route matches to the browser too, since the server may answer it, such as `/oauth/authorize` or `/api/export.csv` under a `/*` catch-all. The catch-all renders when the server sends the page, on a first load, and on Back, Forward, and reload, and when a guard sends a URL there with `notFound()`. In [hash mode](docs/navigation.md#hash-mode), the document is the only page the server has, so the router renders the catch-all for every URL it catches.
+
 A URL that matches but names nothing, such as `/notes/deleted-yesterday`, is the page's to discover. Throw `notFound()`:
 
 ```ts
@@ -518,7 +520,7 @@ function NotesLayout() {
 }
 ```
 
-When no route matches the current URL, `RouterProvider` renders nothing. In practice that's rare: the router leaves a URL no route matches to the browser, which loads it from the server, and a `/*` route catches the rest (see [Routes](docs/routes.md#pages-that-do-not-exist)). Unmounting `RouterProvider` stops the router: link clicks go back to being ordinary page loads.
+When no route matches the current URL, `RouterProvider` renders nothing. In practice that's rare: the router leaves a URL no route matches, or only a `notFound: true` route such as a `/*` catch-all matches, to the browser, which loads it from the server, where the catch-all can render (see [Routes](docs/routes.md#pages-that-do-not-exist)). Unmounting `RouterProvider` stops the router: link clicks go back to being ordinary page loads.
 
 A route's `component`, its `outlets`, and a lazy module's default export are typed `unknown`, so a component whose return type comes from the router's own types, such as a list built from `use(useRoute("/notes").data)`, needs no return type written: typed as components, they made the router's type depend on itself, and TypeScript reported that the router references itself (TS7022). The router checks each one when it renders it instead, and a value that is not a component, such as the element `<Settings />` in place of `Settings`, reaches the [error boundary](#when-a-page-fails) as `router.invalid_route`.
 

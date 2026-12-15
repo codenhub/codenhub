@@ -205,6 +205,8 @@ Two things mean "not found", and the router handles both.
 
 A URL no route matches, such as `/nots`, is caught by a splat route. Mark it with `notFound: true`, as the tree above does, and a server rendering the page answers 404 instead of 200. A splat ranks below every route without one, so it only catches what those do not. Without such a route, the router leaves a URL nothing matches to the browser, which loads it from the server, as it would without a router. That keeps links to pages your app does not own working, such as `/admin`, served by another app, or a static `/privacy.html`.
 
+The router leaves a link or a `navigate()` to a URL only a `notFound: true` route matches to the browser too, since the server may answer it, such as `/oauth/authorize` or `/api/export.csv` under a `/*` catch-all. The catch-all renders when the server sends the page, on a first load, and on Back, Forward, and reload, and when a guard sends a URL there with `notFound()`. In [hash mode](navigation.md#hash-mode), the document is the only page the server has, so the router renders the catch-all for every URL it catches.
+
 A URL that matches but names nothing, such as `/notes/deleted-yesterday`, is the page's to discover. Throw `notFound()`:
 
 ```ts

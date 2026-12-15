@@ -966,6 +966,22 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
   };
 
+  const isNewEntry = (type: NavigationType): boolean => type === "push" || type === "replace";
+
+  // A URL only a `notFound: true` route matches, such as `/oauth/authorize` under a `/*` catch-all, may be one the
+  // server answers, so a navigation to it is left to the browser, as one no route matches is. The first page, a
+  // traversal, and a reload still render it, and so does a URL a guard sends there with `notFound()`. In hash mode,
+  // the document is the only page the server has, so the app renders it.
+  const isServerUrl = (found: BranchMatch): boolean => {
+    const leaf = found.levels.at(-1);
+    return !!leaf && !!hooksOf(leaf).notFound && !isHashMode();
+  };
+
+  const isHashMode = (): boolean => {
+    const navigation = activeNavigation();
+    return !!navigation && URLS in navigation && codec().toHref(new URL(LOCAL_ORIGIN)).startsWith("#");
+  };
+
   const onNavigate = (event: NavigateEvent): void => {
     const navigation = attached;
     if (!navigation || event.downloadRequest !== null) {
@@ -982,10 +998,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     const url = new URL(destination.url);
     const current = currentUrl();
     const location = toLocation(url, destination.getState(), destination.key);
-    const found =
+    const matched =
       location && event.canIntercept && !!current && isSameOrigin(url, current) && (type !== "reload" || !!command)
         ? table.match(location.pathname)
         : null;
+    const found = matched && !(isNewEntry(type) && isServerUrl(matched)) ? matched : null;
     const intercepted = !!found && (!body || actionIndex(found) !== -1);
     const replay = (pass: object): Promise<boolean> => {
       const go = (nextInfo: object) =>
@@ -1493,7 +1510,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       const url = to instanceof URL ? to : new URL(appHref(to, target), base);
       const location = isSameOrigin(url, base) ? toLocation(url) : null;
       const found = location && table.match(location.pathname);
-      if (location && found) {
+      // A link to a URL the router leaves to the browser leads to no page of the app.
+      if (location && found && !isServerUrl(found)) {
         runPreloads(location, found);
         const allowed = { ...found, levels: found.levels.slice(0, unguardedDepth(location, found)) };
         loads.preload(requestFor(pageFor(location, selection(allowed), shown), "navigate", 0), held());

@@ -1227,6 +1227,91 @@ describe("replaying a held navigation", () => {
   });
 });
 
+describe("a catch-all page", () => {
+  const app = [
+    route("/"),
+    route("/notes/:id", {
+      guard: ({ params }) => {
+        if (params.id === "gone") {
+          notFound();
+        }
+      },
+    }),
+    route("/*", { notFound: true }),
+  ] as const;
+
+  it.each([
+    ["a link", (navigation: FakeNavigation) => void navigation.navigate("/oauth/authorize?client_id=1")],
+    [
+      "a replacing navigation",
+      (navigation: FakeNavigation) => void navigation.navigate("/oauth/authorize?client_id=1", { history: "replace" }),
+    ],
+  ])("leaves %s to a URL only it matches to the browser", async (_, go) => {
+    const { navigation, router, start } = setup({ routes: app });
+    start();
+    go(navigation);
+    await vi.waitFor(() => expect(navigation.documentLoads).toEqual(["https://app.test/oauth/authorize?client_id=1"]));
+    expect(router.getState().location?.pathname).toBe("/");
+    expect(patternsOf(router.getState())).toEqual(["/"]);
+  });
+
+  it("leaves navigate() to a URL only it matches to the browser", async () => {
+    const { navigation, router, start } = setup({ routes: app });
+    start();
+    void router.navigate(new URL("https://app.test/api/export.csv"));
+    await vi.waitFor(() => expect(navigation.documentLoads).toEqual(["https://app.test/api/export.csv"]));
+    expect(patternsOf(router.getState())).toEqual(["/"]);
+  });
+
+  it("leaves a guard's redirect to a URL only it matches to the browser", async () => {
+    const tree = [
+      route("/"),
+      route("/connect", {
+        guard: () => {
+          throw redirect("/*" as never, { params: { "*": "oauth/authorize" } } as never);
+        },
+      }),
+      route("/*", { notFound: true }),
+    ] as const;
+    const { navigation, router, start } = setup({ routes: tree });
+    start();
+    void router.navigate("/connect" as never);
+    await vi.waitFor(() => expect(navigation.documentLoads).toEqual(["https://app.test/oauth/authorize"]));
+  });
+
+  it("does not preload a URL only it matches, which the router leaves to the browser", async () => {
+    const preload = vi.fn();
+    const load = vi.fn();
+    const control = vi.fn();
+    const tree = [
+      route("/"),
+      route("/users/:id", { preload: control }),
+      route("/*", { notFound: true, preload, load }),
+    ];
+    const { router, start } = setup({ routes: tree });
+    start();
+    router.preload(new URL("https://app.test/api/export.csv"));
+    router.preload(new URL("https://app.test/users/1"));
+    await vi.waitFor(() => expect(control).toHaveBeenCalledOnce());
+    expect(preload).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("renders on the first page", () => {
+    const { router, start } = setup({ url: "https://app.test/missing", routes: app });
+    start();
+    expect(patternsOf(router.getState())).toEqual(["/*"]);
+  });
+
+  it("renders when a guard sends a matched URL there with notFound()", async () => {
+    const { navigation, router, start } = setup({ routes: app });
+    start();
+    await expect(router.navigate("/notes/:id" as never, { params: { id: "gone" } } as never)).resolves.toBe(true);
+    expect(navigation.documentLoads).toEqual([]);
+    expect(patternsOf(router.getState())).toEqual(["/*"]);
+  });
+});
+
 describe("guard", () => {
   const guarded = (guard: () => void | Promise<void>) =>
     [route("/", {}), route("/login", {}), route("/admin", { guard }, (route) => [route("/"), route("/:id")])] as const;

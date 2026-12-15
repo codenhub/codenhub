@@ -120,6 +120,40 @@ describe("Link", () => {
     });
   });
 
+  it("does not preload or mark pending a link the router leaves to the browser", async () => {
+    const preload = vi.fn();
+    const load = vi.fn();
+    const control = vi.fn();
+    const Page = (): ReactNode => [
+      createElement(TestLink, { key: "csv", to: "/api/export.csv" }, "export"),
+      createElement(TestLink, { key: "user", to: "/users/:id", params: { id: "2" } }, "user"),
+    ];
+    render(
+      createElement(RouterProvider, {
+        router: createRouter({
+          routes: [
+            route("/", { component: Page }),
+            route("/users/:id", { preload: control }),
+            route("/*", { notFound: true, preload, load }),
+          ],
+        }),
+      }),
+    );
+    const [csv, user] = container.querySelectorAll("a");
+    act(() => {
+      csv?.focus();
+      user?.focus();
+    });
+    await vi.waitFor(() => expect(control).toHaveBeenCalledOnce());
+    expect(preload).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+    await act(async () => {
+      void navigation.navigate("/api/export.csv");
+    });
+    expect(csv?.hasAttribute("data-pending")).toBe(false);
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it("preloads for a mouse only once it rests on the link", () => {
     vi.useFakeTimers();
     try {
