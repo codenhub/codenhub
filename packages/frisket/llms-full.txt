@@ -523,7 +523,7 @@ Elements, ids, and attributes are judged the same way in every source's CSS, a p
 
 A stylesheet's source _replaces_ the stylesheet: wherever it would have shipped, the trimmed copy ships instead.
 
-- **The command** writes the trimmed copy into its one output file, at the source's place in `sources`.
+- **The command** writes the trimmed copy into its one output file, where another listed stylesheet imports it, or else at the source's place in `sources`.
 - **The Vite plugin** resolves each import of the file, from JavaScript or from CSS, to the trimmed copy. An import is matched by the file it reaches, so `./vendor/widgets.css` from one folder and `../vendor/widgets.css` from another both get it, while a different file that happens to be named `widgets.css` is left alone.
 - **The PostCSS plugin** trims the file in place when PostCSS processes it directly. It also replaces each `@import` that reaches the file from another stylesheet with the trimmed rules.
 
@@ -866,7 +866,7 @@ It tests the selectors in [the report](docs/configuration.md#report), with nesti
 The output holds, in order:
 
 1. **The head comment `/*! frisket */`.** It marks the file as one this command wrote, so a later build may replace it, and so no route reads it back for classes. The `!` keeps a minifier from removing it.
-2. **Each source's CSS**, in the order `sources` lists them.
+2. **Each source's CSS**, in the order `sources` lists them. A listed stylesheet that another listed stylesheet imports is written once, trimmed, where that `@import` was, as the plugins place it, so `@import "./vendor.css"` or `@import "bootstrap"` in your `app.css` loads no second, untrimmed copy.
 
 It writes nothing else, and no cascade layer order of its own, so trimming a stylesheet leaves its layers as it ordered them. A package source that writes into layers states their order in its own CSS, as `@codenhub/styles` and `@codenhub/icons` do.
 
@@ -1074,6 +1074,8 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - A package's source that fails while it writes its CSS is named first, as in `@acme/ui: …`. Fix the option the message names, or report it to its package.
 - A package's source that rejects its options fails earlier, while the config loads, so its message follows `cannot load frisket.config.mjs:`, as in `cannot load frisket.config.mjs: unknown aesthetic "glas"; choose from …`.
 - `@acme/ui: its CSS is undefined, not a string.` — a source returned something other than CSS text, which is a bug in that source; report it to its package.
+- `./src/app.css: @import "./other.css" would follow the rules of ./src/vendor.css in the output, where browsers ignore it; list ./src/app.css before ./src/vendor.css in sources.` — a browser ignores an `@import` after a rule, so the command stops rather than write one it would skip. List the stylesheet that imports first, or list the file it imports in `sources` too.
+- `./src/app.css: @import "./other.css" follows @import "./vendor.css", which frisket replaces with rules, …` and `@import "./vendor.css" has conditions (layer(base)), which frisket cannot keep; import it plainly.` — an import of a listed stylesheet becomes its rules, as in the [PostCSS plugin](docs/postcss.md), so the same two rules hold.
 - `./src/app.css:4: no source composes "btn"` — a `@compose` in a `css(file)` stylesheet the command cannot expand. [Composing classes](docs/composing.md#errors) lists each message.
 
 **Minifying**
@@ -3512,4 +3514,5 @@ node time.mjs 15 node_modules/bulma/css/bulma.css index.html app.js
 - **`frisket/postcss` reported the whole working directory to the bundler**, so webpack and Rspack rebuilt on their own output, and Angular handed every file under it, `node_modules` included, to esbuild. ([#950](https://github.com/codenhub/codenhub/issues/950))
 - **Two stylesheets run through one PostCSS plugin at once**, as a bundler can, could trim one with the other's text. They now take turns. ([#992](https://github.com/codenhub/codenhub/issues/992))
 - **On Vite 6, a server-rendered page could keep its old CSS after a change** until the next one, when the same file was reported changed twice in one millisecond. Each change now gets its own rebuild. ([#985](https://github.com/codenhub/codenhub/issues/985))
+- **The command wrote a listed stylesheet twice when another listed stylesheet imported it**: trimmed at its place in `sources`, and whole through the `@import`, which it left in the output. The import now becomes the trimmed rules, written there once, as the plugins do. An `@import` that would land after another source's rules, where a browser ignores it, now stops the build naming both stylesheets, where it was written and never loaded.
 - **`--no-minify` wrote a rule's nested rules on one line**, with a stray semicolon after them. They are now laid out as an at-rule's are.

@@ -1730,6 +1730,22 @@ describe("build()", () => {
     }
   });
 
+  it("writes a listed stylesheet an import reaches by its package's name there, once", async () => {
+    const kit = path.join(project, "node_modules", "kit");
+    await mkdir(kit, { recursive: true });
+    await mkdir(path.join(project, "src"));
+    await writeFile(path.join(kit, "package.json"), JSON.stringify({ name: "kit", style: "kit.css" }));
+    await writeFile(path.join(kit, "kit.css"), ".btn{color:red}.unused{color:blue}");
+    await writeFile(path.join(project, "src", "app.css"), '@import "kit";.card{padding:0}');
+
+    const { css } = await buildCss(
+      { sources: [cssFile(path.join(kit, "kit.css")), cssFile(path.join(project, "src", "app.css"))] },
+      { cwd: project, files: [{ path: "page.html", text: '<b class="btn card">' }], output: "dist/app.css" },
+    );
+
+    expect(css).toBe("/*! frisket */\n.btn{color:red}.card{padding:0}");
+  });
+
   describe("a CSS module", () => {
     const BUTTON = ".primary{color:red}.ghost{color:blue}.icon-only{color:green}";
 

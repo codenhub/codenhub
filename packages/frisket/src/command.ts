@@ -501,8 +501,9 @@ export interface BuildResult {
 /**
  * Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and
  * returns it rather than writing it, with what it removed: the head comment `/*! frisket *\/`, then
- * each source's CSS in the configuration's order. It writes no file, the report included. It fails
- * as the command does, on a `content` entry that matches no file or a file it cannot read.
+ * each source's CSS in the configuration's order, a listed stylesheet another imports written where
+ * that import was. It writes no file, the report included. It fails as the command does, on a
+ * `content` entry that matches no file or a file it cannot read.
  */
 export async function build(config: Config, options: BuildOptions = {}): Promise<BuildResult> {
   const checked = checkConfig(config, "build()", "build({ sources: [...] })", listedStylesheets);

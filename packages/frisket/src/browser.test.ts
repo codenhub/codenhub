@@ -179,3 +179,81 @@ describe("frisket/browser", () => {
     expect(code).not.toMatch(/\bprocess\.|\bBuffer\b|\brequire\(/);
   });
 });
+
+describe("a listed stylesheet another listed stylesheet imports", () => {
+  const vendor = css("src/vendor.css", { text: ".btn{color:red}.unused{color:blue}" });
+  const files = [page('<b class="btn card">')];
+
+  it("is written once, trimmed, where the import was", async () => {
+    const app = css("src/app.css", { text: '@import "./vendor.css";.card{padding:0}' });
+
+    for (const sources of [
+      [vendor, app],
+      [app, vendor],
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- one order at a time
+      const { css: built } = await build({ sources }, { files, output: "dist/app.css" });
+
+      expect(built).toBe("/*! frisket */\n.btn {\n  color: red;\n}\n.card {\n  padding: 0;\n}\n");
+    }
+  });
+
+  it("follows an import without .css, by url(), and from a stylesheet that is itself imported", async () => {
+    const base = css("src/base.css", { text: '@import url("./vendor");.base{margin:0}' });
+    const app = css("src/app.css", { text: "@import url(./base.css);.card{padding:0}" });
+    const { css: built } = await build(
+      { sources: [app, vendor, base] },
+      { files: [page('<b class="btn base card">')] },
+    );
+
+    expect(built).toBe(
+      "/*! frisket */\n.btn {\n  color: red;\n}\n.base {\n  margin: 0;\n}\n.card {\n  padding: 0;\n}\n",
+    );
+  });
+
+  it("leaves an import of a file no source lists as written", async () => {
+    const app = css("src/app.css", { text: '@import "./other.css";.card{padding:0}' });
+    const { css: built } = await build({ sources: [app] }, { files, output: "dist/app.css" });
+
+    expect(built).toContain('@import "../src/other.css";');
+  });
+
+  it("refuses an import of it with conditions, which would need its rules wrapped", async () => {
+    const app = css("src/app.css", { text: '@import "./vendor.css" layer(base);.card{padding:0}' });
+
+    await expect(build({ sources: [vendor, app] }, { files })).rejects.toThrow(
+      'src/app.css: @import "./vendor.css" has conditions (layer(base)), which frisket cannot keep; import it plainly.',
+    );
+  });
+
+  it("refuses an import after it, which would follow its rules", async () => {
+    const app = css("src/app.css", { text: '@import "./vendor.css";@import "./other.css";.card{padding:0}' });
+
+    await expect(build({ sources: [vendor, app] }, { files })).rejects.toThrow(
+      'src/app.css: @import "./other.css" follows @import "./vendor.css", which frisket replaces with rules, and an @import after a rule is ignored; move it above @import "./vendor.css".',
+    );
+  });
+});
+
+describe("an @import after another source's rules", () => {
+  it("fails naming both, since a browser ignores an @import after a rule", async () => {
+    const sources = [
+      css("src/vendor.css", { text: ".btn{color:red}" }),
+      css("src/app.css", { text: '@import "./other.css";.card{padding:0}' }),
+    ];
+
+    await expect(build({ sources }, { files: [page('<b class="btn card">')] })).rejects.toThrow(
+      'src/app.css: @import "./other.css" would follow the rules of src/vendor.css in the output, where browsers ignore it; list src/app.css before src/vendor.css in sources.',
+    );
+  });
+
+  it("is fine after a comment, @charset, or a @layer statement", async () => {
+    const sources = [
+      css("src/order.css", { text: '@charset "utf-8";/* order */@layer base, app;' }),
+      css("src/app.css", { text: '@import "./other.css";.card{padding:0}' }),
+    ];
+    const { css: built } = await build({ sources }, { files: [page('<b class="card">')] });
+
+    expect(built).toContain('@import "./other.css";');
+  });
+});

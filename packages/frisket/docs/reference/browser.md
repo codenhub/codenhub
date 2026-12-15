@@ -16,7 +16,7 @@ order: 4
 export declare function build(config: Config, options: BuildOptions): Promise<BuildResult>;
 ```
 
-Builds the stylesheet the root's `build()` builds with `minify: false`, from `files` alone: the head comment `/*! frisket */`, then each source's CSS in the configuration's order, with what it removed. Each path names its file in messages, and is read as a POSIX path.
+Builds the stylesheet the root's `build()` builds with `minify: false`, from `files` alone: the head comment `/*! frisket */`, then each source's CSS in the configuration's order, a listed stylesheet another imports written where that import was, with what it removed. Each path names its file in messages, and is read as a POSIX path.
 
 ### css
 

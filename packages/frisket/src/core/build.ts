@@ -12,6 +12,7 @@ import { type Found, format, type OnDrop, parse } from "../tree.ts";
 import { dropUnreferenced, kindsOf, type UnreferencedKind } from "../unreferenced.ts";
 import { addBuilt, type Built, builtNotices } from "./built.ts";
 import type { Paths } from "./paths.ts";
+import { place } from "./place.ts";
 import { rebase } from "./rebase.ts";
 import { collectInto, type DroppedSelector, type Report, reportOf } from "./report.ts";
 import { type CheckedConfig, loadStylesheets, type Source, stylesheetOf } from "./stylesheet.ts";
@@ -23,6 +24,8 @@ export interface Host {
   realPath(file: string): string;
   /** The file an import a source replaces names, when it names one, for rewriting its relative paths. */
   fileOf(specifier: string): string | undefined;
+  /** The file an `@import` of a package reaches from the folder `dir`, where the build can resolve one. */
+  resolveImport?(request: string, dir: string): string | undefined;
 }
 
 /** A file to read for classes, with its text. */
@@ -46,7 +49,8 @@ export type OnFile = (file: string, text: string, shown: Shown) => void | Promis
 export type Minify = (css: string) => Promise<{ css: string; notice: string | undefined }>;
 
 /**
- * Builds the stylesheet: the head comment, then each source's CSS in the configuration's order,
+ * Builds the stylesheet: the head comment, then each source's CSS in the configuration's order, a
+ * listed stylesheet another imports written where that import was,
  * minified with `minify` when given and laid out one declaration to a line otherwise.
  */
 export async function buildCss(
@@ -86,6 +90,7 @@ export async function buildCss(
   };
 
   const written: string[] = [];
+  const trimmed: string[] = [];
   const selectors: DroppedSelector[] = [];
 
   for (const source of config.sources) {
@@ -100,13 +105,14 @@ export async function buildCss(
           };
     // oxlint-disable-next-line no-await-in-loop -- one source at a time, so a failure names the first that failed
     const css = await cssOf(source, classes.get(source)!, found, undefined, onDrop);
+    trimmed.push(css);
     written.push(rebased(source, css));
   }
 
   const unreferenced = isDropping
     ? dropUnreferenced(written, names, keep.patterns, kinds)
     : { sheets: written, dropped: [] };
-  const body = unreferenced.sheets.join("");
+  const body = place(config.sources, unreferenced.sheets, trimmed, host);
   const layOut = async (css: string): Promise<{ css: string; notice: string | undefined }> =>
     options.minify === undefined ? { css: format(parse(css)), notice: undefined } : options.minify(css);
   const minified = await layOut(body);

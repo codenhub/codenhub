@@ -354,7 +354,7 @@ Elements, ids, and attributes are judged the same way in every source's CSS, a p
 
 A stylesheet's source _replaces_ the stylesheet: wherever it would have shipped, the trimmed copy ships instead.
 
-- **The command** writes the trimmed copy into its one output file, at the source's place in `sources`.
+- **The command** writes the trimmed copy into its one output file, where another listed stylesheet imports it, or else at the source's place in `sources`.
 - **The Vite plugin** resolves each import of the file, from JavaScript or from CSS, to the trimmed copy. An import is matched by the file it reaches, so `./vendor/widgets.css` from one folder and `../vendor/widgets.css` from another both get it, while a different file that happens to be named `widgets.css` is left alone.
 - **The PostCSS plugin** trims the file in place when PostCSS processes it directly. It also replaces each `@import` that reaches the file from another stylesheet with the trimmed rules.
 
