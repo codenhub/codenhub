@@ -139,6 +139,24 @@ describe("buildPathname", () => {
     },
   );
 
+  // The URL parser strips spaces and C0 controls from the end of a URL, so these would end in a dot segment.
+  it.each([
+    ["..\u0000", "..%00"],
+    ["..\u0001", "..%01"],
+    ["..\u000b", "..%0B"],
+    ["..\u001f", "..%1F"],
+    [".. ", "..%20"],
+    [". ", ".%20"],
+    ["a/.. ", "a/..%20"],
+    [".. /b", "..%20/b"],
+    ["a b", "a%20b"],
+  ])("percent-encodes spaces and C0 controls in the splat value %j", (value, encoded) => {
+    const pathname = build("/files/*", { "*": value });
+    expect(pathname).toBe(`/files/${encoded}`);
+    expect(new URL(pathname, "https://app.test").pathname).toBe(`/files/${encoded}`);
+    expect(decodeURIComponent(encoded)).toBe(value);
+  });
+
   it("builds splat values no URL parser reads as another path", () => {
     // The rejected dot-segment spellings above are the ones the URL parser resolves; check that it does.
     for (const value of ["%2e", "%2E%2e", ".%2E", "%2e."]) {

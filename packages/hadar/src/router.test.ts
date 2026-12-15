@@ -711,6 +711,22 @@ describe("href", () => {
     },
   );
 
+  it.each([".. ", "..\u0000", "..\u001f", ". "])(
+    "keeps a splat ending in a space or control character, such as %j, inside its route",
+    async (splat) => {
+      const files = [route("/files/*", {}), route("/*", { notFound: true })] as AnyRoute[];
+      const context = setup({ routes: files });
+      context.start();
+      const href = context.router.href("/files/*" as never, { params: { "*": splat } } as never);
+      expect(href).toBe(`/files/${encodeURIComponent(splat)}`);
+      const [match] = context.router.match(href);
+      expect(match?.pattern).toBe("/files/*");
+      expect(decodeURIComponent(String(match?.params["*"]))).toBe(splat);
+      await context.router.navigate("/files/*" as never, { params: { "*": splat } } as never);
+      expect(context.navigation.historyUrls.at(-1)).toBe(`https://app.test${href}`);
+    },
+  );
+
   it("rejects a param that is not well-formed UTF-16", () => {
     expect(() => router.href("/users/:id", { params: { id: "\ud800" } })).toThrow(
       expect.objectContaining({ code: "router.invalid_target" }),

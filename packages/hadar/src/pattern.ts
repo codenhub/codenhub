@@ -93,7 +93,7 @@ const invalidTarget = (pattern: string, reason: string): RouterError =>
 
 /**
  * Builds an app-local pathname from parsed segments and param values. A splat value is inserted as it is,
- * because it is already a URL path, as matching exposes it.
+ * because it is already a URL path, as matching exposes it, except that spaces and C0 controls are encoded.
  */
 export function buildPathname(
   pattern: string,
@@ -123,7 +123,10 @@ export function buildPathname(
           'the "*" param is not a relative path without empty or dot segments, "?", "#", "\\", tabs, or newlines',
         );
       }
-      pathname += `/${value}`;
+      // The URL parser strips spaces and C0 controls from the end of a URL, so "/files/.. " would end in a dot
+      // segment; encoding each one, as the parser does mid-path, keeps the value one path wherever it ends.
+      // oxlint-disable-next-line no-control-regex -- The class is the C0 controls and space the parser strips.
+      pathname += `/${value.replace(/[\u0000-\u0020]/g, encodeURIComponent)}`;
       continue;
     }
     // A value a route's `params` parsed, such as a number or a `Date`, is written back as a URL holds it.
