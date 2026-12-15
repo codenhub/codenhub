@@ -1137,11 +1137,13 @@ Safari differs from Chrome, Edge, and Firefox in two ways, both checked with Saf
 The core runs without React: `router.start()` begins handling navigations and returns a function that stops; `router.subscribe(listener)` calls the listener after every state change; and `router.getState()` returns the current location, the active route chain, and the pending, held, and background navigations:
 
 ```ts
-const stop = router.start();
 const unsubscribe = router.subscribe(async (state) => {
   await render(state.matches);
 });
+const stop = router.start();
 ```
+
+Subscribe before starting: `start()` calls the listeners with the first page, so a listener added after it misses that page. When something read `router.getState()` before `start()`, the router already holds the first page and `start()` calls the listeners only if the URL changed since; render `router.getState()` once yourself in that case.
 
 A route's own fields, such as a view to render, are added by augmenting `RouteOptions`, as `hadar/react` adds `component`; [Reading the route](docs/react.md#reading-the-route) shows the declaration. Each match exposes them as `match.route.options`, along with its `params`, `search`, `data`, and `action`.
 

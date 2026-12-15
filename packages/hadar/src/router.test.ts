@@ -9,7 +9,7 @@ import type * as HistoryNavigation from "./history-navigation";
 import { drainQueue, QUEUE_NAME, type StateEntry } from "./hydration";
 import type { InspectEvent } from "./inspect";
 import { getInternals, URLS } from "./internal";
-import { asNavigation, FakeNavigation } from "./memory-navigation";
+import { asNavigation, createMemoryNavigation, FakeNavigation } from "./memory-navigation";
 import { notFound } from "./route";
 import { createRouter, group, Redirect, redirect, route } from "./router";
 import type { AnyRoute, AnyRouter, NavigationKind, RouterState, StandardSchema } from "./types";
@@ -205,6 +205,19 @@ describe("start", () => {
     const { router, start } = setup({ url: "https://app.test/apple", basePath: "/app" });
     start();
     expect(router.getState()).toEqual({ location: null, matches: [], pending: null, blocked: null, background: null });
+  });
+
+  // The order docs/navigation.md's "Without React" shows: `start()` calls the listeners with the first page.
+  it("renders the first page through a listener subscribed before start", async () => {
+    const router = createRouter({ routes, navigation: createMemoryNavigation("https://app.test/users/42") });
+    const rendered: string[][] = [];
+    router.subscribe(async (state) => {
+      rendered.push(patternsOf(state));
+    });
+    stops.push(router.start());
+    expect(rendered).toEqual([["/users", "/users/:id"]]);
+    await expect(router.navigate("/users")).resolves.toBe(true);
+    expect(rendered.at(-1)).toEqual(["/users", "/users"]);
   });
 
   it("keeps handling navigations until every start is stopped", () => {
