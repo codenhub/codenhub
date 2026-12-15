@@ -1,17 +1,17 @@
 {
-  "bundler": "rolldown@1.3.4",
+  "bundler": "rolldown@1.4.0",
   "entrypoints": {
     ".": {
       "exports": {
         "array": {
           "files": {
             "dist/index.js": {
-              "bytes": 6217,
+              "bytes": 6223,
               "declarations": {
                 "split": 502,
                 "settle": 397,
+                "array": 366,
                 "describeType$2": 361,
-                "array": 360,
                 "wordSize": 357,
                 "reportSize": 280,
                 "runOf": 219,
@@ -64,8 +64,8 @@
               "bytes": 19
             }
           },
-          "gzip": 2690,
-          "minified": 6236
+          "gzip": 2695,
+          "minified": 6242
         },
         "assert": {
           "files": {
@@ -1248,7 +1248,7 @@
                 "waitsOf": 13,
                 "same$1": 7,
                 "FORMAT_WORDS": 6,
-                "PLACED$1": 6,
+                "PLACED$2": 6,
                 "issues": 2,
                 "scope": 2
               }
@@ -1263,167 +1263,55 @@
         "encode": {
           "files": {
             "dist/index.js": {
-              "bytes": 28867,
+              "bytes": 5711,
               "declarations": {
-                "encode": 2589,
-                "lazy": 1411,
-                "mergeOne": 1295,
-                "objectOf": 1101,
-                "tuple": 911,
-                "settleEntries": 908,
-                "tagged": 881,
-                "union": 834,
-                "objectLike": 733,
-                "intersection": 589,
-                "set": 562,
-                "map": 556,
-                "split": 502,
-                "record": 455,
-                "nested": 418,
-                "settle": 400,
-                "partsAt": 391,
-                "pipe": 378,
-                "producersOf": 377,
-                "wordSize": 363,
-                "array": 362,
-                "describeType$2": 361,
-                "assertShape": 325,
-                "reportSize": 280,
-                "adopt": 279,
-                "transform": 263,
-                "limitIn": 239,
-                "buildersOf": 225,
-                "bigintIn": 224,
-                "leaf": 222,
-                "runOf": 220,
-                "merge": 219,
-                "optional": 214,
-                "assertSizeOptions": 208,
-                "toValidator": 207,
-                "(top level)": 206,
-                "isPlainObject": 205,
-                "waitFor": 195,
-                "listsReserved": 194,
-                "wait$1": 190,
-                "again": 189,
-                "join": 185,
-                "PRODUCE_WHAT_THEY_ACCEPT": 174,
-                "decided": 171,
-                "timeOf": 168,
-                "toQuery": 164,
-                "cap": 162,
-                "sizeOf": 158,
-                "call": 157,
-                "report": 153,
-                "assertUnshared": 148,
-                "inspectRecord": 146,
-                "assertList": 137,
-                "placesOf": 133,
-                "assertSize": 132,
-                "assertOrder": 130,
-                "assertLimit": 129,
-                "standardOf": 125,
-                "assertOption": 123,
+                "encode": 2494,
+                "bigintIn": 222,
+                "runOf": 219,
+                "wait$1": 185,
+                "join": 183,
+                "PRODUCE_WHAT_THEY_ACCEPT": 173,
+                "decided": 169,
+                "toQuery": 163,
+                "call": 155,
                 "assertFunction": 121,
-                "weigh": 119,
-                "refuseObject": 118,
-                "say": 118,
-                "UNITS$1": 117,
-                "under": 116,
-                "wordType": 116,
-                "keepIssues": 115,
-                "wait": 114,
-                "assertText": 113,
-                "context": 113,
                 "restore": 113,
-                "unknown": 113,
-                "nullable": 111,
-                "setOwn": 111,
-                "messageOf": 110,
-                "nullish": 109,
-                "checkReserved": 104,
+                "context": 111,
                 "describe": 104,
-                "pathOf": 104,
                 "cut": 100,
-                "reserved": 98,
-                "weightSince": 98,
-                "Waiting": 96,
-                "toStandard": 95,
+                "Waiting": 95,
+                "(top level)": 94,
                 "runnerOf": 90,
-                "straighten": 90,
-                "wordsOf": 90,
-                "merged": 89,
+                "straighten": 89,
                 "detached": 88,
-                "isThenable": 86,
-                "end": 80,
-                "conflict": 79,
-                "fieldFailureOf": 78,
-                "isLimit": 77,
-                "wordUnion": 76,
-                "reservedKey": 70,
-                "drop": 68,
-                "issue": 65,
-                "refuseKey": 65,
-                "accepter": 61,
-                "fromRun": 61,
-                "putRecord": 60,
-                "PASSING_KINDS": 59,
-                "refuse": 58,
-                "after$1": 56,
-                "runChecks": 56,
-                "wordKey": 54,
-                "putMap": 52,
-                "isArray": 51,
-                "settle$1": 49,
-                "wordsIn": 46,
-                "after": 45,
-                "resolvedOf": 44,
-                "tools": 43,
-                "entriesOf": 41,
-                "toolsOf": 40,
-                "ownRun": 39,
-                "valuesOf": 39,
-                "finished": 37,
-                "then": 37,
-                "ROOT_PATH": 36,
+                "merged": 88,
+                "isThenable": 85,
+                "fromRun": 60,
+                "after$1": 55,
+                "runChecks": 55,
+                "settle$1": 48,
+                "after": 43,
+                "tools": 39,
+                "ownRun": 38,
+                "then": 36,
+                "finished": 35,
                 "CHECK": 34,
                 "FAIL": 33,
                 "RUN": 32,
-                "refuseReserved": 32,
-                "builders": 31,
-                "resolvedLazies": 31,
-                "refuseRepeated": 30,
                 "count": 28,
-                "sizeOfMap": 26,
-                "sizeOfSet": 25,
-                "keepResolved": 24,
-                "SIZE_OPTIONS": 20,
-                "is$1": 15,
-                "finisherOf": 14,
-                "scopeNow": 14,
-                "waitsOf": 13,
-                "setLevels": 12,
-                "always": 10,
-                "levels": 9,
-                "SIZE_WORDS": 8,
-                "same": 8,
-                "same$1": 8,
-                "TYPE_WORDS": 7,
-                "PLACED$2": 6,
-                "NO_WORDS": 5,
-                "started": 5,
+                "is$1": 13,
+                "scopeNow": 13,
                 "depth": 4,
-                "building": 2,
                 "issues": 2,
                 "scope": 2
               }
             },
             "(unattributed)": {
-              "bytes": 21
+              "bytes": 20
             }
           },
-          "gzip": 10557,
-          "minified": 28888
+          "gzip": 2426,
+          "minified": 5731
         },
         "endsWith": {
           "files": {
@@ -1508,9 +1396,9 @@
         "extend": {
           "files": {
             "dist/index.js": {
-              "bytes": 6226,
+              "bytes": 6232,
               "declarations": {
-                "objectOf": 1095,
+                "objectOf": 1101,
                 "split": 502,
                 "partsOf": 379,
                 "describeType$2": 361,
@@ -1562,8 +1450,8 @@
               "bytes": 20
             }
           },
-          "gzip": 2628,
-          "minified": 6246
+          "gzip": 2633,
+          "minified": 6252
         },
         "fail": {
           "files": {
@@ -2285,7 +2173,7 @@
                 "PUNYCODE_LABEL_PATTERN$1": 11,
                 "same$1": 8,
                 "FORMAT_WORDS": 7,
-                "PLACED$1": 5,
+                "PLACED$2": 5,
                 "issues": 2,
                 "scope": 2
               }
@@ -2300,10 +2188,10 @@
         "intersection": {
           "files": {
             "dist/index.js": {
-              "bytes": 8740,
+              "bytes": 8747,
               "declarations": {
                 "mergeOne": 1285,
-                "intersection": 589,
+                "intersection": 594,
                 "split": 502,
                 "partsAt": 391,
                 "producersOf": 375,
@@ -2341,7 +2229,7 @@
                 "conflict": 77,
                 "reservedKey": 70,
                 "issue": 65,
-                "accepter": 59,
+                "accepter": 60,
                 "PASSING_KINDS": 58,
                 "wordKey": 54,
                 "isArray": 51,
@@ -2362,17 +2250,17 @@
                 "sizeOfSet": 24,
                 "finisherOf": 13,
                 "waitsOf": 13,
-                "same$1": 7,
+                "same$1": 8,
                 "issues": 2,
                 "scope": 2
               }
             },
             "(unattributed)": {
-              "bytes": 27
+              "bytes": 26
             }
           },
-          "gzip": 3531,
-          "minified": 8767
+          "gzip": 3536,
+          "minified": 8773
         },
         "invalidFormatMessage": {
           "files": {
@@ -2750,9 +2638,9 @@
         "lazy": {
           "files": {
             "dist/index.js": {
-              "bytes": 6559,
+              "bytes": 6566,
               "declarations": {
-                "lazy": 1395,
+                "lazy": 1401,
                 "split": 502,
                 "wordSize": 361,
                 "runOf": 219,
@@ -2779,8 +2667,8 @@
                 "Waiting": 95,
                 "toStandard": 93,
                 "runnerOf": 90,
+                "detached": 89,
                 "straighten": 89,
-                "detached": 88,
                 "merged": 88,
                 "wordsOf": 88,
                 "drop": 68,
@@ -2812,11 +2700,11 @@
               }
             },
             "(unattributed)": {
-              "bytes": 19
+              "bytes": 18
             }
           },
-          "gzip": 2898,
-          "minified": 6578
+          "gzip": 2904,
+          "minified": 6584
         },
         "literal": {
           "files": {
@@ -2859,9 +2747,9 @@
         "looseObject": {
           "files": {
             "dist/index.js": {
-              "bytes": 5917,
+              "bytes": 5923,
               "declarations": {
-                "objectOf": 1095,
+                "objectOf": 1101,
                 "split": 502,
                 "describeType$2": 361,
                 "assertShape": 324,
@@ -2916,8 +2804,8 @@
               "bytes": 25
             }
           },
-          "gzip": 2517,
-          "minified": 5942
+          "gzip": 2522,
+          "minified": 5948
         },
         "lowercase": {
           "files": {
@@ -3002,14 +2890,14 @@
         "map": {
           "files": {
             "dist/index.js": {
-              "bytes": 8012,
+              "bytes": 8019,
               "declarations": {
                 "settleEntries": 899,
-                "map": 568,
+                "map": 574,
                 "split": 502,
                 "nested": 418,
+                "wordSize": 362,
                 "describeType$2": 361,
-                "wordSize": 361,
                 "reportSize": 280,
                 "limitIn": 239,
                 "runOf": 219,
@@ -3060,17 +2948,17 @@
                 "finisherOf": 13,
                 "waitsOf": 13,
                 "same$1": 7,
-                "PLACED$2": 6,
+                "PLACED$1": 6,
                 "issues": 2,
                 "scope": 2
               }
             },
             "(unattributed)": {
-              "bytes": 18
+              "bytes": 17
             }
           },
-          "gzip": 3361,
-          "minified": 8030
+          "gzip": 3364,
+          "minified": 8036
         },
         "meta": {
           "files": {
@@ -3300,14 +3188,14 @@
         "nullable": {
           "files": {
             "dist/index.js": {
-              "bytes": 1539,
+              "bytes": 1545,
               "declarations": {
                 "runOf": 219,
                 "toValidator": 204,
                 "call": 155,
                 "assertFunction": 121,
                 "standardOf": 121,
-                "nullable": 110,
+                "nullable": 116,
                 "messageOf": 109,
                 "toStandard": 93,
                 "straighten": 89,
@@ -3327,21 +3215,21 @@
               "bytes": 22
             }
           },
-          "gzip": 837,
-          "minified": 1561
+          "gzip": 841,
+          "minified": 1567
         },
         "nullish": {
           "files": {
             "dist/index.js": {
-              "bytes": 1537,
+              "bytes": 1543,
               "declarations": {
                 "runOf": 219,
                 "toValidator": 204,
                 "call": 155,
                 "assertFunction": 121,
                 "standardOf": 121,
+                "nullish": 114,
                 "messageOf": 109,
-                "nullish": 108,
                 "toStandard": 93,
                 "straighten": 89,
                 "wordsOf": 88,
@@ -3360,8 +3248,8 @@
               "bytes": 21
             }
           },
-          "gzip": 835,
-          "minified": 1558
+          "gzip": 839,
+          "minified": 1564
         },
         "number": {
           "files": {
@@ -3417,9 +3305,9 @@
         "object": {
           "files": {
             "dist/index.js": {
-              "bytes": 5404,
+              "bytes": 5410,
               "declarations": {
-                "objectOf": 1095,
+                "objectOf": 1101,
                 "split": 502,
                 "describeType$2": 361,
                 "assertShape": 324,
@@ -3467,15 +3355,15 @@
               "bytes": 20
             }
           },
-          "gzip": 2319,
-          "minified": 5424
+          "gzip": 2324,
+          "minified": 5430
         },
         "objectLike": {
           "files": {
             "dist/index.js": {
-              "bytes": 5008,
+              "bytes": 5014,
               "declarations": {
-                "objectLike": 728,
+                "objectLike": 734,
                 "split": 502,
                 "describeType$2": 361,
                 "assertShape": 324,
@@ -3523,15 +3411,15 @@
               "bytes": 24
             }
           },
-          "gzip": 2174,
-          "minified": 5032
+          "gzip": 2179,
+          "minified": 5038
         },
         "objectWithRest": {
           "files": {
             "dist/index.js": {
-              "bytes": 7497,
+              "bytes": 7503,
               "declarations": {
-                "objectOf": 1095,
+                "objectOf": 1101,
                 "split": 502,
                 "settle": 397,
                 "describeType$2": 361,
@@ -3596,15 +3484,15 @@
               "bytes": 29
             }
           },
-          "gzip": 3228,
-          "minified": 7526
+          "gzip": 3233,
+          "minified": 7532
         },
         "omit": {
           "files": {
             "dist/index.js": {
-              "bytes": 6683,
+              "bytes": 6689,
               "declarations": {
-                "objectOf": 1095,
+                "objectOf": 1101,
                 "split": 502,
                 "partsOf": 379,
                 "describeType$2": 361,
@@ -3658,8 +3546,8 @@
               "bytes": 18
             }
           },
-          "gzip": 2754,
-          "minified": 6701
+          "gzip": 2759,
+          "minified": 6707
         },
         "oneOf": {
           "files": {
@@ -3703,10 +3591,10 @@
         "optional": {
           "files": {
             "dist/index.js": {
-              "bytes": 1878,
+              "bytes": 1884,
               "declarations": {
+                "optional": 219,
                 "runOf": 219,
-                "optional": 213,
                 "toValidator": 204,
                 "call": 155,
                 "assertUnshared": 148,
@@ -3732,22 +3620,22 @@
               "bytes": 22
             }
           },
-          "gzip": 961,
-          "minified": 1900
+          "gzip": 965,
+          "minified": 1906
         },
         "partial": {
           "files": {
             "dist/index.js": {
-              "bytes": 6816,
+              "bytes": 6828,
               "declarations": {
-                "objectOf": 1095,
+                "objectOf": 1101,
                 "split": 502,
                 "partsOf": 379,
                 "describeType$2": 361,
                 "assertShape": 324,
                 "rebuild": 262,
+                "optional": 219,
                 "runOf": 219,
-                "optional": 213,
                 "isPlainObject": 205,
                 "toValidator": 204,
                 "waitFor": 194,
@@ -3796,8 +3684,8 @@
               "bytes": 21
             }
           },
-          "gzip": 2822,
-          "minified": 6837
+          "gzip": 2830,
+          "minified": 6849
         },
         "pass": {
           "files": {
@@ -3900,9 +3788,9 @@
         "pick": {
           "files": {
             "dist/index.js": {
-              "bytes": 6683,
+              "bytes": 6689,
               "declarations": {
-                "objectOf": 1095,
+                "objectOf": 1101,
                 "split": 502,
                 "partsOf": 379,
                 "describeType$2": 361,
@@ -3956,15 +3844,15 @@
               "bytes": 18
             }
           },
-          "gzip": 2755,
-          "minified": 6701
+          "gzip": 2759,
+          "minified": 6707
         },
         "pipe": {
           "files": {
             "dist/index.js": {
-              "bytes": 1886,
+              "bytes": 1892,
               "declarations": {
-                "pipe": 377,
+                "pipe": 383,
                 "runOf": 219,
                 "toValidator": 204,
                 "call": 155,
@@ -3991,8 +3879,8 @@
               "bytes": 18
             }
           },
-          "gzip": 990,
-          "minified": 1904
+          "gzip": 995,
+          "minified": 1910
         },
         "port": {
           "files": {
@@ -4121,11 +4009,11 @@
         "record": {
           "files": {
             "dist/index.js": {
-              "bytes": 8083,
+              "bytes": 8090,
               "declarations": {
                 "settleEntries": 899,
                 "split": 502,
-                "record": 467,
+                "record": 473,
                 "nested": 418,
                 "describeType$2": 361,
                 "wordSize": 361,
@@ -4165,7 +4053,7 @@
                 "refuseKey": 64,
                 "putRecord": 60,
                 "accepter": 59,
-                "wordKey": 53,
+                "wordKey": 54,
                 "wordsIn": 45,
                 "toolsOf": 40,
                 "ownRun": 38,
@@ -4180,24 +4068,24 @@
                 "finisherOf": 13,
                 "waitsOf": 13,
                 "same$1": 7,
-                "PLACED$2": 6,
+                "PLACED$1": 6,
                 "issues": 2,
                 "scope": 2
               }
             },
             "(unattributed)": {
-              "bytes": 21
+              "bytes": 20
             }
           },
-          "gzip": 3363,
-          "minified": 8104
+          "gzip": 3366,
+          "minified": 8110
         },
         "required": {
           "files": {
             "dist/index.js": {
-              "bytes": 6570,
+              "bytes": 6582,
               "declarations": {
-                "objectOf": 1095,
+                "objectOf": 1101,
                 "split": 502,
                 "partsOf": 379,
                 "describeType$2": 361,
@@ -4214,11 +4102,11 @@
                 "standardOf": 121,
                 "say": 118,
                 "refuseObject": 117,
+                "nullable": 116,
                 "under": 116,
                 "assertText": 113,
                 "wordType": 112,
                 "setOwn": 111,
-                "nullable": 110,
                 "messageOf": 109,
                 "mapping": 106,
                 "describe": 104,
@@ -4252,8 +4140,8 @@
               "bytes": 22
             }
           },
-          "gzip": 2762,
-          "minified": 6592
+          "gzip": 2772,
+          "minified": 6604
         },
         "searchParams": {
           "files": {
@@ -4373,9 +4261,9 @@
         "set": {
           "files": {
             "dist/index.js": {
-              "bytes": 6600,
+              "bytes": 6606,
               "declarations": {
-                "set": 574,
+                "set": 580,
                 "split": 502,
                 "settle": 397,
                 "describeType$2": 361,
@@ -4433,8 +4321,8 @@
               "bytes": 17
             }
           },
-          "gzip": 2840,
-          "minified": 6617
+          "gzip": 2846,
+          "minified": 6623
         },
         "slug": {
           "files": {
@@ -4692,9 +4580,9 @@
         "strictObject": {
           "files": {
             "dist/index.js": {
-              "bytes": 6399,
+              "bytes": 6405,
               "declarations": {
-                "objectOf": 1095,
+                "objectOf": 1101,
                 "split": 502,
                 "describeType$2": 361,
                 "wordSize": 361,
@@ -4748,8 +4636,8 @@
               "bytes": 26
             }
           },
-          "gzip": 2804,
-          "minified": 6425
+          "gzip": 2809,
+          "minified": 6431
         },
         "string": {
           "files": {
@@ -4847,9 +4735,9 @@
         "tagged": {
           "files": {
             "dist/index.js": {
-              "bytes": 4804,
+              "bytes": 4810,
               "declarations": {
-                "tagged": 877,
+                "tagged": 883,
                 "split": 502,
                 "describeType$2": 361,
                 "assertShape": 324,
@@ -4892,8 +4780,8 @@
               "bytes": 20
             }
           },
-          "gzip": 2074,
-          "minified": 4824
+          "gzip": 2079,
+          "minified": 4830
         },
         "time": {
           "files": {
@@ -5077,9 +4965,9 @@
         "tuple": {
           "files": {
             "dist/index.js": {
-              "bytes": 6415,
+              "bytes": 6421,
               "declarations": {
-                "tuple": 909,
+                "tuple": 915,
                 "split": 502,
                 "settle": 397,
                 "describeType$2": 361,
@@ -5134,8 +5022,8 @@
               "bytes": 19
             }
           },
-          "gzip": 2728,
-          "minified": 6434
+          "gzip": 2733,
+          "minified": 6440
         },
         "ulid": {
           "files": {
@@ -5189,9 +5077,9 @@
         "union": {
           "files": {
             "dist/index.js": {
-              "bytes": 4923,
+              "bytes": 4929,
               "declarations": {
-                "union": 831,
+                "union": 837,
                 "split": 502,
                 "nested": 418,
                 "limitIn": 239,
@@ -5237,8 +5125,8 @@
               "bytes": 19
             }
           },
-          "gzip": 2120,
-          "minified": 4942
+          "gzip": 2125,
+          "minified": 4948
         },
         "unique": {
           "files": {
@@ -5496,7 +5384,7 @@
                 "PUNYCODE_LABEL_PATTERN$1": 11,
                 "FORMAT_WORDS": 7,
                 "same$1": 7,
-                "PLACED$1": 5,
+                "PLACED$2": 5,
                 "issues": 2,
                 "scope": 2
               }
@@ -5612,41 +5500,41 @@
       },
       "files": {
         "dist/index.js": {
-          "bytes": 98617,
+          "bytes": 98636,
           "declarations": {
             "toJsonSchema": 6713,
-            "encode": 2599,
+            "encode": 2513,
             "url": 2107,
             "audit": 1939,
             "number": 1671,
-            "lazy": 1416,
+            "lazy": 1423,
             "mergeOne": 1301,
-            "objectOf": 1101,
+            "objectOf": 1108,
             "INVALID_FORMATS": 924,
-            "tuple": 913,
+            "tuple": 920,
             "settleEntries": 910,
             "describeLimit": 893,
-            "tagged": 881,
+            "tagged": 888,
             "INVALID_FORMATS$1": 866,
             "oneOf": 866,
             "describeLimit$1": 864,
-            "union": 835,
+            "union": 842,
             "describeValue": 811,
             "describeValue$1": 804,
             "describeLimit$2": 765,
             "contentType": 744,
+            "objectLike": 741,
             "assert": 736,
-            "objectLike": 734,
             "file": 633,
             "partsFormat": 616,
-            "intersection": 590,
+            "intersection": 597,
             "check": 588,
             "meta": 574,
+            "set": 574,
             "toMailto": 574,
-            "set": 567,
             "describeFormat$1": 566,
+            "map": 565,
             "describeFormat": 563,
-            "map": 558,
             "emailOf": 543,
             "FORMAT_NAMES": 530,
             "fromPunycode": 530,
@@ -5660,7 +5548,7 @@
             "datetime": 485,
             "instanceOf": 480,
             "describeValue$2": 475,
-            "record": 457,
+            "record": 464,
             "uuid": 455,
             "(top level)": 452,
             "unique": 449,
@@ -5676,10 +5564,10 @@
             "hasRepeatedKey": 395,
             "partsAt": 391,
             "checkFields": 390,
+            "pipe": 385,
             "partsOf": 381,
-            "pipe": 378,
             "producersOf": 377,
-            "array": 366,
+            "array": 373,
             "wordSize": 363,
             "describeType$2": 361,
             "readTypes": 360,
@@ -5733,12 +5621,12 @@
             "bigintIn": 224,
             "readEntries": 224,
             "leaf": 222,
+            "optional": 222,
             "describeUnion": 221,
             "runOf": 220,
             "merge": 219,
             "describeUnion$1": 215,
             "flatten": 215,
-            "optional": 215,
             "isBase64": 213,
             "base64": 212,
             "describeUnion$2": 210,
@@ -5827,6 +5715,7 @@
             "wordMultiple": 120,
             "SPECIAL_USE_NAME_PATTERN": 119,
             "say": 119,
+            "nullable": 118,
             "passesLuhn": 118,
             "refuseObject": 118,
             "toPlainHost": 118,
@@ -5836,6 +5725,7 @@
             "isResult": 117,
             "under": 117,
             "func": 116,
+            "nullish": 116,
             "wordInteger": 116,
             "wordType": 116,
             "keepIssues": 115,
@@ -5846,14 +5736,12 @@
             "assertText": 113,
             "outOfRange": 113,
             "restore": 113,
-            "nullable": 111,
             "setOwn": 111,
             "unknown": 111,
             "isUrn": 110,
             "messageOf": 110,
             "formatFactory": 109,
             "mapping": 109,
-            "nullish": 109,
             "symbol": 109,
             "URN_PATTERN": 107,
             "WRITTEN_IPV6_PATTERN": 107,
@@ -6142,9 +6030,29 @@
           "bytes": 1750
         }
       },
-      "gzip": 33641,
-      "minified": 100367,
-      "sha256": "a9fef7b8f5f30af867d420a86b0a994e47cc6722ddc6b8bba08e78dcbe2b272c"
+      "gzip": 33718,
+      "marginals": [
+        {
+          "imports": ["string", "number"],
+          "before": 4961,
+          "after": 7098,
+          "marginal": 2137
+        },
+        {
+          "imports": ["object", "string", "number", "optional", "email"],
+          "before": 10246,
+          "after": 13564,
+          "marginal": 3318
+        },
+        {
+          "imports": ["string", "array"],
+          "before": 4961,
+          "after": 7011,
+          "marginal": 2050
+        }
+      ],
+      "minified": 100386,
+      "sha256": "156cbf553579bf89359160156c5acc6ce3bb1059852632f79332940f672798f9"
     }
   }
 }
