@@ -12,6 +12,7 @@ import {
 
 import { RouterError } from "./errors";
 import { report } from "./inspect";
+import { getInternals } from "./internal";
 import { LevelContext, usePendingContext, useRouterContext, useStateContext, useViewContext } from "./react-context";
 import type { ActiveRoute } from "./react-types";
 import type {
@@ -273,19 +274,20 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
     [field],
   );
   // Back or Forward lands on another entry, which the waiting write would replace with the value typed on the one
-  // left; it is dropped instead, and the value follows the entry.
-  useEffect(
-    () =>
-      router.subscribe((_state, kind) => {
-        const waiting = pending.current;
-        if ((kind === "back" || kind === "forward") && waiting?.timer !== undefined) {
-          clearTimeout(waiting.timer);
-          pending.current = null;
-          setEdit(null);
-        }
-      }),
-    [router],
-  );
+  // left; it is dropped instead, and the value follows the entry. It is dropped once Back starts, since a write
+  // while its guards decide would cancel it.
+  useEffect(() => {
+    const internals = getInternals(router);
+    return router.subscribe((_state, committed) => {
+      const kind = committed ?? internals.pendingKind();
+      const waiting = pending.current;
+      if ((kind === "back" || kind === "forward") && waiting?.timer !== undefined) {
+        clearTimeout(waiting.timer);
+        pending.current = null;
+        setEdit(null);
+      }
+    });
+  }, [router]);
 
   const setValue = useCallback(
     (next: Value | ((current: Value) => Value), extra?: SearchValues<RegisteredRouter, P>) => {

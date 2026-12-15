@@ -444,6 +444,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   // How the current state was reached. A listener that navigates makes a newer state before the later listeners
   // are called, so each reads the state and its kind as they are when it is called, never a mismatched pair.
   let stateKind: NavigationKind | undefined;
+  // How the navigation in `state.pending` moves through the history.
+  let pendingKind: NavigationKind | undefined;
 
   // Calls every listener now; a throw becomes a rejection, so one failing listener does not skip the rest.
   const notify = (kind?: NavigationKind): Promise<unknown> => {
@@ -913,6 +915,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       }
       const guarded = hasGuard(found.levels);
       if (!initial || guarded) {
+        pendingKind = kind;
         publish({ pending: { location, formData: body }, blocked: null });
         throwIfAborted(signal);
       }
@@ -1526,6 +1529,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     render: () => render,
     snapshot,
     hrefAt: (state, to, target) => href(to, target as TargetInput | undefined, state),
+    pendingKind: () => (state.pending ? pendingKind : undefined),
   });
   return router;
 }

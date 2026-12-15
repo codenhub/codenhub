@@ -4,7 +4,15 @@ import { RouterError } from "./errors";
 import type { GuardReason, InspectEvent, Inspector } from "./inspect";
 import type { Segment } from "./pattern";
 import type { Redirect } from "./route";
-import type { AnyRoute, AnyRouter, RouteMatch, RouterLocation, RouterState, TargetOptions } from "./types";
+import type {
+  AnyRoute,
+  AnyRouter,
+  NavigationKind,
+  RouteMatch,
+  RouterLocation,
+  RouterState,
+  TargetOptions,
+} from "./types";
 
 // --- Route table (`match.ts`) ---
 
@@ -335,6 +343,8 @@ export interface RouterInternals {
    * state a framework is rendering, which can be behind `router.getState()` during a transition.
    */
   hrefAt(state: RouterState<AnyRouter>, to: string, target?: TargetOptions<AnyRouter, string>): string;
+  /** How the navigation in `pending` moves through the history, known before it commits; `undefined` without one. */
+  pendingKind(): NavigationKind | undefined;
 }
 
 /**

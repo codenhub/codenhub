@@ -557,7 +557,7 @@ describe("usePendingLocation", () => {
 });
 
 describe("useSearchState", () => {
-  const setup = (debounce?: number) => {
+  const setup = (debounce?: number, guard?: () => Promise<void> | undefined) => {
     type SetPage = (
       value: number | ((current: number) => number),
       extra?: { readonly page?: number | undefined; readonly tab?: string | undefined },
@@ -573,6 +573,7 @@ describe("useSearchState", () => {
       route("/", {
         component: Page,
         search: (query) => ({ page: Number(query.get("page") ?? 1), tab: query.get("tab") ?? "" }),
+        ...(guard === undefined ? {} : { guard }),
       }),
     ]);
     return (...args: Parameters<typeof write>): void => write(...args);
@@ -687,6 +688,35 @@ describe("useSearchState", () => {
     });
     expect(text()).toBe("3");
     expect(navigation.currentEntry.url).toBe("https://app.test/?page=3");
+  });
+
+  it("drops a pending edit when Back starts, before its guards let it commit", async () => {
+    vi.useFakeTimers();
+    let gate: PromiseWithResolvers<void> | null = null;
+    const set = setup(100, () => gate?.promise);
+    await go("/?page=2");
+    await go("/?page=3");
+    act(() => set(9));
+    gate = Promise.withResolvers<void>();
+    let back!: Promise<unknown>;
+    await act(async () => {
+      back = navigation.back().finished;
+    });
+    // The write's timer runs out while the guard still decides on Back.
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    await act(async () => {
+      gate?.resolve();
+    });
+    await back;
+    expect(navigation.currentEntry.url).toBe("https://app.test/?page=2");
+    expect(navigation.historyUrls).toEqual([
+      "https://app.test/",
+      "https://app.test/?page=2",
+      "https://app.test/?page=3",
+    ]);
+    expect(text()).toBe("2");
   });
 
   it("keeps the latest edit when an earlier navigation finishes", async () => {
