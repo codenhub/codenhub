@@ -1,6 +1,6 @@
 // `router.load`, which only a server calls. `createRouter` imports it on first use, so no browser downloads it.
 import { RouterError } from "./errors";
-import { loadEntry, scriptBody, stateEntry, streamsSlot } from "./hydration";
+import { loadEntry, scriptBody, stateEntry, streamsSlot } from "./hydration-scripts";
 import type { Inspector } from "./inspect";
 import {
   isSameOrigin,

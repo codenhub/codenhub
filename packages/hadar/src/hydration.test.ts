@@ -5,19 +5,15 @@ import { RouterError } from "./errors";
 import {
   decodeOutcome,
   drainQueue,
-  encodeOutcome,
   jsonSerializer,
-  loadEntry,
   QUEUE_NAME,
-  scriptBody,
-  scriptTag,
   settledThenable,
-  stateEntry,
   type EncodedReads,
   type HydrationEntry,
   type LoadEntry,
   type StateEntry,
 } from "./hydration";
+import { encodeOutcome, loadEntry, scriptBody, scriptTag, stateEntry } from "./hydration-scripts";
 import type { ReadSet, RenderSnapshot, Serializer, SlotOutcome, SlotReads, SlotView } from "./internal";
 import { NotFound } from "./route";
 import type { EncodedReadSet } from "./tracking";

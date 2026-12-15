@@ -6,7 +6,8 @@
  */
 
 import { RouterError } from "./errors";
-import { streamsSlot, loadEntry, scriptTag, stateEntry, type LoadEntry } from "./hydration";
+import type { LoadEntry } from "./hydration";
+import { loadEntry, scriptTag, stateEntry, streamsSlot } from "./hydration-scripts";
 import { getInternals, type RenderSnapshot, type RouterInternals, type SlotView } from "./internal";
 import type { AnyRouter } from "./types";
 
