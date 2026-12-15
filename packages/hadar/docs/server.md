@@ -241,7 +241,7 @@ A link's `data-preload` attribute chooses when it preloads: `intent` (the defaul
 To render pages in the browser after the first one, start the router there and render on each change, as [Without React](navigation.md#without-react) shows. The browser's router then reads the server's results instead of loading them again, once the page carries them. `hadar/server` writes the scripts that do it, which React's provider writes itself:
 
 - `hydrationScript(router, { nonce })` is the `<script>` element carrying the state `router.load` rendered. Put it in the page before the app's own scripts.
-- `loadScripts(router, { nonce })` yields one `<script>` element for each `load` that returned a promise, as it settles. Write every one of them, after the page's content, whenever the browser's router may read that data: the browser waits for each promise's script, and a missing one leaves it waiting. It keeps waiting for a `load` that never settles, so give slow loads their own timeout. A newer `router.load` on the same router ends it, but only once one of its pending loads settles.
+- `loadScripts(router, { nonce })` yields one `<script>` element for each `load` that returned a promise, as it settles. Write every one of them, after the page's content, whenever the browser's router may read that data: the browser waits for each promise's script, and a missing one leaves it waiting. It keeps waiting for a `load` that never settles, so give slow loads their own timeout. It ends at once when the request's `signal` aborts, as when the client disconnects, or when a newer `router.load` on the same router replaces the render.
 
 ```ts
 const encoder = new TextEncoder();

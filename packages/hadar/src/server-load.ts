@@ -179,6 +179,7 @@ export async function serverLoad(
       action,
       levels: selected.found.levels.map((level) => level.id),
       skip: selected.skip,
+      signal,
     });
     if (inspector.has()) {
       inspector.emit({ type: "navigation-commit", url: url.href, kind: undefined, navigation: run.id });

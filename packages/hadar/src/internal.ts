@@ -342,6 +342,8 @@ export interface RenderSnapshot {
   readonly slots: readonly (SlotView | null)[];
   /** The submission's action result, or `null`. */
   readonly action: { readonly level: number; readonly outcome: SlotOutcome } | null;
+  /** Aborts when the request's client disconnects or a newer `router.load` replaces the render. */
+  readonly signal: AbortSignal;
 }
 
 /** What the router's other modules and entries need from a router that its public interface does not offer. */

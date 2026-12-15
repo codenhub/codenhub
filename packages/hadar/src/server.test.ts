@@ -415,4 +415,23 @@ describe("a client that disconnects", () => {
     await router.load("/next");
     await expect(settled).resolves.toBe(200);
   });
+
+  it("ends loadScripts without a script for a load that never settles", async () => {
+    const settles = Promise.withResolvers<string>();
+    const { router, disconnect } = await disconnected(
+      [route("/", { load: () => settles.promise }, (route) => [route("/", { load: never })])],
+      "https://app.test/",
+    );
+    const scripts = loadScripts(router)[Symbol.asyncIterator]();
+    const next = scripts.next();
+    disconnect.abort();
+    await expect(next).resolves.toEqual({ done: true, value: undefined });
+    settles.resolve("late");
+  });
+
+  it("ends loadScripts at once when the client had already disconnected", async () => {
+    const { router, disconnect } = await disconnected([route("/", { load: never })], "https://app.test/");
+    disconnect.abort();
+    await expect(collect(loadScripts(router))).resolves.toEqual([]);
+  });
 });

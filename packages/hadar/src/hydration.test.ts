@@ -93,6 +93,7 @@ const snapshot = (overrides: Partial<RenderSnapshot> = {}): RenderSnapshot => ({
   guards: { records: [] },
   slots: [null, null],
   action: null,
+  signal: new AbortController().signal,
   ...overrides,
 });
 
