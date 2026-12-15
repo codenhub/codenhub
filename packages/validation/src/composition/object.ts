@@ -206,6 +206,7 @@ export function objectOf(shape: Shape, args: readonly unknown[], unknownKeys?: U
         : end(start, output, failed);
   };
   run.w = tools;
+  run.m = objectOf;
   return toValidator(
     run,
     {

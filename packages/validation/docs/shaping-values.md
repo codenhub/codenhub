@@ -98,7 +98,7 @@ So a value the validator could not have produced fails with the issues it has, a
 
 - It is synchronous unless a part waits.
 - A coercion writes back the value it produced, which it accepts. So inside `json`, a `bigint` from `coerceBigint()` cannot be written as JSON, and throws a `TypeError` that names its place. Use a codec that writes it as text, as `amount` above does.
-- On each call, it builds a validator of each part of the schema the other way, from the same factories. So a program that calls it bundles every composer.
+- On each call, it builds a validator of each part of the schema the other way, from the same factories, which it reaches through the schema it is given. So a program that calls it bundles no composer it does not already use.
 
 ## `brand`
 

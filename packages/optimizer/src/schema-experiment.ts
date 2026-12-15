@@ -13,7 +13,7 @@ import { internal, reviewLibrary } from "./specialize.ts";
 // A change to any of them requires a new differential check before opting back in.
 const reviewed = new Map([
   ["object", "352386d5ccc9e394febcbb85a633c77d23aa1160044ee6a6967d5b13bd33b47c"],
-  ["objectOf", "dd6088a5b0378f4916270b804a6c07d86c7de1136043d7e2bbdb2f7df335a0a5"],
+  ["objectOf", "a72dca3bcc24a6c7e44b97964cee843201a00a1cbf0bc9ae11bffc366ab0fb42"],
   ["fieldFailureOf", "409eab31496f6202a767e6fd470ac31764359cf7e6caf60c97b67305435b3ab2"],
 ]);
 
@@ -25,6 +25,7 @@ const used = [
   "assertShape",
   "count",
   "isPlainObject",
+  "objectOf",
   "refuseObject",
   "runOf",
   "setOwn",
@@ -77,6 +78,7 @@ export function compiled(shape) {
     return mark === start || count() === start ? accept(output) : FAIL;
   };
   run.w = tools;
+  run.m = objectOf;
   return toValidator(run, {
     kind: "object",
     options,

@@ -96,7 +96,8 @@ it("keeps real Validation results, metadata and fresh identities across speciali
     const leaves = enabled.candidates.find((candidate) => candidate.kind === "specialize")!;
     expect(compiled.calls).toEqual(["object"]);
     expect(leaves.calls).toEqual(["number", "string"]);
-    expect(compiled.sizes.total.minified).toBeLessThan(leaves.sizes.total.minified);
+    // Compiled objects keep objectOf for encode to rebuild them, so compiling costs bytes.
+    expect(compiled.sizes.total.minified).toBeGreaterThan(leaves.sizes.total.minified);
     await writeFile(
       main,
       (await readFile(example, "utf8")) +

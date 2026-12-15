@@ -102,5 +102,6 @@ export function map(key: AnyValidator, value: AnyValidator, ...rest: unknown[]):
     return settleEntries(names, items, segments, runKey, runValue, tools, message, accept, putMap, new Map());
   };
   run.w = tools;
+  run.m = map;
   return toValidator(run, { kind: "map", options, checks, key, value }, [wordType, wordSize, wordKey], [key, value]);
 }

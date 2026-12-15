@@ -167,6 +167,7 @@ export function tagged(key: string, variants: Variants, ...rest: unknown[]): Any
       : finish(value, tag as string);
   };
   run.w = tools;
+  run.m = tagged;
   return toValidator(
     run,
     { kind: "tagged", options, checks, key, variants: Object.freeze(Object.fromEntries(table)) },

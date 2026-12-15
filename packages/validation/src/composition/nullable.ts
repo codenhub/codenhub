@@ -27,6 +27,7 @@ export function nullable<TValidator extends AnyValidator>(
   const runInner = runOf(validator, "validator");
   const run: Run = (input) => (input === null ? input : runInner(input));
   run.w = runInner.w;
+  run.m = nullable;
   return toValidator<Composed<TValidator, Infer<TValidator> | null, InferInput<TValidator> | null>>(
     run,
     { kind: "nullable", inner: validator },

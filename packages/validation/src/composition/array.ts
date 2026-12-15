@@ -80,5 +80,6 @@ export function array(item: AnyValidator, ...rest: unknown[]): AnyValidator {
     return settle(length, runItem, message, tools, accept, undefined, undefined, input, true);
   };
   run.w = tools;
+  run.m = array;
   return toValidator(run, { kind: "array", options, checks, item }, SIZE_WORDS, [item]);
 }

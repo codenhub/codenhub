@@ -93,5 +93,6 @@ export function set(item: AnyValidator, ...rest: unknown[]): AnyValidator {
     return settle(items.length, runItem, message, tools, accept, undefined, build, items, true);
   };
   run.w = tools;
+  run.m = set;
   return toValidator(run, { kind: "set", options, checks, item }, SIZE_WORDS, [item]);
 }

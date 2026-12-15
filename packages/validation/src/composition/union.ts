@@ -120,6 +120,7 @@ export function union(options: readonly AnyValidator[], ...rest: unknown[]): Any
   };
   const run: Run = (input) => attempt(input, 0, count());
   run.w = tools;
+  run.m = union;
   // What an option found is held behind the issue of the union, so only that issue is worded.
   return toValidator(run, { kind: "union", options: settings, checks, members: Object.freeze(tried) }, [wordUnion]);
 }

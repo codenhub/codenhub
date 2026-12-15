@@ -56,5 +56,6 @@ export function pipe<const TValidators extends readonly [AnyValidator, ...AnyVal
   };
   const run: Run = (input) => from(input, 0);
   run.w = tools;
+  run.m = pipe;
   return toValidator(run, { kind: "pipe", steps: Object.freeze([...validators]) }, NO_WORDS, validators);
 }
