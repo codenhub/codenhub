@@ -151,7 +151,7 @@ The function runs when something first reads the values, not on every navigation
 
 Links and navigations leave a value out of the URL when the route reads the same thing without it, such as `mode: "view"` above, so a note has one address whether or not a link spells out its defaults: a link to `/notes/:id` with `search={{ mode: "view" }}` is `/notes/groceries`. The check runs the route's `search` functions on the query with and without each value that has a default when the query is empty, so it also holds when one default depends on another value. A key that has a value only when another key is set, such as `view` read only in `mode=edit`, stays in the URL.
 
-A value given to a link or `navigate` can be any value the route reads, including a `Date`, which is written as its `toJSON()` string, such as `2026-12-13T00:00:00.000Z`; an invalid date is left out. Read it back with `new Date(query.get("from") ?? "")`.
+A value given to a link or `navigate` can be any value the route reads. A string, number, boolean, or bigint is written with `String(value)`, an array as the key repeated once per item, and `null` or `undefined` is left out. So `{ archived: false }` writes `?archived=false`, which `query.has("archived")` reads as true: read a boolean as `query.get("archived") === "true"`, and a list as `query.getAll("tag")`. A `Date` is written as its `toJSON()` string, such as `2026-12-13T00:00:00.000Z`; an invalid date is left out. Read it back with `new Date(query.get("from") ?? "")`.
 
 ### With a schema
 
