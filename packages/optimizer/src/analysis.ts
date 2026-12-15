@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { relative, resolve } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 
 import type { OutputChunk, Plugin } from "rolldown";
@@ -169,7 +169,7 @@ export function compare(before: Measurement[], after: Measurement[]) {
 }
 
 export interface Candidate {
-  kind: Variant["kind"] | "pair";
+  kind: Variant["kind"] | "pair" | "side-effect-free";
   parts?: { file: string; kind: Variant["kind"]; path: string[] }[];
   records: number;
   file: string;
@@ -186,7 +186,8 @@ export async function search(
   cache = new Map<string, Encoded>(),
 ): Promise<Candidate[]> {
   if (!entry.sideEffectFree) {
-    return [];
+    const candidate = await withoutSideEffects(entry, current, cache);
+    return candidate ? [candidate] : [];
   }
   const singles = current.consumers.filter(({ size }) => size.names.length === 1);
   const modules = [...new Set(singles.flatMap((consumer) => consumer.modules))]
@@ -254,6 +255,51 @@ export async function search(
 
 const measures = ["minified", "gzip", "brotli"] as const;
 
+/**
+ * What declaring `sideEffects: false` would save consumers, for a package that declares nothing. It lists the
+ * modules some import would stop including, since one kept only for what it does on import would stop running.
+ */
+async function withoutSideEffects(entry: Entry, current: Analysis, cache: Map<string, Encoded>) {
+  const root = resolve(entry.root);
+  const own = (id: string) => {
+    if (id.startsWith("\0")) {
+      return;
+    }
+    const path = relative(root, resolve(id)).replaceAll("\\", "/");
+    return path.startsWith("../") || isAbsolute(path) || path.includes("node_modules/") ? undefined : path;
+  };
+  const plugin: Plugin = {
+    name: "codenhub-side-effect-free",
+    transform: (_code, id) => (own(id) === undefined ? null : { moduleSideEffects: false }),
+  };
+  const consumers = await tryVariants(entry, current, [{ file: entry.file, plugin }], cache);
+  const { changes } = compare(
+    current.consumers.map((c) => c.size),
+    consumers.map((c) => c.size),
+  );
+  if (!changes.some((change) => change.delta !== null && change.delta < 0)) {
+    return;
+  }
+  // Files that contributed bytes before and none after, so modules that only re-export never count.
+  const dropped = new Set<string>();
+  for (const [i, consumer] of consumers.entries()) {
+    for (const [path, { bytes }] of Object.entries(current.consumers[i].size.files)) {
+      if (bytes > 0 && !consumer.size.files[path] && path !== "(unattributed)") {
+        dropped.add(path);
+      }
+    }
+  }
+  return {
+    kind: "side-effect-free" as const,
+    records: 0,
+    file: "package.json",
+    declarations: [...dropped].sort(),
+    path: ["package.json"],
+    consumers,
+    changes,
+  };
+}
+
 /** Consider the leading pair for each encoding, reusing pairs that win on multiple axes. */
 export function complementaryPairs(candidates: Candidate[], current: Consumer[]) {
   const pairs = new Map<string, [Candidate, Candidate]>();
@@ -284,7 +330,7 @@ export function complementaryPairs(candidates: Candidate[], current: Consumer[])
 async function tryVariants(
   entry: Entry,
   current: Analysis,
-  variants: Variant[],
+  variants: Pick<Variant, "file" | "plugin">[],
   cache: Map<string, Encoded>,
 ): Promise<Consumer[]> {
   const files = variants.map((variant) => resolve(entry.root, variant.file));

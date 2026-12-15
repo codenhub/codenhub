@@ -12,6 +12,20 @@ import { listMeasuredEntrypoints } from "../release/size-report.ts";
 import { writeMachineResult } from "../reporting/machine-output.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
 
+/**
+ * Whether bundlers may drop the package's unused scripts: `false`, or a list naming only other files, such as
+ * `["*.css"]`. A pattern that could match a script, such as `dist/*`, keeps every script.
+ */
+export function declaresScriptsSideEffectFree(sideEffects: unknown): boolean {
+  return (
+    sideEffects === false ||
+    (Array.isArray(sideEffects) &&
+      sideEffects.every(
+        (pattern) => typeof pattern === "string" && /\.[a-z\d]+$/iu.test(pattern) && !/\.[cm]?[jt]sx?$/iu.test(pattern),
+      ))
+  );
+}
+
 function project({ directory, manifest }: Build, imports?: SizeImports): Project {
   const peers = Object.keys(manifest.peerDependencies ?? {});
   return {
@@ -24,7 +38,7 @@ function project({ directory, manifest }: Build, imports?: SizeImports): Project
           combinations: [...(imports?.get(subpath)?.values() ?? [])],
           file: join(directory, target),
           peers,
-          sideEffectFree: manifest.sideEffects === false,
+          sideEffectFree: declaresScriptsSideEffectFree(manifest.sideEffects),
         },
       ]),
     ),

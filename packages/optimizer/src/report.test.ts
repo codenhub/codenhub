@@ -197,6 +197,27 @@ it("measures one shared instance, preserves exports, and leaves both standalone 
   expect(await search({ ...after, sideEffectFree: false }, await analyze(after))).toEqual([]);
 });
 
+it("measures what declaring no side effects would save, naming the modules imports would stop running", async () => {
+  const root = await mkdtemp(join(tmpdir(), "esm-test-"));
+  roots.push(root);
+  const file = join(root, "index.js");
+  await writeFile(join(root, "package.json"), JSON.stringify({ type: "module" }));
+  await writeFile(join(root, "pure.js"), "export const pure = () => 1;");
+  await writeFile(
+    join(root, "register.js"),
+    `globalThis.registered = new Map([["${"x".repeat(200)}", 1]]);\nexport const register = () => 2;`,
+  );
+  await writeFile(file, 'export { pure } from "./pure.js";\nexport { register } from "./register.js";');
+  const entry = { root, file, combinations: [["pure", "register"]] };
+  const [candidate] = await search(entry, await analyze(entry));
+  expect(candidate).toMatchObject({ kind: "side-effect-free", declarations: ["register.js"], path: ["package.json"] });
+  const delta = (names: string) => candidate.changes.find((change) => change.names.join() === names)?.delta;
+  expect(delta("pure")).toBeLessThan(-200);
+  expect(delta("register")).toBe(0);
+  await writeFile(join(root, "register.js"), "export const register = () => 2;");
+  expect(await search(entry, await analyze(entry))).toEqual([]);
+});
+
 it("exposes missing exports instead of measuring them as savings", async () => {
   const before = await fixture();
   const after = await fixture();
