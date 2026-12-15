@@ -96,6 +96,8 @@ interface Source {
   css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
   /** The rules of `name`, for `@compose`; see [Composing classes](./css-compose.md#what-a-source-gives). */
   compose?(name: string): string | undefined | Promise<string | undefined>;
+  /** The variants a composed class takes, by name; see [Composing classes](./css-compose.md#a-composed-class-under-a-variant). */
+  readonly variants?: Readonly<Record<string, string>>;
 }
 ```
 

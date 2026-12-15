@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-14
+last_updated: 2026-12-15
 scope: "`@compose` in `frisket`: a project's own classes built from the classes its sources write, on the command and the Vite and PostCSS plugins, and the optional source method that makes a class composable."
 ---
 
@@ -102,9 +102,26 @@ Where this differs from writing the classes in the markup, and the stylesheet mu
 - **A relative path on Vite.** Vite resolves a stylesheet's `url()` paths before `frisket` expands `@compose` in it, so a copied relative path is rewritten but never resolved, and breaks in the build ([#1026](https://github.com/codenhub/codenhub/issues/1026)). A path from the root and a full URL work.
 - **A rule in an anonymous layer.** Each `@layer { }` block is a layer of its own, so the copy lands in a new one, after every layer the page has declared so far. With `@layer { .btn { color: red } }` then `@layer theme { .btn { color: blue } }`, a `.btn` is blue and the composed class is red. Name the layer, or write the rule by hand.
 
+## A composed class under a variant
+
+```html
+<!-- A plain link on a phone, the saved button from `md` up. -->
+<a class="link md:btn-save" href="/save">Save</a>
+```
+
+`md:btn-save` gets what `btn-save` gets, under `md`: each rule of the composed class, the declarations written beside `@compose` included, with `.md\:btn-save` for the class and wrapped as the variant says, as `@media (width >= 48rem) { .md\:btn-save { … } }`.
+
+- **The variants are the sources'.** A source MAY give a table, `variants`, the one `writeCandidate` takes: each variant's CSS by name, with `$s` for the selector and `$b` for the body, as [CSS build → A source](./css-build.md#a-source) shows. A word is a composed class under a variant when the text before its first `:` names a variant of any source in the configuration and the rest names a class composed in a stylesheet that takes part. A project whose sources give no table gets no rule for it, as before.
+- **Two tables that disagree fail on use.** When two sources give the same variant different CSS, a composed class written under it fails, naming the variant and both sources. A variant only one source gives, or that both give alike, works. `@codenhub/styles` and `@codenhub/icons` give the same table, from `@codenhub/style-system`.
+- **Only the forms a page names are written, on every route.** With 14 variants, a composed class has 15 forms, and writing them all would multiply what a page that composes pays. The command writes the ones the scan found, as it trims. The plugins do too, unlike the plain composed class, which they write whether or not a page names it ([Decisions](#decisions)); in dev, Vite expands the composing stylesheet again when the scan first finds one, as it already does when a source's stylesheet changes.
+- **After the stylesheet's own rules, in the table's order.** Each copy goes in the `@layer` its rule was in, or outside any layer as its rule was, after the rules the stylesheet holds, and the forms follow the order of the variants in the table, so `lg:btn-save` comes after `md:btn-save` and both come after `btn-save`, at the same specificity.
+
+This is not the writing rejected in [CSS build → A CSS file](./css-build.md#a-css-file), which renames a class in every rule that names it, where a selector does not say which class a rule belongs to. A composed class's rules are the ones `compose` gave, with `&` wherever the class is the subject, so the copy under a variant is exactly what an element with the class gets.
+
+Rejected: **only the tables of the sources a class composes from.** A class composed from a project's own stylesheet alone would get no variant, and following the sources through a class that composes another adds bookkeeping for a disagreement no two packages have today. Rejected: **a `variants` option in the configuration**, which a project would copy from a table its packages already hold, and which `frisket()` with no argument on Vite could not read without a configuration file.
+
 ## Not in the first version
 
-- **A composed class under a variant**, as `md:btn-save`. `frisket` knows a composed class's rules, so it could write them through `writeCandidate` once it also finds the class in the project's files.
 - **Variants inside `@compose`**, as `@compose md:btn`, which Tailwind's `@apply` takes.
 - **A plain stylesheet's selectors that need two composed classes**, as `.btn-outline.btn-primary`. `compose(name)` is asked one class at a time; matching them needs the whole list, a change to the method.
 - **The classes of the stylesheet that composes**, as `.btn-save { @compose card; }` beside `.card` in the same file on Vite and PostCSS, where that file is no source. On the command it is one when the configuration lists it.
@@ -123,9 +140,15 @@ The maintainer decided on 2026-12-14:
 
 - **`css(file)` composes its classes**, by the rule in [A plain stylesheet](#a-plain-stylesheet). This reverses the 2026-12-06 decision that it composes nothing. That decision weighed the general case, a selector that does not say which class a rule belongs to, and not two things. Without it, `@compose` serves only a package that writes its own source, which today is `@codenhub/styles`, so a project on Bootstrap or on its own stylesheet gets nothing from a feature `frisket` presents as its own. And the general case has a precise answer for the one question `@compose` asks, what an element with the class gets: replacing the class outside `:not()` reproduces it, and the cases it misses are the ones listed there.
 
+The maintainer decided on 2026-12-15:
+
+- **A composed class can be written under a variant**, as [A composed class under a variant](#a-composed-class-under-a-variant) settles, through an optional `variants` table on the source. It was left for the first version's successor; variants inside `@compose` stay for later.
+
 ## Releases
 
 - **`frisket` 0.3.0** adds the directive and the method. It breaks nothing a project writes today: `@compose` is not CSS, so no working stylesheet holds it.
 - **`@codenhub/styles`** implements `compose` in its source, as [its design](../../packages/styles/docs/internal/compose.md) records, in a minor release that raises its `frisket` peer to `^0.3.0`.
 - **`@codenhub/icons`** may implement it later; nothing here asks it to.
 - **`frisket` 0.6.0** adds `compose` to `css(file)`. A `@compose` that failed with `no source composes` can now succeed. A configuration that lists a `css(file)` before a package source, with a class both define, gets the stylesheet's rules where it got the package's, which the changelog says.
+- **The next minor release of `frisket`** adds `variants` to the source and writes a composed class under a variant. A page whose markup already holds such a word, as `md:btn-save`, gets a rule it did not have, which the changelog says.
+- **`@codenhub/styles` and `@codenhub/icons`** give `VARIANTS` as their `variants`, in the minor releases that raise their `frisket` peer to that release.
