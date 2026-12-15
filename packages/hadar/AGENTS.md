@@ -4,7 +4,7 @@
 
 Measured with Playwright 1.63.0, WebKit 26.6, React 19.3.1, TypeScript 6.0.3 unless a trap says otherwise; tests named are in `tests/e2e/` or `src/`.
 
-- **WebKit fires `beforeunload` before `navigate` when leaving the document**; Chromium and Firefox fire `navigate` first. `src/blocking.ts` lets such a `navigate` through when the `beforeunload` just before it prompted; keep both orders covered in `router.test.ts`.
+- **WebKit fires `beforeunload` before `navigate` when leaving the document**; Chromium and Firefox fire `navigate` first. `src/blocking.ts` lets such a `navigate` through when the `beforeunload` just before it prompted; the `navigate` arrives in the same task as the confirmed `beforeunload`, before a `setTimeout(0)` set in it (20 of 20, Playwright 1.63.0), and `src/blocking.ts` forgets the prompt in that timer; keep both orders covered in `router.test.ts`.
 - **WebKit breaks session history once a page cancels a traversal**: the next back or forward reloads, even without the router. Those tests are `test.fail` for WebKit; drop the marks when they start passing.
 - **Playwright's auto-waiting hangs in WebKit while a navigation is held**: `click()`, `expect(locator)` and `goBack()` wait on it; `evaluate()` and `count()` do not. Use `noWaitAfter` and `evaluate` until it is released.
 - **WebKit skips plain links when tabbing through the gallery**. Prefer focusing the link directly in a test that is not about Tab order; even with `tabindex="0"`, Tab missed it about 1 run in 12 in `pages.spec.ts`.
