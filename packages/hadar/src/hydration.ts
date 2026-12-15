@@ -120,6 +120,9 @@ const reviveError = (record: unknown): Error => {
   return new Error(typeof message === "string" ? message : GENERIC_MESSAGE);
 };
 
+/** The error the browser gets for one a server's `load` threw, so a server render shows the same one. */
+export const browserError = (error: unknown): Error => reviveError(encodeError(error));
+
 /** Encodes how a hook settled, serializing its value, or `skip` when the value cannot be serialized. */
 export function encodeOutcome(outcome: SlotOutcome, serializer: Serializer): Outcome {
   if (!outcome.ok) {

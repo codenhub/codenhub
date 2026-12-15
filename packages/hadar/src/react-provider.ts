@@ -23,8 +23,15 @@ import {
 // Read through the namespace, so React 19.0 to 19.2, which lack `addTransitionType`, still load the module.
 import * as React from "react";
 
-import { streamsSlot, loadEntry, scriptBody, stateEntry } from "./hydration";
-import { getInternals, type RenderSnapshot, type Serializer, type SlotView } from "./internal";
+import { browserError, streamsSlot, loadEntry, scriptBody, stateEntry } from "./hydration";
+import {
+  getInternals,
+  isThenable,
+  type RenderSnapshot,
+  type Serializer,
+  type SlotOutcome,
+  type SlotView,
+} from "./internal";
 import { pageSegments } from "./link";
 import { componentOf } from "./react-component";
 import {
@@ -174,23 +181,104 @@ function PendingBoundary({ match, component, guarding, children }: PendingProps)
   return createElement(Suspense, { fallback }, guarding ? fallback : createElement(Content, { clock }, children));
 }
 
+// How each `load` promise settled, never rejecting, for a server render to wait on.
+const settlements = new WeakMap<PromiseLike<unknown>, Promise<SlotOutcome>>();
+const settlementOf = (promise: PromiseLike<unknown>): Promise<SlotOutcome> =>
+  memo(settlements, promise, async (): Promise<SlotOutcome> => {
+    try {
+      return { ok: true, value: await promise };
+    } catch (error) {
+      return { ok: false, error };
+    }
+  });
+
+// The end of the levels a boundary after `after` answers for on the server: up to the next level with its own error
+// or pending component, whose boundary streams on its own.
+const gatedEnd = (matches: readonly RouteMatch[], after: number): number => {
+  const next = matches.findIndex(
+    (match, index) => index > after && (match.route.options.errorComponent || match.route.options.pendingComponent),
+  );
+  return next === -1 ? matches.length : next;
+};
+
+interface GateProps {
+  readonly router: AnyRouter;
+  readonly matches: readonly RouteMatch[];
+  readonly from: number;
+  readonly to: number;
+  readonly fallback: ComponentType<RouteErrorProps>;
+  readonly children?: ReactNode;
+}
+
+// React runs no error boundary on the server, so a `load` that failed would fail the whole render there. Before the
+// levels a boundary answers for render, the server waits for their loads to settle and shows the boundary's error
+// component for one that failed, and hydration renders the same from the seeded results. In the browser, a load that
+// failed is shown the same way, and one still pending is left to the component that reads it and the boundary.
+function LoadGate({ router, matches, from, to, fallback, children }: GateProps): ReactNode {
+  const isServerRender = useSyncExternalStore(subscribeNothing, onClient, onServer);
+  for (const match of matches.slice(from, to)) {
+    if ((match.route.options as { load?: unknown }).load === undefined) {
+      continue;
+    }
+    let failure: { readonly error: unknown } | null = null;
+    let data: unknown;
+    try {
+      data = match.data;
+    } catch (error) {
+      failure = { error };
+    }
+    const tagged = data as { readonly status?: unknown; readonly reason?: unknown } | undefined;
+    if (isThenable(data) && tagged?.status === "rejected") {
+      failure = { error: tagged.reason };
+    } else if (isThenable(data) && tagged?.status !== "fulfilled" && isServerRender) {
+      // Outside the `try`: `use` throws to suspend.
+      const outcome = use(settlementOf(data));
+      failure = outcome.ok ? null : { error: outcome.error };
+    }
+    if (failure) {
+      return createElement(fallback, {
+        // The server shows what the browser will receive, never the error's own message.
+        error: isServerRender ? browserError(failure.error) : failure.error,
+        retry: async () => {
+          await router.reload();
+        },
+      });
+    }
+  }
+  return children;
+}
+
 // A level's element inside its pending fallback, then its error boundary, so the boundary also catches what
-// the fallback throws.
+// the fallback throws. A slot answers only for its own level.
 const withFallbacks = (
   router: AnyRouter,
-  location: RouterLocation,
-  match: RouteMatch,
+  view: RouteView<AnyRouter>,
+  index: number,
   element: ReactElement,
   isRoute: boolean,
 ): ReactNode => {
+  const match = view.matches[index] as RouteMatch;
+  const { location } = view;
   const { errorComponent, pendingComponent } = match.route.options;
-  let suspended = element;
+  let suspended: ReactElement = errorComponent
+    ? createElement(
+        LoadGate,
+        {
+          router,
+          matches: view.matches,
+          from: index,
+          to: isRoute ? gatedEnd(view.matches, index) : index + 1,
+          fallback: errorComponent,
+        },
+        element,
+      )
+    : element;
   if (isRoute && pendingComponent) {
     // Siblings at the same depth need distinct boundaries. A change of params on the same route keeps its page.
     const level = getInternals(router)
       .table.levelsOf(match.pattern)
       .find((level) => level.route === match.route);
-    suspended = createElement(PendingBoundary, { key: level?.id, match, component: pendingComponent }, element);
+    suspended = createElement(PendingBoundary, { key: level?.id, match, component: pendingComponent }, suspended);
   }
   return errorComponent
     ? createElement(RouteErrorBoundary, { router, location, fallback: errorComponent }, suspended)
@@ -213,12 +301,11 @@ const checkedElementOf = (value: unknown, what: string): ReactElement => {
 
 const renderMatch = (
   router: AnyRouter,
-  location: RouterLocation,
-  match: RouteMatch,
+  view: RouteView<AnyRouter>,
   index: number,
   element: ReactElement,
   isRoute: boolean,
-): ReactNode => createElement(LevelContext, { value: index }, withFallbacks(router, location, match, element, isRoute));
+): ReactNode => createElement(LevelContext, { value: index }, withFallbacks(router, view, index, element, isRoute));
 
 const renderLevel = (router: AnyRouter, view: RouteView<AnyRouter> | null, index: number): ReactNode => {
   const match = view?.matches[index];
@@ -228,8 +315,7 @@ const renderLevel = (router: AnyRouter, view: RouteView<AnyRouter> | null, index
   const { component } = match.route.options;
   return renderMatch(
     router,
-    view.location,
-    match,
+    view,
     index,
     component === undefined
       ? elementOf(Outlet)
@@ -249,7 +335,7 @@ const renderSlot = (router: AnyRouter, view: RouteView<AnyRouter> | null, level:
     const slot = outlets && Object.hasOwn(outlets, name) ? outlets[name] : undefined;
     if (match && slot !== undefined) {
       const element = checkedElementOf(slot, `Outlet "${name}" of route "${match.pattern}"`);
-      return renderMatch(router, view.location, match, index, element, false);
+      return renderMatch(router, view, index, element, false);
     }
   }
   return null;
@@ -584,7 +670,14 @@ export function RouterProvider({
     [router, nonce],
   );
 
-  const content = children === undefined ? createElement(Routes) : children;
+  const routes = children === undefined ? createElement(Routes) : children;
+  const content = errorComponent
+    ? createElement(
+        LoadGate,
+        { router, matches: state.matches, from: 0, to: gatedEnd(state.matches, -1), fallback: errorComponent },
+        routes,
+      )
+    : routes;
   let tree: ReactNode = content;
   if (pendingComponent) {
     tree = createElement(
