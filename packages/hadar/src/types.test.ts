@@ -629,7 +629,7 @@ describe("contract", () => {
   });
 
   it("loads a URL into a result, and invalidates by pattern or predicate", () => {
-    expectTypeOf(router.load).returns.toEqualTypeOf<Promise<LoadResult>>();
+    expectTypeOf(router.load).returns.toEqualTypeOf<Promise<LoadResult<AppRouter>>>();
     const invalidate = (): void => {
       void router.invalidate("/users");
       void router.invalidate((match) => match.pattern === "/users");
@@ -830,6 +830,14 @@ router.subscribe((state) => {
     expectTypeOf(match.params.id).toEqualTypeOf<string>();
   }
 });
+
+// A second router's server render is typed by its own routes, not the registered one's.
+export const admin = createRouter({ routes: [route("/admin/:user")] });
+export const rendered = admin.load("/admin/ada");
+expectTypeOf((await rendered).state.matches[0]!.pattern).toEqualTypeOf<"/admin/:user">();
+expectTypeOf((await router.load("/")).state.matches[0]!.pattern).toEqualTypeOf<
+  "/" | "/notes" | "/notes/:id" | "(auth)" | "/settings"
+>();
 `;
 
 // A lazily loaded route module whose component reads the registered router.

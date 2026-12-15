@@ -917,8 +917,11 @@ export interface LoadOptions {
   readonly request?: Request | undefined;
 }
 
-/** What {@link Router.load} resolves to. */
-export interface LoadResult {
+/**
+ * What {@link Router.load} resolves to. The state's matches are typed by `R`'s routes, the router declared through
+ * {@link Register} by default.
+ */
+export interface LoadResult<R extends AnyRouter = RegisteredRouter> {
   /**
    * 200, a redirect's 302 (GET or HEAD) or 303 (other methods), 404 when nothing matches, a `notFound` route is the
    * leaf, or a `load` threw `notFound()` synchronously; 405 for a submission no route's `action` handles; 415 for a
@@ -928,12 +931,12 @@ export interface LoadResult {
   /** The redirect's href, including `basePath`, or `null`. */
   readonly redirect: string | null;
   /** The state to render; also `router.getState()`. */
-  readonly state: RouterState;
+  readonly state: RouterState<R>;
   /**
    * The status once every load has settled: 404 when one threw `notFound()`, 500 when another threw, else
    * `status`. For a renderer that waits for all data before sending headers.
    */
-  readonly settled: Promise<LoadResult["status"]>;
+  readonly settled: Promise<LoadResult<R>["status"]>;
 }
 
 /** A router created by {@link createRouter}. */
@@ -1058,7 +1061,7 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * @throws {RouterError} `router.running` while `start()` is in effect. Rejects with what a guard threw that is
    *   not `redirect()` or `notFound()`.
    */
-  load(url: string | URL, options?: LoadOptions): Promise<LoadResult>;
+  load(url: string | URL, options?: LoadOptions): Promise<LoadResult<Router<Routes>>>;
 
   /**
    * Calls `listener` with every inspection event, starting with a `snapshot`, such as for devtools and logs.

@@ -57,7 +57,10 @@ let nextStream = 0;
 
 const hooksOf = (level: BranchMatch["levels"][number]): RouteHooks => level.route.options as RouteHooks;
 
-const statusOf = (status: LoadResult["status"], results: readonly (SlotOutcome | null)[]): LoadResult["status"] => {
+const statusOf = (
+  status: LoadResult<AnyRouter>["status"],
+  results: readonly (SlotOutcome | null)[],
+): LoadResult<AnyRouter>["status"] => {
   for (const outcome of results) {
     if (outcome && !outcome.ok) {
       if (!isNotFound(outcome.error)) {
@@ -71,7 +74,11 @@ const statusOf = (status: LoadResult["status"], results: readonly (SlotOutcome |
   return status;
 };
 
-export async function serverLoad(host: ServerHost, path: URL | string, request?: Request): Promise<LoadResult> {
+export async function serverLoad(
+  host: ServerHost,
+  path: URL | string,
+  request?: Request,
+): Promise<LoadResult<AnyRouter>> {
   if (host.running()) {
     throw new RouterError("router.running", "Cannot load a server render while handling navigations.");
   }
@@ -101,7 +108,7 @@ export async function serverLoad(host: ServerHost, path: URL | string, request?:
       navigation: run.id,
     });
   }
-  const redirected = (redirect: Redirect): LoadResult => {
+  const redirected = (redirect: Redirect): LoadResult<AnyRouter> => {
     const target = host.target(redirect);
     // A URL on the app's origin is written as a path, as a pattern redirect is: behind a proxy, the request's
     // origin is the address the server listens on, not the one the browser used.
@@ -119,7 +126,7 @@ export async function serverLoad(host: ServerHost, path: URL | string, request?:
       return redirected(selected);
     }
     const leaf = selected.found.levels.at(-1);
-    let status: LoadResult["status"] = !leaf || hooksOf(leaf).notFound ? 404 : 200;
+    let status: LoadResult<AnyRouter>["status"] = !leaf || hooksOf(leaf).notFound ? 404 : 200;
     let action: Action = null;
     if (submission && location) {
       if (!selected.found.levels.some((level) => hooksOf(level).action !== undefined)) {
