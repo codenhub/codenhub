@@ -243,7 +243,15 @@ For a change made by a form, a route [`action`](forms.md) does the reloading for
 
 ## Showing progress
 
-The router renders each navigation in a [transition](https://react.dev/reference/react/startTransition). While the next page's code loads, or a promise it reads with `use()` waits, the page on screen stays, and the browser shows its own loading indicator, as it does for a page loaded from the server. A navigation that keeps the same path, routes, and data, such as a filter bound to the URL, renders at once instead: nothing in it can suspend, and in a transition a controlled input bound to the URL would lose its caret and the characters typed while it rendered.
+The router renders each navigation in a [transition](https://react.dev/reference/react/startTransition). While the next page's code loads, or a promise it reads with `use()` waits, the page on screen stays, and the browser shows its own loading indicator, as it does for a page loaded from the server. A navigation that keeps the same path, routes, and data, such as a filter bound to the URL, renders at once instead, because in a transition a controlled input bound to the URL would lose its caret and the characters typed while it rendered. No `load` runs for it, but a component that reads a value derived from the new search values with `use()`, such as search results fetched for `?q=`, still suspends, and the nearest `pendingComponent` replaces the page once its delay passes, counted anew for each suspension, as is its minimum. Pass such a value through [`useDeferredValue`](https://react.dev/reference/react/useDeferredValue) to keep the previous results on screen while the new ones load, with `fetchResults` returning the same promise for the same query, as a data library's cache does:
+
+```tsx
+function Results() {
+  const { q } = useRoute("/search").search;
+  const deferred = useDeferredValue(q);
+  return <List items={use(fetchResults(deferred))} stale={deferred !== q} />;
+}
+```
 
 Give a route a `pendingComponent` to show a placeholder if the wait takes long enough for someone to notice.
 

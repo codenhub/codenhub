@@ -620,6 +620,58 @@ describe("pendingComponent", () => {
     expect(text()).toBe("layout:note");
   });
 
+  it.each([
+    { place: "the route's", route: { pendingComponent: () => "loading" }, provider: {} },
+    { place: "the provider's", route: {}, provider: { pendingComponent: () => "loading" } },
+  ])("waits $place delay and holds its minimum again for each later suspension of a page on screen", async (spec) => {
+    const results = new Map<string, ReturnType<typeof deferred<string>>>();
+    const resultOf = (q: string): Promise<string> => {
+      const result = results.get(q) ?? deferred<string>();
+      results.set(q, result);
+      return result.promise;
+    };
+    const Search = (): ReactNode => use(resultOf(String(useRoute("/" as never).search.q)));
+    navigation = new FakeNavigation("https://app.test/?q=a");
+    vi.stubGlobal("navigation", asNavigation(navigation));
+    const router = createRouter({
+      routes: [
+        route("/", {
+          component: Search,
+          search: (query) => ({ q: query.get("q") ?? "" }),
+          ...spec.route,
+        }),
+      ],
+    });
+    await act(async () => root.render(createElement(RouterProvider, { router, ...spec.provider })));
+    await advance(300);
+    expect(text()).toBe("loading");
+    await act(async () => results.get("a")?.resolve("results a"));
+    await advance(400);
+    expect(text()).toBe("results a");
+
+    // A search value nothing loads from renders at once, so the component reading it suspends outside a transition.
+    for (const q of ["b", "c"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await act(async () => {
+        void navigation.navigate(`/?q=${q}`);
+      });
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await advance(299);
+      expect(text()).not.toContain("loading");
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await advance(1);
+      expect(text()).toBe("loading");
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await act(async () => results.get(q)?.resolve(`results ${q}`));
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await advance(399);
+      expect(text()).toBe("loading");
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await advance(1);
+      expect(text()).toBe(`results ${q}`);
+    }
+  });
+
   it("does not start timers for a route that renders immediately", () => {
     const timer = vi.spyOn(globalThis, "setTimeout");
     provide([route("/", { component: Home, pendingComponent: () => "loading" })]);

@@ -164,6 +164,12 @@ function Content({ clock, children }: { readonly clock: PendingClock; readonly c
   if (clock.minimum) {
     use(clock.minimum);
   }
+  // Runs each time the content shows, including again after React hid it for a later suspension, so that suspension
+  // waits its own delay and minimum instead of the spent ones.
+  useLayoutEffect(() => {
+    clock.delay = undefined;
+    clock.minimum = undefined;
+  }, [clock]);
   return children;
 }
 
@@ -457,8 +463,9 @@ const useFollowedState = (router: AnyRouter): Omit<Followed, "router"> & { reado
       return new Promise<void>((resolve) => {
         renders.current.push({ state: next, resolve });
         if (isSamePage(committed.current, next)) {
-          // Only search values or the hash changed and nothing loads, so nothing suspends: rendered at once, as an
-          // input bound to the URL needs to keep what the user types and where the caret is.
+          // Only search values or the hash changed and nothing loads: rendered at once, as an input bound to the URL
+          // needs to keep what the user types and where the caret is. A component that suspends on the new values
+          // shows its pending fallback; `useDeferredValue` keeps its last content instead.
           setShown({ router, state: next });
           setOverlay(null);
           return;
