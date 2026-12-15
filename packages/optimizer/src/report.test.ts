@@ -200,11 +200,17 @@ it("measures one shared instance, preserves exports, and leaves both standalone 
 it("names the imports a change grows in the reason, whatever else leaves it inconclusive", async () => {
   const before = await fixture();
   const after = await fixture();
-  await writeFile(before.file, `export const small="${"s".repeat(300)}";\nexport const large="${"l".repeat(300)}";`);
-  await writeFile(after.file, `export const small="s";\nexport const large="${"l".repeat(500)}";`);
+  await writeFile(
+    before.file,
+    `export const small="${"s".repeat(600)}";\nexport const large="${"l".repeat(300)}";\nexport const extra="${"e".repeat(100)}";`,
+  );
+  await writeFile(
+    after.file,
+    `export const small="s";\nexport const large="${"l".repeat(500)}";\nexport const extra="${"e".repeat(200)}";`,
+  );
   const [entry] = (await optimize({ entries: { ".": before } }, { entries: { ".": after } })).entries;
   expect(entry.outcome).toBe("inconclusive");
-  expect(entry.reason).toBe("Check the source change, types and contract suites before adopting. Grows large.");
+  expect(entry.reason).toBe("Check the source change, types and contract suites before adopting. Grows extra, large.");
 });
 
 it("exposes missing exports instead of measuring them as savings", async () => {
