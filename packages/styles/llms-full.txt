@@ -2404,6 +2404,18 @@ An intent class sets these seven slots, and components read them. Because every 
 
 The strong tone also has to stay recognizably its own hue. On a dark page, the `-100` shade of every family is a pale tint with almost no color at small sizes: a soft success badge and a soft destructive one would both read as white. The dark strong tones are `-300` for that reason, and the tints under them are `-900`, which measures 5.0:1 or better wherever a partial fill holds text, and over 9:1 on the page.
 
+The light strong tones are `-950`, the darkest shade, because a neutral `.solid` surface is the hardest ground they meet: a 20% fill of the page's text color, under a component that keeps its own intent's text. A step lighter does not hold there: at `-800`, a soft destructive button on that surface measured 3.72:1 at rest and 2.93:1 under the pointer, under the 4.5:1 normal text needs, and `-900` still left soft destructive, success, and warning buttons between 3.56:1 and 4.17:1 under the pointer. At `-950` the lowest is 5.73:1. The cost is the hue: at small sizes, a `.hint.destructive` reads close to black beside a neutral hint.
+
+When a part of your page holds intent text only on the page itself, never on a `.solid` surface, set a lighter strong tone there. Error messages under form fields are the usual case:
+
+```css
+.form-errors {
+  --color-destructive-strong: light-dark(var(--color-rose-700), var(--color-rose-300));
+}
+```
+
+`rose-700` measures 5.80:1 on the page and 5.04:1 on the destructive tint, so it reads clearly as red and still clears 4.5:1. Measure the same pair again before you use it on a surface the package fills.
+
 `--intent-border` exists so a neutral border stays the quiet border gray rather than the text color. Everything that draws a line reads it: control borders, table rules, dividers, key caps, and quote bars.
 
 `--intent-fill-max` exists for the neutral intent, whose color is the page's own text color. Every other intent is a hue, readable as a pale tint at 12% and saturated at 100%; a gray filled to 100% is a black or white block, the loudest thing on the page for the intent that means nothing in particular. Neutral stops at `20%`, so `.solid` gives it a quiet gray that is still a step past `.soft`. Hover adds its step on top of the cap, so a capped fill still deepens under the pointer.
