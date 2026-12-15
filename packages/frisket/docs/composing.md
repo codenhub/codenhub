@@ -84,7 +84,7 @@ Where the result differs from writing the classes in your markup, write the rule
 
 The same stylesheet works on every route, with no option to set:
 
-- **[Vite](vite.md):** every `.css` stylesheet Vite builds, including a file one `@import`s. An edit updates the page as any CSS edit does, and so does an edit to a `css(file)` stylesheet your stylesheet composes from, unless it is under `node_modules`, which Vite's watcher leaves out.
+- **[Vite](vite.md):** every `.css` stylesheet Vite builds, including a file one `@import`s. An edit updates the page as any CSS edit does, and so does an edit to a `css(file)` stylesheet your stylesheet composes from, unless it is under `node_modules`, which Vite's watcher leaves out: restart `vite dev` after changing one there.
 - **[PostCSS](postcss.md):** every stylesheet the plugin runs on, including the files `postcss-import` inlines, whichever runs first.
 - **[The command](command.md):** list your stylesheet as a `css(file)` source, as you would to trim it, and the command expands it before trimming it.
 
