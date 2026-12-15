@@ -2528,6 +2528,52 @@ describe("load and the search values it reads", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it("loads again when a key the hook checked with `in` goes away", async () => {
+    const load = vi.fn(async ({ search }: { search: Readonly<Record<string, unknown>> }) => "flag" in search);
+    const tree = [
+      route("/", {}),
+      route("/list", {
+        search: (query) => (query.has("flag") ? { flag: undefined } : {}),
+        load: load as never,
+      }),
+    ] as const;
+    const { navigation, router, start } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/list?flag=1").finished;
+    await expect(router.getState().matches[0]?.data).resolves.toBe(true);
+    await navigation.navigate("/list").finished;
+    await expect(router.getState().matches[0]?.data).resolves.toBe(false);
+  });
+
+  it("lets a guard and a load structured-clone their search and params, as reading every key", async () => {
+    const seen: unknown[] = [];
+    const load = vi.fn(async ({ search, params }: { search: object; params: object }) => ({
+      search: structuredClone(search),
+      params: structuredClone(params),
+    }));
+    const tree = [
+      route("/", {}),
+      route(
+        "/users",
+        {
+          search: (query) => ({ q: query.get("q") ?? "" }),
+          guard: ({ search, params }) => {
+            seen.push(structuredClone(search), structuredClone(params));
+          },
+        },
+        (route) => [route("/:id", { load: load as never })],
+      ),
+    ] as const;
+    const { navigation, router, start } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/users/1?q=a").finished;
+    await expect(router.getState().matches[1]?.data).resolves.toEqual({ search: { q: "a" }, params: { id: "1" } });
+    expect(seen).toEqual([{ q: "a" }, { id: "1" }]);
+    await navigation.navigate("/users/1?q=b").finished;
+    await expect(router.getState().matches[1]?.data).resolves.toEqual({ search: { q: "b" }, params: { id: "1" } });
+    expect(seen).toHaveLength(4);
+  });
+
   it("loads again when the query changes, for a hook that read it from the location, though no route parses it", async () => {
     const load = vi.fn(async ({ location }: { location: { searchParams: URLSearchParams } }) =>
       location.searchParams.get("q"),
@@ -4030,6 +4076,12 @@ describe("inspection", () => {
     expect(events.findLast(({ type }) => type === "snapshot")).toMatchObject({
       slots: [{ status: "pending" }],
       guards: [{ reads: { params: ["id"] } }],
+    });
+    const snapshot = events.findLast((event) => event.type === "snapshot");
+    expect(snapshot?.type === "snapshot" && snapshot.guards[0]?.reads).toEqual({
+      params: ["id"],
+      search: [],
+      location: false,
     });
     data.resolve(7);
     await vi.waitFor(() => expect(events.at(-1)).toMatchObject({ type: "snapshot", slots: [{ status: "fulfilled" }] }));

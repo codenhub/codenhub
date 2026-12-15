@@ -1051,29 +1051,45 @@ describe("track", () => {
         });
   };
 
-  it("records the params and search keys read, with `in` and descriptors, and nothing else", () => {
+  it("records the params and search keys whose values were read, and that each was taken at all", () => {
     const tracked = track(contextFor({ q: "x", page: 1 }));
     void tracked.context.params.id;
     void ("page" in tracked.context.search);
     void Object.getOwnPropertyDescriptor(tracked.context.search, "q");
-    void Object.getOwnPropertyDescriptor(tracked.context.params, "slug");
     expect(encodeReads(tracked.reads())).toEqual({
-      params: ["id", "slug"],
-      search: ["page", "q"],
+      params: ["id"],
+      search: [],
       location: false,
+      paramKeys: true,
+      searchKeys: true,
     });
     expect(tracked.readsParent()).toBe(false);
   });
 
-  it("records enumeration as reading everything", () => {
+  it("records nothing of an input the hook never took", () => {
     const tracked = track(contextFor({ q: "x" }));
+    void tracked.context.location;
+    expect(encodeReads(tracked.reads())).toEqual({ params: [], search: [], location: true });
+  });
+
+  it("records spreading as reading every value, and listing keys as reading the key set alone", () => {
+    const tracked = track(contextFor({ q: "x", page: 1 }));
     void { ...tracked.context.search };
     void Object.keys(tracked.context.params);
     expect(encodeReads(tracked.reads())).toEqual({
-      params: "all",
-      search: "all",
+      params: [],
+      search: ["q", "page"],
       location: false,
+      paramKeys: true,
+      searchKeys: true,
     });
+  });
+
+  it("gives search and params that structured clone copies as plain values, which reads every key", () => {
+    const tracked = track(contextFor({ q: "x", page: 1 }));
+    expect(structuredClone(tracked.context.search)).toEqual({ q: "x", page: 1 });
+    expect(structuredClone(tracked.context.params)).toEqual({ id: "1", tab: "a" });
+    expect(encodeReads(tracked.reads())).toMatchObject({ params: ["id", "tab"], search: ["q", "page"] });
   });
 
   it("records a search that throws as reading all of it, and gives the throw through", () => {
@@ -1109,6 +1125,8 @@ describe("track", () => {
       location: true,
     };
     expect(decodeReads(encodeReads(reads))).toEqual(reads);
+    const taken = { ...reads, paramKeys: true, searchKeys: true };
+    expect(decodeReads(encodeReads(taken))).toEqual(taken);
   });
 });
 
@@ -1143,6 +1161,17 @@ describe("changeOf", () => {
       reason: "search",
       keys: ["q"],
     });
+  });
+
+  it("compares the keys present of an input the hook took, since `in` and `Object.keys` leave no other trace", () => {
+    const reads = { ...none, search: new Set<string>(), searchKeys: true };
+    expect(changeOf(reads, inputs("/", {}, { a: 1 }), inputs("/", {}, { a: 2 }))).toBeNull();
+    expect(changeOf(reads, inputs("/", {}, { a: 1 }), inputs("/", {}, { a: 1, b: undefined }))).toEqual({
+      reason: "search",
+      keys: ["b"],
+    });
+    expect(changeOf(reads, inputs("/", {}, { a: 1 }), inputs("/", {}, {}))).toEqual({ reason: "search", keys: ["a"] });
+    expect(changeOf(none, inputs("/", {}, { a: 1 }), inputs("/", {}, {}))).toBeNull();
   });
 
   it("compares every key of an enumerated input", () => {

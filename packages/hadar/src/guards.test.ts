@@ -45,31 +45,44 @@ const branch = (guard: (context: HookContext) => void | Promise<void>, child?: (
 };
 
 describe("runGuards", () => {
-  it("keeps the reads made after an await and checks only those keys", async () => {
+  it("keeps the reads made after an await and checks only those values", async () => {
     const guard = vi.fn(async ({ params, search }: HookContext) => {
       await Promise.resolve();
       void params.id;
-      void Reflect.getOwnPropertyDescriptor(search, "page");
+      void (search as { page?: unknown }).page;
+    });
+    const { events, pass, run } = branch(guard);
+    const book = await pass(inputs({ id: 2, extra: 1 }, { page: [1], sort: 1 }));
+    await run(inputs({ id: 2, extra: 2 }, { page: [1], sort: 2 }), { book });
+    expect(guard).toHaveBeenCalledTimes(1);
+    expect(events.at(-1)).toMatchObject({ type: "guard-reuse", level: 0, navigation: 4 });
+    await run(inputs({ id: 3, extra: 1 }, { page: [1], sort: 1 }), { book });
+    expect(events.at(-2)).toMatchObject({ type: "guard-start", reason: "params", keys: ["id"] });
+    await run(inputs({ id: 2, extra: 1 }, { page: [2], sort: 1 }), { book });
+    expect(events.at(-2)).toMatchObject({ type: "guard-start", reason: "search", keys: ["page"] });
+  });
+
+  it("asks again when keys come or go in an input it took, since `in` and listing keys leave no other trace", async () => {
+    const guard = vi.fn(({ search }: HookContext) => {
       void ("filter" in search);
     });
     const { events, pass, run } = branch(guard);
-    const book = await pass(inputs({ id: 2 }, { page: [1] }));
-    await run(inputs({ id: 2, extra: true }, { page: [1], sort: true }), { book });
+    const book = await pass(inputs({ id: 1 }, { page: 1 }));
+    await run(inputs({ id: 2, extra: true }, { page: 2 }), { book });
     expect(guard).toHaveBeenCalledTimes(1);
-    expect(events.at(-1)).toMatchObject({ type: "guard-reuse", level: 0, navigation: 4 });
-    await run(inputs({ id: 3 }), { book });
-    expect(events.at(-2)).toMatchObject({ type: "guard-start", reason: "params", keys: ["id"] });
-    await run(inputs({ id: 2 }, { page: [2], filter: undefined }), { book });
-    expect(events.at(-2)).toMatchObject({ type: "guard-start", reason: "search", keys: ["page", "filter"] });
+    await run(inputs({ id: 1 }, { page: 1, filter: undefined }), { book });
+    expect(events.at(-2)).toMatchObject({ type: "guard-start", reason: "search", keys: ["filter"] });
+    await run(inputs({ id: 1 }, {}), { book });
+    expect(events.at(-2)).toMatchObject({ type: "guard-start", reason: "search", keys: ["page"] });
   });
 
-  it("tracks enumeration and distinguishes absent keys from undefined values", async () => {
+  it("tracks listing keys and distinguishes absent keys from undefined values", async () => {
     const { events, pass, run } = branch(({ params, search }) => {
       Object.keys(params);
       Object.keys(search);
     });
     const book = await pass(inputs());
-    expect(book.records[0]?.reads).toMatchObject({ params: "all", search: "all", location: false });
+    expect(book.records[0]?.reads).toMatchObject({ paramKeys: true, searchKeys: true, location: false });
     await run(inputs({ id: undefined }), { book });
     expect(events.at(-2)).toMatchObject({ reason: "params", keys: ["id"] });
     await run(inputs({}, { limit: undefined }), { book });

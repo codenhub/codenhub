@@ -67,6 +67,10 @@ export interface ReadSet {
   readonly search: ReadonlySet<string> | "all";
   /** Whether `location` was read, which stands for the whole URL and the entry's state. */
   readonly location: boolean;
+  /** Whether `params` was taken at all, which makes the set of its keys an input, since `in` leaves no trace. */
+  readonly paramKeys?: boolean;
+  /** Whether `search` was taken at all, which makes the set of its keys an input. */
+  readonly searchKeys?: boolean;
 }
 
 /** The inputs a hook of one level saw, kept to compare with the next navigation's. */

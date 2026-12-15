@@ -356,11 +356,10 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       }),
       guards: [shown, background].flatMap(
         (page) =>
-          page?.book.records.map(({ level, reads }) => ({
-            level,
-            pattern: table.levels[level]?.pattern ?? "",
-            reads: encodeReads(reads),
-          })) ?? [],
+          page?.book.records.map(({ level, reads }) => {
+            const { params, search, location } = encodeReads(reads);
+            return { level, pattern: table.levels[level]?.pattern ?? "", reads: { params, search, location } };
+          }) ?? [],
       ),
     };
   };
