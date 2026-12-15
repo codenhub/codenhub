@@ -220,7 +220,7 @@ A search value of an active route as local state, such as for a search box: the 
 - `key` — The search key.
 - `options` — `debounce`, in milliseconds.
 
-**Returns** — The value and its setter, which takes a value or a function of the current one, and other search values of the route to write in the same navigation, where `undefined` removes one; with `debounce`, the latest call's are written.
+**Returns** — The value and its setter, which takes a value or a function of the current one, and other search values of the route to write in the same navigation, where `undefined` removes one; with `debounce`, the latest call's values are written.
 
 **Throws** — `RouterError` — `router.inactive_route` when the route is not active.
 

@@ -232,8 +232,8 @@ type SearchStateValue<P extends string, K extends keyof RouteSearch<RegisteredRo
  * @param key - The search key.
  * @param options - `debounce`, in milliseconds. @defaultValue `0`
  * @returns The value and its setter, which takes a value or a function of the current one, and other search values of
- * the route to write in the same navigation, where `undefined` removes one; with `debounce`, the latest call's are
- * written.
+ * the route to write in the same navigation, where `undefined` removes one; with `debounce`, the latest call's values
+ * are written.
  * @throws {RouterError} `router.inactive_route` when the route is not active.
  */
 export function useSearchState<P extends RoutePattern, K extends keyof RouteSearch<RegisteredRouter, P> & string>(
