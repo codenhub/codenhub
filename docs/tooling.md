@@ -235,11 +235,9 @@ Run `pnpm hub optimize validation --app=packages/validation/optimize/signup.mjs 
 
 ErrorKit's example loads Supabase names first and the registry on demand. Validation compares one signup schema with ten and tries specializing direct `string()` and `number()` calls. In `applications`, initial and deferred JS add up to total. Shared chunks already count toward one of those groups. Check the compressed deltas too, since separate downloads compress independently. These are size comparisons only. The browser flag runs package workloads separately.
 
-Run `pnpm hub optimize validation --compile-schemas --json` to include a second candidate that also compiles supported literal `object({...})` schemas. Add `--app=<entry>` to measure your own application. The flag only affects Validation application analysis. A schema using a variable shape, custom checks or options keeps its ordinary implementation. Look for `compile-schema` under each application's candidates. Compare the whole app with the leaf-only `specialize` candidate, since keeping generic and specialized paths together can add bytes.
+Only `.js` and `.mjs` modules outside dependencies are eligible for Validation specialization. For a TypeScript or JSX application, supply its emitted JavaScript with the Validation imports preserved.
 
 An application's `duplicates` groups report repeated rendered modules across installed packages in both builds. Check the package versions and which chunks load together before investigating a shared dependency. Estimated extra bytes are already part of the measured totals. A shared implementation can have different initialization or state, so the optimizer never combines these modules automatically.
-
-Only `.js` and `.mjs` modules outside dependencies are eligible for schema compilation. For a TypeScript or JSX application, supply its emitted JavaScript with the Validation imports preserved. An app with no eligible calls has no `compile-schema` candidate.
 
 Consumer sizes exclude peer dependencies. If a workload retains a peer import, the optimizer bundles the installed peer into a separate copy for Node and browser trials. Each comparison's `timingPeers` lists those dependencies. Startup then includes their initialization. If a required peer cannot be bundled, the affected timing stays inconclusive.
 

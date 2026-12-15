@@ -28,13 +28,13 @@ async function runOptimize(argv: readonly string[]) {
 
 describe("hub optimize", () => {
   it("accepts its own flags", async () => {
-    expect(await runOptimize(["--compile-schemas", "--browser", "--app=entry.mjs"])).toEqual({
+    expect(await runOptimize(["--browser", "--app=entry.mjs"])).toEqual({
       exitCode: EXIT_SUCCESS,
       errors: "",
     });
   });
 
-  it.each([["--compile-schemas=true"], ["--browser=false"], ["--compile-schema"], ["--", "extra"]])(
+  it.each([["--compile-schemas"], ["--browser=false"], ["--browse"], ["--", "extra"]])(
     "rejects %s before building anything",
     async (...argv) => {
       const { exitCode, errors } = await runOptimize(argv);

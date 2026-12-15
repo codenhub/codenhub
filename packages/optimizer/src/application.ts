@@ -12,7 +12,6 @@ import { planVariants } from "./splits.ts";
 export interface Application {
   id: string;
   file: string;
-  compileSchemas?: boolean;
 }
 
 export async function bundleApplication(input: string, project: Project, plugins: Plugin[] = []) {
@@ -179,17 +178,6 @@ export async function analyzeApplication(app: Application, baseline: Project, wo
       if (plan.calls.length) {
         // The combined candidate reuses the plugin, which records a second set of calls.
         candidates.push({ kind: "specialize", calls: plan.calls.slice().sort(), sizes, delta: delta(after, sizes) });
-      }
-    }
-    if (app.compileSchemas) {
-      const { planSchemaCompilation } = await import("./schema-experiment.ts");
-      const schema = await planSchemaCompilation(validation.file);
-      if (schema) {
-        const plugins = plan ? [plan.plugin, schema.plugin] : [schema.plugin];
-        const sizes = summarize(await bundleApplication(app.file, working, plugins));
-        if (schema.calls.length) {
-          candidates.push({ kind: "compile-schema", calls: schema.calls.sort(), sizes, delta: delta(after, sizes) });
-        }
       }
     }
   }
