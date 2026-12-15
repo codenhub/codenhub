@@ -23,6 +23,7 @@ import {
 // Read through the namespace, so React 19.0 to 19.2, which lack `addTransitionType`, still load the module.
 import * as React from "react";
 
+import { isEqual } from "./equal";
 import { browserError, streamsSlot, loadEntry, scriptBody, stateEntry } from "./hydration";
 import {
   getInternals,
@@ -770,8 +771,26 @@ export function Routes(props: RoutesProps): ReactNode {
   const view: RouteView<AnyRouter> | null | undefined = props.view;
   const chain =
     view === undefined ? (state.location === null ? null : { location: state.location, matches: state.matches }) : view;
-  return createElement(ViewContext, { value: view ?? null }, renderLevel(router, chain, 0));
+  const first = props.skipShared && chain && state.background ? sharedLength(router, chain, state.background) : 0;
+  return createElement(ViewContext, { value: view ?? null }, renderLevel(router, chain, first));
 }
+
+// How many levels from the root `chain` shares with `background`: the same route with the same values for the params
+// its pattern names, which renders the same there.
+const sharedLength = (router: AnyRouter, chain: RouteView<AnyRouter>, background: RouteView<AnyRouter>): number => {
+  const { segmentsOf } = getInternals(router).table;
+  const index = chain.matches.findIndex((match, index) => {
+    const behind = background.matches[index];
+    return (
+      behind?.route !== match.route ||
+      (segmentsOf.get(match.pattern) ?? []).some((segment) => {
+        const key = segment.kind === "param" ? segment.name : segment.kind === "splat" ? "*" : null;
+        return key !== null && !isEqual(match.params[key], behind.params[key]);
+      })
+    );
+  });
+  return index === -1 ? chain.matches.length : index;
+};
 
 /**
  * Renders the active child of the route whose component renders it, or nothing when the route is the leaf. With

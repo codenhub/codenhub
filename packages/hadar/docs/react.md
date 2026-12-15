@@ -377,7 +377,7 @@ function App() {
   return (
     <>
       <Routes view={background ?? undefined} />
-      {background && <Routes />}
+      {background && <Routes skipShared />}
     </>
   );
 }
@@ -389,13 +389,15 @@ createRoot(root).render(
 );
 ```
 
-Without a background, the first `<Routes>` renders the current page, and the second renders nothing. Each `<Routes>` renders its whole chain, from the root route down, so declare the modal route beside the root layout rather than inside it, or the layout renders twice:
+Without a background, the first `<Routes>` renders the current page, and the second renders nothing. With one, `skipShared` renders only the levels of the modal's chain that the page behind does not already render: from the first level whose route, or whose pattern's params, differ. So the modal route can stay inside the layout it shares with the list, and that layout renders once, behind:
 
 ```ts
-const routes = [route("/", { component: Layout }, (route) => [/* ... */]), route("/notes/:id/preview", { component: NotePreview })];
+const routes = [route("/", { component: Layout }, (route) => [route("/notes", { component: NoteList, load: loadNotes }), route("/notes/:id/preview", { component: NotePreview })])];
 ```
 
-Hooks inside each `<Routes>` read that tree's chain, so the page behind keeps its params and data. The preview can check `useRouterState().background` to draw itself as a dialog over a page, or as a page of its own when opened directly. A link inside the modal with `background` keeps the same page behind. The pattern is the `background` option rather than history state the app builds, because a location holds a `URL`, which history entries cannot store.
+Without `skipShared`, each `<Routes>` renders its whole chain from the root route down, so the layout would render a second time around the preview. A link that opens the preview directly, with no page behind, renders the whole chain either way, so the preview shows inside its layout as a page.
+
+Hooks inside each `<Routes>` read that tree's chain, so the page behind keeps its params and data, and the preview still reads the levels it skipped, such as `useRoute("/").data` of the layout. The preview can check `useRouterState().background` to draw itself as a dialog over a page, or as a page of its own when opened directly. A link inside the modal with `background` keeps the same page behind. The pattern is the `background` option rather than history state the app builds, because a location holds a `URL`, which history entries cannot store.
 
 Close the preview with Back, for example by calling `history.back()`. When Back reaches the background entry, the router returns focus to the element that had it when the preview opened, usually the Preview link. That lets a keyboard user tab to the next note. If the link was removed, can no longer take focus, or the document reloaded, the [usual focus behavior](#scroll-focus-and-announcements) applies.
 

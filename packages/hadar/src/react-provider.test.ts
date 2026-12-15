@@ -998,6 +998,66 @@ describe("Routes", () => {
     expect(text()).toBe("[/]home");
   });
 
+  describe("skipShared", () => {
+    const Modal = (): ReactNode => {
+      const { background } = useRouterState();
+      return [
+        createElement(Routes, { key: "page", view: background ?? undefined }),
+        background === null ? null : createElement(Routes, { key: "modal", skipShared: true }),
+      ];
+    };
+
+    const open = async (router: AnyRouter, url: string): Promise<void> => {
+      let done: Promise<boolean> = Promise.resolve(true);
+      await act(async () => {
+        done = router.navigate(new URL(url), { background: true });
+      });
+      await done;
+    };
+
+    it("renders only the levels the page behind does not, with hooks reading the shared levels", async () => {
+      const Preview = (): ReactNode => {
+        const shell = useRoute("/" as never);
+        const { params } = useRoute("/photos/:id" as never);
+        return `preview ${(params as { id: string }).id} in ${String(shell.data)}`;
+      };
+      const router = createRouter({
+        routes: [
+          route("/", { component: Shell, load: () => "shell data" }, (route) => [
+            route("/", { component: Home }),
+            route("/photos/:id", { component: Preview }),
+          ]),
+        ],
+      });
+      render(createElement(RouterProvider, { router }, createElement(Modal)));
+      await open(router, "https://app.test/photos/1");
+      expect(text()).toBe("[/]homepreview 1 in shell data");
+    });
+
+    it("renders a shared level again when its params differ from the page behind", async () => {
+      const router = createRouter({
+        routes: [
+          route("/users/:id", { component: Shell }, (route) => [
+            route("/", { component: () => `user ${useViewContext("User")?.location.pathname}` }),
+            route("/preview", { component: () => "preview" }),
+          ]),
+        ],
+      });
+      navigation = new FakeNavigation("https://app.test/users/1");
+      vi.stubGlobal("navigation", asNavigation(navigation));
+      render(createElement(RouterProvider, { router }, createElement(Modal)));
+      await open(router, "https://app.test/users/2/preview");
+      expect(text()).toBe("[/users/1]user /users/1[/users/2/preview]preview");
+    });
+
+    it("renders the whole chain when there is no page behind, as for a shared link", async () => {
+      navigation = new FakeNavigation("https://app.test/photos/1");
+      vi.stubGlobal("navigation", asNavigation(navigation));
+      render(createElement(RouterProvider, { router: photos() }, createElement(Routes, { skipShared: true })));
+      expect(text()).toBe("[/photos/1]photo /photos/1");
+    });
+  });
+
   it("renders nothing for a null view", () => {
     const router = photos();
     render(createElement(RouterProvider, { router }, createElement(Routes, { view: null })));

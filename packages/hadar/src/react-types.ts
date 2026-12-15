@@ -115,6 +115,15 @@ export interface RoutesProps {
    * @defaultValue the current location and matches
    */
   readonly view?: RouteView | null | undefined;
+  /**
+   * Renders only the levels the page behind a modal, `useRouterState().background`, does not render already: from
+   * the first level whose route, or whose pattern's params, differ. Hooks inside still read the levels above, such
+   * as a shared layout's data. Without a page behind, the whole chain renders, as for a modal's URL opened directly.
+   * Lets a modal route stay inside the layout it shares with the page behind, which would otherwise render twice.
+   *
+   * @defaultValue false
+   */
+  readonly skipShared?: boolean | undefined;
 }
 
 /** Props of `Outlet`. */
