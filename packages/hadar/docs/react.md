@@ -23,7 +23,7 @@ function NotesLayout() {
 }
 ```
 
-When no route matches the current URL, `RouterProvider` renders nothing. In practice that's rare: the router leaves a URL no route matches, or only a `notFound: true` route such as a `/*` catch-all matches, to the browser, which loads it from the server, where the catch-all can render (see [Routes](routes.md#pages-that-do-not-exist)). Unmounting `RouterProvider` stops the router: link clicks go back to being ordinary page loads.
+When no route matches the current URL, `RouterProvider` renders nothing. In practice that's rare: the router leaves a URL no route matches, or only a `notFound: true` route such as a `/*` catch-all matches, to the browser, which loads it from the server, where the catch-all can render (see [Routes](routes.md#pages-that-do-not-exist)). In [hash mode](navigation.md#hash-mode), the document is the only page the server has, so the router renders the catch-all itself. Unmounting `RouterProvider` stops the router: link clicks go back to being ordinary page loads.
 
 A route's `component`, its `outlets`, and a lazy module's default export are typed `unknown`, so a component whose return type comes from the router's own types, such as a list built from `use(useRoute("/notes").data)`, needs no return type written: typed as components, they made the router's type depend on itself, and TypeScript reported that the router references itself (TS7022). The router checks each one when it renders it instead, and a value that is not a component, such as the element `<Settings />` in place of `Settings`, reaches the [error boundary](#when-a-page-fails) as `router.invalid_route`.
 
