@@ -640,6 +640,47 @@ describe("frisket/vite: every way an import names a plain stylesheet", () => {
     expect(hasRuleFor(css, "widget")).toBe(false);
   });
 
+  it("trims the stylesheet a Sass style block of a component reaches by @use", async () => {
+    // As @vitejs/plugin-vue serves a `<style lang="scss">` block: the component's path, its language in the query.
+    const block = path.join(project, "src", "App.vue") + "?vue&type=style&index=0&lang.scss";
+    const component: Vite.Plugin = {
+      name: "component",
+      resolveId: (id) => (id.startsWith("/src/App.vue?") ? block : undefined),
+      load: (id) => (id === block ? '@use "fixture-css/dist/widgets";\n' : undefined),
+    };
+
+    await writeFiles({
+      ...PACKAGE,
+      "index.html": PAGE(`<p class="widget">Hi</p>`),
+      "main.js": 'import "/src/App.vue?vue&type=style&index=0&lang.scss";',
+    });
+
+    const { css } = await build(undefined, { plugins: [component, frisket({ sources: [cssFile(LISTED)] })] });
+
+    expect(hasRuleFor(css, "widget")).toBe(true);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+  });
+
+  it("trims the stylesheet a stylesheet reaches by the package's name, as pnpm links the package", async () => {
+    const store = "node_modules/.pnpm/fixture-css@1.0.0/node_modules/fixture-css";
+    const warnings: string[] = [];
+
+    await writeFiles({
+      [`${store}/package.json`]: PACKAGE["node_modules/fixture-css/package.json"],
+      [`${store}/dist/widgets.css`]: WIDGETS,
+      "index.html": PAGE(`<p class="widget">Hi</p>`),
+      "main.js": 'import "./app.css";',
+      "app.css": '@import "fixture-css";',
+    });
+    await symlink(path.join(project, store), path.join(project, "node_modules/fixture-css"), "junction");
+
+    const { css } = await build([cssFile(LISTED)], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "widget")).toBe(true);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([]);
+  });
+
   it("leaves an import of another file of the same name as written", async () => {
     await writeFiles({
       ...PACKAGE,
@@ -1128,6 +1169,21 @@ describe("frisket/vite: @compose", () => {
       expect(asset).toBeDefined();
       expect(await readFile(path.join(project, "dist", "assets", asset!), "utf8")).toBe("png");
       expect(css).toContain("url(data:image/png;base64,AA==)");
+    });
+
+    it("is emitted when its quoted path holds a space or a parenthesis", async () => {
+      await writeFiles({
+        ...FILES,
+        "vendor/kit/kit.css": `.btn{background:url("./bg image.png");mask:url('./mask(1).png')}`,
+        "vendor/kit/bg image.png": "png",
+        "vendor/kit/mask(1).png": "mask",
+      });
+
+      const { css } = await build([cssFile("vendor/kit/kit.css")], { build: { assetsInlineLimit: 0 } });
+
+      // Vite escapes the space and the parentheses of the name it emits, as `bg%20image` or `bg\ image` and `mask\(1\)`.
+      expect(css).toMatch(/url\("?\/assets\/bg(?:%20|\\ )image-[\w-]+\.png"?\)/);
+      expect(css).toMatch(/url\("?\/assets\/mask\\?\(1\\?\)-[\w-]+\.png"?\)/);
     });
 
     it("is served from where it is in dev", async () => {

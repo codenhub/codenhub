@@ -752,6 +752,11 @@ export function checkConfig(
   if (pages !== undefined && !(Array.isArray(pages) && pages.every((entry) => typeof entry === "string"))) {
     throw new Error(`${label}: pages is not a list of paths or globs.`);
   }
+  if (Array.isArray(pages) && pages.length === 0) {
+    throw new Error(
+      `${label}: pages is empty; name the HTML your build wrote, as in pages: ["dist/**/*.html"], or leave it out for --pages.`,
+    );
+  }
   if (keep !== undefined) {
     if (!Array.isArray(keep)) {
       throw new Error(

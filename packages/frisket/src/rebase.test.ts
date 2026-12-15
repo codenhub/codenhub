@@ -48,11 +48,15 @@ describe("rebase", () => {
     try {
       expect(
         rebase(
-          `@import "tailwindcss";@import "bootstrap/dist/css/bootstrap-grid.css";@import "theme.css";`,
+          `@import "tailwindcss";@import "bootstrap/dist/css/bootstrap-grid.css";@import "theme.css";` +
+            `@import url("bootstrap/dist/css/bootstrap-grid.css");@import url(bootstrap/dist/css/bootstrap-grid.css);@import url(theme.css);`,
           sheet,
           path.join(folder, "cache", "app.css"),
         ),
-      ).toBe(`@import "tailwindcss";@import "bootstrap/dist/css/bootstrap-grid.css";@import "../src/theme.css";`);
+      ).toBe(
+        `@import "tailwindcss";@import "bootstrap/dist/css/bootstrap-grid.css";@import "../src/theme.css";` +
+          `@import url("bootstrap/dist/css/bootstrap-grid.css");@import url(bootstrap/dist/css/bootstrap-grid.css);@import url(../src/theme.css);`,
+      );
     } finally {
       fs.rmSync(folder, { recursive: true, force: true });
     }

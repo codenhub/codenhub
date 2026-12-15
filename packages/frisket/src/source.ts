@@ -15,8 +15,8 @@ export type { CheckedConfig, Config, Delivery, Source } from "./core/stylesheet.
  */
 export function defineConfig(config: Config): Config;
 /**
- * Returns `configs` as given, each typed as a `Config`, for a config file the `frisket` command
- * builds each entry of as its own stylesheet: `export default defineConfig([{ sources: ["./site.css"],
+ * Returns `configs` as given, each typed as a `Config`, for a config file whose entries the
+ * `frisket` command builds each as its own stylesheet: `export default defineConfig([{ sources: ["./site.css"],
  * output: "dist/site.css" }, { sources: ["./admin.css"], output: "dist/admin.css" }])`. The plugins
  * take one config.
  */

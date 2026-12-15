@@ -642,7 +642,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       }
 
       const file = id.split("?")[0]!;
-      const rewritten = await rewriteImports(code, file, replacing, async (specifier) => {
+      const rewritten = await rewriteImports(code, id, replacing, async (specifier) => {
         const resolved = await this.resolve(specifier, file, { skipSelf: true });
 
         return resolved === null || resolved.external ? undefined : resolved.id;
@@ -834,12 +834,19 @@ function realPathOrSelf(folder: string): string {
 }
 
 // A `url()` whose path is relative: neither a scheme's, as `data:`, a path from the root, nor a fragment.
-const RELATIVE_URL = /\burl\(\s*(["']?)((?![a-z][a-z\d+.-]*:|\/|#|__VITE_ASSET__)[^"'()\s]+)\1\s*\)/gi;
+const NOT_RELATIVE_URL = String.raw`[a-z][a-z\d+.-]*:|\/|#|__VITE_ASSET__`;
+// A quoted one may hold a space or a parenthesis, as `url("bg image.png")`.
+const RELATIVE_URL = new RegExp(
+  String.raw`\burl\(\s*(?:"(?!${NOT_RELATIVE_URL})([^"]+)"|'(?!${NOT_RELATIVE_URL})([^']+)'|(?!${NOT_RELATIVE_URL})([^"'()\s]+))\s*\)`,
+  "gi",
+);
 
 /* `css` with each relative `url()` that reaches a file from `folder` naming it
    as `urlOf` gives, its query and fragment kept; one that reaches none stays. */
 function resolveUrls(css: string, folder: string, urlOf: (file: string) => string): string {
-  return css.replaceAll(RELATIVE_URL, (match, quote: string, url: string) => {
+  return css.replaceAll(RELATIVE_URL, (match, double?: string, single?: string, bare?: string) => {
+    const quote = double === undefined ? (single === undefined ? "" : "'") : '"';
+    const url = double ?? single ?? bare!;
     const [file = "", rest = ""] = url.split(/(?=[?#])/);
     const target = path.resolve(folder, file);
 

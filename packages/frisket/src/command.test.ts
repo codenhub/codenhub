@@ -1320,6 +1320,18 @@ describe("check", () => {
     expect(stderr).toEqual(["frisket: --config check-pages.mjs: pages is not a list of paths or globs."]);
   });
 
+  it("refuses an empty pages list, which would check no page", async () => {
+    await writeFile(
+      path.join(project, "check-pages.mjs"),
+      `export default { sources: [${JSON.stringify(path.join(project, "site.css"))}], pages: [] };\n`,
+    );
+
+    expect(await build("check", "--config", "check-pages.mjs", "--pages", "dist/*.html")).toBe(1);
+    expect(stderr).toEqual([
+      'frisket: --config check-pages.mjs: pages is empty; name the HTML your build wrote, as in pages: ["dist/**/*.html"], or leave it out for --pages.',
+    ]);
+  });
+
   it.each([[], ["--pages", " "], ["--pages", "dist/*.html", "--pages", "missing/*.html"]])(
     "requires each --pages glob to name a file (%j)",
     async (...pages) => {

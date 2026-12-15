@@ -17,7 +17,8 @@ const PACKAGE_NAME = /^(?:@[^/\\]+\/)?[^/\\.@][^/\\]*$/;
 // The statements of a stylesheet that import another: CSS's, and Sass's own.
 const IMPORT_STATEMENT = /@(import|use|forward)\s+(?:url\(\s*)?(["']?)([^"'()\s;,]+)\2/g;
 const COMMENT = /\/\*[\s\S]*?(?:\*\/|$)/g;
-const SASS_FILE = /\.s[ac]ss$/i;
+// A Sass file, or a component's Sass style block, as `App.vue?vue&type=style&index=0&lang.scss`.
+const SASS_FILE = /\.s[ac]ss$|[?&]lang\.s[ac]ss(?:&|$)/i;
 
 /**
  * Which import reaches a stylesheet a source replaces, however the import names it: relative, from
@@ -53,7 +54,8 @@ export class Imports {
       }
       this.#names.add(path.basename(replaced.from));
 
-      const inPackage = /[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/.exec(replaced.from);
+      // The last `node_modules`, as pnpm's store holds the package under `.pnpm/<name>@<version>/node_modules/`.
+      const inPackage = /.*[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/.exec(replaced.from);
 
       if (inPackage !== null) {
         const name = inPackage[1]!.replaceAll("\\", "/");
@@ -178,10 +180,11 @@ export class Imports {
  * `code`, a stylesheet's, with each import of a replaced stylesheet naming the file it is written
  * to instead, or `undefined` when it imports none. Vite resolves a stylesheet's imports with its
  * own resolver, which reads `resolve.alias` and no plugin, so they are rewritten before it does.
+ * `id` is the stylesheet's module ID, its query kept, which tells a component's Sass block from CSS.
  */
 export async function rewriteImports(
   code: string,
-  file: string,
+  id: string,
   imports: Imports,
   resolve: Resolve,
 ): Promise<string | undefined> {
@@ -189,7 +192,8 @@ export async function rewriteImports(
     return undefined;
   }
 
-  const isSass = SASS_FILE.test(file);
+  const file = id.split("?")[0]!;
+  const isSass = SASS_FILE.test(file) || SASS_FILE.test(id);
   // Comments blanked out, so an import written in one is left alone and every offset still holds.
   const scanned = code.replaceAll(COMMENT, (comment) => comment.replaceAll(/[^\n]/g, " "));
   const replacements: { start: number; end: number; text: string }[] = [];

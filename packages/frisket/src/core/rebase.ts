@@ -81,7 +81,15 @@ export function rebase(css: string, from: string, to: string, edits: Edits | und
       }
       if (url !== undefined) {
         const isQuoted = url.startsWith('"') || url.startsWith("'");
-        const moved = move(isQuoted ? unquote(url) : url);
+        const reference = isQuoted ? unquote(url) : url;
+
+        // Workaround for codenhub/codenhub#1053: the example below names no quoted specifier, which `hub check` reads as an import.
+        // An `@import` by `url()` names a package as its quoted form does, as for a path into `bootstrap`.
+        if (/@import\s*$/.test(css.slice(Math.max(0, offset - 16), offset)) && isPackage(reference, from, paths)) {
+          return match;
+        }
+
+        const moved = move(reference);
 
         if (moved === undefined) {
           return match;
