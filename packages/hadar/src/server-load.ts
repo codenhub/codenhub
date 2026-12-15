@@ -1,5 +1,6 @@
 // `router.load`, which only a server calls. `createRouter` imports it on first use, so no browser downloads it.
 import { RouterError } from "./errors";
+import { loadEntry, scriptBody, stateEntry, streamsSlot } from "./hydration";
 import type { Inspector } from "./inspect";
 import {
   isSameOrigin,
@@ -7,6 +8,7 @@ import {
   type LoadCache,
   type RenderSnapshot,
   type Run,
+  type ScriptWriter,
   type Selection,
   type SlotOutcome,
   type SlotView,
@@ -56,6 +58,13 @@ export interface ServerHost {
 const LOCAL_ORIGIN = "http://localhost";
 
 let nextStream = 0;
+
+// Attached to each render, so `RouterProvider` writes its scripts without the browser's bundle importing the writers.
+const SCRIPTS: ScriptWriter = {
+  streams: streamsSlot,
+  state: (render, serializer) => scriptBody(stateEntry(render, serializer)),
+  load: async (render, slot, serializer) => scriptBody(await loadEntry(render.stream, slot, serializer)),
+};
 
 const hooksOf = (level: BranchMatch["levels"][number]): RouteHooks => level.route.options as RouteHooks;
 
@@ -206,6 +215,7 @@ export async function serverLoad(
       levels: selected.found.levels.map((level) => level.id),
       skip: selected.skip,
       signal,
+      scripts: SCRIPTS,
     });
     if (inspector.has()) {
       inspector.emit({ type: "navigation-commit", url: url.href, kind: undefined, navigation: run.id });

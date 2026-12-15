@@ -96,6 +96,8 @@ const snapshot = (overrides: Partial<RenderSnapshot> = {}): RenderSnapshot => ({
   slots: [null, null],
   action: null,
   signal: new AbortController().signal,
+  // The state entry reads none of the writers.
+  scripts: { streams: () => false, state: () => "", load: async () => "" },
   ...overrides,
 });
 

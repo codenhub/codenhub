@@ -344,6 +344,18 @@ export interface RenderSnapshot {
   readonly action: { readonly level: number; readonly outcome: SlotOutcome } | null;
   /** Aborts when the request's client disconnects or a newer `router.load` replaces the render. */
   readonly signal: AbortSignal;
+  /** Writes the render's scripts; attached by `router.load`, so a browser bundle never carries the writers. */
+  readonly scripts: ScriptWriter;
+}
+
+/** What writes the hydration scripts of a render, for `RouterProvider` on the server. */
+export interface ScriptWriter {
+  /** Whether a slot needs a script of its own, even when its promise has already settled. */
+  streams(slot: SlotView): boolean;
+  /** The body of the render's state script. */
+  state(render: RenderSnapshot, serializer: Serializer): string;
+  /** The body of a slot's script, once its promise settled; never rejects. */
+  load(render: RenderSnapshot, slot: SlotView, serializer: Serializer): Promise<string>;
 }
 
 /** What the router's other modules and entries need from a router that its public interface does not offer. */

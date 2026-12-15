@@ -24,7 +24,7 @@ import {
 import * as React from "react";
 
 import { isEqual } from "./equal";
-import { browserError, streamsSlot, loadEntry, scriptBody, stateEntry } from "./hydration";
+import { browserError } from "./hydration";
 import {
   getInternals,
   isThenable,
@@ -634,13 +634,14 @@ function LoadScript({
   readonly nonce: string | undefined;
 }): ReactNode {
   // Fulfilled once the slot settled, with its success or failure record, so a rejected `load` still gets its script.
-  const body = use(memo(loadScripts, slot, async () => scriptBody(await loadEntry(render.stream, slot, serialize))));
+  const body = use(memo(loadScripts, slot, () => render.scripts.load(render, slot, serialize)));
   return scriptElement(body, nonce);
 }
 
 // On the server, the state script, then one script per `load` that returned a promise, each in its own boundary so
 // it streams as its promise settles, whatever the route tree does with it. A hydrating browser suspends here for
 // good, so React keeps the server's nodes and never runs or queues an entry again; a browser render shows nothing.
+// The script writers come with the render, which only `router.load` makes, so a browser bundle never carries them.
 function HydrationScripts({ router, nonce }: ScriptProps): ReactNode {
   const isServerRender = useSyncExternalStore(subscribeNothing, onClient, onServer);
   if (!isServerRender) {
@@ -653,14 +654,15 @@ function HydrationScripts({ router, nonce }: ScriptProps): ReactNode {
     return typeof document === "undefined" ? null : use(NEVER);
   }
   const { serialize } = internals;
+  const { scripts } = render;
   return [
     scriptElement(
-      memo(stateScripts, render, () => scriptBody(stateEntry(render, serialize))),
+      memo(stateScripts, render, () => scripts.state(render, serialize)),
       nonce,
       "state",
     ),
     ...render.slots.flatMap((slot) =>
-      !slot || !streamsSlot(slot)
+      !slot || !scripts.streams(slot)
         ? []
         : [
             createElement(
