@@ -2,7 +2,7 @@
 title: Temas
 description: Modo claro y oscuro, reemplazar la paleta con los colores de marca, definir una intención propia, fijar un tamaño más denso para una interfaz de aplicación, y cada token de color, intención, base y fuente con su valor por defecto.
 order: 5
-source: 3e53d2d7de19bda57689579ac143269059ad37c7
+source: c691423cb52fd3d37eda20f759a5ecabdad3d711
 ---
 
 # Temas
@@ -237,7 +237,7 @@ Una clase de intención define estos siete huecos, y los componentes los leen. C
 
 El tono strong también tiene que seguir siendo reconociblemente de su propio matiz. En una página oscura, el tono `-100` de cada familia es un tinte pálido casi sin color en tamaños pequeños: un badge success soft y uno destructive soft se leerían los dos como blancos. Por eso los tonos strong oscuros son `-300`, y los tintes bajo ellos son `-900`, que mide 5.0:1 o más dondequiera que un relleno parcial contenga texto, y más de 9:1 sobre la página.
 
-Los tonos strong claros son `-950`, el tono más oscuro, porque una superficie `.solid` neutral es el fondo más difícil que encuentran: un relleno del 20% del color de texto de la página, bajo un componente que conserva el texto de su propia intención. Un paso más claro no aguanta ahí: con `-800`, un botón destructive soft sobre esa superficie midió 3.72:1 en reposo y 2.93:1 bajo el puntero, por debajo del 4.5:1 que necesita el texto normal, y `-900` todavía dejaba los botones soft destructive, success y warning entre 3.56:1 y 4.17:1 bajo el puntero. Con `-950` el mínimo es 5.73:1. El coste es el matiz: en tamaños pequeños, un `.hint.destructive` se lee casi negro junto a un hint neutral.
+Los tonos strong claros de success, warning, destructive e info son `-950`, el tono más oscuro, porque una superficie `.solid` neutral es el fondo más difícil que encuentran: un relleno del 20% del color de texto de la página, bajo un componente que conserva el texto de su propia intención. Un paso más claro no aguanta ahí: con `-800`, un botón destructive soft sobre esa superficie midió 3.72:1 en reposo y 2.93:1 bajo el puntero, por debajo del 4.5:1 que necesita el texto normal, y `-900` todavía dejaba los botones soft destructive, success y warning entre 3.56:1 y 4.17:1 bajo el puntero. Con `-950` el mínimo es 5.73:1. El coste es el matiz: en tamaños pequeños, un `.hint.destructive` se lee casi negro junto a un hint neutral.
 
 Cuando una parte de tu página solo pone texto de intención sobre la propia página, nunca sobre una superficie `.solid`, define ahí un tono strong más claro. Los mensajes de error bajo los campos de un formulario son el caso habitual:
 
