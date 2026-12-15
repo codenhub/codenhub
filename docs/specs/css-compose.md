@@ -151,5 +151,5 @@ The maintainer decided on 2026-12-15:
 - **`@codenhub/styles`** implements `compose` in its source, as [its design](../../packages/styles/docs/internal/compose.md) records, in a minor release that raises its `frisket` peer to `^0.3.0`.
 - **`@codenhub/icons`** may implement it later; nothing here asks it to.
 - **`frisket` 0.6.0** adds `compose` to `css(file)`. A `@compose` that failed with `no source composes` can now succeed. A configuration that lists a `css(file)` before a package source, with a class both define, gets the stylesheet's rules where it got the package's, which the changelog says.
-- **The next minor release of `frisket`** adds `variants` to the source and writes a composed class under a variant. A page whose markup already holds such a word, as `md:btn-save`, gets a rule it did not have, which the changelog says.
+- **`frisket` 0.7.0** adds `variants` to the source and writes a composed class under a variant. A page whose markup already holds such a word, as `md:btn-save`, gets a rule it did not have, which the changelog says.
 - **`@codenhub/styles` and `@codenhub/icons`** give `VARIANTS` as their `variants`, in the minor releases that raise their `frisket` peer to that release.
