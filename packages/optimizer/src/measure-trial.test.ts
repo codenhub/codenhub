@@ -30,6 +30,8 @@ it("times through the first result, reuses the module and checks every batch", a
   expect(trial?.sample.throughFirstUse).toBeGreaterThanOrEqual(trial!.sample.startup);
   expect(trial?.sample.cachedImport).toBeGreaterThan(0);
   expect(trial?.sample.perCall).toBeGreaterThan(0);
+  const withoutCached = await measureTrial({ ...options, batches: 1, cachedImports: 0 });
+  expect(withoutCached?.sample.cachedImport).toBeUndefined();
   expect(await measureTrial({ ...options, batches: 3 })).toBeNull();
 });
 

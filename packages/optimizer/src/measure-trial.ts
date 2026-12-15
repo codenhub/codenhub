@@ -95,13 +95,16 @@ export async function measureTrial({
     const bytes = (workload - overhead) / batch;
     allocatedBytesPerCall = Number.isFinite(bytes) ? Math.max(0, bytes) : null;
   }
-  const cached = performance.now();
-  for (let i = 0; i < cachedImports; i++) {
-    // oxlint-disable-next-line no-await-in-loop -- time sequential hits on this context's module cache.
-    if ((await import(moduleUrl)) !== module) {
-      return null;
+  let cachedImport: number | undefined;
+  if (cachedImports > 0) {
+    const cached = performance.now();
+    for (let i = 0; i < cachedImports; i++) {
+      // oxlint-disable-next-line no-await-in-loop -- time sequential hits on this context's module cache.
+      if ((await import(moduleUrl)) !== module) {
+        return null;
+      }
     }
+    cachedImport = (performance.now() - cached) / cachedImports;
   }
-  const cachedImport = (performance.now() - cached) / cachedImports;
   return { sample: { startup, firstUse, perCall, throughFirstUse, cachedImport }, inspected, allocatedBytesPerCall };
 }

@@ -23,7 +23,7 @@ async function run() {
     warmup: policy.warmup,
     batch: policy.batch,
     batches: Number(batches),
-    cachedImports: policy.cachedImports,
+    cachedImports: probe ? policy.cachedImports : 0,
     allocated,
     allocationRounds: policy.allocationRounds,
   });

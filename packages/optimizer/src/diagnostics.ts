@@ -18,15 +18,20 @@ export interface Runtime {
   cores: number;
 }
 
-function summarize(samples: Sample[]) {
+function summarize(samples: Sample[], fallbackCachedImport?: number | null) {
   function resolved(key: keyof Sample) {
     const times = samples.map((sample) => sample[key] ?? 0);
     return times.length && times.every((value) => Number.isFinite(value) && value > 0) ? median(times) : null;
   }
+  const cachedImport =
+    resolved("cachedImport") ??
+    (typeof fallbackCachedImport === "number" && Number.isFinite(fallbackCachedImport) && fallbackCachedImport > 0
+      ? fallbackCachedImport
+      : null);
   return {
     startup: resolved("startup"),
     throughFirstUse: resolved("throughFirstUse"),
-    cachedImport: resolved("cachedImport"),
+    cachedImport,
   };
 }
 
@@ -51,14 +56,20 @@ export function diagnostics(
   comparison: Pair[],
   memory: { before: Memory | null; after: Memory | null },
   runtime: Runtime | null = null,
+  cachedImport?: { before: number | null; after: number | null },
 ) {
   const paired = comparison.length === policy.pairs;
   return {
     batches,
     calls: batches * policy.batch,
     cachedImports: policy.cachedImports,
-    before: summarize(paired ? comparison.map((pair) => pair.baseline) : baseline),
-    after: paired ? summarize(comparison.map((pair) => pair.candidate)) : null,
+    before: summarize(paired ? comparison.map((pair) => pair.baseline) : baseline, cachedImport?.before),
+    after: paired
+      ? summarize(
+          comparison.map((pair) => pair.candidate),
+          cachedImport?.after,
+        )
+      : null,
     memory: { before: normalize(memory.before), after: normalize(memory.after) },
     // Everything a rerun has to hold fixed to reproduce these numbers and the decision.
     reproducibility: {

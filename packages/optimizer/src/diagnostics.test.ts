@@ -13,3 +13,11 @@ it("reports a missing or malformed memory field as unavailable", () => {
   });
   expect(report.reproducibility).toMatchObject({ runtime: null, observed: 1, seed: policy.seed, pairs: policy.pairs });
 });
+
+it("uses probe cachedImport timings when timing samples omit cached imports", () => {
+  const sample = { startup: 1, firstUse: 1, perCall: 1, throughFirstUse: 2 };
+  const pairs = Array.from({ length: policy.pairs }, () => ({ baseline: sample, candidate: sample }));
+  const report = diagnostics(1, [], pairs, { before: null, after: null }, null, { before: 0.004, after: 0.005 });
+  expect(report.before.cachedImport).toBe(0.004);
+  expect(report.after?.cachedImport).toBe(0.005);
+});
