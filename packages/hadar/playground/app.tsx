@@ -547,9 +547,7 @@ export const createPlaygroundRouter = ({ basePath, navigation, animate }: Playgr
             guestbookLoads += 1;
             return { loads: guestbookLoads };
           },
-          // The return type is written out: inferring it would check the `redirect()` call, whose target is
-          // typed through `Register`, which is this router.
-          action: ({ formData }): { readonly name: string } => {
+          action: ({ formData }) => {
             const name = String(formData.get("name") ?? "");
             if (formData.get("intent") === "redirect") {
               throw redirect("/guestbook", { search: { signed: name } });
