@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire, SourceMap } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -534,6 +534,117 @@ describe("frisket/postcss: a plain stylesheet", () => {
     const input = `@import "./other/widgets.css";`;
 
     expect((await run(input, { sources: [cssFile("src/vendor/widgets.css")] })).css).toBe(input);
+  });
+});
+
+describe("frisket/postcss: a listed stylesheet of a package", () => {
+  const BOOTSTRAP = ".btn{color:red}.card{color:blue}";
+  const LISTED = "./node_modules/bootstrap/dist/css/bootstrap.css";
+
+  /* `bootstrap` as pnpm installs it: a link in `node_modules` to its folder in
+     `node_modules/.pnpm`, its stylesheet named by its `style` field. */
+  beforeEach(async () => {
+    const store = "node_modules/.pnpm/bootstrap@5.3.9/node_modules/bootstrap";
+
+    await writeFiles({
+      "index.html": `<button class="btn">Save</button>`,
+      [`${store}/package.json`]: JSON.stringify({
+        name: "bootstrap",
+        main: "dist/js/bootstrap.js",
+        style: "dist/css/bootstrap.css",
+      }),
+      [`${store}/dist/css/bootstrap.css`]: BOOTSTRAP,
+      [`${store}/dist/css/bootstrap-grid.css`]: ".row{display:flex}",
+      [`${store}/dist/js/bootstrap.js`]: "",
+      "node_modules/other/package.json": JSON.stringify({ name: "other", style: "other.css" }),
+      "node_modules/other/other.css": ".other{color:gray}",
+    });
+    // A junction needs no privilege on Windows, and is a plain link elsewhere.
+    await symlink(path.join(project, store), path.join(project, "node_modules", "bootstrap"), "junction");
+  });
+
+  it.each([
+    `@import "bootstrap/dist/css/bootstrap.css";`,
+    `@import 'bootstrap/dist/css/bootstrap';`,
+    `@import url("bootstrap/dist/css/bootstrap.css");`,
+    `@import url(bootstrap/dist/css/bootstrap.css);`,
+    `@import "~bootstrap/dist/css/bootstrap.css";`,
+    `@import "bootstrap";`,
+    `@import "~bootstrap";`,
+  ])("is trimmed where a stylesheet imports it by its package: %s", async (input) => {
+    expect((await run(input, { sources: [LISTED] })).css).toBe(".btn{color:red}");
+  });
+
+  it("is trimmed where an import reaches it through the package's exports, by the style condition", async () => {
+    await writeFiles({
+      "node_modules/kit/package.json": JSON.stringify({
+        name: "kit",
+        exports: {
+          ".": { types: "./index.d.ts", import: "./index.js", style: "./dist/kit.css" },
+          "./css/*": { style: "./dist/*" },
+        },
+      }),
+      "node_modules/kit/index.js": "",
+      "node_modules/kit/dist/kit.css": BOOTSTRAP,
+    });
+
+    const sources = ["./node_modules/kit/dist/kit.css"];
+
+    expect((await run(`@import "kit";`, { sources })).css).toBe(".btn{color:red}");
+    expect((await run(`@import "kit/css/kit.css";`, { sources })).css).toBe(".btn{color:red}");
+  });
+
+  it("is resolved from the importing stylesheet's folder, as the nearest node_modules holds the package", async () => {
+    await writeFiles({
+      "app/node_modules/bootstrap/package.json": JSON.stringify({ name: "bootstrap", style: "bootstrap.css" }),
+      "app/node_modules/bootstrap/bootstrap.css": ".nested{color:red}",
+    });
+
+    const input = `@import "bootstrap";`;
+    const from = path.join(project, "app", "src", "app.css");
+
+    expect((await run(input, { sources: [LISTED] }, from)).css).toBe(input);
+    expect((await run(input, { sources: ["./app/node_modules/bootstrap/bootstrap.css"] }, from)).css).toBe("");
+  });
+
+  it.each([
+    `@import "bootstrap/dist/css/bootstrap-grid.css";`,
+    `@import "other";`,
+    `@import "missing/dist/missing.css";`,
+    `@import "https://cdn.example/bootstrap.css";`,
+  ])("leaves an import that reaches another stylesheet as written: %s", async (input) => {
+    expect((await run(input, { sources: [LISTED] })).css).toBe(input);
+  });
+
+  it("is trimmed in place when PostCSS processes it through the package's link, as a JavaScript import has a bundler do", async () => {
+    const from = path.join(project, "node_modules", "bootstrap", "dist", "css", "bootstrap.css");
+
+    expect((await run(BOOTSTRAP, { sources: [LISTED] }, from)).css).toBe(".btn{color:red}");
+  });
+
+  /* A bare entry names no file, so the plugin reads the import as the
+     package's and fails on the file, rather than ship the whole stylesheet. */
+  it.each([`@import "bootstrap/dist/css/bootstrap.css";`, `@import "bootstrap";`])(
+    "fails naming the plugin and the path to list for a bare entry an import reaches: %s",
+    async (input) => {
+      const error = await run(input, { sources: ["bootstrap/dist/css/bootstrap.css"] }).then(
+        () => undefined,
+        (failure: unknown) => failure as Error,
+      );
+
+      expect(error?.message).toMatch(
+        /^frisket\/postcss: cannot read bootstrap\/dist\/css\/bootstrap\.css; a package's stylesheet is listed by its path, as "\.\/node_modules\/bootstrap\/dist\/css\/bootstrap\.css": ENOENT/,
+      );
+      expect(error?.cause).toBeUndefined();
+    },
+  );
+
+  it("fails naming the plugin for a bare entry PostCSS processes the file of", async () => {
+    const from = path.join(project, "node_modules", "bootstrap", "dist", "css", "bootstrap.css");
+
+    await expect(run(BOOTSTRAP, { sources: ["bootstrap/dist/css/bootstrap.css"] }, from)).rejects.toThrow(
+      /^frisket\/postcss: cannot read bootstrap\/dist\/css\/bootstrap\.css; a package's stylesheet is listed by its path/,
+    );
   });
 });
 
