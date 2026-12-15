@@ -250,13 +250,24 @@ function asRecord(value: unknown, field: string, fail: (reason: string) => never
     : fail(`${field} must be an object`);
 }
 
+/** The `printWidth` in `.oxfmtrc.json`, which `size.json` is formatted to. */
+const PRINT_WIDTH = 120;
+
+/** An array of strings as `JSON.stringify` indents it: the opening line, one string per line, the closing line. */
+const STRING_ARRAY = /^(.*\[)\n((?: +"(?:[^"\\\n]|\\.)*",?\n)+) *(\],?)$/gmu;
+
 /**
- * Writes a size report the way `size.json` stores it.
+ * Writes a size report the way `size.json` stores it, which is also how `oxfmt` prints it, so a cut passes the
+ * format check: an import list goes on one line when that line fits in the print width.
  * @param report Report to write.
  * @returns File contents, with a trailing newline.
  */
 export function serializeSizeReport(report: SizeReport): string {
-  return `${JSON.stringify(report, undefined, 2)}\n`;
+  const indented = JSON.stringify(report, undefined, 2);
+  return `${indented.replace(STRING_ARRAY, (array: string, start: string, items: string, end: string) => {
+    const line = `${start}${items.trim().split(/\n */u).join(" ")}${end}`;
+    return line.length <= PRINT_WIDTH ? line : array;
+  })}\n`;
 }
 
 /**
