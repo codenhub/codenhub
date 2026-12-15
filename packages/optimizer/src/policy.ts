@@ -225,14 +225,26 @@ export function decide({ calibration, comparison, budget, contract, deltas }: Ev
   if (missing || contract !== "passed") {
     return verdict("inconclusive", missing ?? "Contract checks incomplete.");
   }
-  if (!deltas.some((delta) => delta < 0)) {
+  const smaller = deltas.some((delta) => delta < 0);
+  const fasterPerCall = Boolean(result.perCall && result.perCall.relative.upper < 0);
+  if (!smaller && !fasterPerCall) {
     return verdict("no improvement", "No smaller consumer bundle.");
   }
-  if (result.perCall && result.perCall.relative.lower > 0 && !coversMargin) {
+  if (smaller && result.perCall && result.perCall.relative.lower > 0 && !coversMargin) {
     return verdict("review", "Recurring cost lacks a demonstrated 2x saving. Withhold recommendation.");
   }
   if (slower || deltas.some((delta) => delta > 0)) {
-    return verdict("review", "A required workload slowed or another bundle grew.");
+    return verdict(
+      "review",
+      smaller
+        ? "A required workload slowed or another bundle grew."
+        : "Faster with a larger bundle or another slower phase.",
+    );
   }
-  return verdict("recommend", "Smaller with verified contracts and calibrated timings.");
+  return verdict(
+    "recommend",
+    smaller
+      ? "Smaller with verified contracts and calibrated timings."
+      : "Faster with verified contracts and calibrated timings.",
+  );
 }

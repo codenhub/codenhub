@@ -79,6 +79,17 @@ describe("replaying a comparison", () => {
     expect(decide({ ...evidence, deltas: [-1, 1] }).outcome).toBe("review");
     expect(decide({ ...evidence, contract: "unverified" }).outcome).toBe("inconclusive");
   });
+  it("recommends a calibrated perCall speedup with no growth and reviews one that grows a bundle", () => {
+    const faster = samples(-0.15, 2);
+    expect(decide({ ...evidence, comparison: faster, deltas: [0] })).toMatchObject({
+      outcome: "recommend",
+      reason: "Faster with verified contracts and calibrated timings.",
+    });
+    expect(decide({ ...evidence, comparison: faster, deltas: [16] })).toMatchObject({
+      outcome: "review",
+      reason: "Faster with a larger bundle or another slower phase.",
+    });
+  });
   it.each([
     ["a non-numeric timing", { comparison: [{ ...evidence.comparison[0], candidate: { startup: "1" } }] }],
     ["a missing side", { calibration: [{ baseline: evidence.calibration[0].baseline }] }],
