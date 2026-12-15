@@ -90,6 +90,30 @@ describe("compileRoutes", () => {
       expect(leafPattern(routes, "/notes/x")).toBe("/*");
     });
 
+    const failing = new SyntaxError("Cannot convert abc to a BigInt");
+    it.each([
+      ["a function that throws", () => route("/n/:id", { params: ({ id }) => ({ id: BigInt(id) }) })],
+      [
+        "a schema whose validate throws",
+        () =>
+          route("/n/:id", {
+            params: {
+              "~standard": {
+                version: 1 as const,
+                vendor: "test",
+                validate: (): { value: { id: bigint } } => {
+                  throw failing;
+                },
+              },
+            },
+          }),
+      ],
+    ])("treats %s as rejecting the URL, so it falls through", (_, build) => {
+      const routes = [build(), route("/*")];
+      expect(leafPattern(routes, "/n/abc")).toBe("/*");
+      expect(leafPattern([build()], "/n/abc")).toBeNull();
+    });
+
     it("throws for a schema that validates asynchronously", () => {
       const schema = {
         "~standard": {

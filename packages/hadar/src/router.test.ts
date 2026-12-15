@@ -4200,3 +4200,38 @@ describe("pages on an opaque origin", () => {
     expect(preload).not.toHaveBeenCalled();
   });
 });
+
+describe("params parsers that throw", () => {
+  const tree = [
+    route("/"),
+    route("/n/:id", { params: ({ id }) => ({ id: BigInt(id) }) }),
+    route("/n/*"),
+    route("/*", { notFound: true }),
+  ];
+
+  it("lets router.match fall through to the next route", () => {
+    expect(createRouter({ routes: tree }).match("/n/abc").at(-1)?.pattern).toBe("/n/*");
+  });
+
+  it("starts on the route the URL falls through to", () => {
+    const { router, start } = setup({ url: "https://app.test/n/abc", routes: tree });
+    start();
+    expect(patternsOf(router.getState())).toEqual(["/n/*"]);
+  });
+
+  it("navigates to the route the URL falls through to", async () => {
+    const { router, start } = setup({ routes: tree });
+    start();
+    await expect(router.navigate(new URL("https://app.test/n/abc"))).resolves.toBe(true);
+    expect(patternsOf(router.getState())).toEqual(["/n/*"]);
+  });
+
+  it("loads a request for the URL as not found instead of failing", async () => {
+    const router = createRouter({
+      routes: [route("/n/:id", { params: ({ id }) => ({ id: BigInt(id) }) }), route("/*", { notFound: true })],
+    });
+    const result = await router.load("/n/abc");
+    expect(result.status).toBe(404);
+    expect(patternsOf(result.state)).toEqual(["/*"]);
+  });
+});

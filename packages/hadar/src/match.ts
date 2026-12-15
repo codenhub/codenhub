@@ -108,7 +108,8 @@ const decodeSegment = (segment: string): string | null => {
 type ParamsParser = (params: Readonly<Record<string, unknown>>) => object | null;
 
 // The params a route's `params` option reads from its own pattern's, or `null` when it rejects them, so the route
-// does not match the URL.
+// does not match the URL. A parser that throws, such as `BigInt("abc")`, rejects them too: the URL is input, and
+// matching never throws on one.
 const parserOf = (route: AnyRoute, names: readonly string[]): ParamsParser | null => {
   if (isGroup(route)) {
     return null;
@@ -123,9 +124,18 @@ const parserOf = (route: AnyRoute, names: readonly string[]): ParamsParser | nul
       own[name] = params[name];
     }
     if (typeof parse === "function") {
-      return parse(own) ?? null;
+      try {
+        return parse(own) ?? null;
+      } catch {
+        return null;
+      }
     }
-    const result = parse["~standard"].validate(own);
+    let result: ReturnType<(typeof parse)["~standard"]["validate"]>;
+    try {
+      result = parse["~standard"].validate(own);
+    } catch {
+      return null;
+    }
     if (isThenable(result)) {
       throw invalidRoute(
         `The params schema of "${route.pattern}" validates asynchronously; it must validate synchronously.`,
