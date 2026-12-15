@@ -38,6 +38,42 @@ A guard that throws something other than `redirect()` or `notFound()` makes `rou
 
 A router holds the state of the page it rendered, so it serves one request: create it inside the handler, as above, and give it the request's own `context`, such as an API client acting for the request's user. A router shared between requests would mix one user's page into another's. For the same reason, `router.load` throws `router.running` on a router that `start()` is handling.
 
+### Headers and cookies from an action
+
+`result.status` and `result.redirect` are all the router says about the response. For an action that sets a cookie, such as a sign-in, or answers with a status of its own, such as 422 for a form with errors, give the request's `context` an object for the response, and apply it in the handler:
+
+```ts
+export async function handle(request: Request): Promise<Response> {
+  const response: { status?: number; headers: Headers } = { headers: new Headers() };
+  const router = createRouter({ routes, context: { api: apiFor(request), response } });
+  const result = await router.load(request.url, { request });
+  if (result.redirect !== null) {
+    response.headers.set("Location", result.redirect);
+    return new Response(null, { status: result.status, headers: response.headers });
+  }
+  const html = await render(result.state);
+  // The action's status replaces a 200, never a 404 or a 500.
+  const status = result.status === 200 ? (response.status ?? 200) : result.status;
+  return new Response(html, { status, headers: response.headers });
+}
+```
+
+```ts
+route("/sign-in", {
+  action: async ({ formData, context }) => {
+    const session = await context.api.signIn(String(formData.get("email")), String(formData.get("password")));
+    if (!session) {
+      if (context.response) context.response.status = 422;
+      return { error: "Wrong email or password" };
+    }
+    context.response?.headers.append("Set-Cookie", `session=${session.id}; Path=/; HttpOnly; Secure; SameSite=Lax`);
+    throw redirect("/");
+  },
+});
+```
+
+Declare `response` as optional in `Register`'s `context`, as `response?: { status?: number; headers: Headers }`: the router in the browser gets a context without one, and when the action runs there, after the app has loaded, the cookie has to come from the server's API, such as `context.api.signIn`'s own response. Each request creates its own router and its own `response`, so one user's cookie never reaches another's response.
+
 ### Safe to import on a server
 
 Every entry of the package imports on a server without touching browser globals, so the route tree, with its React components, can be shared between server and browser. Without a document, a router has no history: `navigate()`, `reload()`, and `invalidate()` reject with `router.no_navigation`, and `start()` does nothing. `href()`, `match()`, `preload()`, and `load()` work as in the browser.

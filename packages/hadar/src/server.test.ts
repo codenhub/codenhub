@@ -247,3 +247,59 @@ describe("loadScripts", () => {
     expect(await next).toEqual({ done: true, value: undefined });
   });
 });
+
+// The pattern docs/server.md's "Headers and cookies from an action" shows.
+describe("a response the context carries", () => {
+  interface ResponseContext {
+    readonly response: { status?: number; readonly headers: Headers };
+  }
+
+  const routes = [
+    route("/sign-in", {
+      action: async ({ formData, context }) => {
+        const { response } = context as ResponseContext;
+        if (formData.get("password") !== "right") {
+          response.status = 422;
+          return { error: "Wrong password" };
+        }
+        response.headers.append("Set-Cookie", "session=abc; Path=/; HttpOnly; Secure; SameSite=Lax");
+        throw redirect("/");
+      },
+    }),
+    route("/"),
+  ];
+
+  const handle = async (request: Request): Promise<Response> => {
+    const response: ResponseContext["response"] = { headers: new Headers() };
+    const router = createRouter({ routes, context: { response } });
+    const result = await router.load(request.url, { request });
+    if (result.redirect !== null) {
+      response.headers.set("Location", result.redirect);
+      return new Response(null, { status: result.status, headers: response.headers });
+    }
+    const status = result.status === 200 ? (response.status ?? 200) : result.status;
+    return new Response("page", { status, headers: response.headers });
+  };
+
+  const signIn = (password: string) =>
+    handle(new Request("https://app.test/sign-in", { method: "POST", body: new URLSearchParams({ password }) }));
+
+  it("sends the cookie an action set with its redirect", async () => {
+    const response = await signIn("right");
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toBe("/");
+    expect(response.headers.getSetCookie()).toEqual(["session=abc; Path=/; HttpOnly; Secure; SameSite=Lax"]);
+  });
+
+  it("answers with the status an action set", async () => {
+    const response = await signIn("wrong");
+    expect(response.status).toBe(422);
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("keeps each request's response apart", async () => {
+    const [wrong, right] = await Promise.all([signIn("wrong"), signIn("right")]);
+    expect(wrong.headers.getSetCookie()).toEqual([]);
+    expect(right.headers.getSetCookie()).toHaveLength(1);
+  });
+});
