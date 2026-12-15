@@ -630,7 +630,7 @@ describe("pendingComponent", () => {
       results.set(q, result);
       return result.promise;
     };
-    const Search = (): ReactNode => use(resultOf(String(useRoute("/" as never).search.q)));
+    const Search = (): ReactNode => use(resultOf(String((useRoute("/" as never).search as { q: string }).q)));
     navigation = new FakeNavigation("https://app.test/?q=a");
     vi.stubGlobal("navigation", asNavigation(navigation));
     const router = createRouter({

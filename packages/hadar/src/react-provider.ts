@@ -167,8 +167,8 @@ function Content({ clock, children }: { readonly clock: PendingClock; readonly c
   // Runs each time the content shows, including again after React hid it for a later suspension, so that suspension
   // waits its own delay and minimum instead of the spent ones.
   useLayoutEffect(() => {
-    clock.delay = undefined;
-    clock.minimum = undefined;
+    delete clock.delay;
+    delete clock.minimum;
   }, [clock]);
   return children;
 }
