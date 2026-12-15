@@ -295,21 +295,17 @@ Most navigations render at once, so delay the indicator, or it flashes on every 
 
 ## Lazy routes
 
-A route's component can be a `React.lazy` component, so a page's code loads only when someone opens it:
-
-```tsx
-const Settings = lazy(() => import("./settings"));
-
-route("/settings/:section?", { component: Settings });
-```
-
-To start loading the code before the click, use `lazyRoute` instead, and `<Link>` starts the import as soon as the user rests the mouse on the link, touches it, or focuses it. It also reloads the page once when the import fails after a deploy, as [Loading ahead](routes.md#loading-ahead) describes:
+To load a page's code only when someone opens it, give the route `lazyRoute`, which also starts the import as soon as the user rests the mouse on a `<Link>` to it, touches it, or focuses it:
 
 ```tsx
 import { lazyRoute } from "hadar/react";
 
 route("/settings/:section?", { ...lazyRoute(() => import("./settings")) });
 ```
+
+When the import fails after a deploy, it reloads the page to load the new build, as [Loading ahead](routes.md#loading-ahead) describes. When it fails otherwise, such as while the browser is offline, the error reaches the route's [`errorComponent`](#when-a-page-fails), and its `retry()`, or a later visit to the page, imports the module again.
+
+A `React.lazy` component also works as a route's `component`, such as `component: lazy(() => import("./settings"))`, but its code starts loading only when the page renders, and once its import has failed it stays failed: `retry()` and later visits show the same error until the page is loaded again.
 
 ## Scroll, focus, and announcements
 

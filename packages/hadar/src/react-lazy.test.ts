@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { asNavigation, FakeNavigation } from "./memory-navigation";
 import { lazyRoute, Outlet, RouterProvider, useRoute } from "./react";
-import type { LazyRoute } from "./react";
+import type { LazyRoute, RouteErrorProps } from "./react";
 import { createRouter, route } from "./router";
 import type { AnyRoute, AnyRouter } from "./types";
 
@@ -189,5 +189,51 @@ describe("lazyRoute", () => {
     await failAt();
     expect(text()).toBe("error Error: missing chunk");
     expect(sessionStorage.getItem("hadar:reloaded")).toBeNull();
+  });
+
+  describe("after an import that failed offline", () => {
+    const Failed = ({ retry }: RouteErrorProps): ReactNode =>
+      createElement("button", { onClick: () => void retry() }, "failed");
+
+    // The first import fails while the browser is offline, so the page shows the error instead of reloading.
+    const failOffline = async (): Promise<ReturnType<typeof vi.fn>> => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+      const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      const importer = vi.fn(async (): Promise<{ default: ComponentType }> => {
+        if (!navigator.onLine) {
+          throw new TypeError("Failed to fetch dynamically imported module");
+        }
+        return { default: () => "settings" };
+      });
+      provide([
+        route("/", { component: Home }),
+        route("/settings", { ...lazyRoute(importer), errorComponent: Failed }),
+      ]);
+      await act(async () => {
+        void navigation.navigate("/settings");
+      });
+      expect(text()).toBe("failed");
+      // Once: the navigation's preload and the component share the import, and rendering never starts another.
+      expect(importer).toHaveBeenCalledTimes(1);
+      online.mockReturnValue(true);
+      return importer;
+    };
+
+    it("imports again and renders the page on retry", async () => {
+      const importer = await failOffline();
+      await act(async () => container.querySelector("button")?.click());
+      expect(text()).toBe("settings");
+      expect(importer).toHaveBeenCalledTimes(2);
+      expect(sessionStorage.getItem("hadar:reloaded")).toBeNull();
+    });
+
+    it("imports again and renders the page when a later navigation returns to it", async () => {
+      await failOffline();
+      await go("/");
+      expect(text()).toBe("home");
+      await go("/settings");
+      expect(text()).toBe("settings");
+    });
   });
 });
