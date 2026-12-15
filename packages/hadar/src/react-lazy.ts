@@ -4,22 +4,25 @@ import { createElement, use, type ReactNode } from "react";
 import { componentOf } from "./react-component";
 import type { LazyRoute } from "./react-types";
 
-// When the app last reloaded for a missing module, so a module that is missing in the page the reload opened too
-// is reported instead of reloading again.
+// When the app last reloaded for a missing module, from `Date.now()`, so a module that is still missing right
+// after that reload is reported instead of reloading again.
 const RELOADED_KEY = "hadar:reloaded";
-const RELOAD_WINDOW = 10_000;
+// Long enough for a slow load to fail again inside it; short enough that a later deploy reloads again.
+const RELOAD_WINDOW = 5 * 60_000;
 
 // A module a deploy removed fails to import until the page loads again with the new build's HTML. Never reloads
-// the page a reload opened, measured from its start so a slow load still counts, nor without session storage to
-// remember it, so a module that is broken rather than stale cannot reload the page in a loop. Offline, a reload
-// would only show the browser's offline page.
+// within `RELOAD_WINDOW` of the last reload, nor without session storage to remember it, so a module that is broken
+// rather than stale reloads the page at most once per window, and only when a navigation reaches it. A reload
+// stored in the future, after the clock was set back, counts as old. Offline, a reload would only show the
+// browser's offline page.
 const reloadForMissingModule = (): boolean => {
   try {
-    const last = Number(sessionStorage.getItem(RELOADED_KEY));
-    if (navigator.onLine === false || last > performance.timeOrigin - RELOAD_WINDOW) {
+    const now = Date.now();
+    const elapsed = now - Number(sessionStorage.getItem(RELOADED_KEY));
+    if (navigator.onLine === false || (elapsed >= 0 && elapsed < RELOAD_WINDOW)) {
       return false;
     }
-    sessionStorage.setItem(RELOADED_KEY, String(Date.now()));
+    sessionStorage.setItem(RELOADED_KEY, String(now));
   } catch {
     return false;
   }
@@ -30,8 +33,8 @@ const reloadForMissingModule = (): boolean => {
 /**
  * Splits a route's component into its own module, loaded when a navigation enters the route or a link to it
  * is pointed at, whichever comes first. When the module fails to load, as it does once a deploy has removed it,
- * the page reloads to fetch the new build, once; a module that fails again in the reloaded page, or while the
- * browser is offline, is thrown to the error boundary, and imported again by the error component's `retry()` or
+ * the page reloads to fetch the new build; a module that fails again within five minutes of that reload, or while
+ * the browser is offline, is thrown to the error boundary, and imported again by the error component's `retry()` or
  * the next navigation to the route.
  *
  * @example
