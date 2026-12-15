@@ -86,15 +86,15 @@ const result = await router.load(request.url, { request });
 
 `router.load` reads the form from the request and answers with a status for the response:
 
-| What happened                           | `result.status` | `result.redirect` |
-| --------------------------------------- | --------------- | ----------------- |
-| The action threw `redirect()`           | 303             | the target's href |
-| The action returned a value             | 200             | `null`            |
-| The action threw `notFound()`           | 404             | `null`            |
-| The action threw anything else          | 500             | `null`            |
-| No route of the page has an action      | 405             | `null`            |
-| No route matches, or a `notFound` route | 404             | `null`            |
-| The body is not form data, such as JSON | 415             | `null`            |
+| What happened                                             | `result.status`                   | `result.redirect` |
+| --------------------------------------------------------- | --------------------------------- | ----------------- |
+| The action threw `redirect()`                             | 303                               | the target's href |
+| The action returned a value                               | 200, or 404 on a `notFound` route | `null`            |
+| The action threw `notFound()`                             | 404                               | `null`            |
+| The action threw anything else                            | 500                               | `null`            |
+| No route of the page has an action                        | 405                               | `null`            |
+| No route matches, or a `notFound` route without an action | 404                               | `null`            |
+| The body is not form data, such as JSON                   | 415                               | `null`            |
 
 For a 303, send the redirect and stop: the browser then loads the target with a GET, so reloading it does not post the form again. That is why a successful save should end in `redirect()`: a page rendered from a POST that returned a value is resubmitted when the user reloads it, after the browser asks. For a 200, render the page as usual: the action's value is on the page's matches, and `useRoute(pattern).action` reads it in the server render as in the browser. In the action, `request` holds the server's request, such as to read a cookie; in the browser it is `undefined`. To set a cookie or answer with a status of the action's own, such as 422 for a form with errors, the server passes an object for the response in each request's `context`, as [Headers and cookies from an action](server.md#headers-and-cookies-from-an-action) shows.
 
