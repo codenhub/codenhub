@@ -123,7 +123,10 @@ export async function serverLoad(host: ServerHost, path: URL | string, request?:
     let action: Action = null;
     if (submission && location) {
       if (!selected.found.levels.some((level) => hooksOf(level).action !== undefined)) {
-        status = 405;
+        // A page that does not exist stays a 404, whatever the method.
+        if (status !== 404) {
+          status = 405;
+        }
       } else {
         let form: FormData | null;
         try {

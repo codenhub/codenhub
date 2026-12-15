@@ -3438,6 +3438,17 @@ describe("server rendering", () => {
     expect(action).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    { name: "no route matches", routes: [route("/save", { action: () => 1 })] },
+    {
+      name: "only a notFound route matches",
+      routes: [route("/save", { action: () => 1 }), route("/*", { notFound: true })],
+    },
+  ])("answers 404, not 405, to a submission where $name", async ({ routes }) => {
+    const router = createRouter({ routes });
+    expect((await router.load("https://app.test/gone", { request: post() })).status).toBe(404);
+  });
+
   it("distinguishes synchronous errors from those that settle after the shell", async () => {
     const fail = () => {
       throw new Error("unavailable");
