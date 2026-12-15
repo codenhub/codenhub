@@ -55,11 +55,21 @@ export function isExcluded(exclude: readonly string[], base: string, file: strin
 export function assertNoFolder(exclude: readonly string[], base: string): void {
   for (const glob of exclude) {
     if (fs.statSync(path.resolve(base, glob), { throwIfNoEntry: false })?.isDirectory()) {
-      const folder = glob.replace(/[\\/]+$/, "");
-
       throw new Error(
-        `content "!${glob}" is a folder, and leaves out no file; leave out the files in it, as in "!${folder}/**".`,
+        `content "!${glob}" is a folder, and leaves out no file; leave out the files in it, as in "!${trimSeparators(glob)}/**".`,
       );
     }
   }
+}
+
+/* A loop rather than `/[\\/]+$/`, which retries from every separator in a run
+   of them and takes quadratic time on an entry of many slashes. */
+function trimSeparators(glob: string): string {
+  let end = glob.length;
+
+  while (end > 0 && (glob[end - 1] === "/" || glob[end - 1] === "\\")) {
+    end -= 1;
+  }
+
+  return glob.slice(0, end);
 }
