@@ -393,7 +393,7 @@ Close the preview with Back, for example by calling `history.back()`. When Back 
 
 ## When a page fails
 
-Give a route an `errorComponent` to show in its place when it, or a route below it without its own, throws while rendering, such as when its [`load`](routes.md#loading-data) failed. The layouts above it stay on screen:
+Give a route an `errorComponent` to show in its place when it, or a route below it without its own, throws while rendering, such as when its [`load`](routes.md#loading-data) failed, or when its [`guard`](routes.md#guards-and-redirects) threw something other than a redirect or `notFound()`. The layouts above it stay on screen:
 
 ```tsx
 import { isNotFound } from "hadar";

@@ -314,6 +314,85 @@ describe("errorComponent", () => {
     expect(text()).toBe("home");
   });
 
+  describe("a guard that throws", () => {
+    let isFailing: boolean;
+    const guard = (): void => {
+      if (isFailing) {
+        throw new Error("no session");
+      }
+    };
+
+    beforeEach(() => {
+      isFailing = true;
+    });
+
+    it("shows its route's errorComponent after a link click, though the page reads no data", async () => {
+      provide([
+        route("/", { component: Layout }, (route) => [
+          route("/", { component: Home }),
+          route("/notes", { component: () => "notes", errorComponent: Failed, guard }),
+        ]),
+      ]);
+      await go("/notes");
+      expect(text()).toBe("layout:failed: no session");
+    });
+
+    it("shows the error of a nested level's guard under its parent layout", async () => {
+      provide([
+        route("/", { component: Layout }, (route) => [
+          route("/", { component: Home }),
+          route("/notes", { component: Layout, errorComponent: () => "parent failed" }, (route) => [
+            route("/:id", { component: () => "note", errorComponent: Failed, guard }, (route) => [
+              route("/", { component: () => "below" }),
+            ]),
+          ]),
+        ]),
+      ]);
+      await go("/notes/1");
+      expect(text()).toBe("layout:layout:failed: no session");
+    });
+
+    it("falls back to the nearest errorComponent above a level without its own", async () => {
+      const router = createRouter({
+        routes: [
+          route("/", { component: Layout }, (route) => [
+            route("/", { component: Home }),
+            route("/notes", { component: () => "notes", guard }),
+          ]),
+        ],
+      });
+      render(createElement(RouterProvider, { router, errorComponent: Failed }));
+      await go("/notes");
+      expect(text()).toBe("failed: no session");
+    });
+
+    it("asks the guard again on retry and shows the page once it passes", async () => {
+      provide([
+        route("/", { component: Layout }, (route) => [
+          route("/", { component: Home }),
+          route("/notes", { component: () => "notes", errorComponent: Failed, guard }),
+        ]),
+      ]);
+      await go("/notes");
+      expect(text()).toBe("layout:failed: no session");
+      isFailing = false;
+      await act(async () => container.querySelector("button")?.click());
+      await vi.waitFor(() => expect(text()).toBe("layout:notes"));
+    });
+
+    it("keeps the error on retry while the guard still throws", async () => {
+      provide([
+        route("/", { component: Layout }, (route) => [
+          route("/", { component: Home }),
+          route("/notes", { component: () => "notes", errorComponent: Failed, guard }),
+        ]),
+      ]);
+      await go("/notes");
+      await act(async () => container.querySelector("button")?.click());
+      expect(text()).toBe("layout:failed: no session");
+    });
+  });
+
   it("renders a route without load again on retry", async () => {
     let isBroken = true;
     const Flaky = (): ReactNode => {

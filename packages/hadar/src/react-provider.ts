@@ -317,15 +317,18 @@ const renderLevel = (router: AnyRouter, view: RouteView<AnyRouter> | null, index
     return null;
   }
   const { component } = match.route.options;
-  return renderMatch(
-    router,
-    view,
-    index,
-    component === undefined
-      ? elementOf(Outlet)
-      : checkedElementOf(component, `The component of route "${match.pattern}"`),
-    true,
-  );
+  // A level whose own guard threw shows the error at its boundary, as a failed `load` does, even when its component
+  // would read no data; the levels below it never render.
+  const guardFailure = getInternals(router).guardError(match);
+  let element: ReactElement;
+  if (guardFailure) {
+    element = createElement(Rethrow, { error: guardFailure.error });
+  } else if (component === undefined) {
+    element = elementOf(Outlet);
+  } else {
+    element = checkedElementOf(component, `The component of route "${match.pattern}"`);
+  }
+  return renderMatch(router, view, index, element, true);
 };
 
 // The named slot an `<Outlet name>` at `level` shows: the deepest level's, up to the outlet's own.
