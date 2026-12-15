@@ -365,6 +365,17 @@ describe("layout data", () => {
     expectTypeOf<RouteData<typeof layout, "/notes/:id">>().toEqualTypeOf<Promise<number>>();
     expectTypeOf<RouteData<typeof layout, "/notes/:id/edit">>().toEqualTypeOf<undefined>();
   });
+
+  it("types a match of a shared pattern as either level's data, since its index level holds none", () => {
+    const layout = createRouter({
+      routes: [route("/notes/:id", { load: () => Promise.resolve(1) }, (route) => [route("/"), route("/edit")])],
+    });
+    for (const match of layout.match("/notes/1")) {
+      if (match.pattern === "/notes/:id") {
+        expectTypeOf(match.data).toEqualTypeOf<Promise<number> | undefined>();
+      }
+    }
+  });
 });
 
 describe("parent data", () => {
@@ -628,6 +639,48 @@ describe("contract", () => {
     expectTypeOf<ReturnType<AnyRouter["getState"]>["matches"][number]>().toEqualTypeOf<RouteMatch>();
   });
 
+  it("types a narrowed match's data and action, in the state, a load's result, and `match()`", () => {
+    const notes = createRouter({
+      routes: [
+        route("/", {}, (route) => [
+          route("/notes/:id", {
+            params: ({ id }) => ({ id: Number(id) }),
+            load: async ({ params }) => ({ id: params.id, title: "A" }),
+            action: async () => ({ saved: true }),
+          }),
+          route("/about"),
+        ]),
+      ],
+    });
+    type Note = Promise<{ id: number; title: string }>;
+    const read = (matches: ReturnType<typeof notes.match>): void => {
+      for (const match of matches) {
+        if (match.pattern === "/notes/:id") {
+          expectTypeOf(match.params).toEqualTypeOf<{ readonly id: number }>();
+          expectTypeOf(match.data).toEqualTypeOf<Note>();
+          expectTypeOf(match.action).toEqualTypeOf<{ saved: boolean } | undefined>();
+        }
+        if (match.pattern === "/about") {
+          expectTypeOf(match.data).toEqualTypeOf<undefined>();
+          expectTypeOf(match.action).toEqualTypeOf<undefined>();
+        }
+      }
+    };
+    read(notes.getState().matches);
+    const rendered = async (): Promise<void> => {
+      const result = await notes.load("/notes/1");
+      read(result.state.matches);
+      const leaf = result.state.matches.at(-1);
+      if (leaf?.pattern === "/notes/:id") {
+        expectTypeOf((await leaf.data).title).toEqualTypeOf<string>();
+      }
+    };
+    expectTypeOf(rendered).toBeFunction();
+    read(notes.match("/notes/1"));
+    expectTypeOf(notes.match("/notes/1")[0]!.data).toEqualTypeOf<Note | undefined>();
+    expectTypeOf<ReturnType<AnyRouter["match"]>[number]>().toEqualTypeOf<RouteMatch>();
+  });
+
   it("loads a URL into a result, and invalidates by pattern or predicate", () => {
     expectTypeOf(router.load).returns.toEqualTypeOf<Promise<LoadResult<AppRouter>>>();
     const invalidate = (): void => {
@@ -799,7 +852,11 @@ export const router = createRouter({
   routes: [
     route("/", {}, (route, group) => [
       route("/notes"),
-      route("/notes/:id", { search: (q) => ({ tab: q.get("tab") ?? "text" }) }),
+      route("/notes/:id", {
+        search: (q) => ({ tab: q.get("tab") ?? "text" }),
+        load: async () => ({ title: "A" }),
+        action: async () => ({ saved: true }),
+      }),
       group("auth", {}, (route) => [route("/settings")]),
     ]),
   ],
@@ -818,6 +875,8 @@ export const Title = () => {
     if (match.pattern === "/notes/:id") {
       expectTypeOf(match.params).toEqualTypeOf<{ readonly id: string }>();
       expectTypeOf(match.search).toEqualTypeOf<{ readonly tab: string }>();
+      expectTypeOf(match.data).toEqualTypeOf<Promise<{ title: string }>>();
+      expectTypeOf(match.action).toEqualTypeOf<{ saved: boolean } | undefined>();
     }
   }
   return null;
@@ -830,6 +889,20 @@ router.subscribe((state) => {
     expectTypeOf(match.params.id).toEqualTypeOf<string>();
   }
 });
+
+// The server example of \`docs/server.md\`, rendering HTML strings.
+declare const notePage: (page: { readonly title: string; readonly backHref: string }) => string;
+export async function handle(request: Request): Promise<Response> {
+  const result = await router.load(request.url, { request });
+  const status = await result.settled;
+  const leaf = result.state.matches.at(-1);
+  if (leaf?.pattern !== "/notes/:id") {
+    return new Response("Not found", { status: 404 });
+  }
+  const note = await leaf.data;
+  const html = notePage({ title: note.title, backHref: router.href("/notes") });
+  return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
 
 // A second router's server render is typed by its own routes, not the registered one's.
 export const admin = createRouter({ routes: [route("/admin/:user")] });

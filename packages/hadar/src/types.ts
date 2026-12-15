@@ -747,13 +747,15 @@ export interface RouteMatch<
 }
 
 // A level of a router's route chain, as its state holds it: for a router whose routes are typed, one member per
-// pattern, so checking `pattern` narrows `params` and `search` to that route's; otherwise `RouteMatch`.
+// pattern, so checking `pattern` narrows `params`, `search`, `data`, and `action` to that route's; otherwise
+// `RouteMatch`.
 type StateMatch<R extends AnyRouter> =
   string extends RoutePattern<R> ? RouteMatch : { [P in RoutePattern<R>]: PatternMatch<R, P> }[RoutePattern<R>];
 
 // An interface, whose members TypeScript computes only when read, so a union of every route's costs little until a
 // narrowed member is used: built from `RouteMatch` with each member's params and search values, the union cost
-// about 175,000 more type instantiations for an app of 1,100 routes (`types.cost.test.ts`).
+// about 175,000 more type instantiations for an app of 1,100 routes (`types.cost.test.ts`). `data` and `action`
+// are looked up by pattern in a map of every route's.
 interface PatternMatch<R extends AnyRouter, P extends string> extends RouteMatch<
   P,
   Readonly<Record<string, unknown>>,
@@ -762,7 +764,14 @@ interface PatternMatch<R extends AnyRouter, P extends string> extends RouteMatch
 > {
   readonly params: RouteParams<R, P>;
   readonly search: RouteSearch<R, P>;
+  readonly data: MatchData<R, P>;
+  readonly action: RouteAction<R, P>;
 }
+
+// A level's own data: a layout's index level shares its pattern but holds none, so a shared pattern's is either.
+type MatchData<R extends AnyRouter, P extends string> = MatchDataByPattern<R>[P & RoutePattern<R>];
+
+type MatchDataByPattern<R extends AnyRouter> = { [E in RouteEntry<R> as E["pattern"]]: E["data"] };
 
 /**
  * A location with its route chain, as the router shows it. The matches are typed by `R`'s routes, the router
@@ -772,8 +781,8 @@ export interface RouteView<in out R extends AnyRouter = RegisteredRouter> {
   /** The location. */
   readonly location: RouterLocation;
   /**
-   * Its route chain, from the root route to the leaf. Checking a match's `pattern` narrows its `params` and
-   * `search` to that route's.
+   * Its route chain, from the root route to the leaf. Checking a match's `pattern` narrows its `params`,
+   * `search`, `data`, and `action` to that route's.
    */
   readonly matches: readonly StateMatch<R>[];
 }
@@ -805,7 +814,7 @@ export interface RouterState<in out R extends AnyRouter = RegisteredRouter> {
   readonly location: RouterLocation | null;
   /**
    * The active route chain, from the root route to the leaf, or empty when no route matches. Checking a match's
-   * `pattern` narrows its `params` and `search` to that route's, as in
+   * `pattern` narrows its `params`, `search`, `data`, and `action` to that route's, as in
    * `if (match.pattern === "/users/:id") match.params.id`.
    */
   readonly matches: readonly StateMatch<R>[];
@@ -1038,9 +1047,10 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
   /**
    * Matches an app-local path, such as `/users/42?tab=posts`, without navigating.
    *
-   * @returns The route chain, from the root route to the leaf, or an empty array when no route matches.
+   * @returns The route chain, from the root route to the leaf, or an empty array when no route matches, typed
+   *   as the state's matches.
    */
-  match(path: string): readonly RouteMatch[];
+  match(path: string): readonly StateMatch<Router<Routes>>[];
 
   /**
    * Holds navigations for which `blocker` returns `true` while it is registered, exposing each as

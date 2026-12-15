@@ -157,16 +157,17 @@ Everything a `load` returns is written into the page, where anyone who can see t
 
 ## Pages rendered as HTML strings
 
-A server that renders HTML strings, with templates and no React, uses the same routes and the same `router.load`. The templates build links with `router.href`, so a typo in a pattern is still a type error, and read params and data from the result's matches:
+A server that renders HTML strings, with templates and no React, uses the same routes and the same `router.load`. The templates build links with `router.href`, so a typo in a pattern is still a type error, and read params and data from the result's matches. Checking a match's `pattern` types its `params`, `data`, and `action` as that route's:
 
 ```ts
 const result = await router.load(request.url, { request });
 const status = await result.settled;
-// `data` is what the leaf's `load` returned: await it, as a `load` that fetches returns a promise.
-const note = await result.state.matches.at(-1)?.data;
-if (note === undefined) {
+const leaf = result.state.matches.at(-1);
+if (leaf?.pattern !== "/notes/:id") {
   return new Response("Not found", { status: 404 });
 }
+// `data` is what the route's `load` returned: await it, as a `load` that fetches returns a promise.
+const note = await leaf.data;
 const html = notePage({ title: note.title, backHref: router.href("/notes") });
 return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8" } });
 ```
