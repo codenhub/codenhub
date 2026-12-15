@@ -355,6 +355,27 @@ describe("errorComponent and pending", () => {
     expect(text()).toBe("no such note");
   });
 
+  it("leaves a load that threw to the page on a navigation in the browser, which may not read it", async () => {
+    provide([
+      route("/", { component: Home }),
+      route("/notes/:id", {
+        component: () => {
+          try {
+            return String(useRoute("/notes/:id" as never).data);
+          } catch {
+            return "offline copy";
+          }
+        },
+        errorComponent: () => "failed",
+        load: () => {
+          throw new Error("offline");
+        },
+      }),
+    ]);
+    await go("/notes/1");
+    expect(text()).toBe("offline copy");
+  });
+
   it("keeps a route's error on screen while a navigation away is still pending", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const gate = deferred<void>();
