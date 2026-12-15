@@ -12,7 +12,55 @@ describe("isEqual", () => {
     expect(isEqual(new Date(0), new Date(0))).toBe(true);
     expect(isEqual(new Date(0), new Date(1))).toBe(false);
     expect(isEqual(new Date(0), new Date(0).toJSON())).toBe(false);
-    expect(isEqual(new Map(), new Map())).toBe(false);
+    expect(isEqual(new URLSearchParams("a=1"), new URLSearchParams("a=1"))).toBe(false);
+  });
+
+  it("compares a Map by its entries, keys by identity and values deeply", () => {
+    const key = { id: 1 };
+    expect(isEqual(new Map(), new Map())).toBe(true);
+    expect(isEqual(new Map([["a", { b: [1] }]]), new Map([["a", { b: [1] }]]))).toBe(true);
+    expect(isEqual(new Map([["a", 1]]), new Map([["a", 2]]))).toBe(false);
+    expect(isEqual(new Map([["a", 1]]), new Map([["b", 1]]))).toBe(false);
+    expect(isEqual(new Map([["a", undefined]]), new Map([["b", undefined]]))).toBe(false);
+    expect(isEqual(new Map([[NaN, 1]]), new Map([[NaN, 1]]))).toBe(true);
+    expect(isEqual(new Map([[key, 1]]), new Map([[key, 1]]))).toBe(true);
+    expect(isEqual(new Map([[key, 1]]), new Map([[{ id: 1 }, 1]]))).toBe(false);
+    expect(
+      isEqual(
+        new Map([["a", 1]]),
+        new Map([
+          ["a", 1],
+          ["b", 2],
+        ]),
+      ),
+    ).toBe(false);
+    expect(isEqual(new Map(), {})).toBe(false);
+  });
+
+  it("compares a Set by its members, in any order, matching each object member once", () => {
+    expect(isEqual(new Set([1, "a", NaN]), new Set(["a", NaN, 1]))).toBe(true);
+    expect(isEqual(new Set([1]), new Set([2]))).toBe(false);
+    expect(isEqual(new Set([{ a: 1 }, { b: 2 }]), new Set([{ b: 2 }, { a: 1 }]))).toBe(true);
+    expect(isEqual(new Set([{ a: 1 }, { a: 2 }]), new Set([{ a: 1 }, { a: 1 }]))).toBe(false);
+    expect(isEqual(new Set([1]), new Set([1, 2]))).toBe(false);
+    expect(isEqual(new Set(), new Map())).toBe(false);
+  });
+
+  it("ends on cycles, comparing values that refer to themselves by structure", () => {
+    type Node = { name: string; self?: Node; list?: unknown[] };
+    const cyclic = (name: string) => {
+      const node: Node = { name };
+      node.self = node;
+      node.list = [node, new Map([["back", node]]), new Set([node])];
+      return node;
+    };
+    expect(isEqual(cyclic("a"), structuredClone(cyclic("a")))).toBe(true);
+    expect(isEqual(cyclic("a"), cyclic("b"))).toBe(false);
+    const left: unknown[] = [];
+    left.push(left);
+    const right: unknown[] = [];
+    right.push([right]);
+    expect(isEqual(left, right)).toBe(true);
   });
 
   it("tells an array hole from a value", () => {
