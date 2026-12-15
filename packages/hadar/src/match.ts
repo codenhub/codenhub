@@ -245,7 +245,8 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
             params[name] = decoded[index] ?? "";
           }
           if (terminal.isSplat) {
-            params["*"] = raw.slice(depth).join("/");
+            // Without empty segments, as `/files//x`, so the value is one a link can build again.
+            params["*"] = raw.slice(depth).filter(Boolean).join("/");
           }
           for (const level of terminal.levels) {
             const parser = parsers.get(level.id);

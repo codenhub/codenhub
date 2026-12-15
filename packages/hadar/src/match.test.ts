@@ -200,6 +200,20 @@ describe("compileRoutes", () => {
       expect(paramsOf([route("/files/*")], "/files")).toEqual({ "*": "" });
     });
 
+    it.each([
+      ["/files//x", "x"],
+      ["/files/a//b", "a/b"],
+      ["/files/x/", "x"],
+      ["/files/x//", "x"],
+      ["/files//", ""],
+    ])("leaves empty segments out of a splat value, so %s gives %j", (pathname, rest) => {
+      expect(paramsOf([route("/files/*")], pathname)).toEqual({ "*": rest });
+    });
+
+    it("leaves empty segments out of a root splat value", () => {
+      expect(paramsOf([route("/*")], "//files/x")).toEqual({ "*": "files/x" });
+    });
+
     it("matches a root catch-all on the root path", () => {
       expect(leafPattern([route("/*")], "/")).toBe("/*");
     });

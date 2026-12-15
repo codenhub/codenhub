@@ -4235,3 +4235,24 @@ describe("params parsers that throw", () => {
     expect(patternsOf(result.state)).toEqual(["/*"]);
   });
 });
+
+describe("splat values with empty segments", () => {
+  it.each([
+    ["https://app.test/files//x", undefined, "x"],
+    ["https://app.test/files/a//b", undefined, "a/b"],
+    ["https://app.test/app/files//x", "/app", "x"],
+    ["https://app.test/app//x", "/app", "x"],
+  ])("rebuilds %s with new search values", async (url, basePath, rest) => {
+    const tree = [route("/files/*", { search: (query) => ({ q: query.get("q") ?? "" }) }), route("/*")];
+    const { router, start } = setup({ url, routes: tree, ...(basePath === undefined ? {} : { basePath }) });
+    start();
+    expect(router.getState().matches.at(-1)?.params).toEqual({ "*": rest });
+    const pattern: string | undefined = router.getState().matches.at(-1)?.pattern;
+    await expect(
+      router.navigate(pattern as never, { params: (current: object) => current, search: { q: "a" } } as never),
+    ).resolves.toBe(true);
+    expect(router.getState().location?.url.href).toBe(
+      `https://app.test${basePath ?? ""}${pattern === "/*" ? "" : "/files"}/${rest}?q=a`,
+    );
+  });
+});
