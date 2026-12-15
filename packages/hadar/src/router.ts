@@ -804,7 +804,13 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
   };
 
-  const follow = (run: Run, redirect: Redirect, command: Command | undefined, mode: LoadMode): void => {
+  // `isAsked` sends the redirect through the blockers, which a redirect otherwise skips: the user chose to leave.
+  const follow = (
+    run: Run,
+    redirect: Redirect,
+    next: { readonly command: Command | undefined; readonly mode: LoadMode; readonly isAsked?: boolean },
+  ): void => {
+    const { command, mode } = next;
     const navigation = attached;
     if (!navigation) {
       return;
@@ -820,24 +826,24 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     throwIfAborted(run.signal);
     // Hand pending directly to the redirect's handler, even when the platform aborts the old event first.
     entering = null;
-    const pass = blocking.pass();
-    const next: Command = { redirects, mode };
+    const pass = next.isAsked === true ? {} : blocking.pass();
+    const redirecting: Command = { redirects, mode };
     const redirected = (async () => {
       let success = false;
       try {
-        success = await send((info) => navigation.navigate(target, { history: "replace", info }), next, pass);
+        success = await send((info) => navigation.navigate(target, { history: "replace", info }), redirecting, pass);
         return success;
       } finally {
         blocking.release(pass, success);
       }
     })();
-    if (command && next.intercepted) {
+    if (command && redirecting.intercepted) {
       command.redirected = redirected;
     } else {
       // A document load never settles here. Release the original caller and stop showing pending.
       void observe(redirected);
     }
-    if (!next.intercepted && !entering && state.pending) {
+    if (!redirecting.intercepted && !entering && state.pending) {
       publish({ pending: null });
     }
   };
@@ -913,7 +919,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       const selected = guarded ? await select(location, found, shown?.book ?? null, force, run) : selection(found);
       throwIfAborted(signal);
       if (selected instanceof Redirect) {
-        follow(run, selected, command, mode === "action" ? mode : "navigate");
+        // A navigation to the page on screen skipped the blockers, but its guard's redirect leaves that page.
+        const isAsked = same && !initial && command?.redirects === undefined;
+        follow(run, selected, { command, mode: mode === "action" ? mode : "navigate", isAsked });
         return;
       }
       let action: Action = null;
@@ -931,7 +939,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           loads.invalidate(null, held());
           owesDrop = false;
           throwIfAborted(signal);
-          follow(run, result, command, mode);
+          follow(run, result, { command, mode });
           return;
         }
         action = result;

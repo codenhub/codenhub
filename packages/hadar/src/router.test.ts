@@ -1037,6 +1037,65 @@ describe("block", () => {
       expect(context.action).not.toHaveBeenCalled();
     });
 
+    // The editor's session expired while the user typed: a guard sends its Save to the login page.
+    const expiring = () => {
+      let isExpired = false;
+      const action = vi.fn(() => {
+        throw redirect("/");
+      });
+      const guard = () => {
+        if (isExpired) {
+          throw redirect("/login");
+        }
+      };
+      const tree = [route("/", {}), route("/login", {}), route("/notes/:id", { guard, action })] as const;
+      const context = setup({ url: "https://app.test/notes/1", routes: tree });
+      context.start();
+      const asked: (string | undefined)[] = [];
+      context.router.block((destination) => {
+        asked.push(destination?.pathname);
+        return true;
+      });
+      return { ...context, action, expire: () => (isExpired = true), asked };
+    };
+
+    it.each([
+      [
+        "a submission",
+        async (context: ReturnType<typeof expiring>) => {
+          try {
+            await context.navigation.submit("/notes/1", new FormData()).finished;
+          } catch {
+            // The redirect replaces the submission.
+          }
+        },
+      ],
+      ["router.reload()", (context: ReturnType<typeof expiring>) => context.router.reload()],
+    ])("holds a guard's redirect away from the page on screen after %s", async (_, go) => {
+      const context = expiring();
+      context.expire();
+      await go(context);
+      await vi.waitFor(() => expect(context.router.getState().blocked?.url.pathname).toBe("/login"));
+      expect(context.asked).toEqual(["/login"]);
+      expect(context.router.getState().location?.pathname).toBe("/notes/1");
+      expect(context.router.getState().pending).toBeNull();
+      expect(context.action).not.toHaveBeenCalled();
+      context.router.getState().blocked?.proceed();
+      await vi.waitFor(() => expect(context.router.getState().location?.pathname).toBe("/login"));
+    });
+
+    it("lets the action's own redirect through after a save", async () => {
+      const context = expiring();
+      try {
+        await context.navigation.submit("/notes/1", new FormData()).finished;
+      } catch {
+        // The redirect replaces the submission.
+      }
+      await vi.waitFor(() => expect(context.router.getState().location?.pathname).toBe("/"));
+      expect(context.asked).toEqual([]);
+      expect(context.router.getState().blocked).toBeNull();
+    });
+
     it("holds a navigation to the page still loading, which is not on screen yet", async () => {
       const slow = Promise.withResolvers<void>();
       const tree = [
