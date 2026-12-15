@@ -787,12 +787,12 @@ export interface RouterState {
 }
 
 /**
- * Called after the router state changes. When a navigation's listener returns a promise, the navigation
- * finishes, and the browser restores scroll and resets focus, only once it settles. `kind` says how a
- * navigation the router handles moved through the history; it is `undefined` for any other change, such as
- * the first state, a pending navigation, or a held one.
+ * Called after the router state changes. What it returns is ignored, except a promise: when a navigation's
+ * listener returns one, the navigation finishes, and the browser restores scroll and resets focus, only once it
+ * settles. `kind` says how a navigation the router handles moved through the history; it is `undefined` for any
+ * other change, such as the first state, a pending navigation, or a held one.
  */
-export type RouterListener = (state: RouterState, kind?: NavigationKind) => void | Promise<void>;
+export type RouterListener = (state: RouterState, kind?: NavigationKind) => unknown;
 
 /**
  * How a navigation moved through the session history: a new entry, a replaced one, or a step back or

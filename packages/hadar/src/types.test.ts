@@ -692,6 +692,10 @@ export const Notes = () => {
     </>
   );
 };
+
+// A listener may return any value, such as what \`Set.add\` returns.
+const states = new Set<unknown>();
+router.subscribe((state) => states.add(state));
 `;
 
 // A misspelled pattern in a call that also takes a URL, reported in its own file.
