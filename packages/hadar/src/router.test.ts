@@ -4256,3 +4256,15 @@ describe("splat values with empty segments", () => {
     );
   });
 });
+
+describe("splat values with a % that starts no escape", () => {
+  it("rebuilds the page on screen with new search values", async () => {
+    const tree = [route("/files/*", { search: (query) => ({ q: query.get("q") ?? "" }) })];
+    const { router, start } = setup({ url: "https://app.test/files/100%", routes: tree });
+    start();
+    await expect(
+      router.navigate("/files/*" as never, { params: (current: object) => current, search: { q: "a" } } as never),
+    ).resolves.toBe(true);
+    expect(router.getState().location?.url.href).toBe("https://app.test/files/100%25?q=a");
+  });
+});

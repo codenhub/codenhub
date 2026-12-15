@@ -210,6 +210,14 @@ describe("compileRoutes", () => {
       expect(paramsOf([route("/files/*")], pathname)).toEqual({ "*": rest });
     });
 
+    it.each([
+      ["/files/100%", "100%25"],
+      ["/files/a%zz/b%2", "a%25zz/b%252"],
+      ["/files/%/a%2Fb", "%25/a%2Fb"],
+    ])("encodes each percent sign that starts no escape in the splat value of %s", (pathname, rest) => {
+      expect(paramsOf([route("/files/*")], pathname)).toEqual({ "*": rest });
+    });
+
     it("leaves empty segments out of a root splat value", () => {
       expect(paramsOf([route("/*")], "//files/x")).toEqual({ "*": "files/x" });
     });

@@ -245,8 +245,13 @@ export function compileRoutes(routes: readonly AnyRoute[]): RouteTable {
             params[name] = decoded[index] ?? "";
           }
           if (terminal.isSplat) {
-            // Without empty segments, as `/files//x`, so the value is one a link can build again.
-            params["*"] = raw.slice(depth).filter(Boolean).join("/");
+            // Without empty segments, as `/files//x`, and with a "%" that starts no escape encoded, as the browser
+            // keeps `/files/100%`, so the value is one a link can build again.
+            params["*"] = raw
+              .slice(depth)
+              .filter(Boolean)
+              .join("/")
+              .replace(/%(?![\da-f]{2})/gi, "%25");
           }
           for (const level of terminal.levels) {
             const parser = parsers.get(level.id);
