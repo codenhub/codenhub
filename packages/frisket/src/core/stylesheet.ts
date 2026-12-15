@@ -1,4 +1,4 @@
-import { expandCompose, hasCompose, rulesNaming } from "../compose.ts";
+import { expandParts, hasCompose, rulesNaming } from "../compose.ts";
 import { type ModuleRules, moduleRulesOf } from "../modules.ts";
 import { Edits, Positions } from "../positions.ts";
 import type { LanguageName, Reader } from "../readers.ts";
@@ -15,6 +15,7 @@ import {
   unescapeIdent,
 } from "../tree.ts";
 import type { UnreferencedKind } from "../unreferenced.ts";
+import { conflictError, formOf, variantTable } from "../variants.ts";
 import type { Paths } from "./paths.ts";
 import { rebase } from "./rebase.ts";
 
@@ -49,6 +50,12 @@ export interface Source {
    * `undefined` when `name` is not a class it composes, so the next source is asked.
    */
   compose?(name: string): string | undefined | Promise<string | undefined>;
+  /**
+   * The variants a class composed in a project's stylesheet takes, as `md:btn-save`: each
+   * variant's CSS by name, with `$s` for the selector and `$b` for the body, the table
+   * `writeCandidate` takes. A variant two sources give different CSS fails where it is used.
+   */
+  readonly variants?: Readonly<Record<string, string>>;
 }
 
 /** What a configuration file exports, and the plugins take. */
@@ -177,6 +184,8 @@ export async function loadStylesheets(sources: readonly Source[], onNotice?: (no
  */
 export function stylesheet(file: string, resolved: string, readText: () => string, paths: Paths): Source {
   let tree: readonly Node[] | undefined;
+  // The tree without its composed classes under a variant, which only a page that names one keeps.
+  let plain: readonly Node[] | undefined;
   // The file as read, before `@compose` is expanded, which `compose` gives the rules of.
   let original: readonly Node[] | undefined;
   // The file as read, which a copy of it matches, and as expanded.
@@ -184,13 +193,32 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
   let expansion = new Edits();
   let classes = new Set<string>();
   let rules: ModuleRules | undefined;
+  // The sources' variants and the classes the file composes, which it writes under each variant.
+  let variants = variantTable([]);
+  let composed: readonly string[] = [];
 
-  const use = (read: string, expanded: string): void => {
+  const use = (read: string, expanded: string, forms = ""): void => {
     text = read;
     original = undefined;
-    tree = parse(expanded);
+    plain = parse(expanded);
+    tree = forms === "" ? plain : [...plain, ...parse(forms)];
     classes = classesOf(tree);
     rules = undefined;
+  };
+  // A composed class under a variant two sources give different CSS, which fails only once a page names it.
+  const conflicted = (word: string): string | undefined => {
+    const form = formOf(word, variants);
+
+    return form !== undefined && variants.conflicts.has(form[0]) && composed.includes(form[1]) ? form[0] : undefined;
+  };
+  const assertNoConflict = (found: ReadonlySet<string>): void => {
+    for (const word of found) {
+      const variant = conflicted(word);
+
+      if (variant !== undefined) {
+        throw conflictError(word, variant, variants.conflicts.get(variant)!);
+      }
+    }
   };
   const read = (): readonly Node[] => {
     if (tree === undefined) {
@@ -211,7 +239,7 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
     isClass(word) {
       read();
 
-      return classes.has(word);
+      return classes.has(word) || conflicted(word) !== undefined;
     },
     isCopy(content) {
       read();
@@ -219,6 +247,8 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
       return content === text;
     },
     css(found) {
+      assertNoConflict(found);
+
       return serialize(purgeWithin(read(), found, new Set()));
     },
     compose(name) {
@@ -264,7 +294,20 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
       }
       // Read before expanding, so a `@compose` of this file composes the file's own classes.
       original = parse(read);
-      use(read, await expandCompose(read, { file, sources, edits, rebase: rebaseComposed(resolved, paths) }));
+      variants = variantTable(sources);
+
+      /* Every composed class under every variant, which the trim keeps only
+         where a page names it, as it does the file's other classes. */
+      const expanded = await expandParts(read, {
+        file,
+        sources,
+        edits,
+        rebase: rebaseComposed(resolved, paths),
+        under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)![0]),
+      });
+
+      use(read, expanded.css, expanded.forms);
+      composed = expanded.composed;
       expansion = edits;
 
       const lineOf = lineIn(text, expansion);
@@ -283,10 +326,21 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
       }
     },
     cssFor(found, inside, onDrop, edits) {
+      assertNoConflict(found);
+
       return serialize(purgeWithin(read(), found, inside ?? new Set(), onDrop, edits));
     },
-    bytes: () => new TextEncoder().encode(serialize(read())).length,
-    untrimmed: () => serialize(read()),
+    // Without the composed classes under a variant, which no copy of the file holds.
+    bytes() {
+      read();
+
+      return new TextEncoder().encode(serialize(plain!)).length;
+    },
+    untrimmed() {
+      read();
+
+      return serialize(plain!);
+    },
   });
 
   return source;

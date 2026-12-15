@@ -1526,7 +1526,22 @@ Where the result differs from writing the classes in your markup, write the rule
   ```
 
 - **A class you composed in the same stylesheet**, in any order: `.btn-danger { @compose btn-save destructive; }` takes `.btn-save`'s rules and its declarations. A class composed in another stylesheet cannot be composed, since each stylesheet is expanded on its own.
-- **No variant.** `@compose md:btn` fails. A composed class under a variant in your markup, as `md:btn-save`, gets no rule either, for now: write the variant classes themselves, as `md:btn md:primary`, where you need one.
+- **No variant inside `@compose`.** `@compose md:btn` fails. Write the variant in your markup instead, as the next section shows.
+
+## Under a variant
+
+A composed class takes the variants of your sources, in your markup, as any of their classes does:
+
+```html
+<!-- A plain link on a phone, the saved button from `md` up. -->
+<a class="link md:btn-save" href="/save">Save</a>
+```
+
+`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` included, inside the variant's media query. The variants are the ones your sources list in their [`variants`](docs/writing-a-source.md#variants-optional) table; with no source that lists one, `md:btn-save` gets no rule.
+
+- **Only the forms your files name are written**, on every route, so a class you compose costs nothing under the variants no page uses. In `vite dev`, the stylesheet updates when a page first names a new one.
+- **After your stylesheet's own rules**, in the `@layer` its rule was in, and in the order of the variants in the table, so `lg:btn-save` overrides `md:btn-save`, which overrides `btn-save`.
+- **Two sources that give a variant different CSS** fail when you write a class under that variant, naming the variant and both sources. A variant only one source gives, or that both give alike, works.
 
 ## Where it works
 
@@ -1536,7 +1551,7 @@ The same stylesheet works on every route, with no option to set:
 - **[PostCSS](docs/postcss.md):** every stylesheet the plugin runs on, including the files `postcss-import` inlines, whichever runs first.
 - **[The command](docs/command.md):** list your stylesheet as a `css(file)` source, as you would to trim it, and the command expands it before trimming it.
 
-On the command, a composed class no file names is trimmed with the rest of the stylesheet. On the plugins it is always written, as every rule of your own stylesheet is.
+On the command, a composed class no file names is trimmed with the rest of the stylesheet. On the plugins it is always written, as every rule of your own stylesheet is. A composed class under a variant is written only where a file names it, on every route.
 
 ## Errors
 
@@ -1644,9 +1659,22 @@ compose(name) {
 },
 ```
 
-With `.hot-deal { @compose badge-hot; }` in a project's stylesheet, the project gets `.hot-deal{background:tomato}`. `frisket` replaces `&` in selectors only, and checks only that the answer is a string. Return every rule the class has, its states and media queries among them, and nothing of another class's: you know which rules are the class's own, which a selector alone does not say. A project's composed classes are written with no variant, so `name` never holds one.
+With `.hot-deal { @compose badge-hot; }` in a project's stylesheet, the project gets `.hot-deal{background:tomato}`. `frisket` replaces `&` in selectors only, and checks only that the answer is a string. Return every rule the class has, its states and media queries among them, and nothing of another class's: you know which rules are the class's own, which a selector alone does not say. `name` never holds a variant: `frisket` writes a composed class under one from your [`variants`](#variants-optional) table.
 
 It is called once for each class a stylesheet composes, each time the stylesheet is built. Leave it out, and a project's `@compose` of your classes fails, naming the class.
+
+### `variants` (optional)
+
+The variants a project's composed class takes, as `md:btn-save`: each variant's CSS by name, with `$s` for the selector and `$b` for the body, the table `writeCandidate` takes in [Layers and variants](#layers-and-variants). Give it when your classes take variants, so a class composed from them takes the same ones:
+
+```js
+variants: {
+  md: "@media (width >= 48rem){$s{$b}}",
+  hover: "$s:hover{$b}",
+},
+```
+
+`frisket` writes a form only where a project's file names it, after the project's stylesheet, in the order of your table. When two sources give a variant different CSS, a class written under it fails, naming both, so give the same CSS as the other packages a project uses alongside yours.
 
 ## Packaging a source
 

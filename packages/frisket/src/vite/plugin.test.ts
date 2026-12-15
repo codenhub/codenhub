@@ -1182,6 +1182,21 @@ describe("frisket/vite: @compose", () => {
     expect(css).not.toContain("@compose");
   });
 
+  it("writes a composed class under each variant a page names, and no other", async () => {
+    const variants = { md: "@media (width >= 48rem){$s{$b}}", lg: "@media (width >= 64rem){$s{$b}}" };
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn-save md:btn-save">Save</button>`, "/src/main.js"),
+      "src/main.js": `import "./app.css";\n`,
+      "src/app.css": `.btn-save{@compose btn}\n`,
+    });
+
+    const { css } = await build([{ ...composing(), variants }]);
+
+    expect(css).toContain(String.raw`.md\:btn-save{padding:1rem}`);
+    expect(css.indexOf("48rem")).toBeGreaterThan(css.indexOf(".btn-save{padding:1rem}"));
+    expect(css).not.toContain("64rem");
+  });
+
   it("is expanded in a plain stylesheet, which is trimmed after", async () => {
     await writeFiles({
       "index.html": PAGE(`<button class="btn-save">Save</button>`, "/src/main.js"),
@@ -1766,6 +1781,32 @@ import "./view.js";
         expect(await dev.fetch(stylesheet!, "text/css")).toContain("color:blue");
       },
       { sources: [cssFile("vendor/kit.css"), cssFile("app.css")] },
+    );
+  });
+
+  it("expands a composing stylesheet again when a page names a new form of its class under a variant", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "./app.css";\nimport "./view.js";\n`,
+      "view.js": VIEW(`<button class="btn-save">Save</button>`),
+      "vendor/kit.css": ".btn{color:red}",
+      "app.css": ".btn-save{@compose btn}",
+    });
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = (await dev.load("/main.js")).find((url) => url.endsWith("/app.css"));
+
+        expect(stylesheet).toBeDefined();
+        expect(await dev.fetch(stylesheet!, "text/css")).not.toContain("48rem");
+
+        const from = dev.messages.length;
+
+        await writeFiles({ "view.js": VIEW(`<button class="btn-save md:btn-save">Save</button>`) });
+        await dev.waitFor((message) => updates(message, stylesheet!), from);
+
+        expect(await dev.fetch(stylesheet!, "text/css")).toContain("48rem");
+      },
+      { sources: [{ ...cssFile("vendor/kit.css"), variants: { md: "@media (width >= 48rem){$s{$b}}" } }] },
     );
   });
 

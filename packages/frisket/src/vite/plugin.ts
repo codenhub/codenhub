@@ -318,6 +318,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         claims,
         kinds: dropUnreferenced,
         guard: isServe && isGuarding,
+        composing: () => composing,
         ...(report !== undefined && { report: path.resolve(config.root, report) }),
         scan: new ProjectScan({
           label: LABEL,
@@ -385,11 +386,13 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
 
       try {
         const edits = maps ? new Edits() : undefined;
+        const shown = started().classes();
         const expanded = await expandCompose(code, {
           file: root.vite === "" ? file : path.relative(root.vite, file),
           sources,
           edits,
           rebase: (rules, source) => resolveUrls(rebase(rules, source), path.dirname(file), assetUrl),
+          under: (candidate) => shown.has(candidate),
         });
 
         return {

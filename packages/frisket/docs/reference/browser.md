@@ -327,6 +327,7 @@ export interface Source {
     isCopy?(text: string): boolean | Promise<boolean>;
     css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
     compose?(name: string): string | undefined | Promise<string | undefined>;
+    readonly variants?: Readonly<Record<string, string>>;
 }
 ```
 
@@ -347,6 +348,14 @@ readonly name: string;
 ```
 
 Named in messages, as `@codenhub/icons`.
+
+#### Source › variants
+
+```ts
+readonly variants?: Readonly<Record<string, string>>;
+```
+
+The variants a class composed in a project's stylesheet takes, as `md:btn-save`: each variant's CSS by name, with `$s` for the selector and `$b` for the body, the table `writeCandidate` takes. A variant two sources give different CSS fails where it is used.
 
 #### Source › compose
 

@@ -92,9 +92,22 @@ compose(name) {
 },
 ```
 
-With `.hot-deal { @compose badge-hot; }` in a project's stylesheet, the project gets `.hot-deal{background:tomato}`. `frisket` replaces `&` in selectors only, and checks only that the answer is a string. Return every rule the class has, its states and media queries among them, and nothing of another class's: you know which rules are the class's own, which a selector alone does not say. A project's composed classes are written with no variant, so `name` never holds one.
+With `.hot-deal { @compose badge-hot; }` in a project's stylesheet, the project gets `.hot-deal{background:tomato}`. `frisket` replaces `&` in selectors only, and checks only that the answer is a string. Return every rule the class has, its states and media queries among them, and nothing of another class's: you know which rules are the class's own, which a selector alone does not say. `name` never holds a variant: `frisket` writes a composed class under one from your [`variants`](#variants-optional) table.
 
 It is called once for each class a stylesheet composes, each time the stylesheet is built. Leave it out, and a project's `@compose` of your classes fails, naming the class.
+
+### `variants` (optional)
+
+The variants a project's composed class takes, as `md:btn-save`: each variant's CSS by name, with `$s` for the selector and `$b` for the body, the table `writeCandidate` takes in [Layers and variants](#layers-and-variants). Give it when your classes take variants, so a class composed from them takes the same ones:
+
+```js
+variants: {
+  md: "@media (width >= 48rem){$s{$b}}",
+  hover: "$s:hover{$b}",
+},
+```
+
+`frisket` writes a form only where a project's file names it, after the project's stylesheet, in the order of your table. When two sources give a variant different CSS, a class written under it fails, naming both, so give the same CSS as the other packages a project uses alongside yours.
 
 ## Packaging a source
 

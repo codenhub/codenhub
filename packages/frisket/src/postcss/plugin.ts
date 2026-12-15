@@ -18,6 +18,7 @@ import { fileOf, NODE_PATHS, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, type Report, writeReport } from "../report.ts";
 import { type Config, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
 import { dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
+import { variantTable } from "../variants.ts";
 import { resolveImport } from "./resolve.ts";
 
 const LABEL = "frisket/postcss";
@@ -71,7 +72,32 @@ export const frisket = (config?: Config): Plugin => {
   // Until other plugins have resolved rebased paths, the nodes belong to the importer.
   const originals = new WeakMap<Input, { input: Input; map: Positions }>();
   let loading: Promise<Setup> | undefined;
-  let scanned: { cwd: string; setup: Setup; scan: ProjectScan } | undefined;
+  let kept: { cwd: string; setup: Setup; scan: ProjectScan } | undefined;
+  /* The project read: one scan for this plugin and working directory, kept
+     between runs, so a run reads again only the files changed since the one before. */
+  const scanned = async (setup: Setup): Promise<ProjectScan> => {
+    const cwd = process.cwd();
+
+    if (kept?.cwd !== cwd || kept.setup !== setup) {
+      kept = {
+        cwd,
+        setup,
+        scan: new ProjectScan({
+          label: LABEL,
+          rootName: "the working directory",
+          root: fs.realpathSync.native(cwd),
+          viteRoot: cwd,
+          skip: [],
+          content: setup.content,
+          keep: setup.keep,
+          claims: setup.claims,
+        }),
+      };
+    }
+    await kept.scan.scanAll({ isStartup: true, claimed: claimedBy(setup.sources) });
+
+    return kept.scan;
+  };
   // The notices given, each once, so a stylesheet processed again or another one repeats none.
   const warned = new Set<string>();
   // The stylesheets whose run loaded the sources' stylesheets, a listed one with the text PostCSS handed over.
@@ -114,7 +140,7 @@ export const frisket = (config?: Config): Plugin => {
     postcssPlugin: "frisket",
     async Once(root, { postcss, result }) {
       const setup = await ready();
-      const { sources, content, keep, kinds, report, claims, replaced, own } = setup;
+      const { sources, content, kinds, report, claims, replaced, own } = setup;
       const from = root.source?.input.file;
       const self = from === undefined ? undefined : listedAs(replaced, from);
       const imports = importsOf(root);
@@ -151,29 +177,7 @@ export const frisket = (config?: Config): Plugin => {
         claims.forget();
 
         const cwd = process.cwd();
-
-        /* One scan for this plugin and working directory, kept between runs, so
-           a run reads again only the files changed since the one before. */
-        if (scanned?.cwd !== cwd || scanned.setup !== setup) {
-          scanned = {
-            cwd,
-            setup,
-            scan: new ProjectScan({
-              label: LABEL,
-              rootName: "the working directory",
-              root: fs.realpathSync.native(cwd),
-              viteRoot: cwd,
-              skip: [],
-              content,
-              keep,
-              claims,
-            }),
-          };
-        }
-
-        const { scan } = scanned;
-
-        await scan.scanAll({ isStartup: true, claimed: claimedBy(sources) });
+        const scan = await scanned(setup);
 
         const classes = claims.split(scan.classes(), scan.patterns(), scan.modules());
         const found = foundIn(scan.names(), scan.patterns(), scan.inside());
@@ -327,7 +331,8 @@ export const frisket = (config?: Config): Plugin => {
         return;
       }
 
-      const { sources } = await ready();
+      const setup = await ready();
+      const { sources } = setup;
       const from = root.source?.input.file;
       const edits = new Edits();
       let expanded: string;
@@ -337,13 +342,19 @@ export const frisket = (config?: Config): Plugin => {
           // A run that only composes loaded nothing, and a plain stylesheet may have changed since the run before.
           if (!loaded.has(root)) {
             await loadOrFail(() => loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" })));
+            setup.claims.forget();
           }
+
+          // The composed classes under a variant the project names, read only when a source gives variants.
+          const shown =
+            Object.keys(variantTable(sources).table).length === 0 ? new Set() : (await scanned(setup)).classes();
 
           return expandCompose(css, {
             file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
             sources,
             edits,
             rebase: rebaseComposed(from, NODE_PATHS),
+            under: (candidate) => shown.has(candidate),
           });
         });
       } catch (error) {

@@ -884,6 +884,18 @@ describe("frisket/postcss: @compose", () => {
     expect(css).toBe(`@layer components{.btn-save{padding:1rem}}.btn-save:hover{color:blue}.btn-save{margin:0}`);
   });
 
+  it("writes a composed class under each variant a page names, after the stylesheet's rules", async () => {
+    const variants = { md: "@media (width >= 48rem){$s{$b}}", lg: "@media (width >= 64rem){$s{$b}}" };
+    await writeFiles({ "index.html": `<p class="btn-save lg:btn-save">Hi</p>` });
+
+    const { css } = await run(`.btn-save{@compose btn;margin:0}a{}`, { sources: [{ ...composing(), variants }] });
+
+    expect(css).toBe(
+      "@layer components{.btn-save{padding:1rem}}.btn-save{margin:0}a{}" +
+        String.raw`@layer components{@media (width >= 64rem){.lg\:btn-save{padding:1rem}}}@media (width >= 64rem){.lg\:btn-save{margin:0}}`,
+    );
+  });
+
   it("is expanded in rules another plugin adds after frisket reads the stylesheet, as postcss-import inlines them", async () => {
     const inline: AcceptedPlugin = {
       postcssPlugin: "fixture-inline",

@@ -442,6 +442,28 @@ export default { sources: [fixture("kit", [], "components", { compose: (name) =>
     );
   });
 
+  it("writes a composed class under each variant a file names, and no other", async () => {
+    await writeFile(path.join(project, "app.src.css"), ".btn-save{@compose btn;margin:0}\n.card{color:red}");
+    await writeFile(
+      path.join(project, "compose.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+import { fixture } from "./fixtures.mjs";
+const variants = { md: "@media (width >= 48rem){$s{$b}}", lg: "@media (width >= 64rem){$s{$b}}" };
+export default { sources: [fixture("kit", [], "components", { compose: (name) => ({ btn: "&{padding:1rem}" })[name], variants }), css(${JSON.stringify(path.join(project, "app.src.css"))})] };
+`,
+    );
+    await writeFile(path.join(project, "app", "views", "show.html"), '<button class="md:btn-save">Save</button>\n');
+
+    expect(await build("build", "--config", "compose.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      0,
+    );
+
+    expect(await readOutput()).toBe(
+      String.raw`/*! frisket */
+@layer components{}@media (width >= 48rem){.md\:btn-save{padding:1rem}}@media (width >= 48rem){.md\:btn-save{margin:0}}`,
+    );
+  });
+
   it("composes the classes of a plain stylesheet, keeping its paths and what the copy reads", async () => {
     const kit = path.join(project, "vendor", "kit", "kit.css");
     const app = path.join(project, "styles", "app.src.css");
@@ -2340,6 +2362,11 @@ describe("failures", () => {
       "a source with no delivery",
       'export default { sources: [{ name: "x", isClass: () => true, css: () => "" }] };',
       "source 1, x, has no delivery",
+    ],
+    [
+      "variants that are not CSS by name",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "", variants: { md: 1 } }] };',
+      "source 1, x, has variants that are not CSS by name",
     ],
     [
       "content that is not a list",
