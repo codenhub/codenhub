@@ -84,7 +84,7 @@ const router = createRouter({ routes, context: { api } });
 const result = await router.load(request.url, { request });
 ```
 
-`router.load` reads the form from the request and answers with a status for the response:
+`router.load` reads the whole form into memory, with no size limit, so the server must cap the request body before passing the request, answering 413 when it is too large, as [Limiting the request body](server.md#limiting-the-request-body) shows; it consumes the body, so a server that needs it too reads a `request.clone()` first. It reads the form from the request and answers with a status for the response:
 
 | What happened                                             | `result.status`                   | `result.redirect` |
 | --------------------------------------------------------- | --------------------------------- | ----------------- |

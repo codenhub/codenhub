@@ -38,6 +38,55 @@ A guard that throws something other than `redirect()` or `notFound()` makes `rou
 
 A router holds the state of the page it rendered, so it serves one request: create it inside the handler, as above, and give it the request's own `context`, such as an API client acting for the request's user. A router shared between requests would mix one user's page into another's. For the same reason, `router.load` throws `router.running` on a router that `start()` is handling.
 
+### Limiting the request body
+
+For a form submission to a page with an [`action`](forms.md), `router.load` reads the whole body into memory, however large, so a single large POST can exhaust the server's memory. Cap the body before passing the request: read at most one byte past the limit, answer 413 when it is over, and otherwise pass a new request holding the bytes read.
+
+```ts
+const BODY_LIMIT = 1024 * 1024; // 1 MiB
+
+async function capped(request: Request, limit: number): Promise<Request | null> {
+  if (request.body === null) {
+    return request;
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new Request(request.url, {
+    method: request.method,
+    headers: request.headers,
+    body: new Blob(chunks),
+    signal: request.signal,
+  });
+}
+
+export async function handle(request: Request): Promise<Response> {
+  const limited = await capped(request, BODY_LIMIT);
+  if (!limited) {
+    return new Response("Payload too large", { status: 413 });
+  }
+  const router = createRouter({ routes, context: { api: apiFor(request) } });
+  const result = await router.load(limited.url, { request: limited });
+  // …
+}
+```
+
+Keep the request's `signal`, as above, so a client that disconnects still aborts the guards and loads. A server or framework that already limits the body, such as with a proxy's maximum body size, needs none of this.
+
+`router.load` consumes the body of a submission. A server that also needs the body for its own checks reads a copy taken first, with `request.clone()`, and passes the original to `router.load`.
+
 ### Headers and cookies from an action
 
 `result.status` and `result.redirect` are all the router says about the response. For an action that sets a cookie, such as a sign-in, or answers with a status of its own, such as 422 for a form with errors, give the request's `context` an object for the response, and apply it in the handler:

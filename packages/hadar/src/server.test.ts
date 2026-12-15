@@ -303,3 +303,85 @@ describe("a response the context carries", () => {
     expect(right.headers.getSetCookie()).toHaveLength(1);
   });
 });
+
+// The pattern docs/server.md's "Limiting the request body" shows; keep the two in step.
+describe("a request body capped before router.load", () => {
+  const LIMIT = 1024;
+
+  async function capped(request: Request, limit: number): Promise<Request | null> {
+    if (request.body === null) {
+      return request;
+    }
+    const reader = request.body.getReader();
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
+    let size = 0;
+    while (true) {
+      // oxlint-disable-next-line no-await-in-loop -- reads the body chunk by chunk to stop at the limit
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      size += value.byteLength;
+      if (size > limit) {
+        // oxlint-disable-next-line no-await-in-loop -- runs once, just before returning
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    return new Request(request.url, {
+      method: request.method,
+      headers: request.headers,
+      body: new Blob(chunks),
+      signal: request.signal,
+    });
+  }
+
+  const handle = async (request: Request): Promise<Response> => {
+    const limited = await capped(request, LIMIT);
+    if (!limited) {
+      return new Response("Payload too large", { status: 413 });
+    }
+    const router = createRouter({
+      routes: [route("/notes", { action: ({ formData }) => String(formData.get("body")).length })],
+    });
+    const result = await router.load(limited.url, { request: limited });
+    return new Response(String(result.state.matches[0]?.action), { status: result.status });
+  };
+
+  const post = (body: BodyInit) => new Request("https://app.test/notes", { method: "POST", body });
+
+  it("passes a form within the limit to the action", async () => {
+    const form = new URLSearchParams({ body: "x".repeat(LIMIT - 10) });
+    const response = await handle(post(form));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(String(LIMIT - 10));
+  });
+
+  it("answers 413 to a body one byte over the limit, without reading the rest", async () => {
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(new Uint8Array(LIMIT / 4));
+      },
+    });
+    // Node needs `duplex` for a streamed body; TypeScript's DOM types do not list it yet.
+    const init = { method: "POST", body: endless, duplex: "half" };
+    const response = await handle(new Request("https://app.test/notes", init));
+    expect(response.status).toBe(413);
+    expect(pulled).toBeLessThan(10);
+    expect((await handle(post(new URLSearchParams({ b: "x".repeat(LIMIT - 1) })))).status).toBe(413);
+    expect((await handle(post(new URLSearchParams({ b: "x".repeat(LIMIT - 2) })))).status).toBe(200);
+  });
+
+  it("keeps the request's signal and passes a GET through", async () => {
+    const disconnect = new AbortController();
+    const request = new Request("https://app.test/notes", { method: "POST", body: "a=1", signal: disconnect.signal });
+    const limited = await capped(request, LIMIT);
+    disconnect.abort();
+    expect(limited?.signal.aborted).toBe(true);
+    const get = new Request("https://app.test/notes");
+    expect(await capped(get, LIMIT)).toBe(get);
+  });
+});

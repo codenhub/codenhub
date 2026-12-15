@@ -922,7 +922,10 @@ export interface CreateRouterOptions<Routes extends readonly AnyRoute[] = readon
 
 /** Options of {@link Router.load}. */
 export interface LoadOptions {
-  /** The incoming request: its URL's origin is the base for relative URLs, and a form submission's body is read from it. */
+  /**
+   * The incoming request: its URL's origin is the base for relative URLs, and a form submission's body is read from
+   * it, whole and with no size limit, consuming it. Cap the body before passing the request.
+   */
   readonly request?: Request | undefined;
 }
 
