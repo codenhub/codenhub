@@ -209,10 +209,43 @@ interface GateProps {
   readonly children?: ReactNode;
 }
 
-// React runs no error boundary on the server, so a `load` that failed would fail the whole render there. Before the
-// levels a boundary answers for render, the server waits for their loads to settle and shows the boundary's error
-// component for one that failed, and hydration renders the same from the seeded results. On a later navigation in the
-// browser, a failure is left to the component that reads it and the boundary, so an unread failure shows nothing.
+// The error reading a match's value throws, or `null`.
+const failureOf = (read: () => unknown): { readonly error: unknown } | null => {
+  try {
+    read();
+    return null;
+  } catch (error) {
+    return { error };
+  }
+};
+
+// How a level's `load` failed, waiting on the server for a promise to settle, or `null`.
+const loadFailureOf = (match: RouteMatch, isServerRender: boolean): { readonly error: unknown } | null => {
+  if ((match.route.options as { load?: unknown }).load === undefined) {
+    return null;
+  }
+  let data: unknown;
+  const thrown = failureOf(() => (data = match.data));
+  if (thrown) {
+    return thrown;
+  }
+  const tagged = data as { readonly status?: unknown; readonly reason?: unknown } | undefined;
+  if (isThenable(data) && tagged?.status === "rejected") {
+    return { error: tagged.reason };
+  }
+  if (isThenable(data) && tagged?.status !== "fulfilled" && isServerRender) {
+    // Outside any `try`: `use` throws to suspend.
+    const outcome = use(settlementOf(data));
+    return outcome.ok ? null : { error: outcome.error };
+  }
+  return null;
+};
+
+// React runs no error boundary on the server, so a search function, an action, or a `load` that failed would fail the
+// whole render there. Before the levels a boundary answers for render, the server waits for their loads to settle and
+// shows the boundary's error component for the first level whose search values, action, or load failed, and hydration
+// renders the same from the seeded results. On a later navigation in the browser, a failure is left to the component
+// that reads it and the boundary, so an unread failure shows nothing.
 function LoadGate({ router, matches, from, to, fallback, children }: GateProps): ReactNode {
   const isServerRender = useSyncExternalStore(subscribeNothing, onClient, onServer);
   // The page hydrated keeps what the server showed once React renders it again for the browser.
@@ -221,24 +254,8 @@ function LoadGate({ router, matches, from, to, fallback, children }: GateProps):
     return children;
   }
   for (const match of matches.slice(from, to)) {
-    if ((match.route.options as { load?: unknown }).load === undefined) {
-      continue;
-    }
-    let failure: { readonly error: unknown } | null = null;
-    let data: unknown;
-    try {
-      data = match.data;
-    } catch (error) {
-      failure = { error };
-    }
-    const tagged = data as { readonly status?: unknown; readonly reason?: unknown } | undefined;
-    if (isThenable(data) && tagged?.status === "rejected") {
-      failure = { error: tagged.reason };
-    } else if (isThenable(data) && tagged?.status !== "fulfilled" && isServerRender) {
-      // Outside the `try`: `use` throws to suspend.
-      const outcome = use(settlementOf(data));
-      failure = outcome.ok ? null : { error: outcome.error };
-    }
+    const failure =
+      failureOf(() => match.search) ?? failureOf(() => match.action) ?? loadFailureOf(match, isServerRender);
     if (failure) {
       return createElement(fallback, {
         // The server shows what the browser will receive, never the error's own message.
