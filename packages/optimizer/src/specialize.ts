@@ -187,7 +187,9 @@ export async function planSpecialization(file: string) {
       }
       const result = specializeCalls(source);
       if (result) {
-        calls.push(...result.calls);
+        for (const call of result.calls) {
+          calls.push(call);
+        }
         return result.code;
       }
       return null;
