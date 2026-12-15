@@ -166,7 +166,7 @@ function render(context: CommandContext, report: Awaited<ReturnType<typeof optim
   }
 }
 
-const USAGE = "hub optimize [targets...] [--base=<ref>] [--app=<entry>] [--compile-schemas] [--browser] [--json]";
+const USAGE = "hub optimize [targets...] [--base=<ref>] [--app=<entry>] [--browser] [--json]";
 
 /** Compare trusted builds and try module boundaries without writing a release or source file. */
 export function createOptimizeCommand(): CommandDefinition {
@@ -179,14 +179,13 @@ export function createOptimizeCommand(): CommandDefinition {
       const { options, workspace, reporter } = context;
       // A misspelled flag or `--browser=false` would otherwise run minutes of builds without the option.
       const unknown = context.passthrough.find(
-        (arg) => arg !== "--browser" && arg !== "--compile-schemas" && arg !== "--app" && !arg.startsWith("--app="),
+        (arg) => arg !== "--browser" && arg !== "--app" && !arg.startsWith("--app="),
       );
       if (unknown !== undefined) {
         reporter.error(`Unknown argument "${unknown}". Usage: ${USAGE}`);
         return EXIT_FAILURE;
       }
       const browser = context.passthrough.includes("--browser");
-      const compileSchemas = context.passthrough.includes("--compile-schemas");
       const apps = context.passthrough.filter((arg) => arg === "--app" || arg.startsWith("--app="));
       const custom = apps[0]?.slice("--app=".length);
       if (apps.length && (!custom?.trim() || apps.length > 1)) {
@@ -235,11 +234,10 @@ export function createOptimizeCommand(): CommandDefinition {
               const working = project(after, imports);
               working.applications = Object.entries(config?.applications ?? {}).map(([id, entry]) => ({
                 id,
-                compileSchemas,
                 file: resolve(after.directory, entry),
               }));
               if (custom) {
-                working.applications.push({ id: "custom", file: resolve(workspace.root, custom), compileSchemas });
+                working.applications.push({ id: "custom", file: resolve(workspace.root, custom) });
               }
               if (browser && !workloads?.fixtures.length) {
                 throw new BuildError("Browser measurements require fixtures in optimize.mjs.");

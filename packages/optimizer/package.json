@@ -18,6 +18,7 @@
     "rolldown": "catalog:"
   },
   "devDependencies": {
+    "@codenhub/validation": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",

@@ -15,7 +15,7 @@ const reviewed = new Map([
   ["number", "c41a3c99366c39faf3c43c9815cdb7c29a98721642e6622e39f698aa15a79031"],
 ]);
 
-export const internal = "\0optimizer-validation";
+const internal = "\0optimizer-validation";
 const helpers = `
 export function __emptyString(){
   const checks=[];
@@ -126,7 +126,7 @@ export function specializeCalls(code: string) {
  * The names a library exports, when it is one module of declarations ending in a plain export list and
  * every reviewed declaration has its reviewed hash, so a facade can re-export exactly those names.
  */
-export function reviewLibrary(code: string, reviewed: ReadonlyMap<string, string>) {
+function reviewLibrary(code: string, reviewed: ReadonlyMap<string, string>) {
   const remaining = new Map(reviewed);
   const exposed: string[] = [];
   for (const statement of parseAst(code).body) {

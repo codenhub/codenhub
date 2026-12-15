@@ -89,15 +89,9 @@ it("keeps real Validation results, metadata and fresh identities across speciali
     const main = join(root, "consumer.mjs");
     await writeFile(main, await readFile(example, "utf8"));
     const app = { file: main, id: "signup" };
-    const normal = await analyzeApplication(app, project, project);
-    expect(normal.candidates.some((candidate) => candidate.kind === "compile-schema")).toBe(false);
-    const enabled = await analyzeApplication({ ...app, compileSchemas: true }, project, project);
-    const compiled = enabled.candidates.find((candidate) => candidate.kind === "compile-schema")!;
-    const leaves = enabled.candidates.find((candidate) => candidate.kind === "specialize")!;
-    expect(compiled.calls).toEqual(["object"]);
+    const analysis = await analyzeApplication(app, project, project);
+    const leaves = analysis.candidates.find((candidate) => candidate.kind === "specialize")!;
     expect(leaves.calls).toEqual(["number", "string"]);
-    // Compiled objects keep objectOf for encode to rebuild them, so compiling costs bytes.
-    expect(compiled.sizes.total.minified).toBeGreaterThan(leaves.sizes.total.minified);
     await writeFile(
       main,
       (await readFile(example, "utf8")) +
