@@ -2,7 +2,7 @@
 title: Configuração
 description: Instale o pacote, escolha entre CSS compilado ou código-fonte do Tailwind e renderize a estrutura da página de configurações.
 order: 1
-source: b27b4e24c9ea0fb2b05c4483a923b3a8ef92d6c4
+source: b813800ef0e35dfb9fd5e599681b74d3ad110ff5
 ---
 
 # Configuração

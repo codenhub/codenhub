@@ -2,7 +2,7 @@
 title: Configuración inicial
 description: Instala el paquete, elige entre CSS compilado o código fuente de Tailwind y renderiza la estructura base de la página de ajustes.
 order: 1
-source: b27b4e24c9ea0fb2b05c4483a923b3a8ef92d6c4
+source: b813800ef0e35dfb9fd5e599681b74d3ad110ff5
 ---
 
 # Configuración inicial
