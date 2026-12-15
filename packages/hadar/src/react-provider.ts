@@ -211,8 +211,9 @@ interface GateProps {
 
 // React runs no error boundary on the server, so a `load` that failed would fail the whole render there. Before the
 // levels a boundary answers for render, the server waits for their loads to settle and shows the boundary's error
-// component for one that failed, and hydration renders the same from the seeded results. In the browser, a load that
-// failed is shown the same way, and one still pending is left to the component that reads it and the boundary.
+// component for one that failed, and hydration renders the same from the seeded results. On a later navigation in the
+// browser, only a load whose failure is already known is shown here; one still pending, or one whose promise has not
+// been seen to settle, is left to the component that reads it and the boundary, so an unread failure shows nothing.
 function LoadGate({ router, matches, from, to, fallback, children }: GateProps): ReactNode {
   const isServerRender = useSyncExternalStore(subscribeNothing, onClient, onServer);
   for (const match of matches.slice(from, to)) {
