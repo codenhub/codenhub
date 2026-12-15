@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parseArguments } from "../cli/parse-arguments.ts";
 import { createReporter } from "../reporting/reporter.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext } from "./definition.ts";
-import { createOptimizeCommand } from "./optimize-command.ts";
+import { createOptimizeCommand, declaresScriptsSideEffectFree } from "./optimize-command.ts";
 
 async function runOptimize(argv: readonly string[]) {
   const { options, passthrough } = parseArguments(["optimize", "--dry-run", ...argv]);
@@ -47,5 +47,23 @@ describe("hub optimize", () => {
     const { exitCode, errors } = await runOptimize(["--app=a.mjs", "--app=b.mjs"]);
     expect(exitCode).toBe(EXIT_FAILURE);
     expect(errors).toContain("Supply one trusted ESM entry with --app=<entry>.");
+  });
+
+  it.each([
+    [false, true],
+    [[], true],
+    [["**/*.css"], true],
+    [["dist/theme.css", "*.scss"], true],
+    [undefined, false],
+    [true, false],
+    [["dist/register.js"], false],
+    [["src/*.ts"], false],
+    [["dist/*"], false],
+    [["**/*.{css,js}"], false],
+    [["*.es6"], false],
+    [["src/*.svelte"], false],
+    [["*.json"], false],
+  ])("reads sideEffects %j as scripts free of side effects: %s", (sideEffects, expected) => {
+    expect(declaresScriptsSideEffectFree(sideEffects)).toBe(expected);
   });
 });

@@ -213,6 +213,42 @@ it("names the imports a change grows in the reason, whatever else leaves it inco
   expect(entry.reason).toBe("Check the source change, types and contract suites before adopting. Grows extra, large.");
 });
 
+it("measures what declaring no side effects would save, naming the modules imports would stop running", async () => {
+  const root = await mkdtemp(join(tmpdir(), "esm-test-"));
+  roots.push(root);
+  const file = join(root, "index.js");
+  await writeFile(join(root, "package.json"), JSON.stringify({ type: "module" }));
+  await writeFile(join(root, "pure.js"), "export const pure = () => 1;");
+  await writeFile(
+    join(root, "register.js"),
+    `globalThis.registered = new Map([["${"x".repeat(200)}", 1]]);\nexport const register = () => 2;`,
+  );
+  // A module that only imports a dependency for its effects is the one to read, not the dependency.
+  await mkdir(join(root, "node_modules", "polyfill"), { recursive: true });
+  await writeFile(join(root, "node_modules", "polyfill", "package.json"), JSON.stringify({ type: "module" }));
+  await writeFile(join(root, "node_modules", "polyfill", "index.js"), `globalThis.polyfilled = "${"y".repeat(200)}";`);
+  await writeFile(join(root, "setup.js"), 'import "polyfill";\nexport const setup = () => 3;');
+  await writeFile(
+    file,
+    'export { pure } from "./pure.js";\nexport { register } from "./register.js";\nexport { setup } from "./setup.js";',
+  );
+  const entry = { root, file, combinations: [["pure", "register"]] };
+  const [candidate] = await search(entry, await analyze(entry));
+  expect(candidate).toMatchObject({
+    kind: "side-effect-free",
+    declarations: ["register.js", "setup.js"],
+    path: ["package.json"],
+  });
+  const delta = (names: string) => candidate.changes.find((change) => change.names.join() === names)?.delta;
+  expect(delta("pure")).toBeLessThan(-200);
+  // Importing `register` keeps its own effect and loses only the polyfill.
+  expect(delta("register")).toBeLessThan(-200);
+  expect(delta("register")).toBeGreaterThan(delta("pure") ?? 0);
+  await writeFile(join(root, "register.js"), "export const register = () => 2;");
+  await writeFile(join(root, "setup.js"), "export const setup = () => 3;");
+  expect(await search(entry, await analyze(entry))).toEqual([]);
+});
+
 it("exposes missing exports instead of measuring them as savings", async () => {
   const before = await fixture();
   const after = await fixture();
