@@ -280,6 +280,21 @@ export const codecOf = (navigation: object | null, base: string): UrlCodec => {
 
 // --- Router internals ---
 
+/** A navigation or server render, aborted when a newer one replaces it. */
+export interface Run {
+  readonly id: number;
+  readonly signal: AbortSignal;
+  readonly url: URL;
+  abort(): void;
+}
+
+/** The branch the guards let through, with what they read and the levels their `notFound()` skipped. */
+export interface Selection {
+  readonly found: BranchMatch;
+  readonly book: GuardBook;
+  readonly skip: readonly number[];
+}
+
 /** How `load` results are turned into text and back for a page a server rendered. */
 export interface Serializer {
   stringify(value: unknown): string;

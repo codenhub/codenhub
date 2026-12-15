@@ -3497,6 +3497,19 @@ describe("server rendering", () => {
     expect(signals[2]?.aborted).toBe(true);
   });
 
+  it("lets the later of two loads started together win", async () => {
+    const guard = vi.fn(
+      ({ signal }: { signal: AbortSignal }) =>
+        new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve())),
+    );
+    const router = createRouter({ routes: [route("/first", { guard }), route("/second")] });
+    const first = router.load("/first");
+    const second = router.load("/second");
+    await expect(first).rejects.toMatchObject({ name: "AbortError" });
+    expect((await second).state.location?.pathname).toBe("/second");
+    expect(router.getState().location?.pathname).toBe("/second");
+  });
+
   it("aborts a delayed server guard when the client disconnects", async () => {
     const disconnect = new AbortController();
     const request = new Request("https://app.test/", { signal: disconnect.signal });
@@ -3507,6 +3520,7 @@ describe("server rendering", () => {
     const load = vi.fn();
     const router = createRouter({ routes: [route("/", { guard, load })] });
     const pending = router.load("/", { request });
+    await vi.waitFor(() => expect(guard).toHaveBeenCalled());
     disconnect.abort();
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
     expect(guard.mock.calls[0]?.[0].signal.aborted).toBe(true);

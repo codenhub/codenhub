@@ -26,7 +26,9 @@ import {
   type LoadMode,
   type RenderSnapshot,
   type RouterInternals,
+  type Run,
   type SeededSlot,
+  type Selection,
   type SlotOutcome,
   type SlotReads,
   type SlotView,
@@ -34,15 +36,15 @@ import {
 import { createLoadCache } from "./loads";
 import { routeTableOf } from "./match";
 import { buildPathname, paramNames, parsePattern } from "./pattern";
-import { isNotFound, Redirect, type TargetInput } from "./route";
+import { Redirect, type TargetInput } from "./route";
 import { appendSearch, omitDefaults, parseSearch, readSearch } from "./search";
+import type { ServerHost } from "./server-load";
 import { changeOf, decodeReads, encodeReads } from "./tracking";
 import type {
   AnyRoute,
   AnyRouter,
   CreateRouterOptions,
   HookContext,
-  LoadResult,
   NavigationKind,
   RouteHooks,
   RouteMatch,
@@ -56,22 +58,9 @@ import type {
 
 export { group, Redirect, redirect, route } from "./route";
 
-interface Selection {
-  readonly found: BranchMatch;
-  readonly book: GuardBook;
-  readonly skip: readonly number[];
-}
-
 interface Page extends Selection, RouteView<AnyRouter> {
   // Kept only with the live background, never in the entry's serialized state.
   readonly opener?: Element | null;
-}
-
-interface Run {
-  readonly id: number;
-  readonly signal: AbortSignal;
-  readonly url: URL;
-  abort(): void;
 }
 
 interface Command {
@@ -107,20 +96,6 @@ const envelope = (state: unknown): EntryState | null => {
   const value = state as EntryState | null;
   const background = value?.["~router"]?.background;
   return typeof background?.href === "string" && typeof background.key === "string" ? value : null;
-};
-
-const statusOf = (status: LoadResult["status"], results: readonly (SlotOutcome | null)[]): LoadResult["status"] => {
-  for (const outcome of results) {
-    if (outcome && !outcome.ok) {
-      if (!isNotFound(outcome.error)) {
-        return 500;
-      }
-      if (status !== 500) {
-        status = 404;
-      }
-    }
-  }
-  return status;
 };
 
 // A pathname as matching reads it: without a trailing slash, so `/users/` and `/users` are the same page.
@@ -218,8 +193,6 @@ const settle = async (result: NavigationResult): Promise<boolean> => {
     throw error;
   }
 };
-
-let nextStream = 0;
 
 /**
  * Creates a router for a route tree. Creating it has no side effects; call `start()` to handle navigations,
@@ -1326,131 +1299,46 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const reload = (navigation: RouterNavigation, mode: LoadMode) =>
     send((info) => navigation.reload({ info }), { mode });
 
-  const serverLoad = async (path: URL | string, request?: Request): Promise<LoadResult> => {
-    if (starts) {
-      throw new RouterError("router.running", "Cannot load a server render while handling navigations.");
-    }
-    const url = new URL(path, request?.url ?? LOCAL_ORIGIN);
-    const run = newRun(url);
-    const { signal } = run;
-    server?.abort();
-    stopStream();
-    hydrated = false;
-    loads.clear();
-    loads = cache();
-    const owner = loads;
-    server = run;
-    shown = null;
-    background = null;
-    render = null;
-    state = emptyState();
-    const disconnect = () => {
-      owner.clear();
-      request?.signal.removeEventListener("abort", run.abort);
-    };
-    signal.addEventListener("abort", disconnect, { once: true });
-    request?.signal.addEventListener("abort", run.abort, { once: true });
-    if (request?.signal.aborted) {
-      run.abort();
-    }
-    throwIfAborted(signal);
-    const location = toLocation(url);
-    const submission = request !== undefined && request.method !== "GET" && request.method !== "HEAD";
-    if (inspector.has()) {
-      inspector.emit({
-        type: "navigation-start",
-        url: url.href,
-        navigationType: "load",
-        formData: submission,
-        navigation: run.id,
-      });
-    }
-    const redirected = (redirect: Redirect): LoadResult => {
-      const target = targetOf(redirect);
-      // A URL on the app's origin is written as a path, as a pattern redirect is: behind a proxy, the request's
-      // origin is the address the server listens on, not the one the browser used.
-      const written = redirect.to instanceof URL && isSameOrigin(redirect.to, url) ? localHref(redirect.to) : target;
-      const status = submission ? 303 : 302;
-      if (inspector.has()) {
-        inspector.emit({ type: "navigation-redirect", navigation: run.id, from: url.href, to: target });
-      }
-      return { state, status, settled: Promise.resolve(status), redirect: written };
-    };
-    try {
+  const serverHost: ServerHost = {
+    inspector,
+    running: () => starts !== 0,
+    newRun,
+    begin(run) {
+      server?.abort();
+      stopStream();
+      hydrated = false;
+      loads.clear();
+      loads = cache();
+      server = run;
+      shown = null;
+      background = null;
+      render = null;
+      state = emptyState();
+      return loads;
+    },
+    location: (url) => toLocation(url),
+    select(location, run) {
       const found = location && table.match(location.pathname);
-      const selected =
-        location && found && hasGuard(found.levels)
-          ? await select(location, found, null, "first", run)
-          : selection(found ?? emptyBranch);
-      throwIfAborted(signal);
-      if (selected instanceof Redirect) {
-        return redirected(selected);
-      }
-      const leaf = selected.found.levels.at(-1);
-      let status: LoadResult["status"] = !leaf || hooksOf(leaf).notFound ? 404 : 200;
-      let action: Action = null;
-      if (submission && location) {
-        if (actionIndex(selected.found) === -1) {
-          status = 405;
-        } else {
-          let form: FormData | null;
-          try {
-            form = await request.formData();
-          } catch {
-            form = null;
-          }
-          throwIfAborted(signal);
-          if (!form) {
-            status = 415;
-          } else {
-            const result = await act(run, location, selected.found, form, request);
-            throwIfAborted(signal);
-            if (result instanceof Redirect) {
-              return redirected(result);
-            }
-            action = result;
-            status = statusOf(status, [action?.outcome ?? null]);
-          }
-        }
-      }
+      return location && found && hasGuard(found.levels)
+        ? select(location, found, null, "first", run)
+        : Promise.resolve(selection(found ?? emptyBranch));
+    },
+    act,
+    show(location, selected, action, owner, run) {
       const page = location ? pageFor(location, selected, null, action) : null;
       const slots = page ? owner.bind(requestFor(page, "navigate", run.id), null) : [];
-      throwIfAborted(signal);
+      throwIfAborted(run.signal);
       store(page, null, location, "navigate", run);
       owner.start(state.matches);
-      throwIfAborted(signal);
-      const results = slots.filter((slot) => slot !== null);
-      status = statusOf(
-        status,
-        results.map((slot) => (slot.isPromise() ? null : slot.outcome())),
-      );
-      const settled = (async () => statusOf(status, await Promise.all(results.map((slot) => slot.settled()))))();
-      render = {
-        stream: String(++nextStream),
-        href: url.href,
-        state,
-        slots,
-        guards: selected.book,
-        action,
-        levels: selected.found.levels.map((level) => level.id),
-        skip: selected.skip,
-      };
-      if (inspector.has()) {
-        inspector.emit({ type: "navigation-commit", url: url.href, kind: undefined, navigation: run.id });
-      }
-      return { state, status, settled, redirect: null };
-    } catch (error) {
-      if (inspector.has()) {
-        inspector.emit({
-          type: "navigation-cancel",
-          navigation: run.id,
-          url: url.href,
-          reason: signal.aborted ? "superseded" : "error",
-          error,
-        });
-      }
-      throw error;
-    }
+      throwIfAborted(run.signal);
+      return slots;
+    },
+    state: () => state,
+    rendered(snapshot) {
+      render = snapshot;
+    },
+    target: targetOf,
+    local: localHref,
   };
 
   const router: Router<Routes> = {
@@ -1596,8 +1484,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
     block: blocking.block,
 
-    load(path: string | URL, options?: { request?: Request }) {
-      return serverLoad(path, options?.request);
+    async load(path: string | URL, options?: { request?: Request }) {
+      const { serverLoad } = await import("./server-load");
+      return serverLoad(serverHost, path, options?.request);
     },
 
     inspect(listener: Parameters<Inspector["add"]>[0]) {

@@ -1,7 +1,7 @@
 // @vitest-environment node
-// The History API fallback must stay out of the core's static import graph, so browsers with the Navigation API
-// never download it. Checks the built output, since only the bundler can drop the dynamic import; skipped until
-// `dist/` is built.
+// The History API fallback and `router.load`'s server render must stay out of the core's static import graph, so
+// browsers with the Navigation API never download the first and no browser downloads the second. Checks the built
+// output, since only the bundler can drop a dynamic import; skipped until `dist/` is built.
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -42,5 +42,18 @@ describe.skipIf(!built)("build output (skipped until dist/ is built)", () => {
     expect(graph).not.toContain("history-navigation.js");
     // The same walk finds the fallback where it is imported statically.
     expect(staticGraph("history.js")).toContain("history-navigation.js");
+  });
+
+  it("loads router.load's server render with a dynamic import from dist/router.js", () => {
+    expect(read("router.js")).toMatch(/import\(\s*["']\.\/server-load\.js["']\s*\)/);
+  });
+
+  it("keeps the server render out of every module dist/index.js and dist/react.js import statically", () => {
+    const graph = new Set([...staticGraph("index.js"), ...staticGraph("react.js")]);
+    expect(graph).not.toContain("server-load.js");
+    // A message only the server render throws, so a copy inlined elsewhere is found too.
+    const marker = "Cannot load a server render while handling navigations.";
+    expect([...graph].filter((file) => read(file).includes(marker))).toEqual([]);
+    expect(read("server-load.js")).toContain(marker);
   });
 });
