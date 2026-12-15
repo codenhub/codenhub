@@ -166,15 +166,25 @@ function render(context: CommandContext, report: Awaited<ReturnType<typeof optim
   }
 }
 
+const USAGE = "hub optimize [targets...] [--base=<ref>] [--app=<entry>] [--compile-schemas] [--browser] [--json]";
+
 /** Compare trusted builds and try module boundaries without writing a release or source file. */
 export function createOptimizeCommand(): CommandDefinition {
   return {
     name: "optimize",
     summary: "Compare consumer and application bundles with isolated optimizations.",
-    usage: "hub optimize [targets...] [--base=<ref>] [--app=<entry>] [--compile-schemas] [--browser] [--json]",
+    usage: USAGE,
     supportsJson: true,
     async run(context) {
       const { options, workspace, reporter } = context;
+      // A misspelled flag or `--browser=false` would otherwise run minutes of builds without the option.
+      const unknown = context.passthrough.find(
+        (arg) => arg !== "--browser" && arg !== "--compile-schemas" && arg !== "--app" && !arg.startsWith("--app="),
+      );
+      if (unknown !== undefined) {
+        reporter.error(`Unknown argument "${unknown}". Usage: ${USAGE}`);
+        return EXIT_FAILURE;
+      }
       const browser = context.passthrough.includes("--browser");
       const compileSchemas = context.passthrough.includes("--compile-schemas");
       const apps = context.passthrough.filter((arg) => arg === "--app" || arg.startsWith("--app="));
