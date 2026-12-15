@@ -1,4 +1,4 @@
-import { copyFile, mkdir, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -9,6 +9,42 @@ import { runGit } from "../release/published-tags.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 
 export class BuildError extends Error {}
+
+/**
+ * Links each installed dependency by its real path. Windows resolves a relative link, such as
+ * pnpm's link to a workspace package, from the path it was reached by, so through one linked
+ * `node_modules` it would point at a sibling package the snapshot does not hold.
+ */
+async function linkModules(source: string, target: string): Promise<void> {
+  await mkdir(target);
+  const entries = await readdir(source, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+    // A package without dependencies may have no node_modules.
+    if (error.code === "ENOENT") {
+      return [];
+    }
+    throw error;
+  });
+  await Promise.all(
+    entries.map(async (entry) => {
+      const from = join(source, entry.name);
+      const to = join(target, entry.name);
+      if (entry.name.startsWith("@") && entry.isDirectory()) {
+        return linkModules(from, to);
+      }
+      let real: string;
+      try {
+        real = await realpath(from);
+      } catch (error) {
+        // A dangling link, such as a skipped optional dependency, resolves nowhere in either place.
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+          return undefined;
+        }
+        throw error;
+      }
+      return (await stat(real)).isDirectory() ? symlink(real, to, "junction") : copyFile(real, to);
+    }),
+  );
+}
 
 export interface Build {
   directory: string;
@@ -38,7 +74,7 @@ export async function withBuilds<T>(
   const paths = ["tsconfig.json", pkg.location];
   async function build(snapshot: string): Promise<Build> {
     const directory = join(snapshot, pkg.location);
-    await symlink(join(pkg.directory, "node_modules"), join(directory, "node_modules"), "junction");
+    await linkModules(join(pkg.directory, "node_modules"), join(directory, "node_modules"));
     await symlink(join(root, "node_modules"), join(snapshot, "node_modules"), "junction");
     const manifest = JSON.parse(await readFile(join(directory, "package.json"), "utf8")) as Record<string, unknown>;
     const scripts = manifest.scripts as Record<string, string>;
@@ -46,8 +82,10 @@ export async function withBuilds<T>(
       throw new BuildError("Expected a package build script in both revisions.");
     }
     const spec = buildScriptSpec({ ...pkg, directory, manifest, scripts }, "build", [], snapshot);
+    // pnpm 12 reads its settings from pnpm_config_*, not npm_config_*. Without it, pnpm runs an
+    // install in the snapshot, which could write through the links into the real node_modules.
     const result = await execute(
-      { ...spec, env: { ...(spec.env ?? process.env), npm_config_verify_deps_before_run: "false" } },
+      { ...spec, env: { ...(spec.env ?? process.env), pnpm_config_verify_deps_before_run: "false" } },
       { stdio: "pipe", timeoutMs },
     );
     if (!result.isSuccess) {

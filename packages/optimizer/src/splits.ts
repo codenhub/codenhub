@@ -6,6 +6,7 @@ import { parseAst } from "rolldown/parseAst";
 
 import { factor, type Expression } from "./factor.ts";
 import { prevalidate } from "./prevalidate.ts";
+import { evaluate } from "./static-evaluate.ts";
 
 interface Declaration {
   start: number;
@@ -50,7 +51,7 @@ function dataDependencies(value: Expression, names: string[]): boolean {
 }
 
 export interface Variant {
-  kind: "split" | "factor" | "split+factor" | "split+prevalidate";
+  kind: "split" | "factor" | "split+factor" | "split+prevalidate" | "evaluate" | "split+evaluate";
   records: number;
   file: string;
   names: string[];
@@ -71,7 +72,7 @@ export async function planVariants(file: string, root: string, packageName?: str
       kind,
       records,
       file: path,
-      names: kind === "factor" ? [] : split!.names,
+      names: kind === "factor" || kind === "evaluate" ? [] : split!.names,
       plugin: {
         name: "isolated-" + kind,
         resolveId(id) {
@@ -92,18 +93,23 @@ export async function planVariants(file: string, root: string, packageName?: str
       }
     }
   }
-  for (const modules of split ? [original, split.modules] : [original]) {
-    const next = new Map(modules);
-    let records = 0;
-    for (const [id, source] of modules) {
-      const result = factor(source);
-      if (result) {
-        records += result.records;
-        next.set(id, result.code);
+  for (const [name, transform] of [
+    ["factor", factor],
+    ["evaluate", evaluate],
+  ] as const) {
+    for (const modules of split ? [original, split.modules] : [original]) {
+      const next = new Map(modules);
+      let records = 0;
+      for (const [id, source] of modules) {
+        const result = transform(source);
+        if (result) {
+          records += result.records;
+          next.set(id, result.code);
+        }
       }
-    }
-    if (records) {
-      add(modules === original ? "factor" : "split+factor", next, records);
+      if (records) {
+        add(modules === original ? name : `split+${name}`, next, records);
+      }
     }
   }
   return variants;

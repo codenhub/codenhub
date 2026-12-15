@@ -28,6 +28,7 @@ export const policy = {
   targetMs: 20,
   maxBatches: 100,
   cachedImports: 2048,
+  allocationRounds: 7,
   frequent: 0.02,
   occasional: 0.05,
   margin: 2,
@@ -111,10 +112,58 @@ export interface Evidence {
   deltas: number[];
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// A non-finite timing still counts as an unresolved timer. A value of the wrong type cannot be replayed.
+function isSample(value: unknown) {
+  return (
+    isRecord(value) &&
+    ["startup", "firstUse", "perCall"].every((key) => typeof value[key] === "number") &&
+    ["throughFirstUse", "cachedImport"].every((key) => value[key] === undefined || typeof value[key] === "number")
+  );
+}
+
+function isPairs(value: unknown) {
+  return (
+    Array.isArray(value) && value.every((pair) => isRecord(pair) && isSample(pair.baseline) && isSample(pair.candidate))
+  );
+}
+
+/** Accept only limits a fixture declared. A malformed limit is never replaced by a default. */
+function isBudget(value: unknown) {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const { frequency, calls, startup, firstUse } = value;
+  const limit = (time: unknown) =>
+    time === undefined || (typeof time === "number" && Number.isFinite(time) && time >= 0);
+  return (
+    (frequency === undefined || frequency === "frequent" || frequency === "occasional") &&
+    (calls === undefined || (Number.isSafeInteger(calls) && (calls as number) > 0)) &&
+    limit(startup) &&
+    limit(firstUse)
+  );
+}
+
 /** Replay an advisory comparison. Absent checks, budgets or calibration cannot produce a win. */
 export function decide({ calibration, comparison, budget, contract, deltas }: Evidence) {
   if (contract === "failed") {
     return { outcome: "reject", reason: "Contract violation." };
+  }
+  // Replays read saved JSON. Refuse evidence that does not have the recorded shape.
+  if (
+    (contract !== "passed" && contract !== "unverified") ||
+    !isPairs(calibration) ||
+    !isPairs(comparison) ||
+    !Array.isArray(deltas) ||
+    !deltas.every((delta) => Number.isFinite(delta))
+  ) {
+    return { outcome: "inconclusive", reason: "Invalid evidence." };
+  }
+  if (!isBudget(budget)) {
+    return { outcome: "inconclusive", reason: "Invalid budget." };
   }
   if (comparison.length !== policy.pairs || calibration.length !== policy.pairs) {
     return { outcome: "inconclusive", reason: "Missing timing pairs." };

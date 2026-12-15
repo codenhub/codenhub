@@ -1,6 +1,6 @@
 import { cpus } from "node:os";
 
-import { analyze, compare, encoding, hash, search, type Consumer, type Entry } from "./analysis.ts";
+import { analyze, compare, encoding, hash, search, type measureCode, type Consumer, type Entry } from "./analysis.ts";
 import { analyzeApplication, type Application } from "./application.ts";
 import { benchmark, type Fixture } from "./benchmark.ts";
 import type { BrowserCase, measureBrowsers } from "./browser.ts";
@@ -49,6 +49,7 @@ async function compareConsumers(
   > = [];
   const cases: BrowserCase[] = [];
   const suite: string[] = [];
+  const timingPeers = new Set<string>();
   const deltas = changes.flatMap((change) => (change.delta === null ? [] : [change.delta]));
   for (const [index, fixture] of (workloads?.fixtures ?? []).entries()) {
     if (!workloads || fixture.entry !== entry) {
@@ -61,10 +62,31 @@ async function compareConsumers(
       timings.push({ id: fixture.id, outcome: "inconclusive", reason: "Missing fixture import." });
       continue;
     }
-    const key = [index, left.size.sha256, right.size.sha256].join(":");
+    let original = left.code;
+    let alternative = right.code;
+    if (left.timing || right.timing) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- never overlap a peer build with a trial.
+        [original, alternative] = await Promise.all([
+          left.timing?.bundle() ?? original,
+          right.timing?.bundle() ?? alternative,
+        ]);
+      } catch {
+        timings.push({
+          id: fixture.id,
+          outcome: "inconclusive",
+          reason: "Could not bundle installed peers for timing.",
+        });
+        continue;
+      }
+      for (const peer of [...(left.timing?.peers ?? []), ...(right.timing?.peers ?? [])]) {
+        timingPeers.add(peer);
+      }
+    }
+    const key = [index, hash(original), hash(alternative)].join(":");
     if (workloads.browser) {
       suite.push(key);
-      cases.push({ fixture, index, before: left.code, after: right.code });
+      cases.push({ fixture, index, before: original, after: alternative });
     } else {
       const previous = cache.node.get(key);
       if (previous) {
@@ -72,7 +94,7 @@ async function compareConsumers(
         continue;
       }
       // oxlint-disable-next-line no-await-in-loop -- concurrent trials would measure contention between fixtures.
-      const timing = await benchmark(fixture, workloads.file, index, left.code, right.code, deltas, timeoutMs);
+      const timing = await benchmark(fixture, workloads.file, index, original, alternative, deltas, timeoutMs);
       if (timing.diagnostics && timing.outcome !== "reject") {
         cache.node.set(key, timing);
       }
@@ -110,11 +132,13 @@ async function compareConsumers(
       (identical
         ? "Identical emitted bundles."
         : "Check the source change, types and contract suites before adopting."));
-  return { changes, removed, outcome, reason, timings };
+  return { changes, removed, outcome, reason, timings, timingPeers: [...timingPeers].sort() };
 }
 
 /** Analyze two ESM projects. Reports never contain bundle source, filesystem roots or fixture inputs. */
 export async function optimize(baseline: Project, working: Project, workloads?: Workloads, timeoutMs?: number) {
+  // A single run uses fixed encoders. Source attribution still uses each chunk's own map.
+  const encoded = new Map<string, ReturnType<typeof measureCode>>();
   async function measureEntry(name: string) {
     const current = working.entries[name];
     const original = baseline.entries[name];
@@ -126,8 +150,8 @@ export async function optimize(baseline: Project, working: Project, workloads?: 
       combinations: [...(current.combinations ?? []), ...combinations],
     };
     const [before, after] = await Promise.all([
-      original ? analyze({ ...original, combinations: options.combinations }) : undefined,
-      analyze(options),
+      original ? analyze({ ...original, combinations: options.combinations }, encoded) : undefined,
+      analyze(options, encoded),
     ]);
     const cache = observations();
     const comparison = await compareConsumers(
@@ -139,7 +163,7 @@ export async function optimize(baseline: Project, working: Project, workloads?: 
       timeoutMs,
     );
     const candidates = [];
-    for (const candidate of await search(options, after)) {
+    for (const candidate of await search(options, after, encoded)) {
       const { file, declarations, path, consumers } = candidate;
       candidates.push({
         kind: candidate.kind,

@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { availableParallelism, cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { hash } from "./analysis.ts";
-import { diagnostics, type Memory } from "./diagnostics.ts";
+import { diagnostics, type Memory, type Runtime } from "./diagnostics.ts";
 import { batchesFor, decide, policy, type Budget, type Pair, type Sample } from "./policy.ts";
 
 export interface Fixture {
@@ -20,7 +20,31 @@ export interface Fixture {
   };
 }
 
-const runner = fileURLToPath(new URL("./trial.ts", import.meta.url));
+const runner = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "./trial.ts" : "./trial.js", import.meta.url));
+
+// Children run on this executable. Name no host, user or path.
+function runtime(): Runtime {
+  return {
+    name: "node",
+    version: process.version,
+    engine: `v8 ${process.versions.v8}`,
+    platform: process.platform,
+    arch: process.arch,
+    cpu: cpus()[0]?.model ?? null,
+    cores: availableParallelism(),
+  };
+}
+
+function isSample(value: unknown): value is Sample {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const sample = value as Record<string, unknown>;
+  return (
+    ["startup", "firstUse", "perCall"].every((key) => typeof sample[key] === "number") &&
+    ["throughFirstUse", "cachedImport"].every((key) => sample[key] === undefined || typeof sample[key] === "number")
+  );
+}
 
 /** Execute trusted synthetic workloads only. Never include output, arguments or exceptions in a report. */
 export async function benchmark(
@@ -72,12 +96,16 @@ export async function benchmark(
       }
       try {
         const { sample, fingerprint, memory } = JSON.parse(child.stdout) as {
-          sample: Sample;
-          fingerprint: string;
+          sample: unknown;
+          fingerprint: unknown;
           memory: Memory | null;
         };
+        // Malformed output is a failed run, not a contract violation.
+        if (!isSample(sample) || typeof fingerprint !== "string") {
+          return;
+        }
         reference ??= fingerprint;
-        return { sample, memory, matches: reference === fingerprint };
+        return { sample, memory: typeof memory === "object" ? memory : null, matches: reference === fingerprint };
       } catch {
         return;
       }
@@ -91,7 +119,13 @@ export async function benchmark(
       const probe = trial(left, true);
       return {
         ...meta,
-        diagnostics: diagnostics(1, [pilot.sample], [], { before: probe?.matches ? probe.memory : null, after: null }),
+        diagnostics: diagnostics(
+          1,
+          [pilot.sample],
+          [],
+          { before: probe?.matches ? probe.memory : null, after: null },
+          runtime(),
+        ),
         outcome: "no improvement",
         reason: "Identical bytes. Fixture passed, paired timing skipped.",
       };
@@ -127,7 +161,7 @@ export async function benchmark(
     return {
       ...meta,
       contract,
-      diagnostics: diagnostics(batches, [], comparison, memory),
+      diagnostics: diagnostics(batches, [], comparison, memory, runtime()),
       ...decide({ ...meta, contract }),
     };
   } finally {
