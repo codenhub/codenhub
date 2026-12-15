@@ -1192,9 +1192,12 @@ describe("frisket/vite: @compose", () => {
 
     const { css } = await build([{ ...composing(), variants }]);
 
-    // The build's minifier joins the two `@layer components` blocks into one.
-    expect(css).toContain(
-      String.raw`@layer components{.btn-save{padding:1rem}@media (width>=48rem){.md\:btn-save{padding:1rem}}}`,
+    /* After the plain rule, in the same layer, inside the variant's query. Each
+       Vite's minifier writes it its own way: Lightning CSS joins the two
+       `@layer components` blocks and keeps `width>=48rem`, while esbuild, before
+       Vite 8, keeps both blocks and writes `min-width:48rem`. */
+    expect(css).toMatch(
+      /@layer components\{\.btn-save\{padding:1rem\}(?:\}@layer components\{)?@media ?\((?:width ?>= ?|min-width:)48rem\)\{\.md\\:btn-save\{padding:1rem\}\}\}/,
     );
     expect(css).not.toContain("64rem");
   });
