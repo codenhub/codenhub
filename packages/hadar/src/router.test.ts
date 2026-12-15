@@ -1045,7 +1045,7 @@ describe("block", () => {
       });
       const guard = () => {
         if (isExpired) {
-          throw redirect("/login");
+          throw redirect("/login" as never);
         }
       };
       const tree = [route("/", {}), route("/login", {}), route("/notes/:id", { guard, action })] as const;
