@@ -1135,7 +1135,7 @@ navigate<P extends RouteTarget<Router<Routes>> | URL>(to: P, ...args: [P] extend
 
 Navigates to a route, or to a URL the app holds, such as one stored before sending the user to sign in. A navigation to the URL on screen replaces its history entry, as a link to it does, and loads its routes again. Only a URL of the page's origin is followed; the router handles it when a route matches it, as it does a link. A URL takes only `replace`, `state`, and `background`: its params, query, and fragment are in it.
 
-**Returns** — `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker or a newer navigation.
+**Returns** — `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker or a newer navigation. A URL the router leaves to the browser settles only if the page stays, when the server answers with a download or a 204: then it resolves `false` once a newer navigation starts.
 
 **Throws** — `RouterError` — Rejects with `router.invalid_target` when the target cannot be built or the URL is on another origin, and with `router.no_navigation` without a navigation, such as on a server.
 

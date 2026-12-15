@@ -119,6 +119,24 @@ for (const { port, label } of servers) {
       await expect(page.locator("#title")).toHaveCount(0);
     });
 
+    // The browser stays on the page when the server answers with no document. Firefox 155 never settles the
+    // Navigation API's promises for that navigation, even after a newer one; Chromium and WebKit abort them then.
+    test("resolves a navigation the server answered with no document to false once another starts", async ({
+      page,
+    }) => {
+      await page.route(`${origin}/app/no-content`, (route) => route.fulfill({ status: 204, body: "" }));
+      await page.waitForFunction(() => window.playgroundRouter !== undefined);
+      await page.evaluate(() => {
+        const navigating = window.playgroundRouter?.navigate(new URL("/app/no-content", location.origin));
+        Object.assign(window, { deadEnd: navigating?.then(String, (error: Error) => error.name) });
+      });
+      await expect.poll(() => page.evaluate(() => window.playgroundRouter?.getState().pending)).toBeNull();
+      await press(page, "#link-users");
+      await expect(page.locator("#title")).toHaveText("Users");
+      expect(await page.evaluate(() => (window as unknown as { deadEnd: Promise<string> }).deadEnd)).toBe("false");
+      expect(await isSameDocument(page)).toBe(true);
+    });
+
     test("leaves a URL outside the basePath to the browser", async ({ page }) => {
       await page.locator("#link-outside").click();
       await expect(page).toHaveURL(`${origin}/elsewhere`);

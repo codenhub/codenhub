@@ -1010,7 +1010,8 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * A URL takes only `replace`, `state`, and `background`: its params, query, and fragment are in it.
    *
    * @returns `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker or a
-   *   newer navigation.
+   *   newer navigation. A URL the router leaves to the browser settles only if the page stays, when the server
+   *   answers with a download or a 204: then it resolves `false` once a newer navigation starts.
    * @throws {RouterError} Rejects with `router.invalid_target` when the target cannot be built or the URL is on
    *   another origin, and with `router.no_navigation` without a navigation, such as on a server.
    */

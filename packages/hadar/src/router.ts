@@ -249,6 +249,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   let shim: RouterNavigation | null = null;
   let pendingShim: Promise<RouterNavigation> | null = null;
   let interceptedUrl: string | null = null;
+  // Whether the last `navigate` event was left to the browser, and the callers still awaiting one that was.
+  let leftToBrowser = false;
+  const leaving = new Set<() => void>();
   let hydrated = false;
   let triedHydration = false;
   let detachQueue: (() => void) | undefined;
@@ -1078,6 +1081,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     if (!navigation || event.downloadRequest !== null) {
       return;
     }
+    for (const stop of leaving) {
+      stop();
+    }
+    leaving.clear();
+    leftToBrowser = false;
     if (event.navigationType === "push") {
       pushedFrom = entryOf(navigation)?.index ?? null;
       if (navigation.canGoForward) {
@@ -1130,6 +1138,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return;
     }
     if (!intercepted || !location || !found) {
+      leftToBrowser = true;
       return;
     }
     if (command) {
@@ -1389,6 +1398,25 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
     return operation(navigation);
   };
+  // A navigation left to the browser settles only if the document stays, after a download or a 204 response, and
+  // then only when a newer navigation aborts it. Firefox 155 never settles it, so settle it then here.
+  const untilLeft = async (start: () => Promise<boolean>): Promise<boolean> => {
+    leftToBrowser = false;
+    const task = start();
+    if (!leftToBrowser) {
+      return task;
+    }
+    let stop = (): void => {};
+    const superseded = new Promise<boolean>((resolve) => {
+      stop = () => resolve(false);
+    });
+    leaving.add(stop);
+    try {
+      return await Promise.race([task, superseded]);
+    } finally {
+      leaving.delete(stop);
+    }
+  };
   const reload = (navigation: RouterNavigation, mode: LoadMode) =>
     send((info) => navigation.reload({ info }), { mode });
 
@@ -1528,9 +1556,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           : target?.state;
         const navOptions = { history: target?.replace === true ? "replace" : "auto", state: value } as const;
         // A plain GET only needs redirect-chain bookkeeping if a guard could redirect it.
-        return !hasGuards
-          ? settle(navigation.navigate(url, navOptions))
-          : send((info) => navigation.navigate(url, { ...navOptions, info }));
+        return untilLeft(() =>
+          !hasGuards
+            ? settle(navigation.navigate(url, navOptions))
+            : send((info) => navigation.navigate(url, { ...navOptions, info })),
+        );
       });
     },
 

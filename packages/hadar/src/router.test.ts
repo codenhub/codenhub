@@ -1459,6 +1459,18 @@ describe("a catch-all page", () => {
     expect(patternsOf(router.getState())).toEqual(["/"]);
   });
 
+  // As a browser does when the server answers with a download or a 204. Firefox needs the router's own settling,
+  // which `router.spec.ts` covers.
+  it("resolves navigate() left to the browser to false once another navigation starts", async () => {
+    const { navigation, router, start } = setup({ routes: app });
+    start();
+    const leaving = router.navigate(new URL("https://app.test/api/export.csv"));
+    await vi.waitFor(() => expect(navigation.documentLoads).toHaveLength(1));
+    expect(router.getState().pending).toBeNull();
+    await expect(router.navigate(new URL("https://app.test/notes/1"))).resolves.toBe(true);
+    await expect(leaving).resolves.toBe(false);
+  });
+
   it("leaves a guard's redirect to a URL only it matches to the browser", async () => {
     const tree = [
       route("/"),
