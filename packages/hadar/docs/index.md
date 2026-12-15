@@ -59,7 +59,7 @@ createRoot(document.querySelector("#root")!).render(<RouterProvider router={rout
 
 ## Requirements
 
-- In a browser, nothing beyond a modern one. With the Navigation API (Chrome or Edge 105, Firefox 147, Safari 26.2, or later), the router uses it directly. Without it, such as in an older Safari or a desktop app's webview, the router loads its History API fallback the first time it starts, and navigations still stay in the page.
+- In a browser, nothing beyond a modern one. With the Navigation API (Chrome or Edge 105, Firefox 147, Safari 26.2, or later), the router uses it directly. Without it, such as in an older Safari or a desktop app's webview, the router loads its History API fallback the first time it starts, and navigations still stay in the page. Either way, the browser or webview needs Chrome or Edge 98, Firefox 104, Safari 15.4, or later, for JavaScript the router uses, such as `structuredClone` and `Array.prototype.findLast`.
 - React 19 or later for `hadar/react`. The core, `hadar`, needs no framework.
 - On a server, any runtime with `URL`, `Request`, and `AbortController`, such as Node, Deno, Bun, or a Worker. Every entry is safe to import there.
 
