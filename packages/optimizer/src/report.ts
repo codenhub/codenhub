@@ -125,13 +125,19 @@ async function compareConsumers(
   const identical =
     before.length === after.length && after.every((consumer, i) => consumer.size.sha256 === before[i].size.sha256);
   const outcome = removed.length || rejection ? "reject" : identical && !incomplete ? "no improvement" : "inconclusive";
+  // Inconclusive evidence outranks review, so a grown import would otherwise go unmentioned.
+  const grown = changes.flatMap(({ names, delta }) =>
+    delta !== null && delta > 0 ? [names.length ? names.join(" + ") : "the whole entry"] : [],
+  );
   const reason = removed.length
     ? "Removed runtime export."
     : (rejection?.reason ??
-      incomplete?.reason ??
-      (identical
-        ? "Identical emitted bundles."
-        : "Check the source change, types and contract suites before adopting."));
+      `${
+        incomplete?.reason ??
+        (identical
+          ? "Identical emitted bundles."
+          : "Check the source change, types and contract suites before adopting.")
+      }${grown.length ? ` Grows ${grown.join(", ")}.` : ""}`);
   return { changes, removed, outcome, reason, timings, timingPeers: [...timingPeers].sort() };
 }
 
