@@ -1,9 +1,18 @@
 // The hooks that read the router and its state.
-import { useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useInsertionEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { RouterError } from "./errors";
 import { report } from "./inspect";
-import { usePendingContext, useRouterContext, useStateContext, useViewContext } from "./react-context";
+import { LevelContext, usePendingContext, useRouterContext, useStateContext, useViewContext } from "./react-context";
 import type { ActiveRoute } from "./react-types";
 import type {
   BlockedNavigation,
@@ -25,16 +34,19 @@ type Updater = (current: Readonly<Record<string, unknown>>) => Readonly<Record<s
 const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRoute<P> | null => {
   const router = useRouterContext(caller);
   const view = useViewContext(caller);
-  const find = (option?: "load" | "action"): RouteMatch | undefined =>
+  const level = useContext(LevelContext);
+  const find = (option?: "load" | "action", deepest = Infinity): RouteMatch | undefined =>
     view?.matches.findLast(
-      (candidate) =>
+      (candidate, index) =>
+        index <= deepest &&
         candidate.pattern === pattern &&
         (option === undefined ||
           (candidate.route.options as { load?: unknown; action?: unknown })[option] !== undefined),
     );
   const match = find();
-  // A layout and its index route share a pattern, so the data is the deepest one's that has a `load` hook.
-  const loaded = find("load") ?? match;
+  // A layout and its index route share a pattern. When both load, each reads its own: the data is the deepest
+  // loading level at or above the caller's, or, for a caller outside them, the deepest loading level.
+  const loaded = find("load", level) ?? find("load") ?? match;
   // The deepest action handles a submission independently of which level loads the page.
   const handler = find("action");
   const leaf = view?.matches.at(-1);

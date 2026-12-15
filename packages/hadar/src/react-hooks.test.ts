@@ -145,6 +145,24 @@ describe("useRoute and useMatch", () => {
     expect(navigation.currentEntry.url).toBe("https://app.test/users/2?tab=posts#details");
   });
 
+  it("gives a layout and its index page that both load their own data, reading by caller", async () => {
+    const read = (): string => String(useMatch("/")?.data);
+    const Header = (): ReactNode => `header:${read()} `;
+    const Shell = (): ReactNode => createElement("main", null, `layout:${read()} `, createElement(Outlet));
+    const Feed = (): ReactNode => `page:${String(useRoute("/").data)}`;
+    const router = createRouter({
+      routes: [
+        route("/", { component: Shell, load: () => "session" }, (route) => [
+          route("/", { component: Feed, load: () => "feed" }),
+        ]),
+      ],
+    });
+    render(createElement(RouterProvider, { router, announce: false }, createElement(Header), createElement(Routes)));
+    await act(async () => {});
+    // Above the route tree, no level is the caller's, so it reads the deepest, as before.
+    expect(text()).toBe("header:feed layout:session page:feed");
+  });
+
   it("reads the action from a layout even when the index has the same pattern", async () => {
     const Page = (): ReactNode => String(useRoute("/").action);
     provide([route("/", { action: async () => "saved" }, (route) => [route("/", { component: Page })])]);
