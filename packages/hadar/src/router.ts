@@ -539,6 +539,23 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     }
   };
 
+  // An action's run ended before its turn: what is kept from before it is dropped, and the page on screen, which a
+  // navigation or a reload may have loaded while it ran, loads again. A navigation still entering binds after this.
+  const dropAfterAction = (): void => {
+    loads.invalidate(null, held());
+    const navigation = attached;
+    // An entry the router left to the browser, or never showed, is not reloaded into a page.
+    if (navigation && shown && !entering && entryOf(navigation)?.key === shown.location.key) {
+      void (async () => {
+        try {
+          await send((info) => navigation.reload({ info }), { mode: "invalidate" });
+        } catch {
+          // A failure of this reload is the page's own, already published by its run.
+        }
+      })();
+    }
+  };
+
   const act = async (
     run: Run,
     location: RouterLocation,
@@ -564,9 +581,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     } catch (error) {
       outcome = error instanceof Redirect ? error : { ok: false, error };
     }
-    if (signal.aborted) {
+    if (signal.aborted && request === undefined) {
       // The action may have changed data, and the turn that would drop what was kept from before it never comes.
-      loads.invalidate(null, held());
+      dropAfterAction();
     }
     throwIfAborted(signal);
     if (inspector.has()) {
@@ -999,7 +1016,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     } catch (error) {
       if (owesDrop) {
         // The action ran, but this run ended before its turn dropped what was kept from before it.
-        loads.invalidate(null, held());
+        dropAfterAction();
       }
       if (!signal.aborted) {
         cancel(run, "error", error);

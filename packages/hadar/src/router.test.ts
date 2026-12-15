@@ -3044,6 +3044,77 @@ describe("form actions", () => {
     ).toBe(2);
   });
 
+  // A save that finishes after the page it would refresh has loaded; resolves the router and a way to finish it.
+  const slowSave = (initial: string) => {
+    const saved = { title: initial };
+    const gates: PromiseWithResolvers<void>[] = [];
+    const started: (() => void)[] = [];
+    const list = vi.fn(() => saved.title);
+    const edit = vi.fn(() => saved.title);
+    const tree = [
+      route("/list", { load: list }),
+      route("/edit", {
+        load: edit,
+        action: async ({ formData }) => {
+          const gate = Promise.withResolvers<void>();
+          gates.push(gate);
+          started.shift()?.();
+          if (formData.get("wait") === "yes") {
+            await gate.promise;
+          }
+          saved.title = String(formData.get("title"));
+          return "saved";
+        },
+      }),
+    ];
+    const harness = setup({ url: "https://app.test/edit", routes: tree });
+    const submit = (title: string, wait: boolean): Promise<void> => {
+      const body = new FormData();
+      body.set("title", title);
+      body.set("wait", wait ? "yes" : "no");
+      const running = new Promise<void>((resolve) => started.push(resolve));
+      void harness.navigation.submit("/edit", body);
+      return running;
+    };
+    return { ...harness, list, edit, gates, submit };
+  };
+
+  it("loads the page on screen again when an action that a navigation left finishes", async () => {
+    const { router, start, list, gates, submit } = slowSave("old");
+    start();
+    await submit("new", true);
+    await router.navigate("/list" as never);
+    expect(router.getState().matches[0]?.data).toBe("old");
+    gates[0]?.resolve();
+    await vi.waitFor(() => expect(router.getState().matches[0]?.data).toBe("new"));
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it("loads the page again when an action that a reload interrupted finishes", async () => {
+    const { router, start, edit, gates, submit } = slowSave("old");
+    start();
+    await vi.waitFor(() => expect(edit).toHaveBeenCalledOnce());
+    await submit("new", true);
+    await router.reload();
+    expect(router.getState().matches[0]?.data).toBe("old");
+    gates[0]?.resolve();
+    await vi.waitFor(() => expect(router.getState().matches[0]?.data).toBe("new"));
+    expect(edit).toHaveBeenCalledTimes(3);
+  });
+
+  it("loads the page again when the first of two submits finishes after the second", async () => {
+    const { router, start, edit, gates, submit } = slowSave("old");
+    start();
+    await vi.waitFor(() => expect(edit).toHaveBeenCalledOnce());
+    await submit("first", true);
+    await submit("second", false);
+    await vi.waitFor(() => expect(router.getState().matches[0]?.action).toBe("saved"));
+    await vi.waitFor(() => expect(router.getState().matches[0]?.data).toBe("second"));
+    const before = edit.mock.calls.length;
+    gates[0]?.resolve();
+    await vi.waitFor(() => expect(router.getState().matches[0]?.data).toBe("first"));
+    expect(edit).toHaveBeenCalledTimes(before + 1);
+  });
   it("replays a blocked POST to a section of another page", async () => {
     const action = vi.fn(() => "saved");
     const { router, navigation, start } = setup({
