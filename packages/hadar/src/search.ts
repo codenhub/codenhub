@@ -56,7 +56,8 @@ const invalidSearch = (pattern: string, reason: string): RouterError =>
 // The search values a level reads from a query, through its search function or its schema. A schema gets the
 // query as an object, a repeated key as an array. A key given once that it rejects is tried again as a list of
 // one, since a query cannot tell a list of one from a single value; each key it still rejects is left out and the
-// rest validated again, so the schema's default applies, as a search function falls back to one.
+// rest validated again, so the schema's default applies, as a search function falls back to one. An issue that
+// names no key, such as a strict schema's for an unknown key, has the schema read an empty query instead.
 export const readSearch = (level: Level, query: URLSearchParams): object => {
   const search = level.route.options.search;
   if (search === undefined) {
@@ -85,6 +86,15 @@ export const readSearch = (level: Level, query: URLSearchParams): object => {
         return typeof key === "object" ? key.key : key;
       }),
     );
+    // An issue on the query as a whole, such as a strict schema's unknown key, names no key to leave out, so the
+    // schema gets an empty query once, where its defaults apply.
+    if (rejected.has(undefined)) {
+      if (Object.keys(input).length === 0) {
+        throw invalidSearch(level.pattern, "its schema rejects them, even with every rejected key left out");
+      }
+      input = {};
+      continue;
+    }
     let changed = false;
     const next: [string, unknown][] = [];
     for (const [key, value] of Object.entries(input)) {
