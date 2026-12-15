@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-13
+last_updated: 2026-12-15
 scope: "`frisket`, the public package that builds a project's CSS without Tailwind: its inputs, its command, `build()`, its Vite and PostCSS plugins, the build tools they reach, the source interface through which `@codenhub/styles` and `@codenhub/icons` take part, and how projects move to it."
 ---
 
@@ -214,6 +214,17 @@ Rejected: **a `browser` export condition on the root**, so bundlers pick the bro
 
 Rejected: **each source declaring command-line flags that `frisket` passes through**, such as `--family`. Every source would carry a second, string-typed form of its options to document and keep equal to the first, and a flag could not name a family a project built itself.
 
+### Bundling
+
+Designed, not built: the [roadmap](../../packages/frisket/docs/internal/roadmap.md#planned) plans it after 0.6.0, and this section settles what it must not contradict, so 0.6 ships nothing a bundler would have to break. The aim is that a project hands `frisket` all of its CSS: with Vite or PostCSS, the plugin trims and the tool bundles; with neither, the command writes one stylesheet a page links, with nothing left for another tool to follow. `frisket` bundles CSS and nothing else.
+
+- **A listed input goes where an import reaches it.** On every route, a listed stylesheet or a package's source replaces the stylesheet wherever an import reaches it, once. The command writes it at its place in `sources` only when no listed stylesheet imports it, and fails on an `@import` that would land after another input's rules, where a browser ignores it. The plugins and the command already place it so. The generator follows the same rule: `@import "@codenhub/styles"` in a project's stylesheet becomes the CSS its source writes.
+- **Bundling is asked for.** `bundle: true` in the config, or `--bundle`, makes the command follow every `@import` it writes, of a file or of a package, resolved as the PostCSS plugin resolves one, and write the imported CSS in its place. Without it the output keeps each import it does not replace, as it does now. The plugins ignore the key, as they ignore `output`, since Vite and a PostCSS pipeline bundle on their own. Rejected: **bundling by default**, which changes the output of every project that hands it to another tool, to save a line a project writes once.
+- **A bundle trims what `sources` lists, when it lists anything.** A stylesheet the bundle reaches and `sources` does not list is written whole, for the reason [the roadmap](../../packages/frisket/docs/internal/roadmap.md#not-planned) gives against trimming every stylesheet the PostCSS plugin is given.
+- **The files a stylesheet's `url()` names belong to the bundle**, as fonts and icons: it writes them where the output reaches them, rather than a path into `node_modules`, which a deployed site does not serve. How it names and copies them is the bundler's design.
+- **With no `sources`, a project's own stylesheets are trimmed.** The plugins, and the command once it bundles, trim each stylesheet an import reaches outside `node_modules`, and a package's stylesheet only once listed; a build that trims nothing says so in one line. Every file that uses a project's own stylesheet is read, so the trim sees all of its uses, while a package's stylesheet often serves classes its own scripts write inside `node_modules`, which nothing reads, as a date picker's. This amends [Which inputs take part](#which-inputs-take-part) for a config that names no sources; it did not weigh a project that wants `frisket` with no setup. Rejected: **trimming every stylesheet an import reaches by default**, which breaks a component library's widgets on the first build.
+- **With no `content`, the command reads the project** as the plugins do: every file under the working directory but what `.gitignore` excludes, `node_modules`, and the output. Scripts are files like any other, so a class a script adds by name is read without naming the script.
+
 ### Vite
 
 ```js
@@ -309,7 +320,7 @@ Each package's optional peer range names `frisket` 0.1.
 - **One delivery for both packages.** One import bringing both packages' CSS would undo the icons import rule settled in 0.2.0 and the trimmed entrypoints of styles. `frisket` unifies the code, the reading, and the configuration, not what a project imports.
 - **The final utility boundary**, work for `@codenhub/styles` that shipped in its 0.14.0.
 - **Other commands than `build`, [`why`](#asking-about-a-rule), and [`check`](#checking-the-built-pages).** Each waits for a consumer that needs it.
-- **Finding sources.** A project names its sources; `frisket` looks for none in `node_modules`.
+- **Finding sources.** A project names its sources; `frisket` looks for none in `node_modules`. A package that declares its own source, reached by the project's own `@import` of it, is planned with the generator engine ([roadmap](../../packages/frisket/docs/internal/roadmap.md#planned)): the import is the project naming it.
 - **Moving the repository's apps to the route**, done since, as [the roadmap](../roadmap.md#notes) records.
 
 ## Implementation notes
