@@ -212,7 +212,7 @@ export async function rewriteImports(
     // Sass loads a stylesheet it names without `.css` as one of its own, and with it as a plain CSS `@import`.
     const isSassModule = isSass && !/\.css$/i.test(request);
     let text = isSassModule
-      ? JSON.stringify(pathToFileURL(replaced.file.replace(/\.css$/i, "")).href)
+      ? JSON.stringify(sassUrl(file, replaced.file.replace(/\.css$/i, "")))
       : `${replaced.file.split(path.sep).join("/")}${query}`;
 
     // Sass names a module after its file, so the copy's keeps the name the stylesheet uses, unless it gives one.
@@ -242,4 +242,21 @@ export async function rewriteImports(
   }
 
   return rewritten + code.slice(at);
+}
+
+/**
+ * The URL a Sass `@use` in `importer` names `file` by: relative to the importer, which every Sass
+ * API and every Vite since 5.0.0 loads, or a `file:` URL when no relative path reaches it, as on
+ * another Windows drive. Vite 5.0.0's legacy Sass API cannot load a `file:` URL.
+ */
+function sassUrl(importer: string, file: string): string {
+  const relative = path.relative(path.dirname(importer), file);
+
+  if (path.isAbsolute(relative)) {
+    return pathToFileURL(file).href;
+  }
+
+  const url = relative.split(path.sep).join("/");
+
+  return url.startsWith(".") ? url : `./${url}`;
 }
