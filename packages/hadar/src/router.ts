@@ -673,6 +673,22 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         : sameOrigin(redirect.to)
       : appHref(redirect.to, redirect.options);
 
+  // The keys of the history's entries, read in full only after a push that may have removed some, since reading
+  // them copies the whole history: an entry leaves only when a push drops the entries ahead of it, or the oldest
+  // ones once the history is full. Every other key the history gains is the current entry's when it is added.
+  let liveKeys: Set<string> | null = null;
+  // The index a push left, to tell whether the history dropped its oldest entries.
+  let pushedFrom: number | null = null;
+
+  const liveKeysOf = (navigation: RouterNavigation): ReadonlySet<string> => {
+    liveKeys ??= new Set(navigation.entries().map((entry) => entry.key));
+    const current = entryOf(navigation)?.key;
+    if (current) {
+      liveKeys.add(current);
+    }
+    return liveKeys;
+  };
+
   const store = (
     page: Page | null,
     behind: Page | null,
@@ -691,7 +707,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       to: location?.key || null,
       mode,
       navigation: run?.id ?? 0,
-      live: navigation ? () => new Set(navigation.entries().map((entry) => entry.key)) : null,
+      live: navigation ? () => liveKeysOf(navigation) : null,
     });
     // Aborting a dropped load can synchronously start a newer navigation.
     run?.signal.throwIfAborted();
@@ -994,6 +1010,12 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     if (!navigation || event.downloadRequest !== null) {
       return;
     }
+    if (event.navigationType === "push") {
+      pushedFrom = entryOf(navigation)?.index ?? null;
+      if (navigation.canGoForward) {
+        liveKeys = null;
+      }
+    }
     const { navigationType: type, destination, info } = event;
     const command = commands.get(info);
     commands.delete(info);
@@ -1058,6 +1080,13 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
   const onEntryChange = (event: NavigationCurrentEntryChangeEvent): void => {
     const entry = entryOf(attached);
+    if (event.navigationType === "push" && (pushedFrom === null || entry?.index !== pushedFrom + 1)) {
+      liveKeys = null;
+    }
+    pushedFrom = null;
+    if (entry?.key) {
+      liveKeys?.add(entry.key);
+    }
     if (!entry?.url) {
       return;
     }
@@ -1257,6 +1286,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       return;
     }
     attached = navigation;
+    // The history may have changed while no listener watched it.
+    liveKeys = null;
     navigation.addEventListener("navigate", onNavigate);
     navigation.addEventListener("currententrychange", onEntryChange);
     blocking.sync(true);

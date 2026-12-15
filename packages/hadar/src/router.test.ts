@@ -2865,6 +2865,82 @@ describe("form actions", () => {
     expect(action).toHaveBeenCalledOnce();
   });
 
+  describe("the history", () => {
+    const pages = () => {
+      const load = vi.fn(({ params }: { params: { id: string } }) => params.id);
+      const context = setup({ routes: [route("/", { load: () => "home" }), route("/users/:id", { load })] });
+      context.start();
+      return context;
+    };
+
+    it("is not read in full on a navigation that cannot remove an entry", async () => {
+      const { navigation } = pages();
+      for (let id = 1; id <= 5; id += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- Each navigation follows the one before.
+        await navigation.navigate(`/users/${id}`).finished;
+      }
+      const entries = vi.spyOn(navigation, "entries");
+      await navigation.navigate("/users/6").finished;
+      await navigation.back().finished;
+      await navigation.navigate("/users/3", { history: "replace" }).finished;
+      await navigation.navigate("#section").finished;
+      expect(entries).not.toHaveBeenCalled();
+    });
+
+    it("drops the kept results of the entries a push removed", async () => {
+      const { navigation, router } = pages();
+      const events = observe(router);
+      await navigation.navigate("/users/1").finished;
+      await navigation.navigate("/users/2").finished;
+      const removed = navigation.currentEntry.key;
+      await navigation.back().finished;
+      await navigation.navigate("/users/3").finished;
+      expect(events).toContainEqual(
+        expect.objectContaining({ type: "cache-evict", key: removed, reason: "entry-gone" }),
+      );
+    });
+
+    it("drops the kept results of the oldest entry when a full history drops it", async () => {
+      const { navigation, router } = pages();
+      const events = observe(router);
+      const oldest = navigation.currentEntry.key;
+      await navigation.navigate("/users/1").finished;
+      // A browser drops the oldest entries once its history is full, as Chromium does past 50.
+      const base = navigation as unknown as {
+        list: unknown[];
+        index: number;
+        committed: () => void;
+      };
+      const committed = base.committed.bind(navigation);
+      base.committed = () => {
+        base.list.shift();
+        base.index -= 1;
+        committed();
+      };
+      await navigation.navigate("/users/2").finished;
+      expect(navigation.entries().map((entry) => entry.key)).not.toContain(oldest);
+      base.committed = committed;
+      await navigation.navigate("/users/3").finished;
+      expect(events).toContainEqual(
+        expect.objectContaining({ type: "cache-evict", key: oldest, reason: "entry-gone" }),
+      );
+    });
+
+    it("drops the kept results of an entry a fragment push removed", async () => {
+      const { navigation, router } = pages();
+      const events = observe(router);
+      await navigation.navigate("/users/1").finished;
+      await navigation.navigate("/users/2").finished;
+      const removed = navigation.currentEntry.key;
+      await navigation.back().finished;
+      await navigation.navigate("#section").finished;
+      await navigation.navigate("/users/3").finished;
+      expect(events).toContainEqual(
+        expect.objectContaining({ type: "cache-evict", key: removed, reason: "entry-gone" }),
+      );
+    });
+  });
+
   it("discards kept data and refreshes the page after a mutation", async () => {
     const load = vi.fn(() => ({}));
     const { router, navigation, start } = setup({
