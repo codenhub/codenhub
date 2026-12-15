@@ -1224,6 +1224,30 @@ describe("block", () => {
     expect(navigation.loads).toEqual(["https://app.test/elsewhere"]);
   });
 
+  it("holds a navigation leaving the page once a task passed since the user stayed at the browser's prompt", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block(() => true);
+    globalThis.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    void navigation.navigate("/elsewhere");
+    expect(router.getState().blocked?.url.pathname).toBe("/elsewhere");
+    expect(navigation.loads).toEqual([]);
+  });
+
+  it.each(["pointerdown", "keydown"])(
+    "holds a navigation leaving the page after a %s that followed the browser's prompt",
+    (type) => {
+      const { navigation, router, start } = setup();
+      start();
+      router.block(() => true);
+      globalThis.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+      globalThis.dispatchEvent(new Event(type));
+      void navigation.navigate("/elsewhere");
+      expect(router.getState().blocked?.url.pathname).toBe("/elsewhere");
+    },
+  );
+
   it("still holds an in-app navigation after the user stayed at the browser's prompt", () => {
     const { navigation, router, start } = setup();
     start();
