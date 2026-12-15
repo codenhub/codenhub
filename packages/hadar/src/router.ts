@@ -98,6 +98,10 @@ const envelope = (state: unknown): EntryState | null => {
   return typeof background?.href === "string" && typeof background.key === "string" ? value : null;
 };
 
+// Schemes a browser runs or renders in the navigating page's origin, which `external: true` does not let through.
+// `blob:` is left out: a blob URL belongs to the origin that created it, so another site's loads in its own.
+const SCRIPT_SCHEMES: ReadonlySet<string> = new Set(["javascript:", "data:", "vbscript:"]);
+
 // A pathname as matching reads it: without a trailing slash, so `/users/` and `/users` are the same page.
 const appPath = (pathname: string): string => (pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname);
 
@@ -653,11 +657,19 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   const localHref = (url: URL): string =>
     `${url.pathname.startsWith("//") ? "/." : ""}${url.pathname}${url.search}${url.hash}`;
 
-  // An external URL is followed whatever its origin: the app stated that it trusts it.
+  // An external URL is followed whatever its origin, since the app stated that it trusts it, but never one whose
+  // scheme runs script or builds a document in the page's origin; another scheme, such as a native app's, is kept.
+  const external = (url: URL): string => {
+    if (SCRIPT_SCHEMES.has(url.protocol)) {
+      throw invalidTargetError(`Cannot redirect to a ${url.protocol} URL.`);
+    }
+    return url.href;
+  };
+
   const targetOf = (redirect: Redirect): string =>
     redirect.to instanceof URL
       ? redirect.external
-        ? redirect.to.href
+        ? external(redirect.to)
         : sameOrigin(redirect.to)
       : appHref(redirect.to, redirect.options);
 

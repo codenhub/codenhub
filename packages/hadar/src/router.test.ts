@@ -1563,6 +1563,44 @@ describe("guard", () => {
     expect(router.getState().pending).toBeNull();
   });
 
+  // Each spelling the URL parser reads as a scheme that runs script or builds a document in the app's origin.
+  const scriptUrls = [
+    "javascript:alert(1)",
+    "JavaScript:alert(1)",
+    " javascript:alert(1)",
+    "java\tscript:alert(1)",
+    "java\nscript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "DATA:text/html,x",
+    "vbscript:msgbox(1)",
+  ];
+
+  it.each(scriptUrls)("refuses an external redirect() to %j, which would run in the app's origin", async (href) => {
+    const { navigation, router, start } = setup({
+      routes: guarded(() => {
+        throw redirect(new URL(href), { external: true });
+      }),
+    });
+    start();
+    await expect(router.navigate("/admin" as never)).rejects.toMatchObject({
+      code: "router.invalid_target",
+      message: `Cannot redirect to a ${new URL(href).protocol} URL.`,
+    });
+    expect(navigation.documentLoads).toEqual([]);
+    expect(navigation.historyUrls).toEqual(["https://app.test/", "https://app.test/admin"]);
+  });
+
+  it("follows an external redirect() to an app's own scheme, as a native app's callback", async () => {
+    const { navigation, router, start } = setup({
+      routes: guarded(() => {
+        throw redirect(new URL("com.example.app:/oauth2redirect?code=1"), { external: true });
+      }),
+    });
+    start();
+    await expect(router.navigate("/admin" as never)).resolves.toBe(false);
+    expect(navigation.documentLoads).toEqual(["com.example.app:/oauth2redirect?code=1"]);
+  });
+
   it("fails the navigation with any other error a guard throws", async () => {
     const failure = new Error("session check failed");
     const tree = [
@@ -2910,6 +2948,29 @@ describe("form actions", () => {
     expect(router.getState().blocked).toBeNull();
   });
 
+  it("refuses an external redirect from an action to a javascript: URL", async () => {
+    const { navigation, router, start } = setup({
+      url: "https://app.test/consent",
+      routes: [
+        route("/consent", {
+          action: () => {
+            throw redirect(new URL("javascript:alert(1)"), { external: true });
+          },
+        }),
+      ],
+    });
+    start();
+    const errors: unknown[] = [];
+    router.inspect((event) => {
+      if (event.type === "navigation-cancel" && event.reason === "error") {
+        errors.push(event);
+      }
+    });
+    await navigation.submit("/consent", new FormData()).finished.catch(() => {});
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    expect(navigation.documentLoads).toEqual([]);
+  });
+
   // The action may have changed what the list shows, so its kept result is not shown again.
   it("drops kept results when Back interrupts a running action", async () => {
     expect(await interrupted(() => {})).toBe(2);
@@ -3468,6 +3529,24 @@ describe("server rendering", () => {
     expect(submitted.status).toBe(303);
     expect(submitted.redirect).toBe("https://client.test/callback?code=1");
   });
+
+  it.each(["javascript:alert(1)", "data:text/html,x", "vbscript:msgbox(1)"])(
+    "rejects an external redirect to %j",
+    async (href) => {
+      const router = createRouter({
+        routes: [
+          route("/authorize", {
+            guard: () => {
+              throw redirect(new URL(href), { external: true });
+            },
+          }),
+        ],
+      });
+      await expect(router.load("https://app.test/authorize")).rejects.toMatchObject({
+        code: "router.invalid_target",
+      });
+    },
+  );
 
   it("rejects a redirect to another origin without the external option", async () => {
     const router = createRouter({
