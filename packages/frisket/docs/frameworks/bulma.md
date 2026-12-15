@@ -46,6 +46,22 @@ With the list, and with the script in `content` instead, the burger, the modal, 
 
 Other state classes, such as `.is-loading` on a button that waits for a request, are added by scripts of your own too. They follow the same rule: listed in `content`, they need nothing; served from elsewhere, they go in `keep`.
 
+## Its custom properties
+
+Most of a trimmed Bulma is custom properties. Bulma 1 declares hundreds of `--bulma-*` tokens on `:root`, and `:root` always stays, so they ship whether or not a kept rule reads them. Add [`dropUnreferenced`](../configuration.md#dropunreferenced) to drop the ones nothing reads:
+
+```js
+// frisket.config.mjs
+export default {
+  sources: ["./node_modules/bulma/css/bulma.css"],
+  content: ["templates/**/*.html", "src/**/*.js"],
+  output: "static/app.css",
+  dropUnreferenced: true,
+};
+```
+
+On the page of the navbar, the modal, and the dropdown, with its script in `content`, the command's output went from 155,979 bytes to 24,501 bytes with `--no-minify`, and from 142,883 bytes to 21,022 bytes minified. A token a kept rule reads stays, and so does each token it reads in turn. A token only a script out of the build's sight reads or sets, such as one served from a CDN, goes: name it in `keep`, as `"--bulma-primary-h"`.
+
 ## A theme switcher
 
 Bulma 1 follows the system's light or dark setting on its own, through `prefers-color-scheme`, which needs nothing kept. A switcher that forces one theme sets `data-theme="dark"` or the class `theme-dark` on `<html>`. When that switcher is a script `frisket` does not read, keep the one it sets, as `"[data-theme]"` or `".theme-dark"` and `".theme-light"`.

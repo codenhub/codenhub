@@ -34,7 +34,9 @@ Inside a script, `frisket` is on the path already; outside one, `npx frisket` ru
 
 On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`. With a [report](configuration.md#report), a second line gives its path and what was removed: `/home/me/site/frisket-report.json: Dropped 812 selectors and 34 custom properties.`
 
-Then each plain stylesheet gets a line saying how much of it the trim kept, named from the folder the command runs in: `assets/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Both sizes are before minifying, the first with each [`@compose`](composing.md) expanded, so the share is what the trim removed, not what the minifier saved. A package's source prints no such line, since it generates its CSS and has no original to compare with.
+Then each plain stylesheet gets a line saying how much of it the trim kept, named from the folder the command runs in: `assets/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Both sizes are the stylesheet as the output writes it: its relative paths rewritten, each [`@compose`](composing.md) expanded, and minified, or laid out as `--no-minify` lays it out. The first is the whole stylesheet, the second what the trim kept of it, so the share is what the trim removed, not what the minifier saved, and it never reads below `0%`. A package's source prints no such line, since it generates its CSS and has no original to compare with.
+
+A stylesheet both named on the command line and listed in the config is trimmed once, at its place in the config, however each spells its path.
 
 ## Why a rule stayed or went
 
@@ -58,7 +60,7 @@ There's the stowaway. Narrow the glob if the demo isn't part of the site. To ask
 npx frisket why ".nav .dropdown-menu" bootstrap.css -c "templates/**/*.html"
 ```
 
-Write a name as a selector does. `table` asks about the element, `.table` the class, `"#main"` the id and `"[data-state]"` the attribute. Escape punctuation as in CSS, as in `'.md\:flex'`: unescaped, `.md:flex` is the class `md` with a `:flex` pseudo-class, and `.btn:hover` asks about that whole selector. When a selector like that matches nothing, `why` prints how to ask about the class instead.
+Write a name as a selector does. `table` asks about the element, `.table` the class, `"#main"` the id and `"[data-state]"` the attribute. Escape punctuation as in CSS, as in `'.md\:flex'`: unescaped, `.md:flex` is the class `md` with a `:flex` pseudo-class, and `.btn:hover` asks about that whole selector. When a selector like that matches nothing, `why` prints how to ask about the class instead. A bare word is the element, so when `card` appears in no stylesheet as an element but `.card` does, `why` says `card appears in no stylesheet, as an element; .card does, so ask about it, as in frisket why .card.`
 
 For a name, you'll see up to three files with the line where each first shows it, then how many more files did, or the [`keep`](configuration.md#keep) entry that supplied it, or `not found`. A file counts only where it shows the name in that role, so `id="btn"` doesn't count for `.btn`. A file read with a reader of your own, through [`languages`](configuration.md#languages), is listed without a line, since a reader may fail on part of a file. Then comes each selector that names it, `:not()` included, with what happened to it:
 
@@ -70,12 +72,24 @@ A whole selector matches with whitespace normalized, and prints only its rules.
 
 `why` checks each stylesheet and the CSS each package source actually wrote. It can't show a rule the package never sent. It reads the same config, stylesheets and content as `build`, including `--config` and extra `-c` globs, and leaves the output out of the files it reads, as `build` does. It writes no files, even with `output` and `report` in the config, and ignores `--report` and `--no-minify`. Whatever the answer, it exits with `0`.
 
+With a config file that exports [a list of configs](configuration.md#several-stylesheets), `why` answers for each config, under its label, each line indented:
+
+```text
+frisket.config.mjs, config 1:
+  .b not found
+  Claimed by src/site.css
+  src/site.css: .b dropped (missing .b)
+frisket.config.mjs, config 2:
+  .b not found
+  .b appears in no stylesheet.
+```
+
 ## Options
 
 | Option                   | What it does                                                                                                                                 |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. |
-| `--pages <glob>`         | Built HTML to check. Required for `check`, refused by `build`. Repeat it for more globs.                                                     |
+| `--pages <glob>`         | Built HTML to check, for each config that names no `pages`. `check` needs one of the two; `build` refuses it. Repeat it for more globs.      |
 | `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. `build` requires one of the two. Missing parent folders are created.      |
 | `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                      |
 | `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](configuration.md#report).                          |
@@ -87,6 +101,8 @@ A whole selector matches with whitespace normalized, and prints only its rules.
 **Quote every glob.** Unquoted, your shell expands `templates/**/*.html` into a list of files before `frisket` sees it, and the command stops at the second one with `unexpected argument`. Quoted, `frisket` expands it itself, the same way on every shell and system.
 
 A value that starts with a dash needs `=`: `--output=-draft.css`. Without it, `frisket` reads `-draft.css` as an option and says the value is missing.
+
+With a config file that exports [a list of configs](configuration.md#several-stylesheets), `build` writes each config's stylesheet in turn, printing its lines before the next config's. `-c`, `--no-minify`, and `--watch` apply to every config. `--output`, `--report`, and a stylesheet named after `build` are refused, since none of them says which config it is for.
 
 Rerun `build` after your templates change, or run it with [`--watch`](#watching) during development.
 
@@ -108,11 +124,14 @@ npx frisket check app.css -c "templates/**/*.html" --pages "dist/**/*.html"
 .note (app.css) matches dist/post.html (2 pages). Add to keep: [".note"]
 .note:hover (app.css) matches dist/post.html (2 pages). Add to keep: [".note"]
 Checked 3 pages: 2 removed selectors match an element.
+To keep every selector above, add to keep: [".note"]
 ```
 
-Each line names the first page and counts every page that matches once. Repeat `--pages` for another folder. Each glob must match a file. Leave the built pages out of `content`, or their markup will keep the very rules you want to check.
+Each line names the first page and counts every page that matches once. A selector a stylesheet repeats, as in each of its media queries, is listed once. The last line gathers every name the matches need into one `keep` list, to copy into the configuration when each match is one you want to keep. Repeat `--pages` for another folder. Each glob must match a file. Leave the built pages out of `content`, or their markup will keep the very rules you want to check.
 
-`check` trims in memory and writes nothing, even with `output` and `report` in the config, and refuses `--output`, `--report`, `--watch` and `--no-minify`. With one page or one match, the last line reads `1 page` and `1 removed selector matches`. It exits with `1` if any removed selector matches, so CI can stop the deploy, and `0` if none does. Here, add `keep: [".note"]` to the [configuration](configuration.md#keep) and rebuild.
+`check` trims in memory and writes nothing, even with `output` and `report` in the config, and refuses `--output`, `--report`, `--watch` and `--no-minify`. With one page or one match, the last line reads `1 page` and `1 removed selector matches`. It exits with `1` if any removed selector matches, so CI can stop the deploy, and `0` if none does. Here, add `keep: [".note"]` to the [configuration](configuration.md#keep) and rebuild. A config's [`pages`](configuration.md#pages) take the place of `--pages` for it. With a config file that exports [a list of configs](configuration.md#several-stylesheets), `check` tests each config's removed selectors against its own `pages`, or against `--pages` when it names none, prints each config's lines under its label, as `why` does, and exits with `1` if any config has a match.
+
+`check` reads files, not URLs. For a site whose server renders each page, such as Django or Rails, save the pages you want checked first, as with `curl -o dist/post.html http://localhost:8000/blog/post/`, and give `check` the folder you saved them in.
 
 It tests the selectors in [the report](configuration.md#report), with nesting resolved. It checks children, attribute values, `:not()`, `:has()`, `:nth-child()` and other structure, and form attributes such as `:disabled`. It ignores conditions such as `@media`, pseudo-elements, states a visitor can change, such as `:hover` and `:checked`, and pseudo-classes it does not know, always in the direction that lets the selector match: `.note:not(:hover)` is checked as `.note`. A selector it cannot read counts as a match and says why. A match is a reason to look at the page. A clean check covers only the HTML you gave it. It runs no scripts and cannot test a class a package source never wrote a rule for.
 
@@ -175,6 +194,7 @@ To start both from one npm script on any system, use a runner such as [`concurre
 - A build that fails prints its error and keeps watching, leaving the last stylesheet it wrote in place. Fix the file and it builds again. Only a failure in the first build exits, with `1`.
 - It loads the config once. When the config file changes, it prints `frisket: frisket.config.mjs changed; restart the command to use it.` and keeps building with the config it loaded.
 - It never builds again for its own output or report, even inside a folder it watches.
+- With [a list of configs](configuration.md#several-stylesheets), each config watches its own folders, and a change builds again only the configs that read that folder, one at a time.
 - `Ctrl+C` ends it, with `0`.
 
 It watches the folder each `content` entry starts from, such as `templates` for `templates/**/*.html`, with every folder in it. An entry from the project root, as `**/*.html`, watches the whole project, `node_modules` included; name the folders your templates live in instead.
@@ -275,7 +295,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `missing query; run "frisket why .card".` — give a name or quote a whole selector.
 - `the query ".btn[" is not a name or a selector; write one name, as in .card, or quote a whole selector, as in ".nav .dropdown-menu".` — a bracket, parenthesis, or quote is left open, or the query holds `{`, `}`, or `;`.
 - `--watch works only with build; run "frisket why" again after a change.`
-- `missing --pages` or `--pages "dist/**/*.html" matches no file …` — build the site first and name the HTML it wrote.
+- `missing --pages`, `--pages "dist/**/*.html" matches no file …`, or `pages "dist/**/*.html" matches no file …` — build the site first and name the HTML it wrote, with `--pages` or in the config's `pages`.
 - `frisket check needs htmlparser2 and css-select` — run `npm install -D htmlparser2 css-select` in the project.
 - `--output is for frisket build; check writes nothing.` — drop the option from the `check` command. `--pages is for frisket check` is the same mistake the other way round.
 - `unexpected argument "templates/about.html"; quote each --content glob …` — an unquoted glob that your shell expanded. Quote it. An argument that ends in `.css` is read as a stylesheet instead.
@@ -291,7 +311,13 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/site; write one that lists the sources, name it with --config, or name a stylesheet, as in frisket build app.css.` — you ran it from another folder, or have not written one yet.
 - `--config build/frisket.mjs names no file in /home/me/site.`
 - `cannot load frisket.config.mjs: …` — Node.js could not import it, followed by Node.js's reason: a syntax error, an import it cannot resolve, or ES module syntax in a `.js` file of a project without `"type": "module"`. Rename it `.mjs` for the last.
-- `frisket.config.mjs exports no default object; export default { sources: [...] }.`
+- `frisket.config.mjs exports no default object; export default { sources: [...] }, or a list of them.`
+- `frisket.config.mjs exports an empty list; export default [{ sources: [...], output: "..." }, ...], one config for each stylesheet to write.`
+- `frisket.config.mjs, config 2 is no object; export default [{ sources: [...], output: "..." }, ...].`
+- `frisket.config.mjs, config 2 has no output; each config of a list writes its own stylesheet, so name it, as in output: "dist/admin.css".`
+- `frisket.config.mjs, config 1 and config 2 both write static/site.css, as their output; give each its own output, or list their stylesheets in one config to write them as one.` — and `… as their report; give each file its own name.` for a shared `report`.
+- `frisket.config.mjs exports a list of configs, so --output names no one config's file; set output in each config instead.` — and the same for `--report`. A stylesheet named on the command line reads `… so extra.css belongs to no one config; list it in the sources of the config it is for.`
+- Any other message from one config of a list starts with its label, as `frisket.config.mjs, config 2: cannot read ./src/admin.css: ENOENT: …`.
 - `frisket.config.mjs lists no sources; export default { sources: [...] }, as in sources: [css("./app.css")].`
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
 - `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-source.md#delivery).
@@ -317,7 +343,9 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 
 **A source**
 
-- A source that fails while it reads or writes is named first, as in `./src/widgets.css: cannot read ./src/widgets.css: ENOENT: …`. Fix the path or option the message names.
+- A `css(file)` stylesheet that cannot be read fails with `cannot read ./src/widgets.css: ENOENT: …`. Fix the path. A path that starts with a package's name, as `bootstrap/dist/css/bootstrap.css`, adds `a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css"`.
+- `css(./src/app.scss): frisket trims CSS, so it lists the compiled .css file in place of the stylesheet it compiles from.` — a Sass, Less, or Stylus file in `sources`. List the `.css` file it compiles to, as [Configuration](configuration.md#a-stylesheet-of-your-own-cssfile) explains.
+- A package's source that fails while it writes its CSS is named first, as in `@acme/ui: …`. Fix the option the message names, or report it to its package.
 - A package's source that rejects its options fails earlier, while the config loads, so its message follows `cannot load frisket.config.mjs:`, as in `cannot load frisket.config.mjs: unknown aesthetic "glas"; choose from …`.
 - `@acme/ui: its CSS is undefined, not a string.` — a source returned something other than CSS text, which is a bug in that source; report it to its package.
 - `./src/app.css:4: no source composes "btn"` — a `@compose` in a `css(file)` stylesheet the command cannot expand. [Composing classes](composing.md#errors) lists each message.

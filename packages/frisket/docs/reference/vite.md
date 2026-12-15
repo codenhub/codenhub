@@ -13,14 +13,21 @@ order: 3
 ### frisket
 
 ```ts
-export declare function frisket(config: Config, options?: ViteOptions): Plugin[];
+export declare function frisket(config?: Config, options?: ViteOptions): Plugin[];
 ```
 
 Returns a Vite plugin that writes the CSS of `config`'s sources for the classes the project's files under Vite's `root`, and the files `content` names, use. A source that replaces imports has each import it names resolve to the CSS it writes for it; a source with a stylesheet of its own has it served as the virtual module it names and linked from every HTML entry. Each `@compose` in a stylesheet becomes the rules of the classes it names.
 
 In `vite dev`, it also watches each page for an element that matches a selector the trim removed, as Bootstrap's `.dropdown-menu.show` once a script opens the dropdown, and prints the selector and the `keep` entry that brings it back. `options.guard: false` turns that off.
 
-**Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings, or when `options` is not an object or its `guard` is not a boolean. Vite's start or build fails instead for a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a stylesheet it cannot write; a stylesheet fails to load for a `@compose` it cannot expand.
+**Parameters**
+
+- `config` — The sources to write and, optionally, `content`: what a `frisket.config.js` exports. Without it, the plugin reads the config file the command reads from the working directory, at once, as `require` loads it.
+- `options` — What the plugin does in `vite dev` beyond the trim.
+
+**Returns** — The plugins to add to Vite's `plugins`, as one entry.
+
+**Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings, or when `options` is not an object or its `guard` is not a boolean. Vite's start or build fails instead for a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a stylesheet it cannot write; a stylesheet fails to load for a `@compose` it cannot expand. Without `config`, it also throws when the working directory has no config file, when the file exports a list of configs, which only the command builds, or when the file awaits at its top level.
 
 Also exported as `default`.
 

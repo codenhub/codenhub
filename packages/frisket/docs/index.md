@@ -22,10 +22,10 @@ Each stylesheet it trims is a _source_, listed through `css(file)`. A package ca
 ## Installation
 
 ```sh
-pnpm add -D frisket
+pnpm add -D frisket lightningcss
 ```
 
-`frisket` is a build tool, so it belongs in `devDependencies`. Install it in the project that builds, beside the packages whose sources the configuration lists: a package's source imports its helpers from `frisket/source`, so both have to resolve from your project.
+`lightningcss` is optional: [the command](command.md#what-it-writes) minifies the stylesheet it writes with it, and a project that builds only through the Vite or PostCSS plugin, which leave minifying to the bundler, can leave it out. `frisket` is a build tool, so it belongs in `devDependencies`. Install it in the project that builds, beside the packages whose sources the configuration lists: a package's source imports its helpers from `frisket/source`, so both have to resolve from your project.
 
 ## Quick start
 
@@ -38,8 +38,8 @@ npx frisket build node_modules/bootstrap/dist/css/bootstrap.css --content "templ
 It prints the stylesheet it wrote, minified, and how much of Bootstrap the trim kept. For a page with a navbar, a card, and a button:
 
 ```text
-/home/me/site/static/app.css 12386 bytes
-node_modules/bootstrap/dist/css/bootstrap.css: kept 15004 of 280620 bytes, 94% trimmed
+/home/me/site/static/app.css 14766 bytes
+node_modules/bootstrap/dist/css/bootstrap.css: kept 14751 of 228949 bytes, 93% trimmed
 ```
 
 `static/app.css` holds the navbar, card, and button rules, and each rule that needs no class, such as Bootstrap's reset of `body`: `frisket` removes a rule only when a class, element, id, or attribute it requires is missing from your files. Link it from your layout in place of Bootstrap, as [Linking the stylesheet](command.md#linking-the-stylesheet) shows for each kind of project.

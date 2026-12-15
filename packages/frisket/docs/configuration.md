@@ -50,6 +50,8 @@ export default defineConfig({ plugins: [frisket(config)] });
 
 Or write it inline, as `frisket({ sources: ["./src/widgets.css"] })`. A project that uses only a plugin needs no config file at all.
 
+For the command, the file can also export a list of configurations, one for each stylesheet to write, as [Several stylesheets](#several-stylesheets) shows.
+
 ## `sources`
 
 `sources` lists the inputs, in the order their CSS is written: a stylesheet by its path, or a package's source. It is required and must hold at least one.
@@ -72,7 +74,7 @@ A word two sources both claim as a class goes to both, so each writes its rules 
 
 ## `content`
 
-`content` lists extra files to read for classes, as paths or globs. It is optional, and what it adds depends on the route:
+`content` lists extra files to read for classes, as paths or globs. It is to `frisket` what `@source` is to Tailwind CSS: where to look for class names. `sources` is something else, the stylesheets and packages to write CSS from. It is optional, and what it adds depends on the route:
 
 - **The command** reads only the files `content` and its `--content` option name. It reads nothing else, so it needs at least one entry from either place.
 - **The plugins** read every file in the project already: under the Vite root, or under the working directory for PostCSS. `content` adds files outside it, such as a template folder shared by several apps in a monorepo, or a component library linked from another folder.
@@ -268,6 +270,39 @@ npx frisket build
 
 The plugins write no file of their own, so they ignore `output`, and one config file serves every route. `output` must be a path: anything else, an empty string, or `-` fails naming the config file.
 
+## `pages`
+
+`pages` lists the built HTML that [`frisket check`](command.md#checking-the-built-pages) reads, as paths or globs relative to the folder it runs in, so the command needs no `--pages`. `--pages` reads only for a config that names no `pages`. Everything but `check` ignores it. It must be a list of strings, and each entry must match a file.
+
+```js
+export default {
+  sources: ["./src/widgets.css"],
+  content: ["templates/**/*.html"],
+  output: "static/app.css",
+  pages: ["dist/**/*.html"],
+};
+```
+
+## Several stylesheets
+
+A site that ships one stylesheet to its public pages and another to its admin pages needs two outputs. Export a list of configurations, and `frisket build` writes each as its own stylesheet, in turn:
+
+```js
+// frisket.config.mjs
+export default [
+  { sources: ["./src/site.css"], content: ["templates/site/**/*.html"], output: "static/site.css" },
+  { sources: ["./src/admin.css"], content: ["templates/admin/**/*.html"], output: "static/admin.css" },
+];
+```
+
+`defineConfig` takes the list too, as `export default defineConfig([{ … }, { … }])`.
+
+- **One config, one file.** Two stylesheets in one config's `sources` are trimmed into one output. Two configs write two files, each trimmed for its own `content`. Pick by what the pages load, not by how the source files are split.
+- **Each config names its own `output`**, and its `report` when it has one. Two configs that write the same file fail, and so does `--output` or `--report` on the command line, or a stylesheet named after `build`, since none of them says which config it belongs to. `--content` and the other options apply to every config.
+- **Each config's messages carry its place in the list**, counted from 1, as `frisket.config.mjs, config 2 has no output; each config of a list writes its own stylesheet, so name it, as in output: "dist/admin.css".` A config that fails stops the command with `1`: the configs before it have written their files, and those after it are not built.
+
+`frisket why` and `frisket check` read every config of the list and print each one's answer under its label. Give each config the [`pages`](#pages) that load its stylesheet, as `pages: ["dist/admin/**/*.html"]` for the admin's, so `check` tests what the admin trim removed against admin pages only: an admin page using a class only the site's trim removed is no breakage. The plugins take one configuration, so they refuse a file that exports a list: pass the plugin the config it is for, as `frisket(configs[0])`.
+
 ## A stylesheet of your own: `css(file)`
 
 A path in `sources` lists a plain stylesheet: your own, or a third party's you copied into the project. It is short for `css(file)`, which `frisket` exports, and which the rest of these pages name it by. It claims every class the stylesheet's selectors name and, given the classes found, writes the rules that can match what the project's files show.
@@ -289,7 +324,21 @@ How a rule is judged:
 - `*`, `html`, `body`, `:root`, a pseudo-class or pseudo-element such as `:hover` or `::before`, and `[open]`, which the browser sets itself on an opened `<details>` or `<dialog>`, need nothing. So a rule such as `body { … }` or `:root { … }` always stays, and so do `@font-face`, `@keyframes`, and `@property`.
 - Inside `@media`, `@supports`, `@layer`, or `@container`, each rule is judged the same way. A `@layer` block left empty stays, because where a layer first appears fixes its place in the cascade.
 
-`file` is read relative to the working directory: where you run `frisket build`, `vite`, or the PostCSS build. Run them from the project root, or the path names another file. The source is named after `file` in every message, as in `./src/vendor/widgets.css: cannot read ./src/vendor/widgets.css: ENOENT: …`.
+`file` is read relative to the working directory: where you run `frisket build`, `vite`, or the PostCSS build. Run them from the project root, or the path names another file. A file that cannot be read stops the build with `cannot read ./src/vendor/widgets.css: ENOENT: …`.
+
+A package's stylesheet is listed by its path into `node_modules`, as `./node_modules/bootstrap/dist/css/bootstrap.css`. `file` is a path, not a package name, so `bootstrap/dist/css/bootstrap.css` names a `bootstrap` folder in the project, and fails with a hint when there is none:
+
+```text
+cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …
+```
+
+`file` is CSS. A Sass, Less, or Stylus file, by its `.scss`, `.sass`, `.less`, `.styl`, or `.stylus` ending, fails at once, since its imports, variables, and nesting would be read as CSS:
+
+```text
+css(./src/app.scss): frisket trims CSS, so it lists the compiled .css file in place of the stylesheet it compiles from.
+```
+
+List the `.css` file the preprocessor writes, or the package's compiled stylesheet. A Sass project that imports a package's CSS can keep doing so: with `css("./node_modules/bootstrap/dist/css/bootstrap.css")` listed, the [Vite plugin](vite.md#how-an-import-is-replaced) replaces `@use "bootstrap/dist/css/bootstrap";` in a `.scss` file with the trimmed copy.
 
 A path in `sources` can be a glob, read the way [`content`](#content) reads one. It lists each stylesheet it matches, in path order, as its own `css(file)`, so `"./src/**/*.module.css"` lists every CSS module in `src`. A path that names an existing file is that file, even with `[` and `]` in its name, as `./src/[slug]/page.css`. A glob that matches nothing stops the build and names it, as an unmatched `content` entry does. `css()` itself still takes one file.
 

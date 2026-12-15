@@ -11,11 +11,11 @@ It is named after the frisket of a printing press, the sheet cut open only where
 ## Installation
 
 ```sh
-pnpm add -D frisket
-npm install -D frisket
+pnpm add -D frisket lightningcss
+npm install -D frisket lightningcss
 ```
 
-Install it in the project that builds, beside the packages it lists as sources.
+Install it in the project that builds, beside the packages it lists as sources. `lightningcss` is optional: the command minifies the stylesheet it writes with it, and the Vite and PostCSS plugins leave minifying to the bundler.
 
 ## Usage
 
@@ -26,8 +26,8 @@ npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -c "templates/**
 ```
 
 ```text
-/home/me/site/static/app.css 12386 bytes
-node_modules/bootstrap/dist/css/bootstrap.css: kept 15004 of 280620 bytes, 94% trimmed
+/home/me/site/static/app.css 14766 bytes
+node_modules/bootstrap/dist/css/bootstrap.css: kept 14751 of 228949 bytes, 93% trimmed
 ```
 
 `static/app.css` holds the rules whose classes, elements, ids, and attributes the templates show; link it from your layout in place of the original. To run it with no options, list them in `frisket.config.mjs` at the project root, then run `npx frisket build`:

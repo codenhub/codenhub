@@ -8,13 +8,13 @@ scope: Where `frisket` is going, what its next release holds, and what it does n
 
 ## Purpose
 
-`frisket` started as the build behind `@codenhub/styles` and `@codenhub/icons`, and is meant to stand on its own: a tool a project picks up for any stylesheet, whether or not it uses either package. This roadmap records that direction and the work that gets it there.
+`frisket` started as the build behind `@codenhub/styles` and `@codenhub/icons`, and is meant to stand on its own: a tool a project picks up for any stylesheet, whether or not it uses either package. It is the engine and nothing else: it trims, bundles, and generates CSS, and a project hands it its CSS without depending on Vite, PostCSS, or another tool for any of the three, as `@codenhub/styles` made Tailwind CSS an adapter rather than a dependency. This roadmap records that direction and the work that gets it there.
 
 ## Current Focus
 
 **The CSS trimmer that does not break your pages, in every build a project runs; sources stay the advanced route.** `frisket` presents itself as a trimmer of its own, not as the build behind this repository's packages: a project with Bootstrap, Bulma, or a stylesheet of its own is the first user to serve, and the README, the package description, and the documentation overview lead with that user. What sets `frisket` apart there is that it does not break pages: it reads each file by its language, and it judges nesting, escaped class names, `:has()`, and selectors that can never match correctly, where the common trimmer, PurgeCSS, drops the rules of `.sm\:flex` and `.w-1\/2` with its default extractor and keeps a selector that can never match, such as `.btn:not(.btn)`. Being correct is not enough on its own: a project picks a trimmer that runs where it builds, with a command finished enough to use without a second tool, and with evidence it can check. So the gaps that keep a PurgeCSS user from moving are named below, and so are the build tools, the command, and the comparison that make the case.
 
-Sources already generate CSS, as `@codenhub/styles` writes its utilities through one. Competing as a generator engine, as UnoCSS does, is [not planned](#not-planned).
+Sources already generate CSS, as `@codenhub/styles` writes its utilities through one. Making that a generator engine, and `frisket` a CSS bundler of its own, are [planned](#planned) after 0.6.0.
 
 0.6.0 carries all of the following, as [Versioning](../../../../docs/specs/packages-lifecycle.md#versioning) asks of planned work:
 
@@ -62,15 +62,17 @@ Sources already generate CSS, as `@codenhub/styles` writes its utilities through
 
 `frisket/source` stays experimental after 1.0: the `Source` interface and the helpers can change in a minor release, and a package that writes a source caps its peer range at the next minor. Rejected: holding 1.0 until the source interface is settled, which ties the trimmer's stability to generator work that no project outside this repository has asked for; and stabilizing both together, which would freeze an interface only two packages, both in this repository, have written against.
 
-## Later / Possible
+## Planned
 
-- **`frisket/vite` on Vite 9** ([#949](https://github.com/codenhub/codenhub/issues/949)). Vite 8 warns that the alias option `customResolver`, which resolves a stylesheet listed by its path, goes away in Vite 9, and the plugin's own `resolveId` cannot replace it, since Vite resolves `@import` in CSS through aliases alone. The fix waits for a Vite 9 pre-release to show what replaces it, rather than guessing at an API that may still change.
+Both follow from `frisket` being the engine alone, which applies to it the stance the project holds for every package, to depend on as few other tools as it can ([Few dependencies](../../../../docs/guidelines/code.md#few-dependencies)), and that `@codenhub/styles` and `@codenhub/icons` already hold toward Tailwind CSS ([repository roadmap](../../../../docs/roadmap.md)). Neither ships in 0.6.0, by the maintainer's decision: each waits on that release.
+
+- **A standalone CSS bundler.** An easy bundling step for CSS that works alone, from the command, or inside another tool, so a project hands `frisket` its CSS and nothing else, with no Vite, PostCSS, or other tool to install. Today the command trims and joins its sources but leaves each `@import` for a bundler to follow, and each plugin needs its tool. Roughly a week of work for the command.
+- **The generator as an engine.** The generator the `Source` protocol already carries, through which `@codenhub/styles` writes its utilities, becomes an engine of its own: `@codenhub/styles` is its preset, and Tailwind CSS stays a preset too. Rejected before: keeping a generator engine, as UnoCSS is, out of scope, because it needs an ecosystem of sources and presets that no project outside this repository has written, and every preset is an interface to keep across releases. That decision weighed the engine as a product to win outside users with; it did not weigh the project's stance of not depending on other tools, which now applies to `frisket` as it does to the CSS packages: without an engine of its own, a project that generates its CSS depends on another tool to do it. The presets the engine starts with are the two the repository already keeps.
 
 ## Not Planned
 
 - **A Node.js floor below the `.node-floor` line.** [Node.js support](../../../../docs/specs/packages-lifecycle.md#nodejs-support) rejects the oldest maintained LTS as a floor, for a second CI runtime in every run, and Node.js 22 reaches its end of life in April 2027.
 - **Lightning CSS as a dependency**, which [CSS build](../../../../docs/specs/css-build.md#minifying) rejects for a native binary in every install.
-- **A generator engine**, as UnoCSS is: sources a project picks from without writing one, and variants a source configures. It needs an ecosystem of sources and presets that no project outside this repository has written, and every preset is an interface to keep across releases. `frisket/source` stays for a package that writes its own source, as `@codenhub/styles` and `@codenhub/icons` do.
 - **A plugin of its own for webpack, Rollup, or another build tool.** The Vite and PostCSS plugins reach every tool [CSS build → Build tools](../../../../docs/specs/css-build.md#build-tools) lists, and `build()` lets a tool's own plugin call `frisket`; each plugin of its own is one more surface to test against every release of its tool, for no project it serves that those two do not.
 - **Presets of `keep` entries**, as `keep: presets.bootstrap`. A preset is an export to keep in step with every release of the framework it names, and the framework pages, with brace expansion and `.prose *`, already give a project the entries in a few lines it can read and change.
 - **Trimming every stylesheet the PostCSS plugin is given**, as PurgeCSS's PostCSS plugin does. It trims CSS a project never chose to trim, such as a widget's stylesheet whose classes a script adds, while listing a stylesheet as `css(file)` costs one line.
