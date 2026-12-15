@@ -18,6 +18,7 @@ import {
 import { addBuilt, type Built } from "../built.ts";
 import { type Claims, type ModuleUses, NOTHING, type Shown } from "../claims.ts";
 import { composedNames, expandCompose, hasCompose } from "../compose.ts";
+import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "../content.ts";
 import { addReads } from "../modules.ts";
 import type { Source } from "../source.ts";
 import type { Inside } from "../tree.ts";
@@ -34,7 +35,7 @@ export interface ScanOptions {
   viteRoot: string;
   // Folders under the root never read: build output and caches.
   skip: readonly string[];
-  // The `content` option: files read whatever the walk leaves out.
+  // The `content` option: files read whatever the walk leaves out, and the `!` entries, files never read.
   content: readonly string[];
   // The sources, which claim the words worth keeping and tell a copy of their own files.
   claims: Claims;
@@ -54,6 +55,7 @@ export type FileEvent = "create" | "update" | "delete";
 export class ProjectScan {
   readonly #options: ScanOptions;
   readonly #skip: ReadonlySet<string>;
+  readonly #content: ContentEntries;
   #named: Set<string> = new Set();
   #byFile = new Map<string, Shown>();
   // Each file's stamp when it was read, and what the sources claimed then, for a scan that reuses what a file showed.
@@ -68,6 +70,7 @@ export class ProjectScan {
     this.#skip = new Set(
       options.skip.map((folder) => path.resolve(folder)).filter((folder) => folder !== options.root),
     );
+    this.#content = splitContent(options.content);
   }
 
   /* Whether reading every file changed the classes or names. A `content` entry
@@ -83,7 +86,7 @@ export class ProjectScan {
     const startedAt = Date.now();
     const before = { named: this.#named, byFile: this.#byFile, stamps: this.#stamps };
     const isReusing = claimed !== undefined && claimed === this.#claimed;
-    const named = findNamed(this.#options, isStartup);
+    const named = this.#findNamed(isStartup);
     const byFile = new Map<string, Shown>();
     const stamps = new Map<string, Stamp>();
     const readOrReuse = async (file: string, readIt: () => Promise<Shown>): Promise<void> => {
@@ -110,7 +113,7 @@ export class ProjectScan {
       await readOrReuse(file, () => this.#read(file, readNamed(this.#options.label, file)));
     }
     for (const file of walk(this.#options.label, { root: this.#options.root, skip: this.#skip })) {
-      if (!named.has(file) && this.#isRead(file)) {
+      if (!named.has(file) && this.#isRead(file) && !this.#isExcluded(file)) {
         // oxlint-disable-next-line no-await-in-loop -- as above
         await readOrReuse(file, () => this.#readWalked(file));
       }
@@ -141,6 +144,9 @@ export class ProjectScan {
       await waitUntilWritten(file);
 
       return this.scanAll({ isStartup: false });
+    }
+    if (this.#isExcluded(file)) {
+      return false;
     }
     if (event === "delete") {
       this.#named.delete(file);
@@ -214,14 +220,57 @@ export class ProjectScan {
 
   // Whether a `content` entry names the file created, resolved again since a glob may now match it.
   #isNamedNow(file: string): boolean {
-    const { content, root, viteRoot } = this.#options;
+    const { root, viteRoot } = this.#options;
+    const { include } = this.#content;
 
     return (
-      content.length > 0 &&
-      findFiles(content, { cwd: viteRoot, skipNodeModules: true }).some(
+      include.length > 0 &&
+      findFiles(include, { cwd: viteRoot, skipNodeModules: true }).some(
         (found) => toWalkedPath({ root, viteRoot }, found) === file,
       )
     );
+  }
+
+  /* Whether a `!` entry leaves the file out: matched from the Vite root, as an
+     entry is read, though the walk names a file under the root's real path. */
+  #isExcluded(file: string): boolean {
+    const { root, viteRoot } = this.#options;
+    const { exclude } = this.#content;
+
+    return (
+      exclude.length > 0 &&
+      isExcluded(exclude, viteRoot, isInside(root, file) ? path.join(viteRoot, path.relative(root, file)) : file)
+    );
+  }
+
+  /* The files the `content` entries name, each resolved from the root with the
+     command's rules: a wildcard stays out of `node_modules` unless the entry
+     names it, and, at startup, an entry that names no file, or only files a `!`
+     entry leaves out, fails, naming it, as does a `!` entry that is a folder. */
+  #findNamed(isStartup: boolean): Set<string> {
+    const { label, root, rootName, viteRoot } = this.#options;
+    const files = new Set<string>();
+
+    if (isStartup) {
+      try {
+        assertNoFolder(this.#content.exclude, viteRoot);
+      } catch (error) {
+        throw pluginError(label, (error as Error).message);
+      }
+    }
+    for (const entry of this.#content.include) {
+      const matched = findEntry({ label, rootName, viteRoot }, entry, isStartup);
+      const kept = matched.filter((file) => !this.#isExcluded(toWalkedPath({ root, viteRoot }, file)));
+
+      if (isStartup && matched.length > 0 && kept.length === 0) {
+        throw pluginError(label, `content "${entry}" matches only files a ! entry leaves out; name the files to read.`);
+      }
+      for (const file of kept) {
+        files.add(toWalkedPath({ root, viteRoot }, file));
+      }
+    }
+
+    return files;
   }
 
   // Whether what the file shows now, or nothing once it is gone, adds a class or word no other file shows or removes the last file showing one.
@@ -404,40 +453,31 @@ export function globBase(entry: string): string {
   return (literal === -1 ? segments : segments.slice(0, literal)).join("/") || ".";
 }
 
-/* The files the `content` entries name, each resolved from the root with the
-   command's rules: a wildcard stays out of `node_modules` unless the entry
-   names it, and an entry that names no file fails, naming it. */
-function findNamed({ content, label, root, rootName, viteRoot }: ScanOptions, failOnUnmatched: boolean): Set<string> {
-  const files = new Set<string>();
-
-  for (const entry of content) {
-    let matched: string[];
-
-    try {
-      matched = findFiles([entry], {
-        cwd: viteRoot,
-        failOnUnmatched,
-        failOnUnreadable: true,
-        skipNodeModules: true,
-      });
-    } catch (error) {
-      if (!(error instanceof UnmatchedEntryError)) {
-        throw cannotRead({ label, file: (error as { path?: string }).path ?? entry, error, remedy: "change content" });
-      }
-      // The scanner's advice for no cause it can name is to run from the project root, which a plugin does not choose.
-      throw pluginError(
-        label,
-        error.reason === undefined
-          ? `content "${entry}" matches no file in ${viteRoot}; check the path, which is read from ${rootName}.`
-          : `content ${error.message}`,
-      );
+// The files one `content` entry names, or a failure naming it, read from the root.
+function findEntry(
+  { label, rootName, viteRoot }: Pick<ScanOptions, "label" | "rootName" | "viteRoot">,
+  entry: string,
+  failOnUnmatched: boolean,
+): string[] {
+  try {
+    return findFiles([entry], {
+      cwd: viteRoot,
+      failOnUnmatched,
+      failOnUnreadable: true,
+      skipNodeModules: true,
+    });
+  } catch (error) {
+    if (!(error instanceof UnmatchedEntryError)) {
+      throw cannotRead({ label, file: (error as { path?: string }).path ?? entry, error, remedy: "change content" });
     }
-    for (const file of matched) {
-      files.add(toWalkedPath({ root, viteRoot }, file));
-    }
+    // The scanner's advice for no cause it can name is to run from the project root, which a plugin does not choose.
+    throw pluginError(
+      label,
+      error.reason === undefined
+        ? `content "${entry}" matches no file in ${viteRoot}; check the path, which is read from ${rootName}.`
+        : `content ${error.message}`,
+    );
   }
-
-  return files;
 }
 
 // A file found from the root as Vite names it, as the walk and the plugin name it: under the real root when it is inside.

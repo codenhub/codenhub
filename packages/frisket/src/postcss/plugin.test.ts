@@ -750,6 +750,20 @@ describe("frisket/postcss: which files are read", () => {
       { type: "dir-dependency", plugin: "frisket", dir: path.join(project, "views"), glob: "**/*", parent: from },
     ]);
   });
+  it("leaves out the files a ! entry matches, and reports no folder of its own", async () => {
+    await writeFiles({
+      "src/views/page.html": `<div class="btn"></div>`,
+      "stories/card.stories.html": `<div class="card"></div>`,
+    });
+
+    const from = path.join(project, "src", "app.css");
+    const { css, messages } = await run(`@import "fixture-kit";`, { sources: [kit()], content: ["!stories/**"] }, from);
+
+    expect(css).toBe(`.btn{color:red}`);
+    expect(messages).toEqual([
+      { type: "dir-dependency", plugin: "frisket", dir: path.join(project, "src"), glob: "**/*", parent: from },
+    ]);
+  });
 });
 
 describe("frisket/postcss: a run after another", () => {

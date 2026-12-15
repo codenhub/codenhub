@@ -1106,6 +1106,54 @@ describe("frisket/vite: content", () => {
       `frisket/vite: content holds an empty entry; remove it or name a path or glob.`,
     );
   });
+
+  describe("! entries", () => {
+    it("leaves out a file under the root a ! entry matches, which the project's files would read", async () => {
+      await writeFiles({ ...BUTTON_PAGE, "src/card.stories.txt": "alert\n", "src/card.txt": "card\n" });
+
+      expect(hasRuleFor((await build([kit()], {}, [])).css, "alert")).toBe(true);
+
+      const { css } = await build([kit()], {}, ["!**/*.stories.*"]);
+
+      expect(hasRuleFor(css, "alert")).toBe(false);
+      expect(hasRuleFor(css, "card")).toBe(true);
+    });
+
+    it("leaves out a file outside the root another entry names, matched from the root", async () => {
+      await writeFiles(BUTTON_PAGE);
+      await mkdir(path.join(outside, "cards"));
+      await writeFile(path.join(outside, "cards", "card.html"), `<div class="card"></div>\n`);
+      await writeFile(path.join(outside, "cards", "old.html"), `<div class="alert"></div>\n`);
+
+      const { css } = await build([kit()], {}, [shared("cards/*.html"), `!${shared("cards/old.html")}`]);
+
+      expect(hasRuleFor(css, "card")).toBe(true);
+      expect(hasRuleFor(css, "alert")).toBe(false);
+    });
+
+    it("fails naming an entry whose every file a ! entry leaves out", async () => {
+      await writeFiles({ ...BUTTON_PAGE, "src/card.stories.txt": "alert\n" });
+
+      await expect(build([kit()], {}, ["src/*.stories.txt", "!**/*.stories.*"])).rejects.toThrow(
+        `frisket/vite: content "src/*.stories.txt" matches only files a ! entry leaves out; name the files to read.`,
+      );
+    });
+
+    it("fails on a ! entry that names a folder, with the glob that does", async () => {
+      await writeFiles({ ...BUTTON_PAGE, "stories/card.txt": "alert\n" });
+
+      await expect(build([kit()], {}, ["!stories"])).rejects.toThrow(
+        `frisket/vite: content "!stories" is a folder, and leaves out no file; leave out the files in it, as in "!stories/**".`,
+      );
+    });
+
+    it.each([
+      ["!", `frisket/vite: content "!" leaves out nothing; write a glob after the !, as in "!**/*.stories.*".`],
+      ["!!x", `frisket/vite: content "!!x" starts with more than one !; write one, as in "!x".`],
+    ])("fails for the ! entry %j, when the configuration calls it", (entry, message) => {
+      expect(() => frisket({ sources: [kit()], content: [entry] })).toThrow(message);
+    });
+  });
 });
 
 describe("frisket/vite: @compose", () => {
@@ -1964,6 +2012,27 @@ import "./view.js";
 
       expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
     });
+  });
+
+  it("reads no file a ! entry leaves out, when one is created", async () => {
+    await writeFiles(SCRIPT_PAGE);
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+        const from = dev.messages.length;
+
+        await writeFiles({ "src/card.stories.txt": `<i class="alert"></i>` });
+        await delay(500);
+        await writeFiles({ "src/card.txt": BUTTON });
+        await dev.waitFor((message) => updates(message, stylesheet), from);
+
+        const css = await dev.fetch(stylesheet, "text/css");
+
+        expect(hasRuleFor(css, "btn")).toBe(true);
+        expect(hasRuleFor(css, "alert")).toBe(false);
+      },
+      { sources: [kit()], content: ["!**/*.stories.*"] },
+    );
   });
 
   it("drops the classes of a file deleted", async () => {

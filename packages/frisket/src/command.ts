@@ -8,6 +8,7 @@ import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanne
 import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check.ts";
 import { ask, checkConfig, cssOf, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD } from "./claims.ts";
 import { CONFIG_FILES, loadConfigs } from "./config.ts";
+import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "./content.ts";
 import { buildCss as buildFrom, checkFiles, type ScanOptions as CoreScanOptions, scanProject } from "./core/build.ts";
 import { NODE_HOST } from "./host.ts";
 import { minify } from "./minify.ts";
@@ -62,7 +63,8 @@ css-select installed.
 Options:
   -c, --content <glob>   Files to read for classes, relative to the current
                          directory, added to the config's content. Repeat for
-                         more globs. Quote each glob.
+                         more globs. Quote each glob. A glob that starts with
+                         ! leaves out the files it matches, as '!**/*.test.*'.
   --pages <glob>         Built HTML pages to check, for check only, for each
                          config that names no pages. Repeat for more globs.
                          Quote each glob.
@@ -175,7 +177,9 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
     entries.map(({ config }, index) =>
       watch({
         folders: [
-          ...[...(config.content ?? []), ...options.content].map((entry) => folderOf(entry, io.cwd)),
+          ...splitContent([...(config.content ?? []), ...options.content]).include.map((entry) =>
+            folderOf(entry, io.cwd),
+          ),
           ...config.sources.flatMap((source) => stylesheetOf(source)?.file ?? []).map((file) => path.dirname(file)),
         ],
         written,
@@ -795,13 +799,16 @@ function fromDisk(options: ScanOptions): CoreScanOptions {
     host: NODE_HOST,
     contents: () => {
       // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.
-      if ((entries.length === 0 && files.length === 0) || entries.some((entry) => entry.trim() === "")) {
+      const { include, exclude } = splitContent(entries);
+
+      if ((include.length === 0 && files.length === 0) || entries.some((entry) => entry.trim() === "")) {
         throw new Error(
           'missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
         );
       }
+      assertNoFolder(exclude, cwd);
 
-      return contentOf(entries, files, cwd, output, given);
+      return contentOf({ include, exclude }, files, cwd, output, given);
     },
   };
 }
@@ -1067,7 +1074,7 @@ function kindOf(stats: { isDirectory(): boolean; isFIFO(): boolean; isSocket(): 
    uses. */
 /* The files held in memory after the content's, which is read one file at a time. */
 function* contentOf(
-  entries: readonly string[],
+  entries: ContentEntries,
   files: readonly { file: string; text: string }[],
   cwd: string,
   output: string | undefined,
@@ -1078,14 +1085,14 @@ function* contentOf(
 }
 
 function* readContent(
-  entries: readonly string[],
+  { include, exclude }: ContentEntries,
   cwd: string,
   output: string | undefined,
   given: string | undefined,
 ): Generator<{ file: string; text: string }, void, undefined> {
   const files = new Set<string>();
 
-  for (const entry of entries) {
+  for (const entry of include) {
     let matched: string[];
 
     try {
@@ -1107,7 +1114,13 @@ function* readContent(
         `--content "${entry}" matches only --output ${given}, which is never read for classes; name the files to read.`,
       );
     }
-    for (const file of content) {
+
+    const kept = content.filter((file) => !isExcluded(exclude, cwd, file));
+
+    if (kept.length === 0) {
+      throw new Error(`--content "${entry}" matches only files a ! entry leaves out; name the files to read.`);
+    }
+    for (const file of kept) {
       files.add(file);
     }
   }

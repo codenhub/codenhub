@@ -8,6 +8,7 @@ import type { Alias, AliasOptions, HtmlTagDescriptor, Logger, Plugin, ViteDevSer
 import { Claims } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
 import { loadConfigSync } from "../config.ts";
+import { splitContent } from "../content.ts";
 import { realPathOf } from "../host.ts";
 import { isModuleFile } from "../modules.ts";
 import { readOptions } from "../plugins/options.ts";
@@ -475,8 +476,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         });
       }
 
-      const outside = content
-        .map((entry) => path.resolve(root.vite, globBase(entry)))
+      // A `!` entry names files never read, so no folder of its own to watch.
+      const outside = splitContent(content)
+        .include.map((entry) => path.resolve(root.vite, globBase(entry)))
         .filter((base) => !isInside(root.vite, base) && base !== root.vite);
 
       // Only one that exists: a `.gitignore` created above the root is read at the next start.

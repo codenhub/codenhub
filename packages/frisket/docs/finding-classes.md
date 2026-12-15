@@ -133,7 +133,7 @@ The command reads only what you name. The plugins read the whole project and let
 
 ### The command
 
-`frisket build` reads the files its `--content` entries and the configuration's `content` name, and nothing else. It does not look around the folder it runs in. An entry that matches no file, or a file it cannot read, fails the build, naming it.
+`frisket build` reads the files its `--content` entries and the configuration's `content` name, less those a `!` entry leaves out, and nothing else. It does not look around the folder it runs in. An entry that matches no file, or a file it cannot read, fails the build, naming it.
 
 ### The plugins
 
@@ -147,7 +147,7 @@ The command reads only what you name. The plugins read the whole project and let
 
 A link to a file is read; a link to a folder is not followed, so a link cycle cannot hang the read. A file or folder the plugin cannot read stops the build, naming it, rather than ship a stylesheet without its classes. The message says to fix its permissions or add it to `.gitignore`.
 
-`content` adds files on top. A file it names is read whatever the rules above say, a stylesheet or a file `.gitignore` excludes included.
+`content` adds files on top. A file it names is read whatever the rules above say, a stylesheet or a file `.gitignore` excludes included. An entry that starts with `!`, as `!**/*.stories.*`, leaves files out instead, for files a project commits that no page uses, such as stories and tests; [Leaving files out](configuration.md#leaving-files-out) has the rules.
 
 ## Copies are skipped
 

@@ -1,4 +1,5 @@
 import { checkConfig, MIN_NODE_MAJOR, type Shown, shownByKeep } from "../claims.ts";
+import { splitContent } from "../content.ts";
 import { type LanguageTable, languagesOf } from "../readers.ts";
 import { type CheckedConfig, type Config, listedStylesheets } from "../source.ts";
 import { kindsOf, type UnreferencedKind } from "../unreferenced.ts";
@@ -59,6 +60,11 @@ function readContentOption(label: string, { content }: Config): readonly string[
   }
   if (content.some((entry) => entry.trim() === "")) {
     throw pluginError(label, "content holds an empty entry; remove it or name a path or glob.");
+  }
+  try {
+    splitContent(content);
+  } catch (error) {
+    throw pluginError(label, (error as Error).message);
   }
 
   return [...content];
