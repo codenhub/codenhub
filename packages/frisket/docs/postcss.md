@@ -52,18 +52,34 @@ export default {
 };
 ```
 
-`frisket()` with no argument does the same anywhere. A config file that is missing fails the stylesheet, naming the files it looked for. `require("frisket/postcss")` returns the plugin itself, as `postcss-load-config` and Next.js's webpack build call it, so it works whether the host imports or requires it.
+`frisket()` with no argument does the same anywhere. A config file that is missing fails the stylesheet, naming the files it looked for, and so does one that exports a [list of configs](configuration.md#several-stylesheets), which only the command builds. `require("frisket/postcss")` returns the plugin itself, as `postcss-load-config` and Next.js's webpack build call it, so it works whether the host imports or requires it.
 
 ## Which imports it replaces
 
-- **A package's import** by its exact name: `@import "@codenhub/styles";` is replaced, `@import "@codenhub/styles/tw";` is not, unless the source lists it too. Both `@import "…"` and `@import url("…")` count.
-- **A file's import** by the file it reaches from the importing stylesheet. The path must be relative, as `./vendor/widgets.css` or `../vendor/widgets.css`, or absolute. Another file named `widgets.css` elsewhere is left alone.
+- **A package's import** by its exact name: `@import "@codenhub/styles";` is replaced, `@import "@codenhub/styles/tw";` is not, unless the source lists it too. Both `@import "…"` and `@import url("…")` count, and so does webpack's `~`, as `@import "~@codenhub/styles"`.
+- **A stylesheet's import** by the file it reaches from the importing stylesheet, however it spells it. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` in `sources`, each of these is replaced:
+
+  ```css
+  @import "bootstrap/dist/css/bootstrap.css";
+  @import "bootstrap/dist/css/bootstrap"; /* .css is added to a path that lacks it */
+  @import url("bootstrap/dist/css/bootstrap.css");
+  @import "~bootstrap/dist/css/bootstrap.css";
+  @import "bootstrap"; /* the package's own stylesheet */
+  ```
+
+  A package is found as Node.js finds it, in the nearest `node_modules` above the importing stylesheet, and through a pnpm link too. Its name alone reaches the file its `exports` give under the `style` condition, else its `style` field, as `postcss-import` and webpack's `css-loader` read it. A relative or absolute path, as `./vendor/widgets.css` or `../vendor/widgets`, reaches its file the same way, with `.css` added when the path has no such file. Another file is left alone, even one named `widgets.css` elsewhere, or `bootstrap.min.css` beside the listed `bootstrap.css`.
 
 The trimmed rules keep their relative `@import` and `url()` paths reaching the same files, rewritten from the importing stylesheet's folder. That needs PostCSS to know which file it is processing, which every bundler tells it; with the PostCSS API, pass `from`.
 
 When you enable source maps in PostCSS, for example with `map: { inline: false }` in `process()`, rules and declarations from `css("./src/widgets.css")` point to their original lines and columns in `src/widgets.css`. A rule produced by `@compose` points to the rule that asked for it. PostCSS controls whether the map includes the original stylesheet. Sources that generate CSS from code have no original stylesheet to map.
 
-Unlike [the command](command.md) and the [Vite plugin](vite.md), this plugin does not say how much of each stylesheet it kept: PostCSS gives a plugin only warnings to speak through, which tools such as Next.js show as problems to fix. Run `frisket build` with the same config to see the figures.
+Unlike [the command](command.md) and the [Vite plugin](vite.md), this plugin does not say how much of each stylesheet it kept: PostCSS gives a plugin only warnings to speak through, which tools such as Next.js show as problems to fix. To see the figures, run the command with the same config. It reads only the files you name and needs a file to write, so name the files your markup lives in and an output outside the project's files:
+
+```sh
+npx frisket build -c "src/**/*.{html,js,jsx,ts,tsx}" -o node_modules/.cache/frisket/figures.css
+```
+
+The command minifies with Lightning CSS when it is installed, so its figures are the minified sizes, close to what your build ships rather than equal to it.
 
 A source with a stylesheet of its own, such as `@codenhub/icons`, has its CSS appended to the end of each stylesheet that imports the import it follows, `@codenhub/icons` there. Import it from one stylesheet, and its CSS arrives once.
 
@@ -129,7 +145,11 @@ The configuration is checked when `frisket(config)` is called, with the same mes
 
 The rest stop the processing of the stylesheet:
 
+- with no `config`, no config file in the working directory, as `frisket/postcss: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the sources, or pass frisket({ sources: [...] }).`;
+- with no `config`, a config file that exports a list, as `frisket/postcss: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ sources: [...] }).`;
 - the two import-order errors above;
+- a `css(file)` stylesheet that cannot be read, as `frisket/postcss: cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …`. The hint after the semicolon appears when the path starts with a name rather than `./`, `../` or `/`, since a package name in `css()` is read as a folder of the project;
+- `frisket/postcss: cannot write the report /home/me/app/dist/frisket.json: …`, followed by the reason, when `report` names a file it cannot write;
 - `frisket/postcss: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the working directory.`, or a likelier cause, as in [Troubleshooting](troubleshooting.md#a-content-entry-matches-no-file);
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;
 - a `@compose` that cannot be expanded, as `frisket/postcss: src/app.css:4: no source composes "btn"`, which [Composing classes](composing.md#errors) lists;

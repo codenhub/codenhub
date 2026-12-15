@@ -120,6 +120,24 @@ describe("css", () => {
     expect(() => css(missing).isClass("card")).toThrow(`cannot read ${missing}`);
   });
 
+  it("points a package's name at its path under node_modules", () => {
+    expect(() => css("no-such-package/dist/x.css").isClass("card")).toThrow(
+      'cannot read no-such-package/dist/x.css; a package\'s stylesheet is listed by its path, as "./node_modules/no-such-package/dist/x.css"',
+    );
+  });
+
+  it("gives no hint for a path into node_modules that is missing", () => {
+    expect(() => css("node_modules/no-such-package/dist/x.css").isClass("card")).toThrow(
+      /^cannot read node_modules\/no-such-package\/dist\/x\.css: /,
+    );
+  });
+
+  it.each(["app.scss", "app.sass", "app.less", "app.styl"])("refuses %s, which is not CSS", (name) => {
+    expect(() => css(path.join(folder, name))).toThrow(
+      `css(${path.join(folder, name)}): frisket trims CSS, so it lists the compiled .css file in place of the stylesheet it compiles from.`,
+    );
+  });
+
   it("fails naming the file when read directly with a @compose in it", async () => {
     await writeFile(file, ".btn-save{@compose btn}");
 

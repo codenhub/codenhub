@@ -24,6 +24,8 @@ export default defineConfig({
 
 `frisket(config)` takes the same object a [config file](configuration.md) exports, imported as above or written inline. `content` is optional here: the plugin reads the whole project already, and `content` adds files outside the Vite root, each entry read relative to that root.
 
+`frisket()` with no argument reads the config file itself: the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the folder you run Vite from. Vite needs its plugins before it starts, so the file is loaded as `require()` loads an ES module, which Node.js 24 does. That rules out one thing: a config file that uses `await` at its top level fails with `cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead`. Import it and pass it, as above, and the `await` is fine.
+
 Then import your stylesheets exactly as you did before. Nothing in your code changes:
 
 ```js
@@ -37,12 +39,46 @@ A second argument holds what only the Vite plugin reads. Today that is `guard`, 
 
 ## How an import is replaced
 
-A source that replaces imports, as `css(file)` and `@codenhub/styles` do, lists the imports it replaces. For each one, the plugin writes the trimmed CSS to a file in its cache folder and points the import at it through `resolve.alias`, so every route Vite resolves an import by reaches it: an `import` in JavaScript, an `@import` in CSS, and a Sass `@use`.
+A source that replaces imports, as `css(file)` and `@codenhub/styles` do, lists the imports it replaces. For each one, the plugin writes the trimmed CSS to a file in its cache folder and points every import of the original at that file instead.
 
-- **A package's import** is matched by its exact name. `@codenhub/styles` is replaced and `@codenhub/styles/tw` is not, unless the source lists it too. A query, as in `@codenhub/styles?inline`, is kept.
-- **A file's import** is matched by the file it reaches, resolved from the importing module. `./vendor/widgets.css` from `src/main.js` and `../vendor/widgets.css` from `src/app/app.css` both reach the trimmed copy, while another file named `widgets.css` elsewhere is left whole.
+**A package's import** is matched by its exact name, through `resolve.alias`. `@codenhub/styles` is replaced and `@codenhub/styles/tw` is not, unless the source lists it too. A query, as in `@codenhub/styles?inline`, is kept.
 
-The trimmed copy's relative `@import` and `url()` paths are rewritten to reach the same files from the cache folder, so its fonts and images still resolve and Vite still bundles them.
+**A stylesheet's import** is matched by the file it reaches, however the import spells it. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` in `sources`, each of these loads the trimmed copy:
+
+```js
+// src/main.js
+import "bootstrap/dist/css/bootstrap.css";
+```
+
+```css
+/* src/app.css */
+@import "bootstrap/dist/css/bootstrap.css";
+@import url("bootstrap/dist/css/bootstrap.css");
+@import "~bootstrap/dist/css/bootstrap.css";
+@import "bootstrap"; /* the file the package's "style" field names */
+```
+
+```scss
+// src/app.scss
+@use "bootstrap/dist/css/bootstrap"; // also @forward, without .css
+@import "bootstrap/dist/css/bootstrap.css"; // a plain CSS import, with .css
+```
+
+A relative path, as `./vendor/widgets.css` from `src/main.js` or `../vendor/widgets.css` from `src/app/app.css`, a path from the root, a bare name a stylesheet gives for a file beside it, as `@import "widgets.css"`, and an alias of your own all count the same way, except an alias in a stylesheet's `@import` that names the file under another name, as `@import "@theme"` for `vendor/widgets.css`, which ships the file whole; write the file's name there, as `@vendor/widgets.css`. A package's name alone is read as Vite reads it for a stylesheet: its `exports["."]` entry under the `style` condition, else its `style` field. A query, as in `?inline`, is kept.
+
+Another file is left whole, even one with the same name or the same rules. That includes another copy of the listed stylesheet: with `bootstrap.css` listed, `import "bootstrap/dist/css/bootstrap.min.css"` loads the whole minified file. List the file your code imports, or import the file you listed.
+
+The trimmed copy's relative `@import` and `url()` paths are rewritten to reach the same files from the cache folder, so its fonts and images still resolve and Vite still bundles them. An `@import` of a package, as `@import "bootstrap-icons/font/bootstrap-icons.css"`, stays as written, and the original's `sourceMappingURL` comment is dropped, since that map describes the untrimmed file.
+
+### When no import reaches a listed stylesheet
+
+After a build, the plugin warns for each `css(file)` stylesheet that no import reached, since nothing was trimmed for it:
+
+```text
+frisket/vite: no import reached node_modules/bootstrap/dist/css/bootstrap.css, so nothing was trimmed for it; import the file sources lists, as an import of another copy of it, such as a .min.css, ships whole.
+```
+
+Either the project imports another copy, as above, and ships it whole, or it imports none and the stylesheet is not part of the build at all. Import the file `sources` lists, or remove it from `sources`. A package source no import reached gets its own line, `no import of "@codenhub/styles" reached the build, so none of its CSS was written.` A server-side build, as a framework's SSR pass, warns of nothing, since the client build makes the imports; neither does a source whose import [your own alias](#your-own-alias-wins) keeps, which was warned of when Vite started.
 
 ### Source maps in development
 
@@ -91,7 +127,9 @@ A `css(file)` source reads its stylesheet again when it changes, and the plugin 
 
 The plugin [warns about an unclosed block](troubleshooting.md#a-block-is-never-closed) through Vite's logger when it reads a `css(file)` stylesheet, including when you edit it.
 
-After a build, the plugin logs how much of each `css(file)` stylesheet it kept, once however many environments the build has, through Vite's logger: `frisket/vite: src/site.css: kept 5210 of 48900 bytes, 89% trimmed`. The sizes are before Vite minifies, as [the command](command.md) prints them. The dev server logs no sizes, since it trims again on every change.
+After a build, the plugin logs how much of each `css(file)` stylesheet it kept, once however many environments the build has, through Vite's logger: `frisket/vite: src/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Both sizes are the stylesheet as the plugin writes it for Vite, before Vite minifies: the first is the trimmed copy, and the second the whole stylesheet, each [`@compose`](composing.md) expanded and its paths rewritten as the copy's are, so the share is what the trim removed. Only a stylesheet an import reached gets a line; one no import reached gets [the warning above](#when-no-import-reaches-a-listed-stylesheet) instead. The dev server logs no sizes, since it trims again on every change.
+
+A stylesheet that composes from a `css(file)` stylesheet updates too when you edit the stylesheet it composes from: change `.btn` in `vendor/kit.css`, and `src/app.css`, whose `.btn-save` composes `btn`, gets the new rules, with no restart.
 
 ## Catching what a script adds
 
@@ -108,7 +146,8 @@ Add what it names to [`keep`](configuration.md#keep) and the rule comes back, in
 - **Each selector is reported once** while the server runs, from the first page that matches it; a page loaded after that no longer tests it. A selector the browser cannot test is reported as a match, with the reason, rather than skipped.
 - **It tests the page when it loads and whenever an element is added or an attribute changes**, so it also catches HTML a component in `node_modules` or a CMS puts on the page.
 - **It sees only what you do.** A menu no one opens in a session is never tested; [`frisket check`](command.md#checking-the-built-pages) on the built pages and the [CSS frameworks](frameworks/index.md) pages cover the rest.
-- **A build ships none of it**, and neither does `vite preview`. In dev it adds one module, holding the removed selectors: a few hundred kilobytes for all of Bootstrap.
+- **A build ships none of it**, and neither does `vite preview`. In dev it adds one module, holding the removed selectors: about 2.7 MB for all of Bootstrap, served from your machine.
+- **Every dev page loads it**, through each stylesheet Vite serves and through Vite's own client, `/@vite/client`. So a framework that writes its own HTML and inlines its stylesheets, as Astro does, still gets it.
 
 When Vite forwards the page's console to the terminal, as Vite 8 does when it detects an AI agent, it prints the page's line and the plugin prints none of its own.
 
@@ -134,6 +173,9 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 
 - `frisket/vite: this plugin needs Node.js 24 or newer; this is Node.js 18.20.4.` — thrown when your Vite config calls `frisket()`. Upgrade Node.js.
 - `frisket/vite: guard must be true or false, as in frisket(config, { guard: false }); it is "false".` and `frisket/vite: the second argument must be an object, as in frisket(config, { guard: false }).`
+- `frisket/vite: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the sources, or pass frisket({ sources: [...] }).` — `frisket()` was called with no configuration, and the folder Vite runs from has no config file. Run Vite from the project root, or pass the configuration.
+- `frisket/vite: cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead` — import the file in your Vite config and pass what it exports, as in [Setup](#setup). Any other reason the file cannot load follows `cannot load frisket.config.mjs:` in Node.js's words.
+- `frisket/vite: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ sources: [...] }).` — a [list of configs](configuration.md#several-stylesheets) is for the command. Pass the plugin one of them, as `frisket(configs[0])`, or one config that lists every stylesheet the build imports.
 - `frisket/vite: the configuration lists no sources; pass frisket({ sources: [...] }), as in sources: [css("./app.css")].`
 - `frisket/vite: the configuration: source 1 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it.
 - `frisket/vite: the configuration: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-source.md#delivery).

@@ -153,8 +153,11 @@ export class Builder {
 
   // Every file the project's classes were read from.
   /** How much of each plain stylesheet the last write kept, in the order of `sources`. */
-  kept(): Kept[] {
-    return this.#options.claims.sources.flatMap((source) => this.#kept.get(source) ?? []);
+  // What each plain stylesheet kept, of the sources in `only` when it is given.
+  kept(only?: ReadonlySet<Source>): Kept[] {
+    return this.#options.claims.sources.flatMap((source) =>
+      only === undefined || only.has(source) ? (this.#kept.get(source) ?? []) : [],
+    );
   }
 
   files(): string[] {
@@ -304,7 +307,16 @@ export class Builder {
       const [first] = own;
 
       if (sheet !== undefined && first !== undefined) {
-        this.#kept.set(source, { file: sheet.file, before: sheet.bytes(), after: Buffer.byteLength(first.css) });
+        // The stylesheet before the trim, its paths rewritten as the first copy's are, as the command measures it.
+        const replaced = imports.find((each) => each.source === source);
+        const untrimmed = sheet.untrimmed();
+        const before = replaced?.from === undefined ? untrimmed : rebase(untrimmed, replaced.from, replaced.file);
+
+        this.#kept.set(source, {
+          file: sheet.file,
+          before: Buffer.byteLength(before),
+          after: Buffer.byteLength(first.css),
+        });
       }
     }
     // Before the report, whose write can fail once the stylesheets are written.

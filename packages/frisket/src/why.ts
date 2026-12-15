@@ -218,10 +218,39 @@ export function explain(query: Query, evidence: Evidence): string[] {
   }
 
   if (!isAnyAsked) {
-    lines.push(query.kind === "name" ? `${markOf(query.name)} appears in no stylesheet.` : noMatch(query.selector));
+    lines.push(query.kind === "name" ? noName(query.name, evidence.sources) : noMatch(query.selector));
   }
 
   return lines;
+}
+
+/* For a name no stylesheet holds. A bare word reads as an element, so for one
+   written as the class or id it names, as `dropdown-menu`, it says which of
+   them a stylesheet holds. */
+function noName(name: SelectorName, sources: readonly SourceOutcome[]): string {
+  const said = `${markOf(name)} appears in no stylesheet`;
+
+  if (name.role !== "element") {
+    return `${said}.`;
+  }
+
+  // As the stylesheet writes it: the word was read as an element, in lowercase.
+  const names = sources.flatMap((source) =>
+    [...source.kept.map(({ resolved }) => resolved), ...source.dropped.map(({ selector }) => selector)].flatMap(
+      (selector) => namesIn(selector, true),
+    ),
+  );
+  const held = (["class", "id"] as const).flatMap((role) => {
+    const found = names.find((each) => each.role === role && each.name.toLowerCase() === name.name);
+
+    return found === undefined ? [] : [markOf(found)];
+  });
+
+  if (held.length === 0) {
+    return `${said}.`;
+  }
+
+  return `${said}, as an element; ${held.join(" and ")} ${held.length === 1 ? "does, so ask about it" : "do, so ask about one of them"}, as in frisket why ${held[0]!.startsWith("#") ? `"${held[0]!}"` : held[0]!}.`;
 }
 
 /* A selector with its whitespace collapsed, and none around a combinator or a

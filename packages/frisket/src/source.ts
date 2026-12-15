@@ -4,6 +4,7 @@ import path from "node:path";
 import { findFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
 import { type Config, type Source, stylesheet } from "./core/stylesheet.ts";
+import { NODE_PATHS } from "./rebase.ts";
 
 export { loadStylesheets, rebaseComposed, stylesheetOf } from "./core/stylesheet.ts";
 export type { CheckedConfig, Config, Delivery, Source } from "./core/stylesheet.ts";
@@ -12,7 +13,15 @@ export type { CheckedConfig, Config, Delivery, Source } from "./core/stylesheet.
  * Returns `config` as given, typed as a `Config`, so an editor checks a config file and completes
  * its keys: `export default defineConfig({ sources: [css("./src/app.css")] })`.
  */
-export function defineConfig(config: Config): Config {
+export function defineConfig(config: Config): Config;
+/**
+ * Returns `configs` as given, each typed as a `Config`, for a config file whose entries the
+ * `frisket` command builds each as its own stylesheet: `export default defineConfig([{ sources: ["./site.css"],
+ * output: "dist/site.css" }, { sources: ["./admin.css"], output: "dist/admin.css" }])`. The plugins
+ * take one config.
+ */
+export function defineConfig(configs: readonly Config[]): readonly Config[];
+export function defineConfig(config: Config | readonly Config[]): Config | readonly Config[] {
   return config;
 }
 
@@ -43,6 +52,12 @@ export function css(file: string, options: CssOptions = {}): Source {
   if (given !== undefined && typeof given !== "string") {
     throw new TypeError(`css(${file}): text is not a string.`);
   }
+  // Their imports and nesting are unknown to the trim, which would otherwise read the file as CSS and keep it whole.
+  if (PREPROCESSED.test(file)) {
+    throw new Error(
+      `css(${file}): frisket trims CSS, so it lists the compiled .css file in place of the stylesheet it compiles from.`,
+    );
+  }
 
   return stylesheet(
     file,
@@ -54,13 +69,24 @@ export function css(file: string, options: CssOptions = {}): Source {
       try {
         return readFileSync(path.resolve(file), "utf8");
       } catch (error) {
-        throw new Error(`cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`, {
-          cause: error,
-        });
+        const reason = error instanceof Error ? error.message : String(error);
+        const hint =
+          isBare(file) && !existsSync(path.resolve(file))
+            ? `; a package's stylesheet is listed by its path, as "./node_modules/${file}"`
+            : "";
+
+        throw new Error(`cannot read ${file}${hint}: ${reason}`, { cause: error });
       }
     },
-    path,
+    NODE_PATHS,
   );
+}
+
+const PREPROCESSED = /\.(?:scss|sass|less|styl|stylus)$/i;
+
+/* A path that names neither a folder relative to this one nor the root, as a package's name does. */
+function isBare(file: string): boolean {
+  return !/^(?:\.{0,2}|node_modules)[/\\]/.test(file) && !path.isAbsolute(file);
 }
 
 // `(` starts every extglob, as `@codenhub/file-scanner` reads them.
