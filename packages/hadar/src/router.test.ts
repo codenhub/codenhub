@@ -1036,6 +1036,26 @@ describe("block", () => {
       expect(context.router.getState().blocked).not.toBeNull();
       expect(context.action).not.toHaveBeenCalled();
     });
+
+    it("holds a navigation to the page still loading, which is not on screen yet", async () => {
+      const slow = Promise.withResolvers<void>();
+      const tree = [
+        route("/notes/:id", { guard: ({ params }) => (params.id === "2" ? slow.promise : undefined) }),
+      ] as const;
+      const { navigation, router, start } = setup({ url: "https://app.test/notes/1", routes: tree });
+      start();
+      let isDirty = false;
+      router.block(() => isDirty);
+      void navigation.navigate("/notes/2");
+      await vi.waitFor(() => expect(router.getState().pending?.location.pathname).toBe("/notes/2"));
+      expect(router.getState().location?.pathname).toBe("/notes/1");
+      // The user types into the page still on screen, then follows the same link again.
+      isDirty = true;
+      const again = navigation.navigate("/notes/2").finished;
+      expect(router.getState().blocked?.url.pathname).toBe("/notes/2");
+      slow.resolve();
+      await expect(again).rejects.toMatchObject({ name: "AbortError" });
+    });
   });
 
   it("does not let a failed proceed open the way for the next navigation", async () => {

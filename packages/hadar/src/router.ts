@@ -1031,7 +1031,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         ? settle(go(pass))
         : send(go, { mode: command?.mode ?? "navigate", formData: body }, pass);
     };
-    const isOnScreen = !!current && pageOf(url) === pageOf(current);
+    // The current entry already holds a navigation still loading, while the page before it is on screen.
+    const screen = state.location?.url ?? current;
+    const isOnScreen = !!screen && pageOf(url) === pageOf(screen);
     if (blocking.check(event, { url, isIntercepted: intercepted, isOnScreen, replay })) {
       if (inspector.has()) {
         inspector.emit({ type: "navigation-cancel", reason: "blocked", url: url.href, navigation: ++nextId });
