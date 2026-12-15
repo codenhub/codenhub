@@ -5,10 +5,18 @@ import type { AnyRouter } from "./types";
 
 const ATTRIBUTES = ["aria-current", "data-active", "data-pending"] as const;
 
+// What `data-match-search` asks `getLinkState` for; any other value keeps its default.
+const MATCH_SEARCH = new Map([
+  ["true", true],
+  ["false", false],
+]);
+
 /**
  * Gives plain `<a href>` elements under `root` the router's link behavior: the `aria-current`, `data-active`, and
- * `data-pending` attributes, and preloading per `data-preload="intent" | "viewport" | "false"`. Clicks are the
- * router's once it is started; this never starts it.
+ * `data-pending` attributes, and preloading per `data-preload="intent" | "viewport" | "false"`. A link's
+ * `data-match-search="true" | "false"` sets whether its query is compared, as `getLinkState`'s `matchSearch` does;
+ * without it, the query is compared when the href has one. Clicks are the router's once it is started; this never
+ * starts it.
  *
  * @param root - Where the links are. @defaultValue `document`
  * @returns A function that removes the behavior.
@@ -146,7 +154,8 @@ export function enhanceLinks(router: AnyRouter, root?: ParentNode & Node): () =>
     for (const anchor of links) {
       shown.add(anchor);
       marked.add(anchor);
-      write(anchor, linkAttributes(getLinkState(router, anchor.getAttribute("href") ?? "")));
+      const matchSearch = MATCH_SEARCH.get(anchor.getAttribute("data-match-search") ?? "");
+      write(anchor, linkAttributes(getLinkState(router, anchor.getAttribute("href") ?? "", { matchSearch })));
     }
     for (const anchor of marked) {
       if (!shown.has(anchor)) {
@@ -184,7 +193,7 @@ export function enhanceLinks(router: AnyRouter, root?: ParentNode & Node): () =>
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ["href", "data-preload"],
+    attributeFilter: ["href", "data-preload", "data-match-search"],
   });
 
   return () => {

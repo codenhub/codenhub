@@ -184,7 +184,7 @@ const router = createRouter({ routes });
 enhanceLinks(router);
 ```
 
-A link's `data-preload` attribute chooses when it preloads: `intent` (the default), `viewport`, or `false`. A value it does not know means no preloading.
+A link's `data-preload` attribute chooses when it preloads: `intent` (the default), `viewport`, or `false`. A value it does not know means no preloading. Its `data-match-search` attribute chooses whether the query decides that it is current: `true` or `false`, and by default only when the href has a query, as [Without React](navigation.md#without-react) describes.
 
 ### When the browser renders too
 

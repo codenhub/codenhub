@@ -168,6 +168,8 @@ Plain `<a href>` elements already navigate through the router once it is started
 const unenhance = enhanceLinks(router, document.querySelector("nav")!);
 ```
 
+A link with a query is current only while the page's search values are the ones it names, compared as the route's `search` function reads them; one without a query is current on its page whatever the query. In a row of tab links where `/users/1` opens the default tab, the plain `/users/1` link would stay current on `/users/1?tab=posts` too, so give it `data-match-search="true"`: `<a href="/users/1" data-match-search="true">Profile</a>` is current only while the profile tab is open. `data-match-search="false"` ignores the query of an href that has one. Any other value keeps the default.
+
 A link that only moves within the page, such as a skip link with `href="#main"`, or `href=""`, is not a link to a page: it gets none of these attributes and never preloads.
 
 For a framework of your own, `getLinkState(router, href)` and `linkAttributes(state)` compute those attributes for one link, and `preloadOnIntent(element, preload)` and `preloadInViewport(element, preload)` attach the preloading.
