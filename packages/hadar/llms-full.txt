@@ -6,7 +6,9 @@ A typed router for web apps, built on the Navigation API. Declare your routes on
 
 It is named after Hadar, one of the two Pointers: the star that, lined up with Alpha Centauri, shows the way to the Southern Cross without carrying anyone there. The router does the same for your app, pointing each navigation to its route while plain links and the browser do the moving.
 
-> [!WARNING] This package is experimental. Its API and behavior may change before a stable release.
+> [!WARNING]
+>
+> This package is experimental. Its API and behavior may change before a stable release.
 
 ## Installation
 
