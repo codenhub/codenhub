@@ -12,7 +12,7 @@ import { type Source, stylesheetOf } from "./stylesheet.ts";
    what it removed rather than which classes were not found. A package source writes only the classes it is
    asked about, so no list of what it left out exists to check. */
 
-// The classes listed in full in a notice and its `keep` entry; past this, a pattern.
+// The classes listed in full in a notice and its `keep` entry; past this, a few as examples, and a pattern.
 const LISTED = 8;
 // The files named for one start; past this, a count.
 const FILES = 2;
@@ -72,7 +72,24 @@ export function builtNotices(
     return names;
   };
 
+  /* One notice for starts that overlap, as "d-" and "d-md-", under the
+     shortest, whose classes hold the others': a start sorts before each that
+     begins with it. */
+  const groups = new Map<string, Set<string>>();
+
   for (const prefix of [...built.keys()].toSorted()) {
+    const shorter = [...groups.keys()].find((each) => prefix.startsWith(each));
+
+    if (shorter === undefined) {
+      groups.set(prefix, new Set(built.get(prefix)));
+    } else {
+      for (const file of built.get(prefix)!) {
+        groups.get(shorter)!.add(file);
+      }
+    }
+  }
+
+  for (const [prefix, files] of groups) {
     const dropped = new Set<string>();
 
     for (const source of sources) {
@@ -91,9 +108,7 @@ export function builtNotices(
       }
     }
     if (dropped.size > 0) {
-      notices.push(
-        noticeOf(prefix, [...dropped].toSorted(), [...built.get(prefix)!], (file) => paths.relative(cwd, file)),
-      );
+      notices.push(noticeOf(prefix, [...dropped].toSorted(), [...files], (file) => paths.relative(cwd, file)));
     }
   }
 
@@ -122,15 +137,29 @@ function noticeOf(
         .slice(0, 3)
         .map((name) => `.${name}`)
         .join(", ")}`;
-  const entry = isListed
-    ? JSON.stringify(
-        rest.length === 1 ? `.${keepName(dropped[0]!)}` : `.${keepName(prefix)}{${rest.map(keepName).join(",")}}`,
-      )
-    : `/^${prefix.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/`;
+  const entryOf = (parts: readonly string[]): string =>
+    JSON.stringify(
+      parts.length === 1
+        ? `.${keepName(prefix + parts[0]!)}`
+        : `.${keepName(prefix)}{${parts.map(keepName).join(",")}}`,
+    );
+  const said =
+    `${where} ${files.length === 1 ? "builds" : "build"} class names that start with "${prefix}" at runtime, ` +
+    `and no file writes ${classes} whole, so their rules were dropped. `;
+
+  if (isListed) {
+    return `${said}If the code can build them, add them to keep, as ${entryOf(rest)}.`;
+  }
+
+  /* A pattern keeps every class of the start, which a project that builds a
+     few of them pays for in each one it never builds, so the notice asks for
+     the classes the code builds, and gives the pattern last, with its count. */
+  const examples = rest.filter((part) => !/\s/.test(part)).slice(0, 3);
+  const pattern = `/^${prefix.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/`;
 
   return (
-    `${where} ${files.length === 1 ? "builds" : "build"} class names that start with "${prefix}" at runtime, ` +
-    `and no file writes ${classes} whole, so their rules were dropped. ` +
-    `If the code can build them, add them to keep, as ${entry}.`
+    said +
+    (examples.length === 0 ? "" : `If the code builds some of them, add those to keep, as ${entryOf(examples)}; `) +
+    `${examples.length === 0 ? "T" : "t"}he pattern ${pattern} keeps all ${dropped.length}, so add it only if the code can build any of them.`
   );
 }

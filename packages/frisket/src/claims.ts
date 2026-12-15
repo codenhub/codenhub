@@ -708,10 +708,11 @@ export function checkConfig(
     throw new Error(`${label} is no object; ${shape}.`);
   }
 
-  const { sources, content, output, keep, languages, dropUnreferenced, report } = config as {
+  const { sources, content, output, pages, keep, languages, dropUnreferenced, report } = config as {
     sources?: unknown;
     content?: unknown;
     output?: unknown;
+    pages?: unknown;
     keep?: unknown;
     languages?: unknown;
     dropUnreferenced?: unknown;
@@ -747,6 +748,9 @@ export function checkConfig(
   });
   if (content !== undefined && !(Array.isArray(content) && content.every((entry) => typeof entry === "string"))) {
     throw new Error(`${label}: content is not a list of paths or globs.`);
+  }
+  if (pages !== undefined && !(Array.isArray(pages) && pages.every((entry) => typeof entry === "string"))) {
+    throw new Error(`${label}: pages is not a list of paths or globs.`);
   }
   if (keep !== undefined) {
     if (!Array.isArray(keep)) {
