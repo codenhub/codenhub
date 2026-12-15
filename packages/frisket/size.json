@@ -6,19 +6,19 @@
         "build": {
           "files": {
             "dist/built-BEyZc3WF.js": {
-              "bytes": 39868,
+              "bytes": 39877,
               "declarations": {
-                "Claims": 2869,
-                "expandCompose": 1954,
-                "checkConfig": 1831,
-                "LANGUAGES": 1774,
-                "stylesheet": 1398,
+                "Claims": 2868,
+                "expandCompose": 1955,
+                "checkConfig": 1830,
+                "LANGUAGES": 1775,
+                "stylesheet": 1400,
                 "readTag": 1393,
                 "readScript": 1015,
                 "noticeOf": 979,
                 "shownByKeep": 899,
                 "readWith": 796,
-                "languagesOf": 787,
+                "languagesOf": 788,
                 "without": 772,
                 "rebase": 748,
                 "builtNotices": 725,
@@ -36,7 +36,7 @@
                 "readAttribute": 455,
                 "readBraces": 445,
                 "reportOf": 445,
-                "copiedFor": 442,
+                "copiedFor": 443,
                 "bindingsOf": 421,
                 "readMarkup": 393,
                 "razorExpression": 381,
@@ -75,11 +75,11 @@
                 "mentionsIn": 144,
                 "addReads": 140,
                 "readWords": 138,
-                "blankInert": 133,
+                "blankInert": 134,
                 "endOfString": 129,
                 "expandBraces": 129,
                 "(top level)": 126,
-                "replaceAmpersand": 125,
+                "replaceAmpersand": 126,
                 "MARKDOWN_ELEMENTS": 124,
                 "familyOf": 117,
                 "syntax": 117,
@@ -95,7 +95,7 @@
                 "JS_TYPE": 89,
                 "propertyOf": 88,
                 "CLASS_ATTRIBUTE": 85,
-                "BUILT_IN": 83,
+                "BUILT_IN": 84,
                 "FROM": 83,
                 "describe": 82,
                 "NOTHING": 79,
@@ -118,8 +118,8 @@
                 "rulesNaming": 60,
                 "SPECIFIER": 59,
                 "COMPONENT_CODE": 57,
+                "hasCompose": 56,
                 "ask": 55,
-                "hasCompose": 54,
                 "count": 52,
                 "KEEP_CLASS_OR_ID": 50,
                 "STRING": 50,
@@ -173,7 +173,7 @@
                 "eachKeepComment": 605,
                 "parse": 569,
                 "purgeIn": 568,
-                "purgeRule": 497,
+                "purgeRule": 498,
                 "formatBody": 401,
                 "format": 356,
                 "missingIn": 348,
@@ -184,7 +184,7 @@
                 "namesIn": 287,
                 "findWordClasses": 280,
                 "reflectedAttribute": 258,
-                "eachSelector": 249,
+                "eachSelector": 247,
                 "keptByComment": 246,
                 "skipInert": 234,
                 "findTop": 229,
@@ -210,7 +210,7 @@
                 "freeFrom": 99,
                 "isBlank": 96,
                 "findInWord": 91,
-                "resolveNesting": 81,
+                "resolveNesting": 82,
                 "purgeWithin": 76,
                 "trimFound": 76,
                 "isLayer": 71,
@@ -231,21 +231,27 @@
                 "matchers": 26
               }
             },
-            "dist/built-CgBMvcYd.js": {
-              "bytes": 4840,
+            "dist/built-MVI-Wb3u.js": {
+              "bytes": 6676,
               "declarations": {
                 "assertListable": 563,
                 "css": 561,
                 "describeUnmatched": 513,
+                "exportOf": 446,
+                "resolveImport": 373,
                 "findFiles": 332,
                 "listedStylesheets": 319,
                 "resolveEntry": 312,
                 "reasonUnmatched": 294,
+                "targetOf": 294,
+                "inPackage": 288,
                 "decode": 226,
                 "splitSegments": 213,
                 "NODE_PATHS": 177,
                 "UnmatchedEntryError": 148,
                 "fileOf": 139,
+                "manifestOf": 135,
+                "fileAt": 119,
                 "readEach": 113,
                 "namingFile": 108,
                 "trimSeparators": 95,
@@ -254,17 +260,33 @@
                 "isBare": 81,
                 "isNodeModules": 80,
                 "realPathOf": 78,
+                "isFolder": 70,
                 "readFiles": 63,
                 "escapeBrackets": 55,
+                "NODE_HOST": 53,
+                "CONDITIONS": 48,
+                "(top level)": 46,
                 "NODE_MODULES_SEGMENT": 44,
-                "(top level)": 40,
                 "PREPROCESSED": 40,
-                "NODE_HOST": 36,
+                "isSubpath": 40,
                 "GLOB_CHARACTERS": 16,
                 "GLOB_CHARACTERS$1": 16
               }
             },
-            "dist/command-DRkacmPM.js": {
+            "dist/build-4ZW9Madl.js": {
+              "bytes": 4247,
+              "declarations": {
+                "place": 1773,
+                "buildCss": 1151,
+                "checkFiles": 407,
+                "scanProject": 404,
+                "findUsed": 344,
+                "IMPORT": 84,
+                "BEFORE_RULES": 59,
+                "SCHEME": 25
+              }
+            },
+            "dist/command-DzQsgmlq.js": {
               "bytes": 2643,
               "declarations": {
                 "minify": 539,
@@ -282,21 +304,12 @@
                 "USAGE": 19
               }
             },
-            "dist/build-rZjXhhbZ.js": {
-              "bytes": 2280,
-              "declarations": {
-                "buildCss": 1124,
-                "checkFiles": 407,
-                "scanProject": 405,
-                "findUsed": 344
-              }
-            },
             "(unattributed)": {
               "bytes": 261
             }
           },
-          "gzip": 22650,
-          "minified": 63886
+          "gzip": 23942,
+          "minified": 67698
         },
         "css": {
           "files": {
@@ -406,7 +419,7 @@
                 "(top level)": 18
               }
             },
-            "dist/built-CgBMvcYd.js": {
+            "dist/built-MVI-Wb3u.js": {
               "bytes": 871,
               "declarations": {
                 "css": 561,
@@ -456,7 +469,7 @@
             "(unattributed)": {
               "bytes": 173
             },
-            "dist/built-CgBMvcYd.js": {
+            "dist/built-MVI-Wb3u.js": {
               "bytes": 84,
               "declarations": {
                 "NODE_PATHS": 61,
@@ -470,19 +483,19 @@
       },
       "files": {
         "dist/built-BEyZc3WF.js": {
-          "bytes": 39868,
+          "bytes": 39877,
           "declarations": {
-            "Claims": 2869,
-            "expandCompose": 1954,
-            "checkConfig": 1831,
-            "LANGUAGES": 1774,
-            "stylesheet": 1398,
+            "Claims": 2868,
+            "expandCompose": 1955,
+            "checkConfig": 1830,
+            "LANGUAGES": 1775,
+            "stylesheet": 1400,
             "readTag": 1393,
             "readScript": 1015,
             "noticeOf": 979,
             "shownByKeep": 899,
             "readWith": 796,
-            "languagesOf": 787,
+            "languagesOf": 788,
             "without": 772,
             "rebase": 748,
             "builtNotices": 725,
@@ -500,7 +513,7 @@
             "readAttribute": 455,
             "readBraces": 445,
             "reportOf": 445,
-            "copiedFor": 442,
+            "copiedFor": 443,
             "bindingsOf": 421,
             "readMarkup": 393,
             "razorExpression": 381,
@@ -539,11 +552,11 @@
             "mentionsIn": 144,
             "addReads": 140,
             "readWords": 138,
-            "blankInert": 133,
+            "blankInert": 134,
             "endOfString": 129,
             "expandBraces": 129,
             "(top level)": 126,
-            "replaceAmpersand": 125,
+            "replaceAmpersand": 126,
             "MARKDOWN_ELEMENTS": 124,
             "familyOf": 117,
             "syntax": 117,
@@ -559,7 +572,7 @@
             "JS_TYPE": 89,
             "propertyOf": 88,
             "CLASS_ATTRIBUTE": 85,
-            "BUILT_IN": 83,
+            "BUILT_IN": 84,
             "FROM": 83,
             "describe": 82,
             "NOTHING": 79,
@@ -582,8 +595,8 @@
             "rulesNaming": 60,
             "SPECIFIER": 59,
             "COMPONENT_CODE": 57,
+            "hasCompose": 56,
             "ask": 55,
-            "hasCompose": 54,
             "count": 52,
             "KEEP_CLASS_OR_ID": 50,
             "STRING": 50,
@@ -628,16 +641,16 @@
           }
         },
         "dist/tree-RdDhova7.js": {
-          "bytes": 13994,
+          "bytes": 13998,
           "declarations": {
             "matchesNames": 1195,
             "holdsInside": 768,
             "nestInSelector": 759,
             "excludesItself": 684,
-            "eachKeepComment": 605,
+            "eachKeepComment": 606,
             "parse": 569,
             "purgeIn": 568,
-            "purgeRule": 497,
+            "purgeRule": 498,
             "formatBody": 401,
             "format": 356,
             "missingIn": 348,
@@ -648,7 +661,7 @@
             "namesIn": 287,
             "findWordClasses": 280,
             "reflectedAttribute": 258,
-            "eachSelector": 249,
+            "eachSelector": 250,
             "keptByComment": 246,
             "skipInert": 234,
             "findTop": 229,
@@ -674,7 +687,7 @@
             "freeFrom": 99,
             "isBlank": 96,
             "findInWord": 91,
-            "resolveNesting": 81,
+            "resolveNesting": 82,
             "purgeWithin": 76,
             "trimFound": 76,
             "isLayer": 71,
@@ -695,21 +708,27 @@
             "matchers": 26
           }
         },
-        "dist/built-CgBMvcYd.js": {
-          "bytes": 4864,
+        "dist/built-MVI-Wb3u.js": {
+          "bytes": 6697,
           "declarations": {
             "assertListable": 563,
             "css": 561,
             "describeUnmatched": 513,
-            "findFiles": 332,
-            "listedStylesheets": 319,
+            "exportOf": 446,
+            "resolveImport": 373,
+            "findFiles": 331,
+            "listedStylesheets": 318,
             "resolveEntry": 312,
             "reasonUnmatched": 294,
+            "targetOf": 294,
+            "inPackage": 288,
             "decode": 226,
             "splitSegments": 213,
             "NODE_PATHS": 177,
             "UnmatchedEntryError": 148,
             "fileOf": 139,
+            "manifestOf": 135,
+            "fileAt": 119,
             "readEach": 113,
             "namingFile": 108,
             "trimSeparators": 95,
@@ -718,22 +737,38 @@
             "isBare": 81,
             "isNodeModules": 80,
             "realPathOf": 78,
-            "readFiles": 63,
+            "isFolder": 70,
+            "readFiles": 62,
             "escapeBrackets": 55,
+            "NODE_HOST": 53,
+            "CONDITIONS": 48,
+            "(top level)": 46,
             "NODE_MODULES_SEGMENT": 44,
-            "(top level)": 40,
             "PREPROCESSED": 40,
-            "NODE_HOST": 36,
+            "isSubpath": 40,
             "defineConfig": 24,
             "GLOB_CHARACTERS": 16,
             "GLOB_CHARACTERS$1": 16
           }
         },
-        "dist/command-DRkacmPM.js": {
-          "bytes": 2643,
+        "dist/build-4ZW9Madl.js": {
+          "bytes": 4247,
+          "declarations": {
+            "place": 1773,
+            "buildCss": 1151,
+            "checkFiles": 407,
+            "scanProject": 404,
+            "findUsed": 344,
+            "IMPORT": 84,
+            "BEFORE_RULES": 59,
+            "SCHEME": 25
+          }
+        },
+        "dist/command-DzQsgmlq.js": {
+          "bytes": 2642,
           "declarations": {
             "minify": 539,
-            "readContent": 533,
+            "readContent": 532,
             "build": 473,
             "fromDisk": 313,
             "buildCss": 183,
@@ -747,22 +782,13 @@
             "USAGE": 19
           }
         },
-        "dist/build-rZjXhhbZ.js": {
-          "bytes": 2280,
-          "declarations": {
-            "buildCss": 1124,
-            "checkFiles": 407,
-            "scanProject": 405,
-            "findUsed": 344
-          }
-        },
         "(unattributed)": {
           "bytes": 290
         }
       },
-      "gzip": 22672,
-      "minified": 63939,
-      "sha256": "d6e71fcd2dd351fba693e48fb9f85083612de643894dd02db939f382a716cc4d"
+      "gzip": 23966,
+      "minified": 67751,
+      "sha256": "899e069cae323717d96b6fb1810d2fab8d8a70b4e41a96e83c737b5d668c396c"
     },
     "./source": {
       "exports": {
@@ -1386,7 +1412,7 @@
                 "matchers": 26
               }
             },
-            "dist/scan-CKjIGcAw.js": {
+            "dist/scan-u6hLvvXn.js": {
               "bytes": 11675,
               "declarations": {
                 "ProjectScan": 2900,
@@ -1447,48 +1473,22 @@
                 "BINARY_PROBE": 7
               }
             },
-            "dist/postcss.js": {
-              "bytes": 8460,
-              "declarations": {
-                "frisket": 4209,
-                "assertReplaceable": 565,
-                "setupOf": 464,
-                "exportOf": 448,
-                "resolveImport": 374,
-                "targetOf": 297,
-                "inPackage": 291,
-                "importsOf": 264,
-                "loadSetup": 175,
-                "originsOf": 146,
-                "listedAs": 140,
-                "manifestOf": 135,
-                "fileAt": 120,
-                "location": 109,
-                "writeReportOrFail": 107,
-                "isImportOf": 102,
-                "loadOrFail": 95,
-                "isUnset": 85,
-                "claimedBy": 77,
-                "isFolder": 70,
-                "nameOf": 53,
-                "CONDITIONS": 48,
-                "isSubpath": 40,
-                "(top level)": 26,
-                "LABEL": 20
-              }
-            },
-            "dist/built-CgBMvcYd.js": {
-              "bytes": 6357,
+            "dist/built-MVI-Wb3u.js": {
+              "bytes": 8186,
               "declarations": {
                 "assertListable": 563,
                 "css": 561,
                 "describeUnmatched": 513,
+                "exportOf": 448,
                 "assertReportReplaceable": 438,
+                "resolveImport": 374,
                 "configFileOf": 335,
                 "findFiles": 332,
                 "listedStylesheets": 319,
                 "resolveEntry": 312,
+                "targetOf": 297,
                 "reasonUnmatched": 294,
+                "inPackage": 291,
                 "loadConfig": 280,
                 "importConfig": 255,
                 "decode": 226,
@@ -1496,6 +1496,8 @@
                 "NODE_PATHS": 177,
                 "UnmatchedEntryError": 148,
                 "fileOf": 139,
+                "manifestOf": 135,
+                "fileAt": 120,
                 "writeReport": 117,
                 "readEach": 113,
                 "namingFile": 108,
@@ -1505,23 +1507,47 @@
                 "isBare": 81,
                 "isNodeModules": 80,
                 "realPathOf": 78,
+                "isFolder": 70,
                 "readFiles": 63,
                 "escapeBrackets": 55,
+                "CONDITIONS": 48,
+                "(top level)": 46,
                 "builtNotices": 46,
                 "NODE_MODULES_SEGMENT": 44,
                 "rebase": 43,
-                "(top level)": 40,
                 "PREPROCESSED": 40,
+                "isSubpath": 40,
                 "SHAPE": 39,
                 "GLOB_CHARACTERS": 16,
                 "GLOB_CHARACTERS$1": 16
+              }
+            },
+            "dist/postcss.js": {
+              "bytes": 6631,
+              "declarations": {
+                "frisket": 4209,
+                "assertReplaceable": 565,
+                "setupOf": 464,
+                "importsOf": 264,
+                "loadSetup": 175,
+                "originsOf": 146,
+                "listedAs": 140,
+                "location": 109,
+                "writeReportOrFail": 107,
+                "isImportOf": 102,
+                "loadOrFail": 95,
+                "isUnset": 85,
+                "claimedBy": 77,
+                "nameOf": 53,
+                "(top level)": 20,
+                "LABEL": 20
               }
             },
             "(unattributed)": {
               "bytes": 324
             }
           },
-          "gzip": 28016,
+          "gzip": 28009,
           "minified": 79813
         },
         "frisket": {
@@ -1750,7 +1776,7 @@
                 "matchers": 26
               }
             },
-            "dist/scan-CKjIGcAw.js": {
+            "dist/scan-u6hLvvXn.js": {
               "bytes": 11675,
               "declarations": {
                 "ProjectScan": 2900,
@@ -1811,48 +1837,22 @@
                 "BINARY_PROBE": 7
               }
             },
-            "dist/postcss.js": {
-              "bytes": 8460,
-              "declarations": {
-                "frisket": 4209,
-                "assertReplaceable": 565,
-                "setupOf": 464,
-                "exportOf": 448,
-                "resolveImport": 374,
-                "targetOf": 297,
-                "inPackage": 291,
-                "importsOf": 264,
-                "loadSetup": 175,
-                "originsOf": 146,
-                "listedAs": 140,
-                "manifestOf": 135,
-                "fileAt": 120,
-                "location": 109,
-                "writeReportOrFail": 107,
-                "isImportOf": 102,
-                "loadOrFail": 95,
-                "isUnset": 85,
-                "claimedBy": 77,
-                "isFolder": 70,
-                "nameOf": 53,
-                "CONDITIONS": 48,
-                "isSubpath": 40,
-                "(top level)": 26,
-                "LABEL": 20
-              }
-            },
-            "dist/built-CgBMvcYd.js": {
-              "bytes": 6357,
+            "dist/built-MVI-Wb3u.js": {
+              "bytes": 8186,
               "declarations": {
                 "assertListable": 563,
                 "css": 561,
                 "describeUnmatched": 513,
+                "exportOf": 448,
                 "assertReportReplaceable": 438,
+                "resolveImport": 374,
                 "configFileOf": 335,
                 "findFiles": 332,
                 "listedStylesheets": 319,
                 "resolveEntry": 312,
+                "targetOf": 297,
                 "reasonUnmatched": 294,
+                "inPackage": 291,
                 "loadConfig": 280,
                 "importConfig": 255,
                 "decode": 226,
@@ -1860,6 +1860,8 @@
                 "NODE_PATHS": 177,
                 "UnmatchedEntryError": 148,
                 "fileOf": 139,
+                "manifestOf": 135,
+                "fileAt": 120,
                 "writeReport": 117,
                 "readEach": 113,
                 "namingFile": 108,
@@ -1869,23 +1871,47 @@
                 "isBare": 81,
                 "isNodeModules": 80,
                 "realPathOf": 78,
+                "isFolder": 70,
                 "readFiles": 63,
                 "escapeBrackets": 55,
+                "CONDITIONS": 48,
+                "(top level)": 46,
                 "builtNotices": 46,
                 "NODE_MODULES_SEGMENT": 44,
                 "rebase": 43,
-                "(top level)": 40,
                 "PREPROCESSED": 40,
+                "isSubpath": 40,
                 "SHAPE": 39,
                 "GLOB_CHARACTERS": 16,
                 "GLOB_CHARACTERS$1": 16
+              }
+            },
+            "dist/postcss.js": {
+              "bytes": 6631,
+              "declarations": {
+                "frisket": 4209,
+                "assertReplaceable": 565,
+                "setupOf": 464,
+                "importsOf": 264,
+                "loadSetup": 175,
+                "originsOf": 146,
+                "listedAs": 140,
+                "location": 109,
+                "writeReportOrFail": 107,
+                "isImportOf": 102,
+                "loadOrFail": 95,
+                "isUnset": 85,
+                "claimedBy": 77,
+                "nameOf": 53,
+                "(top level)": 20,
+                "LABEL": 20
               }
             },
             "(unattributed)": {
               "bytes": 324
             }
           },
-          "gzip": 28015,
+          "gzip": 28009,
           "minified": 79813
         },
         "module.exports": {
@@ -2114,7 +2140,7 @@
                 "matchers": 26
               }
             },
-            "dist/scan-CKjIGcAw.js": {
+            "dist/scan-u6hLvvXn.js": {
               "bytes": 11675,
               "declarations": {
                 "ProjectScan": 2900,
@@ -2175,48 +2201,22 @@
                 "BINARY_PROBE": 7
               }
             },
-            "dist/postcss.js": {
-              "bytes": 8460,
-              "declarations": {
-                "frisket": 4209,
-                "assertReplaceable": 565,
-                "setupOf": 464,
-                "exportOf": 448,
-                "resolveImport": 374,
-                "targetOf": 297,
-                "inPackage": 291,
-                "importsOf": 264,
-                "loadSetup": 175,
-                "originsOf": 146,
-                "listedAs": 140,
-                "manifestOf": 135,
-                "fileAt": 120,
-                "location": 109,
-                "writeReportOrFail": 107,
-                "isImportOf": 102,
-                "loadOrFail": 95,
-                "isUnset": 85,
-                "claimedBy": 77,
-                "isFolder": 70,
-                "nameOf": 53,
-                "CONDITIONS": 48,
-                "isSubpath": 40,
-                "(top level)": 26,
-                "LABEL": 20
-              }
-            },
-            "dist/built-CgBMvcYd.js": {
-              "bytes": 6357,
+            "dist/built-MVI-Wb3u.js": {
+              "bytes": 8186,
               "declarations": {
                 "assertListable": 563,
                 "css": 561,
                 "describeUnmatched": 513,
+                "exportOf": 448,
                 "assertReportReplaceable": 438,
+                "resolveImport": 374,
                 "configFileOf": 335,
                 "findFiles": 332,
                 "listedStylesheets": 319,
                 "resolveEntry": 312,
+                "targetOf": 297,
                 "reasonUnmatched": 294,
+                "inPackage": 291,
                 "loadConfig": 280,
                 "importConfig": 255,
                 "decode": 226,
@@ -2224,6 +2224,8 @@
                 "NODE_PATHS": 177,
                 "UnmatchedEntryError": 148,
                 "fileOf": 139,
+                "manifestOf": 135,
+                "fileAt": 120,
                 "writeReport": 117,
                 "readEach": 113,
                 "namingFile": 108,
@@ -2233,23 +2235,47 @@
                 "isBare": 81,
                 "isNodeModules": 80,
                 "realPathOf": 78,
+                "isFolder": 70,
                 "readFiles": 63,
                 "escapeBrackets": 55,
+                "CONDITIONS": 48,
+                "(top level)": 46,
                 "builtNotices": 46,
                 "NODE_MODULES_SEGMENT": 44,
                 "rebase": 43,
-                "(top level)": 40,
                 "PREPROCESSED": 40,
+                "isSubpath": 40,
                 "SHAPE": 39,
                 "GLOB_CHARACTERS": 16,
                 "GLOB_CHARACTERS$1": 16
+              }
+            },
+            "dist/postcss.js": {
+              "bytes": 6631,
+              "declarations": {
+                "frisket": 4209,
+                "assertReplaceable": 565,
+                "setupOf": 464,
+                "importsOf": 264,
+                "loadSetup": 175,
+                "originsOf": 146,
+                "listedAs": 140,
+                "location": 109,
+                "writeReportOrFail": 107,
+                "isImportOf": 102,
+                "loadOrFail": 95,
+                "isUnset": 85,
+                "claimedBy": 77,
+                "nameOf": 53,
+                "(top level)": 20,
+                "LABEL": 20
               }
             },
             "(unattributed)": {
               "bytes": 332
             }
           },
-          "gzip": 28021,
+          "gzip": 28013,
           "minified": 79821
         }
       },
@@ -2478,7 +2504,7 @@
             "matchers": 26
           }
         },
-        "dist/scan-CKjIGcAw.js": {
+        "dist/scan-u6hLvvXn.js": {
           "bytes": 11675,
           "declarations": {
             "ProjectScan": 2900,
@@ -2539,48 +2565,22 @@
             "BINARY_PROBE": 7
           }
         },
-        "dist/postcss.js": {
-          "bytes": 8460,
-          "declarations": {
-            "frisket": 4209,
-            "assertReplaceable": 565,
-            "setupOf": 464,
-            "exportOf": 448,
-            "resolveImport": 374,
-            "targetOf": 297,
-            "inPackage": 291,
-            "importsOf": 264,
-            "loadSetup": 175,
-            "originsOf": 146,
-            "listedAs": 140,
-            "manifestOf": 135,
-            "fileAt": 120,
-            "location": 109,
-            "writeReportOrFail": 107,
-            "isImportOf": 102,
-            "loadOrFail": 95,
-            "isUnset": 85,
-            "claimedBy": 77,
-            "isFolder": 70,
-            "nameOf": 53,
-            "CONDITIONS": 48,
-            "isSubpath": 40,
-            "(top level)": 26,
-            "LABEL": 20
-          }
-        },
-        "dist/built-CgBMvcYd.js": {
-          "bytes": 6357,
+        "dist/built-MVI-Wb3u.js": {
+          "bytes": 8186,
           "declarations": {
             "assertListable": 563,
             "css": 561,
             "describeUnmatched": 513,
+            "exportOf": 448,
             "assertReportReplaceable": 438,
+            "resolveImport": 374,
             "configFileOf": 335,
             "findFiles": 332,
             "listedStylesheets": 319,
             "resolveEntry": 312,
+            "targetOf": 297,
             "reasonUnmatched": 294,
+            "inPackage": 291,
             "loadConfig": 280,
             "importConfig": 255,
             "decode": 226,
@@ -2588,6 +2588,8 @@
             "NODE_PATHS": 177,
             "UnmatchedEntryError": 148,
             "fileOf": 139,
+            "manifestOf": 135,
+            "fileAt": 120,
             "writeReport": 117,
             "readEach": 113,
             "namingFile": 108,
@@ -2597,25 +2599,49 @@
             "isBare": 81,
             "isNodeModules": 80,
             "realPathOf": 78,
+            "isFolder": 70,
             "readFiles": 63,
             "escapeBrackets": 55,
+            "CONDITIONS": 48,
+            "(top level)": 46,
             "builtNotices": 46,
             "NODE_MODULES_SEGMENT": 44,
             "rebase": 43,
-            "(top level)": 40,
             "PREPROCESSED": 40,
+            "isSubpath": 40,
             "SHAPE": 39,
             "GLOB_CHARACTERS": 16,
             "GLOB_CHARACTERS$1": 16
+          }
+        },
+        "dist/postcss.js": {
+          "bytes": 6631,
+          "declarations": {
+            "frisket": 4209,
+            "assertReplaceable": 565,
+            "setupOf": 464,
+            "importsOf": 264,
+            "loadSetup": 175,
+            "originsOf": 146,
+            "listedAs": 140,
+            "location": 109,
+            "writeReportOrFail": 107,
+            "isImportOf": 102,
+            "loadOrFail": 95,
+            "isUnset": 85,
+            "claimedBy": 77,
+            "nameOf": 53,
+            "(top level)": 20,
+            "LABEL": 20
           }
         },
         "(unattributed)": {
           "bytes": 360
         }
       },
-      "gzip": 28029,
+      "gzip": 28021,
       "minified": 79849,
-      "sha256": "9a6cfe20a089c5ecaa9da02424d449040f3eb18a3b0058915b2ae2847dfbd795"
+      "sha256": "d1d92f7ec822a197bb0f4baad2130cd5e5943680d9220163e54808eb9938794e"
     },
     "./vite": {
       "exports": {
@@ -2909,7 +2935,7 @@
                 "matchers": 26
               }
             },
-            "dist/scan-CKjIGcAw.js": {
+            "dist/scan-u6hLvvXn.js": {
               "bytes": 11673,
               "declarations": {
                 "ProjectScan": 2901,
@@ -2970,7 +2996,7 @@
                 "BINARY_PROBE": 7
               }
             },
-            "dist/built-CgBMvcYd.js": {
+            "dist/built-MVI-Wb3u.js": {
               "bytes": 6410,
               "declarations": {
                 "loadConfigSync": 589,
@@ -3328,7 +3354,7 @@
                 "matchers": 26
               }
             },
-            "dist/scan-CKjIGcAw.js": {
+            "dist/scan-u6hLvvXn.js": {
               "bytes": 11673,
               "declarations": {
                 "ProjectScan": 2901,
@@ -3389,7 +3415,7 @@
                 "BINARY_PROBE": 7
               }
             },
-            "dist/built-CgBMvcYd.js": {
+            "dist/built-MVI-Wb3u.js": {
               "bytes": 6410,
               "declarations": {
                 "loadConfigSync": 589,
@@ -3747,7 +3773,7 @@
             "matchers": 26
           }
         },
-        "dist/scan-CKjIGcAw.js": {
+        "dist/scan-u6hLvvXn.js": {
           "bytes": 11673,
           "declarations": {
             "ProjectScan": 2901,
@@ -3808,7 +3834,7 @@
             "BINARY_PROBE": 7
           }
         },
-        "dist/built-CgBMvcYd.js": {
+        "dist/built-MVI-Wb3u.js": {
           "bytes": 6410,
           "declarations": {
             "loadConfigSync": 589,
@@ -3882,24 +3908,24 @@
         "build": {
           "files": {
             "dist/built-BEyZc3WF.js": {
-              "bytes": 33026,
+              "bytes": 33022,
               "declarations": {
-                "Claims": 2868,
+                "Claims": 2866,
                 "checkConfig": 1830,
                 "LANGUAGES": 1771,
                 "readTag": 1393,
                 "readScript": 1015,
-                "noticeOf": 976,
+                "noticeOf": 979,
                 "shownByKeep": 899,
                 "readWith": 796,
                 "languagesOf": 786,
-                "without": 769,
+                "without": 772,
                 "rebase": 748,
                 "builtNotices": 725,
-                "keptOf": 678,
+                "keptOf": 677,
                 "readJsx": 651,
                 "readsOf": 647,
-                "checkKinds": 606,
+                "checkKinds": 605,
                 "NO_CLASSES": 550,
                 "dropUnreferenced": 548,
                 "readImports": 531,
@@ -3910,7 +3936,7 @@
                 "reportOf": 445,
                 "bindingsOf": 421,
                 "readMarkup": 393,
-                "razorExpression": 381,
+                "razorExpression": 380,
                 "expandParts": 341,
                 "readAs": 302,
                 "cssOf": 294,
@@ -3918,14 +3944,14 @@
                 "readCodeIn": 277,
                 "delimited": 268,
                 "DERIVED_CLASSES": 266,
-                "directive": 263,
+                "directive": 262,
                 "isPackage": 245,
                 "readTemplateLiteral": 231,
-                "endOfAttributeName": 229,
+                "endOfAttributeName": 228,
                 "declarationsWithout": 226,
                 "markOf": 206,
                 "endOfQuoted": 204,
-                "endOfParens": 200,
+                "endOfParens": 199,
                 "endOfRegex": 194,
                 "isDelivery": 181,
                 "declarationsIn": 179,
@@ -3938,7 +3964,7 @@
                 "readMarkdown": 159,
                 "skipTemplateLiteral": 153,
                 "endOfValue": 147,
-                "mentionsIn": 144,
+                "mentionsIn": 143,
                 "addReads": 140,
                 "readWords": 138,
                 "endOfString": 129,
@@ -3971,11 +3997,11 @@
                 "isOwnOutput": 67,
                 "quote": 67,
                 "NAMED": 66,
-                "kindsOf": 65,
+                "kindsOf": 64,
                 "CLASS_EXPRESSION": 63,
                 "unquote": 63,
+                "keepName": 62,
                 "unquote$1": 62,
-                "keepName": 61,
                 "SPECIFIER": 59,
                 "COMPONENT_CODE": 57,
                 "ask": 55,
@@ -3988,9 +4014,9 @@
                 "KEYFRAMES": 45,
                 "ROLES": 45,
                 "ONE_CLASS": 42,
-                "UNREFERENCED_KINDS": 40,
                 "RANGE": 39,
                 "REPORT_HEAD": 39,
+                "UNREFERENCED_KINDS": 39,
                 "VUE_TRANSITION": 38,
                 "NOT_RELATIVE": 36,
                 "NO_CLASSES_PREFIX": 36,
@@ -4020,14 +4046,14 @@
               }
             },
             "dist/tree-RdDhova7.js": {
-              "bytes": 11335,
+              "bytes": 11339,
               "declarations": {
                 "matchesNames": 1192,
                 "holdsInside": 767,
                 "excludesItself": 683,
+                "purgeIn": 570,
                 "parse": 569,
-                "purgeIn": 568,
-                "purgeRule": 498,
+                "purgeRule": 499,
                 "formatBody": 401,
                 "format": 356,
                 "missingIn": 348,
@@ -4043,7 +4069,7 @@
                 "classSelector": 205,
                 "unescapeIdent": 201,
                 "endOfUnquotedUrl": 194,
-                "byFound": 182,
+                "byFound": 183,
                 "keepWordOf": 176,
                 "hasNested": 168,
                 "serialize": 160,
@@ -4060,16 +4086,16 @@
                 "isBlank": 96,
                 "findInWord": 91,
                 "resolveNesting": 82,
-                "trimFound": 75,
+                "trimFound": 76,
                 "isLayer": 71,
                 "isEmptyLayer": 68,
-                "missingFrom": 60,
+                "missingFrom": 59,
                 "EDGES": 57,
                 "IDENT": 53,
                 "ANY_OF": 48,
                 "CUSTOM_PROPERTY": 45,
-                "ALWAYS": 43,
-                "byClasses": 41,
+                "ALWAYS": 44,
+                "byClasses": 40,
                 "SET_BY_BROWSER": 36,
                 "isHollow": 35,
                 "(top level)": 30,
@@ -4078,13 +4104,18 @@
                 "matchers": 26
               }
             },
-            "dist/build-rZjXhhbZ.js": {
-              "bytes": 2278,
+            "dist/build-4ZW9Madl.js": {
+              "bytes": 4250,
               "declarations": {
-                "buildCss": 1123,
+                "place": 1773,
+                "buildCss": 1148,
                 "checkFiles": 407,
                 "scanProject": 404,
-                "findUsed": 344
+                "findUsed": 344,
+                "IMPORT": 84,
+                "BEFORE_RULES": 59,
+                "SCHEME": 25,
+                "(top level)": 6
               }
             },
             "dist/browser.js": {
@@ -4103,8 +4134,8 @@
               "bytes": 43
             }
           },
-          "gzip": 17267,
-          "minified": 48660
+          "gzip": 17940,
+          "minified": 50632
         },
         "css": {
           "files": {
@@ -4234,20 +4265,20 @@
       },
       "files": {
         "dist/built-BEyZc3WF.js": {
-          "bytes": 39875,
+          "bytes": 39872,
           "declarations": {
             "Claims": 2869,
             "expandCompose": 1955,
             "checkConfig": 1831,
-            "LANGUAGES": 1775,
-            "stylesheet": 1397,
+            "LANGUAGES": 1772,
+            "stylesheet": 1400,
             "readTag": 1393,
             "readScript": 1015,
             "noticeOf": 979,
             "shownByKeep": 899,
             "readWith": 796,
             "languagesOf": 789,
-            "without": 772,
+            "without": 771,
             "rebase": 748,
             "builtNotices": 725,
             "keptOf": 678,
@@ -4258,13 +4289,13 @@
             "NO_CLASSES": 550,
             "dropUnreferenced": 549,
             "readImports": 531,
-            "collect": 523,
+            "collect": 522,
             "rangeOrChoices": 500,
             "Edits": 457,
             "readAttribute": 455,
             "readBraces": 445,
             "reportOf": 445,
-            "copiedFor": 442,
+            "copiedFor": 443,
             "bindingsOf": 421,
             "readMarkup": 393,
             "razorExpression": 381,
@@ -4293,7 +4324,7 @@
             "keysOf": 179,
             "foundIn": 173,
             "countOf": 171,
-            "braced": 169,
+            "braced": 168,
             "REFERENCE": 167,
             "notePrefix": 167,
             "readMarkdown": 159,
@@ -4309,8 +4340,8 @@
             "(top level)": 126,
             "replaceAmpersand": 126,
             "MARKDOWN_ELEMENTS": 124,
-            "familyOf": 117,
             "syntax": 117,
+            "familyOf": 116,
             "addBuilt": 115,
             "IMPLIED_BY": 112,
             "JSX_BEFORE": 108,
@@ -4340,14 +4371,14 @@
             "NAMED": 66,
             "kindsOf": 65,
             "CLASS_EXPRESSION": 63,
-            "unquote": 63,
             "keepName": 62,
+            "unquote": 62,
             "unquote$1": 62,
             "rulesNaming": 60,
             "SPECIFIER": 59,
             "COMPONENT_CODE": 57,
+            "hasCompose": 56,
             "ask": 55,
-            "hasCompose": 55,
             "count": 52,
             "KEEP_CLASS_OR_ID": 50,
             "STRING": 50,
@@ -4392,7 +4423,7 @@
           }
         },
         "dist/tree-RdDhova7.js": {
-          "bytes": 13977,
+          "bytes": 13980,
           "declarations": {
             "matchesNames": 1194,
             "holdsInside": 767,
@@ -4401,7 +4432,7 @@
             "eachKeepComment": 605,
             "parse": 569,
             "purgeIn": 568,
-            "purgeRule": 497,
+            "purgeRule": 498,
             "formatBody": 401,
             "format": 356,
             "missingIn": 348,
@@ -4412,7 +4443,7 @@
             "namesIn": 287,
             "findWordClasses": 280,
             "reflectedAttribute": 258,
-            "eachSelector": 249,
+            "eachSelector": 247,
             "keptByComment": 246,
             "skipInert": 234,
             "findTop": 229,
@@ -4421,8 +4452,8 @@
             "unclosedBlockLines": 203,
             "unescapeIdent": 201,
             "endOfUnquotedUrl": 195,
+            "classesOf": 184,
             "byFound": 182,
-            "classesOf": 181,
             "keepWordOf": 176,
             "hasNested": 168,
             "serialize": 160,
@@ -4438,7 +4469,7 @@
             "freeFrom": 99,
             "isBlank": 96,
             "findInWord": 91,
-            "resolveNesting": 81,
+            "resolveNesting": 82,
             "purgeWithin": 75,
             "trimFound": 75,
             "isLayer": 71,
@@ -4459,13 +4490,18 @@
             "matchers": 26
           }
         },
-        "dist/build-rZjXhhbZ.js": {
-          "bytes": 2280,
+        "dist/build-4ZW9Madl.js": {
+          "bytes": 4251,
           "declarations": {
-            "buildCss": 1124,
+            "place": 1773,
+            "buildCss": 1148,
             "checkFiles": 407,
             "scanProject": 405,
-            "findUsed": 344
+            "findUsed": 344,
+            "IMPORT": 84,
+            "BEFORE_RULES": 59,
+            "SCHEME": 25,
+            "(top level)": 6
           }
         },
         "dist/browser.js": {
@@ -4485,9 +4521,9 @@
           "bytes": 60
         }
       },
-      "gzip": 20656,
-      "minified": 58370,
-      "sha256": "f866a38146f158e60eaa74af38c6a6cc8efa48132b6f97caf23541fbdb765e5a"
+      "gzip": 21297,
+      "minified": 60341,
+      "sha256": "4d59417e3745e92321e3abf6fc7f67b91970a357100418bc14e2ebcf91150e7a"
     }
   }
 }
