@@ -3384,6 +3384,24 @@ describe("server rendering", () => {
     expect(submitted.redirect).toBe("/account/sessions?tab=all#current");
   });
 
+  it.each(["//outside.test/x", "/\\outside.test/x", "/\t/outside.test/x", "//outside.test"])(
+    "keeps a same-origin URL redirect to the path %j on the app's origin",
+    async (path) => {
+      const router = createRouter({
+        routes: [
+          route("/login", {
+            guard: () => {
+              throw redirect(new URL(`https://app.test${path}`));
+            },
+          }),
+        ],
+      });
+      const result = await router.load("https://app.test/login");
+      const followed = new URL(result.redirect ?? "", "https://app.test/login");
+      expect(followed.href).toBe(new URL(`https://app.test${path}`).href);
+    },
+  );
+
   it("uses the request query in a guard redirect's search updater", async () => {
     const router = createRouter({
       routes: [

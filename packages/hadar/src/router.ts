@@ -648,7 +648,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return path;
   };
 
-  const localHref = (url: URL): string => `${url.pathname}${url.search}${url.hash}`;
+  // A path starting with `//` would name a host; `/.` keeps it a path, which resolves to the same one.
+  const localHref = (url: URL): string =>
+    `${url.pathname.startsWith("//") ? "/." : ""}${url.pathname}${url.search}${url.hash}`;
 
   // An external URL is followed whatever its origin: the app stated that it trusts it.
   const targetOf = (redirect: Redirect): string =>
