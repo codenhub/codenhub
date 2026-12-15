@@ -86,6 +86,7 @@
     "lightningcss": "catalog:",
     "postcss": "catalog:",
     "purgecss": "catalog:",
+    "sass": "catalog:",
     "tailwindcss": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
