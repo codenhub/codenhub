@@ -374,6 +374,8 @@ A target that redirects back loops. After 20 redirects in one navigation, the ro
 
 To go to a URL the app stored, such as the address a user asked for before signing in, throw `redirect(url)` with a `URL`. As with [`navigate(url)`](docs/navigation.md#navigating-from-code), only a URL of the page's origin is followed; another origin fails the navigation with `router.invalid_target`, so a crafted `next` cannot send the user to another site.
 
+To send the user to another site on purpose, such as back to an OAuth client after its consent page, pass `{ external: true }`: `throw redirect(callback, { external: true })`. The browser then loads that URL as a page of its own, without asking blockers again, and on a server [`router.load`](docs/server.md#loading-a-request) returns it as an absolute `redirect` with the usual status. The option states that the app trusts the URL, so only pass one the app built or checked, such as a client's registered redirect URI. Never pass one read from the request, such as a `next` value, or anyone can make a link to your app that ends on their site.
+
 A guard is a convenience for the user, not access control. Anyone can change the code running in their browser, so the server must still refuse data the user may not see.
 
 ## Pages that do not exist
@@ -1004,6 +1006,8 @@ if (returnTo.origin === location.origin) {
 }
 ```
 
+To leave for another site on purpose, call `location.assign(url)`; a guard or an action uses [`redirect(url, { external: true })`](docs/routes.md#guards-and-redirects).
+
 Patterns stay the way to navigate inside the app, since a typo in a pattern is a type error and a typo in a URL is not.
 
 A navigation to the URL already on screen replaces its history entry, as a link to it does, so Back does not land on the same page twice.
@@ -1204,7 +1208,7 @@ The form has no `action` attribute, so it posts to the page's own URL, `/notes/4
 
 What the action does next decides what the user sees:
 
-- **It throws `redirect()`.** The router goes to the target, replacing the submission's history entry, so Back does not return to a form that was already sent. This is the usual ending for a save.
+- **It throws `redirect()`.** The router goes to the target, replacing the submission's history entry, so Back does not return to a form that was already sent. This is the usual ending for a save. A URL on another site needs `redirect(url, { external: true })`, as [Guards and redirects](docs/routes.md#guards-and-redirects) warns.
 - **It returns a value.** The page renders again with the value, awaited, as `useRoute(pattern).action`, typed from the action. Use it for what the user must fix, as with the empty title above. The next navigation clears it.
 - **It throws.** Reading `action` throws the error, which reaches the route's [`errorComponent`](docs/react.md#when-a-page-fails). Throw [`notFound()`](docs/routes.md#pages-that-do-not-exist) for a record that is gone.
 
@@ -1280,7 +1284,7 @@ export async function handle(request: Request): Promise<Response> {
 `router.load(url, { request })` matches the URL, asks its guards, runs its [`action`](docs/forms.md) for a form submission, and starts its loads. It resolves once the guards and the action have answered, without waiting for the loads, to:
 
 - `status`: 200, or 404 when no route matches (including after every guard that could take the URL threw `notFound()`), the leaf route has [`notFound: true`](docs/routes.md#pages-that-do-not-exist), or a `load` threw `notFound()` right away; 302 for a guard's redirect (303 after a form submission); and 405, 415, or 500 for a submission, as [Forms](docs/forms.md#without-javascript) lists. A `load` that throws right away also gives 500.
-- `redirect`: the target of a redirect, including the `basePath`, or `null`. Send it as the `Location` header. It is a path with its query and fragment, such as `/account/sessions?tab=all`, also for `redirect(new URL(...))` on the app's origin, so a server behind a proxy never sends the address it listens on.
+- `redirect`: the target of a redirect, including the `basePath`, or `null`. Send it as the `Location` header. It is a path with its query and fragment, such as `/account/sessions?tab=all`, also for `redirect(new URL(...))` on the app's origin, so a server behind a proxy never sends the address it listens on. Only a [`redirect(url, { external: true })`](docs/routes.md#guards-and-redirects) to another site gives an absolute URL.
 - `state`: what to render, the same object as `router.getState()`: the location and the route chain, each match with its `params`, `search`, `data`, and `action`.
 - `settled`: a promise of the status once every load has settled, [described below](#status-codes-and-settled).
 

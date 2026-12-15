@@ -51,7 +51,7 @@ The form has no `action` attribute, so it posts to the page's own URL, `/notes/4
 
 What the action does next decides what the user sees:
 
-- **It throws `redirect()`.** The router goes to the target, replacing the submission's history entry, so Back does not return to a form that was already sent. This is the usual ending for a save.
+- **It throws `redirect()`.** The router goes to the target, replacing the submission's history entry, so Back does not return to a form that was already sent. This is the usual ending for a save. A URL on another site needs `redirect(url, { external: true })`, as [Guards and redirects](routes.md#guards-and-redirects) warns.
 - **It returns a value.** The page renders again with the value, awaited, as `useRoute(pattern).action`, typed from the action. Use it for what the user must fix, as with the empty title above. The next navigation clears it.
 - **It throws.** Reading `action` throws the error, which reaches the route's [`errorComponent`](react.md#when-a-page-fails). Throw [`notFound()`](routes.md#pages-that-do-not-exist) for a record that is gone.
 

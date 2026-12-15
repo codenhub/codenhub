@@ -46,11 +46,14 @@ export class Redirect extends Error {
   readonly to: string | URL;
   /** The target's params, search values, and fragment, for a pattern. */
   readonly options: TargetInput | undefined;
+  /** Whether the app trusts the URL to be on another origin, which then loads as a document. */
+  readonly external: boolean;
 
-  constructor(to: string | URL, options?: TargetInput) {
+  constructor(to: string | URL, options?: TargetInput, external = false) {
     super(`Redirect to ${String(to)}`);
     this.to = to;
     this.options = options;
+    this.external = external;
   }
 }
 
@@ -79,13 +82,31 @@ export function redirect<P extends RouteTarget<RegisteredRouter>>(
 /**
  * Describes a redirect to a URL the app holds, such as one stored before sending the user to sign in. As with
  * `navigate()`, only a URL of the page's origin is followed: another origin makes the navigation fail with
- * `router.invalid_target`.
+ * `router.invalid_target`, unless `external` is set.
  *
+ * @example
+ * ```ts
+ * route("/oauth/consent", {
+ *   action: async ({ formData }) => {
+ *     const client = await registeredClient(formData.get("client_id"));
+ *     const callback = new URL(client.redirectUri);
+ *     callback.searchParams.set("code", await issueCode(client));
+ *     throw redirect(callback, { external: true });
+ *   },
+ * });
+ * ```
  * @param to - The URL to go to.
+ * @param options - `external: true` states that the app trusts `to`, so a URL of another origin is followed: the
+ *   browser loads it as a document, without asking blockers again, and `router.load` returns it as an absolute
+ *   `redirect`. Pass only a URL the app built or checked, such as a client's registered redirect URI, never one
+ *   read from the request, such as a `next` query value, which would make the app an open redirect.
  * @returns The redirect.
  */
-export function redirect(to: URL): Redirect;
+export function redirect(to: URL, options?: { readonly external?: boolean }): Redirect;
 export function redirect(to: string | URL, ...args: readonly unknown[]): Redirect {
+  if (to instanceof URL) {
+    return new Redirect(to, undefined, (args[0] as { external?: boolean } | undefined)?.external === true);
+  }
   return new Redirect(to, args[0] as TargetInput | undefined);
 }
 

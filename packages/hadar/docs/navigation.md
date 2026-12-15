@@ -32,6 +32,8 @@ if (returnTo.origin === location.origin) {
 }
 ```
 
+To leave for another site on purpose, call `location.assign(url)`; a guard or an action uses [`redirect(url, { external: true })`](routes.md#guards-and-redirects).
+
 Patterns stay the way to navigate inside the app, since a typo in a pattern is a type error and a typo in a URL is not.
 
 A navigation to the URL already on screen replaces its history entry, as a link to it does, so Back does not land on the same page twice.

@@ -1447,6 +1447,25 @@ describe("guard", () => {
     expect(navigation.historyUrls.map((url) => new URL(url).origin)).not.toContain("https://evil.test");
   });
 
+  it("loads another site's URL as a document when redirect() marks it external", async () => {
+    const { navigation, router, start } = setup({
+      routes: guarded(() => {
+        throw redirect(new URL("https://client.test/callback?code=1"), { external: true });
+      }),
+    });
+    start();
+    const asked: (string | undefined)[] = [];
+    router.block((destination) => {
+      asked.push(destination?.href);
+      return destination?.origin === "https://client.test";
+    });
+    await expect(router.navigate("/admin" as never)).resolves.toBe(false);
+    expect(navigation.documentLoads).toEqual(["https://client.test/callback?code=1"]);
+    expect(asked).toEqual(["https://app.test/admin"]);
+    expect(router.getState().blocked).toBeNull();
+    expect(router.getState().pending).toBeNull();
+  });
+
   it("fails the navigation with any other error a guard throws", async () => {
     const failure = new Error("session check failed");
     const tree = [
@@ -2658,6 +2677,24 @@ describe("form actions", () => {
     return load.mock.calls.length;
   };
 
+  it("loads another site's URL as a document when an action redirects there as external", async () => {
+    const { navigation, router, start } = setup({
+      url: "https://app.test/consent",
+      routes: [
+        route("/consent", {
+          action: () => {
+            throw redirect(new URL("https://client.test/callback?code=1"), { external: true });
+          },
+        }),
+      ],
+    });
+    start();
+    router.block((destination) => destination?.origin === "https://client.test");
+    void navigation.submit("/consent", new FormData());
+    await vi.waitFor(() => expect(navigation.documentLoads).toEqual(["https://client.test/callback?code=1"]));
+    expect(router.getState().blocked).toBeNull();
+  });
+
   // The action may have changed what the list shows, so its kept result is not shown again.
   it("drops kept results when Back interrupts a running action", async () => {
     expect(await interrupted(() => {})).toBe(2);
@@ -3113,6 +3150,48 @@ describe("server rendering", () => {
     start();
     await expect(router.load("/")).rejects.toMatchObject({ code: "router.running" });
     await expect(router.navigate("/users")).resolves.toBe(true);
+  });
+
+  it("writes an external redirect as its absolute URL", async () => {
+    const callback = new URL("https://client.test/callback?code=1");
+    const router = createRouter({
+      routes: [
+        route("/authorize", {
+          guard: () => {
+            throw redirect(callback, { external: true });
+          },
+        }),
+        route("/consent", {
+          action: () => {
+            throw redirect(callback, { external: true });
+          },
+        }),
+      ],
+    });
+    const guarded = await router.load("https://app.test/authorize", { request: new Request("https://app.test/") });
+    expect(guarded.status).toBe(302);
+    expect(guarded.redirect).toBe("https://client.test/callback?code=1");
+    const submitted = await router.load("https://app.test/consent", {
+      request: new Request("https://app.test/consent", { method: "POST", body: new URLSearchParams() }),
+    });
+    expect(submitted.status).toBe(303);
+    expect(submitted.redirect).toBe("https://client.test/callback?code=1");
+  });
+
+  it("rejects a redirect to another origin without the external option", async () => {
+    const router = createRouter({
+      routes: [
+        route("/authorize", {
+          guard: () => {
+            throw redirect(new URL("https://client.test/callback"));
+          },
+        }),
+      ],
+    });
+    await expect(router.load("https://app.test/authorize")).rejects.toMatchObject({
+      code: "router.invalid_target",
+      message: "Cannot navigate to another origin: https://client.test.",
+    });
   });
 
   it("writes a same-origin URL redirect as a path, as a pattern redirect is", async () => {

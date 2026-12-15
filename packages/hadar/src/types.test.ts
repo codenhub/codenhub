@@ -180,8 +180,13 @@ describe("route types", () => {
 
   it("takes a pattern or a URL as a redirect's target", () => {
     expectTypeOf(redirect(new URL("https://app.test/login"))).toEqualTypeOf<ReturnType<typeof redirect>>();
-    // @ts-expect-error -- A URL is a `URL`; a string is a pattern.
-    redirect(new URL("https://app.test/login"), {});
+    expectTypeOf(redirect(new URL("https://client.test/callback"), { external: true })).toEqualTypeOf<
+      ReturnType<typeof redirect>
+    >();
+    // @ts-expect-error -- A URL takes no params, search values, or fragment; they are in the URL.
+    redirect(new URL("https://app.test/login"), { search: { next: "/" } });
+    // @ts-expect-error -- Only a URL can be external; a pattern is always the app's.
+    redirect("/login", { external: true });
   });
 
   it("accepts any pattern on an untyped router", () => {

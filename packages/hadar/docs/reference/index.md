@@ -161,16 +161,32 @@ route("/account", {
 ```
 
 ```ts
-export declare function redirect(to: URL): Redirect;
+export declare function redirect(to: URL, options?: {
+    readonly external?: boolean;
+}): Redirect;
 ```
 
-Describes a redirect to a URL the app holds, such as one stored before sending the user to sign in. As with `navigate()`, only a URL of the page's origin is followed: another origin makes the navigation fail with `router.invalid_target`.
+Describes a redirect to a URL the app holds, such as one stored before sending the user to sign in. As with `navigate()`, only a URL of the page's origin is followed: another origin makes the navigation fail with `router.invalid_target`, unless `external` is set.
 
 **Parameters**
 
 - `to` — The URL to go to.
+- `options` — `external: true` states that the app trusts `to`, so a URL of another origin is followed: the browser loads it as a document, without asking blockers again, and `router.load` returns it as an absolute `redirect`. Pass only a URL the app built or checked, such as a client's registered redirect URI, never one read from the request, such as a `next` query value, which would make the app an open redirect.
 
 **Returns** — The redirect.
+
+**Example**
+
+```ts
+route("/oauth/consent", {
+  action: async ({ formData }) => {
+    const client = await registeredClient(formData.get("client_id"));
+    const callback = new URL(client.redirectUri);
+    callback.searchParams.set("code", await issueCode(client));
+    throw redirect(callback, { external: true });
+  },
+});
+```
 
 ## Classes
 
@@ -708,6 +724,14 @@ export declare class Redirect extends Error
 ```
 
 Where a route's `guard` sends the user, as [`redirect`](#redirect) describes it.
+
+#### Redirect › external
+
+```ts
+readonly external: boolean;
+```
+
+Whether the app trusts the URL to be on another origin, which then loads as a document.
 
 #### Redirect › name
 

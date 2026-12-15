@@ -665,8 +665,13 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
 
   const localHref = (url: URL): string => `${url.pathname}${url.search}${url.hash}`;
 
+  // An external URL is followed whatever its origin: the app stated that it trusts it.
   const targetOf = (redirect: Redirect): string =>
-    redirect.to instanceof URL ? sameOrigin(redirect.to) : appHref(redirect.to, redirect.options);
+    redirect.to instanceof URL
+      ? redirect.external
+        ? redirect.to.href
+        : sameOrigin(redirect.to)
+      : appHref(redirect.to, redirect.options);
 
   const store = (
     page: Page | null,
