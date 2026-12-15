@@ -657,26 +657,6 @@ describe("reload", () => {
     expect(navigation.currentEntry.getState()).toEqual({ from: "home" });
   });
 
-  it("resolves false when a blocker cancels it", async () => {
-    const { router, start } = setup();
-    start();
-    router.block(() => true);
-    await expect(router.reload()).resolves.toBe(false);
-  });
-
-  it("loads the page again in the document when a held reload proceeds", async () => {
-    let count = 0;
-    const tree = [route("/", {}), route("/users", { load: () => ++count })] as const;
-    const { navigation, router, start } = setup({ routes: tree });
-    start();
-    await navigation.navigate("/users").finished;
-    router.block(() => true);
-    await expect(router.reload()).resolves.toBe(false);
-    router.getState().blocked?.proceed();
-    await vi.waitFor(() => expect(router.getState().matches[0]?.data).toBe(2));
-    expect(navigation.loads).toEqual([]);
-  });
-
   it("leaves the browser's own reload to the browser", async () => {
     const { navigation, start } = setup({ url: "https://app.test/users" });
     start();
@@ -966,6 +946,78 @@ describe("block", () => {
     router.block(() => true);
     await navigation.navigate("#x").finished;
     expect(router.getState().location?.hash).toBe("#x");
+  });
+
+  describe("on the page on screen", () => {
+    // A form page with unsaved changes: its blocker holds every navigation it is asked about.
+    const form = () => {
+      const action = vi.fn(() => "saved");
+      const load = vi.fn(() => "note");
+      const tree = [route("/", {}), route("/notes/:id", { load, action }), route("/other", { action })] as const;
+      const context = setup({ url: "https://app.test/notes/1?mode=edit", routes: tree });
+      context.start();
+      const asked: (string | undefined)[] = [];
+      context.router.block((destination) => {
+        asked.push(destination?.href);
+        return true;
+      });
+      return { ...context, action, load, asked };
+    };
+
+    it("does not hold router.reload()", async () => {
+      const { router, asked, load } = form();
+      await expect(router.reload()).resolves.toBe(true);
+      expect(asked).toEqual([]);
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not hold router.invalidate()", async () => {
+      const { router, asked, load } = form();
+      await expect(router.invalidate()).resolves.toBe(true);
+      expect(asked).toEqual([]);
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not hold a submission to the page's own action", async () => {
+      const { navigation, router, asked, action } = form();
+      await navigation.submit("/notes/1?mode=edit", new FormData()).finished;
+      expect(asked).toEqual([]);
+      expect(action).toHaveBeenCalledOnce();
+      expect(router.getState().blocked).toBeNull();
+    });
+
+    it("does not hold a navigation to the URL on screen", async () => {
+      const { router, asked } = form();
+      await expect(router.navigate(new URL("https://app.test/notes/1?mode=edit"))).resolves.toBe(true);
+      expect(asked).toEqual([]);
+    });
+
+    it.each([
+      [
+        "another query",
+        (context: ReturnType<typeof form>) => context.router.navigate(new URL("https://app.test/notes/1")),
+      ],
+      [
+        "another path",
+        (context: ReturnType<typeof form>) => context.router.navigate(new URL("https://app.test/notes/2?mode=edit")),
+      ],
+      [
+        "a submission to another URL",
+        async (context: ReturnType<typeof form>) => {
+          try {
+            await context.navigation.submit("/other", new FormData()).finished;
+          } catch {
+            // The blocker cancels the submission.
+          }
+        },
+      ],
+    ])("still holds a navigation to %s", async (_, go) => {
+      const context = form();
+      await go(context);
+      expect(context.asked).toHaveLength(1);
+      expect(context.router.getState().blocked).not.toBeNull();
+      expect(context.action).not.toHaveBeenCalled();
+    });
   });
 
   it("does not let a failed proceed open the way for the next navigation", async () => {
@@ -2175,21 +2227,20 @@ describe("invalidate", () => {
     expect(load).toHaveBeenCalledTimes(6);
   });
 
-  it("never shows a result from before it again, even when a blocker cancelled the reload", async () => {
-    const load = vi.fn(async ({ params }: { params: { id: string } }) => `user ${params.id}`);
+  it("never shows a result from before it again, even when a newer navigation cancelled the reload", async () => {
+    let calls = 0;
+    const load = vi.fn(async ({ params }: { params: { id: string } }) => `user ${params.id}, load ${++calls}`);
     const tree = [route("/", {}), route("/users/:id", { load })] as const;
     const { navigation, router, start } = setup({ routes: tree });
     start();
     await navigation.navigate("/users/1").finished;
-    await router.getState().matches[0]?.data;
-    const unblock = router.block(() => true);
-    await expect(router.invalidate()).resolves.toBe(false);
-    unblock();
+    expect(await router.getState().matches[0]?.data).toBe("user 1, load 1");
+    const reloading = router.invalidate();
     await navigation.navigate("/users/2").finished;
+    await expect(reloading).resolves.toBe(false);
     await router.getState().matches[0]?.data;
     await navigation.back().finished;
-    await router.getState().matches[0]?.data;
-    expect(load).toHaveBeenCalledTimes(3);
+    expect(await router.getState().matches[0]?.data).not.toBe("user 1, load 1");
   });
 });
 
@@ -2656,9 +2707,12 @@ describe("form actions", () => {
     ).toBe(2);
   });
 
-  it("replays a blocked POST to a section of the current page", async () => {
+  it("replays a blocked POST to a section of another page", async () => {
     const action = vi.fn(() => "saved");
-    const { router, navigation, start } = setup({ routes: [route("/", { action })] });
+    const { router, navigation, start } = setup({
+      url: "https://app.test/other",
+      routes: [route("/", { action }), route("/other")],
+    });
     start();
     router.block(() => true);
     const body = new FormData();

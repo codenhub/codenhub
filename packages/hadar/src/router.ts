@@ -1017,7 +1017,8 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         ? settle(go(pass))
         : send(go, { mode: command?.mode ?? "navigate", formData: body }, pass);
     };
-    if (blocking.check(event, url, intercepted, replay)) {
+    const isOnScreen = !!current && pageOf(url) === pageOf(current);
+    if (blocking.check(event, { url, isIntercepted: intercepted, isOnScreen, replay })) {
       if (inspector.has()) {
         inspector.emit({ type: "navigation-cancel", reason: "blocked", url: url.href, navigation: ++nextId });
       }

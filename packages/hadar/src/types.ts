@@ -936,12 +936,12 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
 
   /**
    * Loads the page on screen again without adding a history entry: runs its routes' `guard` and `load` hooks
-   * again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state. A
-   * blocker holds it like any other navigation. The browser's own reload, such as the user pressing F5, still
-   * loads the document again.
+   * again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state.
+   * Blockers are not asked, since the page stays mounted and nothing on it is lost. The browser's own reload, such
+   * as the user pressing F5, still loads the document again.
    *
-   * @returns `true` once the page has loaded again, or `false` when it was cancelled, such as by a blocker or a
-   *   newer navigation.
+   * @returns `true` once the page has loaded again, or `false` when it was cancelled, such as by a newer
+   *   navigation.
    * @throws {RouterError} Rejects with `router.no_navigation` without a navigation.
    */
   reload(): Promise<boolean>;
@@ -991,7 +991,8 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
 
   /**
    * Holds navigations for which `blocker` returns `true` while it is registered, exposing each as
-   * `getState().blocked`. A held form submission the router handles is sent again with its data on `proceed()`.
+   * `getState().blocked`. A navigation to the page on screen, same path and query, such as `reload()` or a
+   * submission to its own action, is not held, since the page stays mounted. A held form submission the router handles is sent again with its data on `proceed()`.
    * Closing or reloading the page, or submitting a form the router does not handle, asks the browser to confirm
    * instead. A back or forward navigation is held only when the browser lets the page cancel it, which needs a
    * user interaction since the last time one was cancelled.

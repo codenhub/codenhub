@@ -59,7 +59,19 @@ for (const { port, label } of servers) {
         expect(await isSameDocument(page)).toBe(true);
       });
 
-      test("holds a submission while blocked, and sends the same data on proceed", async ({ page }) => {
+      test("sends a submission to the page on screen while blocked, since the page stays mounted", async ({ page }) => {
+        await page.locator("#hold").check();
+        await page.locator("#guestbook-name").fill("Ada");
+        await page.locator("#sign").click();
+        await expect(page.locator("#guestbook-result")).toHaveText("Thanks, Ada!");
+        expect(await dialogText(page)).toBeNull();
+        expect(await isSameDocument(page)).toBe(true);
+      });
+
+      test("holds a submission to another page while blocked, and sends the same data on proceed", async ({ page }) => {
+        // The form posts to `/guestbook`, another page than `/guestbook?signed=Ada`.
+        await page.evaluate(() => window.playgroundRouter?.navigate("/guestbook", { search: { signed: "Ada" } }));
+        await expect(page.locator("#guestbook-signed")).toHaveText("Signed by Ada.");
         await page.locator("#hold").check();
         await page.locator("#guestbook-name").fill("Linus");
         await page.locator("#sign").click(HELD);

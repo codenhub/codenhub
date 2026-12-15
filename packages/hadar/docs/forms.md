@@ -73,7 +73,7 @@ function SaveButton() {
 }
 ```
 
-A submission is held by a [blocker](navigation.md#unsaved-changes) like any navigation, and `proceed()` sends it again with the same data. A submission always asks the page's guards again, so a session that expired while the user typed redirects to the login page instead of running the action.
+A submission to another page is held by a [blocker](navigation.md#unsaved-changes) like any navigation, and `proceed()` sends it again with the same data. A submission to the page on screen, same path and query, such as the editor's own Save, is not held, since the page stays mounted. A submission always asks the page's guards again, so a session that expired while the user typed redirects to the login page instead of running the action.
 
 ## Without JavaScript
 

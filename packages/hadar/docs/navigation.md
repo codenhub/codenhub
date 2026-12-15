@@ -38,7 +38,7 @@ A navigation to the URL already on screen replaces its history entry, as a link 
 
 ## Loading the page again
 
-`router.reload()` loads the page on screen again, such as after the app saved what it shows: it runs the page's `guard` and `load` hooks again, without adding a history entry, and keeps scroll, focus, and the entry's state. It resolves like `navigate`, to `false` when a blocker held it. The browser's reload button still loads the whole document again, and so does a `navigation.reload()` the app calls itself: call `router.reload()` instead.
+`router.reload()` loads the page on screen again, such as after the app saved what it shows: it runs the page's `guard` and `load` hooks again, without adding a history entry, and keeps scroll, focus, and the entry's state. It resolves like `navigate`, but blockers are not asked, since the page stays on screen. The browser's reload button still loads the whole document again, and so does a `navigation.reload()` the app calls itself: call `router.reload()` instead.
 
 ```ts
 await saveNote(note);
@@ -120,6 +120,15 @@ useBlocker((destination) => isDirty && !/^\/notes\/42(\/|$)/.test(destination?.p
 ```
 
 A link to another site or outside the base path is held too, with its URL as the destination. A form the router handles, one posting to a route with an [`action`](forms.md), is held like a link, and `proceed()` sends it again with the data the user typed. The destination is `null` when the browser is leaving the page without telling the router where to: the tab closing, the reload button, an address typed in, or a form the router does not handle. A page being left that way cannot show its own dialog, so while a blocker returns `true` for `null`, the browser shows its own "Leave site?" prompt. The router listens for that only while a blocker is registered, so pages without one stay eligible for the browser's back-forward cache.
+
+A navigation to the page on screen, with the same path and query, is never held, since the page stays mounted and nothing typed is lost: `router.reload()`, `router.invalidate()`, a form posting to the page's own action, such as the editor's Save, and a link to the URL already open. A change of fragment alone is never held either. So `useBlocker(isDirty)` lets the editor save and load its data again while `isDirty` is still `true`, and holds the navigation that follows if the app navigates before clearing it. Clear it before navigating away after a save, and keep in mind that React state changes only on the next render: `setIsDirty(false)` followed by `navigate()` in the same handler still sees `true` and holds the navigation. Navigate in an effect once the new value has rendered, or wrap the update in React's `flushSync`:
+
+```tsx
+import { flushSync } from "react-dom";
+
+flushSync(() => setIsDirty(false));
+await router.navigate("/notes/:id", { params: { id } });
+```
 
 ### Back and forward
 
