@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 import { RouterError } from "./errors";
-import { createMemoryNavigation } from "./memory-navigation";
+import { createMemoryNavigation, type MemoryNavigation } from "./memory-navigation";
 import { createRouter, route } from "./router";
 
 afterEach(() => document.body.replaceChildren());
@@ -124,6 +124,40 @@ it("carries the exact reload info and POST data and retains state on reload", as
   await navigation.submit("/save", data).finished;
   expect(events[1]?.formData).toBe(data);
   expect(events[1]?.hashChange).toBe(false);
+});
+
+it("keeps a copy of entry state, as a browser does, and gives each reader its own copy", async () => {
+  const navigation = listening();
+  const state = { count: 1 };
+  const destinations: unknown[] = [];
+  navigation.addEventListener("navigate", (event) => destinations.push(event.destination.getState()));
+  await navigation.navigate("/a", { state }).finished;
+  state.count = 2;
+  expect(destinations[0]).toEqual({ count: 1 });
+  expect(destinations[0]).not.toBe(state);
+  const read = navigation.currentEntry?.getState() as { count: number };
+  read.count = 5;
+  expect(navigation.currentEntry?.getState()).toEqual({ count: 1 });
+  await navigation.navigate("/b").finished;
+  expect(navigation.entries()[1]?.getState()).toEqual({ count: 1 });
+  const reloaded = { count: 3 };
+  await navigation.reload({ state: reloaded }).finished;
+  reloaded.count = 4;
+  expect(navigation.currentEntry?.getState()).toEqual({ count: 3 });
+});
+
+it.each([
+  ["navigate", (navigation: MemoryNavigation) => navigation.navigate("/a", { state: { fn: () => 1 } })],
+  ["reload", (navigation: MemoryNavigation) => navigation.reload({ state: { id: Symbol("id") } })],
+])("rejects state a browser cannot clone in %s before firing navigate", async (_name, call) => {
+  const navigation = listening();
+  const events: NavigateEvent[] = [];
+  navigation.addEventListener("navigate", (event) => events.push(event));
+  const result = call(navigation);
+  await expect(result.committed).rejects.toMatchObject({ name: "DataCloneError" });
+  await expect(result.finished).rejects.toMatchObject({ name: "DataCloneError" });
+  expect(events).toEqual([]);
+  expect(navigation.entries()).toHaveLength(1);
 });
 
 it("records document loads when no listener handles the navigation", () => {

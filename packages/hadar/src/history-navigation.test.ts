@@ -104,7 +104,7 @@ it("keeps the entry list on failed writes", async () => {
   vi.spyOn(history, "pushState").mockImplementationOnce(() => {
     throw new DOMException("clone", "DataCloneError");
   });
-  const result = navigation.navigate("/failed", { state: () => {} });
+  const result = navigation.navigate("/failed");
   await expect(result.committed).rejects.toMatchObject({ name: "DataCloneError" });
   await expect(result.finished).rejects.toMatchObject({ name: "DataCloneError" });
   expect(navigation.entries().map((entry) => entry.key)).toEqual([before?.key]);

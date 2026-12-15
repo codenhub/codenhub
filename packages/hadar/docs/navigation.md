@@ -181,6 +181,6 @@ router.start();
 await router.navigate("/notes/:id", { params: { id: "7" } });
 ```
 
-A navigation no route intercepts would load a document in a browser; the memory navigation records its URL in `navigation.documentLoads` instead. `navigation.submit(url, formData)` submits a form as a browser would. React tests use `createTestNavigation` from `hadar/testing`, as [React](react.md#testing-components) shows.
+A navigation no route intercepts would load a document in a browser; the memory navigation records its URL in `navigation.documentLoads` instead. `navigation.submit(url, formData)` submits a form as a browser would. Entry state is copied with `structuredClone`, as a browser copies it: a `navigate()` or `reload()` with state it cannot clone, such as a function, rejects with a `DataCloneError` before any `navigate` event, and each `getState()` returns a fresh copy, so changing what it returned leaves the entry as it was. React tests use `createTestNavigation` from `hadar/testing`, as [React](react.md#testing-components) shows.
 
 Next, [Forms](forms.md) handles form submissions with route actions.

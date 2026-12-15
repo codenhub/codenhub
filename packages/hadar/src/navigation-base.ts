@@ -53,6 +53,16 @@ export class NavigationTask {
   }
 }
 
+// Entries keep their own copy of state and hand out a fresh one, as a browser stores it serialized.
+const readState = (entry: BaseEntry): unknown => structuredClone(entry.state);
+
+// A navigation whose state cannot be cloned fails before its navigate event, as the Navigation API's does.
+const earlyError = (error: unknown): BaseResult => {
+  const task = new NavigationTask();
+  task.reject(error);
+  return task.result;
+};
+
 const view = (entry: BaseEntry, index: number) =>
   Object.assign(new EventTarget(), {
     url: entry.url,
@@ -61,7 +71,7 @@ const view = (entry: BaseEntry, index: number) =>
     index,
     sameDocument: true,
     ondispose: null,
-    getState: () => entry.state,
+    getState: () => readState(entry),
   });
 
 interface Move {
@@ -286,6 +296,12 @@ export abstract class NavigationBase extends EventTarget {
   }
 
   navigate(url: string | URL, options: VisitOptions = {}): BaseResult {
+    let state: unknown;
+    try {
+      state = structuredClone(options.state);
+    } catch (error) {
+      return earlyError(error);
+    }
     this.sync(true);
     const current = this.currentEntry;
     const href = new URL(url, current.url).href;
@@ -293,7 +309,7 @@ export abstract class NavigationBase extends EventTarget {
     const dom = options[source];
     return this.run({
       type: replace ? "replace" : "push",
-      entry: { url: href, key: replace ? current.key : this.nextId(), id: this.nextId(), state: options.state },
+      entry: { url: href, key: replace ? current.key : this.nextId(), id: this.nextId(), state },
       info: options.info,
       ...(dom?.event && { source: dom.event }),
       ...(dom?.formData && { formData: dom.formData }),
@@ -306,11 +322,17 @@ export abstract class NavigationBase extends EventTarget {
   }
 
   reload(options: NavigationReloadOptions = {}): BaseResult {
+    let state: unknown;
+    try {
+      state = "state" in options ? structuredClone(options.state) : undefined;
+    } catch (error) {
+      return earlyError(error);
+    }
     this.sync(true);
-    const { key, id, url, getState } = this.currentEntry;
+    const { key, id, url } = this.currentEntry;
     return this.run({
       type: "reload",
-      entry: { key, id, url, state: "state" in options ? options.state : getState() },
+      entry: { key, id, url, state: "state" in options ? state : this.list[this.index]?.state },
       info: options.info,
     });
   }
@@ -407,7 +429,7 @@ export abstract class NavigationBase extends EventTarget {
         id: entry.id,
         index,
         sameDocument: !!move.observed || type === "traverse" || hashChange,
-        getState: () => entry.state,
+        getState: () => readState(entry),
       },
       navigationType: type,
       canIntercept,
