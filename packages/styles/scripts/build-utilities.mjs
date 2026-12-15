@@ -35,7 +35,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { VARIANTS } from "@codenhub/style-system";
 import { __unstable__loadDesignSystem, compile, optimize, Polyfills } from "@tailwindcss/node";
-import { classesOf, classSelector, parse, serialize, splitTop } from "frisket";
+import { classesOf, classSelector, parse, serialize, splitTop } from "frisket/source";
 import postcss from "postcss";
 
 import { withVariants } from "../src/trim/own.ts";

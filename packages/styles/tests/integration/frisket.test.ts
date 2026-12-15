@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { LAYER_ORDER, VARIANTS } from "@codenhub/style-system";
-import { classesOf, findClasses, parse } from "frisket";
+import { LAYER_ORDER, LAYERS, VARIANTS } from "@codenhub/style-system";
+import { classesOf, findClasses, parse } from "frisket/source";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { styles } from "../../src/frisket";
@@ -154,8 +154,18 @@ describe("the complete stylesheet it writes", () => {
     expect(await cssFor("<div class:soft={isQuiet}></div>\n")).toMatch(ruleFor("soft"));
   });
 
-  it("starts with the package's head after Tailwind's banner", async () => {
-    expect(await cssFor(BUTTON)).toMatch(HEADED);
+  it("starts with the package's head after Tailwind's banner, then the layer order", async () => {
+    const css = await cssFor(BUTTON);
+
+    expect(css).toMatch(HEADED);
+    expect(css.replace(HEADED, "").startsWith(LAYER_ORDER)).toBe(true);
+  });
+
+  it("writes the layer order for an aesthetic alone", async () => {
+    const [name] = readAestheticNames();
+    const css = await styles().css(new Set(["btn"]), `@codenhub/styles/aesthetics/${name}`);
+
+    expect(css.replace(/^(?:\/\*![^]*?\*\/\n?)*/, "").startsWith(LAYER_ORDER)).toBe(true);
   });
 
   /* `.theme-dark` is written by a script at run time, so no file names it. */
@@ -168,7 +178,8 @@ describe("the complete stylesheet it writes", () => {
     // Read with frisket's own parser, so an escaped name such as `md\:lg` is named whole.
     const names = classesOf(parse(complete));
 
-    expect(await cssFor([...names].join(" "))).toBe(complete);
+    // With the layer order, which the source writes after the head.
+    expect(await cssFor([...names].join(" "))).toBe(complete.replace(HEADED, (head) => head + LAYER_ORDER));
   });
 
   it("adds each aesthetic asked for after the package's own, and no other", async () => {
@@ -251,12 +262,20 @@ describe("a copy of the package's files", () => {
    what the page does not show, such as `[data-theme=dark]` and `table`. The
    classes stay the source's to judge. */
 describe("frisket build", () => {
-  it("writes its head, the layer order, then the classes the source writes", async () => {
+  /* Lightning CSS, which minifies the command's output, folds the source's
+     layer statement into the layers' first blocks, so the order is read from
+     where each layer first appears. */
+  it("writes its head, then the source's head, the four layers in order, and the classes the source writes", async () => {
     const built = frisketBuild({ "views/show.html": PAGE });
     const written = await cssFor(PAGE);
+    const named = [...built.matchAll(/@layer ([\w.,\s]+)[{;]/g)].flatMap((match) =>
+      match[1]!.split(",").map((name) => name.trim()),
+    );
 
-    expect(built.startsWith(`/*! frisket */\n${LAYER_ORDER}`)).toBe(true);
-    expect(built.slice(`/*! frisket */\n${LAYER_ORDER}`.length)).toMatch(HEADED);
+    expect(built.startsWith("/*! frisket */\n")).toBe(true);
+    expect(built.slice("/*! frisket */\n".length)).toMatch(HEADED);
+    // A sublayer, as `families` nested in `utilities`, comes after the four.
+    expect([...new Set(named)].slice(0, LAYERS.length)).toEqual(LAYERS);
     expect(classesOf(parse(built))).toEqual(classesOf(parse(written)));
   });
 
@@ -279,12 +298,12 @@ describe("frisket build", () => {
     );
   });
 
-  it("loads the built source, which imports only Node.js built-ins and frisket", async () => {
+  it("loads the built source, which imports only Node.js built-ins and frisket/source", async () => {
     const bundle = await readFile(path.join(packageRoot, "dist", "frisket.js"), "utf8");
     const imports = bundle.split("\n").filter((line) => line.startsWith("import "));
 
     expect(imports.length).toBeGreaterThan(0);
-    expect(imports.filter((line) => !/ from "(?:node:[\w/]+|frisket)";$/.test(line))).toEqual([]);
+    expect(imports.filter((line) => !/ from "(?:node:[\w/]+|frisket\/source)";$/.test(line))).toEqual([]);
     expect(bundle).not.toMatch(/\b(?:require|import)\(/);
   });
 });

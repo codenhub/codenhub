@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { classSelector, type Node, purge, serialize } from "frisket";
+import { classSelector, type Node, purge, serialize } from "frisket/source";
 import postcss, { type Container, type Rule } from "postcss";
 import { describe, expect, test } from "vitest";
 

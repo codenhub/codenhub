@@ -1,4 +1,4 @@
-import { findClasses } from "frisket";
+import { findClasses } from "frisket/source";
 import { describe, expect, it, vi } from "vitest";
 
 import type { IconAttribution, IconFamilyData } from "./core/types.js";

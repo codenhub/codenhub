@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { classesOf, type Node, parse, purge, serialize } from "frisket";
+import { classesOf, type Node, parse, purge, serialize } from "frisket/source";
 import { describe, expect, it } from "vitest";
 
 import { COMPLETE, readOwnClasses, readSource } from "../../src/trim/index";

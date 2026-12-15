@@ -1,20 +1,12 @@
-import {
-  classSelector,
-  insertByKey,
-  type KeyedRule,
-  type Node,
-  sortKey,
-  splitVariant,
-  VARIANTS,
-  writeRule,
-} from "frisket";
+import { VARIANTS } from "@codenhub/style-system";
+import { classSelector, insertByKey, type KeyedRule, type Node, writeRule } from "frisket/source";
 
 /* The generator: the rules of the Tailwind utilities a project names, written
    into a complete stylesheet before it is trimmed, for a project that does
    not run Tailwind (docs/internal/generator.md). The variants and what each
-   writes are `frisket`'s; the rest is read from
-   `dist/utilities.json`, which `scripts/build-utilities.mjs` reads from
-   Tailwind when the package is built. */
+   writes are `@codenhub/style-system`'s, inlined when the package is built;
+   the rest is read from `dist/utilities.json`, which
+   `scripts/build-utilities.mjs` reads from Tailwind when the package is built. */
 import { readPackageFile } from "./package";
 
 export const UTILITIES_TABLE = "dist/utilities.json";
@@ -50,6 +42,35 @@ export function utilitiesOf(text: string): Utilities {
   ]);
 
   return { names, table };
+}
+
+const VARIANT_ORDER = Object.keys(VARIANTS);
+
+// `candidate` split at its variant, as `md:flex` into `md` and `flex`.
+function splitVariant(candidate: string): [variant: string | undefined, name: string] {
+  const colon = candidate.indexOf(":");
+
+  if (colon === -1) {
+    return [undefined, candidate];
+  }
+
+  const variant = candidate.slice(0, colon);
+
+  if (!Object.hasOwn(VARIANTS, variant)) {
+    throw new RangeError(`${candidate} has a variant that is not one of ${VARIANT_ORDER.join(", ")}.`);
+  }
+
+  return [variant, candidate.slice(colon + 1)];
+}
+
+/* A candidate's sort key within its layer, from its class's `rank` among
+   `stride` ranked classes: the rank without a variant, and under one, past
+   every class without one, by the variant's place, then the rank, as Tailwind
+   sorts them. `scripts/build-utilities.mjs` keys the table the same way. */
+function sortKey(candidate: string, rank: number, stride: number): number {
+  const [variant] = splitVariant(candidate);
+
+  return variant === undefined ? rank : (VARIANT_ORDER.indexOf(variant) + 1) * stride + rank;
 }
 
 const isLayer = (node: Extract<Node, { kind: "group" }>, name: string) => node.prelude.trim() === `@layer ${name}`;

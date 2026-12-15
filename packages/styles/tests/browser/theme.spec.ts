@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parse, serialize } from "frisket";
+import { parse, serialize } from "frisket/source";
 
 import { CLASSES_TABLE, withVariants } from "../../src/trim/own";
 import { frisketBuild } from "../frisket-build";

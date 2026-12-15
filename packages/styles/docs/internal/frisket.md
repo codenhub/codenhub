@@ -25,7 +25,7 @@ The source compiles nothing. `scripts/build-classes.mjs` runs Tailwind at this p
 
 Rejected: running Tailwind in the consumer's project, compiling `/tw` against their templates, and writing what Tailwind writes. It makes the consumer install Tailwind for a project that otherwise has no CSS build, its output varies with the consumer's 4.x patch, which this package can neither test nor pin, and turning off the polyfills Tailwind's CLI always writes means calling `compile`, `Scanner`, and `optimize` from `@tailwindcss/node` and `@tailwindcss/oxide`, which Tailwind's documentation does not promise. Rejected too: a fork of Tailwind's compiler or scanner inside the package. Since 0.10.0, [a build of this package's own](./roadmap.md#a-build-the-package-owns-with-tailwind-as-an-adapter) compiles its source, and Tailwind is the `/tw` integration, the compiler of the variants in `dist/classes.json`, and the source of the generator's table, and nothing else.
 
-The source imports nothing beyond Node.js built-ins and the project's `frisket`, which `tests/integration/frisket.test.ts` checks of the bundle, and its output depends only on the package version, its options, and the classes found.
+The source imports nothing beyond Node.js built-ins and the project's `frisket/source`, with the variants and the layer statement it reads from the private `@codenhub/style-system` copied into the bundle, which `tests/integration/frisket.test.ts` checks of the bundle, and its output depends only on the package version, its options, and the classes found.
 
 Cost accepted: every consumer installs `dist/classes.json`, 97,046 bytes (7,120 gzipped), measured on 0.12.0 before its release, and `dist/utilities.json`, whether or not they trim.
 

@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { VARIANTS } from "@codenhub/style-system";
-import { classSelector } from "frisket";
+import { classSelector } from "frisket/source";
 import postcss, { type AtRule } from "postcss";
 import { describe, expect, test } from "vitest";
 
