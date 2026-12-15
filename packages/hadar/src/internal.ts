@@ -126,6 +126,8 @@ export interface RunGuardsInput {
   readonly passed: GuardBook | null;
   /** The reason every guard runs, such as `"traverse"`, or `null` to ask only those whose inputs changed. */
   readonly force: GuardReason | null;
+  /** Levels whose guard runs again whatever its inputs, as a filtered `invalidate()` selects them. */
+  readonly forced?: ReadonlySet<number> | undefined;
   /** The value of `createRouter({ context })`. */
   readonly context: unknown;
   readonly signal: AbortSignal;
@@ -238,8 +240,10 @@ export interface LoadCache {
   /**
    * Drops the kept slots the filter selects and marks the selected slots on screen and behind it stale, so the next
    * `invalidate` mode navigation reruns them and what depends on them. `null` selects every slot.
+   *
+   * @returns Whether a slot on screen or behind it is marked stale, by this call or an earlier one.
    */
-  invalidate(filter: ((match: RouteMatch) => boolean) | null, held: readonly RouteMatch[]): void;
+  invalidate(filter: ((match: RouteMatch) => boolean) | null, held: readonly RouteMatch[]): boolean;
   /** Binds slots a server rendered to the matches of the first state. */
   seed(request: ChainRequest, seeds: readonly SeededSlot[]): readonly (SlotView | null)[];
   /**

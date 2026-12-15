@@ -65,6 +65,8 @@ interface Page extends Selection, RouteView<AnyRouter> {
 
 interface Command {
   readonly mode: LoadMode;
+  // The levels a filtered `invalidate()` selected, whose guards alone are asked again.
+  readonly guards?: ReadonlySet<number>;
   readonly formData?: FormData | null;
   readonly redirects?: number;
   intercepted?: boolean;
@@ -501,6 +503,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     book: GuardBook | null,
     force: GuardReason | null,
     run: Run,
+    forced?: ReadonlySet<number>,
   ): Promise<Selection | Redirect> => {
     let found = initial;
     let passed: GuardBook | null = null;
@@ -513,6 +516,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         inputsOf: (index) => inputsOf(location, found, index),
         book,
         force,
+        forced,
         passed,
         context: options.context,
         signal,
@@ -741,6 +745,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     mode: LoadMode,
     force: GuardReason | null,
     focused: Element | null = null,
+    forced?: ReadonlySet<number>,
   ): Promise<Page | null> => {
     const { href, key } = value["~router"].background;
     const previous = [shown, background].find((page) => page?.location.key === key && page.location.url.href === href);
@@ -763,11 +768,12 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       if (!location || !found) {
         return null;
       }
+      const isForced = !!forced && found.levels.some((level) => forced.has(level.id));
       const selected =
-        previous && force === null
+        previous && force === null && !isForced
           ? previous
           : hasGuard(found.levels)
-            ? await select(location, found, previous?.book ?? null, force ?? "first", run)
+            ? await select(location, found, previous?.book ?? null, previous ? force : (force ?? "first"), run, forced)
             : selection(found);
       throwIfAborted(run.signal);
       if (
@@ -879,12 +885,16 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     if (mode === "navigate" && !initial && type !== "traverse" && same) {
       mode = "refresh";
     }
+    // A filtered `invalidate()` asks only the guards of the levels it selected.
+    const forced = mode === "invalidate" ? command?.guards : undefined;
     const force: GuardReason | null = body
       ? "submit"
       : initial || type === "traverse"
         ? type
         : mode === "invalidate"
-          ? mode
+          ? forced
+            ? null
+            : mode
           : type === "reload"
             ? type
             : mode !== "navigate"
@@ -930,7 +940,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         publish({ pending: { location, formData: body }, blocked: null });
         throwIfAborted(signal);
       }
-      const selected = guarded ? await select(location, found, shown?.book ?? null, force, run) : selection(found);
+      const selected = guarded
+        ? await select(location, found, shown?.book ?? null, force, run, forced)
+        : selection(found);
       throwIfAborted(signal);
       if (selected instanceof Redirect) {
         // A navigation to the page on screen skipped the blockers, but its guard's redirect leaves that page.
@@ -959,7 +971,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         action = result;
       }
       const wrapper = envelope(entryOf(attached)?.getState());
-      const behind = wrapper ? await restoreBackground(run, wrapper, mode, force, focused) : null;
+      const behind = wrapper ? await restoreBackground(run, wrapper, mode, force, focused, forced) : null;
       throwIfAborted(signal);
       runPreloads(location, selected.found, signal);
       throwIfAborted(signal);
@@ -1051,7 +1063,15 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
             : navigation.navigate(url.href, { history: type, state: destination.getState(), info: nextInfo });
       return type === "reload" && !command
         ? settle(go(pass))
-        : send(go, { mode: command?.mode ?? "navigate", formData: body }, pass);
+        : send(
+            go,
+            {
+              mode: command?.mode ?? "navigate",
+              formData: body,
+              ...(command?.guards ? { guards: command.guards } : {}),
+            },
+            pass,
+          );
     };
     // The current entry already holds a navigation still loading, while the page before it is on screen.
     const screen = state.location?.url ?? current;
@@ -1465,9 +1485,31 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     },
 
     invalidate(filter?: string | ((match: RouteMatch) => boolean)) {
-      return operate((navigation) => {
-        loads.invalidate(typeof filter === "string" ? (match) => match.pattern === filter : (filter ?? null), held());
-        return reload(navigation, "invalidate");
+      return operate(async (navigation) => {
+        if (filter === undefined) {
+          loads.invalidate(null, held());
+          return reload(navigation, "invalidate");
+        }
+        const isSelected = typeof filter === "string" ? (match: RouteMatch) => match.pattern === filter : filter;
+        // The filter is asked once per match on screen, for both its guard and its result.
+        const onScreen = new Map<RouteMatch, boolean>();
+        const guards = new Set<number>();
+        for (const page of [shown, background]) {
+          for (const [index, match] of (page?.matches ?? []).entries()) {
+            const level = page?.found.levels[index];
+            const is = isSelected(match);
+            onScreen.set(match, is);
+            if (is && level && hooksOf(level).guard !== undefined) {
+              guards.add(level.id);
+            }
+          }
+        }
+        const isStale = loads.invalidate((match) => onScreen.get(match) ?? isSelected(match), held());
+        // Nothing on screen changes: the forgotten results were only kept for later.
+        if (!isStale && guards.size === 0 && !entering) {
+          return true;
+        }
+        return send((info) => navigation.reload({ info }), { mode: "invalidate", guards });
       });
     },
 

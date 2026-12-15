@@ -772,6 +772,7 @@ export function createLoadCache(table: RouteTable, contextOf: ContextOf, inspect
       }
       dropSelected(preloads, null);
       abortUnheld(dropped, 0, heldMatches);
+      return heldMatches.some((match) => slotOf.get(match)?.invalid === true);
     },
 
     seed(request, seeds) {

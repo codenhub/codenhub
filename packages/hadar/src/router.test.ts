@@ -3363,6 +3363,84 @@ describe("selective invalidation", () => {
   });
 });
 
+describe("guards and a filtered invalidate", () => {
+  const app = () => {
+    const session = vi.fn();
+    const org = vi.fn();
+    const projects = vi.fn(() => "projects");
+    const stats = vi.fn(() => "stats");
+    const tree = [
+      route("/", {}),
+      group("app", { guard: session }, (route) => [
+        route("/orgs/:org", { guard: org }, (route) => [
+          route("/projects", { load: projects }),
+          route("/stats", { load: stats }),
+        ]),
+      ]),
+    ] as const;
+    return { session, org, projects, stats, tree };
+  };
+
+  it("asks again only the guards of the levels a pattern selects", async () => {
+    const { session, org, projects, tree } = app();
+    const { navigation, router, start } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/orgs/a/projects").finished;
+    await expect(router.invalidate("/orgs/:org/projects" as never)).resolves.toBe(true);
+    expect(projects).toHaveBeenCalledTimes(2);
+    expect(session).toHaveBeenCalledOnce();
+    expect(org).toHaveBeenCalledOnce();
+    await router.invalidate("(app)" as never);
+    expect(session).toHaveBeenCalledTimes(2);
+    expect(org).toHaveBeenCalledOnce();
+    await router.invalidate((match) => match.pattern === "/orgs/:org");
+    expect(session).toHaveBeenCalledTimes(2);
+    expect(org).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks again the guards a filter selects on the page behind a modal", async () => {
+    const { session, org, tree } = app();
+    const { navigation, router, start } = setup({ routes: [...tree, route("/modal", {})] });
+    start();
+    await navigation.navigate("/orgs/a/projects").finished;
+    await router.navigate("/modal" as never, { background: true } as never);
+    expect(session).toHaveBeenCalledOnce();
+    await router.invalidate("(app)" as never);
+    expect(session).toHaveBeenCalledTimes(2);
+    expect(org).toHaveBeenCalledOnce();
+    expect(router.getState().background?.matches.map((match) => match.pattern)).toEqual([
+      "(app)",
+      "/orgs/:org",
+      "/orgs/:org/projects",
+    ]);
+  });
+
+  it("asks every guard without a filter", async () => {
+    const { session, org, tree } = app();
+    const { navigation, router, start } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/orgs/a/projects").finished;
+    await router.invalidate();
+    expect(session).toHaveBeenCalledTimes(2);
+    expect(org).toHaveBeenCalledTimes(2);
+  });
+
+  it("forgets a kept result for a route not on screen without loading the page on screen again", async () => {
+    const { session, stats, projects, tree } = app();
+    const { navigation, router, start, states } = setup({ routes: tree });
+    start();
+    await navigation.navigate("/orgs/a/stats").finished;
+    await navigation.navigate("/orgs/a/projects").finished;
+    const seen = states.length;
+    await expect(router.invalidate("/orgs/:org/stats" as never)).resolves.toBe(true);
+    expect(states.slice(seen)).toEqual([]);
+    expect(session).toHaveBeenCalledOnce();
+    expect(projects).toHaveBeenCalledOnce();
+    await navigation.back().finished;
+    expect(stats).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("modal routes", () => {
   it("returns focus after rendering the background, including after visiting a second modal", async () => {
     const { router, navigation, start } = setup();
