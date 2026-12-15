@@ -16,7 +16,7 @@ order: 2
 export declare function createTestNavigation(url?: string | URL, options?: MemoryNavigationOptions): MemoryNavigation;
 ```
 
-Creates a memory navigation, as `createMemoryNavigation` does, whose `navigate()`, `reload()`, `traverseTo()`, `back()`, `forward()`, `submit()`, and followed link clicks run inside React's `act`, so awaiting their `finished` promise awaits what the navigation renders. Set `globalThis.IS_REACT_ACT_ENVIRONMENT = true` in the test setup.
+Creates a memory navigation, as `createMemoryNavigation` does, whose `navigate()`, `reload()`, `traverseTo()`, `back()`, `forward()`, `submit()`, and followed link clicks run inside React's `act`, so awaiting their `finished` promise awaits what the navigation renders. Started inside an `act` the test opened, such as the one Testing Library's `fireEvent.click` clicks a link in, a navigation runs in that `act` instead of opening another. Set `globalThis.IS_REACT_ACT_ENVIRONMENT = true` in the test setup.
 
 **Parameters**
 

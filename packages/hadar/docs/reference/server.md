@@ -26,7 +26,7 @@ The `<script>` element carrying the state `router.load` rendered, for the browse
 export declare function loadScripts(router: AnyRouter, options?: ScriptOptions): AsyncIterable<string>;
 ```
 
-One `<script>` element per `load` result that is a promise, yielded as each settles, then ending; for a renderer that streams the page.
+One `<script>` element per `load` result that is a promise, yielded as each settles, then ending; for a renderer that streams the page. It ends early, yielding nothing more, when the request's `signal` aborts or a newer `router.load` replaces the render.
 
 **Throws** — `RouterError` — `router.no_navigation` when `router.load` has not rendered.
 

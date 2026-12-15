@@ -16,7 +16,7 @@ group: "Reference"
 export declare function createMemoryNavigation(url?: string | URL, options?: MemoryNavigationOptions): MemoryNavigation;
 ```
 
-Creates an in-memory navigation, to pass as `createRouter({ navigation })` in tests, on Node, or in an embedded view. It starts with one history entry at `url`, and its `navigate()`, `reload()`, `back()`, `forward()`, `traverseTo()`, and `submit()` fire the `navigate` event the router handles. A navigation no handler intercepts is recorded in `documentLoads` instead of loading a document. While a router is started on it, a plain click on a same-origin link in the document navigates, as in a browser; a click a handler prevented, a modified click, and a link with `download` or another `target` are left alone. For React tests, `createTestNavigation` from `hadar/testing` runs each navigation inside `act`.
+Creates an in-memory navigation, to pass as `createRouter({ navigation })` in tests, on Node, or in an embedded view. It starts with one history entry at `url`, and its `navigate()`, `reload()`, `back()`, `forward()`, `traverseTo()`, and `submit()` fire the `navigate` event the router handles. A navigation no handler intercepts is recorded in `documentLoads` instead of loading a document. While a router is started on it, a plain click on a same-origin link in the document navigates, as in a browser; a click a handler prevented, a modified click, and a link with `download` or another `target` are left alone. Unlike a browser, it lets a `navigate` listener, such as a blocker, cancel every back, forward, and `traverseTo()`: browsers let a page cancel a traversal only after a user interaction, once per interaction, so code that goes back after an async save, with no click since, is held here and goes through in a browser. For React tests, `createTestNavigation` from `hadar/testing` runs each navigation inside `act`.
 
 **Parameters**
 
@@ -56,7 +56,7 @@ Creates a router for a route tree. Creating it has no side effects; call `start(
 export declare function enhanceLinks(router: AnyRouter, root?: ParentNode & Node): () => void;
 ```
 
-Gives plain `<a href>` elements under `root` the router's link behavior: the `aria-current`, `data-active`, and `data-pending` attributes, and preloading per `data-preload="intent" | "viewport" | "false"`. Clicks are the router's once it is started; this never starts it.
+Gives plain `<a href>` elements under `root` the router's link behavior: the `aria-current`, `data-active`, and `data-pending` attributes, and preloading per `data-preload="intent" | "viewport" | "false"`. A link's `data-match-search="true" | "false"` sets whether its query is compared, as `getLinkState`'s `matchSearch` does; without it, the query is compared when the href has one. Clicks are the router's once it is started; this never starts it.
 
 **Parameters**
 
@@ -80,7 +80,7 @@ How a link to `href` relates to the router's state, such as to style a link a fr
 
 **Parameters**
 
-- `href` — The link's href as the document holds it, resolved against the document's base.
+- `href` — The link's href as the document holds it, resolved against the document's base. A fragment-only href, such as `#main` or `""`, moves within the page and has no state.
 - `options` — `matchSearch` compares the query too.
 
 **Default** — `true` when `href` has a query
@@ -134,45 +134,19 @@ Calls `preload` when the pointer rests on `element` for 50 ms, or it is focused 
 ### redirect
 
 ```ts
-export declare function redirect(to: URL, options?: {
+export declare function redirect<P extends RouteTarget<RegisteredRouter> | URL>(to: P, ...args: [P] extends [string] ? TargetArgs<TargetOptions<RegisteredRouter, P>, P> : [options?: {
     readonly external?: boolean;
-}): Redirect;
+}]): Redirect;
 ```
 
-Describes a redirect to a URL the app holds, such as one stored before sending the user to sign in. As with `navigate()`, only a URL of the page's origin is followed: another origin makes the navigation fail with `router.invalid_target`, unless `external` is set.
+Describes a redirect for a route's `guard` or `action` to throw: to a route, typed like a link through `Register`, or to a URL the app holds, such as one stored before sending the user to sign in. Throwing it, rather than returning it, keeps the hook's return type free of the router, so the routes need no annotation. As with `navigate()`, only a URL of the page's origin is followed: another origin makes the navigation fail with `router.invalid_target`, unless `external` is set.
 
 **Parameters**
 
-- `to` — The URL to go to.
-- `options` — `external: true` states that the app trusts `to`, so a URL of another origin is followed: the browser loads it as a document, without asking blockers again, and `router.load` returns it as an absolute `redirect`. Pass only a URL the app built or checked, such as a client's registered redirect URI, never one read from the request, such as a `next` query value, which would make the app an open redirect.
+- `to` — The pattern of the target route, or the URL to go to.
+- `args` — For a pattern, its params, search values, and fragment, as for `href()`. For a URL, `external: true` states that the app trusts `to`, so a URL of another origin is followed: the browser loads it as a document, without asking blockers again, and `router.load` returns it as an absolute `redirect`. Pass only a URL the app built or checked, such as a client's registered redirect URI, never one read from the request, such as a `next` query value, which would make the app an open redirect. A `javascript:`, `data:`, or `vbscript:` URL fails with `router.invalid_target` even when external.
 
-**Returns** — The redirect.
-
-**Example**
-
-```ts
-route("/oauth/consent", {
-  action: async ({ formData }) => {
-    const client = await registeredClient(formData.get("client_id"));
-    const callback = new URL(client.redirectUri);
-    callback.searchParams.set("code", await issueCode(client));
-    throw redirect(callback, { external: true });
-  },
-});
-```
-
-```ts
-export declare function redirect<P extends RouteTarget<RegisteredRouter>>(to: P, ...args: TargetArgs<TargetOptions<RegisteredRouter, P>, P>): Redirect;
-```
-
-Describes a redirect for a route's `guard` or `action` to throw, typed like a link through `Register`. Throwing it, rather than returning it, keeps the hook's return type free of the router, so the routes need no annotation.
-
-**Parameters**
-
-- `to` — The pattern of the target route.
-- `args` — Its params, search values, and fragment, as for `href()`.
-
-**Returns** — The redirect, which the router builds into a URL under its `basePath`.
+**Returns** — The redirect, which the router builds into a URL under its `basePath` for a pattern.
 
 **Example**
 
@@ -182,6 +156,15 @@ route("/account", {
     if (!(await isSignedIn())) {
       throw redirect("/login", { search: { next: location.url.pathname } });
     }
+  },
+});
+
+route("/oauth/consent", {
+  action: async ({ formData }) => {
+    const client = await registeredClient(formData.get("client_id"));
+    const callback = new URL(client.redirectUri);
+    callback.searchParams.set("code", await issueCode(client));
+    throw redirect(callback, { external: true });
   },
 });
 ```
@@ -544,13 +527,13 @@ Options of `Router.load`.
 readonly request?: Request | undefined;
 ```
 
-The incoming request: its URL's origin is the base for relative URLs, and a form submission's body is read from it.
+The incoming request: its URL's origin is the base for relative URLs, and a form submission's body is read from it, whole and with no size limit, consuming it. Cap the body before passing the request.
 
 ### LoadResult
 
 ```ts
 export interface LoadResult<R extends AnyRouter = RegisteredRouter> {
-    readonly status: 200 | 302 | 303 | 404 | 405 | 415 | 500;
+    readonly status: 200 | 302 | 303 | 403 | 404 | 405 | 415 | 500;
     readonly redirect: string | null;
     readonly state: RouterState<R>;
     readonly settled: Promise<LoadResult<R>["status"]>;
@@ -573,7 +556,7 @@ The redirect's href, including `basePath`, or `null`.
 readonly settled: Promise<LoadResult<R>["status"]>;
 ```
 
-The status once every load has settled: 404 when one threw `notFound()`, 500 when another threw, else `status`. For a renderer that waits for all data before sending headers.
+The status once every load has settled: 404 when one threw `notFound()`, 500 when another threw, else `status`. For a renderer that waits for all data before sending headers. When the request's `signal` aborts or a newer `router.load` replaces the render first, it resolves then, with the status known at that moment.
 
 #### LoadResult › state
 
@@ -586,10 +569,10 @@ The state to render; also `router.getState()`.
 #### LoadResult › status
 
 ```ts
-readonly status: 200 | 302 | 303 | 404 | 405 | 415 | 500;
+readonly status: 200 | 302 | 303 | 403 | 404 | 405 | 415 | 500;
 ```
 
-200, a redirect's 302 (GET or HEAD) or 303 (other methods), 404 when nothing matches, a `notFound` route is the leaf, or a `load` threw `notFound()` synchronously; 405 for a submission no route's `action` handles; 415 for a submission whose body is not form data; 500 when a load threw synchronously or the action threw.
+200, a redirect's 302 (GET or HEAD) or 303 (other methods), 404 when nothing matches, a `notFound` route is the leaf, or a `load` threw `notFound()` synchronously; 403 for a submission from another site, before any guard or action runs, unless the handling route sets `acceptCrossSite`; 405 for a submission no route's `action` handles; 415 for a submission whose body is not form data; 500 when a load threw synchronously or the action threw.
 
 ### MemoryNavigation
 
@@ -816,11 +799,22 @@ export interface RouteHooks<Pattern extends string = string, Search extends obje
     readonly guard?: ((context: HookContext<FullPattern, Search, Merge<ParentParams, Params>>) => void | Promise<void>) | undefined;
     readonly action?: ((context: ActionContext<FullPattern, Search, Merge<ParentParams, Params>>) => ActionData) | undefined;
     readonly notFound?: boolean | undefined;
+    readonly acceptCrossSite?: boolean | undefined;
     readonly staleTime?: number | undefined;
 }
 ```
 
 Functions [`route`](#route-1) calls as a URL is entered, and its other per-route settings. `Pattern` is the route's own, relative one, which `params` parses; the other hooks see the params of `FullPattern`, with the values `ParentParams` parsed. `ParentData` is the nearest ancestor's `load` result.
+
+#### RouteHooks › acceptCrossSite
+
+```ts
+readonly acceptCrossSite?: boolean | undefined;
+```
+
+Lets this route's `action` handle a submission another site sent to `router.load`, such as a sign-in provider's callback posted with OpenID Connect's `response_mode=form_post`. Without it, `router.load` answers 403 to a submission whose `Sec-Fetch-Site` header is not `same-origin` or `none`, or, without that header, whose `Origin` header differs from the request URL's origin, before any guard or action runs, so another site cannot submit a form as the user. It applies to the route whose `action` handles the submission: the deepest one of the matched chain. Such an action must check the submission itself, such as its `state` parameter.
+
+**Default** — `false`
 
 #### RouteHooks › action
 
@@ -836,9 +830,9 @@ Handles a form submission to this route: a `<form method="post">` the router int
 readonly guard?: ((context: HookContext<FullPattern, Search, Merge<ParentParams, Params>>) => void | Promise<void>) | undefined;
 ```
 
-Decides, before the route is shown, whether the user may see it, such as whether they are signed in. To send them elsewhere, throw `redirect()`, whose target replaces the current history entry; to let the URL fall through to the next route that matches it, such as a `/*` catch-all, throw `notFound()`; to show the route, return. Parents are asked before their children, and nothing is shown until every one has answered. Any other error makes the navigation fail, and the route stays hidden.
+Decides, before the route is shown, whether the user may see it, such as whether they are signed in. To send them elsewhere, throw `redirect()`, whose target replaces the current history entry; to let the URL fall through to the next route that matches it, such as a `/*` catch-all, throw `notFound()`; to show the route, return. Parents are asked before their children, and nothing is shown until every one has answered. Any other error shows in place of the route and those below it, through the nearest `errorComponent` in React, and their `load` hooks do not run; `router.load` rejects with it.
 
-A guard runs again only when what it read changed: a param or search value it read, or the URL when it read `location`. It always runs again on Back and Forward, `reload()`, `invalidate()`, a form submission, and the first navigation. The router does not watch `context`: after sign-in or sign-out, call `router.invalidate()`.
+A guard runs again only when what it read changed: a param or search value it read, a key that comes or goes in `params` or `search` when it took them, or the URL when it read `location`. It always runs again on Back and Forward, `reload()`, `invalidate()` without a filter or with one that selects its level, a form submission, and the first navigation. The router does not watch `context`: after sign-in or sign-out, call `router.invalidate()`.
 
 #### RouteHooks › load
 
@@ -846,7 +840,7 @@ A guard runs again only when what it read changed: a param or search value it re
 readonly load?: ((context: LoadContext<FullPattern, Search, Merge<ParentParams, Params>, ParentData>) => Data) | undefined;
 ```
 
-Loads what the route's page shows, such as its data, and returns it, typically as a promise that a component reads with React's `use()`, as `useRoute(pattern).data`. A navigation starts it before the page renders, and the router does not wait for it, so the page suspends where it reads the result while the current page stays on screen. A link to the page starts it when the mouse rests on it, or when it is touched or focused, and the navigation that follows takes that result; a navigation elsewhere aborts it. The result is kept while the page is on screen, and a navigation keeps it when the route's own params and the search values the hook read are unchanged, its `parent` is unchanged if it read it, and it is younger than `staleTime`, as for a layout whose child changes or a filter it does not read; a hook that reads every value, such as by spreading `search`, or that has not finished, loads again on any change, and one that reads `location` on any change of the query, values no route parses included. A navigation to the page on screen loads it again. An error it throws is thrown where the data is read; throw `notFound()` for a record that does not exist.
+Loads what the route's page shows, such as its data, and returns it, typically as a promise that a component reads with React's `use()`, as `useRoute(pattern).data`. A navigation starts it before the page renders, and the router does not wait for it, so the page suspends where it reads the result while the current page stays on screen. A link to the page starts it when the mouse rests on it, or when it is touched or focused, and the navigation that follows takes that result; a navigation elsewhere aborts it. The result is kept while the page is on screen, and a navigation keeps it when the route's own params and the search values the hook read are unchanged, its `parent` is unchanged if it read it, and it is younger than `staleTime`, as for a layout whose child changes or a filter it does not read; a hook that reads every value, such as by spreading `search`, or that has not finished, loads again on any change, and one that takes `params` or `search` at all loads again when a key comes or goes, since `in` leaves no trace; one that reads `location` on any change of the query, values no route parses included. A navigation to the page on screen loads it again. An error it throws is thrown where the data is read; throw `notFound()` for a record that does not exist.
 
 #### RouteHooks › notFound
 
@@ -864,7 +858,7 @@ Marks this route as the app's not-found page, such as a `/*` catch-all: `router.
 readonly params?: ParamsParser<Pattern, Params> | undefined;
 ```
 
-Parses the params of the route's own pattern, such as an id as a number, and decides whether the route matches: a function returning the values, or `null` to not match, or a Standard Schema. A route whose `params` reject a URL does not match it, so the URL falls through to the next route that does, such as a `/*` catch-all, instead of rendering the route with a value it cannot use. It runs while matching, so it must be synchronous and cheap. Parsed values are written back to a URL as search values are: a number as its decimal string, and an object through its `toJSON()`.
+Parses the params of the route's own pattern, such as an id as a number, and decides whether the route matches: a function returning the values, or `null` to not match (as a throw does), or a Standard Schema. A route whose `params` reject a URL does not match it, so the URL falls through to the next route that does, such as a `/*` catch-all, instead of rendering the route with a value it cannot use. It runs while matching, so it must be synchronous and cheap. Parsed values are written back to a URL as search values are: a number as its decimal string, and an object through its `toJSON()`.
 
 #### RouteHooks › preload
 
@@ -1030,14 +1024,12 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
     start(): () => void;
     getState(): RouterState<Router<Routes>>;
     subscribe(listener: RouterListener<Router<Routes>>): () => void;
-    navigate(to: URL, options?: NavigateBehavior): Promise<boolean>;
-    navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
+    navigate<P extends RouteTarget<Router<Routes>> | URL>(to: P, ...args: [P] extends [string] ? TargetArgs<NavigateOptions<Router<Routes>, P>, P> : [options?: NavigateBehavior]): Promise<boolean>;
     reload(): Promise<boolean>;
     invalidate(filter?: RoutePattern<Router<Routes>> | ((match: RouteMatch) => boolean)): Promise<boolean>;
     href<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): string;
-    preload(url: URL): void;
-    preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
-    match(path: string): readonly RouteMatch[];
+    preload<P extends RouteTarget<Router<Routes>> | URL>(to: P, ...args: [P] extends [string] ? TargetArgs<TargetOptions<Router<Routes>, P>, P> : []): void;
+    match(path: string): readonly StateMatch<Router<Routes>>[];
     block(blocker: Blocker): () => void;
     load(url: string | URL, options?: LoadOptions): Promise<LoadResult<Router<Routes>>>;
     inspect(listener: (event: InspectEvent) => void): () => void;
@@ -1109,9 +1101,9 @@ Calls `listener` with every inspection event, starting with a `snapshot`, such a
 invalidate(filter?: RoutePattern<Router<Routes>> | ((match: RouteMatch) => boolean)): Promise<boolean>;
 ```
 
-Forgets `load` results the router keeps, of the pages in the history and of the pages links preloaded, and loads them again on the page on screen, as `reload()` does, such as after the app changed data that several pages show; every guard of the page runs again. Without `filter`, every result; with a pattern, the results of the levels of that pattern, such as `"/users/:id"` or `"(auth)"`, not of the routes below it; with a function, those of the matches it returns `true` for. A result on screen that nothing invalidated and that does not depend on one that was is kept.
+Forgets `load` results the router keeps, of the pages in the history and of the pages links preloaded, and loads them again on the page on screen, as `reload()` does, such as after the app changed data that several pages show; without a filter, every guard of the page runs again, and with one, only the guards of the levels it selects and those whose inputs changed. Without `filter`, every result; with a pattern, the results of the levels of that pattern, such as `"/users/:id"` or `"(auth)"`, not of the routes below it; with a function, those of the matches it returns `true` for. A result on screen that nothing invalidated and that does not depend on one that was is kept.
 
-**Returns** — What `reload()` returns.
+**Returns** — What `reload()` returns; `true` at once when a filter selects nothing on screen, which then only forgets the kept results.
 
 **Throws** — `RouterError` — Rejects with `router.no_navigation` without a navigation.
 
@@ -1128,21 +1120,20 @@ Matches `url`, runs its guards and its action, and starts its loads, without a n
 #### Router › match
 
 ```ts
-match(path: string): readonly RouteMatch[];
+match(path: string): readonly StateMatch<Router<Routes>>[];
 ```
 
 Matches an app-local path, such as `/users/42?tab=posts`, without navigating.
 
-**Returns** — The route chain, from the root route to the leaf, or an empty array when no route matches.
+**Returns** — The route chain, from the root route to the leaf, or an empty array when no route matches, typed as the state's matches.
 
 #### Router › navigate
 
 ```ts
-navigate(to: URL, options?: NavigateBehavior): Promise<boolean>;
-navigate<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<NavigateOptions<Router<Routes>, P>, P>): Promise<boolean>;
+navigate<P extends RouteTarget<Router<Routes>> | URL>(to: P, ...args: [P] extends [string] ? TargetArgs<NavigateOptions<Router<Routes>, P>, P> : [options?: NavigateBehavior]): Promise<boolean>;
 ```
 
-Navigates to a route, or to a URL the app holds, such as one stored before sending the user to sign in. A navigation to the URL on screen replaces its history entry, as a link to it does, and loads its routes again. Only a URL of the page's origin is followed; the router handles it when a route matches it, as it does a link.
+Navigates to a route, or to a URL the app holds, such as one stored before sending the user to sign in. A navigation to the URL on screen replaces its history entry, as a link to it does, and loads its routes again. Only a URL of the page's origin is followed; the router handles it when a route matches it, as it does a link. A URL takes only `replace`, `state`, and `background`: its params, query, and fragment are in it.
 
 **Returns** — `true` once the navigation finishes, or `false` when it was cancelled, such as by a blocker or a newer navigation.
 
@@ -1151,8 +1142,7 @@ Navigates to a route, or to a URL the app holds, such as one stored before sendi
 #### Router › preload
 
 ```ts
-preload(url: URL): void;
-preload<P extends RouteTarget<Router<Routes>>>(to: P, ...args: TargetArgs<TargetOptions<Router<Routes>, P>, P>): void;
+preload<P extends RouteTarget<Router<Routes>> | URL>(to: P, ...args: [P] extends [string] ? TargetArgs<TargetOptions<Router<Routes>, P>, P> : []): void;
 ```
 
 Calls the `preload` hooks of a route and its parents for a target, and starts their `load` hooks, as hovering a link to it does. Given a `URL`, such as for a plain `<a href>`, it preloads whatever route the URL matches; a URL on another origin or outside `basePath` is ignored.
@@ -1298,7 +1288,7 @@ The current URL, or `null` when there is none, such as before `router.load` on a
 readonly matches: readonly StateMatch<R>[];
 ```
 
-The active route chain, from the root route to the leaf, or empty when no route matches. Checking a match's `pattern` narrows its `params` and `search` to that route's, as in `if (match.pattern === "/users/:id") match.params.id`.
+The active route chain, from the root route to the leaf, or empty when no route matches. Checking a match's `pattern` narrows its `params`, `search`, `data`, and `action` to that route's, as in `if (match.pattern === "/users/:id") match.params.id`.
 
 #### RouterState › pending
 
@@ -1333,7 +1323,7 @@ The location.
 readonly matches: readonly StateMatch<R>[];
 ```
 
-Its route chain, from the root route to the leaf. Checking a match's `pattern` narrows its `params` and `search` to that route's.
+Its route chain, from the root route to the leaf. Checking a match's `pattern` narrows its `params`, `search`, `data`, and `action` to that route's.
 
 ### StandardSchema
 
@@ -1426,7 +1416,7 @@ export type GroupOptions<Prefix extends string, ParentSearch extends object, Par
 };
 ```
 
-Options of a [`group`](#group-1): the adapter fields of a route, such as React's `component`, and the `guard`, `load`, and `preload` hooks. A group owns no URL, so it has no `search`, `params`, `action`, or `notFound`.
+Options of a [`group`](#group-1): the adapter fields of a route, such as React's `component`, and the `guard`, `load`, and `preload` hooks. A group owns no URL, so it has no `search`, `params`, `action`, `notFound`, or `acceptCrossSite`.
 
 ### InspectEvent
 
@@ -1471,7 +1461,7 @@ Param values a link or navigation accepts for a route: the pattern's, with a par
 export type ParamsParser<Pattern extends string = string, Params extends object = object> = ((params: PathParams<Pattern>) => Params | null | undefined) | StandardSchema<Params>;
 ```
 
-What a route's `params` option accepts: a function of the params of the route's own pattern, or a schema of them, that returns their values, such as `id` as a number. A function returning `null` or `undefined`, or a schema rejecting them, makes the route not match the URL, so the URL falls through to another route, such as a `/*` catch-all.
+What a route's `params` option accepts: a function of the params of the route's own pattern, or a schema of them, that returns their values, such as `id` as a number. A function returning `null` or `undefined` or throwing, or a schema rejecting them, makes the route not match the URL, so the URL falls through to another route, such as a `/*` catch-all.
 
 ### PathParams
 
@@ -2029,6 +2019,24 @@ Why a `load` runs: the input it read that changed, or what asked for a fresh res
 
 Not exported; declared in `src/inspect.ts`.
 
+### MatchData
+
+```ts
+type MatchData<R extends AnyRouter, P extends string> = MatchDataByPattern<R>[P & RoutePattern<R>];
+```
+
+Not exported; declared in `src/types.ts`.
+
+### MatchDataByPattern
+
+```ts
+type MatchDataByPattern<R extends AnyRouter> = {
+    [E in RouteEntry<R> as E["pattern"]]: E["data"];
+};
+```
+
+Not exported; declared in `src/types.ts`.
+
 ### Merge
 
 ```ts
@@ -2203,6 +2211,8 @@ Not exported; declared in `src/pattern.ts`.
 interface PatternMatch<R extends AnyRouter, P extends string> extends RouteMatch<P, Readonly<Record<string, unknown>>, unknown, Readonly<Record<string, unknown>>> {
     readonly params: RouteParams<R, P>;
     readonly search: RouteSearch<R, P>;
+    readonly data: MatchData<R, P>;
+    readonly action: RouteAction<R, P>;
 }
 ```
 
