@@ -27,7 +27,9 @@ export const UNATTRIBUTED = "(unattributed)";
 export const TOP_LEVEL = "(top level)";
 
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const DEPENDENCY = /\/node_modules\/((?:@[^/]+\/)?[^/]+)\/(?!.*\/node_modules\/)/u;
+// The package under the last `node_modules` segment, so a nested copy, including one directly
+// inside its parent's `node_modules`, belongs to itself and not to its parent.
+const DEPENDENCY = /\/node_modules\/((?:@[^/]+\/)?[^/]+)\/(?!(?:.*\/)?node_modules\/)/u;
 const LANGUAGES: Record<string, "js" | "jsx" | "ts" | "tsx"> = {
   ".cjs": "js",
   ".cts": "ts",

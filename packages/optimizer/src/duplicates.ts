@@ -37,7 +37,7 @@ export interface Duplicates {
   groups: Duplicate[];
 }
 
-// Workaround for codenhub/codenhub#1046: use the last node_modules segment even for directly nested packages.
+// The package under the last `node_modules` segment, as `size-attribution.ts` names it.
 const DEPENDENCY = /\/node_modules\/((?:@[^/]+\/)?[^/]+)\/(?!(?:.*\/)?node_modules\/)/u;
 // Rolldown prefixes each rendered module with a `// <relative path>` line.
 const HEADER = /^\/\/ [^\n]*\n/u;
