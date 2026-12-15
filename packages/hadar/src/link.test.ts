@@ -335,3 +335,20 @@ describe("getLinkState with many query keys", () => {
     expect(state.current).toBe(true);
   });
 });
+
+describe("getLinkState with search values", () => {
+  it("reads a link's search values from the route table, once per href, without matching a page", async () => {
+    const search = vi.fn((query: URLSearchParams) => ({ tab: query.get("tab") ?? "profile" }));
+    const router = await startAt("https://app.test/users/1", {
+      routes: [route("/users/:id", { search, load: () => "user" })],
+    });
+    const match = vi.spyOn(router, "match");
+    expect(getLinkState(router, "/users/1?tab=profile").current).toBe(true);
+    const calls = search.mock.calls.length;
+    expect(getLinkState(router, "/users/1?tab=profile").current).toBe(true);
+    expect(getLinkState(router, "/users/1?tab=posts").current).toBe(false);
+    expect(match).not.toHaveBeenCalled();
+    // The second link to the same href reads nothing again; the new href reads once.
+    expect(search.mock.calls.length - calls).toBe(1);
+  });
+});

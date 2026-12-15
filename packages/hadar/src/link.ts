@@ -2,7 +2,7 @@
 // preloading on intent or in the viewport.
 import { isEqual } from "./equal";
 import { getInternals, isSameOrigin } from "./internal";
-import { groupQuery } from "./search";
+import { groupQuery, parseSearch } from "./search";
 import type { AnyRouter, RouterLocation, RouterState } from "./types";
 
 /** How a link relates to the router's state. */
@@ -89,15 +89,45 @@ export const pathLinkState = (
   return { active, current: active && segments.length === shown.length };
 };
 
-// The search values the deepest route of `url` reads, or `null` when a search function throws.
-const searchOf = (
-  router: AnyRouter,
-  url: URL,
-  matches?: RouterState<AnyRouter>["matches"],
-): Readonly<Record<string, unknown>> | null => {
+type Search = Readonly<Record<string, unknown>> | null;
+
+// How many hrefs' search values each router keeps, the oldest dropped first.
+const SEARCH_CACHE_SIZE = 500;
+const linkSearches = new WeakMap<AnyRouter, Map<string, Search>>();
+
+// The search values the deepest route of a link's URL reads, or `null` when a search function throws. Read from the
+// route table alone, without the page `router.match` builds, and kept per href, since every render of every link
+// to it asks again.
+const linkSearchOf = (router: AnyRouter, url: URL): Search => {
+  let cache = linkSearches.get(router);
+  if (!cache) {
+    cache = new Map();
+    linkSearches.set(router, cache);
+  }
+  if (cache.has(url.href)) {
+    return cache.get(url.href) ?? null;
+  }
+  let search: Search;
   try {
-    const path = url.pathname.slice(router.basePath.length) || "/";
-    return (matches ?? router.match(`${path}${url.search}`)).at(-1)?.search ?? {};
+    const found = getInternals(router).table.match(url.pathname.slice(router.basePath.length) || "/");
+    search = found ? parseSearch(found.levels, url.searchParams) : {};
+  } catch {
+    search = null;
+  }
+  if (cache.size >= SEARCH_CACHE_SIZE) {
+    cache.delete(cache.keys().next().value as string);
+  }
+  cache.set(url.href, search);
+  return search;
+};
+
+// The search values a page on screen reads, or `null` when a search function throws.
+const shownSearchOf = (router: AnyRouter, url: URL, matches?: RouterState<AnyRouter>["matches"]): Search => {
+  if (!matches) {
+    return linkSearchOf(router, url);
+  }
+  try {
+    return matches.at(-1)?.search ?? {};
   } catch {
     return null;
   }
@@ -107,13 +137,8 @@ const searchOf = (
 // read it, so a link to a default value, such as `tab: "profile"`, is current when the query leaves it out,
 // and one to `tab: "posts"` is not; a key no search function reads is compared as the query has it. A search
 // function that throws marks no link as current; the page reading it shows the error.
-const sameSearch = (
-  router: AnyRouter,
-  target: URL,
-  location: RouterLocation,
-  shown: Readonly<Record<string, unknown>> | null,
-): boolean => {
-  const parsed = searchOf(router, target);
+const sameSearch = (router: AnyRouter, target: URL, location: RouterLocation, shown: Search): boolean => {
+  const parsed = linkSearchOf(router, target);
   if (!parsed || !shown) {
     return false;
   }
@@ -147,7 +172,7 @@ export const linkStateAt = (
   }
   const matchSearch = options?.matchSearch ?? target.search !== "";
   const matchesSearch = (loc: RouterLocation, shown?: RouterState<AnyRouter>["matches"]): boolean =>
-    !matchSearch || sameSearch(router, target, loc, searchOf(router, loc.url, shown));
+    !matchSearch || sameSearch(router, target, loc, shownSearchOf(router, loc.url, shown));
   let current = false;
   let active = false;
   if (location && isSameOrigin(location.url, target)) {

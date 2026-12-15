@@ -169,7 +169,7 @@ A menu usually highlights its section on every page inside it, not only on the s
 
 While a navigation to the link's page is running, such as while its guards check the session, the link carries `data-pending`, so the clicked link can show that something is happening.
 
-A link without `search` renders again only when the pathname changes, so a list of a thousand note links stays still while the user types into a filter.
+A link renders again only when its own marks change, or its href when `params` or `search` is a function, so a list of a thousand note links stays still while the user types into a filter, and a page change renders only the links it marks or unmarks.
 
 ### Preloading
 

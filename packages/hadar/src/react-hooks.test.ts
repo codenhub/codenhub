@@ -349,6 +349,20 @@ describe("useRoute and useMatch", () => {
     });
   });
 
+  it("renders a component reading its route once per page change, not again when the navigation starts", async () => {
+    const renders = vi.fn();
+    const Layout = (): ReactNode => {
+      renders(useMatch("/users/:id")?.params.id ?? "none");
+      useRoute("/");
+      return createElement(Outlet);
+    };
+    provide([route("/", { component: Layout }, (route) => [route("/users/:id")])]);
+    await go("/users/1");
+    renders.mockClear();
+    await go("/users/2");
+    expect(renders.mock.calls).toEqual([["2"]]);
+  });
+
   it("gives a route's data to its component, keeping the current page on screen while use() waits for it", async () => {
     let answer!: (name: string) => void;
     const Profile = (): ReactNode => `name ${use(useRoute("/users/:id").data as unknown as Promise<string>)}`;

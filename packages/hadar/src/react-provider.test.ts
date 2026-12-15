@@ -10,7 +10,6 @@ import {
   Suspense,
   use,
   useContext,
-  useSyncExternalStore,
   type ComponentType,
   type ReactNode,
 } from "react";
@@ -23,7 +22,7 @@ import { QUEUE_NAME } from "./hydration";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
 import { Outlet, RouterProvider, Routes, usePendingLocation, useRoute, useRouterState } from "./react";
 import type { RouteErrorProps } from "./react";
-import { LevelContext, usePathnameContext, usePendingPathContext, useViewContext } from "./react-context";
+import { LevelContext, useViewContext } from "./react-context";
 import type { OutletProps } from "./react-types";
 import { isNotFound, notFound } from "./route";
 import { createRouter, route } from "./router";
@@ -954,74 +953,6 @@ describe("route components", () => {
   it("rejects an outlet in the route's own error boundary, keeping the layout around it", () => {
     renderWith(Home, { side: createElement(Home) }, Own);
     expect(text()).toBe("own router.invalid_route;home");
-  });
-});
-
-describe("pathname contexts", () => {
-  it("renders a pathname reader again only when the pathname changes", async () => {
-    let renders = 0;
-    const Reader = (): ReactNode => {
-      renders += 1;
-      return `at ${usePathnameContext("Reader")}`;
-    };
-    navigation = new FakeNavigation("https://app.test/app/");
-    vi.stubGlobal("navigation", asNavigation(navigation));
-    provide(
-      [
-        route("/", { component: Reader }),
-        route("/users/:id", { component: Reader, search: (query) => ({ tab: query.get("tab") ?? "" }) }),
-      ],
-      "/app",
-    );
-    expect(text()).toBe("at /app/");
-    await go("/app/users/7");
-    expect(text()).toBe("at /app/users/7");
-    const before = renders;
-    await go("/app/users/7?tab=posts");
-    expect(renders).toBe(before);
-  });
-
-  it("wakes only the links whose pathname a pending navigation concerns", async () => {
-    const counts = { user: 0, other: 0 };
-    const Probe = ({ path, name }: { readonly path: string; readonly name: "user" | "other" }): ReactNode => {
-      const store = usePendingPathContext("Probe");
-      const isPending = useSyncExternalStore(
-        (listener) => store.subscribe(path, listener),
-        () => store.isPending(path),
-      );
-      counts[name] += 1;
-      return `${name}:${isPending} `;
-    };
-    const Page = (): ReactNode => [
-      createElement(Probe, { key: "user", path: "/users/7", name: "user" }),
-      createElement(Probe, { key: "other", path: "/other", name: "other" }),
-    ];
-    const gate: { promise?: Promise<void> } = {};
-    navigation = new FakeNavigation("https://app.test/users/7");
-    vi.stubGlobal("navigation", asNavigation(navigation));
-    provide([
-      route("/users/:id", {
-        component: Page,
-        search: (query) => ({ tab: query.get("tab") ?? "" }),
-        guard: ({ search }) => {
-          void (search as { tab: string }).tab;
-          return gate.promise;
-        },
-      }),
-    ]);
-    // The first page's guard settles after the render.
-    await act(async () => {});
-    expect(text()).toBe("user:false other:false ");
-    const before = { ...counts };
-    const held = deferred<void>();
-    gate.promise = held.promise;
-    await act(async () => {
-      void navigation.navigate("/users/7?tab=posts");
-    });
-    expect(text()).toBe("user:true other:false ");
-    await act(async () => held.resolve());
-    expect(text()).toBe("user:false other:false ");
-    expect(counts.other).toBe(before.other);
   });
 });
 

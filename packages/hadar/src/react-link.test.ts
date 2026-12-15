@@ -579,6 +579,86 @@ describe("Link", () => {
     expect(container.querySelectorAll("a").item(1).getAttribute("aria-current")).toBe("page");
   });
 
+  describe("render counts on a page change", () => {
+    const COUNT = 1000;
+    // Each link renders once on mount; a navigation renders again only the links whose marks change.
+    const counted = (props: (index: number) => Record<string, unknown>) => {
+      const renders = vi.fn();
+      const Counted = ({ index }: { readonly index: number }): ReactNode => {
+        renders(index);
+        return createElement("a", useLinkProps("/items/:id" as "/", props(index) as never));
+      };
+      const links = Array.from({ length: COUNT }, (_, index) => createElement(Counted, { key: index, index }));
+      const List = (): ReactNode => createElement(Fragment, null, links);
+      return { renders, List };
+    };
+    const itemsApp = (List: ComponentType): readonly AnyRoute[] => [
+      route(
+        "/",
+        { component: () => createElement(Fragment, null, createElement(List), createElement(Outlet)) },
+        (route) => [route("/items/:id", { search: (query) => ({ tab: query.get("tab") ?? "info" }) })],
+      ),
+    ];
+    const marks = (): string[] =>
+      [...container.querySelectorAll("a")].flatMap((link, index) =>
+        link.hasAttribute("aria-current") || link.hasAttribute("data-pending") ? [`${index}`] : [],
+      );
+
+    it("renders only the links whose marks change, for pathname links", async () => {
+      const { renders, List } = counted((index) => ({ params: { id: String(index) } }));
+      provide(itemsApp(List));
+      await go("/items/1");
+      expect(marks()).toEqual(["1"]);
+      renders.mockClear();
+      await go("/items/2");
+      expect(marks()).toEqual(["2"]);
+      // The new link is marked pending, then current; the old one loses its mark.
+      expect(new Set(renders.mock.calls.flat())).toEqual(new Set([1, 2]));
+      expect(renders.mock.calls.length).toBeLessThanOrEqual(3);
+    });
+
+    it("renders only the links whose marks change, for links that name search values", async () => {
+      const { renders, List } = counted((index) => ({ params: { id: String(index) }, search: { tab: "info" } }));
+      provide(itemsApp(List));
+      await go("/items/1");
+      renders.mockClear();
+      await go("/items/2");
+      expect(marks()).toEqual(["2"]);
+      expect(new Set(renders.mock.calls.flat())).toEqual(new Set([1, 2]));
+      expect(renders.mock.calls.length).toBeLessThanOrEqual(3);
+    });
+  });
+
+  it("marks links in the same commit as the page they point at shows", async () => {
+    const Page = (): ReactNode => `page ${(useRoute("/items/:id" as "/users/:id").params as { id: string }).id}`;
+    const Nav = (): ReactNode =>
+      createElement(
+        Fragment,
+        null,
+        createElement(TestLink, { to: "/items/:id", params: { id: "1" } }),
+        createElement(TestLink, { to: "/items/:id", params: { id: "2" }, search: { tab: "info" } }),
+      );
+    provide([
+      route(
+        "/",
+        { component: () => createElement(Fragment, null, createElement(Nav), createElement(Outlet)) },
+        (route) => [route("/items/:id", { component: Page, search: (query) => ({ tab: query.get("tab") ?? "info" }) })],
+      ),
+    ]);
+    await go("/items/1");
+    const seen: string[] = [];
+    const record = (): void => {
+      const current = [...container.querySelectorAll("a")].findIndex((link) => link.hasAttribute("aria-current"));
+      seen.push(`${container.textContent} current ${current + 1}`);
+    };
+    const observer = new MutationObserver(record);
+    observer.observe(container, { subtree: true, childList: true, characterData: true, attributes: true });
+    await go("/items/2");
+    await go("/items/1");
+    observer.disconnect();
+    expect(new Set(seen)).toEqual(new Set(["page 2 current 2", "page 1 current 1"]));
+  });
+
   it("compares app pathnames and preloads the app URL when the document uses hash links", async () => {
     Object.assign(navigation, {
       [URLS]: {

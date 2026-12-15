@@ -32,20 +32,19 @@ import {
   type SlotOutcome,
   type SlotView,
 } from "./internal";
-import { pageSegments } from "./link";
 import { componentOf } from "./react-component";
 import {
   LevelContext,
-  PathnameContext,
+  PageContext,
   PendingContext,
-  PendingPathContext,
+  RenderedStateContext,
   RouterContext,
   StateContext,
+  usePageContext,
   useRouterContext,
-  useStateContext,
   useViewContext,
   ViewContext,
-  type PendingPathStore,
+  type RenderedState,
 } from "./react-context";
 import type { OutletProps, RouteErrorProps, RouterProviderProps, RoutesProps } from "./react-types";
 import type {
@@ -403,7 +402,7 @@ const isOverlayOnly = (before: RouterState<AnyRouter>, after: RouterState<AnyRou
  * data, such as of a search value nothing loads from, renders at once instead, as does a navigation starting or being
  * blocked, which shows over the page on screen and never renders a page that is still loading.
  */
-const useFollowedState = (router: AnyRouter): Omit<Followed, "router"> => {
+const useFollowedState = (router: AnyRouter): Omit<Followed, "router"> & { readonly page: RouterState<AnyRouter> } => {
   const [shown, setShown] = useState<Followed>(() => ({ router, state: router.getState() }));
   const page = shown.router === router ? shown.state : router.getState();
   // Cleared by the transition that renders the next page, so pending clears in the same commit as the page shows,
@@ -472,45 +471,30 @@ const useFollowedState = (router: AnyRouter): Omit<Followed, "router"> => {
     // Per render of a notification, not per state: a reload can commit the state already on screen.
   }, [shown, page]);
 
-  return { state, transition: shown.router === router ? shown.transition : undefined };
+  return { state, page, transition: shown.router === router ? shown.transition : undefined };
 };
 
-// The segments of a pathname as links compare them: each decoded on its own, without a trailing slash.
-const pathKey = (pathname: string): string => JSON.stringify(pageSegments(pathname));
-
-interface PendingPaths extends PendingPathStore {
-  /** Sets the pending pathname the provider rendered, waking the listeners of the old and the new one. */
-  set(pathname: string | null): void;
+interface CommittedState extends RenderedState {
+  /** Sets the state React committed, asking every link whether its marks changed. */
+  set(state: RouterState<AnyRouter>): void;
 }
 
-const createPendingPaths = (): PendingPaths => {
-  let current: string | null = null;
-  const listeners = new Map<string, Set<() => void>>();
+const createCommittedState = (initial: RouterState<AnyRouter>): CommittedState => {
+  let current = initial;
+  const listeners = new Set<() => void>();
   return {
-    isPending: (pathname) => current !== null && pathKey(pathname) === current,
-    subscribe(pathname, listener) {
-      const key = pathKey(pathname);
-      const set = listeners.get(key) ?? new Set();
-      listeners.set(key, set);
-      set.add(listener);
-      return () => {
-        set.delete(listener);
-        if (set.size === 0 && listeners.get(key) === set) {
-          listeners.delete(key);
-        }
-      };
+    get: () => current,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
-    set(pathname) {
-      const next = pathname === null ? null : pathKey(pathname);
-      const previous = current;
-      if (next === previous) {
+    set(state) {
+      if (state === current) {
         return;
       }
-      current = next;
-      for (const key of [previous, next]) {
-        for (const listener of key === null ? [] : [...(listeners.get(key) ?? [])]) {
-          listener();
-        }
+      current = state;
+      for (const listener of listeners) {
+        listener();
       }
     },
   };
@@ -659,11 +643,11 @@ export function RouterProvider({
   nonce,
   children,
 }: RouterProviderProps): ReactNode {
-  const { state, transition } = useFollowedState(router);
+  const { state, page, transition } = useFollowedState(router);
   const timing = useMemo(() => ({ pendingMs, pendingMinMs, transition }), [pendingMs, pendingMinMs, transition]);
-  const [paths] = useState(createPendingPaths);
-  const pendingPathname = state.pending?.location.url.pathname ?? null;
-  useLayoutEffect(() => paths.set(pendingPathname), [paths, pendingPathname]);
+  const [committed] = useState(() => createCommittedState(state));
+  // Before paint: a link whose marks changed renders again in this commit.
+  useLayoutEffect(() => committed.set(state), [committed, state]);
   // The same element on every render, so React never updates, and so never replaces, the server's scripts.
   const scripts = useMemo(
     () => createElement(Suspense, { fallback: null }, createElement(HydrationScripts, { router, nonce })),
@@ -674,7 +658,7 @@ export function RouterProvider({
   const content = errorComponent
     ? createElement(
         LoadGate,
-        { router, matches: state.matches, from: 0, to: gatedEnd(state.matches, -1), fallback: errorComponent },
+        { router, matches: page.matches, from: 0, to: gatedEnd(page.matches, -1), fallback: errorComponent },
         routes,
       )
     : routes;
@@ -707,14 +691,14 @@ export function RouterProvider({
           PendingContext,
           { value: state.pending?.location ?? null },
           createElement(
-            PathnameContext,
-            { value: state.location?.url.pathname ?? null },
+            PageContext,
+            { value: page },
             createElement(
               TimingContext,
               { value: timing },
               createElement(
-                PendingPathContext,
-                { value: paths },
+                RenderedStateContext,
+                { value: committed },
                 tree,
                 announce === false ? null : createElement(Announcer, { state, announce }),
               ),
@@ -734,7 +718,7 @@ export function RouterProvider({
  */
 export function Routes(props: RoutesProps): ReactNode {
   const router = useRouterContext("<Routes>");
-  const state = useStateContext("<Routes>");
+  const state = usePageContext("<Routes>");
   // The untyped view, so the chain is not a union of the registered routes' matches and untyped ones.
   const view: RouteView<AnyRouter> | null | undefined = props.view;
   const chain =

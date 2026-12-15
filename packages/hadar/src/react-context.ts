@@ -1,7 +1,6 @@
 // The React contexts the provider sets, and the readers that fail with `router.missing_provider` outside it. Split
-// so a component re-renders only for what it reads: the router never changes, the state changes per navigation, and
-// links read only the pathnames, except one that sets `search`, a function `params`, or `matchSearch`, which reads
-// the state.
+// so a component re-renders only for what it reads: the router never changes, the page changes per navigation, the
+// state also when one starts or is blocked, and links subscribe to the state and render again only for their marks.
 import { createContext, useContext } from "react";
 
 import { RouterError } from "./errors";
@@ -12,6 +11,12 @@ export const RouterContext = /* @__PURE__ */ createContext<AnyRouter | null>(nul
 
 /** The router state the provider renders, which may trail the router's own during a transition. */
 export const StateContext = /* @__PURE__ */ createContext<RouterState<AnyRouter> | null>(null);
+
+/**
+ * The page the provider renders: its state without the navigation under way or blocked, so the route components
+ * that read it render again when the page changes, not also when a navigation to the next one starts.
+ */
+export const PageContext = /* @__PURE__ */ createContext<RouterState<AnyRouter> | null>(null);
 
 /**
  * The location being navigated to while its route renders, `null` when none is; `undefined` outside a provider. Its
@@ -29,25 +34,21 @@ export const LevelContext = /* @__PURE__ */ createContext(-1);
 export const ViewContext = /* @__PURE__ */ createContext<RouteView<AnyRouter> | null>(null);
 
 /**
- * The pathname, `basePath` included, of the page the provider renders, as the document's hrefs spell it, so a link
- * that compares only pathnames renders again only when it changes.
+ * The state the provider committed, set once React has committed it, so each link compares its own marks with it and
+ * renders again only when they change, before the page paints.
  */
-export const PathnameContext = /* @__PURE__ */ createContext<string | null>(null);
-
-/** Which pathnames a navigation is pending to, subscribed to per pathname, so only the links it concerns update. */
-export interface PendingPathStore {
-  /** Whether a navigation to `pathname` (as the document's hrefs spell it) is pending in the rendered snapshot. */
-  isPending(pathname: string): boolean;
+export interface RenderedState {
+  get(): RouterState<AnyRouter>;
   /**
-   * Calls `listener` when whether `pathname` is pending changes.
+   * Calls `listener` when the committed state changes.
    *
    * @returns A function that stops it.
    */
-  subscribe(pathname: string, listener: () => void): () => void;
+  subscribe(listener: () => void): () => void;
 }
 
-/** The provider's {@link PendingPathStore}. */
-export const PendingPathContext = /* @__PURE__ */ createContext<PendingPathStore | null>(null);
+/** The provider's {@link RenderedState}. */
+export const RenderedStateContext = /* @__PURE__ */ createContext<RenderedState | null>(null);
 
 /** The error a binding used outside `RouterProvider` throws. */
 export const missingProvider = (caller: string): RouterError =>
@@ -80,12 +81,25 @@ export const useStateContext = (caller: string): RouterState<AnyRouter> => {
 };
 
 /**
- * The chain being rendered: the nearest `Routes` view, or the state's own; `null` when the state has no location.
+ * The page the provider renders.
+ *
+ * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
+ */
+export const usePageContext = (caller: string): RouterState<AnyRouter> => {
+  const page = useContext(PageContext);
+  if (page === null) {
+    throw missingProvider(caller);
+  }
+  return page;
+};
+
+/**
+ * The chain being rendered: the nearest `Routes` view, or the page's own; `null` when the page has no location.
  *
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
 export const useViewContext = (caller: string): RouteView<AnyRouter> | null => {
-  const state = useStateContext(caller);
+  const state = usePageContext(caller);
   const view = useContext(ViewContext);
   if (view !== null) {
     return view;
@@ -107,22 +121,12 @@ export const usePendingContext = (caller: string): RouterLocation | null => {
 };
 
 /**
- * The rendered pathname, or `null` without a location.
+ * The provider's committed state, for links.
  *
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
-export const usePathnameContext = (caller: string): string | null => {
-  useRouterContext(caller);
-  return useContext(PathnameContext);
-};
-
-/**
- * The provider's pending pathname store.
- *
- * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
- */
-export const usePendingPathContext = (caller: string): PendingPathStore => {
-  const store = useContext(PendingPathContext);
+export const useRenderedStateContext = (caller: string): RenderedState => {
+  const store = useContext(RenderedStateContext);
   if (store === null) {
     throw missingProvider(caller);
   }
