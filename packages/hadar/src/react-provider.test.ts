@@ -862,6 +862,46 @@ describe("announcer", () => {
     expect(announced()).toBe("/plain");
   });
 
+  it("announces the h1, then the pathname, instead of a title the app never changes", async () => {
+    document.title = "Notes app";
+    provide([
+      route("/", { component: Home }),
+      route("/about", { component: () => createElement("h1", null, "About us") }),
+      route("/plain", { component: () => "plain" }),
+    ]);
+    await go("/about");
+    flushFrame();
+    expect(announced()).toBe("About us");
+    await go("/plain");
+    flushFrame();
+    expect(announced()).toBe("/plain");
+  });
+
+  it("announces a title only when it differs from the one before", async () => {
+    document.title = "Notes app";
+    const Titled =
+      (title: string, heading: string): (() => ReactNode) =>
+      () => {
+        document.title = title;
+        return createElement("h1", null, heading);
+      };
+    provide([
+      route("/", { component: Home }),
+      route("/a", { component: Titled("Page A", "Heading A") }),
+      route("/b", { component: Titled("Page A", "Heading B") }),
+      route("/c", { component: Titled("Page C", "Heading C") }),
+    ]);
+    await go("/a");
+    flushFrame();
+    expect(announced()).toBe("Page A");
+    await go("/b");
+    flushFrame();
+    expect(announced()).toBe("Heading B");
+    await go("/c");
+    flushFrame();
+    expect(announced()).toBe("Page C");
+  });
+
   it("announces nothing on the first render", () => {
     document.title = "Home";
     provide();
@@ -871,13 +911,13 @@ describe("announcer", () => {
   });
 
   it("announces nothing for a change of search values or fragment, nor while a navigation is pending", async () => {
-    document.title = "User";
     const gate = deferred<void>();
     provide([
       route("/", { component: Home }),
       route("/users/:id", { component: () => "user", search: (query) => ({ tab: query.get("tab") ?? "" }) }),
       route("/held", { component: () => "held", guard: () => gate.promise }),
     ]);
+    document.title = "User";
     await go("/users/7?tab=a");
     flushFrame();
     expect(announced()).toBe("User");
@@ -906,8 +946,8 @@ describe("announcer", () => {
   });
 
   it("announces the same text twice by clearing it first", async () => {
-    document.title = "Same";
-    provide();
+    const router = createRouter({ routes: tree() });
+    render(createElement(RouterProvider, { router, announce: () => "Same" }));
     await go("/users/1");
     flushFrame();
     expect(announced()).toBe("Same");

@@ -545,8 +545,16 @@ const VISUALLY_HIDDEN: CSSProperties = {
   border: 0,
 };
 
-const pageText = (state: RouterState<AnyRouter>): string =>
-  document.title.trim() || document.querySelector("h1")?.textContent?.trim() || (state.location?.pathname ?? "");
+// The page's title when it differs from the last page's, since a title an app never changes names the site, not the
+// page; otherwise its first `<h1>`, then its pathname.
+const pageText = (state: RouterState<AnyRouter>, lastTitle: string): string => {
+  const title = document.title.trim();
+  return (
+    (title !== lastTitle && title) ||
+    document.querySelector("h1")?.textContent?.trim() ||
+    (state.location?.pathname ?? "")
+  );
+};
 
 interface AnnouncerProps {
   readonly state: RouterState<AnyRouter>;
@@ -559,6 +567,8 @@ function Announcer({ state, announce }: AnnouncerProps): ReactNode {
   const [text, setText] = useState("");
   const latest = useRef({ state, announce });
   const shown = useRef<{ readonly pathname: string | undefined; readonly leaf: unknown } | null>(null);
+  // The title of the page shown last, read once it painted.
+  const lastTitle = useRef("");
   const pathname = state.location?.pathname;
   const leaf = state.matches.at(-1)?.route;
 
@@ -569,6 +579,9 @@ function Announcer({ state, announce }: AnnouncerProps): ReactNode {
   useEffect(() => {
     const before = shown.current;
     shown.current = { pathname, leaf };
+    if (before === null) {
+      lastTitle.current = document.title.trim();
+    }
     // The first page, the first page again once its guards let it show, and StrictMode running the effect again.
     if (
       before === null ||
@@ -581,7 +594,9 @@ function Announcer({ state, announce }: AnnouncerProps): ReactNode {
     setText("");
     const frame = requestAnimationFrame(() => {
       const current = latest.current;
-      setText(current.announce === undefined ? pageText(current.state) : current.announce(current.state));
+      const title = lastTitle.current;
+      lastTitle.current = document.title.trim();
+      setText(current.announce === undefined ? pageText(current.state, title) : current.announce(current.state));
     });
     return () => cancelAnimationFrame(frame);
   }, [pathname, leaf]);
