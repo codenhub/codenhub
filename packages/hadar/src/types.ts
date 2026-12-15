@@ -292,8 +292,8 @@ type ParsedParams<Raw, Parsed> = Simplify<Omit<Raw, keyof Parsed> & Readonly<Par
 
 /**
  * What a route's `params` option accepts: a function of the params of the route's own pattern, or a schema of
- * them, that returns their values, such as `id` as a number. A function returning `null` or `undefined`, or a
- * schema rejecting them, makes the route not match the URL, so the URL falls through to another route, such as
+ * them, that returns their values, such as `id` as a number. A function returning `null` or `undefined` or throwing,
+ * or a schema rejecting them, makes the route not match the URL, so the URL falls through to another route, such as
  * a `/*` catch-all.
  */
 export type ParamsParser<Pattern extends string = string, Params extends object = object> =
@@ -317,7 +317,7 @@ export interface RouteHooks<
 > {
   /**
    * Parses the params of the route's own pattern, such as an id as a number, and decides whether the route
-   * matches: a function returning the values, or `null` to not match, or a Standard Schema. A route whose
+   * matches: a function returning the values, or `null` to not match (as a throw does), or a Standard Schema. A route whose
    * `params` reject a URL does not match it, so the URL falls through to the next route that does, such as a
    * `/*` catch-all, instead of rendering the route with a value it cannot use. It runs while matching, so it must
    * be synchronous and cheap. Parsed values are written back to a URL as search values are: a number as its

@@ -84,7 +84,7 @@ function Breadcrumbs() {
 }
 ```
 
-Checking a match's `pattern` narrows it to that route, so its `params` and `search` take the route's types, as `useRoute` gives them; `router.getState()` and a `router.subscribe` listener type their matches the same way:
+Checking a match's `pattern` narrows it to that route, so its `params`, `search`, `data`, and `action` take the route's types, as `useRoute` gives them; `router.getState()` and a `router.subscribe` listener type their matches the same way:
 
 ```tsx
 function NoteTitle() {
