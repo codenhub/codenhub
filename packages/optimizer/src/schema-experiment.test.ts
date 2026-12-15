@@ -73,6 +73,10 @@ describe("compileCalls", () => {
   it("compiles an inner object even when the outer one is outside the subset", () => {
     expect(compiled("const a = object({ name: string({ min: 1 }), inner: object({ ok: boolean() }) });")).toBe(1);
   });
+
+  it("leaves a module it cannot parse unchanged", () => {
+    expect(compileCalls(header + "return object({ name: string() });")).toBeUndefined();
+  });
 });
 
 describe("planSchemaCompilation", () => {

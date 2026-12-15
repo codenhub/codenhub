@@ -38,7 +38,13 @@ export function specializeCalls(code: string) {
   if (!code.includes("@codenhub/validation") || code.includes("\\u")) {
     return;
   }
-  const body = parseAst(code).body;
+  let body: ReturnType<typeof parseAst>["body"];
+  try {
+    body = parseAst(code).body;
+  } catch {
+    // Left unchanged, so Rolldown builds or reports the module as it would without this step.
+    return;
+  }
   const imports = new Map<string, string>();
   for (const statement of body) {
     if (statement.type !== "ImportDeclaration" || statement.source.value !== "@codenhub/validation") {

@@ -69,6 +69,7 @@ it("specializes imported calls only, leaving options, escapes and shadowing alon
   expect(candidate.code).toContain("__emptyString_()");
   expect(candidate.code).toContain("number({min:1}),text,()=>text(),(text)=>text()");
   expect(specializeCalls('import {string} from "other"; export const a=string();')).toBeUndefined();
+  expect(specializeCalls('import {string} from "@codenhub/validation"; return string();')).toBeUndefined();
 });
 
 it("keeps real Validation results, metadata and fresh identities across specialized builds", async () => {
