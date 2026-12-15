@@ -96,35 +96,54 @@ export async function withBuilds<T>(
     return { directory, manifest };
   }
   try {
-    await mkdir(baseline);
-    await git(["archive", "--format=tar", `--output=${archive}`, base, "--", ...paths]);
-    const extracted = await execute(
-      // Relative paths: GNU tar reads "C:\..." as a remote host, Windows' bsdtar does not.
-      { command: "tar", args: ["-xf", "base.tar", "-C", "base"], cwd: temporary },
-      { stdio: "pipe", timeoutMs },
-    );
-    if (!extracted.isSuccess) {
-      throw new BuildError("Could not unpack the baseline with tar.");
-    }
-    const files = (await git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...paths])).split(
-      "\0",
-    );
-    await mapConcurrent(files.filter(Boolean), 16, async (path) => {
-      const target = join(working, path);
-      await mkdir(dirname(target), { recursive: true });
-      try {
-        await copyFile(join(root, path), target);
-      } catch (error) {
-        // An unstaged deletion is still in the index.
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-          throw error;
+    const copyWorking = async () => {
+      const files = (await git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...paths])).split(
+        "\0",
+      );
+      await mapConcurrent(files.filter(Boolean), 16, async (path) => {
+        const target = join(working, path);
+        await mkdir(dirname(target), { recursive: true });
+        try {
+          await copyFile(join(root, path), target);
+        } catch (error) {
+          // An unstaged deletion is still in the index.
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+            throw error;
+          }
         }
+      });
+    };
+    const diff = await runGit(["diff", "--quiet", base, "--", ...paths], root, timeoutMs);
+    const untracked = diff.isSuccess
+      ? await git(["ls-files", "-z", "--others", "--exclude-standard", "--", ...paths])
+      : "changed";
+    if (diff.isSuccess && untracked.length === 0) {
+      await copyWorking();
+      const single = await build(working);
+      return await analyze(base, single, single);
+    }
+    const unpackBaseline = async () => {
+      await mkdir(baseline);
+      await git(["archive", "--format=tar", `--output=${archive}`, base, "--", ...paths]);
+      const extracted = await execute(
+        // Relative paths: GNU tar reads "C:\..." as a remote host, Windows' bsdtar does not.
+        { command: "tar", args: ["-xf", "base.tar", "-C", "base"], cwd: temporary },
+        { stdio: "pipe", timeoutMs },
+      );
+      if (!extracted.isSuccess) {
+        throw new BuildError("Could not unpack the baseline with tar.");
       }
-    });
-    const before = await build(baseline);
-    // Wait for each build to finish before cleanup, including when either fails.
-    const after = await build(working);
-    return await analyze(base, before, after);
+    };
+    await Promise.all([unpackBaseline(), copyWorking()]);
+    // Wait for both builds to finish before cleanup, including when either fails.
+    const [beforeResult, afterResult] = await Promise.allSettled([build(baseline), build(working)]);
+    if (beforeResult.status === "rejected") {
+      throw beforeResult.reason;
+    }
+    if (afterResult.status === "rejected") {
+      throw afterResult.reason;
+    }
+    return await analyze(base, beforeResult.value, afterResult.value);
   } finally {
     await rm(temporary, { recursive: true, force: true, maxRetries: 3 });
   }
