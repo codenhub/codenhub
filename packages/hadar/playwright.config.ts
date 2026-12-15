@@ -40,7 +40,18 @@ export default defineConfig({
     },
     {
       name: "webkit",
-      use: { ...devices["Desktop Safari"] },
+      use: {
+        ...devices["Desktop Safari"],
+        // WebKit's page crashes now and then on Back during a view transition (see AGENTS.md), so the main
+        // playground page starts without them. The view transition test turns them back on.
+        storageState: {
+          cookies: [],
+          origins: [5187, 5188].map((port) => ({
+            origin: `http://localhost:${port}`,
+            localStorage: [{ name: "hadar-playground-still", value: "1" }],
+          })),
+        },
+      },
     },
   ],
 });

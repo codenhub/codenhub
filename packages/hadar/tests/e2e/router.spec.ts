@@ -194,6 +194,13 @@ for (const { port, label } of servers) {
       page,
       browserName,
     }) => {
+      if (browserName === "webkit") {
+        // The WebKit project starts the page without view transitions; this test is about them.
+        await page.evaluate(() => localStorage.removeItem("hadar-playground-still"));
+        await page.reload();
+        await expect(page.locator("#title")).toHaveText("Home");
+        await markDocument(page);
+      }
       // Records the view transition class React gives the page for each navigation, which the playground
       // maps from the navigation's transition type.
       await page.evaluate(() => {
