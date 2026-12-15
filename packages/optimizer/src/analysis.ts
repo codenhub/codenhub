@@ -34,6 +34,8 @@ export const encoding = {
   bundler: BUNDLER,
   gzipLevel: 9,
   brotliQuality: 11,
+  largeBundleBytes: 1_048_576,
+  largeBrotliQuality: 4,
   zlib: process.versions.zlib,
   brotli: process.versions.brotli,
 };
@@ -49,10 +51,11 @@ export function measureCode(source: string, cache?: Map<string, Encoded>): Encod
     return cached;
   }
   const code = Buffer.from(source);
+  const brotliQuality = code.length > encoding.largeBundleBytes ? encoding.largeBrotliQuality : encoding.brotliQuality;
   const result = {
     minified: code.length,
     gzip: gzipSync(code, { level: encoding.gzipLevel }).length,
-    brotli: brotliCompressSync(code, { params: { [constants.BROTLI_PARAM_QUALITY]: encoding.brotliQuality } }).length,
+    brotli: brotliCompressSync(code, { params: { [constants.BROTLI_PARAM_QUALITY]: brotliQuality } }).length,
     sha256,
   };
   cache?.set(sha256, result);
@@ -185,6 +188,9 @@ export async function search(
   current: Analysis,
   cache = new Map<string, Encoded>(),
 ): Promise<Candidate[]> {
+  if ((current.consumers[0]?.size.minified ?? 0) > encoding.largeBundleBytes) {
+    return [];
+  }
   if (!entry.sideEffectFree) {
     const candidate = await withoutSideEffects(entry, current, cache);
     return candidate ? [candidate] : [];
@@ -195,28 +201,35 @@ export async function search(
     .sort();
   const candidates: Candidate[] = [];
   const sources = new Map<Candidate, Variant>();
-  const plans = await Promise.all(modules.map((file) => planVariants(file, entry.root, entry.packageName)));
+  const seen = new Set<string>();
+  const plans = await Promise.all(modules.map((file) => planVariants(file, entry.root)));
   for (const variant of plans.flat()) {
     const file = resolve(entry.root, variant.file);
     // oxlint-disable-next-line no-await-in-loop -- each variant already bundles all affected consumers in parallel.
-    const consumers = await tryVariants(entry, current, [variant], cache);
+    const consumers = await tryVariants(entry, current, [variant], cache, true);
+    if (!consumers) {
+      continue;
+    }
+    const signature = `${variant.file}\0${consumers.map((c) => c.size.sha256).join(",")}`;
+    if (seen.has(signature)) {
+      continue;
+    }
+    seen.add(signature);
     const { changes } = compare(
       current.consumers.map((c) => c.size),
       consumers.map((c) => c.size),
     );
-    if (changes.some((change) => change.delta !== null && change.delta < 0)) {
-      const candidate = {
-        kind: variant.kind,
-        records: variant.records,
-        file: variant.file,
-        declarations: variant.names,
-        path: current.paths.get(file)!.map((id) => relative(entry.root, id).replaceAll("\\", "/")),
-        consumers,
-        changes,
-      };
-      candidates.push(candidate);
-      sources.set(candidate, variant);
-    }
+    const candidate = {
+      kind: variant.kind,
+      records: variant.records,
+      file: variant.file,
+      declarations: variant.names,
+      path: current.paths.get(file)!.map((id) => relative(entry.root, id).replaceAll("\\", "/")),
+      consumers,
+      changes,
+    };
+    candidates.push(candidate);
+    sources.set(candidate, variant);
   }
   // Standalone savings overlap. Rank by the largest single reduction, never their sum.
   const best = (candidate: Candidate) => Math.min(...candidate.changes.map((change) => change.delta ?? 0));
@@ -226,14 +239,16 @@ export async function search(
     const pair = [first, second];
     const variants = pair.map((item) => sources.get(item)!);
     // oxlint-disable-next-line no-await-in-loop -- a pair already rebundles all its consumers concurrently.
-    const consumers = await tryVariants(entry, current, variants, cache);
+    const consumers = await tryVariants(entry, current, variants, cache, true);
+    if (!consumers) {
+      continue;
+    }
     const { changes } = compare(
       current.consumers.map((c) => c.size),
       consumers.map((c) => c.size),
     );
     // A transfer improvement can break a tie on parsed size. Never add savings.
     if (
-      changes.some(({ delta }) => delta !== null && delta < 0) &&
       candidates.every((item) =>
         consumers.some((c, i) => measures.some((metric) => c.size[metric] < item.consumers[i].size[metric])),
       )
@@ -272,14 +287,14 @@ async function withoutSideEffects(entry: Entry, current: Analysis, cache: Map<st
     name: "codenhub-side-effect-free",
     transform: (_code, id) => (own(id) === undefined ? null : { moduleSideEffects: false }),
   };
-  const consumers = await tryVariants(entry, current, [{ file: entry.file, plugin }], cache);
+  const consumers = await tryVariants(entry, current, [{ file: entry.file, plugin }], cache, true);
+  if (!consumers) {
+    return;
+  }
   const { changes } = compare(
     current.consumers.map((c) => c.size),
     consumers.map((c) => c.size),
   );
-  if (!changes.some((change) => change.delta !== null && change.delta < 0)) {
-    return;
-  }
   // A dropped package module counts when it contributed bytes, so one that only re-exports never does. A dropped
   // dependency stops running because the package module importing it was dropped, so that module is the one named.
   const dropped = new Set<string>();
@@ -346,20 +361,34 @@ async function tryVariants(
   current: Analysis,
   variants: Pick<Variant, "file" | "plugin">[],
   cache: Map<string, Encoded>,
-): Promise<Consumer[]> {
+  requireSaving = false,
+): Promise<Consumer[] | undefined> {
   const files = variants.map((variant) => resolve(entry.root, variant.file));
   const plugins = variants.map((variant) => variant.plugin);
-  const consumers = await Promise.all(
+  const bundled = await Promise.all(
     current.consumers.map(async (consumer) => {
       const names = consumer.size.names;
       if (!files.some((file) => consumer.modules.includes(file))) {
-        return { ...consumer, size: { ...consumer.size } };
+        return { consumer };
       }
       const chunk = await bundleConsumer(entry.file, entry.peers ?? [], names.length ? names : undefined, plugins);
+      return { consumer, chunk, minified: Buffer.byteLength(chunk.code, "utf8") };
+    }),
+  );
+  // Skip compression and source-map attribution when no minified consumer shrank.
+  if (requireSaving && !bundled.some((item) => item.chunk && item.minified < item.consumer.size.minified)) {
+    return undefined;
+  }
+  const consumers = await Promise.all(
+    bundled.map(async ({ consumer, chunk }) => {
+      if (!chunk) {
+        return { ...consumer, size: { ...consumer.size } };
+      }
+      const names = consumer.size.names;
       return {
         size: await measure(chunk, names, entry.root, cache),
         code: chunk.code,
-        modules: chunk.moduleIds,
+        modules: chunk.moduleIds.map((id) => resolve(id)),
         timing: timingInput(entry, chunk, names, plugins),
       };
     }),

@@ -1,4 +1,5 @@
 import { cpus } from "node:os";
+import { resolve } from "node:path";
 
 import { analyze, compare, encoding, hash, search, type measureCode, type Consumer, type Entry } from "./analysis.ts";
 import { analyzeApplication, type Application } from "./application.ts";
@@ -141,6 +142,15 @@ async function compareConsumers(
   return { changes, removed, outcome, reason, timings, timingPeers: [...timingPeers].sort() };
 }
 
+function sameEntry(left: Entry, right: Entry): boolean {
+  return (
+    resolve(left.file) === resolve(right.file) &&
+    resolve(left.root) === resolve(right.root) &&
+    Boolean(left.sideEffectFree) === Boolean(right.sideEffectFree) &&
+    JSON.stringify(left.peers ?? []) === JSON.stringify(right.peers ?? [])
+  );
+}
+
 /** Analyze two ESM projects. Reports never contain bundle source, filesystem roots or fixture inputs. */
 export async function optimize(baseline: Project, working: Project, workloads?: Workloads, timeoutMs?: number) {
   // A single run uses fixed encoders. Source attribution still uses each chunk's own map.
@@ -155,10 +165,13 @@ export async function optimize(baseline: Project, working: Project, workloads?: 
       packageName: working.name,
       combinations: [...(current.combinations ?? []), ...combinations],
     };
-    const [before, after] = await Promise.all([
-      original ? analyze({ ...original, combinations: options.combinations }, encoded) : undefined,
-      analyze(options, encoded),
-    ]);
+    const single = original && sameEntry(original, options) ? await analyze(options, encoded) : undefined;
+    const [before, after] = single
+      ? [single, single]
+      : await Promise.all([
+          original ? analyze({ ...original, combinations: options.combinations }, encoded) : undefined,
+          analyze(options, encoded),
+        ]);
     const cache = observations();
     const comparison = await compareConsumers(
       name,
@@ -168,8 +181,12 @@ export async function optimize(baseline: Project, working: Project, workloads?: 
       workloads,
       timeoutMs,
     );
+    const oversized = (after.consumers[0]?.size.minified ?? 0) > encoding.largeBundleBytes;
+    const searchSkipped = oversized
+      ? `Entry exceeds ${encoding.largeBundleBytes} B minified; search skipped and Brotli used quality ${encoding.largeBrotliQuality}.`
+      : undefined;
     const candidates = [];
-    for (const candidate of await search(options, after, encoded)) {
+    for (const candidate of oversized ? [] : await search(options, after, encoded)) {
       const { file, declarations, path, consumers } = candidate;
       candidates.push({
         kind: candidate.kind,
@@ -188,6 +205,7 @@ export async function optimize(baseline: Project, working: Project, workloads?: 
       baseline: sizes(before?.consumers ?? []),
       working: sizes(after.consumers),
       missing: after.missing,
+      ...(searchSkipped ? { searchSkipped } : {}),
       ...comparison,
       candidates,
     };
@@ -196,7 +214,7 @@ export async function optimize(baseline: Project, working: Project, workloads?: 
   for (const app of working.applications ?? []) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- check applications before starting expensive timing trials.
-      applications.push(await analyzeApplication(app, baseline, working));
+      applications.push(await analyzeApplication(app, baseline, working, encoded));
     } catch (cause) {
       throw new ApplicationError(
         "Could not bundle the application. Check its ESM entry and imports against both builds.",
