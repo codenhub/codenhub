@@ -134,6 +134,8 @@ function NoteSearch() {
 
 The setter takes the value as the route's `search` function returns it, such as a number for `page`, or a function of the current value.
 
+A write still waiting when Back or Forward moves to another entry is dropped, and the value follows that entry, so the text typed on one entry never lands on another. A write waiting through a navigation that moves to a new entry, such as a link to another tab, is written over the new URL.
+
 ## Links
 
 `<Link>` renders an `<a>` whose `href` is built from a pattern, its params, and its search values, all checked against your routes:

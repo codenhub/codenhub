@@ -625,6 +625,40 @@ describe("useSearchState", () => {
     expect(text()).toBe("5");
   });
 
+  it("drops a pending edit when Back or Forward moves to another entry, leaving that entry as it was", async () => {
+    vi.useFakeTimers();
+    const set = setup(100);
+    await go("/?page=2");
+    await go("/?page=3");
+    act(() => set(9));
+    let back!: Promise<unknown>;
+    await act(async () => {
+      back = navigation.back().finished;
+    });
+    await back;
+    expect(text()).toBe("2");
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(navigation.historyUrls).toEqual([
+      "https://app.test/",
+      "https://app.test/?page=2",
+      "https://app.test/?page=3",
+    ]);
+    expect(navigation.currentEntry.url).toBe("https://app.test/?page=2");
+    act(() => set(7));
+    let forward!: Promise<unknown>;
+    await act(async () => {
+      forward = navigation.forward().finished;
+    });
+    await forward;
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(text()).toBe("3");
+    expect(navigation.currentEntry.url).toBe("https://app.test/?page=3");
+  });
+
   it("keeps the latest edit when an earlier navigation finishes", async () => {
     vi.useFakeTimers();
     const set = setup(100);

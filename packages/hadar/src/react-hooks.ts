@@ -245,11 +245,16 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
   ) => void,
 ] {
   type Value = SearchStateValue<P, K>;
+  const router = useRouterContext("useSearchState()");
   const { search, setSearch } = useRoute(pattern);
   const parsed = search[key];
   const debounce = options?.debounce ?? 0;
   const field = useMemo(() => ({ pattern, key, setSearch }), [pattern, key, setSearch]);
-  type Edit = { field: typeof field; value: Value; timer?: ReturnType<typeof setTimeout> };
+  type Edit = {
+    field: typeof field;
+    value: Value;
+    timer?: ReturnType<typeof setTimeout> | undefined;
+  };
   const [edit, setEdit] = useState<Edit | null>(null);
   // A second functional update in the same event must see the first, even before React renders it.
   const pending = useRef<Edit | null>(null);
@@ -263,6 +268,20 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
       pending.current = null;
     },
     [field],
+  );
+  // Back or Forward lands on another entry, which the waiting write would replace with the value typed on the one
+  // left; it is dropped instead, and the value follows the entry.
+  useEffect(
+    () =>
+      router.subscribe((_state, kind) => {
+        const waiting = pending.current;
+        if ((kind === "back" || kind === "forward") && waiting?.timer !== undefined) {
+          clearTimeout(waiting.timer);
+          pending.current = null;
+          setEdit(null);
+        }
+      }),
+    [router],
   );
 
   const setValue = useCallback(
@@ -290,7 +309,10 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
         }
       };
       if (debounce > 0) {
-        write.timer = setTimeout(() => void commit(), debounce);
+        write.timer = setTimeout(() => {
+          write.timer = undefined;
+          void commit();
+        }, debounce);
       } else {
         void commit();
       }
