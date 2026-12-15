@@ -1,10 +1,10 @@
 // The payload a server-rendered page carries for the router: its encoding into script text, and the queue the
 // browser reads it from. Shared by `./server`, the React provider, and the router.
 import { RouterError, type RouterErrorCode } from "./errors";
-import { report, type ReadsInfo } from "./inspect";
+import { report } from "./inspect";
 import { isThenable, type RenderSnapshot, type Serializer, type SlotOutcome, type SlotView } from "./internal";
 import { isNotFound, NotFound } from "./route";
-import { encodeReads } from "./tracking";
+import { encodeReads, type EncodedReadSet } from "./tracking";
 
 /** The global array the scripts push their entries to. */
 export const QUEUE_NAME = "__hadar";
@@ -22,7 +22,7 @@ export const jsonSerializer: Serializer = {
 };
 
 /** What a hook read, as the payload holds it. */
-export type EncodedReads = ReadsInfo;
+export type EncodedReads = EncodedReadSet;
 
 /** An error as the payload holds it: never its stack, cause, or own properties, and a generic message unless known. */
 export interface ErrorRecord {
