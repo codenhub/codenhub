@@ -101,6 +101,23 @@ describe("parseSizeReport", () => {
       );
     }
   });
+  it("writes each import list on one line when it fits in 120 columns, as oxfmt prints it", () => {
+    const report = structuredClone(REPORT);
+    const long = Array.from({ length: 12 }, (_, i) => `export${i}`);
+    report.entrypoints["."].marginals = [
+      { imports: ["create", "helper"], before: 700, after: 699, marginal: -1 },
+      { imports: long, before: 700, after: 710, marginal: 10 },
+    ];
+    const written = serializeSizeReport(report);
+    expect(written).toContain('          "imports": ["create", "helper"],\n');
+    // Twelve names run past 120 columns, so they stay one to a line.
+    expect(written).toContain(
+      `          "imports": [\n${long.map((name) => `            "${name}"`).join(",\n")}\n          ],\n`,
+    );
+    expect(written.split("\n").every((line) => line.length <= 120)).toBe(true);
+    expect(parseSizeReport(written, "size.json")).toEqual(report);
+  });
+
   it("reads back what serializeSizeReport writes", () => {
     expect(parseSizeReport(serializeSizeReport(REPORT), "size.json")).toEqual(REPORT);
   });
