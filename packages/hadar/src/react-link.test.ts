@@ -147,9 +147,18 @@ describe("Link", () => {
     await vi.waitFor(() => expect(control).toHaveBeenCalledOnce());
     expect(preload).not.toHaveBeenCalled();
     expect(load).not.toHaveBeenCalled();
+    // Any pending mark, even one removed before the navigation settles.
+    const marked: (string | null)[] = [];
+    const observer = new MutationObserver((records) => marked.push(...records.map((record) => record.attributeName)));
+    if (csv) {
+      observer.observe(csv, { attributes: true });
+    }
     await act(async () => {
       void navigation.navigate("/api/export.csv");
     });
+    observer.disconnect();
+    expect(navigation.loads).toEqual(["https://app.test/api/export.csv"]);
+    expect(marked).not.toContain("data-pending");
     expect(csv?.hasAttribute("data-pending")).toBe(false);
     expect(load).not.toHaveBeenCalled();
   });
