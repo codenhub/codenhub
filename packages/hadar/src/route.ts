@@ -90,7 +90,8 @@ export class Redirect extends Error {
  *   `external: true` states that the app trusts `to`, so a URL of another origin is followed: the browser loads it
  *   as a document, without asking blockers again, and `router.load` returns it as an absolute `redirect`. Pass only
  *   a URL the app built or checked, such as a client's registered redirect URI, never one read from the request,
- *   such as a `next` query value, which would make the app an open redirect.
+ *   such as a `next` query value, which would make the app an open redirect. A `javascript:`, `data:`, or
+ *   `vbscript:` URL fails with `router.invalid_target` even when external.
  * @returns The redirect, which the router builds into a URL under its `basePath` for a pattern.
  */
 export function redirect<P extends RouteTarget<RegisteredRouter> | URL>(

@@ -6,7 +6,7 @@ order: 1
 
 # Declare routes
 
-Routes are a tree of `route()` calls passed to `createRouter`. Each one has a pattern, options, and, for a layout, its children after the options. The options are a `component` to render, with an `errorComponent` and a `pendingComponent` (from `hadar/react`); a `search` function or schema and a `params` parser; the `guard`, `preload`, `load`, and `action` hooks; and `notFound` and `staleTime`. The notes app grows into this:
+Routes are a tree of `route()` calls passed to `createRouter`. Each one has a pattern, options, and, for a layout, its children after the options. The options are a `component` to render, with an `errorComponent` and a `pendingComponent` (from `hadar/react`); a `search` function or schema and a `params` parser; the `guard`, `preload`, `load`, and `action` hooks; and `notFound`, `staleTime`, and `acceptCrossSite`, which lets an action take a [form another site posts](forms.md#submissions-from-other-sites). The notes app grows into this:
 
 ```ts
 import { createRouter, route } from "hadar";

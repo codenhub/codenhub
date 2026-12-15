@@ -334,7 +334,8 @@ export interface RouteHooks<
    * is kept while the page is on screen, and a navigation keeps it when the route's own params and the search
    * values the hook read are unchanged, its `parent` is unchanged if it read it, and it is younger than
    * `staleTime`, as for a layout whose child changes or a filter it does not read; a hook that reads every value,
-   * such as by spreading `search`, or that has not finished, loads again on any change, and one that reads
+   * such as by spreading `search`, or that has not finished, loads again on any change, and one that takes
+   * `params` or `search` at all loads again when a key comes or goes, since `in` leaves no trace; one that reads
    * `location` on any change of the query, values no route parses included. A navigation to the page on screen
    * loads it again. An error it throws is thrown where the data is read; throw `notFound()` for a record that
    * does not exist.
@@ -355,11 +356,13 @@ export interface RouteHooks<
    * them elsewhere, throw `redirect()`, whose target replaces the current history entry; to let the URL fall
    * through to the next route that matches it, such as a `/*` catch-all, throw `notFound()`; to show the route,
    * return. Parents are asked before their children, and nothing is shown until every one has answered. Any other
-   * error makes the navigation fail, and the route stays hidden.
+   * error shows in place of the route and those below it, through the nearest `errorComponent` in React, and
+   * their `load` hooks do not run; `router.load` rejects with it.
    *
-   * A guard runs again only when what it read changed: a param or search value it read, or the URL when it read
-   * `location`. It always runs again on Back and Forward, `reload()`, `invalidate()`, a form submission, and the
-   * first navigation. The router does not watch `context`: after sign-in or sign-out, call `router.invalidate()`.
+   * A guard runs again only when what it read changed: a param or search value it read, a key that comes or goes
+   * in `params` or `search` when it took them, or the URL when it read `location`. It always runs again on Back and
+   * Forward, `reload()`, `invalidate()` without a filter or with one that selects its level, a form submission, and
+   * the first navigation. The router does not watch `context`: after sign-in or sign-out, call `router.invalidate()`.
    */
   readonly guard?:
     | ((context: HookContext<FullPattern, Search, Merge<ParentParams, Params>>) => void | Promise<void>)
@@ -1031,12 +1034,14 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
   /**
    * Forgets `load` results the router keeps, of the pages in the history and of the pages links preloaded, and
    * loads them again on the page on screen, as `reload()` does, such as after the app changed data that several
-   * pages show; every guard of the page runs again. Without `filter`, every result; with a pattern, the results
+   * pages show; without a filter, every guard of the page runs again, and with one, only the guards of the levels
+   * it selects and those whose inputs changed. Without `filter`, every result; with a pattern, the results
    * of the levels of that pattern, such as `"/users/:id"` or `"(auth)"`, not of the routes below it; with a
    * function, those of the matches it returns `true` for. A result on screen that nothing invalidated and that
    * does not depend on one that was is kept.
    *
-   * @returns What `reload()` returns.
+   * @returns What `reload()` returns; `true` at once when a filter selects nothing on screen, which then only
+   *   forgets the kept results.
    * @throws {RouterError} Rejects with `router.no_navigation` without a navigation.
    */
   invalidate(filter?: RoutePattern<Router<Routes>> | ((match: RouteMatch) => boolean)): Promise<boolean>;
