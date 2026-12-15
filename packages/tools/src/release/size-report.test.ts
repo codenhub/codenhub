@@ -111,7 +111,9 @@ describe("parseSizeReport", () => {
     const written = serializeSizeReport(report);
     expect(written).toContain('          "imports": ["create", "helper"],\n');
     // Twelve names run past 120 columns, so they stay one to a line.
-    expect(written).toContain(`          "imports": [\n            "export0",\n`);
+    expect(written).toContain(
+      `          "imports": [\n${long.map((name) => `            "${name}"`).join(",\n")}\n          ],\n`,
+    );
     expect(written.split("\n").every((line) => line.length <= 120)).toBe(true);
     expect(parseSizeReport(written, "size.json")).toEqual(report);
   });
