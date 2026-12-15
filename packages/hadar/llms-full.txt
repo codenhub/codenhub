@@ -332,7 +332,7 @@ A value given to a link or `navigate` can be any value the route reads, includin
 
 ### With a schema
 
-`search` also takes a [Standard Schema](https://standardschema.dev), such as one from zod, Valibot, or ArkType, and the schema's output type becomes the route's search values. The schema receives the query as an object of strings, with a repeated key as an array of them, so give it coercions and defaults:
+`search` also takes a [Standard Schema](https://standardschema.dev), such as one from zod, Valibot, or ArkType, and the schema's output type becomes the route's search values. The schema receives the query as an object of strings, with a repeated key as an array of them, so give it coercions and defaults. A key given once arrives as a string; when the schema rejects it there, the router tries it again as a list of one, so `z.array(z.string()).default([])` reads `?tag=react` as `["react"]`:
 
 ```ts
 import { z } from "zod";

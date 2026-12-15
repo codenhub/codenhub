@@ -1999,6 +1999,38 @@ describe("search schemas", () => {
     expect(router.href("/list", { search: { page: 1, tags: ["a"] } })).toBe("/list?tags=a");
   });
 
+  // `tag` must be an array of strings, and defaults to none, as `z.array(z.string()).default([])` declares it.
+  const tagged = schema((input) =>
+    input.tag === undefined || Array.isArray(input.tag)
+      ? { value: { tag: (input.tag as string[] | undefined) ?? [] } }
+      : { issues: [{ message: "Expected array", path: ["tag"] }] },
+  );
+
+  it("reads a single value of a list key as a list of one", () => {
+    const router = createRouter({ routes: [route("/list", { search: tagged })] });
+    expect(router.match("/list?tag=react")[0]?.search).toEqual({ tag: ["react"] });
+    expect(router.match("/list?tag=react&tag=vue")[0]?.search).toEqual({ tag: ["react", "vue"] });
+  });
+
+  it("keeps a list of one in hrefs", () => {
+    const router = createRouter({ routes: [route("/list", { search: tagged })] });
+    expect(router.href("/list", { search: { tag: ["react"] } })).toBe("/list?tag=react");
+    expect(router.href("/list", { search: { tag: [] } })).toBe("/list");
+  });
+
+  it("leaves out a single value the schema rejects as a list too", () => {
+    const numbers = schema((input) =>
+      input.n === undefined || (Array.isArray(input.n) && input.n.every((value) => /^\d+$/.test(String(value))))
+        ? {
+            value: { n: ((input.n as string[] | undefined) ?? []).map(Number) },
+          }
+        : { issues: [{ message: "Expected digits", path: ["n"] }] },
+    );
+    const router = createRouter({ routes: [route("/list", { search: numbers })] });
+    expect(router.match("/list?n=abc")[0]?.search).toEqual({ n: [] });
+    expect(router.match("/list?n=4")[0]?.search).toEqual({ n: [4] });
+  });
+
   it("throws router.invalid_search where the values are read when the schema still rejects them", () => {
     const required = schema((input) =>
       input.id === undefined ? { issues: [{ message: "Required", path: ["id"] }] } : { value: { id: input.id } },
