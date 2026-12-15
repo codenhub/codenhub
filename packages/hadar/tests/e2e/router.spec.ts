@@ -13,6 +13,8 @@ import {
   WEBKIT_TRAVERSAL_BUG,
 } from "./helpers";
 
+const WEBKIT_LINUX_NO_CONTENT_CRASH = "WebKit on Linux crashes when a navigation is answered with no document.";
+
 for (const { port, label } of servers) {
   const origin = `http://localhost:${port}`;
 
@@ -123,7 +125,11 @@ for (const { port, label } of servers) {
     // Navigation API's promises for that navigation, even after a newer one; Chromium and WebKit abort them then.
     test("resolves a navigation the server answered with no document to false once another starts", async ({
       page,
+      browserName,
     }) => {
+      // The WebKit build Playwright runs on Linux aborts on a failed assertion about the navigation's identifier when a
+      // Navigation API navigation gets a 204 (Playwright 1.63.0, WebKit 26.6, CI, December 2026); WebKit on Windows passes.
+      test.fixme(browserName === "webkit" && process.platform === "linux", WEBKIT_LINUX_NO_CONTENT_CRASH);
       await page.route(`${origin}/app/no-content`, (route) => route.fulfill({ status: 204, body: "" }));
       await page.waitForFunction(() => window.playgroundRouter !== undefined);
       await page.evaluate(() => {
