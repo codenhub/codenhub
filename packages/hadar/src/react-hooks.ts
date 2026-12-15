@@ -231,7 +231,9 @@ type SearchStateValue<P extends string, K extends keyof RouteSearch<RegisteredRo
  * @param pattern - The route's full pattern.
  * @param key - The search key.
  * @param options - `debounce`, in milliseconds. @defaultValue `0`
- * @returns The value and its setter, which takes a value or a function of the current one.
+ * @returns The value and its setter, which takes a value or a function of the current one, and other search values of
+ * the route to write in the same navigation, where `undefined` removes one; with `debounce`, the latest call's are
+ * written.
  * @throws {RouterError} `router.inactive_route` when the route is not active.
  */
 export function useSearchState<P extends RoutePattern, K extends keyof RouteSearch<RegisteredRouter, P> & string>(
@@ -242,6 +244,7 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
   value: RouteSearch<RegisteredRouter, P>[K],
   setValue: (
     next: SearchStateValue<P, K> | ((current: RouteSearch<RegisteredRouter, P>[K]) => SearchStateValue<P, K>),
+    extra?: SearchValues<RegisteredRouter, P>,
   ) => void,
 ] {
   type Value = SearchStateValue<P, K>;
@@ -285,7 +288,7 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
   );
 
   const setValue = useCallback(
-    (next: Value | ((current: Value) => Value)) => {
+    (next: Value | ((current: Value) => Value), extra?: SearchValues<RegisteredRouter, P>) => {
       const previous = pending.current;
       const current = previous ? previous.value : latest.current;
       const value = typeof next === "function" ? (next as (current: Value) => Value)(current) : next;
@@ -296,7 +299,7 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
       const commit = async (): Promise<void> => {
         try {
           // A computed property loses its key type. The setter takes the parsed type even for a custom parser.
-          const update = { [field.key]: value } as unknown as SearchValues<RegisteredRouter, P>;
+          const update = { ...extra, [field.key]: value } as unknown as SearchValues<RegisteredRouter, P>;
           await field.setSearch(update, { replace: true });
         } catch (error) {
           report(error);

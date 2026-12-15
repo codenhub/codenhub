@@ -132,7 +132,7 @@ function NoteSearch() {
 }
 ```
 
-The setter takes the value as the route's `search` function returns it, such as a number for `page`, or a function of the current value.
+The setter takes the value as the route's `search` function returns it, such as a number for `page`, or a function of the current value. A second argument writes other search values of the route in the same navigation, typed as in `setSearch`, where `undefined` removes one, so a new query can return the list to its first page: `setQ(event.target.value, { page: undefined })`. With `debounce`, the values of the latest call are written with the value.
 
 A write still waiting when Back or Forward moves to another entry is dropped, and the value follows that entry, so the text typed on one entry never lands on another. A write waiting through a navigation that moves to a new entry, such as a link to another tab, is written over the new URL.
 

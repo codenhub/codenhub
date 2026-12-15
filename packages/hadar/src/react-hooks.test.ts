@@ -558,7 +558,10 @@ describe("usePendingLocation", () => {
 
 describe("useSearchState", () => {
   const setup = (debounce?: number) => {
-    type SetPage = (value: number | ((current: number) => number)) => void;
+    type SetPage = (
+      value: number | ((current: number) => number),
+      extra?: { readonly page?: number | undefined; readonly tab?: string | undefined },
+    ) => void;
     let write!: SetPage;
     const Page = (): ReactNode => {
       // This test router parses a numeric page, unlike the registered playground router.
@@ -572,8 +575,35 @@ describe("useSearchState", () => {
         search: (query) => ({ page: Number(query.get("page") ?? 1), tab: query.get("tab") ?? "" }),
       }),
     ]);
-    return (value: Parameters<typeof write>[0]): void => write(value);
+    return (...args: Parameters<typeof write>): void => write(...args);
   };
+
+  it("writes other search values in the same navigation, removing one given undefined", async () => {
+    const set = setup();
+    await go("/?page=3&tab=posts");
+    const navigate = vi.spyOn(navigation, "navigate");
+    await act(async () => {
+      set(2, { tab: undefined });
+    });
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigation.currentEntry.url).toBe("https://app.test/?page=2");
+  });
+
+  it("writes the latest call's other values with the debounced value", async () => {
+    vi.useFakeTimers();
+    const set = setup(100);
+    await go("/?page=3&tab=posts");
+    const navigate = vi.spyOn(navigation, "navigate");
+    act(() => {
+      set(4, { tab: "likes" });
+      set(5, { tab: undefined });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigation.currentEntry.url).toBe("https://app.test/?page=5");
+  });
 
   it("writes synchronously by default and follows external navigations while idle", async () => {
     const set = setup();

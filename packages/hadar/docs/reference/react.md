@@ -208,7 +208,7 @@ export declare function useSearchState<P extends RoutePattern, K extends keyof R
     readonly debounce?: number | undefined;
 }): [
     value: RouteSearch<RegisteredRouter, P>[K],
-    setValue: (next: SearchStateValue<P, K> | ((current: RouteSearch<RegisteredRouter, P>[K]) => SearchStateValue<P, K>)) => void
+    setValue: (next: SearchStateValue<P, K> | ((current: RouteSearch<RegisteredRouter, P>[K]) => SearchStateValue<P, K>), extra?: SearchValues<RegisteredRouter, P>) => void
 ];
 ```
 
@@ -220,7 +220,7 @@ A search value of an active route as local state, such as for a search box: the 
 - `key` — The search key.
 - `options` — `debounce`, in milliseconds.
 
-**Returns** — The value and its setter, which takes a value or a function of the current one.
+**Returns** — The value and its setter, which takes a value or a function of the current one, and other search values of the route to write in the same navigation, where `undefined` removes one; with `debounce`, the latest call's are written.
 
 **Throws** — `RouterError` — `router.inactive_route` when the route is not active.
 
