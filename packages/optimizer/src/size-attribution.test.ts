@@ -1,3 +1,7 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import type { OutputChunk } from "rolldown";
 import { expect, it } from "vitest";
 
@@ -20,4 +24,38 @@ it.each([
   ["a Windows path", String.raw`C:\app\node_modules\a\node_modules\lib\index.js`, "node_modules/lib"],
 ])("charges %s to the innermost package", async (_, source, owner) => {
   await expect(attributeBytes(chunk(source), "/app")).resolves.toEqual({ [owner]: { bytes: 3 } });
+});
+
+it("updates declaration attribution when a source file changes on disk", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "attr-"));
+  try {
+    const file = join(dir, "index.js");
+    const mapped = {
+      code: "abc",
+      map: { mappings: "AAAa", sources: [file] },
+    } as unknown as OutputChunk;
+    await writeFile(file, "export const alpha = 1;\n");
+    expect(await attributeBytes(mapped, dir)).toEqual({
+      "index.js": { bytes: 3, declarations: { alpha: 3 } },
+    });
+    // Second call with identical content hits the cache and keeps the exact breakdown.
+    expect(await attributeBytes(mapped, dir)).toEqual({
+      "index.js": { bytes: 3, declarations: { alpha: 3 } },
+    });
+    // Editing the file on disk invalidates the cached index by content hash.
+    await writeFile(file, "export const beta = 1;\n");
+    expect(await attributeBytes(mapped, dir)).toEqual({
+      "index.js": { bytes: 3, declarations: { beta: 3 } },
+    });
+    // Non-ASCII code still counts exact UTF-8 bytes, not UTF-16 code units.
+    const utf8 = {
+      code: "aé",
+      map: { mappings: "AAAa,CAAA", sources: [file] },
+    } as unknown as OutputChunk;
+    expect(await attributeBytes(utf8, dir)).toEqual({
+      "index.js": { bytes: 3, declarations: { beta: 3 } },
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
