@@ -168,6 +168,8 @@ Plain `<a href>` elements already navigate through the router once it is started
 const unenhance = enhanceLinks(router, document.querySelector("nav")!);
 ```
 
+A link that only moves within the page, such as a skip link with `href="#main"`, or `href=""`, is not a link to a page: it gets none of these attributes and never preloads.
+
 For a framework of your own, `getLinkState(router, href)` and `linkAttributes(state)` compute those attributes for one link, and `preloadOnIntent(element, preload)` and `preloadInViewport(element, preload)` attach the preloading.
 
 ### Testing and running outside a browser

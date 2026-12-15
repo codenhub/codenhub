@@ -221,6 +221,20 @@ describe("enhanceLinks", () => {
     expect(preloaded()).toEqual(["tauri://localhost/users"]);
   });
 
+  it("leaves fragment-only links unmarked and unpreloaded", async () => {
+    const { router, preloaded } = await startAt("https://app.test/users/1");
+    const anchors = links(
+      '<a href="#main" data-preload="viewport">a</a><a href="">b</a><a href="#">c</a><a href="/users/1">d</a>',
+    );
+    enhance(router);
+    expect(states(anchors)).toEqual(["", "", "", "aria-current data-active"]);
+    expect(anchors.map(observed)).toEqual([false, false, false, false]);
+    for (const anchor of anchors) {
+      anchor.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    }
+    expect(preloaded()).toEqual(["https://app.test/users/1"]);
+  });
+
   it("removes everything once stopped", async () => {
     const { router, preloaded } = await startAt("https://app.test/users");
     const [anchor, viewport] = links('<a href="/users">users</a><a href="/about" data-preload="viewport">about</a>');

@@ -128,6 +128,14 @@ describe("getLinkState", () => {
     expect(getLinkState(router, "1").current).toBe(true);
   });
 
+  it.each(["", "#", "#main", "#/users/1", "#/users", "#?x"])(
+    "marks no state on the fragment-only href %j, which moves within the page",
+    async (href) => {
+      const router = await startAt("https://app.test/users/1");
+      expect(getLinkState(router, href)).toEqual(NONE);
+    },
+  );
+
   it("ignores a link to another origin or outside basePath", async () => {
     const router = await startAt("https://app.test/app/users", { basePath: "/app" });
     expect(getLinkState(router, "https://elsewhere.test/app/users")).toEqual(NONE);
@@ -213,11 +221,18 @@ describe("getLinkState", () => {
       toHref: (url) => `https://app.test/#${url.pathname}${url.search}`,
       fromHref: (href) => {
         const url = new URL(href, "https://app.test/");
-        return url.hash.startsWith("#/") ? new URL(url.hash.slice(1), url.origin) : null;
+        if (url.hash.startsWith("#/")) {
+          return new URL(url.hash.slice(1), url.origin);
+        }
+        return href.startsWith("#") ? new URL(`/users/1${url.hash || "#"}`, url.origin) : null;
       },
     };
     setInternals(router, { ...getInternals(router), codec: () => hash });
     expect(getLinkState(router, "#/users")).toEqual({ current: false, active: true, pending: false });
+    // As hash mode reads a fragment that is not a path: one within the page on screen.
+    expect(getLinkState(router, "#main")).toEqual(NONE);
+    expect(getLinkState(router, "#")).toEqual(NONE);
+    expect(getLinkState(router, "#/users#top")).toEqual({ current: false, active: true, pending: false });
     expect(getLinkState(router, "#/users/1").current).toBe(true);
     expect(getLinkState(router, "/users/1")).toEqual(NONE);
   });
