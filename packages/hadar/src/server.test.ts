@@ -385,3 +385,34 @@ describe("a request body capped before router.load", () => {
     expect(await capped(get, LIMIT)).toBe(get);
   });
 });
+
+describe("a client that disconnects", () => {
+  const never = () => new Promise<never>(() => {});
+
+  const disconnected = async (routes: readonly AnyRoute[], url: string) => {
+    const disconnect = new AbortController();
+    const router = createRouter({ routes });
+    const result = await router.load(url, { request: new Request(url, { signal: disconnect.signal }) });
+    return { router, result, disconnect };
+  };
+
+  it.each([
+    { name: "every load is pending", status: 200, routes: [route("/", { load: never })] },
+    {
+      name: "a load already threw notFound()",
+      status: 404,
+      routes: [route("/", { load: () => notFound() }, (route) => [route("/", { load: never })])],
+    },
+  ])("resolves settled with the status known when $name", async ({ routes, status }) => {
+    const { result, disconnect } = await disconnected(routes, "https://app.test/");
+    disconnect.abort();
+    await expect(result.settled).resolves.toBe(status);
+  });
+
+  it("resolves settled once a newer router.load replaces the render", async () => {
+    const router = createRouter({ routes: [route("/slow", { load: never }), route("/next")] });
+    const { settled } = await router.load("/slow");
+    await router.load("/next");
+    await expect(settled).resolves.toBe(200);
+  });
+});

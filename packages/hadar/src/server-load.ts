@@ -162,7 +162,14 @@ export async function serverLoad(
       status,
       results.map((slot) => (slot.isPromise() ? null : slot.outcome())),
     );
-    const settled = (async () => statusOf(status, await Promise.all(results.map((slot) => slot.settled()))))();
+    // A client that disconnected reads no more, and a load that ignores its signal would hold the router forever.
+    const aborted = new Promise<LoadResult<AnyRouter>["status"]>((resolve) => {
+      signal.addEventListener("abort", () => resolve(status), { once: true });
+    });
+    const settled = Promise.race([
+      (async () => statusOf(status, await Promise.all(results.map((slot) => slot.settled()))))(),
+      aborted,
+    ]);
     host.rendered({
       stream: String(++nextStream),
       href: url.href,

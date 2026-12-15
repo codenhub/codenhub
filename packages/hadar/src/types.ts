@@ -946,7 +946,8 @@ export interface LoadResult<R extends AnyRouter = RegisteredRouter> {
   readonly state: RouterState<R>;
   /**
    * The status once every load has settled: 404 when one threw `notFound()`, 500 when another threw, else
-   * `status`. For a renderer that waits for all data before sending headers.
+   * `status`. For a renderer that waits for all data before sending headers. When the request's `signal` aborts or
+   * a newer `router.load` replaces the render first, it resolves then, with the status known at that moment.
    */
   readonly settled: Promise<LoadResult<R>["status"]>;
 }
