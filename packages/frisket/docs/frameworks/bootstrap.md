@@ -86,6 +86,18 @@ The list covers what Bootstrap's scripts add. A script of your own adds its own 
 
 `content` can name Bootstrap's own script, as `"node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"`, so that every name written in it as a string shows. On the same page, that kept every component working but two: a tooltip's arrow pointed the wrong way and a navbar dropdown lost its gap, since the script builds `bs-tooltip-auto` and `data-bs-popper` from parts at runtime. It also kept more, 39,802 bytes, since every class name a string in the bundle holds counts, for components your pages never use. The list is the smaller and the complete choice.
 
+## Component libraries
+
+A React, Vue, or Angular library that wraps Bootstrap writes its class names inside its own code, in `node_modules`. react-bootstrap's `<Button variant="primary">` renders `<button class="btn btn-primary">`, but your file holds neither name: the library builds them from the string `"btn"` and your `variant`, as `` `${prefix}-${variant}` ``. `frisket` reads no file in `node_modules` unless `content` names it, so all it finds is the word `primary`, which no rule of `bootstrap.css` uses, and it drops `.btn` and `.btn-primary`. No warning says so, because the code that builds the names is in a file it never read. reactstrap's `<Button color="primary">`, ng-bootstrap's `<ngb-alert type="success">`, and bootstrap-vue-next's `<BButton variant="primary">` build their classes the same way.
+
+Name in `keep` each class the library writes for you, with braces for the variants and sizes your pages use:
+
+```js
+keep: [".btn", ".btn-{primary,secondary,outline-primary}", ".btn-{sm,lg}"],
+```
+
+A name the library writes whole, as react-bootstrap's `"btn"` and `"card-body"`, also shows when `content` names the library's file for that component, as `"node_modules/react-bootstrap/esm/{Button,CardBody}.js"`; a wildcard enters `node_modules` only when the entry names that folder, as this one does. A name the library puts together at runtime, as `btn-primary`, never shows that way, so `keep` still names those. Name only the files of the components you use. On a page with one react-bootstrap 2.10.10 button, `"node_modules/react-bootstrap/esm/*.js"` kept 70,207 bytes of `bootstrap.css`, minified, against 9,210 with the `keep` list above, since every component's own classes count; it printed eight warnings about components the page never uses, and it still dropped `.btn-primary`.
+
 ## Next
 
 The [Bulma](bulma.md) page does the same for a framework that ships no script. [Configuration](../configuration.md#keep) describes every form a `keep` entry takes.

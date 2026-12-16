@@ -127,6 +127,8 @@ frisket: src/Button.js builds class names that start with "btn-" at runtime, and
 
 When the files build names from starts that overlap, as `d-` and `d-md-`, one warning names the shortest start and every class under it, rather than one warning for each. The warning ends once no class it is about is dropped, so keep the pattern, or every such class, not only the examples a long warning names; keeping only the ones the code builds leaves it naming the rest, which is safe to ignore once you have checked them. `frisket` cannot tell which of the classes the code builds, so it names them all; list only those it can build. It says nothing about a package source's classes, since a source writes only the classes it is asked about.
 
+A component library that builds its names inside `node_modules`, as react-bootstrap's `<Button variant="primary">` builds `btn-primary`, gets no warning, since `frisket` never reads that code; [Component libraries](frameworks/bootstrap.md#component-libraries) shows what to keep.
+
 ## The routes read different files
 
 The command reads only what you name. The plugins read the whole project and let you name more.
