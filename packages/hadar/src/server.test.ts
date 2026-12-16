@@ -6,15 +6,19 @@ import { createRouter, notFound, redirect, route } from "./index";
 import { hydrationScript, loadScripts } from "./server";
 import type { AnyRoute, AnyRouter } from "./types";
 
-const TAG = /^<script(?: nonce="[^"]*")?>(.*)<\/script>$/s;
+// A script element's opening tag. Tags are compared as strings, not regexes: CodeQL reads a regex for `<script>` as
+// an HTML filter that misses upper case (js/bad-tag-filter), though these only check what the server emits.
+const openingTag = (tag: string): string => tag.slice(0, tag.indexOf(">") + 1);
 
 // Runs a script's body as a browser would, against a stand-in for `self`, and returns what it pushed.
 const run = (tag: string): HydrationEntry[] => {
-  const body = TAG.exec(tag)?.[1];
-  expect(body).toBeDefined();
+  const open = openingTag(tag);
+  expect(open === "<script>" || (open.startsWith('<script nonce="') && open.endsWith('">'))).toBe(true);
+  expect(tag.endsWith("</script>")).toBe(true);
+  const body = tag.slice(open.length, -"</script>".length);
   const host: { __hadar?: unknown[] } = {};
   // oxlint-disable-next-line typescript/no-implied-eval -- evaluating the emitted script is what this test checks
-  new Function("self", body ?? "")(host);
+  new Function("self", body)(host);
   return (host.__hadar ?? []).map((item) => JSON.parse(item as string) as HydrationEntry);
 };
 
@@ -97,8 +101,8 @@ describe("hydrationScript", () => {
 
   it("puts the nonce on the script, escaped as an attribute", async () => {
     const router = await rendered([route("/")], "/");
-    expect(hydrationScript(router, { nonce: 'r4nd"<&' })).toMatch(/^<script nonce="r4nd&#34;&#60;&#38;">/);
-    expect(hydrationScript(router)).toMatch(/^<script>/);
+    expect(openingTag(hydrationScript(router, { nonce: 'r4nd"<&' }))).toBe('<script nonce="r4nd&#34;&#60;&#38;">');
+    expect(openingTag(hydrationScript(router))).toBe("<script>");
   });
 
   it("throws until router.load renders, and after one that redirected", async () => {
@@ -233,7 +237,7 @@ describe("loadScripts", () => {
     const router = await rendered([route("/", { load: async () => 1 })], "/");
     const tags = await collect(loadScripts(router, { nonce: "abc" }));
     expect(tags).toHaveLength(1);
-    expect(tags[0]).toMatch(/^<script nonce="abc">/);
+    expect(openingTag(tags[0] ?? "")).toBe('<script nonce="abc">');
   });
 
   it("ends without a result once a newer router.load replaced the render", async () => {

@@ -1,5 +1,5 @@
 {
-  "bundler": "rolldown@1.4.0",
+  "bundler": "rolldown@1.5.0",
   "entrypoints": {
     ".": {
       "exports": {
@@ -2356,6 +2356,14 @@
         }
       },
       "gzip": 2605,
+      "marginals": [
+        {
+          "imports": ["nodeErrorNames", "nodeErrorCodes"],
+          "before": 1652,
+          "after": 4151,
+          "marginal": 2499
+        }
+      ],
       "minified": 9592,
       "sha256": "7559eaeff880c08a3f47e40cd2286751246a1383c388b6c91ab1ccb4f02ee283"
     },
@@ -2587,6 +2595,14 @@
         }
       },
       "gzip": 3975,
+      "marginals": [
+        {
+          "imports": ["supabaseErrorNames", "supabaseErrorCodes"],
+          "before": 848,
+          "after": 5895,
+          "marginal": 5047
+        }
+      ],
       "minified": 12174,
       "sha256": "1c2a6f9ce528a83e6bf19cf091fd9b5cc540e011338384e0eea89afce65f4ea6"
     },
