@@ -4,6 +4,7 @@ import { NavigationBase, type BaseEntry, type NavigationTask } from "./navigatio
 import type { RouterNavigation } from "./types";
 
 const slot = "hadar";
+const RESTORATION = slot + ".scrollRestoration";
 // Browsers keep 50 to 100 session history entries, so the user cannot reach an older one anyway.
 const MAX_ENTRIES = 100;
 
@@ -198,7 +199,14 @@ class HistoryNavigation extends NavigationBase {
   protected override active(start: boolean): void {
     const { browser } = this;
     if (start) {
-      this.previousRestoration = browser.history.scrollRestoration;
+      // A reload keeps the "manual" set here on the entry, so the tab's first value is what a stop puts back.
+      const saved = stored(browser, RESTORATION);
+      if (saved === "auto" || saved === "manual") {
+        this.previousRestoration = saved;
+      } else {
+        this.previousRestoration = browser.history.scrollRestoration;
+        store(browser, RESTORATION, this.previousRestoration);
+      }
       browser.history.scrollRestoration = "manual";
       browser.addEventListener("popstate", this.pop);
       browser.addEventListener("hashchange", this.hashChanged);
