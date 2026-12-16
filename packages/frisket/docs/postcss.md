@@ -28,7 +28,7 @@ export default {
 
 If your JavaScript imports `./app.css`, list `css("./src/app.css")` in `sources` and keep that import. The plugin trims `src/app.css` in place. With the PostCSS API, pass the file's path as `from` so the plugin knows which file it has.
 
-With no `sources`, the plugin lists each `.css` file of the project outside `node_modules` when it starts, and trims each one it processes or an import reaches, as [With no sources](configuration.md#with-no-sources) explains. When the project holds none, it adds one warning to `result.warnings()`:
+With no `sources`, the plugin lists each `.css` file of the project outside `node_modules` when it starts, and trims each one it processes or an import reaches, as [With no sources](configuration.md#with-no-sources) explains. The CSS compiled from a Sass, Less, or Stylus file is not one of them: it passes through whole until you list that file, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows. When the project holds no `.css` file, the plugin adds one warning to `result.warnings()`:
 
 ```text
 the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.

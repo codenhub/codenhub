@@ -253,7 +253,7 @@ A word two sources both claim as a class goes to both, so each writes its rules 
 With `sources` missing or empty, your project's own stylesheets are trimmed, and packages' are left alone.
 
 - **The command** trims each stylesheet named on its command line, as `frisket build src/app.css`, and keeps their imports. With [`bundle`](#bundle), it also trims each `.css` file those imports reach by a path, as `./base.css`, outside `node_modules`, right where its import was, and on every build, so `--watch` picks up a new import. A package's stylesheet, imported by its name, as `bootstrap`, is written whole, even when a workspace links it from another folder. With no stylesheet named either, it builds each stylesheet of the project your pages link, into the folder `-o` names, as [The command](docs/command.md) shows, and fails, naming the stylesheet to give and `--bundle`, when no page links one.
-- **The plugins** list each `.css` file of the project when they start, under the Vite root, or under the working directory for PostCSS, and trim each one an import reaches, or PostCSS processes, right where it was. One nothing reaches is left alone, with no warning. A stylesheet you add while the dev server runs ships whole until you start it again. When the build trimmed none, the plugin says so in one line, as [Troubleshooting](docs/troubleshooting.md#a-build-says-nothing-was-trimmed) shows.
+- **The plugins** list each `.css` file of the project when they start, under the Vite root, or under the working directory for PostCSS, and trim each one an import reaches, or PostCSS processes, right where it was. A Sass, Less, or Stylus stylesheet is not one of them, since only `.css` files are listed for you: it ships whole until you list it in `sources`, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows. A `.css` file nothing reaches is left alone, with no warning. A stylesheet you add while the dev server runs ships whole until you start it again. When the build trimmed none, the plugin says so in one line, as [Troubleshooting](docs/troubleshooting.md#a-build-says-nothing-was-trimmed) shows.
 
 A package's stylesheet is trimmed only once you list it. Its classes are often written by its own scripts inside `node_modules`, which no route reads, as a date picker's are, so trimming it unasked would break its widgets on the first build.
 
@@ -1252,7 +1252,7 @@ export default defineConfig({
 });
 ```
 
-`frisket(config)` takes the same object a [config file](docs/configuration.md) exports, imported as above or written inline. `content` is optional here: the plugin reads the whole project already, and `content` adds files outside the Vite root, each entry read relative to that root. So is `sources`: with none, the plugin trims each stylesheet of your project an import reaches, as [With no sources](docs/configuration.md#with-no-sources) explains.
+`frisket(config)` takes the same object a [config file](docs/configuration.md) exports, imported as above or written inline. `content` is optional here: the plugin reads the whole project already, and `content` adds files outside the Vite root, each entry read relative to that root. So is `sources`: with none, the plugin trims each `.css` file of your project an import reaches, as [With no sources](docs/configuration.md#with-no-sources) explains, while a Sass, Less, or Stylus stylesheet ships whole until you list it, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows.
 
 `frisket()` with no argument reads the config file itself: the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the folder you run Vite from. Vite needs its plugins before it starts, so the file is loaded as `require()` loads an ES module, which Node.js 24 does. That rules out one thing: a config file that uses `await` at its top level fails with `cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead`. Import it and pass it, as above, and the `await` is fine.
 
@@ -1487,7 +1487,7 @@ export default {
 
 If your JavaScript imports `./app.css`, list `css("./src/app.css")` in `sources` and keep that import. The plugin trims `src/app.css` in place. With the PostCSS API, pass the file's path as `from` so the plugin knows which file it has.
 
-With no `sources`, the plugin lists each `.css` file of the project outside `node_modules` when it starts, and trims each one it processes or an import reaches, as [With no sources](docs/configuration.md#with-no-sources) explains. When the project holds none, it adds one warning to `result.warnings()`:
+With no `sources`, the plugin lists each `.css` file of the project outside `node_modules` when it starts, and trims each one it processes or an import reaches, as [With no sources](docs/configuration.md#with-no-sources) explains. The CSS compiled from a Sass, Less, or Stylus file is not one of them: it passes through whole until you list that file, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows. When the project holds no `.css` file, the plugin adds one warning to `result.warnings()`:
 
 ```text
 the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.
