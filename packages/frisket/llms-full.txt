@@ -333,6 +333,8 @@ A custom property, as `"--brand"`, keeps it from [`dropUnreferenced`](#dropunref
 
 `keep` must be an array of such names and patterns. A whole selector, as `"table td"` or `".prose > *"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
 
+The command takes more entries with [`--keep`](docs/command.md#options), as `frisket build --keep .show --keep ".col-{1..12}"`, and adds them to this list. A pattern can only be written here.
+
 ### Keeping a rule from its stylesheet
 
 A rule only a script uses can be kept where it is written, beside its reason, instead of in `keep`. In a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, put `/* frisket keep */` before the rule, or `/* frisket keep start */` and `/* frisket keep end */` around several:
@@ -870,23 +872,24 @@ frisket.config.mjs, config 2:
 
 ## Options
 
-| Option                   | What it does                                                                                                                                                                                                                                                              |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. One that starts with `!` leaves files out, as `-c '!**/*.test.*'` ([Leaving files out](docs/configuration.md#leaving-files-out)). |
-| `--pages <glob>`         | Built HTML to check, for each config that names no `pages`. `check` needs one of the two; `build` refuses it. Repeat it for more globs.                                                                                                                                   |
-| `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. `build` requires one of the two. Missing parent folders are created.                                                                                                                                   |
-| `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                                                                                                                                                   |
-| `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](docs/configuration.md#report).                                                                                                                                                       |
-| `--no-minify`            | Write one declaration to a line, for reading the output, rather than minify it.                                                                                                                                                                                           |
-| `--watch`                | Build again each time a file it read changes, until `Ctrl+C`. See [Watching](#watching).                                                                                                                                                                                  |
-| `--help`                 | Print the usage and exit.                                                                                                                                                                                                                                                 |
-| `--version`              | Print the installed version of `frisket` and exit.                                                                                                                                                                                                                        |
+| Option                   | What it does                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. One that starts with `!` leaves files out, as `-c '!**/*.test.*'` ([Leaving files out](docs/configuration.md#leaving-files-out)).                                                                                                                                          |
+| `--keep <name>`          | A name to keep though no file shows it, added to the configuration's [`keep`](docs/configuration.md#keep) and written as an entry there is: `table`, `.show`, `#app`, `[data-theme]`, or `--brand`, with `" *"` after it or braces for several, as `--keep ".col-{1..12}"`. Repeat it for more: `--keep .show --keep .fade`. A regular expression goes in the configuration, since the shell hands `frisket` only text. |
+| `--pages <glob>`         | Built HTML to check, for each config that names no `pages`. `check` needs one of the two; `build` refuses it. Repeat it for more globs.                                                                                                                                                                                                                                                                            |
+| `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. `build` requires one of the two. Missing parent folders are created.                                                                                                                                                                                                                                                                            |
+| `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                                                                                                                                                                                                                                                                                            |
+| `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](docs/configuration.md#report).                                                                                                                                                                                                                                                                                                |
+| `--no-minify`            | Write one declaration to a line, for reading the output, rather than minify it.                                                                                                                                                                                                                                                                                                                                    |
+| `--watch`                | Build again each time a file it read changes, until `Ctrl+C`. See [Watching](#watching).                                                                                                                                                                                                                                                                                                                           |
+| `--help`                 | Print the usage and exit.                                                                                                                                                                                                                                                                                                                                                                                          |
+| `--version`              | Print the installed version of `frisket` and exit.                                                                                                                                                                                                                                                                                                                                                                 |
 
 **Quote every glob.** Unquoted, your shell expands `templates/**/*.html` into a list of files before `frisket` sees it, and the command stops at the second one with `unexpected argument`. Quoted, `frisket` expands it itself, the same way on every shell and system.
 
-A value that starts with a dash needs `=`: `--output=-draft.css`. Without it, `frisket` reads `-draft.css` as an option and says the value is missing.
+A value that starts with a dash needs `=`: `--output=-draft.css`, or `--keep=--brand` for a custom property. Without it, `frisket` reads `-draft.css` as an option and says the value is missing.
 
-With a config file that exports [a list of configs](docs/configuration.md#several-stylesheets), `build` writes each config's stylesheet in turn, printing its lines before the next config's. `-c`, `--no-minify`, and `--watch` apply to every config. `--output`, `--report`, and a stylesheet named after `build` are refused, since none of them says which config it is for.
+With a config file that exports [a list of configs](docs/configuration.md#several-stylesheets), `build` writes each config's stylesheet in turn, printing its lines before the next config's. `-c`, `--keep`, `--no-minify`, and `--watch` apply to every config. `--output`, `--report`, and a stylesheet named after `build` are refused, since none of them says which config it is for.
 
 Rerun `build` after your templates change, or run it with [`--watch`](#watching) during development.
 
@@ -1086,6 +1089,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `unknown option "--minify"; run "frisket --help" for the options.`
 - `option "--output" is missing its value; run "frisket --help" for the options.` — the option is last, or followed by another option. When the value itself starts with a dash, the message says to write `--output=<value>`.
 - `--output is given more than once; name one stylesheet to write.` and the same for `--config`.
+- `--keep "/^modal-/" is a pattern, which the command line cannot give; …` — name each class, with braces for several, as `--keep ".modal-{open,backdrop}"`, or put the pattern in the config's `keep`. An entry that is not one name fails as in the config's `keep` below, starting `--keep: keep holds`.
 - `missing --output; name the stylesheet to write, as in --output static/app.css, or set output in the config.` — neither the command line nor the configuration names one. An `--output` of spaces counts as missing.
 - `--output - would write a file named -; …` — the command writes no standard output. Name a file.
 - `this command needs Node.js 24 or newer; this is Node.js 22.11.0.` — upgrade Node.js.
@@ -1956,6 +1960,22 @@ frisket: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?
 Every route, the command, `build()`, and both plugins, stops on a key the configuration does not hold, rather than ignore it: a misspelled `keep` would keep nothing, and a misspelled `dropUnreferenced` would drop nothing, both without a word. Rename the key to the one the message suggests. It suggests one that differs only in case, as `Content`, or by a letter or two, as `dropUnrefrenced`. When none is close, the message lists every key a config holds instead.
 
 `guard` is not one of them. It is the Vite plugin's own option and goes in its second argument, as `frisket(config, { guard: false })`, since the command and the PostCSS plugin have no use for it.
+
+## A keep entry is refused
+
+```text
+frisket: frisket.config.mjs: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …
+```
+
+A [`keep`](docs/configuration.md#keep) entry is one name a file could show: an element, a class, an id, an attribute without a value, or a custom property, as `"table"`, `".prose"`, `"#app"`, `"[data-theme]"`, or `"--brand"`. A whole selector such as `"table td"` names two, so write each as its own entry, or `".prose *"` to keep everything inside `.prose`.
+
+[`--keep`](docs/command.md#options) takes the same entries, and its message starts `--keep: keep holds`. It refuses a pattern:
+
+```text
+frisket: --keep "/^modal-/" is a pattern, which the command line cannot give; …
+```
+
+The shell hands `frisket` text, which `keep` would read as a name. Name each class instead, with braces for several, as `--keep ".modal-{open,backdrop}"`, or put the pattern in the config's `keep`, as `keep: [/^modal-/]`.
 
 ## A content entry matches no file
 

@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
 import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check.ts";
-import { ask, checkConfig, cssOf, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD } from "./claims.ts";
+import { ask, checkConfig, cssOf, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD, shownByKeep } from "./claims.ts";
 import { CONFIG_FILES, loadConfigs } from "./config.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "./content.ts";
 import { buildCss as buildFrom, checkFiles, type ScanOptions as CoreScanOptions, scanProject } from "./core/build.ts";
@@ -65,6 +65,11 @@ Options:
                          directory, added to the config's content. Repeat for
                          more globs. Quote each glob. A glob that starts with
                          ! leaves out the files it matches, as '!**/*.test.*'.
+  --keep <name>          A name to keep though no file shows it, added to the
+                         config's keep: an element, .class, #id, [attribute],
+                         or --property, with braces for several, as
+                         '.col-{1..12}'. Repeat for more. A pattern goes in
+                         the config.
   --pages <glob>         Built HTML pages to check, for check only, for each
                          config that names no pages. Repeat for more globs.
                          Quote each glob.
@@ -97,6 +102,8 @@ interface CommandOptions {
   config: string | undefined;
   /** `--report`, which takes the place of the config's `report`. */
   report: string | undefined;
+  /** `--keep`, added to the `keep` of each config. */
+  keep: string[];
   shouldMinify: boolean;
   isWatching: boolean;
 }
@@ -223,7 +230,8 @@ async function within<T>(entry: Entry, step: () => Promise<T>): Promise<T> {
    single config gets a css() source after its own for each stylesheet the
    command names, keeping the name it was given, relative to the directory
    css() resolves it against. A list takes no stylesheet, --output, or
-   --report, which would belong to no one of its configs. */
+   --report, which would belong to no one of its configs. Each config keeps
+   what --keep names too, after its own keep. */
 async function configsOf(
   options: CommandOptions,
   io: CliIo,
@@ -238,8 +246,14 @@ async function configsOf(
     named.length === 0 ||
     CONFIG_FILES.some((name) => existsSync(path.join(io.cwd, name)));
 
+  const keepOf = (config: CheckedConfig) => [...(config.keep ?? []), ...options.keep];
+
   if (!hasFile) {
-    return { entries: [{ config: { sources: named }, label: undefined }], file: undefined, label: undefined };
+    return {
+      entries: [{ config: { sources: named, keep: options.keep }, label: undefined }],
+      file: undefined,
+      label: undefined,
+    };
   }
 
   const other = `name it with --config, or name a stylesheet, as in ${BIN} build app.css`;
@@ -262,7 +276,11 @@ async function configsOf(
       }
     }
 
-    return { entries, file, label };
+    return {
+      entries: entries.map((entry) => ({ ...entry, config: { ...entry.config, keep: keepOf(entry.config) } })),
+      file,
+      label,
+    };
   }
 
   const { config } = entries[0]!;
@@ -271,7 +289,9 @@ async function configsOf(
   const added = named.filter((source) => !listed.has(NODE_HOST.realPath(stylesheetOf(source)!.file)));
 
   return {
-    entries: [{ config: { ...config, sources: [...config.sources, ...added] }, label: undefined }],
+    entries: [
+      { config: { ...config, sources: [...config.sources, ...added], keep: keepOf(config) }, label: undefined },
+    ],
     file,
     label,
   };
@@ -329,6 +349,17 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
     throw new Error("--report is given more than once; name one file to write.");
   }
 
+  const keep = values.keep ?? [];
+  // A regular expression would arrive as text, which keep reads as a name.
+  const pattern = keep.find((entry) => entry.trim().startsWith("/"));
+
+  if (pattern !== undefined) {
+    throw new Error(
+      `--keep ${JSON.stringify(pattern)} is a pattern, which the command line cannot give; name each class, as --keep ".modal-{open,backdrop}", or put the pattern in the config's keep, as keep: [/^modal-/].`,
+    );
+  }
+  shownByKeep(keep, "--keep", false);
+
   if (command === "check") {
     const buildOnly = ["output", "report", "watch", "no-minify"].find((name) => count(name) > 0);
 
@@ -351,6 +382,7 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
       stylesheets,
       content: values.content ?? [],
       config: values.config,
+      keep,
     };
   }
   if (count("pages") > 0) {
@@ -383,6 +415,7 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
     output,
     config: values.config,
     report,
+    keep,
     shouldMinify: !values["no-minify"],
     isWatching: values.watch === true,
   };
@@ -395,6 +428,7 @@ const MISSING_OUTPUT =
 
 const OPTIONS = {
   content: { type: "string", short: "c", multiple: true },
+  keep: { type: "string", multiple: true },
   pages: { type: "string", multiple: true },
   output: { type: "string", short: "o" },
   config: { type: "string" },

@@ -554,16 +554,21 @@ function expandBraces(entry: string): string[] {
 /**
  * What the `keep` option shows, as a file would show it, or an error naming the first entry
  * that is not one element, class, id, attribute, or custom property name, a name and a `*` after
- * it, or a regular expression, once its braces are expanded. `label` names the configuration.
+ * it, or a regular expression, once its braces are expanded. `label` names the configuration;
+ * `canHoldPatterns` is false where no regular expression can be written, as on a command line.
  */
-export function shownByKeep(keep: readonly (string | RegExp)[], label: string): Shown & { inside: Inside } {
+export function shownByKeep(
+  keep: readonly (string | RegExp)[],
+  label: string,
+  canHoldPatterns = true,
+): Shown & { inside: Inside } {
   const classes = new Set<string>();
   const names = new Set<string>();
   const inside = new Set<string>();
   const patterns: RegExp[] = [];
   const refuse = (entry: unknown, name?: string): Error =>
     new Error(
-      `${label}: keep holds ${JSON.stringify(entry)}, ${name === undefined ? "which" : `whose ${JSON.stringify(name)}`} is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", with " *" after it to keep everything inside it too, as ".prose *", or as a pattern, as /^modal-/.`,
+      `${label}: keep holds ${JSON.stringify(entry)}, ${name === undefined ? "which" : `whose ${JSON.stringify(name)}`} is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", with " *" after it to keep everything inside it too, as ".prose *"${canHoldPatterns ? ", or as a pattern, as /^modal-/" : ""}.`,
     );
 
   for (const entry of keep) {

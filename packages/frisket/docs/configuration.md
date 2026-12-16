@@ -163,6 +163,8 @@ A custom property, as `"--brand"`, keeps it from [`dropUnreferenced`](#dropunref
 
 `keep` must be an array of such names and patterns. A whole selector, as `"table td"` or `".prose > *"`, or an attribute with a value, as `"[data-theme=dark]"`, fails naming the entry.
 
+The command takes more entries with [`--keep`](command.md#options), as `frisket build --keep .show --keep ".col-{1..12}"`, and adds them to this list. A pattern can only be written here.
+
 ### Keeping a rule from its stylesheet
 
 A rule only a script uses can be kept where it is written, beside its reason, instead of in `keep`. In a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, put `/* frisket keep */` before the rule, or `/* frisket keep start */` and `/* frisket keep end */` around several:

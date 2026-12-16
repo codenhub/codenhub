@@ -108,6 +108,22 @@ Every route, the command, `build()`, and both plugins, stops on a key the config
 
 `guard` is not one of them. It is the Vite plugin's own option and goes in its second argument, as `frisket(config, { guard: false })`, since the command and the PostCSS plugin have no use for it.
 
+## A keep entry is refused
+
+```text
+frisket: frisket.config.mjs: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …
+```
+
+A [`keep`](configuration.md#keep) entry is one name a file could show: an element, a class, an id, an attribute without a value, or a custom property, as `"table"`, `".prose"`, `"#app"`, `"[data-theme]"`, or `"--brand"`. A whole selector such as `"table td"` names two, so write each as its own entry, or `".prose *"` to keep everything inside `.prose`.
+
+[`--keep`](command.md#options) takes the same entries, and its message starts `--keep: keep holds`. It refuses a pattern:
+
+```text
+frisket: --keep "/^modal-/" is a pattern, which the command line cannot give; …
+```
+
+The shell hands `frisket` text, which `keep` would read as a name. Name each class instead, with braces for several, as `--keep ".modal-{open,backdrop}"`, or put the pattern in the config's `keep`, as `keep: [/^modal-/]`.
+
 ## A content entry matches no file
 
 Every route fails rather than build without the files you named, and the message names the entry. When `frisket` can tell why, it says so instead of the generic "check the path":

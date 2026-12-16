@@ -2206,6 +2206,65 @@ describe("keep comments", () => {
   });
 });
 
+describe("--keep", () => {
+  it("keeps each name it gives, its braces expanded, with no config", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await writeFile(
+      path.join(project, "site.css"),
+      ".show{opacity:1}.col-1{order:1}.col-2{order:2}.col-3{order:3}table{color:blue}.unused{color:gray}",
+    );
+
+    expect(
+      await build(
+        "build",
+        "site.css",
+        "-c",
+        "app/views/**/*.html",
+        "--keep",
+        ".show",
+        "--keep",
+        ".col-{1..2}",
+        "--keep=table",
+        "-o",
+        "app.css",
+      ),
+    ).toBe(0);
+
+    expect(await readOutput()).toBe("/*! frisket */\n.show{opacity:1}.col-1{order:1}.col-2{order:2}table{color:blue}");
+  });
+
+  it("adds its entries to the config's keep", async () => {
+    await writeFile(
+      path.join(project, "more.config.mjs"),
+      'import { fixture } from "./fixtures.mjs";\n' +
+        'export default { sources: [fixture("kit", ["btn", "alpha", "beta", "gamma"], "components")], keep: [".alpha"] };\n',
+    );
+
+    expect(
+      await build(
+        "build",
+        "--config",
+        "more.config.mjs",
+        "-c",
+        "app/views/**/*.html",
+        "--keep",
+        ".beta",
+        "-o",
+        "app.css",
+      ),
+    ).toBe(0);
+
+    expect(await readOutput()).toBe("/*! frisket */\n@layer components{.alpha{--kit:1}.beta{--kit:1}.btn{--kit:1}}");
+  });
+
+  it("is the keep entry why gives as the reason", async () => {
+    await writeFile(path.join(project, "vendor.css"), "TABLE{color:red}");
+
+    expect(await build("why", "table", "vendor.css", "-c", "app/views/*.html", "--keep", "table")).toBe(0);
+    expect(stdout.join("\n")).toBe('table from keep "table"\nvendor.css: TABLE kept\n  table from keep "table"');
+  });
+});
+
 describe("defineConfig", () => {
   it("returns the configuration it is given", () => {
     const config = { sources: [] };
@@ -2273,6 +2332,7 @@ describe("failures", () => {
   it.each([
     ["-o", "--output"],
     ["--content", "--content"],
+    ["--keep", "--keep"],
   ])("says how to give %s a value that starts with a dash", async (flag, name) => {
     expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css", flag, "-a.css")).toBe(
       `frisket: option "${name}" is missing its value; to give it a value that starts with a dash, write ${name}=-a.css.`,
@@ -2288,6 +2348,31 @@ describe("failures", () => {
       `frisket: option "${name}" is missing its value; run "frisket --help" for the options.`,
     );
   });
+
+  it("refuses a pattern in --keep, which only the config can hold", async () => {
+    expect(await failureOf("build", "-c", "app/views/**/*.html", "--keep", "/^modal-/", "-o", "app.css")).toBe(
+      'frisket: --keep "/^modal-/" is a pattern, which the command line cannot give; name each class, as --keep ".modal-{open,backdrop}", or put the pattern in the config\'s keep, as keep: [/^modal-/].',
+    );
+  });
+
+  it.each([
+    [
+      "table td",
+      'frisket: --keep: keep holds "table td", which is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", with " *" after it to keep everything inside it too, as ".prose *".',
+    ],
+    [".col-{1..3", 'frisket: --keep: keep holds ".col-{1..3", which has a { that is never closed.'],
+  ])("refuses --keep %j", async (entry, message) => {
+    expect(await failureOf("build", "-c", "app/views/**/*.html", "--keep", entry, "-o", "app.css")).toBe(message);
+  });
+
+  it.each([[["why", ".btn"]], [["check", "--pages", "dist/*.html"]]])(
+    "refuses a --keep entry that is not one name for %j too",
+    async (command) => {
+      expect(await failureOf(...command, "-c", "app/views/**/*.html", "--keep", "table td")).toMatch(
+        /^frisket: --keep: keep holds "table td"/,
+      );
+    },
+  );
 
   it("refuses --output given twice", async () => {
     expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "a.css", "--output=b.css")).toBe(
@@ -2700,6 +2785,13 @@ describe("a list of configs", () => {
       `{ sources: [${sheet("admin.css")}], content: ["admin/**/*.html"], output: "dist/admin.css"${more[1]} }`,
     ]);
   }
+
+  it("adds each --keep entry to every config's keep", async () => {
+    const name = await siteAndAdmin("kept.mjs");
+
+    expect(await build("build", "--config", name, "--keep", ".unused", "--no-minify")).toBe(0);
+    expect(await readOutput("dist/admin.css")).toMatch(/\.unused/);
+  });
 
   it("builds each config as its own stylesheet, with its own content, keep, and report", async () => {
     const name = await siteAndAdmin("each.mjs", ["", ', keep: [".unused"], report: "dist/admin.json"']);
