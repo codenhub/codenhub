@@ -47,7 +47,7 @@ it("compares the merge base with uncommitted files and cleans both builds on fai
     await writeFile(join(dependency, "package.json"), JSON.stringify({ name: "dependency", exports: "./index.mjs" }));
     await writeFile(join(dependency, "index.mjs"), 'export const suffix = "+dependency";');
     await mkdir(join(directory, "node_modules"));
-    await symlink(join("..", "..", "dependency"), join(directory, "node_modules", "dependency"), "dir");
+    await symlink(join("..", "..", "dependency"), join(directory, "node_modules", "dependency"), "junction");
     await writeFile(join(directory, "source.js"), "edited");
     await writeFile(join(directory, "extra.js"), "untracked");
     const pkg = (await discoverWorkspace(root)).packages.find(({ name }) => name === "sample")!;
