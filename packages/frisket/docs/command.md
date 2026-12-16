@@ -237,11 +237,11 @@ The command writes the stylesheet and leaves your pages alone: link it once, fro
 
 Django finds `static/app.css` when `static` is in `STATICFILES_DIRS` or is an app's own `static` folder, and the template needs `{% load static %}`. The layout that holds the link is a template like any other, so list it in `content` too.
 
-The command does not write the link into your pages itself. It cannot know the tag a framework's template wants, and it never changes a file it did not write.
+The command does not write the link into your pages itself. It cannot know the tag a framework's template wants, and it never changes a file it did not write. Your templates stay yours.
 
 ## When it refuses to overwrite
 
-The output is replaced whole, so the command replaces only a file that holds nothing to lose:
+Every build tool is eventually handed the wrong output path. The output is replaced whole, so the command replaces only a file that holds nothing to lose:
 
 - a file it wrote, starting with `/*! frisket */`;
 - a file `chs build` of `@codenhub/styles` wrote, starting with that package's own head comment, so a project moving from `chs` keeps its output path;

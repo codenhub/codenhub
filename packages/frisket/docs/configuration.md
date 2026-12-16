@@ -6,7 +6,7 @@ order: 1
 
 # Configuration
 
-Every route reads the same configuration: which sources take part, and, optionally, which extra files to read for classes. This page covers where it lives, what it holds, and how a stylesheet of your own becomes a source. Nothing takes part because it is installed; a build writes only for the sources you list.
+Every route reads the same configuration: which sources take part, and, optionally, which extra files to read for classes. This page covers where it lives, what it holds, and how a stylesheet of your own becomes a source. Nothing takes part because it is installed; a build writes only for the sources you list. `frisket` does not go looking for work.
 
 ## The config file
 
@@ -89,7 +89,7 @@ A package's stylesheet is trimmed only once you list it. Its classes are often w
 
 ## `content`
 
-`content` lists extra files to read for classes, as paths or globs. It is to `frisket` what `@source` is to Tailwind CSS: where to look for class names. `sources` is something else, the stylesheets and packages to write CSS from. It is optional, and what it adds depends on the route:
+`content` lists extra files to read for classes, as paths or globs. It is to `frisket` what `@source` is to Tailwind CSS: where to look for class names. `sources`, despite the name, is something else: the stylesheets and packages to write CSS from. It is optional, and what it adds depends on the route:
 
 - **The command** reads only the files `content` and its `--content` option name. With no entry from either place, or only `!` entries, it reads the project instead, as the plugins do, from the folder it runs in. Naming files replaces that walk rather than adding to it.
 - **The plugins** read every file in the project already: under the Vite root, or under the working directory for PostCSS. `content` adds files outside it, such as a template folder shared by several apps in a monorepo, or a component library linked from another folder.
@@ -107,7 +107,7 @@ An entry is read relative to the folder the command runs in, or, for the plugins
 
 ### Leaving files out
 
-An entry that starts with `!` leaves out every file its glob matches, on every route: the files the plugins find in the project and the files the other entries name. Stories, tests, and fixtures name classes that no page uses, and their rules ship until they are left out:
+An entry that starts with `!` leaves out every file its glob matches, on every route: the files the plugins find in the project and the files the other entries name. Stories, tests, and fixtures name classes that no page uses, and their rules ship until they are left out. A story exists to show every variant, which is exactly what a trimmer should not count:
 
 ```js
 export default {
@@ -124,7 +124,7 @@ A `!` entry names no file to read, so the command still needs one that does. An 
 
 ## `keep`
 
-`keep` names what to treat as found though no file shows it, for markup `frisket` cannot read: a component inside `node_modules`, HTML from a CMS or a database, or an attribute a script from another package sets, such as a theme switcher's `data-theme`. It is optional, and every route reads it.
+`keep` names what to treat as found though no file shows it, for markup `frisket` cannot read: a component inside `node_modules`, HTML from a CMS or a database, or an attribute a script from another package sets, such as a theme switcher's `data-theme`. It is optional, and every route reads it. These are the names `frisket` takes on your word.
 
 ```js
 export default {
@@ -176,7 +176,7 @@ The command takes more entries with [`--keep`](command.md#options), as `frisket 
 
 ### Keeping a rule from its stylesheet
 
-A rule only a script uses can be kept where it is written, beside its reason, instead of in `keep`. In a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, put `/* frisket keep */` before the rule, or `/* frisket keep start */` and `/* frisket keep end */` around several:
+A rule only a script uses can be kept where it is written, beside its reason, instead of in `keep`. The next person to tidy up the stylesheet then sees why the rule stays before deleting it as unused. In a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, put `/* frisket keep */` before the rule, or `/* frisket keep start */` and `/* frisket keep end */` around several:
 
 ```css
 /* frisket keep */
@@ -356,7 +356,7 @@ export default {
 
 ## Several stylesheets
 
-A site that ships one stylesheet to its public pages and another to its admin pages needs two outputs. Export a list of configurations, and `frisket build` writes each as its own stylesheet, in turn:
+A site that ships one stylesheet to its public pages and another to its admin pages needs two outputs: visitors never see the admin's data tables, and the admins can live without the landing page. Export a list of configurations, and `frisket build` writes each as its own stylesheet, in turn:
 
 ```js
 // frisket.config.mjs

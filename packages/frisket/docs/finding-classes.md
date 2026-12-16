@@ -48,7 +48,7 @@ In this Razor link, the comparison and quotes inside `@(…)` leave the tag and 
 <a asp-action="Index" class="@(Model.Count > 1 ? "many" : "single") link">View table</a>
 ```
 
-If you used prose or HTML comments to list classes added at runtime, move those names into `keep` or write them in a string in your code.
+If you used prose or HTML comments to list classes added at runtime, move those names into `keep` or write them in a string in your code. A comment is written for the next person who reads the code, and `frisket` is not that person.
 
 ### A language of your own
 
@@ -111,7 +111,7 @@ Because nothing runs, two things follow:
 
 ## Names built at runtime
 
-`frisket` notices where code builds a class name from a start and something only known at runtime: a template literal, as `` `btn-${size}` ``; a string added to, as `"btn-" + size`; or template code inside an attribute value, as `class="btn-{{ size }}"` or Svelte's `class="btn-{size}"`. The start must touch the code and end in `-`, `_`, or `:`, so `` `card ${extra}` `` is not one.
+Sooner or later, a project builds a class name from parts. `frisket` notices where code builds a class name from a start and something only known at runtime: a template literal, as `` `btn-${size}` ``; a string added to, as `"btn-" + size`; or template code inside an attribute value, as `class="btn-{{ size }}"` or Svelte's `class="btn-{size}"`. The start must touch the code and end in `-`, `_`, or `:`, so `` `card ${extra}` `` is not one.
 
 When the classes of a `css(file)` stylesheet that start with it lost their rules, because no file writes them whole, the build prints a warning naming the file, the classes, and the [`keep`](configuration.md#keep) entry that brings them back:
 

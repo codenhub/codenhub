@@ -8,7 +8,7 @@ order: 7
 
 This page is for a package author whose CSS should take part in a `frisket` build. A project that only uses sources can skip it.
 
-Most packages need no source at all. If your package ships a plain stylesheet, a project trims it with `css("node_modules/your-package/dist/style.css")` or a copy of it, and you write nothing. A source is for rules a stylesheet cannot list ahead of time: `@codenhub/icons` builds an icon's rule from its SVG data, and a class such as `ic-heart/1.5` names a stroke width no stylesheet could enumerate. `@codenhub/styles` places each utility among its own rules in a fixed order, which needs data a stylesheet does not hold.
+Most packages need no source at all. If your package ships a plain stylesheet, a project trims it with `css("node_modules/your-package/dist/style.css")` or a copy of it, and you write nothing, which is the easiest source to maintain. A source is for rules a stylesheet cannot list ahead of time: `@codenhub/icons` builds an icon's rule from its SVG data, and a class such as `ic-heart/1.5` names a stroke width no stylesheet could enumerate. `@codenhub/styles` places each utility among its own rules in a fixed order, which needs data a stylesheet does not hold.
 
 ## The shape of a source
 

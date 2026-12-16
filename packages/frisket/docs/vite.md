@@ -171,7 +171,7 @@ A stylesheet that composes from a `css(file)` stylesheet updates too when you ed
 
 ## Catching what a script adds
 
-A class a script adds while the page runs, such as the `show` Bootstrap's script puts on an open dropdown, is written in none of your files, so the trim drops its rule and the dropdown never opens. In `vite dev`, the plugin watches each page for that: when an element matches a selector the trim removed, the terminal says so, the first time you open the dropdown.
+A class a script adds while the page runs, such as the `show` Bootstrap's script puts on an open dropdown, is written in none of your files, so the trim drops its rule and the dropdown never opens. In `vite dev`, the plugin watches each page for that: when an element matches a selector the trim removed, the terminal says so, the first time you open the dropdown. That beats hearing about it from a user after the deploy.
 
 ```text
 frisket/vite: .dropdown-menu.show (bootstrap.css) matched an element at /docs; add to keep: [".show"]
@@ -203,7 +203,7 @@ A watching build follows every file the plugin read, so changing or deleting one
 
 The trimmed copies live in `frisket/` inside Vite's cache folder, `node_modules/.vite` by default, in a subfolder per configuration, so two configurations of one project never share a file. Each file is rewritten only when its bytes change, so two servers on one project do not rewrite each other's. A cache deleted while the server runs is written again on the next change.
 
-You never import from it, commit it, or clean it by hand. If Vite's cache folder is read-only, as on some CI runners, set Vite's `cacheDir` to a folder the build can write to.
+You never import from it, commit it, or clean it by hand; most days you can forget it exists. If Vite's cache folder is read-only, as on some CI runners, set Vite's `cacheDir` to a folder the build can write to.
 
 ## Errors
 

@@ -6,7 +6,7 @@ order: 8
 
 # Troubleshooting
 
-Something shipped that should not have, or did not ship that should. This page starts from the symptom and works back to the cause. Each route's own page lists its error messages in full: [the command](command.md#errors), [the Vite plugin](vite.md#errors), and [the PostCSS plugin](postcss.md#errors).
+Something shipped that should not have, or did not ship that should. This page starts from the symptom and works back to the cause, since the symptom is what you have. Each route's own page lists its error messages in full: [the command](command.md#errors), [the Vite plugin](vite.md#errors), and [the PostCSS plugin](postcss.md#errors).
 
 ## A class has no rule
 
