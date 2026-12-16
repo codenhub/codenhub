@@ -262,6 +262,7 @@ The aim is that a project hands `frisket` all of its CSS: with Vite or PostCSS, 
 - **With no `content`, the command reads the project** as the plugins do: every file under the working directory but what `.gitignore` excludes, `node_modules`, `.git`, stylesheets, binaries, the output, and the report. Scripts are files like any other, so a class a script adds by name is read without naming the script. A `!` entry still leaves files out of it. `why` and `check` read the same, and `--watch` watches the working directory and builds again only for a file the walk reads.
   - `content`, or `-c`, replaces the walk rather than adding to it. Rejected: **adding to the walk, as the plugins' `content` does**, which changes what every config that names its content reads today, and keeps rules for every template it never named.
   - The report is left out because it names every selector the build removed, which would keep each of them on the next build.
+  - `build()` reads no project: with neither `content` nor `files`, it fails as before. Rejected: **walking `cwd`**, since a script or another tool's plugin knows what it reads and passes it, and a walk it did not ask for would read files it never meant, from whatever folder the process runs in.
 
 ### Vite
 
