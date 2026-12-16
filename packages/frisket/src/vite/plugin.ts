@@ -12,7 +12,7 @@ import { splitContent } from "../content.ts";
 import { realPathOf } from "../host.ts";
 import { isModuleFile } from "../modules.ts";
 import { readOptions } from "../plugins/options.ts";
-import { type FileEvent, globBase, ProjectScan } from "../plugins/scan.ts";
+import { type FileEvent, globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
 import { Edits, Positions } from "../positions.ts";
 import { fileOf, NODE_PATHS } from "../rebase.ts";
 import { keptLine } from "../savings.ts";
@@ -71,12 +71,12 @@ export interface ViteOptions {
  * the `keep` entry that brings it back. `options.guard: false` turns that off.
  *
  * @throws Error when Node.js is older than 24, or when `config` holds a key
- *   no configuration has, or lists no sources or a `content` that is not an
- *   array of non-empty strings, or when `options` is not an object or its
- *   `guard` is not a boolean. Vite's start or build fails instead for a
- *   `content` entry that matches no file, a file the plugin cannot read, a
- *   source that fails, or a stylesheet it cannot write; a stylesheet fails to
- *   load for a `@compose` it cannot expand.
+ *   no configuration has or a `content` that is not an array of non-empty
+ *   strings, or when `options` is not an object or its `guard` is not a
+ *   boolean. Vite's start or build fails instead for a `content` entry that
+ *   matches no file, a file the plugin cannot read, a source that fails, or a
+ *   stylesheet it cannot write; a stylesheet fails to load for a `@compose` it
+ *   cannot expand.
  *   Without `config`, it also throws when the working directory has no config
  *   file, when the file exports a list of configs, which only the command
  *   builds, or when the file awaits at its top level.
@@ -89,15 +89,21 @@ export interface ViteOptions {
  * @returns The plugins to add to Vite's `plugins`, as one entry.
  */
 export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
-  const { sources, content, keep, languages, dropUnreferenced, report } = readOptions(LABEL, config ?? configFile());
+  const options_ = readOptions(LABEL, config ?? configFile());
+  const { content, keep, languages, dropUnreferenced, report } = options_;
+  let { sources } = options_;
+  // With no sources, the project's own stylesheets, listed once the root is known.
+  const isUnsourced = sources.length === 0;
   const isGuarding = guardOption(options);
-  const claims = new Claims(sources, {
-    isMentioning: dropUnreferenced.size > 0,
-    languages,
-    kept: keep.classes,
-    paths: path,
-    realPath: realPathOf,
-  });
+  const claimsOf = (listed: readonly Source[]): Claims =>
+    new Claims(listed, {
+      isMentioning: dropUnreferenced.size > 0,
+      languages,
+      kept: keep.classes,
+      paths: path,
+      realPath: realPathOf,
+    });
+  let claims = claimsOf(sources);
   const modules: OwnModule[] = sources.flatMap((source) =>
     "module" in source.delivery ? [{ source, name: source.delivery.module, id: cssIdOf(source.delivery.module) }] : [],
   );
@@ -268,6 +274,11 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         }
 
         const configuredRoot = path.resolve(config.root ?? process.cwd());
+
+        if (isUnsourced) {
+          sources = projectStylesheets(LABEL, realPathOrSelf(configuredRoot));
+          claims = claimsOf(sources);
+        }
 
         // Vite 5 and 6 call this hook without a context, and keep the older rule.
         cacheDir = findCacheDir(
@@ -631,7 +642,13 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         for (const kept of started().kept(delivered)) {
           logger?.info(`${LABEL}: ${keptLine(kept, root.real)}`);
         }
-        if (!isSsrBuild) {
+        if (isUnsourced && !isSsrBuild && delivered.size === 0) {
+          logger?.warn(
+            pluginError(
+              "no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in sources.",
+            ).message,
+          );
+        } else if (!isSsrBuild && !isUnsourced) {
           // A source the project's alias keeps an import of was warned of already.
           const kept = new Set(every.filter((replaced) => !imports.includes(replaced)).map(({ source }) => source));
 

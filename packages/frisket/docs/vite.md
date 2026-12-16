@@ -22,7 +22,7 @@ export default defineConfig({
 });
 ```
 
-`frisket(config)` takes the same object a [config file](configuration.md) exports, imported as above or written inline. `content` is optional here: the plugin reads the whole project already, and `content` adds files outside the Vite root, each entry read relative to that root.
+`frisket(config)` takes the same object a [config file](configuration.md) exports, imported as above or written inline. `content` is optional here: the plugin reads the whole project already, and `content` adds files outside the Vite root, each entry read relative to that root. So is `sources`: with none, the plugin trims each stylesheet of your project an import reaches, as [With no sources](configuration.md#with-no-sources) explains.
 
 `frisket()` with no argument reads the config file itself: the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the folder you run Vite from. Vite needs its plugins before it starts, so the file is loaded as `require()` loads an ES module, which Node.js 24 does. That rules out one thing: a config file that uses `await` at its top level fails with `cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead`. Import it and pass it, as above, and the `await` is fine.
 
@@ -79,6 +79,12 @@ frisket/vite: no import reached node_modules/bootstrap/dist/css/bootstrap.css, s
 ```
 
 Either the project imports another copy, as above, and ships it whole, or it imports none and the stylesheet is not part of the build at all. Import the file `sources` lists, or remove it from `sources`. A package source no import reached gets its own line, `no import of "@codenhub/styles" reached the build, so none of its CSS was written.` A server-side build, as a framework's SSR pass, warns of nothing, since the client build makes the imports; neither does a source whose import [your own alias](#your-own-alias-wins) keeps, which was warned of when Vite started.
+
+With no `sources`, a stylesheet of the project that no import reaches gets no line. A build that reached none of them prints one:
+
+```text
+frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in sources.
+```
 
 ### Source maps in development
 
@@ -209,7 +215,6 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 - `frisket/vite: cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead` — import the file in your Vite config and pass what it exports, as in [Setup](#setup). Any other reason the file cannot load follows `cannot load frisket.config.mjs:` in Node.js's words.
 - `frisket/vite: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ sources: [...] }).` — a [list of configs](configuration.md#several-stylesheets) is for the command. Pass the plugin one of them, as `frisket(configs[0])`, or one config that lists every stylesheet the build imports.
 - `frisket/vite: the configuration: unknown key "keeps"; did you mean "keep"?` — a key the configuration does not hold, usually misspelled; when none is close, the message lists the keys it holds. `guard` is not one of them: pass it in the second argument, as `frisket(config, { guard: false })`.
-- `frisket/vite: the configuration lists no sources; pass frisket({ sources: [...] }), as in sources: [css("./app.css")].`
 - `frisket/vite: the configuration: source 1 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it.
 - `frisket/vite: the configuration: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-source.md#delivery).
 - `frisket/vite: the configuration: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …` — a `keep` entry that is a whole selector, or an attribute with a value. Write each name on its own.

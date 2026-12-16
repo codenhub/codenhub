@@ -64,6 +64,20 @@ frisket/vite: no import reached src/scss/_buttons.scss, so nothing was trimmed f
 
 A Sass partial is compiled into the stylesheet that `@use`s it, and only that stylesheet reaches Vite. List the stylesheet your script or page imports, as `src/styles.scss`, in place of the partial.
 
+## A build says nothing was trimmed
+
+```text
+frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in sources.
+```
+
+With no `sources`, the plugins trim the stylesheets of your project an import reaches, and this build reached none. Look at how the stylesheet arrives:
+
+- **It comes from a package,** as Bootstrap's does. A package's stylesheet is trimmed only once listed: add it to `sources` by its path, as `"./node_modules/bootstrap/dist/css/bootstrap.css"`.
+- **It sits in `public/`,** which Vite copies as it is, without an import. Move it beside your scripts and import it, as `import "./app.css";`.
+- **It is Sass, Less, or Stylus.** With no `sources`, only a `.css` file is trimmed. List your stylesheet, as `sources: [css("./src/app.scss")]`, and the plugin trims the CSS it compiles to, as [A Sass, Less, or Stylus stylesheet](configuration.md#a-sass-less-or-stylus-stylesheet) describes.
+
+PostCSS never learns that a build ended, so it says `the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.` only when the folder it runs in holds no `.css` file outside `node_modules` and `.gitignore`. Run the build from the project root, or list the stylesheet.
+
 ## A stylesheet in sources is refused or cannot be read
 
 ```text

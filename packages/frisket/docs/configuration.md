@@ -60,7 +60,7 @@ For the command, the file can also export a list of configurations, one for each
 
 ## `sources`
 
-`sources` lists the inputs, in the order their CSS is written: a stylesheet by its path, or a package's source. The command can do without it, as [With no sources](#with-no-sources) explains; `build()` and `frisket/browser` need at least one.
+`sources` lists the inputs, in the order their CSS is written: a stylesheet by its path, or a package's source. The command and the plugins can do without it, as [With no sources](#with-no-sources) explains; `build()` and `frisket/browser` need at least one.
 
 ```js
 import icons from "@codenhub/icons/frisket";
@@ -83,6 +83,7 @@ A word two sources both claim as a class goes to both, so each writes its rules 
 With `sources` missing or empty, your project's own stylesheets are trimmed, and packages' are left alone.
 
 - **The command** trims each stylesheet named on its command line, as `frisket build src/app.css`, and keeps their imports. With [`bundle`](#bundle), it also trims each `.css` file those imports reach by a path, as `./base.css`, outside `node_modules`, right where its import was, and on every build, so `--watch` picks up a new import. A package's stylesheet, imported by its name, as `bootstrap`, is written whole, even when a workspace links it from another folder. With no stylesheet named either, it has nothing to start from, so it fails, naming the stylesheet to give and `--bundle`.
+- **The plugins** list each `.css` file of the project when they start, under the Vite root, or under the working directory for PostCSS, and trim each one an import reaches, or PostCSS processes, right where it was. One nothing reaches is left alone, with no warning. A stylesheet you add while the dev server runs ships whole until you start it again. When the build trimmed none, the plugin says so in one line, as [Troubleshooting](troubleshooting.md#a-build-says-nothing-was-trimmed) shows.
 
 A package's stylesheet is trimmed only once you list it. Its classes are often written by its own scripts inside `node_modules`, which no route reads, as a date picker's are, so trimming it unasked would break its widgets on the first build.
 

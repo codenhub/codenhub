@@ -20,7 +20,7 @@ import { type Claims, type ModuleUses, NOTHING, type Shown } from "../claims.ts"
 import { composedNames, expandCompose, hasCompose } from "../compose.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "../content.ts";
 import { addReads } from "../modules.ts";
-import type { Source } from "../source.ts";
+import { css, type Source } from "../source.ts";
 import type { Inside } from "../tree.ts";
 import { cannotRead, pluginError } from "./errors.ts";
 
@@ -519,6 +519,17 @@ function readWalked(label: string, file: string): string | undefined {
 
     throw unreadable(label, file, error);
   }
+}
+
+/**
+ * The stylesheets a configuration with no sources trims: each `.css` file the walk of the project
+ * finds, outside `node_modules` and what `.gitignore` excludes, as `css(file)`, so each one an
+ * import reaches is trimmed as a listed one is.
+ */
+export function projectStylesheets(label: string, root: string): Source[] {
+  return [...walk(label, { root, skip: new Set() })]
+    .filter((file) => /\.css$/i.test(file))
+    .map((file) => css(path.relative(process.cwd(), file)));
 }
 
 /* The walk's failures, in the plugin's words: a `.gitignore` is read before

@@ -1315,11 +1315,56 @@ describe("frisket/postcss: @compose", () => {
   });
 });
 
-describe("frisket/postcss: the configuration", () => {
-  it("fails naming the plugin for a configuration with no sources", () => {
-    expect(() => frisket({ content: [] } as unknown as Config)).toThrow(/^frisket\/postcss: /);
+describe("frisket/postcss: no sources", () => {
+  it("trims each stylesheet of the project it processes, and an import of one, warning of nothing", async () => {
+    await writeFiles({
+      "index.html": `<p class="card">Hi</p>`,
+      "src/app.css": ".card{margin:0}.unused-app{margin:1px}",
+      "src/base.css": ".card{padding:0}.unused-base{padding:1px}",
+    });
+
+    const own = await run(".card{margin:0}.unused-app{margin:1px}", { content: [] } as unknown as Config);
+    const imported = await run('@import "./base.css";', { content: [] } as unknown as Config);
+
+    expect(own.css).toBe(".card{margin:0}");
+    expect(imported.css).toBe(".card{padding:0}");
+    expect([...own.warnings(), ...imported.warnings()]).toEqual([]);
   });
 
+  it("leaves a package's stylesheet whole, as it is not listed", async () => {
+    await writeFiles({
+      "index.html": `<p class="card">Hi</p>`,
+      "node_modules/kit/kit.css": ".card{margin:0}.unused{margin:1px}",
+    });
+
+    const { css } = await run(
+      ".card{margin:0}.unused{margin:1px}",
+      { content: [] } as unknown as Config,
+      path.join(project, "node_modules", "kit", "kit.css"),
+    );
+
+    expect(css).toBe(".card{margin:0}.unused{margin:1px}");
+  });
+
+  it("says in one line that the project holds no .css file to trim", async () => {
+    await writeFiles({ "index.html": `<p class="card">Hi</p>`, "src/app.pcss": ".card{margin:0}" });
+
+    const result = await run(
+      ".card{margin:0}",
+      { content: [] } as unknown as Config,
+      path.join(project, "src", "app.pcss"),
+    );
+
+    expect(result.warnings().map(({ plugin, text }) => [plugin, text])).toEqual([
+      [
+        "frisket",
+        "the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.",
+      ],
+    ]);
+  });
+});
+
+describe("frisket/postcss: the configuration", () => {
   /* Next.js and Angular take a plugin by its name, with options from JSON or an
      object they pass on, so a configuration holding sources cannot be written there. */
   it.each([

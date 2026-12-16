@@ -27,7 +27,7 @@ Returns a PostCSS plugin that writes the CSS of `config`'s sources for the class
 
 **Returns** — The PostCSS plugin.
 
-**Throws** — Error when Node.js is older than 24, or when `config` holds a key no configuration has, or lists no sources or a `content` that is not an array of non-empty strings. The stylesheet's processing fails instead for a replaced import followed by another `@import`, one of a package's with conditions, one with conditions around a stylesheet that keeps an `@import`, a `content` entry that matches no file, a file the plugin cannot read, a report it cannot write, a source that fails, or a `@compose` it cannot expand.
+**Throws** — Error when Node.js is older than 24, or when `config` holds a key no configuration has or a `content` that is not an array of non-empty strings. The stylesheet's processing fails instead for a replaced import followed by another `@import`, one of a package's with conditions, one with conditions around a stylesheet that keeps an `@import`, a `content` entry that matches no file, a file the plugin cannot read, a report it cannot write, a source that fails, or a `@compose` it cannot expand.
 
 Also exported as `default`.
 
@@ -48,4 +48,4 @@ Returns a PostCSS plugin that writes the CSS of `config`'s sources for the class
 
 **Returns** — The PostCSS plugin.
 
-**Throws** — Error when Node.js is older than 24, or when `config` holds a key no configuration has, or lists no sources or a `content` that is not an array of non-empty strings. The stylesheet's processing fails instead for a replaced import followed by another `@import`, one of a package's with conditions, one with conditions around a stylesheet that keeps an `@import`, a `content` entry that matches no file, a file the plugin cannot read, a report it cannot write, a source that fails, or a `@compose` it cannot expand.
+**Throws** — Error when Node.js is older than 24, or when `config` holds a key no configuration has or a `content` that is not an array of non-empty strings. The stylesheet's processing fails instead for a replaced import followed by another `@import`, one of a package's with conditions, one with conditions around a stylesheet that keeps an `@import`, a `content` entry that matches no file, a file the plugin cannot read, a report it cannot write, a source that fails, or a `@compose` it cannot expand.

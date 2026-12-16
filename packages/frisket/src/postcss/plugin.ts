@@ -13,7 +13,7 @@ import { blocksOf } from "../core/conditions.ts";
 import { realPathOf } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
-import { globBase, ProjectScan } from "../plugins/scan.ts";
+import { globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
 import { Edits, type Positions } from "../positions.ts";
 import { fileOf, NODE_PATHS, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, type Report, writeReport } from "../report.ts";
@@ -54,13 +54,12 @@ interface Import {
  * `postcss-import`, which reads the imports left.
  *
  * @throws Error when Node.js is older than 24, or when `config` holds a key
- *   no configuration has, or lists no sources or a `content` that is not an
- *   array of non-empty strings. The stylesheet's processing fails instead for
- *   a replaced import followed by another `@import`, one of a package's with
- *   conditions, one with conditions around a stylesheet that keeps an
- *   `@import`, a `content` entry that matches no file, a file the plugin
- *   cannot read, a report it cannot write, a source that fails, or a
- *   `@compose` it cannot expand.
+ *   no configuration has or a `content` that is not an array of non-empty
+ *   strings. The stylesheet's processing fails instead for a replaced import
+ *   followed by another `@import`, one of a package's with conditions, one
+ *   with conditions around a stylesheet that keeps an `@import`, a `content`
+ *   entry that matches no file, a file the plugin cannot read, a report it
+ *   cannot write, a source that fails, or a `@compose` it cannot expand.
  *
  * @param config - The sources to write and, optionally, `content`: what a
  *   `frisket.config.js` exports. Without it, or given an empty object, as a
@@ -149,6 +148,16 @@ export const frisket = (config?: Config): Plugin => {
 
       const setup = await ready();
       const { sources, kinds, report, claims, replaced, own } = setup;
+
+      if (setup.isUnsourced && sources.length === 0) {
+        const notice =
+          "the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.";
+
+        if (!warned.has(notice)) {
+          warned.add(notice);
+          result.warn(notice, { plugin: "frisket" });
+        }
+      }
       const from = root.source?.input.file;
       const self = from === undefined ? undefined : listedAs(replaced, from);
       const imports = importsOf(root);
@@ -447,10 +456,15 @@ interface Setup {
   claims: Claims;
   replaced: Replaced[];
   own: Source[];
+  // No sources given, so the project's own stylesheets stand in for them.
+  isUnsourced: boolean;
 }
 
 function setupOf(config: Config): Setup {
-  const { sources, content, keep, languages, dropUnreferenced: kinds, report } = readOptions(LABEL, config);
+  const { sources: given, content, keep, languages, dropUnreferenced: kinds, report } = readOptions(LABEL, config);
+  const isUnsourced = given.length === 0;
+  // Listed once, as the plugin starts: a stylesheet added later ships whole until it starts again.
+  const sources = isUnsourced ? projectStylesheets(LABEL, fs.realpathSync.native(process.cwd())) : given;
 
   return {
     sources,
@@ -479,6 +493,7 @@ function setupOf(config: Config): Setup {
         : [],
     ),
     own: sources.filter((source) => "module" in source.delivery),
+    isUnsourced,
   };
 }
 

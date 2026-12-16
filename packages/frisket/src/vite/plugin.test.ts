@@ -3179,9 +3179,52 @@ describe("frisket/vite: a stylesheet compiled from Sass", { timeout: 40_000 }, (
   });
 });
 
+describe("frisket/vite: no sources", () => {
+  const PACKAGE = {
+    "node_modules/fixture-css/package.json": '{ "name": "fixture-css", "style": "widgets.css" }\n',
+    "node_modules/fixture-css/widgets.css": ".widget{color:red}.gadget{color:blue}",
+  };
+
+  it("trims each stylesheet of the project an import reaches, and writes a package's whole, warning of none unreached", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      ...PACKAGE,
+      "index.html": PAGE(`<p class="card widget">Hi</p>`),
+      "main.js": 'import "./src/app.css";',
+      "src/app.css": '@import "fixture-css";.card{margin:0}.unused-app{margin:1px}',
+      "src/print.css": ".unused-print{color:black}",
+    });
+
+    const { css } = await build([], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "card")).toBe(true);
+    expect(hasRuleFor(css, "unused-app")).toBe(false);
+    expect(hasRuleFor(css, "gadget")).toBe(true);
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([]);
+  });
+
+  it("says in one line that a build no import of the project's stylesheets reached trimmed nothing", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      ...PACKAGE,
+      "index.html": PAGE(`<p class="widget">Hi</p>`),
+      "main.js": 'import "fixture-css/widgets.css";',
+      "src/unused.css": ".unused{color:black}",
+    });
+
+    const { css } = await build([], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "gadget")).toBe(true);
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([
+      "frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in sources.",
+    ]);
+  });
+});
+
 describe("frisket/vite: the configuration", () => {
   it.each([
-    ["no sources", {}, "lists no sources"],
     ["something that is not a source", { sources: [{ name: "x" }] }, "source 1 is not a source"],
     ["an empty path", { sources: [""] }, "source 1 is an empty path"],
     [

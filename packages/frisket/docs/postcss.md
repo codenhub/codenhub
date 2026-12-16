@@ -28,6 +28,12 @@ export default {
 
 If your JavaScript imports `./app.css`, list `css("./src/app.css")` in `sources` and keep that import. The plugin trims `src/app.css` in place. With the PostCSS API, pass the file's path as `from` so the plugin knows which file it has.
 
+With no `sources`, the plugin lists each `.css` file of the project outside `node_modules` when it starts, and trims each one it processes or an import reaches, as [With no sources](configuration.md#with-no-sources) explains. When the project holds none, it adds one warning to `result.warnings()`:
+
+```text
+the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.
+```
+
 The stylesheet can itself import another listed file.
 
 ```css
@@ -171,7 +177,7 @@ If a `css(file)` stylesheet ends with [an unclosed block](troubleshooting.md#a-b
 
 ## Errors
 
-The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, a key the configuration does not hold, as `frisket/postcss: the configuration: unknown key "keeps"; did you mean "keep"?`, no sources, an entry that is not a source, a source with no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.
+The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, a key the configuration does not hold, as `frisket/postcss: the configuration: unknown key "keeps"; did you mean "keep"?`, an entry that is not a source, a source with no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.
 
 The rest stop the processing of the stylesheet:
 
