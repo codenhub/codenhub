@@ -2,7 +2,7 @@
 title: Compondo classes
 description: Monte uma classe sua a partir das classes que os seus sources escrevem, com @compose, no comando e nos dois plugins.
 order: 6
-source: d46f13e420a241ac6f33a0d993664c009df1080e
+source: 2051895b4c5f51307e923ee779fb8c1d1476548d
 ---
 
 # Compondo classes
@@ -64,7 +64,7 @@ As classes que uma regra compõe a partir de uma mesma folha de estilos se comp�
 | `.button.is-primary`       | `.btn-save.btn-save`, que pesa o mesmo que `.button.is-primary`                                             |
 | `.button:not(.is-primary)` | `.btn-save:not(.btn-save)`, que não casa com nada, assim como o original não casa com nenhum botão primário |
 
-Nenhuma das duas linhas é erro de digitação. Cada regra assim vem uma vez só, junto com a última das classes dela que o `@compose` nomeia. As classes da sua própria folha de estilos se compõem juntas do mesmo jeito, depois das do source, mesmo as que um source também dá: com `.button.is-primary { color: white; }` na sua folha de estilos, `.btn-save.btn-save` recebe a regra do Bulma e depois a sua. Uma classe que outro source dá, uma sob uma variante e uma que tem o próprio `@compose` se compõem cada uma sozinha. Para colocar duas classes sob uma variante, componha-as numa classe própria, como `.primary-button { @compose button is-primary; }`, e componha `md:primary-button`.
+Nenhuma das duas linhas é erro de digitação. Cada regra assim vem uma vez só, junto com a classe dela que o `@compose` nomeia por último, então `.button.is-primary` vem com as regras de `is-primary`, depois das de `button`. As classes da sua própria folha de estilos se compõem juntas do mesmo jeito, depois das do source, mesmo as que um source também dá: com `.button.is-primary { color: white; }` na sua folha de estilos, `.btn-save.btn-save` recebe a regra do Bulma e depois a sua. Uma classe que outro source dá, uma sob uma variante e uma que tem o próprio `@compose` se compõem cada uma sozinha. Para colocar duas classes sob uma variante, componha-as numa classe própria, como `.primary-button { @compose button is-primary; }`, e componha `md:primary-button`.
 
 Onde o resultado difere de escrever as classes no seu markup, escreva a regra à mão, ou mantenha a classe no markup:
 
