@@ -200,9 +200,9 @@ export async function analyzeApplication(
       }
     }
   }
-  const validation = working.entries["."];
-  if (working.name === "@codenhub/validation" && validation && retained.has(resolve(validation.file))) {
-    const plan = await planSpecialization(validation.file);
+  const rootEntry = working.entries["."];
+  if (working.name && rootEntry && retained.has(resolve(rootEntry.file))) {
+    const plan = await planSpecialization(rootEntry.file, working.name);
     if (plan) {
       const sizes = summarize(await bundleApplication(app.file, working, [plan.plugin]), cache);
       if (plan.calls.length) {

@@ -137,7 +137,39 @@ it("keeps real Validation results, metadata and fresh identities across speciali
     expect(result.bounded("a").ok).toBe(false);
     expect(result.plain("a").ok).toBe(true);
     await writeFile(file, (await readFile(file, "utf8")).replace("const number =", "const number  ="));
-    expect(await planSpecialization(file)).toBeUndefined();
+    expect(await planSpecialization(file, "@codenhub/validation")).toBeDefined();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("specializes zero-argument optional-options factories in any package from the AST", async () => {
+  const root = await mkdtemp(join(tmpdir(), "generic-specialize-"));
+  try {
+    const lib = join(root, "lib.js");
+    await writeFile(
+      lib,
+      [
+        "function heavyCheck(opts) {",
+        '  if (opts.mode !== "fast" && opts.mode !== "safe") throw new Error("heavy validation payload ".repeat(12));',
+        "}",
+        "function createWidget(options) {",
+        "  if (options !== undefined) {",
+        "    heavyCheck(options);",
+        "  }",
+        '  return { kind: "widget", mode: options === undefined ? "fast" : options.mode };',
+        "}",
+        "export { createWidget };",
+      ].join("\n"),
+    );
+    const appFile = join(root, "app.mjs");
+    await writeFile(appFile, 'import { createWidget } from "demo-lib";\nexport const w = createWidget();\n');
+    const project = { name: "demo-lib", entries: { ".": { root, file: lib, sideEffectFree: true } } };
+    const analysis = await analyzeApplication({ id: "demo", file: appFile }, project, project);
+    const spec = analysis.candidates.find((c) => c.kind === "specialize");
+    expect(spec).toBeDefined();
+    expect(spec!.calls).toEqual(["createWidget"]);
+    expect(spec!.delta.initial.minified).toBeLessThan(0);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
