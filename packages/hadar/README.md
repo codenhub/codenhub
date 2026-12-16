@@ -87,6 +87,7 @@ Links are plain `<a href>` elements: the router takes over clicks through the br
 - In a browser, the Navigation API (Chrome or Edge 105, Firefox 147, Safari 26.2, or later) is used when present; elsewhere, such as in older Safari or a desktop app's webview, the router loads its History API fallback by itself. Either needs Chrome or Edge 98, Firefox 104, Safari 15.4, or later.
 - React 19 or later for `hadar/react`. React is an optional peer dependency; the core needs no framework.
 - On a server, Node.js 26 or newer, or another runtime with `URL`, `Request`, and `AbortController`, such as Deno, Bun, or a Worker. Every entry is safe to import there.
+- TypeScript 6.0 or later for the types, with the `DOM` lib even in code that runs only on a server, since they name browser types such as `Navigation`, which TypeScript added in 6.0. With `"lib": ["ES2024"]`, they fail to compile, or, with `skipLibCheck`, read those types as `any`.
 
 ## Notes
 
