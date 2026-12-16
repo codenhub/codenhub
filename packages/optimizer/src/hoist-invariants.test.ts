@@ -94,4 +94,27 @@ describe("hoistInvariants", () => {
     expect(result!.code).toContain('new URL("https://example.test")');
     expect(result!.code).toContain('new TextDecoder("utf-8", { fatal: true })');
   });
+
+  it("refuses escaping RegExp/TextEncoder instances and spread decode arguments", () => {
+    const source = [
+      'export function createMatcher() { return new RegExp("^[a-z]+$", "i"); }',
+      "export function createEncoder() { return new TextEncoder(); }",
+      'export function decodeSpread(...args) { return new TextDecoder("utf-8").decode(...args); }',
+    ].join("\n");
+
+    expect(hoistInvariants(source)).toBeUndefined();
+  });
+
+  it("handles trailing import declarations without corrupting hoisted code", () => {
+    const source = [
+      'export function decode(bytes) { return new TextDecoder("utf-8").decode(bytes); }',
+      'import { helper } from "./helper.js";',
+      "export const use = () => helper();",
+    ].join("\n");
+
+    const result = hoistInvariants(source);
+    expect(result).toBeDefined();
+    expect(result!.code).toContain("return __hoisted0.decode(bytes);");
+    expect(result!.code.match(/export function decode/gu)).toHaveLength(1);
+  });
 });

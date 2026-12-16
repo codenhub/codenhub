@@ -175,6 +175,39 @@ function collectBlockDeclared(statements: AnyNode[], target: Set<string>): void 
 
 // Walk a top-level statement collecting free references to module-level names and any writes to them.
 function analyzeReferences(root: AnyNode, topNames: Set<string>, refs: Set<string>, mutated: Set<string>): void {
+  function walkPatternExpressions(pattern: AnyNode, shadowed: Set<string>): void {
+    switch (pattern.type) {
+      case "AssignmentPattern":
+        walk(pattern.right as AnyNode, shadowed, pattern, "right");
+        walkPatternExpressions(pattern.left as AnyNode, shadowed);
+        break;
+      case "RestElement":
+        walkPatternExpressions(pattern.argument as AnyNode, shadowed);
+        break;
+      case "ArrayPattern":
+        for (const el of pattern.elements as (AnyNode | null)[]) {
+          if (el) {
+            walkPatternExpressions(el, shadowed);
+          }
+        }
+        break;
+      case "ObjectPattern":
+        for (const prop of pattern.properties as AnyNode[]) {
+          if (prop.type === "RestElement") {
+            walkPatternExpressions(prop.argument as AnyNode, shadowed);
+          } else {
+            if (prop.computed) {
+              walk(prop.key as AnyNode, shadowed, prop, "key");
+            }
+            walkPatternExpressions(prop.value as AnyNode, shadowed);
+          }
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
   function walk(node: AnyNode, shadowed: Set<string>, parent?: AnyNode, parentKey?: string): void {
     if (node.type === "Identifier") {
       // Skip non-computed property keys, declaration names, labels, and import/export specifiers.
@@ -259,7 +292,7 @@ function analyzeReferences(root: AnyNode, topNames: Set<string>, refs: Set<strin
       if (key === "type" || key === "start" || key === "end") {
         continue;
       }
-      // Do not walk parameter/binding patterns as value references, except default values.
+      // Do not walk parameter/binding patterns as value references, except default values and computed keys.
       if (
         (node.type === "VariableDeclarator" && key === "id") ||
         ((node.type === "FunctionDeclaration" ||
@@ -270,10 +303,10 @@ function analyzeReferences(root: AnyNode, topNames: Set<string>, refs: Set<strin
       ) {
         if (key === "params") {
           for (const param of value as AnyNode[]) {
-            if (param.type === "AssignmentPattern") {
-              walk(param.right as AnyNode, nextShadowed, param, "right");
-            }
+            walkPatternExpressions(param, nextShadowed);
           }
+        } else if (value && typeof value === "object") {
+          walkPatternExpressions(value as AnyNode, nextShadowed);
         }
         continue;
       }
@@ -295,13 +328,16 @@ function rootIdentifier(node: AnyNode): string | undefined {
   return current.type === "Identifier" ? (current.name as string) : undefined;
 }
 
-function collectPinnedNames(statement: Statements[number], pinned: Set<string>): void {
-  if (statement.type !== "ExpressionStatement") {
-    return;
-  }
-  const expr = statement.expression as unknown as AnyNode;
+function collectPinnedInExpr(expr: AnyNode, pinned: Set<string>): void {
   if (expr.type === "AssignmentExpression") {
     const target = rootIdentifier(expr.left as AnyNode);
+    if (target) {
+      pinned.add(target);
+    }
+    return;
+  }
+  if (expr.type === "UpdateExpression") {
+    const target = rootIdentifier(expr.argument as AnyNode);
     if (target) {
       pinned.add(target);
     }
@@ -329,7 +365,61 @@ function collectPinnedNames(statement: Statements[number], pinned: Set<string>):
       if (receiver) {
         pinned.add(receiver);
       }
+      return;
     }
+    if (callee.type === "Identifier") {
+      // A bare top-level call like `populate(TABLE)` can mutate its identifier arguments.
+      for (const arg of expr.arguments as AnyNode[]) {
+        const target = rootIdentifier(arg);
+        if (target) {
+          pinned.add(target);
+        }
+      }
+    }
+  }
+}
+
+function collectPinnedNames(statement: AnyNode, pinned: Set<string>): void {
+  switch (statement.type) {
+    case "ExpressionStatement":
+      collectPinnedInExpr(statement.expression as AnyNode, pinned);
+      break;
+    case "BlockStatement":
+      for (const child of statement.body as AnyNode[]) {
+        collectPinnedNames(child, pinned);
+      }
+      break;
+    case "IfStatement":
+      collectPinnedNames(statement.consequent as AnyNode, pinned);
+      if (statement.alternate) {
+        collectPinnedNames(statement.alternate as AnyNode, pinned);
+      }
+      break;
+    case "ForStatement":
+    case "ForInStatement":
+    case "ForOfStatement":
+    case "WhileStatement":
+    case "DoWhileStatement":
+      collectPinnedNames(statement.body as AnyNode, pinned);
+      break;
+    case "TryStatement":
+      collectPinnedNames(statement.block as AnyNode, pinned);
+      if (statement.handler) {
+        collectPinnedNames((statement.handler as AnyNode).body as AnyNode, pinned);
+      }
+      if (statement.finalizer) {
+        collectPinnedNames(statement.finalizer as AnyNode, pinned);
+      }
+      break;
+    case "SwitchStatement":
+      for (const item of statement.cases as AnyNode[]) {
+        for (const child of item.consequent as AnyNode[]) {
+          collectPinnedNames(child, pinned);
+        }
+      }
+      break;
+    default:
+      break;
   }
 }
 
@@ -424,7 +514,8 @@ function partition(file: string, code: string, statements: Statements) {
       }
     }
     const exported = statement.type === "ExportNamedDeclaration";
-    const inner = exported ? statement.declaration : statement;
+    const defaultExport = statement.type === "ExportDefaultDeclaration";
+    const inner = exported || defaultExport ? statement.declaration : statement;
     if (!inner) {
       continue;
     }
@@ -448,7 +539,7 @@ function partition(file: string, code: string, statements: Statements) {
         exposed.add(inner.id.name);
       }
     }
-    collectPinnedNames(statement, pinned);
+    collectPinnedNames(statement as unknown as AnyNode, pinned);
   }
 
   const nodes: StatementNode[] = [];
@@ -465,7 +556,8 @@ function partition(file: string, code: string, statements: Statements) {
       continue;
     }
     const exported = statement.type === "ExportNamedDeclaration";
-    const inner = exported ? statement.declaration! : statement;
+    const defaultExport = statement.type === "ExportDefaultDeclaration";
+    const inner = exported || defaultExport ? statement.declaration! : statement;
     const names: string[] = [];
     if (inner.type === "VariableDeclaration") {
       for (const decl of inner.declarations) {
@@ -511,6 +603,7 @@ function partition(file: string, code: string, statements: Statements) {
 
     const index = nodes.length;
     const extractable =
+      !defaultExport &&
       names.length > 0 &&
       (inner.type !== "VariableDeclaration" || inner.declarations.length === names.length) &&
       (pure || importedFactoryCall);

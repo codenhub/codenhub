@@ -90,4 +90,21 @@ describe("annotatePure", () => {
 
     expect(annotatePure(source)).toBeUndefined();
   });
+
+  it("refuses in-place Object.freeze/seal/preventExtensions on existing bindings and impure param defaults", () => {
+    const source = [
+      'import { register } from "./registry.js";',
+      "export const CONFIG = { debug: false };",
+      "const _FROZEN = Object.freeze(CONFIG);",
+      "const _SEALED = Object.seal(CONFIG);",
+      "function lock(x) { return Object.freeze(x); }",
+      "const _LOCKED = lock(CONFIG);",
+      "function makeRule(name, _ = register(name)) { return Object.freeze({ name }); }",
+      'export const RULE = makeRule("a");',
+      "function makeItem(opts) { const { id = register(opts) } = opts; return Object.freeze({ id }); }",
+      "export const ITEM = makeItem({});",
+    ].join("\n");
+
+    expect(annotatePure(source)).toBeUndefined();
+  });
 });

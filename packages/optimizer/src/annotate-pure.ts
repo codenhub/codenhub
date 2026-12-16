@@ -3,17 +3,9 @@ import { parseAst } from "rolldown/parseAst";
 type Statements = ReturnType<typeof parseAst>["body"];
 type AnyNode = { type: string; start: number; end: number; [key: string]: unknown };
 
-const PURE_OBJECT_METHODS = new Set([
-  "freeze",
-  "seal",
-  "preventExtensions",
-  "fromEntries",
-  "keys",
-  "values",
-  "entries",
-  "getPrototypeOf",
-  "create",
-]);
+const FRESH_OBJECT_METHODS = new Set(["freeze", "seal", "preventExtensions"]);
+
+const PURE_OBJECT_METHODS = new Set(["fromEntries", "keys", "values", "entries", "getPrototypeOf", "create"]);
 
 const PURE_COLLECTION_METHODS = new Set([
   "split",
@@ -218,13 +210,50 @@ function isSafeIntrinsicTarget(node: AnyNode, locals: Set<string>, ctx: PureCont
   return false;
 }
 
+function collectPurePattern(
+  pattern: AnyNode,
+  target: Set<string>,
+  locals: Set<string>,
+  ctx: PureContext,
+  ownedMutable?: Set<string>,
+): boolean {
+  switch (pattern.type) {
+    case "Identifier":
+      target.add(pattern.name as string);
+      return true;
+    case "AssignmentPattern":
+      return (
+        isPureExpression(pattern.right as AnyNode, locals, ctx, ownedMutable) &&
+        collectPurePattern(pattern.left as AnyNode, target, locals, ctx, ownedMutable)
+      );
+    case "RestElement":
+      return collectPurePattern(pattern.argument as AnyNode, target, locals, ctx, ownedMutable);
+    case "ArrayPattern":
+      return (pattern.elements as (AnyNode | null)[]).every(
+        (el) => el === null || collectPurePattern(el, target, locals, ctx, ownedMutable),
+      );
+    case "ObjectPattern":
+      return (pattern.properties as AnyNode[]).every((prop) => {
+        if (prop.type === "RestElement") {
+          return collectPurePattern(prop.argument as AnyNode, target, locals, ctx, ownedMutable);
+        }
+        if (prop.computed && !isPureExpression(prop.key as AnyNode, locals, ctx, ownedMutable)) {
+          return false;
+        }
+        return collectPurePattern(prop.value as AnyNode, target, locals, ctx, ownedMutable);
+      });
+    default:
+      return false;
+  }
+}
+
 function isPureFunctionNode(fn: AnyNode, outerLocals: Set<string>, ctx: PureContext): boolean {
   if (fn.async || fn.generator) {
     return false;
   }
   const locals = new Set(outerLocals);
   for (const param of fn.params as AnyNode[]) {
-    if (!collectPatternNames(param, locals)) {
+    if (!collectPurePattern(param, locals, locals, ctx)) {
       return false;
     }
   }
@@ -243,10 +272,10 @@ function isPureBlock(statements: AnyNode[], outerLocals: Set<string>, ctx: PureC
       case "VariableDeclaration": {
         for (const decl of stmt.declarations as AnyNode[]) {
           const declNames = new Set<string>();
-          if (!collectPatternNames(decl.id as AnyNode, declNames)) {
+          if (!collectPurePattern(decl.id as AnyNode, declNames, locals, ctx, ownedMutable)) {
             return false;
           }
-          if (decl.init && !isPureExpression(decl.init as AnyNode, locals, ctx)) {
+          if (decl.init && !isPureExpression(decl.init as AnyNode, locals, ctx, ownedMutable)) {
             return false;
           }
           for (const name of declNames) {
@@ -257,7 +286,7 @@ function isPureBlock(statements: AnyNode[], outerLocals: Set<string>, ctx: PureC
         break;
       }
       case "ReturnStatement":
-        if (stmt.argument && !isPureExpression(stmt.argument as AnyNode, locals, ctx)) {
+        if (stmt.argument && !isPureExpression(stmt.argument as AnyNode, locals, ctx, ownedMutable)) {
           return false;
         }
         break;
@@ -309,7 +338,7 @@ function isPureBlock(statements: AnyNode[], outerLocals: Set<string>, ctx: PureC
   return true;
 }
 
-function isPureExpression(node: AnyNode, locals: Set<string>, ctx: PureContext): boolean {
+function isPureExpression(node: AnyNode, locals: Set<string>, ctx: PureContext, ownedMutable?: Set<string>): boolean {
   switch (node.type) {
     case "Literal":
       return true;
@@ -377,7 +406,7 @@ function isPureExpression(node: AnyNode, locals: Set<string>, ctx: PureContext):
     case "NewExpression":
       return isPureNew(node, locals, ctx);
     case "CallExpression":
-      return isPureCall(node, locals, ctx);
+      return isPureCall(node, locals, ctx, ownedMutable);
     default:
       return false;
   }
@@ -457,7 +486,31 @@ function isPureNew(node: AnyNode, locals: Set<string>, ctx: PureContext): boolea
   }
 }
 
-function isPureCall(node: AnyNode, locals: Set<string>, ctx: PureContext): boolean {
+function isFreshAllocation(node: AnyNode, locals: Set<string>, ctx: PureContext, ownedMutable?: Set<string>): boolean {
+  if (node.type === "ObjectExpression" || node.type === "ArrayExpression" || node.type === "NewExpression") {
+    return true;
+  }
+  if (node.type === "Identifier") {
+    return ownedMutable?.has(node.name as string) ?? false;
+  }
+  if (node.type === "CallExpression" && !node.optional) {
+    const callee = node.callee as AnyNode;
+    if (callee.type === "MemberExpression" && !callee.computed && !callee.optional) {
+      const prop = callee.property as AnyNode;
+      if (prop.type !== "Identifier") {
+        return false;
+      }
+      const method = prop.name as string;
+      if (isGlobal(callee.object as AnyNode, "Object", locals, ctx)) {
+        return PURE_OBJECT_METHODS.has(method) || FRESH_OBJECT_METHODS.has(method);
+      }
+      return PURE_COLLECTION_METHODS.has(method);
+    }
+  }
+  return false;
+}
+
+function isPureCall(node: AnyNode, locals: Set<string>, ctx: PureContext, ownedMutable?: Set<string>): boolean {
   const callee = node.callee as AnyNode;
   const args = node.arguments as AnyNode[];
   if (args.some((arg) => arg.type === "SpreadElement")) {
@@ -485,6 +538,13 @@ function isPureCall(node: AnyNode, locals: Set<string>, ctx: PureContext): boole
     }
     if (method === "create") {
       return args.length === 1 && args[0].type === "Literal" && args[0].value === null;
+    }
+    if (FRESH_OBJECT_METHODS.has(method)) {
+      return (
+        args.length === 1 &&
+        isFreshAllocation(args[0], locals, ctx, ownedMutable) &&
+        isPureExpression(args[0], locals, ctx, ownedMutable)
+      );
     }
     if (PURE_OBJECT_METHODS.has(method)) {
       return args.length === 1 && isPureExpression(args[0], locals, ctx);

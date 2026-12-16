@@ -147,6 +147,9 @@ function isNonStreamingDecodeCall(
     return false;
   }
   const args = grandparent.arguments as AnyNode[];
+  if (args.some((arg) => arg.type === "SpreadElement")) {
+    return false;
+  }
   if (args.length <= 1) {
     return true;
   }
@@ -171,6 +174,30 @@ function isNonStreamingDecodeCall(
   }
   return true;
 }
+
+function isDirectMethodCall(
+  parent: AnyNode | undefined,
+  grandparent: AnyNode | undefined,
+  node: AnyNode,
+  methods: ReadonlySet<string>,
+): boolean {
+  return Boolean(
+    parent &&
+    grandparent &&
+    parent.type === "MemberExpression" &&
+    parent.object === node &&
+    !parent.computed &&
+    !parent.optional &&
+    (parent.property as AnyNode).type === "Identifier" &&
+    methods.has((parent.property as AnyNode).name as string) &&
+    grandparent.type === "CallExpression" &&
+    grandparent.callee === parent &&
+    !grandparent.optional,
+  );
+}
+
+const TEXT_ENCODER_METHODS = new Set(["encode", "encodeInto"]);
+const REGEXP_METHODS = new Set(["test", "exec"]);
 
 function isReadOnlyBaseUrl(parent: AnyNode | undefined, node: AnyNode, shadowed: Set<string>): boolean {
   if (!parent || parent.type !== "NewExpression") {
@@ -208,7 +235,7 @@ function matchHoistable(
     return undefined;
   }
   if (name === "TextEncoder") {
-    if (args.length !== 0) {
+    if (args.length !== 0 || !isDirectMethodCall(parent, grandparent, node, TEXT_ENCODER_METHODS)) {
       return undefined;
     }
     return { kind: "TextEncoder", key: "TextEncoder()", expr: "new TextEncoder()" };
@@ -259,7 +286,7 @@ function matchHoistable(
     }
   }
   if (name === "RegExp") {
-    if (args.length < 1 || args.length > 2) {
+    if (args.length < 1 || args.length > 2 || !isDirectMethodCall(parent, grandparent, node, REGEXP_METHODS)) {
       return undefined;
     }
     const pattern = readStringValue(args[0], topStrings, localShadowed);
@@ -415,11 +442,15 @@ export function hoistInvariants(
   }
 
   let insertAt = 0;
+  let leadingImports = true;
   for (const statement of statements) {
     if (statement.type === "ImportDeclaration") {
-      insertAt = statement.end;
+      if (leadingImports) {
+        insertAt = statement.end;
+      }
       continue;
     }
+    leadingImports = false;
     walk(statement as unknown as AnyNode, undefined, undefined, topShadowed, new Set(), false);
   }
 

@@ -175,4 +175,35 @@ describe("declaration-graph splitting", () => {
     // Hoisted TextDecoder should be constructed at module scope, outside the function body.
     expect(after.code).toMatch(/new TextDecoder\([^)]+\).*function/su);
   });
+
+  it("preserves default-export dependencies, destructured defaults, and top-level loop/call mutations", async () => {
+    const root = await makeTempPackage({
+      "defaults.js": "export const DEFAULT_TIMEOUT = 5000;\n",
+      "index.js": [
+        'import { DEFAULT_TIMEOUT } from "./defaults.js";',
+        `globalThis.__sideEffect = ${JSON.stringify("heavy ".repeat(30))};`,
+        "export default function helper() { return 42; }",
+        "export function run() { return helper(); }",
+        "export function connect({ timeout = DEFAULT_TIMEOUT } = {}) { return timeout; }",
+        "const HANDLERS = new Map();",
+        'for (const [k, v] of [["a", 1], ["b", 2]]) { HANDLERS.set(k, v); }',
+        "export function getHandler(k) { return HANDLERS.get(k); }",
+      ].join("\n"),
+    });
+    const entry = { root, file: join(root, "index.js"), sideEffectFree: true };
+    const current = await analyze(entry);
+    const candidates = await search(entry, current);
+    const split = candidates.find((c) => c.kind === "split");
+    expect(split).toBeDefined();
+    // `connect` splits out cleanly and keeps its `DEFAULT_TIMEOUT` dependency.
+    const connect = split!.consumers.find((c) => c.size.names[0] === "connect")!;
+    expect(connect.code).toContain("5e3");
+    // `getHandler` stays coupled to the `for` loop that populates `HANDLERS`.
+    const getHandler = split!.consumers.find((c) => c.size.names[0] === "getHandler")!;
+    expect(getHandler.code).toContain("new Map");
+    expect(getHandler.code).toContain(".set(");
+    // `run` keeps its reference to default-exported `helper`.
+    const run = split!.consumers.find((c) => c.size.names[0] === "run")!;
+    expect(run.code).toContain("42");
+  });
 });
