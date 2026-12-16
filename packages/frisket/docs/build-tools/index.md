@@ -29,7 +29,7 @@ Every page uses the running example of [the overview](../index.md#quick-start), 
 | Django                       | `frisket build`   | Django 6.1.4         | [Django](django.md)             |
 | Eleventy                     | `frisket build`   | Eleventy 3.1.8       | [Eleventy](eleventy.md)         |
 
-A tool missing from the table still takes one of the three routes. One built on Vite takes [the Vite plugin](../vite.md), one whose build runs PostCSS takes [the PostCSS plugin](../postcss.md), and a server framework or static site generator with no bundler, such as Rails, Laravel, or Hugo, takes [the command](../command.md), whose [Linking the stylesheet](../command.md#linking-the-stylesheet) shows the link tag for Rails and Laravel.
+A tool missing from the table still takes one of the three routes. One built on Vite takes [the Vite plugin](../vite.md), as Laravel does through `laravel-vite-plugin`, one whose build runs PostCSS takes [the PostCSS plugin](../postcss.md), and a server framework or static site generator with no bundler, such as Rails or Hugo, takes [the command](../command.md), whose [Linking the stylesheet](../command.md#linking-the-stylesheet) shows the link tag for Rails. In Laravel, `@import` the stylesheet you list with `css(file)` from `resources/css/app.css`: one that `laravel({ input })` names itself is not trimmed, and the build warns that no import reached it.
 
 ## Next
 

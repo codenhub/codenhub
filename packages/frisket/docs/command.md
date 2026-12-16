@@ -6,7 +6,7 @@ order: 3
 
 # The command
 
-`frisket build` is for a project with no bundler to plug into: a Django, Rails, Laravel, or plain static site that serves a stylesheet from a folder. It reads the files you name, asks the sources in your [configuration](configuration.md) for their CSS, and writes one stylesheet. Run it before you deploy, or from a `package.json` script.
+`frisket build` is for a project with no bundler to plug into: a Django, Rails, or plain static site that serves a stylesheet from a folder. It reads the files you name, asks the sources in your [configuration](configuration.md) for their CSS, and writes one stylesheet. Run it before you deploy, or from a `package.json` script.
 
 ```sh
 npx frisket build --content "templates/**/*.html" --output static/app.css

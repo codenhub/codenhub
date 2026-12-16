@@ -11,7 +11,7 @@ A stylesheet you did not write ships every rule it has, because it cannot know w
 
 It runs three ways, all from the same configuration:
 
-- **A command**, `frisket build`, for a project with no bundler, such as a Django, Rails, or Laravel site. It reads the files you name and writes one stylesheet.
+- **A command**, `frisket build`, for a project with no bundler, such as a Django or Rails site. It reads the files you name and writes one stylesheet.
 - **A Vite plugin**, `frisket/vite`, which reads every file in the project and swaps each import of a stylesheet it trims for its trimmed copy, updating it live while you work.
 - **A PostCSS plugin**, `frisket/postcss`, for a build that runs PostCSS without Vite.
 

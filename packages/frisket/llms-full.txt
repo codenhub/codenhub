@@ -93,7 +93,7 @@ A stylesheet you did not write ships every rule it has, because it cannot know w
 
 It runs three ways, all from the same configuration:
 
-- **A command**, `frisket build`, for a project with no bundler, such as a Django, Rails, or Laravel site. It reads the files you name and writes one stylesheet.
+- **A command**, `frisket build`, for a project with no bundler, such as a Django or Rails site. It reads the files you name and writes one stylesheet.
 - **A Vite plugin**, `frisket/vite`, which reads every file in the project and swaps each import of a stylesheet it trims for its trimmed copy, updating it live while you work.
 - **A PostCSS plugin**, `frisket/postcss`, for a build that runs PostCSS without Vite.
 
@@ -761,7 +761,7 @@ A copy that a source does not recognize, such as a stylesheet you edited after c
 
 # The command
 
-`frisket build` is for a project with no bundler to plug into: a Django, Rails, Laravel, or plain static site that serves a stylesheet from a folder. It reads the files you name, asks the sources in your [configuration](docs/configuration.md) for their CSS, and writes one stylesheet. Run it before you deploy, or from a `package.json` script.
+`frisket build` is for a project with no bundler to plug into: a Django, Rails, or plain static site that serves a stylesheet from a folder. It reads the files you name, asks the sources in your [configuration](docs/configuration.md) for their CSS, and writes one stylesheet. Run it before you deploy, or from a `package.json` script.
 
 ```sh
 npx frisket build --content "templates/**/*.html" --output static/app.css
@@ -1935,7 +1935,7 @@ Every page uses the running example of [the overview](docs/index.md#quick-start)
 | Django                       | `frisket build`   | Django 6.1.4         | [Django](docs/build-tools/django.md)             |
 | Eleventy                     | `frisket build`   | Eleventy 3.1.8       | [Eleventy](docs/build-tools/eleventy.md)         |
 
-A tool missing from the table still takes one of the three routes. One built on Vite takes [the Vite plugin](docs/vite.md), one whose build runs PostCSS takes [the PostCSS plugin](docs/postcss.md), and a server framework or static site generator with no bundler, such as Rails, Laravel, or Hugo, takes [the command](docs/command.md), whose [Linking the stylesheet](docs/command.md#linking-the-stylesheet) shows the link tag for Rails and Laravel.
+A tool missing from the table still takes one of the three routes. One built on Vite takes [the Vite plugin](docs/vite.md), as Laravel does through `laravel-vite-plugin`, one whose build runs PostCSS takes [the PostCSS plugin](docs/postcss.md), and a server framework or static site generator with no bundler, such as Rails or Hugo, takes [the command](docs/command.md), whose [Linking the stylesheet](docs/command.md#linking-the-stylesheet) shows the link tag for Rails. In Laravel, `@import` the stylesheet you list with `css(file)` from `resources/css/app.css`: one that `laravel({ input })` names itself is not trimmed, and the build warns that no import reached it.
 
 ## Next
 
