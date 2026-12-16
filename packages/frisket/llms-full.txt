@@ -927,7 +927,7 @@ It tests the selectors in [the report](docs/configuration.md#report), with nesti
 The output holds, in order:
 
 1. **The head comment `/*! frisket */`.** It marks the file as one this command wrote, so a later build may replace it, and so no route reads it back for classes. The `!` keeps a minifier from removing it.
-2. **Each source's CSS**, in the order `sources` lists them. A listed stylesheet that another listed stylesheet imports is written once, trimmed, where that `@import` was, as the plugins place it, so `@import "./vendor.css"` or `@import "bootstrap"` in your `app.css` loads no second, untrimmed copy.
+2. **Each source's CSS**, in the order `sources` lists them. A source that a listed stylesheet imports is written once, where that `@import` was, as the plugins place it: a listed stylesheet trimmed, inside the blocks its import's conditions name, as `@layer vendor { … }` for `@import "./vendor.css" layer(vendor)`, and a package's source as it writes its CSS. So `@import "./vendor.css"` or `@import "bootstrap"` in your `app.css` loads no second, untrimmed copy, and `@import "@codenhub/styles"` doesn't ship to a browser that would go looking for it at `/@codenhub/styles` and find a 404.
 
 It writes nothing else, and no cascade layer order of its own, so trimming a stylesheet leaves its layers as it ordered them. A package source that writes into layers states their order in its own CSS, as `@codenhub/styles` and `@codenhub/icons` do.
 
@@ -1138,7 +1138,8 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - A package's source that rejects its options fails earlier, while the config loads, so its message follows `cannot load frisket.config.mjs:`, as in `cannot load frisket.config.mjs: unknown aesthetic "glas"; choose from …`.
 - `@acme/ui: its CSS is undefined, not a string.` — a source returned something other than CSS text, which is a bug in that source; report it to its package.
 - `./src/app.css: @import "./other.css" would follow the rules of ./src/vendor.css in the output, where browsers ignore it; list ./src/app.css before ./src/vendor.css in sources.` — a browser ignores an `@import` after a rule, so the command stops rather than write one it would skip. List the stylesheet that imports first, or list the file it imports in `sources` too.
-- `./src/app.css: @import "./other.css" follows @import "./vendor.css", which frisket replaces with rules, …` and `@import "./vendor.css" has conditions (layer(base)), which frisket cannot keep; import it plainly.` — an import of a listed stylesheet becomes its rules, as in the [PostCSS plugin](docs/postcss.md), so the same two rules hold.
+- `./src/app.css: @import "./other.css" follows @import "./vendor.css", which frisket replaces with rules, …` and `@import "@codenhub/styles" has conditions (layer(base)), which frisket cannot keep; import it plainly.` — an import a source replaces becomes its rules, as in the [PostCSS plugin](docs/postcss.md), so the same two rules hold. A listed stylesheet takes its import's conditions, written as the blocks they name, as `@layer base { … }`; a package's source orders its own layers, which those blocks would nest.
+- `./src/app.css: @import "./vendor.css" has conditions (layer(base)), which frisket cannot write around the @import "./reset.css" in ./src/vendor.css; list that file in sources too, or import "./vendor.css" plainly.` — an `@import` inside the block a condition writes is ignored by browsers. Listing `reset.css` writes its rules there instead.
 - `./src/app.css:4: no source composes "btn"` — a `@compose` in a `css(file)` stylesheet the command cannot expand. [Composing classes](docs/composing.md#errors) lists each message.
 
 **Minifying**
@@ -1457,6 +1458,8 @@ Its classes are read from the CSS each run hands over, never from the Sass. So a
 
 - **From Sass, list the Sass file, or import plain CSS.** Sass compiles in a stylesheet it loads by `@use`, `@forward`, or an `@import` without `.css` before PostCSS runs, a Sass `pkg:` URL such as `@use "pkg:bootstrap/dist/css/bootstrap"` included, so there is no import left to replace: with only `bootstrap.css` listed, the whole stylesheet ships without a warning. List your own Sass file instead, as `css("./src/styles.scss")`, and the plugin trims everything compiled into it, Bootstrap's rules with yours, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) describes. To keep listing `bootstrap.css`, write an `@import` with `.css`, which Sass leaves as written for the plugin: `@import "bootstrap/dist/css/bootstrap.css"`, or `@import "pkg:bootstrap/dist/css/bootstrap.css"`, which reaches the file Sass's package importer would.
 
+An import of a listed stylesheet may carry conditions, and the trimmed rules land inside the blocks they name, as a browser applies them to the file it imports. `@import "./vendor/widgets.css" layer(vendor) print;` becomes `@media print { @layer vendor { … } }`: `@media` outermost, then `@supports`, then `@layer`, nested the way `postcss-import` nests them. A layer the stylesheet declares lands inside `vendor`, as `vendor.base`, which is what your browser does with the native import too.
+
 The trimmed rules keep their relative `@import` and `url()` paths reaching the same files, rewritten from the importing stylesheet's folder. That needs PostCSS to know which file it is processing, which every bundler tells it; with the PostCSS API, pass `from`.
 
 When you enable source maps in PostCSS, for example with `map: { inline: false }` in `process()`, rules and declarations from `css("./src/widgets.css")` point to their original lines and columns in `src/widgets.css`. A rule produced by `@compose` points to the rule that asked for it. PostCSS controls whether the map includes the original stylesheet. Sources that generate CSS from code have no original stylesheet to map.
@@ -1497,7 +1500,7 @@ This catches the import a source follows too, since it stays an `@import`. A pro
 @import "@codenhub/styles";
 ```
 
-**A replaced import with conditions.**
+**A package's import with conditions.**
 
 ```css
 @import "@codenhub/styles" layer(vendor);
@@ -1507,7 +1510,19 @@ This catches the import a source follows too, since it stays an `@import`. A pro
 frisket/postcss: @import "@codenhub/styles" has conditions (layer(vendor)), which frisket cannot keep; import it plainly.
 ```
 
-Wrapping the trimmed rules in `layer(vendor)` or a media query would nest the layers they declare and change the cascade, so the plugin refuses. Drop the condition. To scope a stylesheet of your own to a media query, write the `@media` inside it.
+A package's source orders its own layers, and wrapping its rules in `layer(vendor)` would nest them under yours and change which rule wins, so the plugin refuses. Drop the condition. A listed stylesheet takes its conditions, as above.
+
+**Conditions around a stylesheet that keeps an `@import`.**
+
+```css
+@import "./vendor/widgets.css" layer(vendor); /* and widgets.css starts with @import "./reset.css"; */
+```
+
+```text
+frisket/postcss: @import "./vendor/widgets.css" has conditions (layer(vendor)), which frisket cannot write around the @import "./vendor/reset.css" it holds; import it plainly.
+```
+
+An `@import` inside `@layer vendor { … }` is ignored, so the plugin refuses rather than drop `reset.css` quietly. Import it plainly, or import `reset.css` yourself, above it, with the same conditions.
 
 Each error points at the import's line, as PostCSS reports a syntax error.
 
@@ -2067,7 +2082,9 @@ A class inside `@compose` takes the variants your sources list in their `variant
 
 ## An import is ignored or refused under PostCSS
 
-`follows @import …, which frisket replaces with rules` and `has conditions (…), which frisket cannot keep` are the plugin protecting you from CSS's own rule that an `@import` after a rule is silently ignored. [PostCSS plugin](docs/postcss.md#the-import-order-rules) shows each with its fix: move the other import above, and drop the condition.
+`follows @import …, which frisket replaces with rules` and `has conditions (…), which frisket cannot keep` are the plugin protecting you from CSS's own rule that an `@import` after a rule is silently ignored. [PostCSS plugin](docs/postcss.md#the-import-order-rules) shows each with its fix: move the other import above, and drop the condition from a package's import.
+
+`which frisket cannot write around the @import "…"` means a listed stylesheet you import with a condition, such as `layer(vendor)`, starts with an `@import` of its own, which would land inside `@layer vendor { … }`, where browsers ignore it. On the command, list that file in `sources` too, so its rules go there instead. On PostCSS, import the stylesheet plainly, or import the file it imports yourself, above it, with the same condition.
 
 ## An error names a file the plugin cannot read
 
