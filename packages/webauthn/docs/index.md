@@ -8,7 +8,7 @@ title: Overview
 
 It builds the options the browser's `navigator.credentials.create()` and `.get()` take, runs every check the WebAuthn specification requires on the response the browser sends back, and returns the credential record to store. It stores nothing; the caller keeps the challenges and the credentials, as it keeps its users.
 
-This version is partly built: registration works, and signing in is not built yet.
+This version is experimental: registration and sign-in work, and the API may change before a first release.
 
 ## Setup
 
@@ -35,6 +35,21 @@ What the caller does itself:
 - Keep the challenge with the session that asked for it, and delete it before checking, so it is used once.
 - Refuse a registration whose credential ID is already stored.
 - Store the credential record as it is: a plain JSON object.
+
+## Sign-in
+
+`authenticationOptions` builds the options for `PublicKeyCredential.parseRequestOptionsFromJSON()` with a fresh challenge. Without `allow`, the sign-in is discoverable: the user picks a passkey, including from the browser's autofill. With `allow`, the user is already known, and only their credentials are offered.
+
+`readAuthentication` reads the credential ID and user handle the response claims, unverified, to find the stored credential record. `verifyAuthentication` then runs the checks of WebAuthn Level 3 §7.2 on the response against that record: the credential and its owner, the ceremony, challenge, origin and cross-origin use, the RP ID hash and flags, backup eligibility against the stored value, and the signature, with the algorithm recorded at registration. It returns the updated record, with its counter, backup state and `uvInitialized`, and whether the user was verified.
+
+A signature counter that does not move forward fails with `counter_regressed`, the specification's sign of a cloned authenticator, unless either counter is zero: synced passkeys keep no counter.
+
+What the caller does itself:
+
+- Keep the challenge with the session that asked for it, and delete it before checking, so it is used once.
+- Look the credential record up by the claimed credential ID, and refuse the sign-in when there is none.
+- When the user was known before signing in, pass their user handle as `userHandle`, so a credential of another account is refused.
+- Store the updated record in place of the old one, and sign in the account whose user handle it holds.
 
 ## Imports
 

@@ -6,8 +6,8 @@ It builds the options a browser's `navigator.credentials.create()` and `.get()`
 take, checks the responses against every step the WebAuthn specification
 requires, and returns the credential record to store, on Node.js, Cloudflare
 Workers, Deno and Bun. It stores nothing: the caller keeps challenges and
-credentials. This version is partly built: registration works, and signing in
-is not built yet.
+credentials. Registration and sign-in work; the API may change before a first
+release.
 
 ## Documentation
 

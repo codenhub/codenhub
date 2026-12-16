@@ -2,7 +2,7 @@
 
 WebAuthnKit checks WebAuthn and passkey registrations and sign-ins on the server. It builds the options the browser takes, runs every check the WebAuthn specification requires on the response the browser sends back, and returns the credential to store, on Web Crypto alone, so the same code runs on Node.js, Cloudflare Workers, Deno and Bun.
 
-> **Experimental, partly built:** Registration works; signing in is not built yet. The build is tracked in [codenhub/codenhub#1090](https://github.com/codenhub/codenhub/issues/1090), and the API, behavior and build output will change before a first release.
+> **Experimental:** Registration and sign-in work. The build is tracked in [codenhub/codenhub#1090](https://github.com/codenhub/codenhub/issues/1090), and the API, behavior and build output will change before a first release.
 
 ## Installation
 
@@ -57,6 +57,36 @@ await saveCredential(result.value.credential);
 ```
 
 Delete the challenge before checking, so it is used once.
+
+Sign in in two requests as well. Without `allow`, the user picks a passkey, including from the browser's autofill:
+
+```ts
+const { options, challenge } = rp.authenticationOptions();
+// Keep `challenge` with the session, and send `options` to the browser.
+```
+
+```ts
+const credential = await navigator.credentials.get({
+  publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
+});
+await fetch("/sign-in", { method: "POST", body: JSON.stringify(credential.toJSON()) });
+```
+
+The response names its credential, so read that first to find the stored record, then check the response against it:
+
+```ts
+const claimed = rp.readAuthentication(body); // unverified: only for the lookup
+if (!claimed.ok) return;
+const stored = await findCredential(claimed.value.credentialId);
+if (stored === undefined) return;
+
+const result = await rp.verifyAuthentication(body, { challenge, credential: stored });
+if (!result.ok) return;
+// Store the updated record, with its new counter, and sign in the account that owns it.
+await saveCredential(result.value.credential);
+```
+
+When the user is known before signing in, pass their credentials as `allow`, and their user handle as `userHandle` to `verifyAuthentication`, so a credential of another account is refused.
 
 ## Documentation
 

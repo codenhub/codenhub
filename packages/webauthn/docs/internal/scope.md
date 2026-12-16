@@ -126,13 +126,13 @@ const registered = await rp.verifyRegistration(body, { challenge, userHandle });
 // Sign-in
 const signIn = rp.authenticationOptions(); // no allowed list: discoverable sign-in and autofill
 const routing = rp.readAuthentication(body); // Result<{ credentialId, userHandle }>, unverified, to find the record
-const signedIn = await rp.verifyAuthentication(body, { challenge, credential: stored });
+const signedIn = await rp.verifyAuthentication(body, { challenge, credential: stored }); // userHandle too, for a known user
 // ok    → { ok: true, value: { credential: updatedRecord, userVerified } }
 ```
 
 **The credential record** is the stored format, so it is a contract that outlives any one release: a plain JSON object the caller stores as it is, mirroring Level 3's credential record. `id`, `publicKey` (the COSE key) and `userHandle` as base64url, `algorithm` (the COSE number), `signCount`, `transports`, `uvInitialized`, `backupEligible`, `backupState`, `aaguid`, and `attestationFormat`. It has no `version` field: a later release that changes the record can add one and read a record without it as this first version.
 
-**Candidate issue codes:** `malformed`, `too_large`, `wrong_credential_type`, `credential_id_mismatch`, `wrong_ceremony` (a `webauthn.get` client data at registration, or the reverse), `wrong_challenge`, `wrong_origin`, `cross_origin`, `wrong_rp_id`, `user_not_present`, `user_not_verified`, `invalid_flags`, `unsupported_algorithm`, `algorithm_not_offered`, `invalid_key`, `unsupported_attestation` (an attestation format outside the IANA registry), `credential_not_allowed`, `wrong_user`, `backup_eligibility_changed`, `counter_regressed`, `bad_signature`.
+**Issue codes:** `malformed`, `too_large`, `wrong_credential_type`, `credential_id_mismatch`, `wrong_ceremony` (a `webauthn.get` client data at registration, or the reverse), `wrong_challenge`, `wrong_origin`, `cross_origin`, `wrong_rp_id`, `user_not_present`, `user_not_verified`, `invalid_flags`, `unsupported_algorithm`, `algorithm_not_offered`, `invalid_key`, `unsupported_attestation` (an attestation format outside the IANA registry), `credential_not_allowed`, `wrong_user`, `backup_eligibility_changed`, `counter_regressed`, `bad_signature`.
 
 **Settled while building:**
 
