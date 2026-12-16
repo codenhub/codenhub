@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import {
   findFiles,
   isBinary,
+  isInside,
   isWalked,
   readFiles,
   UnmatchedEntryError,
@@ -21,10 +22,11 @@ import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from ".
 import { buildCss as buildFrom, checkFiles, type ScanOptions as CoreScanOptions, scanProject } from "./core/build.ts";
 import { stylesheetsReached } from "./core/place.ts";
 import { NODE_HOST } from "./host.ts";
+import { fileOfHref, stylesheetHrefs } from "./links.ts";
 import { minify } from "./minify.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { STYLESHEET } from "./plugins/scan.ts";
-import { languagesOf } from "./readers.ts";
+import { isMarkup, languagesOf } from "./readers.ts";
 import { assertReportReplaceable, collectInto, type DroppedSelector, type Report, writeReport } from "./report.ts";
 import { type Kept, keptLine } from "./savings.ts";
 import {
@@ -63,7 +65,9 @@ build writes one stylesheet from the sources a config file lists, and the
 stylesheets the command names, holding only the classes the project's files
 name. With a stylesheet named, the config is optional, and so are its sources:
 with none, --bundle trims each stylesheet of the project the one named imports.
-A config file that exports a list of configs writes one stylesheet for each, to
+With no stylesheet named and no sources, it builds each stylesheet the
+project's pages link, into the folder --output names, at its path in the
+project. A config file that exports a list of configs writes one stylesheet for each, to
 its own output.
 
 why reads the same inputs and writes nothing. It says where the project shows
@@ -174,7 +178,9 @@ async function buildAndTell(options: CommandOptions, io: CliIo): Promise<(readon
 /* Builds one config, returning the files its bundle read or copied, with its
    stylesheets, which a config that lists no sources finds anew each build. */
 async function buildEntryAndTell(options: CommandOptions, entry: Entry, io: CliIo): Promise<readonly string[]> {
-  const { output, report, notices, kept, bundled } = await within(entry, () => buildFile(options, entry.config, io));
+  const { output, report, notices, kept, bundled } = await within(entry, () =>
+    buildFile(optionsFor(options, entry), entry.config, io),
+  );
   const { size } = await fs.stat(output);
 
   for (const notice of notices) {
@@ -203,11 +209,11 @@ async function watchAndBuild(
 ): Promise<void> {
   const { entries, file: configFile, label } = await configsOf(options, io);
   // Every config's output and report, so that one config's write starts no build of another.
-  const written = entries.flatMap(({ config }) => {
+  const written = entries.flatMap(({ config, output }) => {
     const report = options.report ?? config.report?.trim();
 
     return [
-      path.resolve(io.cwd, options.output ?? config.output!.trim()),
+      path.resolve(io.cwd, output ?? options.output ?? config.output!.trim()),
       ...(report === undefined ? [] : [path.resolve(io.cwd, report)]),
     ];
   });
@@ -236,7 +242,15 @@ async function watchAndBuild(
           (building = building.then(async () => {
             try {
               // The config again, as the first build read it, with its stylesheets read afresh.
-              bundled = await buildEntryAndTell(options, (await configsOf(options, io)).entries[index]!, io);
+              const again = (await configsOf(options, io)).entries;
+              const { output } = entries[index]!;
+              // A stylesheet a page links keeps its output, though a link added or removed moves it in the list.
+              const entry =
+                output === undefined
+                  ? again[index]!
+                  : (again.find((each) => each.output === output) ?? entries[index]!);
+
+              bundled = await buildEntryAndTell(options, entry, io);
             } catch (error) {
               io.stderr(`${BIN}: ${error instanceof Error ? error.message : String(error)}`);
             }
@@ -251,6 +265,13 @@ async function watchAndBuild(
 interface Entry {
   readonly config: CheckedConfig;
   readonly label: string | undefined;
+  /** For a stylesheet a page links, where it is written, in place of `--output` and the config's. */
+  readonly output?: string;
+}
+
+// The options one entry builds with: a stylesheet a page links has its own output.
+function optionsFor(options: CommandOptions, entry: Entry): CommandOptions {
+  return entry.output === undefined ? options : { ...options, output: entry.output };
 }
 
 // Runs `step` for one config, naming the config in its failure when the file exports a list.
@@ -280,30 +301,60 @@ async function configsOf(
   label: string | undefined;
 }> {
   const named = options.stylesheets.map((file) => stylesheet(path.relative(process.cwd(), path.resolve(io.cwd, file))));
-  const hasFile =
-    options.config !== undefined ||
-    named.length === 0 ||
-    CONFIG_FILES.some((name) => existsSync(path.join(io.cwd, name)));
+  const hasFile = options.config !== undefined || CONFIG_FILES.some((name) => existsSync(path.join(io.cwd, name)));
 
   const keepOf = (config: CheckedConfig) => [...(config.keep ?? []), ...options.keep];
   const bundled = (config: CheckedConfig): CheckedConfig => (options.isBundling ? { ...config, bundle: true } : config);
   /* A config that lists no sources trims the stylesheets named, and, when it
      bundles, each of the project's own that they import, as the plugins do. */
-  const unsourced = (config: CheckedConfig): CheckedConfig => {
+  const unsourced = (config: CheckedConfig, stylesheets: readonly Source[] = named): CheckedConfig => {
     const reached =
       config.bundle === true
         ? stylesheetsReached(
-            named.map((source) => stylesheetOf(source)!.file),
+            stylesheets.map((source) => stylesheetOf(source)!.file),
             NODE_HOST,
           ).map((file) => stylesheet(path.relative(process.cwd(), file)))
         : [];
 
-    return { ...config, sources: [...named, ...reached] };
+    return { ...config, sources: [...stylesheets, ...reached] };
+  };
+  /* With none named either, each stylesheet the project's pages link, built
+     on its own into the folder the output names, at its path in the project. */
+  const linked = (config: CheckedConfig, label: string | undefined): Entry[] => {
+    const folder = options.output ?? config.output?.trim();
+    const found = stylesheetsLinked(config, options, io, folder);
+
+    if (found.length === 0) {
+      throw new Error(
+        `${label === undefined ? "no stylesheet is named" : `${label} lists no sources`}, and no page of the project links one of its stylesheets; name the stylesheet to build, as in ${BIN} build src/app.css --bundle, which trims each stylesheet it imports too.`,
+      );
+    }
+    if (folder === undefined && options.command === "build") {
+      throw new Error(
+        `the stylesheets the project's pages link need a folder to be written to; name it, as in ${BIN} build -o dist.`,
+      );
+    }
+
+    const report = options.report === undefined ? (config.report === undefined ? undefined : "report") : "--report";
+
+    if (report !== undefined && found.length > 1) {
+      throw new Error(
+        `${report} names one file, and the project's pages link ${found.length} stylesheets; name the stylesheet to build, as in ${BIN} build src/app.css --bundle.`,
+      );
+    }
+
+    return found.map((file) => ({
+      config: unsourced(config, [stylesheet(path.relative(process.cwd(), path.resolve(io.cwd, file)))]),
+      label: found.length > 1 ? file.split(path.sep).join("/") : undefined,
+      output: folder === undefined ? undefined : path.join(folder, file),
+    }));
   };
 
   if (!hasFile) {
+    const config = bundled({ sources: [], keep: options.keep });
+
     return {
-      entries: [{ config: unsourced(bundled({ sources: [], keep: options.keep })), label: undefined }],
+      entries: named.length === 0 ? linked(config, undefined) : [{ config: unsourced(config), label: undefined }],
       file: undefined,
       label: undefined,
     };
@@ -342,9 +393,7 @@ async function configsOf(
 
   if (config.sources.length === 0) {
     if (named.length === 0) {
-      throw new Error(
-        `${label} lists no sources; name the stylesheet to build, as in ${BIN} build src/app.css --bundle, which trims each stylesheet it imports too.`,
-      );
+      return { entries: linked(config, label), file, label };
     }
 
     return { entries: [{ config: unsourced(config), label: undefined }], file, label };
@@ -722,7 +771,9 @@ async function checkAndTell(options: CommandOptions, io: CliIo): Promise<number>
 
   for (const [index, entry] of entries.entries()) {
     // oxlint-disable-next-line no-await-in-loop -- one config at a time, so its lines stay together
-    const lines = await within(entry, () => checkEntry(options, entry.config, pages[index]!, peers, io));
+    const lines = await within(entry, () =>
+      checkEntry(optionsFor(options, entry), entry.config, pages[index]!, peers, io),
+    );
 
     if (lines.hasMatch) {
       code = 1;
@@ -950,6 +1001,65 @@ function fromDisk(options: ScanOptions): CoreScanOptions {
   };
 }
 
+/* The stylesheets the project's pages link, when nothing names one, each by
+   its path from the working directory, in order: each `<link rel="stylesheet">`
+   of a file the build reads as markup whose href names a .css file inside the
+   working directory, outside node_modules and the output folder. */
+function stylesheetsLinked(
+  config: CheckedConfig,
+  options: CommandOptions,
+  io: CliIo,
+  folder: string | undefined,
+): string[] {
+  const languages = languagesOf(config.languages ?? {}, "the config");
+  const root = NODE_HOST.realPath(io.cwd);
+  const written = folder === undefined ? undefined : NODE_HOST.realPath(path.resolve(io.cwd, folder));
+  const found = new Set<string>();
+  const { contents } = fromDisk({
+    entries: [...(config.content ?? []), ...options.content],
+    files: [],
+    cwd: io.cwd,
+    output: undefined,
+    given: undefined,
+    walk: { report: undefined, isMentioning: false },
+    nodeVersion: io.nodeVersion,
+  });
+
+  for (const { file: page, text } of contents()) {
+    if (!isMarkup(languages, page)) {
+      continue;
+    }
+    for (const href of stylesheetHrefs(text)) {
+      const named = fileOfHref(href, path.resolve(io.cwd, page), root);
+
+      if (named !== undefined && /\.css$/i.test(named) && isFile(named)) {
+        const file = NODE_HOST.realPath(named);
+        const relative = path.relative(root, file);
+
+        if (
+          isInside(root, file) &&
+          !relative.split(path.sep).includes("node_modules") &&
+          (written === undefined || (file !== written && !isInside(written, file)))
+        ) {
+          found.add(relative);
+        }
+      }
+    }
+  }
+
+  return [...found].toSorted();
+}
+
+// Whether `file` is a file, and not a folder or a path that reaches nothing.
+function isFile(file: string): boolean {
+  try {
+    return statSync(file, { throwIfNoEntry: false })?.isFile() === true;
+  } catch {
+    // A path through a file, as `app.css/x.css`.
+    return false;
+  }
+}
+
 /* The project's files as the plugins read them, when no entry names any:
    every file under the working directory but what `.gitignore` leaves out,
    `node_modules`, `.git`, stylesheets, which are read only for what they
@@ -1017,8 +1127,10 @@ async function explainQueries(options: CommandOptions, query: Query, io: CliIo):
   const lines: string[] = [];
 
   for (const entry of entries) {
+    const explain = () => explainQuery(optionsFor(options, entry), entry.config, query, io);
+
     // oxlint-disable-next-line no-await-in-loop -- one config at a time, as a build reads them
-    lines.push(...labelled(entry, await within(entry, () => explainQuery(options, entry.config, query, io))));
+    lines.push(...labelled(entry, await within(entry, explain)));
   }
 
   return lines;

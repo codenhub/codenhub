@@ -455,6 +455,14 @@ export function languagesOf(languages: unknown, label: string): LanguageTable {
   return [...configured, ...BUILT_IN].toSorted(([a], [b]) => b.length - a.length);
 }
 
+/** Whether `languages` reads the file `file` as markup, as a page or a template is read. */
+export function isMarkup(languages: LanguageTable, file: string): boolean {
+  const name = file.toLowerCase();
+  const reader = languages.find(([ending]) => name.endsWith(ending))?.[1];
+
+  return typeof reader === "object" && reader.reader === "markup";
+}
+
 /**
  * Reads `text`, the file `file`'s, as {@link readWith} does, or gives `undefined` when a reader of
  * the project's reads that file.

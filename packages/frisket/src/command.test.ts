@@ -1476,6 +1476,28 @@ describe("--watch", () => {
     expect(stderr).toEqual([]);
   });
 
+  it("builds each stylesheet a page links again, into its own file, when a page changes", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    writeNow("a.css", ".btn{color:red}.later{color:blue}");
+    writeNow("b.css", ".primary{color:green}.later{color:gray}");
+    writeNow(
+      path.join("app", "views", "layout.html"),
+      '<link rel="stylesheet" href="/a.css"><link rel="stylesheet" href="/b.css">',
+    );
+    const { stop, done } = await watching("-c", "app/views/**/*.html", "-o", "static");
+
+    await settled();
+    writeNow(path.join("app", "views", "show.html"), '<p class="later">x</p>\n');
+    await vi.waitFor(async () => {
+      expect(await readOutput(path.join("static", "a.css"))).toContain(".later{color:blue}");
+      expect(await readOutput(path.join("static", "b.css"))).toContain(".later{color:gray}");
+    });
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
   it("watches no folder for a ! entry, which names no file to read", async () => {
     const { stop, done } = await watching("-c", "app/views/**/*.html", "-c", "!**/*.stories.*", "-o", "app.css");
 
@@ -2256,13 +2278,85 @@ describe("no sources", () => {
     );
   });
 
-  it("fails naming the stylesheet to give and --bundle, when neither the config nor the command names one", async () => {
-    await writeFile(path.join(project, "bare.config.mjs"), 'export default { output: "dist/app.css" };\n');
+  it("fails naming the stylesheet to give and --bundle, when nothing names one and no page links one", async () => {
+    await writeFile(path.join(project, "bare.config.mjs"), 'export default { output: "dist" };\n');
 
     expect(await build("build", "--config", "bare.config.mjs", ...content)).toBe(1);
     expect(stderr).toEqual([
-      "frisket: --config bare.config.mjs lists no sources; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.",
+      "frisket: --config bare.config.mjs lists no sources, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.",
     ]);
+  });
+
+  describe("a page's links", () => {
+    const page = (name: string, html: string) => writeFile(path.join(project, "app", "views", name), html);
+
+    it("with --bundle, builds each stylesheet a page links into the folder -o names, at its path in the project", async () => {
+      await page("layout.html", '<link rel="stylesheet" href="/src/app.css?v=3"><p class="widget">');
+
+      expect(await build("build", "--bundle", ...content, "-o", "dist")).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(await readOutput("dist/src/app.css")).toBe(
+        "/*! frisket */\n.btn{margin:0}.primary{color:blue}.widget{color:red}.unused-widget{color:gray}.btn{padding:0}",
+      );
+    });
+
+    it("follows only a written-out path to a .css file of the project, and builds each one once", async () => {
+      // The output's folder made first, so the rewritten imports are not resolved through a path not made yet.
+      await mkdir(path.join(project, "dist", "src"));
+      await writeFile(path.join(project, "src", "print.css"), ".btn{color:black}.unused-print{color:gray}");
+      await page(
+        "layout.html",
+        [
+          '<link rel="stylesheet" href="https://cdn.example.com/x.css">',
+          `<link rel="stylesheet" href="{% static 'src/base.css' %}">`,
+          '<link rel="preload" href="/src/base.css">',
+          '<link rel="stylesheet" href="/node_modules/kit/kit.css">',
+          '<link rel="stylesheet" href="/src/missing.css">',
+          '<LINK HREF="../../src/print.css" REL="alternate Stylesheet">',
+          "<link rel=stylesheet href=/src/app.css#top>",
+        ].join("\n"),
+      );
+      await page("show-again.html", '<link rel="stylesheet" href="../../src/app.css">');
+
+      expect(await build("build", ...content, "-o", "dist")).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(await readOutput("dist/src/app.css")).toBe(
+        '/*! frisket */\n@import "../../src/base.css";@import "kit";.btn{padding:0}',
+      );
+      expect(await readOutput("dist/src/print.css")).toBe("/*! frisket */\n.btn{color:black}");
+      expect(stdout.filter((line) => line.endsWith(" bytes"))).toHaveLength(2);
+    });
+
+    it("reads no link in a file that is not a page, and with no config fails asking for the stylesheet", async () => {
+      await writeFile(path.join(project, "README.md"), '<link rel="stylesheet" href="src/app.css">');
+      await writeFile(path.join(project, "notes.js"), 'const link = \'<link rel="stylesheet" href="src/app.css">\';');
+
+      expect(await build("build", "-o", "dist")).toBe(1);
+      expect(stderr).toEqual([
+        "frisket: no stylesheet is named, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.",
+      ]);
+    });
+
+    it("fails naming -o when no folder is given", async () => {
+      await page("layout.html", '<link rel="stylesheet" href="/src/app.css">');
+
+      expect(await build("build", ...content)).toBe(1);
+      expect(stderr).toEqual([
+        "frisket: the stylesheets the project's pages link need a folder to be written to; name it, as in frisket build -o dist.",
+      ]);
+    });
+
+    it("fails for --report when the pages link several stylesheets, as a report names one file", async () => {
+      await page(
+        "layout.html",
+        '<link rel="stylesheet" href="/src/app.css"><link rel="stylesheet" href="/src/reset.css">',
+      );
+
+      expect(await build("build", ...content, "-o", "dist", "--report", "report.json")).toBe(1);
+      expect(stderr).toEqual([
+        "frisket: --report names one file, and the project's pages link 2 stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle.",
+      ]);
+    });
   });
 
   it("fails for a config of a list that lists no sources, since no stylesheet named belongs to it", async () => {
@@ -3031,11 +3125,11 @@ describe("failures", () => {
     );
   });
 
-  it("rejects a build with no config, naming the files it looked for", async () => {
+  it("with no config and no stylesheet named, fails when no page links one", async () => {
     await rm(path.join(project, "frisket.config.mjs"));
 
     expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
-      `frisket: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in ${project}; write one that lists the sources, name it with --config, or name a stylesheet, as in frisket build app.css.`,
+      "frisket: no stylesheet is named, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.",
     );
   });
 
