@@ -1535,3 +1535,88 @@ export default { sources: [css("./vendor/widgets.css")] };
     );
   });
 });
+
+/* Checked on the first run, whatever the stylesheet, so a listed file that no
+   stylesheet imports, as a typo for the one meant, stops the build as it does
+   on the other routes, rather than ship the stylesheet whole without a word. */
+describe("frisket/postcss: a listed file that cannot be read", () => {
+  const COMPILED = ".widget{color:red}.gadget{color:blue}";
+
+  it("fails for a missing .css file no stylesheet imports", async () => {
+    await writeFiles({ "index.html": '<p class="widget"></p>', "src/globals.css": COMPILED });
+
+    const error = await run(COMPILED, { sources: ["./src/global.css"] }, path.join(project, "src", "globals.css")).then(
+      () => undefined,
+      (failure: unknown) => failure as Error,
+    );
+
+    expect(error?.message).toMatch(/^frisket\/postcss: cannot read \.\/src\/global\.css: ENOENT/);
+    expect(error?.cause).toBeUndefined();
+  });
+
+  // A Sass file is never imported as CSS, so no run read it, under either name a build hands its CSS over by.
+  it.each([
+    ["webpack", "app/globals.scss"],
+    ["Turbopack", "app/globals.scss.css"],
+  ])("fails for a missing Sass file, as %s names the stylesheet compiled", async (_, from) => {
+    await writeFiles({ "index.html": '<p class="widget"></p>', "app/globals.scss": ".widget { color: red; }\n" });
+
+    await expect(run(COMPILED, { sources: ["./app/global.scss"] }, from)).rejects.toThrow(
+      /^frisket\/postcss: cannot read \.\/app\/global\.scss: ENOENT/,
+    );
+  });
+
+  it("fails with the path to list for a package's stylesheet named by its package", async () => {
+    await writeFiles({ "index.html": "<p></p>", "node_modules/bootstrap/dist/css/bootstrap.css": ".btn{color:red}" });
+
+    await expect(run(".own{color:teal}", { sources: ["bootstrap/dist/css/bootstrap.css"] })).rejects.toThrow(
+      /^frisket\/postcss: cannot read bootstrap\/dist\/css\/bootstrap\.css; a package's stylesheet is listed by its path, as "\.\/node_modules\/bootstrap\/dist\/css\/bootstrap\.css": ENOENT/,
+    );
+  });
+
+  it("leaves a stylesheet that imports nothing listed as it is, when each listed file can be read", async () => {
+    await writeFiles({ "index.html": "<p></p>", "src/widgets.css": COMPILED, "src/theme.scss": "" });
+    const input = ".own{color:teal}";
+
+    expect((await run(input, { sources: ["./src/widgets.css", "./src/theme.scss"] })).css).toBe(input);
+  });
+
+  it("reads no file for css(file, { text }), which need not exist", async () => {
+    await writeFiles({ "index.html": "<p></p>" });
+    const input = ".own{color:teal}";
+
+    expect((await run(input, { sources: [cssFile("./src/missing.css", { text: COMPILED })] })).css).toBe(input);
+  });
+
+  // A missing file has no real path for an import to reach, so the plugin sets up again after the failure.
+  it.each([
+    ["a configuration", (): Config | undefined => ({ sources: ["./src/widgets.css"] })],
+    ["the config file", (): Config | undefined => undefined],
+  ])("checks again on the next run, so a file created since is trimmed with no restart, given %s", async (_, given) => {
+    await writeFiles({
+      "frisket.config.mjs": `export default { sources: ["./src/widgets.css"] };\n`,
+      "index.html": '<p class="widget"></p>',
+    });
+    const plugin = frisket(given());
+    const processed = () =>
+      postcss([plugin]).process(`@import "./widgets.css";`, { from: path.join(project, "src", "app.css") });
+
+    await expect(processed()).rejects.toThrow(/^frisket\/postcss: cannot read \.\/src\/widgets\.css: ENOENT/);
+    await writeFiles({ "src/widgets.css": COMPILED });
+    expect((await processed()).css).toBe(".widget{color:red}");
+  });
+
+  it("checks on the first run only, leaving a file deleted since to a run that reads the listed files", async () => {
+    await writeFiles({ "index.html": '<p class="widget"></p>', "src/widgets.css": COMPILED, "src/theme.css": "" });
+    const plugin = frisket({ sources: ["./src/widgets.css", "./src/theme.css"] });
+    const processed = (name: string) =>
+      postcss([plugin]).process(".own{color:teal}", { from: path.join(project, "src", name) });
+
+    expect((await processed("app.css")).css).toBe(".own{color:teal}");
+    await rm(path.join(project, "src", "widgets.css"));
+    expect((await processed("app.css")).css).toBe(".own{color:teal}");
+    await expect(processed("theme.css")).rejects.toThrow(
+      /^frisket\/postcss: cannot read \.\/src\/widgets\.css: ENOENT/,
+    );
+  });
+});

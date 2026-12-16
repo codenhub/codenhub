@@ -17,7 +17,7 @@ import { globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
 import { Edits, type Positions } from "../positions.ts";
 import { fileOf, NODE_PATHS, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, type Report, writeReport } from "../report.ts";
-import { type Config, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
+import { assertReadable, type Config, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
 import { dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
 import { variantTable } from "../variants.ts";
 import { resolveImport, withoutPrefix } from "./resolve.ts";
@@ -70,7 +70,7 @@ interface Import {
  * @returns The PostCSS plugin.
  */
 export const frisket = (config?: Config): Plugin => {
-  const given = isUnset(config) ? undefined : setupOf(config!);
+  let given = isUnset(config) ? undefined : setupOf(config!);
   // Until other plugins have resolved rebased paths, the nodes belong to the importer.
   const originals = new WeakMap<Input, { input: Input; map: Positions }>();
   let loading: Promise<Setup> | undefined;
@@ -126,8 +126,15 @@ export const frisket = (config?: Config): Plugin => {
       release();
     }
   };
-  const ready = async (): Promise<Setup> => {
+  // Whether a listed file could not be read, so the next run sets the configuration up again.
+  let isStale = false;
+  const setUp = async (): Promise<Setup> => {
     if (given !== undefined) {
+      if (isStale) {
+        given = setupOf(config!);
+        isStale = false;
+      }
+
       return given;
     }
     loading ??= loadSetup();
@@ -139,6 +146,32 @@ export const frisket = (config?: Config): Plugin => {
       loading = undefined;
       throw error;
     }
+  };
+  // The setup whose listed files could all be read, checked on the first run that used it.
+  let checked: Setup | undefined;
+  /* The setup, once each file it lists can be read, as the other routes find
+     when they start. Not when `frisket()` is called: Vite keeps a PostCSS
+     config that failed to load until its server restarts. */
+  const ready = async (): Promise<Setup> => {
+    const setup = await setUp();
+
+    if (checked !== setup) {
+      try {
+        assertReadable(setup.sources);
+      } catch (error) {
+        /* Set up again on the next run, so a listed file created since is
+           matched by its path, which a missing one has none of. */
+        if (given === undefined) {
+          loading = undefined;
+        } else {
+          isStale = true;
+        }
+        throw pluginError(LABEL, error instanceof Error ? error.message : String(error));
+      }
+      checked = setup;
+    }
+
+    return setup;
   };
 
   return {
