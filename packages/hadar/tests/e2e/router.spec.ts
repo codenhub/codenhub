@@ -22,6 +22,8 @@ for (const { port, label } of servers) {
     test.beforeEach(async ({ page }) => {
       await page.goto(`${origin}/app/`);
       await expect(page.locator("#title")).toHaveText("Home");
+      // Home shows before the router listens, and a navigation before then loads the page in full.
+      await page.waitForFunction(() => window.playgroundRouter !== undefined);
       await markDocument(page);
     });
 
@@ -93,17 +95,11 @@ for (const { port, label } of servers) {
       expect(await isSameDocument(page)).toBe(true);
     });
 
-    test("sends an old address on with the target its guard throws, replacing its entry", async ({
-      page,
-      browserName,
-    }) => {
+    test("sends an old address on with the target its guard throws, replacing its entry", async ({ page }) => {
       await page.evaluate(() => void navigation.navigate("/app/people/grace"));
       await expect(page).toHaveURL(`${origin}/app/users/grace`);
       await expect(page.locator("#user")).toHaveText("grace");
-      // WebKit loads the target in full now and then. See AGENTS.md.
-      if (browserName !== "webkit") {
-        expect(await isSameDocument(page)).toBe(true);
-      }
+      expect(await isSameDocument(page)).toBe(true);
       await page.goBack();
       await expect(page.locator("#title")).toHaveText("Home");
     });
