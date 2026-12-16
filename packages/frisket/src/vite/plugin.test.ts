@@ -3562,6 +3562,43 @@ describe("frisket/vite: build --watch", { timeout: 40_000 }, () => {
     );
   });
 
+  it("rebuilds with the rules a listed stylesheet gains", async () => {
+    await writeFiles({
+      "index.html": PAGE(BUTTON),
+      "main.js": `import "./widgets.css";\n`,
+      "widgets.css": ".card { color: blue; }\n",
+    });
+    await withWatchedBuild(
+      async ({ rebuild }) => {
+        const css = await rebuild(() =>
+          writeFiles({ "widgets.css": ".btn { color: red; }\n.card { color: blue; }\n" }),
+        );
+
+        expect(hasRuleFor(css, "btn")).toBe(true);
+        expect(hasRuleFor(css, "card")).toBe(false);
+      },
+      { sources: [cssFile("widgets.css")] },
+    );
+  });
+
+  it("rebuilds with the rules a listed stylesheet another listed one imports gains", async () => {
+    await writeFiles({
+      "index.html": PAGE(BUTTON),
+      "main.js": `import "./app.css";\n`,
+      "app.css": `@import "./base.css";\n.app { color: green; }\n`,
+      "base.css": ".card { color: blue; }\n",
+    });
+    await withWatchedBuild(
+      async ({ rebuild }) => {
+        const css = await rebuild(() => writeFiles({ "base.css": ".btn { color: red; }\n.card { color: blue; }\n" }));
+
+        expect(hasRuleFor(css, "btn")).toBe(true);
+        expect(hasRuleFor(css, "card")).toBe(false);
+      },
+      { sources: [cssFile("base.css"), cssFile("app.css")] },
+    );
+  });
+
   it("drops the classes of a file deleted", async () => {
     await writeFiles({ "index.html": PAGE(`<p>Hello</p>`), "main.js": `import "fixture-kit";\n`, "card.txt": BUTTON });
     await withWatchedBuild(async ({ rebuild }) => {

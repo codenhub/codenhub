@@ -629,6 +629,12 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         for (const file of started().files()) {
           this.addWatchFile(toVitePath(file));
         }
+        // A listed stylesheet reaches the build through its copy, so no module watches the file itself.
+        for (const { from } of imports) {
+          if (from !== undefined) {
+            this.addWatchFile(toVitePath(from));
+          }
+        }
       }
     },
     /* After a build, how much of each plain stylesheet it kept, as the command
