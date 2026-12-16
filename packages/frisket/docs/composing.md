@@ -6,7 +6,7 @@ order: 6
 
 # Composing classes
 
-A design system's classes are meant to be combined: a save button is `btn primary soft sm` wherever it appears. Writing those four words in every template works until the save button changes, and then every template changes with it. `@compose` names the combination once, in your own stylesheet:
+A design system's classes are meant to be combined: a save button is `btn primary soft sm` wherever it appears. Writing those four words in every template works until the save button changes, and then every template changes with it, including the one nobody remembers. `@compose` names the combination once, in your own stylesheet:
 
 ```css
 /* src/app.css */
@@ -27,7 +27,7 @@ The classes come from your sources: a source that offers them gives `frisket` th
 
 ## A plain stylesheet
 
-A project on Bootstrap, or on a stylesheet of its own, lists it as a source and composes its classes the same way:
+A project on Bootstrap, or on a stylesheet of its own, lists it as a source and composes its classes the same way, and Bootstrap never has to know:
 
 ```js
 // frisket.config.js
@@ -63,7 +63,7 @@ The classes one rule composes from the same stylesheet compose together, so a se
 | `.button.is-primary`       | `.btn-save.btn-save`, which weighs what `.button.is-primary` does                            |
 | `.button:not(.is-primary)` | `.btn-save:not(.btn-save)`, which matches nothing, as the original matches no primary button |
 
-Each such rule comes once, with the last of its classes that `@compose` names. Your stylesheet's own classes compose together the same way, after the source's, even the ones a source gives too: with `.button.is-primary { color: white; }` in your stylesheet, `.btn-save.btn-save` gets Bulma's rule, then yours. A class another source gives, one under a variant, and one that itself holds `@compose` each compose alone. To put two classes under a variant, compose them into a class of their own, as `.primary-button { @compose button is-primary; }`, and compose `md:primary-button`.
+Neither row is a typo. Each such rule comes once, with the last of its classes that `@compose` names. Your stylesheet's own classes compose together the same way, after the source's, even the ones a source gives too: with `.button.is-primary { color: white; }` in your stylesheet, `.btn-save.btn-save` gets Bulma's rule, then yours. A class another source gives, one under a variant, and one that itself holds `@compose` each compose alone. To put two classes under a variant, compose them into a class of their own, as `.primary-button { @compose button is-primary; }`, and compose `md:primary-button`.
 
 Where the result differs from writing the classes in your markup, write the rule by hand, or keep the class in the markup:
 

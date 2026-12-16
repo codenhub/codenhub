@@ -58,11 +58,11 @@ export default {
 };
 ```
 
-`frisket()` with no argument does the same anywhere. A config file that is missing fails the stylesheet, naming the files it looked for, and so does one that exports a [list of configs](configuration.md#several-stylesheets), which only the command builds. `require("frisket/postcss")` returns the plugin itself, as `postcss-load-config` and Next.js's webpack build call it, so it works whether the host imports or requires it.
+`frisket()` with no argument does the same anywhere. A config file that is missing fails the stylesheet, naming the files it looked for, and so does one that exports a [list of configs](configuration.md#several-stylesheets), which only the command builds. `require("frisket/postcss")` returns the plugin itself, as `postcss-load-config` and Next.js's webpack build call it, so it works whether the host imports or requires it: JavaScript never settled on one way to load a module.
 
 ### A Sass, Less, or Stylus stylesheet
 
-A build that compiles Sass, Less, or Stylus runs PostCSS on the compiled CSS and names the source file as the one processed, as webpack's `postcss-loader`, Next.js, and Angular do. Turbopack, Next.js's default bundler, names it with `.css` added, as `app/globals.scss.css`, and the plugin takes that name as the Sass file's. List that file, and the plugin trims its compiled CSS in place, as it trims a listed `.css` file:
+A build that compiles Sass, Less, or Stylus runs PostCSS on the compiled CSS and names the source file as the one processed, as webpack's `postcss-loader`, Next.js, and Angular do. Turbopack, Next.js's default bundler, names it with `.css` added for good measure, as `app/globals.scss.css`, and the plugin takes that name as the Sass file's. List that file, and the plugin trims its compiled CSS in place, as it trims a listed `.css` file:
 
 ```js
 // frisket.config.mjs
@@ -97,7 +97,7 @@ The trimmed rules keep their relative `@import` and `url()` paths reaching the s
 
 When you enable source maps in PostCSS, for example with `map: { inline: false }` in `process()`, rules and declarations from `css("./src/widgets.css")` point to their original lines and columns in `src/widgets.css`. A rule produced by `@compose` points to the rule that asked for it. PostCSS controls whether the map includes the original stylesheet. Sources that generate CSS from code have no original stylesheet to map.
 
-Unlike [the command](command.md) and the [Vite plugin](vite.md), this plugin does not say how much of each stylesheet it kept: PostCSS gives a plugin only warnings to speak through, which tools such as Next.js show as problems to fix. To see the figures, run the command with the same config. It reads only the files you name and needs a file to write, so name the files your markup lives in and an output outside the project's files:
+Unlike [the command](command.md) and the [Vite plugin](vite.md), this plugin does not say how much of each stylesheet it kept: PostCSS gives a plugin only warnings to speak through, which tools such as Next.js show as problems to fix, and a smaller stylesheet is not a problem. To see the figures, run the command with the same config. It reads only the files you name and needs a file to write, so name the files your markup lives in and an output outside the project's files:
 
 ```sh
 npx frisket build -c "src/**/*.{html,js,jsx,ts,tsx}" -o node_modules/.cache/frisket/figures.css

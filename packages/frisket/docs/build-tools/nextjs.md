@@ -62,7 +62,7 @@ Run `npm run build`. The stylesheet under `.next/static/chunks/` holds the `.wid
 
 **A Sass stylesheet is listed by its own path.** With `sass` installed and the layout importing `app/globals.scss`, list `"./app/globals.scss"`, and [the PostCSS plugin](../postcss.md#a-sass-less-or-stylus-stylesheet) trims the CSS Next.js compiles from it, as long as Next.js names the Sass file as the one PostCSS processes. Tried with Next.js 16.5.2 and `sass` 1.109.0, on the same template, with `next build` on Turbopack and with `--webpack`, and with `next dev` on Turbopack, where a class added to a page got its rule back without a restart.
 
-**Keep `.next` ignored.** The plugin reads every file under the project that `.gitignore` does not exclude. The template's `.gitignore` already lists `/.next/`; keep it there.
+**Keep `.next` ignored.** The plugin reads every file under the project that `.gitignore` does not exclude. The template's `.gitignore` already lists `/.next/`; keep it there. Leaving a line alone is the easiest step on this page.
 
 ## Next
 

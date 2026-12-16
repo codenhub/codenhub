@@ -1518,11 +1518,11 @@ export default {
 };
 ```
 
-`frisket()` with no argument does the same anywhere. A config file that is missing fails the stylesheet, naming the files it looked for, and so does one that exports a [list of configs](docs/configuration.md#several-stylesheets), which only the command builds. `require("frisket/postcss")` returns the plugin itself, as `postcss-load-config` and Next.js's webpack build call it, so it works whether the host imports or requires it.
+`frisket()` with no argument does the same anywhere. A config file that is missing fails the stylesheet, naming the files it looked for, and so does one that exports a [list of configs](docs/configuration.md#several-stylesheets), which only the command builds. `require("frisket/postcss")` returns the plugin itself, as `postcss-load-config` and Next.js's webpack build call it, so it works whether the host imports or requires it: JavaScript never settled on one way to load a module.
 
 ### A Sass, Less, or Stylus stylesheet
 
-A build that compiles Sass, Less, or Stylus runs PostCSS on the compiled CSS and names the source file as the one processed, as webpack's `postcss-loader`, Next.js, and Angular do. Turbopack, Next.js's default bundler, names it with `.css` added, as `app/globals.scss.css`, and the plugin takes that name as the Sass file's. List that file, and the plugin trims its compiled CSS in place, as it trims a listed `.css` file:
+A build that compiles Sass, Less, or Stylus runs PostCSS on the compiled CSS and names the source file as the one processed, as webpack's `postcss-loader`, Next.js, and Angular do. Turbopack, Next.js's default bundler, names it with `.css` added for good measure, as `app/globals.scss.css`, and the plugin takes that name as the Sass file's. List that file, and the plugin trims its compiled CSS in place, as it trims a listed `.css` file:
 
 ```js
 // frisket.config.mjs
@@ -1557,7 +1557,7 @@ The trimmed rules keep their relative `@import` and `url()` paths reaching the s
 
 When you enable source maps in PostCSS, for example with `map: { inline: false }` in `process()`, rules and declarations from `css("./src/widgets.css")` point to their original lines and columns in `src/widgets.css`. A rule produced by `@compose` points to the rule that asked for it. PostCSS controls whether the map includes the original stylesheet. Sources that generate CSS from code have no original stylesheet to map.
 
-Unlike [the command](docs/command.md) and the [Vite plugin](docs/vite.md), this plugin does not say how much of each stylesheet it kept: PostCSS gives a plugin only warnings to speak through, which tools such as Next.js show as problems to fix. To see the figures, run the command with the same config. It reads only the files you name and needs a file to write, so name the files your markup lives in and an output outside the project's files:
+Unlike [the command](docs/command.md) and the [Vite plugin](docs/vite.md), this plugin does not say how much of each stylesheet it kept: PostCSS gives a plugin only warnings to speak through, which tools such as Next.js show as problems to fix, and a smaller stylesheet is not a problem. To see the figures, run the command with the same config. It reads only the files you name and needs a file to write, so name the files your markup lives in and an output outside the project's files:
 
 ```sh
 npx frisket build -c "src/**/*.{html,js,jsx,ts,tsx}" -o node_modules/.cache/frisket/figures.css
@@ -1660,7 +1660,7 @@ The rest stop the processing of the stylesheet:
 
 # Composing classes
 
-A design system's classes are meant to be combined: a save button is `btn primary soft sm` wherever it appears. Writing those four words in every template works until the save button changes, and then every template changes with it. `@compose` names the combination once, in your own stylesheet:
+A design system's classes are meant to be combined: a save button is `btn primary soft sm` wherever it appears. Writing those four words in every template works until the save button changes, and then every template changes with it, including the one nobody remembers. `@compose` names the combination once, in your own stylesheet:
 
 ```css
 /* src/app.css */
@@ -1681,7 +1681,7 @@ The classes come from your sources: a source that offers them gives `frisket` th
 
 ## A plain stylesheet
 
-A project on Bootstrap, or on a stylesheet of its own, lists it as a source and composes its classes the same way:
+A project on Bootstrap, or on a stylesheet of its own, lists it as a source and composes its classes the same way, and Bootstrap never has to know:
 
 ```js
 // frisket.config.js
@@ -1717,7 +1717,7 @@ The classes one rule composes from the same stylesheet compose together, so a se
 | `.button.is-primary`       | `.btn-save.btn-save`, which weighs what `.button.is-primary` does                            |
 | `.button:not(.is-primary)` | `.btn-save:not(.btn-save)`, which matches nothing, as the original matches no primary button |
 
-Each such rule comes once, with the last of its classes that `@compose` names. Your stylesheet's own classes compose together the same way, after the source's, even the ones a source gives too: with `.button.is-primary { color: white; }` in your stylesheet, `.btn-save.btn-save` gets Bulma's rule, then yours. A class another source gives, one under a variant, and one that itself holds `@compose` each compose alone. To put two classes under a variant, compose them into a class of their own, as `.primary-button { @compose button is-primary; }`, and compose `md:primary-button`.
+Neither row is a typo. Each such rule comes once, with the last of its classes that `@compose` names. Your stylesheet's own classes compose together the same way, after the source's, even the ones a source gives too: with `.button.is-primary { color: white; }` in your stylesheet, `.btn-save.btn-save` gets Bulma's rule, then yours. A class another source gives, one under a variant, and one that itself holds `@compose` each compose alone. To put two classes under a variant, compose them into a class of their own, as `.primary-button { @compose button is-primary; }`, and compose `md:primary-button`.
 
 Where the result differs from writing the classes in your markup, write the rule by hand, or keep the class in the markup:
 
@@ -2695,7 +2695,7 @@ Run `npm run build`. The stylesheet under `.next/static/chunks/` holds the `.wid
 
 **A Sass stylesheet is listed by its own path.** With `sass` installed and the layout importing `app/globals.scss`, list `"./app/globals.scss"`, and [the PostCSS plugin](docs/postcss.md#a-sass-less-or-stylus-stylesheet) trims the CSS Next.js compiles from it, as long as Next.js names the Sass file as the one PostCSS processes. Tried with Next.js 16.5.2 and `sass` 1.109.0, on the same template, with `next build` on Turbopack and with `--webpack`, and with `next dev` on Turbopack, where a class added to a page got its rule back without a restart.
 
-**Keep `.next` ignored.** The plugin reads every file under the project that `.gitignore` does not exclude. The template's `.gitignore` already lists `/.next/`; keep it there.
+**Keep `.next` ignored.** The plugin reads every file under the project that `.gitignore` does not exclude. The template's `.gitignore` already lists `/.next/`; keep it there. Leaving a line alone is the easiest step on this page.
 
 ## Next
 
