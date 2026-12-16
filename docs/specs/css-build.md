@@ -284,11 +284,13 @@ Rejected: **writing each replaced copy to a cache file and pointing the import a
 
 ### Build tools
 
-A build tool reaches `frisket` through one of the two plugins, and each tool `frisket` names as supported has a page in the package's documentation with a working configuration, tried with the version it names:
+A build tool reaches `frisket` through one of the two plugins or the command, and each tool `frisket` names as supported has a page in the package's documentation with a working configuration, tried with the version it names:
 
 - **Through Vite**: Astro, SvelteKit, Nuxt, Remix and React Router, Qwik, and Vite itself.
 - **Through PostCSS**: Next.js, with Turbopack or webpack; webpack and Rspack through `postcss-loader`, and Rsbuild; Angular; Parcel; and `postcss-cli`.
-- **Through the command**: a project with no bundler, as Django, Rails, Laravel, Hugo, or Eleventy.
+- **Through the command**: Django and Eleventy.
+
+A tool without a page is not named as supported, and takes the route its build gives it: Laravel takes the Vite plugin through `laravel-vite-plugin`, and a project with no bundler, as a Rails or Hugo site, takes the command.
 
 Rejected: **a webpack and Rspack plugin of `frisket`'s own.** `postcss-loader` already runs `frisket/postcss` in both, and the `dir-dependency` messages it sends make a watching build run again when a template changes, so such a plugin would repeat the PostCSS plugin's delivery for no case it misses. Rejected: **`unplugin`, one plugin for every bundler**, which would be `frisket`'s first runtime dependency, for bundlers the two plugins already reach. A plugin of its own for a tool waits for a case neither plugin serves.
 
