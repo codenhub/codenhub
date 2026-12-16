@@ -6,23 +6,29 @@
         "default": {
           "files": {
             "dist/frisket.js": {
-              "bytes": 4741,
+              "bytes": 6897,
               "declarations": {
-                "styles": 880,
+                "VARIANTS": 948,
+                "styles": 895,
+                "(top level)": 719,
                 "generate": 653,
                 "withVariants": 524,
                 "isPackageCopy": 331,
                 "withTheme": 257,
                 "readShippedSizes": 256,
+                "splitVariant": 202,
                 "findPackageRoot": 180,
                 "merge": 177,
                 "utilitiesOf": 167,
                 "importsOf": 166,
                 "isClassList": 153,
+                "withLayerOrder": 144,
                 "isTable": 108,
                 "readAestheticNames": 106,
                 "readSource": 90,
+                "LAYER_ORDER": 82,
                 "ownClassesOf": 79,
+                "sortKey": 71,
                 "WRITTEN_HEAD": 69,
                 "readManifest": 67,
                 "isLayer$1": 60,
@@ -30,42 +36,48 @@
                 "usedClasses": 51,
                 "readPackageFileSync": 46,
                 "resolveExport": 43,
-                "(top level)": 42,
                 "isLayer": 42,
                 "AESTHETIC_EXPORT": 37,
                 "packageRoot": 35,
                 "UTILITIES_TABLE": 24,
                 "CLASSES_TABLE": 22,
-                "PACKAGE": 21
+                "PACKAGE": 21,
+                "VARIANT_ORDER": 17
               }
             },
             "(unattributed)": {
-              "bytes": 346
+              "bytes": 313
             }
           },
-          "gzip": 2272,
-          "minified": 5087
+          "gzip": 3051,
+          "minified": 7210
         },
         "styles": {
           "files": {
             "dist/frisket.js": {
-              "bytes": 4741,
+              "bytes": 6897,
               "declarations": {
-                "styles": 880,
+                "VARIANTS": 948,
+                "styles": 895,
+                "(top level)": 719,
                 "generate": 653,
                 "withVariants": 524,
                 "isPackageCopy": 331,
                 "withTheme": 257,
                 "readShippedSizes": 256,
+                "splitVariant": 202,
                 "findPackageRoot": 180,
                 "merge": 177,
                 "utilitiesOf": 167,
                 "importsOf": 166,
                 "isClassList": 153,
+                "withLayerOrder": 144,
                 "isTable": 108,
                 "readAestheticNames": 106,
                 "readSource": 90,
+                "LAYER_ORDER": 82,
                 "ownClassesOf": 79,
+                "sortKey": 71,
                 "WRITTEN_HEAD": 69,
                 "readManifest": 67,
                 "isLayer$1": 60,
@@ -73,42 +85,48 @@
                 "usedClasses": 51,
                 "readPackageFileSync": 46,
                 "resolveExport": 43,
-                "(top level)": 42,
                 "isLayer": 42,
                 "AESTHETIC_EXPORT": 37,
                 "packageRoot": 35,
                 "UTILITIES_TABLE": 24,
                 "CLASSES_TABLE": 22,
-                "PACKAGE": 21
+                "PACKAGE": 21,
+                "VARIANT_ORDER": 17
               }
             },
             "(unattributed)": {
-              "bytes": 345
+              "bytes": 312
             }
           },
-          "gzip": 2270,
-          "minified": 5086
+          "gzip": 3050,
+          "minified": 7209
         }
       },
       "files": {
         "dist/frisket.js": {
-          "bytes": 4741,
+          "bytes": 6897,
           "declarations": {
-            "styles": 880,
+            "VARIANTS": 948,
+            "styles": 895,
+            "(top level)": 719,
             "generate": 653,
             "withVariants": 524,
             "isPackageCopy": 331,
             "withTheme": 257,
             "readShippedSizes": 256,
+            "splitVariant": 202,
             "findPackageRoot": 180,
             "merge": 177,
             "utilitiesOf": 167,
             "importsOf": 166,
             "isClassList": 153,
+            "withLayerOrder": 144,
             "isTable": 108,
             "readAestheticNames": 106,
             "readSource": 90,
+            "LAYER_ORDER": 82,
             "ownClassesOf": 79,
+            "sortKey": 71,
             "WRITTEN_HEAD": 69,
             "readManifest": 67,
             "isLayer$1": 60,
@@ -116,22 +134,22 @@
             "usedClasses": 51,
             "readPackageFileSync": 46,
             "resolveExport": 43,
-            "(top level)": 42,
             "isLayer": 42,
             "AESTHETIC_EXPORT": 37,
             "packageRoot": 35,
             "UTILITIES_TABLE": 24,
             "CLASSES_TABLE": 22,
-            "PACKAGE": 21
+            "PACKAGE": 21,
+            "VARIANT_ORDER": 17
           }
         },
         "(unattributed)": {
-          "bytes": 358
+          "bytes": 325
         }
       },
-      "gzip": 2276,
-      "minified": 5099,
-      "sha256": "c19797a1410ccec02b2d81033f1f4a612e3aa58ace6b0402d4ff8fd15747b0ac"
+      "gzip": 3055,
+      "minified": 7222,
+      "sha256": "7d4b82ac1b413a8f380946a3c2256f2d75a8d8309cdf5d03a8e630c752eb0a79"
     }
   }
 }
