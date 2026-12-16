@@ -230,7 +230,7 @@ For the command, the file can also export a list of configurations, one for each
 
 ## `sources`
 
-`sources` lists the inputs, in the order their CSS is written: a stylesheet by its path, or a package's source. The command and the plugins can do without it, as [With no sources](#with-no-sources) explains; `build()` and `frisket/browser` need at least one.
+`sources` lists the inputs, in the order their CSS is written: a stylesheet by its path, or a package's source. The command and the plugins can do without it, as [With no sources](#with-no-sources) explains; `build()`, `frisket/browser`, and each config of a [list](#several-stylesheets) need at least one.
 
 ```js
 import icons from "@codenhub/icons/frisket";
@@ -288,7 +288,7 @@ export default {
 
 The glob is matched against each file's path from the folder entries are read from, so `!src/fixtures/**` leaves out that folder of the project and `!**/*.stories.*` every story in it. The order of the entries does not matter, and no entry brings back a file a `!` entry leaves out. `*` and `**` do not match a name that starts with a dot, as in the other entries.
 
-A `!` entry names no file to read, so the command still needs one that does. An entry whose every file a `!` entry leaves out fails, naming it, as does a `!` entry that names a folder, since a glob names files: write `!stories/**`, not `!stories`. A `!` entry that matches no file is fine, so one config file serves projects that have no stories yet. On the command line, quote a `!` entry with single quotes, as `-c '!**/*.stories.*'`, since an interactive Bash or Zsh reads `!` inside double quotes as its history.
+A `!` entry names no file to read, so with only `!` entries the command reads the project, as the plugins do, and leaves out the files they match. An entry whose every file a `!` entry leaves out fails, naming it, as does a `!` entry that names a folder, since a glob names files: write `!stories/**`, not `!stories`. A `!` entry that matches no file is fine, so one config file serves projects that have no stories yet. On the command line, quote a `!` entry with single quotes, as `-c '!**/*.stories.*'`, since an interactive Bash or Zsh reads `!` inside double quotes as its history.
 
 `content` must be an array of strings, and none may be empty; anything else fails, and a plugin's error shows the right form. A `!` with no glob after it, or a second `!`, fails too.
 
@@ -999,7 +999,7 @@ It tests the selectors in [the report](docs/configuration.md#report), with nesti
 The output holds, in order:
 
 1. **The head comment `/*! frisket */`.** It marks the file as one this command wrote, so a later build may replace it, and so no route reads it back for classes. The `!` keeps a minifier from removing it.
-2. **Each source's CSS**, in the order `sources` lists them. A source that a listed stylesheet imports is written once, where that `@import` was, as the plugins place it: a listed stylesheet trimmed, inside the blocks its import's conditions name, as `@layer vendor { … }` for `@import "./vendor.css" layer(vendor)`, and a package's source as it writes its CSS. So `@import "./vendor.css"` or `@import "bootstrap"` in your `app.css`, with or without webpack's `~` or Parcel's `npm:` before the package's name, loads no second, untrimmed copy, and `@import "@codenhub/styles"` doesn't ship to a browser that would go looking for it at `/@codenhub/styles` and find a 404. With [`bundle`](docs/configuration.md#bundle), every other `@import` that reaches a file goes the same way, the file written whole when `sources` doesn't list it, so only an import of a URL is left.
+2. **Each source's CSS**, in the order `sources` lists them. A source that a listed stylesheet imports is written once, where that `@import` was, as the plugins place it: a listed stylesheet trimmed, inside the blocks its import's conditions name, as `@layer vendor { … }` for `@import "./vendor.css" layer(vendor)`, and a package's source as it writes its CSS. So `@import "./vendor.css"` or `@import "bootstrap"` in your `app.css`, with or without webpack's `~`, Parcel's `npm:`, or Sass's `pkg:` before the package's name, loads no second, untrimmed copy, and `@import "@codenhub/styles"` doesn't ship to a browser that would go looking for it at `/@codenhub/styles` and find a 404. With [`bundle`](docs/configuration.md#bundle), every other `@import` that reaches a file goes the same way, the file written whole when `sources` doesn't list it, so only an import of a URL is left.
 
 It writes nothing else, and no cascade layer order of its own, so trimming a stylesheet leaves its layers as it ordered them. A package source that writes into layers states their order in its own CSS, as `@codenhub/styles` and `@codenhub/icons` do.
 

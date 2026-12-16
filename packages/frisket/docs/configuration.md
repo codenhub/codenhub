@@ -60,7 +60,7 @@ For the command, the file can also export a list of configurations, one for each
 
 ## `sources`
 
-`sources` lists the inputs, in the order their CSS is written: a stylesheet by its path, or a package's source. The command and the plugins can do without it, as [With no sources](#with-no-sources) explains; `build()` and `frisket/browser` need at least one.
+`sources` lists the inputs, in the order their CSS is written: a stylesheet by its path, or a package's source. The command and the plugins can do without it, as [With no sources](#with-no-sources) explains; `build()`, `frisket/browser`, and each config of a [list](#several-stylesheets) need at least one.
 
 ```js
 import icons from "@codenhub/icons/frisket";
@@ -118,7 +118,7 @@ export default {
 
 The glob is matched against each file's path from the folder entries are read from, so `!src/fixtures/**` leaves out that folder of the project and `!**/*.stories.*` every story in it. The order of the entries does not matter, and no entry brings back a file a `!` entry leaves out. `*` and `**` do not match a name that starts with a dot, as in the other entries.
 
-A `!` entry names no file to read, so the command still needs one that does. An entry whose every file a `!` entry leaves out fails, naming it, as does a `!` entry that names a folder, since a glob names files: write `!stories/**`, not `!stories`. A `!` entry that matches no file is fine, so one config file serves projects that have no stories yet. On the command line, quote a `!` entry with single quotes, as `-c '!**/*.stories.*'`, since an interactive Bash or Zsh reads `!` inside double quotes as its history.
+A `!` entry names no file to read, so with only `!` entries the command reads the project, as the plugins do, and leaves out the files they match. An entry whose every file a `!` entry leaves out fails, naming it, as does a `!` entry that names a folder, since a glob names files: write `!stories/**`, not `!stories`. A `!` entry that matches no file is fine, so one config file serves projects that have no stories yet. On the command line, quote a `!` entry with single quotes, as `-c '!**/*.stories.*'`, since an interactive Bash or Zsh reads `!` inside double quotes as its history.
 
 `content` must be an array of strings, and none may be empty; anything else fails, and a plugin's error shows the right form. A `!` with no glob after it, or a second `!`, fails too.
 
