@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 import { analyze, compare, encoding, hash, search, type measureCode, type Consumer, type Entry } from "./analysis.ts";
 import { analyzeApplication, type Application } from "./application.ts";
-import { benchmark, type Fixture } from "./benchmark.ts";
+import { benchmark, type CalibrationEntry, type Fixture } from "./benchmark.ts";
 import type { BrowserCase, measureBrowsers } from "./browser.ts";
 import { policy } from "./policy.ts";
 
@@ -28,8 +28,9 @@ type BrowserTimings = Awaited<ReturnType<typeof measureBrowsers>>;
 // this entry. Missing measurements and failed trials get another attempt.
 function observations() {
   const node = new Map<string, NodeTiming>();
+  const calibration = new Map<string, CalibrationEntry>();
   const browsers = new Map<string, BrowserTimings>();
-  return { node, browsers };
+  return { node, calibration, browsers };
 }
 
 const sizes = (consumers: Consumer[]) => consumers.map((consumer) => consumer.size);
@@ -95,7 +96,16 @@ async function compareConsumers(
         continue;
       }
       // oxlint-disable-next-line no-await-in-loop -- concurrent trials would measure contention between fixtures.
-      const timing = await benchmark(fixture, workloads.file, index, original, alternative, deltas, timeoutMs);
+      const timing = await benchmark(
+        fixture,
+        workloads.file,
+        index,
+        original,
+        alternative,
+        deltas,
+        timeoutMs,
+        cache.calibration,
+      );
       if (timing.diagnostics && timing.outcome !== "reject") {
         cache.node.set(key, timing);
       }
@@ -165,12 +175,14 @@ export async function optimize(baseline: Project, working: Project, workloads?: 
       packageName: working.name,
       combinations: [...(current.combinations ?? []), ...combinations],
     };
-    const single = original && sameEntry(original, options) ? await analyze(options, encoded) : undefined;
+    const bundleOptions = { stripAnnotations: true };
+    const single =
+      original && sameEntry(original, options) ? await analyze(options, encoded, bundleOptions) : undefined;
     const [before, after] = single
       ? [single, single]
       : await Promise.all([
-          original ? analyze({ ...original, combinations: options.combinations }, encoded) : undefined,
-          analyze(options, encoded),
+          original ? analyze({ ...original, combinations: options.combinations }, encoded, bundleOptions) : undefined,
+          analyze(options, encoded, bundleOptions),
         ]);
     const cache = observations();
     const comparison = await compareConsumers(

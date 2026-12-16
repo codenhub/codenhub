@@ -5,7 +5,9 @@ import { getHeapStatistics } from "node:v8";
 
 import { expect, it } from "vitest";
 
-import { benchmark, type Fixture } from "./benchmark.ts";
+import { hash } from "./analysis.ts";
+import { benchmark, type CalibrationEntry, type Fixture } from "./benchmark.ts";
+import { policy } from "./policy.ts";
 
 it("runs identical fixtures once and suppresses failed check output", async () => {
   const root = await mkdtemp(join(tmpdir(), "esm-trial-"));
@@ -48,6 +50,45 @@ it("runs identical fixtures once and suppresses failed check output", async () =
     const failed = await run(2);
     expect(failed.outcome).toBe("inconclusive");
     expect(JSON.stringify(failed)).not.toContain("private fixture details");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 15000);
+
+it("reuses cached calibration pairs for the same baseline bundle without re-running calibration", async () => {
+  const root = await mkdtemp(join(tmpdir(), "esm-cal-"));
+  try {
+    const file = join(root, "workload.mjs");
+    const fixture: Fixture = {
+      entry: ".",
+      names: ["value"],
+      id: "cached-cal",
+      budget: {},
+      prepare: () => {
+        throw new Error("Only children prepare fixtures.");
+      },
+    };
+    await writeFile(
+      file,
+      `export const fixtures=[{
+      prepare({value}) {return {
+        run:()=>value,
+        inspect:result=>result,
+        check:result=>{if(result!==1) throw new Error("mismatch");}
+      };}
+    }];`,
+    );
+    const before = "export const value=1;";
+    const after = "export const value=2;";
+    const sample = { startup: 1, firstUse: 0.5, perCall: 0.001, throughFirstUse: 1.5 };
+    const cachedPairs = Array.from({ length: policy.pairs }, () => ({ baseline: sample, candidate: sample }));
+    const calibrationCache = new Map<string, CalibrationEntry>([
+      [`0:${hash(before)}`, { batches: 1, calibration: cachedPairs, reference: hash("1") }],
+    ]);
+    // Because `after` fails the check on pair 0, this finishes in 2 child spawns and preserves the cached calibration.
+    const result = await benchmark(fixture, file, 0, before, after, [-1], 5000, calibrationCache);
+    expect(result.outcome).toBe("reject");
+    expect(result.calibration).toEqual(cachedPairs);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

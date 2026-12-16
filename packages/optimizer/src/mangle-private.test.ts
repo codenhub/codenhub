@@ -103,4 +103,89 @@ describe("manglePrivate", () => {
     expect(result!.code).toContain("#alpha");
     expect(result!.code).toContain("#beta");
   });
+
+  it("mangles chained constructor calls (new Parser(text).parse()) without treating them as escaping", () => {
+    const source = [
+      "class StrictParser {",
+      "  constructor(text) { this.text = text; this.position = 0; }",
+      "  skipWhitespace() { const { text } = this; if (text.length) this.position += 1; }",
+      "  parseObject() { this.skipWhitespace(); return this.text.slice(this.position); }",
+      "}",
+      "export function parse(text) {",
+      "  return new StrictParser(text).parseObject();",
+      "}",
+    ].join("\n");
+
+    const result = manglePrivate(source);
+    expect(result).toBeDefined();
+    expect(result!.names).toEqual(["StrictParser"]);
+    expect(result!.code).toContain("#position");
+    expect(result!.code).toContain("#skipWhitespace()");
+    // `text` is destructured via `const { text } = this`, so it stays public while other internals mangle.
+    expect(result!.code).toContain("this.text");
+    expect(result!.code).not.toContain("#text");
+    expect(result!.code).toContain("parseObject() {");
+    expect(result!.code).not.toContain("#parseObject()");
+  });
+
+  it("mangles lazily assigned instances and scopes external property exclusions to each confined class", () => {
+    const source = [
+      "class Controller {",
+      "  constructor(cfg) { this.config = cfg; this.activeJob = null; }",
+      "  runJob() { this.activeJob = this.config; return this.activeJob; }",
+      "  open() { return this.runJob(); }",
+      "  destroy() { this.activeJob = null; }",
+      "}",
+      "export function createDialog(opts) {",
+      "  const other = opts.config;",
+      "  let ctrl = null;",
+      "  const getCtrl = () => {",
+      "    ctrl ??= new Controller(other);",
+      "    return ctrl;",
+      "  };",
+      "  return {",
+      "    open: () => getCtrl().open(),",
+      "    destroy: () => { ctrl?.destroy(); ctrl = null; },",
+      "  };",
+      "}",
+    ].join("\n");
+
+    const result = manglePrivate(source);
+    expect(result).toBeDefined();
+    expect(result!.names).toEqual(["Controller"]);
+    // `opts.config` is on an unrelated object, so `this.config` on confined `Controller` still mangles.
+    expect(result!.code).toContain("#config");
+    expect(result!.code).toContain("#activeJob");
+    expect(result!.code).toContain("#runJob()");
+    expect(result!.code).toContain("open() {");
+    expect(result!.code).not.toContain("#open()");
+    expect(result!.code).toContain("destroy() {");
+    expect(result!.code).not.toContain("#destroy()");
+  });
+
+  it("mangles unexported base classes when local subclasses do not access those members", () => {
+    const source = [
+      "class BaseItem {",
+      "  constructor() { this.internalTimer = 0; this.sharedState = 1; }",
+      "  resetTimer() { this.internalTimer = 0; }",
+      "  start() { this.resetTimer(); return this.sharedState; }",
+      "}",
+      "class SpecialItem extends BaseItem {",
+      "  readShared() { return this.sharedState; }",
+      "}",
+      "export function run() {",
+      "  const item = new SpecialItem();",
+      "  return item.start() + item.readShared();",
+      "}",
+    ].join("\n");
+
+    const result = manglePrivate(source);
+    expect(result).toBeDefined();
+    expect(result!.names).toEqual(["BaseItem"]);
+    expect(result!.code).toContain("#internalTimer");
+    expect(result!.code).toContain("#resetTimer()");
+    // `sharedState` is touched by `SpecialItem`, so it must remain public.
+    expect(result!.code).toContain("this.sharedState");
+    expect(result!.code).not.toContain("#sharedState");
+  });
 });

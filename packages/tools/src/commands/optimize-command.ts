@@ -183,7 +183,7 @@ function render(context: CommandContext, report: Awaited<ReturnType<typeof optim
   }
 }
 
-const USAGE = "hub optimize [targets...] [--base=<ref>] [--app=<entry>] [--browser] [--json]";
+const USAGE = "hub optimize [targets...] [--base=<ref>] [--app=<entry>] [--browser | --size-only] [--json]";
 
 /** Compare trusted builds and try module boundaries without writing a release or source file. */
 export function createOptimizeCommand(): CommandDefinition {
@@ -196,13 +196,18 @@ export function createOptimizeCommand(): CommandDefinition {
       const { options, workspace, reporter } = context;
       // A misspelled flag or `--browser=false` would otherwise run minutes of builds without the option.
       const unknown = context.passthrough.find(
-        (arg) => arg !== "--browser" && arg !== "--app" && !arg.startsWith("--app="),
+        (arg) => arg !== "--browser" && arg !== "--size-only" && arg !== "--app" && !arg.startsWith("--app="),
       );
       if (unknown !== undefined) {
         reporter.error(`Unknown argument "${unknown}". Usage: ${USAGE}`);
         return EXIT_FAILURE;
       }
       const browser = context.passthrough.includes("--browser");
+      const sizeOnly = context.passthrough.includes("--size-only");
+      if (browser && sizeOnly) {
+        reporter.error("Cannot combine --size-only with --browser.");
+        return EXIT_FAILURE;
+      }
       const apps = context.passthrough.filter((arg) => arg === "--app" || arg.startsWith("--app="));
       const custom = apps[0]?.slice("--app=".length);
       if (apps.length && (!custom?.trim() || apps.length > 1)) {
@@ -228,7 +233,7 @@ export function createOptimizeCommand(): CommandDefinition {
         }
         if (!pkg.scripts.build || !listMeasuredEntrypoints(pkg.manifest).length || options.isDryRun) {
           const reason = options.isDryRun
-            ? `Would compare isolated builds and applications${custom ? " including the supplied entry" : ""} and test workloads in ${browser ? "Chromium, Firefox and WebKit" : "Node"}.`
+            ? `Would compare isolated builds and applications${custom ? " including the supplied entry" : ""}${sizeOnly ? " (size only)" : ` and test workloads in ${browser ? "Chromium, Firefox and WebKit" : "Node"}`}.`
             : "No buildable JavaScript entries.";
           results.push({ package: pkg.name, reason });
           if (!options.wantsJson) {
@@ -247,7 +252,7 @@ export function createOptimizeCommand(): CommandDefinition {
               const file = join(after.directory, "optimize.mjs");
               const imports = await readSizeImports(after.directory, after.manifest);
               const config = existsSync(file) ? await loadFixtures(file, imports) : undefined;
-              const workloads = config ? { file, browser, fixtures: config.fixtures } : undefined;
+              const workloads = config && !sizeOnly ? { file, browser, fixtures: config.fixtures } : undefined;
               const working = project(after, imports);
               working.applications = Object.entries(config?.applications ?? {}).map(([id, entry]) => ({
                 id,

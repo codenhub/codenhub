@@ -4,10 +4,10 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 
 import type { OutputChunk, Plugin } from "rolldown";
 
-import { BUNDLER, bundleConsumer } from "./bundle.ts";
+import { BUNDLER, bundleConsumer, type BundleOptions } from "./bundle.ts";
 import { importSets } from "./measurement.ts";
 import { attributeBytes, type SourceSize } from "./size-attribution.ts";
-import { planVariants, type Variant } from "./splits.ts";
+import { planModuleVariants, type Variant } from "./splits.ts";
 
 export interface Entry {
   packageName?: string;
@@ -107,10 +107,15 @@ export interface Analysis {
   consumers: Consumer[];
   missing: string[][];
   paths: Map<string, string[]>;
+  stripAnnotations?: boolean;
 }
 
 /** Measure all runtime exports, the complete entry and selected real combinations. */
-export async function analyze(entry: Entry, cache = new Map<string, Encoded>()): Promise<Analysis> {
+export async function analyze(
+  entry: Entry,
+  cache = new Map<string, Encoded>(),
+  options?: BundleOptions,
+): Promise<Analysis> {
   const graph = new Map<string, string[]>();
   const trace: Plugin = {
     name: "trace-consumer-imports",
@@ -121,7 +126,7 @@ export async function analyze(entry: Entry, cache = new Map<string, Encoded>()):
       );
     },
   };
-  const whole = await bundleConsumer(entry.file, entry.peers ?? [], undefined, [trace]);
+  const whole = await bundleConsumer(entry.file, entry.peers ?? [], undefined, [trace], options);
   const paths = new Map([[resolve(entry.file), [resolve(entry.file)]]]);
   for (const [file, path] of paths) {
     for (const next of graph.get(file) ?? []) {
@@ -147,7 +152,7 @@ export async function analyze(entry: Entry, cache = new Map<string, Encoded>()):
   ];
   const consumers = await Promise.all(
     imports.map(async (names) => {
-      const chunk = names.length ? await bundleConsumer(entry.file, entry.peers ?? [], names) : whole;
+      const chunk = names.length ? await bundleConsumer(entry.file, entry.peers ?? [], names, [], options) : whole;
       return {
         size: await measure(chunk, names, entry.root, cache),
         timing: timingInput(entry, chunk, names),
@@ -157,7 +162,7 @@ export async function analyze(entry: Entry, cache = new Map<string, Encoded>()):
     }),
   );
   recordMarginals(consumers);
-  return { consumers, missing, paths };
+  return { consumers, missing, paths, ...(options?.stripAnnotations ? { stripAnnotations: true } : {}) };
 }
 
 export function compare(before: Measurement[], after: Measurement[]) {
@@ -191,19 +196,21 @@ export async function search(
   if ((current.consumers[0]?.size.minified ?? 0) > encoding.largeBundleBytes) {
     return [];
   }
+  const candidates: Candidate[] = [];
   if (!entry.sideEffectFree) {
-    const candidate = await withoutSideEffects(entry, current, cache);
-    return candidate ? [candidate] : [];
+    const sideEffectCandidate = await withoutSideEffects(entry, current, cache);
+    if (sideEffectCandidate) {
+      candidates.push(sideEffectCandidate);
+    }
   }
   const singles = current.consumers.filter(({ size }) => size.names.length === 1);
   const modules = [...new Set(singles.flatMap((consumer) => consumer.modules))]
     .filter((file) => current.paths.has(file))
     .sort();
-  const candidates: Candidate[] = [];
   const sources = new Map<Candidate, Variant>();
   const seen = new Set<string>();
-  const plans = await Promise.all(modules.map((file) => planVariants(file, entry.root)));
-  for (const variant of plans.flat()) {
+  const plans = await planModuleVariants(modules, entry.root, Boolean(entry.sideEffectFree));
+  for (const variant of plans) {
     const file = resolve(entry.root, variant.file);
     const requireSaving = variant.kind !== "hoist";
     // oxlint-disable-next-line no-await-in-loop -- each variant already bundles all affected consumers in parallel.
@@ -255,7 +262,7 @@ export async function search(
   // Standalone savings overlap. Rank by the largest single reduction, never their sum.
   const best = (candidate: Candidate) => Math.min(...candidate.changes.map((change) => change.delta ?? 0));
   candidates.sort((a, b) => best(a) - best(b));
-  const singlesOnly = candidates.slice();
+  const singlesOnly = candidates.filter((candidate) => sources.has(candidate));
   for (const [first, second] of complementaryPairs(singlesOnly, current.consumers)) {
     const pair = [first, second];
     const variants = pair.map((item) => sources.get(item)!);
@@ -281,6 +288,65 @@ export async function search(
         file: variants.map((variant) => variant.file).join(" + "),
         declarations: pair.flatMap((item) => item.declarations),
         path: variants.map((variant) => variant.kind + " in " + variant.file),
+        consumers,
+        changes,
+      });
+    }
+  }
+  // Compose the top two winning single-file transforms on the same module sequentially.
+  const byFile = new Map<string, Candidate[]>();
+  for (const candidate of singlesOnly) {
+    const variant = sources.get(candidate);
+    if (!variant?.apply || !variant.source) {
+      continue;
+    }
+    const list = byFile.get(candidate.file) ?? [];
+    list.push(candidate);
+    byFile.set(candidate.file, list);
+  }
+  for (const list of byFile.values()) {
+    if (list.length < 2) {
+      continue;
+    }
+    const [first, second] = list;
+    const v1 = sources.get(first)!;
+    const v2 = sources.get(second)!;
+    const step1 = v1.apply!(v1.source!);
+    const step2 = step1 !== undefined ? v2.apply!(step1) : undefined;
+    if (step2 === undefined) {
+      continue;
+    }
+    const targetFile = resolve(entry.root, v1.file);
+    const composedPlugin: Plugin = {
+      name: `isolated-${v1.kind}+${v2.kind}`,
+      load(id) {
+        return resolve(id) === targetFile ? step2 : null;
+      },
+    };
+    // oxlint-disable-next-line no-await-in-loop -- rebundle affected consumers concurrently for this pair.
+    const consumers = await tryVariants(entry, current, [{ file: v1.file, plugin: composedPlugin }], cache, true);
+    if (!consumers) {
+      continue;
+    }
+    const { changes } = compare(
+      current.consumers.map((c) => c.size),
+      consumers.map((c) => c.size),
+    );
+    if (
+      candidates.every((item) =>
+        consumers.some((c, i) => measures.some((metric) => c.size[metric] < item.consumers[i].size[metric])),
+      )
+    ) {
+      candidates.push({
+        kind: "pair",
+        parts: [
+          { kind: v1.kind, file: v1.file, path: first.path },
+          { kind: v2.kind, file: v2.file, path: second.path },
+        ],
+        records: first.records + second.records,
+        file: v1.file,
+        declarations: [...new Set([...first.declarations, ...second.declarations])],
+        path: [`${v1.kind} + ${v2.kind} in ${v1.file}`],
         consumers,
         changes,
       });
@@ -386,13 +452,20 @@ async function tryVariants(
 ): Promise<Consumer[] | undefined> {
   const files = variants.map((variant) => resolve(entry.root, variant.file));
   const plugins = variants.map((variant) => variant.plugin);
+  const bundleOptions = current.stripAnnotations ? { stripAnnotations: true } : undefined;
   const bundled = await Promise.all(
     current.consumers.map(async (consumer) => {
       const names = consumer.size.names;
       if (!files.some((file) => consumer.modules.includes(file))) {
         return { consumer };
       }
-      const chunk = await bundleConsumer(entry.file, entry.peers ?? [], names.length ? names : undefined, plugins);
+      const chunk = await bundleConsumer(
+        entry.file,
+        entry.peers ?? [],
+        names.length ? names : undefined,
+        plugins,
+        bundleOptions,
+      );
       return { consumer, chunk, minified: Buffer.byteLength(chunk.code, "utf8") };
     }),
   );

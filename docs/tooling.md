@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-15
+last_updated: 2026-12-16
 scope: Repository-wide developer tooling and root workspace scripts.
 ---
 
@@ -225,13 +225,13 @@ A selection that matches no package prints the object with empty `results` and `
 
 ## Package optimization
 
-Run `pnpm hub optimize error` or `pnpm hub optimize validation --json` on trusted local code. The command runs the selected packages' build scripts and loads their optional `optimize.mjs` workloads with your permissions. Use `--dry-run` to inspect the selection without executing either. It stops before building at an argument it does not recognize, such as `--browser=false` or a misspelled flag. Packages without a build or JavaScript entry are skipped.
+Run `pnpm hub optimize error`, `pnpm hub optimize jwt --size-only`, or `pnpm hub optimize validation --json` on trusted local code. The command runs the selected packages' build scripts and loads their optional `optimize.mjs` workloads with your permissions. Use `--size-only` to run bundle and candidate search (including application entries) without executing workload timings, or `--dry-run` to inspect the selection without executing either. `--size-only` cannot be combined with `--browser`. It stops before building at an argument it does not recognize, such as `--browser=false` or a misspelled flag. Packages without a build or JavaScript entry are skipped.
 
 The command needs Git, `tar` and an installed workspace. It unpacks the package and root TypeScript config from the merge base with `main` (or `--base=<ref>`) and copies their working files, including untracked files Git does not ignore, into separate temporary directories, building both in parallel — or once when those paths have no diff against the base. Both builds use the current installation through linked `node_modules` directories. A comparison isolates package changes under the same dependencies. It cannot reproduce historical dependency changes or builds that need other checkout files. The temporary directories are removed after success or failure. Entries larger than 1 MiB minified skip the transformation search and measure Brotli at quality 4 instead of 11.
 
 The first comparison in each entry measures the working tree against the base. Each proposed purity annotation, declaration-graph split, repeated-data factoring, constant evaluation, private-member mangling, embedded-literal minification, invariant hoist or combination then compares against the working tree. Read the import rows separately because consumers can share code. The command reports hypotheses for a maintainer to test in source. It never edits the package, updates `size.json` or changes the release gate.
 
-A package whose `sideEffects` would let bundlers keep every script, because it declares nothing or lists anything but stylesheets, gets no split or factoring search. Instead, a `side-effect-free` candidate shows what declaring `sideEffects: false` would save each import and lists in `declarations` the package modules that would stop running on import, including one that only imports a dependency for its effects. Read those modules first: one that registers a custom element or a global breaks when it stops running.
+A package whose `sideEffects` would let bundlers keep every script, because it declares nothing or lists anything but stylesheets, gets no `pure` or `split` search, but still runs the side-effect-independent passes (`factor`, `evaluate`, `mangle-private`, `minify-embedded`, `hoist`). Alongside them, a `side-effect-free` candidate shows what declaring `sideEffects: false` would save each import and lists in `declarations` the package modules that would stop running on import, including one that only imports a dependency for its effects. Read those modules first: one that registers a custom element or a global breaks when it stops running.
 
 Run `pnpm hub optimize validation --app=packages/validation/optimize/signup.mjs --json` to include a trusted ESM application alongside the package examples. Supply one absolute or workspace-relative file that Rolldown can bundle directly. The optimizer uses the same app for both builds and resolves imports of the selected package and its subpaths against each build. It never executes the app. The report omits its path and source. A package can export an `applications` object mapping scenario names to relative entry files from `optimize.mjs`.
 

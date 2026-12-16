@@ -7,7 +7,7 @@ import { isExternal, resolution } from "./bundle.ts";
 import { duplicates } from "./duplicates.ts";
 import type { Project } from "./report.ts";
 import { planSpecialization } from "./specialize.ts";
-import { planVariants } from "./splits.ts";
+import { planModuleVariants } from "./splits.ts";
 
 export interface Application {
   id: string;
@@ -54,6 +54,7 @@ export async function bundleApplication(input: string, project: Project, plugins
     const { output } = await build.generate({
       format: "esm",
       codeSplitting: true,
+      comments: { annotation: false },
       minify: true,
       entryFileNames: "main.js",
       chunkFileNames: "chunk-[hash].js",
@@ -183,13 +184,8 @@ export async function analyzeApplication(
   const candidates = [];
   const entry = Object.values(working.entries)[0];
   if (entry?.sideEffectFree) {
-    const plans = await Promise.all(
-      [...modules]
-        .filter((file) => retained.has(file))
-        .sort()
-        .map((file) => planVariants(file, entry.root)),
-    );
-    for (const { kind, records, file, names, plugin } of plans.flat()) {
+    const plans = await planModuleVariants([...modules].filter((file) => retained.has(file)).sort(), entry.root);
+    for (const { kind, records, file, names, plugin } of plans) {
       // oxlint-disable-next-line no-await-in-loop -- bound memory to one application build at a time.
       const sizes = summarize(await bundleApplication(app.file, working, [plugin]), cache);
       if (

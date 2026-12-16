@@ -354,3 +354,80 @@ it("caps search and Brotli quality above the large-bundle threshold while keepin
   expect(result.entries[0].candidates).toEqual([]);
   expect(result.entries[0].searchSkipped).toContain(String(limit));
 });
+
+it("strips pure annotation comments in optimize and propagates pure exports across local modules", async () => {
+  const entry = await fixture();
+  await writeFile(
+    join(entry.root, "shared.js"),
+    'export const LIST = Object.freeze(["alpha", "beta", "gamma"]);\nexport const keep = () => 1;',
+  );
+  await writeFile(
+    entry.file,
+    [
+      'import { LIST } from "./shared.js";',
+      'export const FILTERED = Object.freeze(LIST.filter((x) => x !== "beta"));',
+      "export const small = () => 1;",
+    ].join("\n"),
+  );
+  const project = { entries: { ".": { ...entry, combinations: [] } } };
+  const result = await optimize(project, project);
+  const pureEntry = result.entries[0].candidates.find((c) => c.kind === "pure" && c.file === "index.js");
+  expect(pureEntry).toBeDefined();
+  // Kept consumers must not grow by +16 B from retained `/* @__PURE__ */ ` comments.
+  expect(pureEntry!.changes.every((c) => (c.delta ?? 0) <= 0)).toBe(true);
+  expect(pureEntry!.changes.find((c) => c.names.join() === "small")?.delta).toBeLessThan(0);
+});
+
+it("runs side-effect-independent passes on entries without sideEffects: false", async () => {
+  const entry = await fixture();
+  await writeFile(
+    entry.file,
+    [
+      "class InternalBox {",
+      "  constructor(label) { this.currentLongLabel = label; this.cachedCounter = 0; }",
+      "  incrementCachedCounter() { this.cachedCounter += 1; return this.currentLongLabel + this.cachedCounter; }",
+      "  read() { return this.incrementCachedCounter(); }",
+      "}",
+      "export function makeBox(label) {",
+      "  const box = new InternalBox(label);",
+      "  return { read: () => box.read() };",
+      "}",
+    ].join("\n"),
+  );
+  const nonSideEffectFree = { ...entry, sideEffectFree: false, combinations: [] };
+  const analysis = await analyze(nonSideEffectFree, undefined, { stripAnnotations: true });
+  const candidates = await search(nonSideEffectFree, analysis);
+  expect(candidates.some((c) => c.kind === "mangle-private")).toBe(true);
+});
+
+it("composes two winning single-file transforms on the same module", async () => {
+  const entry = await fixture();
+  await writeFile(
+    entry.file,
+    [
+      'export const BIG_SET = new Set("alpha beta gamma delta epsilon zeta eta theta".split(" "));',
+      "class InternalRunner {",
+      "  constructor(label) { this.currentLongLabel = label; this.cachedCounter = 0; }",
+      "  incrementCachedCounter() { this.cachedCounter += 1; return this.currentLongLabel + this.cachedCounter; }",
+      "  run() { return this.incrementCachedCounter(); }",
+      "}",
+      "export function runLabel(label) {",
+      "  const runner = new InternalRunner(label);",
+      "  return runner.run();",
+      "}",
+    ].join("\n"),
+  );
+  const project = { entries: { ".": { ...entry, combinations: [] } } };
+  const result = await optimize(project, project);
+  const pair = result.entries[0].candidates.find(
+    (c) => c.kind === "pair" && c.parts?.every((p) => p.file === "index.js"),
+  );
+  expect(pair).toBeDefined();
+  const singleBest = Math.min(
+    ...result.entries[0].candidates
+      .filter((c) => c.kind !== "pair")
+      .map((c) => c.changes.find((ch) => ch.names.join() === "runLabel")?.delta ?? 0),
+  );
+  const pairDelta = pair!.changes.find((ch) => ch.names.join() === "runLabel")?.delta ?? 0;
+  expect(pairDelta).toBeLessThan(singleBest);
+});

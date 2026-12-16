@@ -27,6 +27,7 @@ const SAFE_INTRINSICS = new Set([
   "String",
   "Number",
   "Boolean",
+  "Math",
   "Symbol",
   "RegExp",
   "Date",
@@ -37,6 +38,7 @@ const SAFE_INTRINSICS = new Set([
   "WeakSet",
   "Uint8Array",
   "Int8Array",
+  "Uint8ClampedArray",
   "Uint16Array",
   "Int16Array",
   "Uint32Array",
@@ -55,7 +57,68 @@ const SAFE_INTRINSICS = new Set([
   "TextDecoder",
 ]);
 
-const PURE_CONSTRUCTORS = new Set(["Set", "Map", "WeakSet", "WeakMap", "RegExp", "TextEncoder", "TextDecoder", "URL"]);
+const PURE_TYPED_ARRAYS = new Set([
+  "Uint8Array",
+  "Int8Array",
+  "Uint8ClampedArray",
+  "Uint16Array",
+  "Int16Array",
+  "Uint32Array",
+  "Int32Array",
+  "Float32Array",
+  "Float64Array",
+]);
+
+const MAX_PURE_TYPED_ARRAY_LENGTH = 65_536;
+
+const PURE_MATH_METHODS = new Set([
+  "abs",
+  "acos",
+  "acosh",
+  "asin",
+  "asinh",
+  "atan",
+  "atan2",
+  "atanh",
+  "cbrt",
+  "ceil",
+  "clz32",
+  "cos",
+  "cosh",
+  "exp",
+  "expm1",
+  "floor",
+  "fround",
+  "hypot",
+  "imul",
+  "log",
+  "log1p",
+  "log10",
+  "log2",
+  "max",
+  "min",
+  "pow",
+  "round",
+  "sign",
+  "sin",
+  "sinh",
+  "sqrt",
+  "tan",
+  "tanh",
+  "trunc",
+]);
+
+const PURE_CONSTRUCTORS = new Set([
+  "Set",
+  "Map",
+  "WeakSet",
+  "WeakMap",
+  "RegExp",
+  "TextEncoder",
+  "TextDecoder",
+  "URL",
+  ...PURE_TYPED_ARRAYS,
+]);
 
 const PURE_COMMENT = /\/\*[\s*]*[@#]__PURE__[\s*]*\*\//u;
 
@@ -142,7 +205,65 @@ function isStringLiteral(node: AnyNode): boolean {
 }
 
 function isBooleanLiteral(node: AnyNode): boolean {
-  return node.type === "Literal" && typeof node.value === "boolean";
+  return (
+    (node.type === "Literal" && typeof node.value === "boolean") ||
+    (node.type === "UnaryExpression" &&
+      node.operator === "!" &&
+      (node.argument as AnyNode).type === "Literal" &&
+      ((node.argument as AnyNode).value === 0 || (node.argument as AnyNode).value === 1))
+  );
+}
+
+function resolveStaticString(node: AnyNode, locals: Set<string>, ctx: PureContext): string | undefined {
+  if (node.type === "Literal" && typeof node.value === "string") {
+    return node.value;
+  }
+  if (node.type === "Identifier" && !locals.has(node.name as string)) {
+    return ctx.constStrings.get(node.name as string);
+  }
+  if (node.type === "TemplateLiteral") {
+    const quasis = node.quasis as { value: { cooked?: string } }[];
+    let out = quasis[0]?.value.cooked ?? "";
+    for (const [index, expr] of (node.expressions as AnyNode[]).entries()) {
+      const part = resolveStaticString(expr, locals, ctx);
+      if (part === undefined) {
+        return undefined;
+      }
+      out += part + (quasis[index + 1]?.value.cooked ?? "");
+    }
+    return out;
+  }
+  if (node.type === "TaggedTemplateExpression") {
+    const tag = node.tag as AnyNode;
+    if (
+      tag.type === "MemberExpression" &&
+      !tag.computed &&
+      !tag.optional &&
+      isGlobal(tag.object as AnyNode, "String", locals, ctx) &&
+      (tag.property as AnyNode).type === "Identifier" &&
+      (tag.property as AnyNode).name === "raw"
+    ) {
+      const quasi = node.quasi as AnyNode;
+      const quasis = quasi.quasis as { value: { raw?: string } }[];
+      let out = quasis[0]?.value.raw ?? "";
+      for (const [index, expr] of (quasi.expressions as AnyNode[]).entries()) {
+        const part = resolveStaticString(expr, locals, ctx);
+        if (part === undefined) {
+          return undefined;
+        }
+        out += part + (quasis[index + 1]?.value.raw ?? "");
+      }
+      return out;
+    }
+  }
+  if (node.type === "BinaryExpression" && node.operator === "+") {
+    const left = resolveStaticString(node.left as AnyNode, locals, ctx);
+    const right = resolveStaticString(node.right as AnyNode, locals, ctx);
+    if (left !== undefined && right !== undefined) {
+      return left + right;
+    }
+  }
+  return undefined;
 }
 
 function isSafeTextDecoderOptions(node: AnyNode): boolean {
@@ -166,6 +287,12 @@ interface PureContext {
   shadowed: Set<string>;
   pureBindings: Set<string>;
   pureFunctions: Set<string>;
+  constStrings: Map<string, string>;
+}
+
+export interface ImportedPure {
+  bindings?: ReadonlySet<string>;
+  functions?: ReadonlySet<string>;
 }
 
 function isGlobal(node: AnyNode, name: string, locals: Set<string>, ctx: PureContext): boolean {
@@ -412,46 +539,78 @@ function isPureExpression(node: AnyNode, locals: Set<string>, ctx: PureContext, 
   }
 }
 
-function canConstructRegExp(args: AnyNode[]): boolean {
-  if (args.length < 1 || args.length > 2 || !args.every(isStringLiteral)) {
+function canConstructRegExp(args: AnyNode[], locals: Set<string>, ctx: PureContext): boolean {
+  if (args.length < 1 || args.length > 2) {
+    return false;
+  }
+  const pattern = resolveStaticString(args[0], locals, ctx);
+  const flags = args.length === 2 ? resolveStaticString(args[1], locals, ctx) : "";
+  if (pattern === undefined || flags === undefined) {
     return false;
   }
   try {
-    void new RegExp(args[0].value as string, args[1]?.value as string | undefined);
+    void new RegExp(pattern, flags || undefined);
     return true;
   } catch {
     return false;
   }
 }
 
-function canConstructUrl(args: AnyNode[]): boolean {
-  if (args.length < 1 || args.length > 2 || !args.every(isStringLiteral)) {
+function canConstructUrl(args: AnyNode[], locals: Set<string>, ctx: PureContext): boolean {
+  if (args.length < 1 || args.length > 2) {
+    return false;
+  }
+  const first = resolveStaticString(args[0], locals, ctx);
+  const second = args.length === 2 ? resolveStaticString(args[1], locals, ctx) : undefined;
+  if (first === undefined || (args.length === 2 && second === undefined)) {
     return false;
   }
   try {
-    void new URL(args[0].value as string, args[1]?.value as string | undefined);
+    void new URL(first, second);
     return true;
   } catch {
     return false;
   }
 }
 
-function canConstructTextDecoder(args: AnyNode[]): boolean {
+function canConstructTextDecoder(args: AnyNode[], locals: Set<string>, ctx: PureContext): boolean {
   if (args.length === 0) {
     return true;
   }
-  if (!isStringLiteral(args[0])) {
+  const encoding = resolveStaticString(args[0], locals, ctx);
+  if (encoding === undefined) {
     return false;
   }
   if (args.length > 2 || (args.length === 2 && !isSafeTextDecoderOptions(args[1]))) {
     return false;
   }
   try {
-    void new TextDecoder(args[0].value as string);
+    void new TextDecoder(encoding);
     return true;
   } catch {
     return false;
   }
+}
+
+function canConstructTypedArray(args: AnyNode[]): boolean {
+  if (args.length === 0) {
+    return true;
+  }
+  if (args.length !== 1) {
+    return false;
+  }
+  const arg = args[0];
+  if (arg.type === "Literal" && typeof arg.value === "number") {
+    return Number.isInteger(arg.value) && arg.value >= 0 && arg.value <= MAX_PURE_TYPED_ARRAY_LENGTH;
+  }
+  if (arg.type === "ArrayExpression") {
+    const elements = arg.elements as (AnyNode | null)[];
+    return (
+      elements.length <= MAX_PURE_TYPED_ARRAY_LENGTH &&
+      elements.every((el) => el !== null && el.type === "Literal" && typeof el.value === "number")
+    );
+  }
+  return false;
 }
 
 function isPureNew(node: AnyNode, locals: Set<string>, ctx: PureContext): boolean {
@@ -467,6 +626,9 @@ function isPureNew(node: AnyNode, locals: Set<string>, ctx: PureContext): boolea
   if (args.some((arg) => arg.type === "SpreadElement")) {
     return false;
   }
+  if (PURE_TYPED_ARRAYS.has(name)) {
+    return canConstructTypedArray(args);
+  }
   switch (name) {
     case "WeakSet":
     case "WeakMap":
@@ -476,11 +638,11 @@ function isPureNew(node: AnyNode, locals: Set<string>, ctx: PureContext): boolea
     case "Map":
       return args.length <= 1 && (args.length === 0 || isPureExpression(args[0], locals, ctx));
     case "RegExp":
-      return canConstructRegExp(args);
+      return canConstructRegExp(args, locals, ctx);
     case "URL":
-      return canConstructUrl(args);
+      return canConstructUrl(args, locals, ctx);
     case "TextDecoder":
-      return canConstructTextDecoder(args);
+      return canConstructTextDecoder(args, locals, ctx);
     default:
       return false;
   }
@@ -518,6 +680,9 @@ function isPureCall(node: AnyNode, locals: Set<string>, ctx: PureContext, ownedM
   }
   if (callee.type === "Identifier") {
     const name = callee.name as string;
+    if (isGlobal(callee, "Symbol", locals, ctx)) {
+      return args.length <= 1 && (args.length === 0 || isStringLiteral(args[0]));
+    }
     if (ctx.pureFunctions.has(name) && !locals.has(name)) {
       return args.every((arg) => isPureExpression(arg, locals, ctx));
     }
@@ -532,6 +697,12 @@ function isPureCall(node: AnyNode, locals: Set<string>, ctx: PureContext, ownedM
   }
   const method = prop.name as string;
   const obj = callee.object as AnyNode;
+  if (isGlobal(obj, "Symbol", locals, ctx)) {
+    return method === "for" && args.length === 1 && isStringLiteral(args[0]);
+  }
+  if (isGlobal(obj, "Math", locals, ctx)) {
+    return PURE_MATH_METHODS.has(method) && args.every((arg) => isPureExpression(arg, locals, ctx));
+  }
   if (isGlobal(obj, "Object", locals, ctx)) {
     if (method === "getOwnPropertyDescriptor") {
       return args.length === 2 && isSafeIntrinsicTarget(args[0], locals, ctx) && isStringLiteral(args[1]);
@@ -561,13 +732,47 @@ function isPureCall(node: AnyNode, locals: Set<string>, ctx: PureContext, ownedM
 export function annotatePure(
   code: string,
   parsed?: Statements,
-): { code: string; names: string[]; records: number } | undefined {
+  importedPure?: ImportedPure,
+):
+  | { code: string; names: string[]; records: number; pureBindings: Set<string>; pureFunctions: Set<string> }
+  | undefined {
+  const analysis = analyzePureModule(code, parsed, importedPure);
+  if (!analysis.edits.length) {
+    return undefined;
+  }
+
+  let output = "";
+  let offset = 0;
+  for (const { start, end } of analysis.edits) {
+    output += `${code.slice(offset, start)}/* @__PURE__ */ (() => (${code.slice(start, end)}))()`;
+    offset = end;
+  }
+  output += code.slice(offset);
+  return {
+    code: output,
+    names: analysis.edits.map((edit) => edit.name),
+    records: analysis.edits.length,
+    pureBindings: analysis.pureBindings,
+    pureFunctions: analysis.pureFunctions,
+  };
+}
+
+export function analyzePureModule(
+  code: string,
+  parsed?: Statements,
+  importedPure?: ImportedPure,
+): {
+  edits: { start: number; end: number; name: string }[];
+  pureBindings: Set<string>;
+  pureFunctions: Set<string>;
+} {
   const statements = parsed ?? parseAst(code).body;
   const shadowed = collectTopLevelBindings(statements);
   const ctx: PureContext = {
     shadowed,
-    pureBindings: new Set(),
-    pureFunctions: new Set(),
+    pureBindings: new Set(importedPure?.bindings),
+    pureFunctions: new Set(importedPure?.functions),
+    constStrings: new Map(),
   };
 
   // First pass: register module-level function declarations whose bodies are pure.
@@ -613,6 +818,10 @@ export function annotatePure(
         continue;
       }
       if (!containsCall(init)) {
+        const staticString = resolveStaticString(init, emptyLocals, ctx);
+        if (staticString !== undefined) {
+          ctx.constStrings.set(name, staticString);
+        }
         if (isPureExpression(init, emptyLocals, ctx)) {
           ctx.pureBindings.add(name);
         }
@@ -630,16 +839,5 @@ export function annotatePure(
     }
   }
 
-  if (!edits.length) {
-    return undefined;
-  }
-
-  let output = "";
-  let offset = 0;
-  for (const { start, end } of edits) {
-    output += `${code.slice(offset, start)}/* @__PURE__ */ (() => (${code.slice(start, end)}))()`;
-    offset = end;
-  }
-  output += code.slice(offset);
-  return { code: output, names: edits.map((edit) => edit.name), records: edits.length };
+  return { edits, pureBindings: ctx.pureBindings, pureFunctions: ctx.pureFunctions };
 }

@@ -35,6 +35,12 @@ function runtime(): Runtime {
   };
 }
 
+export interface CalibrationEntry {
+  batches: number;
+  calibration: Pair[];
+  reference: string;
+}
+
 /** Execute trusted synthetic workloads only. Never include output, arguments or exceptions in a report. */
 export async function benchmark(
   fixture: Fixture,
@@ -44,6 +50,7 @@ export async function benchmark(
   after: string,
   deltas: number[],
   timeoutMs?: number,
+  calibrationCache?: Map<string, CalibrationEntry>,
 ) {
   const directory = await mkdtemp(join(tmpdir(), "esm-"));
   try {
@@ -100,11 +107,11 @@ export async function benchmark(
       }
     }
     // Check the fixture even when identical bytes make a timing comparison redundant.
-    const pilot = trial(left);
-    if (!pilot?.sample) {
-      return { ...meta, outcome: "inconclusive", reason: "Baseline fixture did not run or validate." };
-    }
     if (before === after) {
+      const pilot = trial(left);
+      if (!pilot?.sample) {
+        return { ...meta, outcome: "inconclusive", reason: "Baseline fixture did not run or validate." };
+      }
       const probe = trial(left, true);
       return {
         ...meta,
@@ -120,8 +127,20 @@ export async function benchmark(
         reason: "Identical bytes. Fixture passed, paired timing skipped.",
       };
     }
-    batches = batchesFor(pilot.sample.perCall);
-    for (const pairs of [calibration, comparison]) {
+    const calKey = `${index}:${hash(before)}`;
+    const cachedCal = calibrationCache?.get(calKey);
+    if (cachedCal) {
+      batches = cachedCal.batches;
+      reference = cachedCal.reference;
+      calibration.push(...cachedCal.calibration);
+    } else {
+      const pilot = trial(left);
+      if (!pilot?.sample) {
+        return { ...meta, outcome: "inconclusive", reason: "Baseline fixture did not run or validate." };
+      }
+      batches = batchesFor(pilot.sample.perCall);
+    }
+    for (const pairs of cachedCal ? [comparison] : [calibration, comparison]) {
       const candidate = pairs === calibration ? left : right;
       for (let i = 0; i < policy.pairs; i++) {
         const reverse = i % 2 === 1;
@@ -138,6 +157,9 @@ export async function benchmark(
             ? { baseline: second.sample, candidate: first.sample }
             : { baseline: first.sample, candidate: second.sample },
         );
+      }
+      if (pairs === calibration && reference !== undefined) {
+        calibrationCache?.set(calKey, { batches, calibration: [...calibration], reference });
       }
     }
     // A generated ESM split has no source-level type or regression suite of its own.
