@@ -611,6 +611,38 @@ describe("frisket/postcss: a stylesheet compiled from Sass, Less, or Stylus", ()
 
     expect(css).toBe(":root{--accent:teal}");
   });
+
+  describe("with @compose", () => {
+    const from = () => path.join(project, "src", "app.scss");
+    const md = { md: "@media (width >= 48rem){$s{$b}}" };
+
+    // The CSS Sass compiles from `src/app.scss`, which stays on disk as Sass, as a build hands it to PostCSS.
+    async function compiled(scss: string): Promise<string> {
+      await writeFiles({ "index.html": '<button class="btn-save"></button>', "src/app.scss": scss });
+
+      return compile(from(), { style: "compressed" }).css;
+    }
+
+    it("composes its own classes from the CSS handed over, never from the Sass source", async () => {
+      const css = await compiled("$tone: red;\n.widget { color: $tone; }\n.btn-save { @compose widget; }\n");
+
+      expect((await run(css, { sources: [cssFile("src/app.scss")] }, from())).css).toBe(".btn-save{color:red}");
+    });
+
+    it("composes its own classes from the CSS handed over when it is not listed", async () => {
+      const css = await compiled("$tone: red;\n.widget { color: $tone; }\n.btn-save { @compose widget; }\n");
+
+      expect((await run(css, { sources: [kit()] }, from())).css).toBe(".widget{color:red}.btn-save{color:red}");
+    });
+
+    it("composes a class of its own under a variant", async () => {
+      const css = await compiled("$tone: red;\n.widget { color: $tone; }\n.btn-save { @compose md:widget; }\n");
+
+      expect((await run(css, { sources: [cssFile("src/app.scss"), { ...kit(), variants: md }] }, from())).css).toBe(
+        "@media (width >= 48rem){.btn-save{color:red}}",
+      );
+    });
+  });
 });
 
 describe("frisket/postcss: a listed stylesheet of a package", () => {

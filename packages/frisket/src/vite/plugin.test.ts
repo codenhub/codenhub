@@ -2979,6 +2979,30 @@ describe("frisket/vite: a stylesheet compiled from Sass", { timeout: 40_000 }, (
     expect(css).not.toMatch(/widget|@compose/);
   });
 
+  it("composes a class of its own under a variant", async () => {
+    await writeFiles({
+      ...FILES,
+      "index.html": PAGE(`<button class="btn-save">Save</button>`, "/src/main.js"),
+      "src/app.scss": `${SASS}.btn-save { @compose md:widget; }\n`,
+    });
+
+    const { css } = await build([
+      cssFile("src/app.scss"),
+      { ...kit(), variants: { md: "@media (width >= 48rem){$s{$b}}" } },
+    ]);
+
+    // Each Vite's minifier writes the query its own way, as `width>=48rem` or `min-width:48rem`.
+    expect(css).toMatch(/@media ?\((?:width ?>= ?|min-width:)48rem\)\{\.btn-save\{color:red\}\}/);
+    expect(css).not.toMatch(/widget|@compose/);
+  });
+
+  // Its text as written is Sass, which `@compose` never reads as CSS.
+  it("offers no classes of its own to compose when it is not listed", async () => {
+    await writeFiles({ ...FILES, "src/app.scss": `${SASS}.btn-save { @compose widget; }\n` });
+
+    await expect(build([kit()])).rejects.toThrow('no source composes "widget"');
+  });
+
   it("judges, with dropUnreferenced, the custom properties it reads with the other stylesheets'", async () => {
     await writeFiles({
       ...FILES,
