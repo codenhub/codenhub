@@ -146,6 +146,14 @@ One rule, implemented once, for every input on every route. Only the starting po
 
 The root is read whole at startup and followed by the watcher, so the stylesheet is complete before the first page loads. Today `viteIcons` adds an icon only once a module that names it is transformed. The PostCSS plugin reports each `content` folder and each top-level folder of the root that holds a file it read to the bundler as dependencies, so a bundler that watches rebuilds when a template changes. It never reports the root itself, which holds the build output and `node_modules`.
 
+### A key no configuration holds
+
+A configuration holds `sources`, `content`, `keep`, `languages`, `dropUnreferenced`, `report`, `output`, and `pages`. Every route refuses any other key when it checks the configuration: the command, `build()`, `frisket/browser`, and both plugins, whether given the configuration or loading the file. The message names the key and the one it likely meant, as `frisket.config.mjs: unknown key "keeps"; did you mean "keep"?`, or lists the keys when none is close. A key is close when it matches in any case within an edit distance of a third of the known key's length, and at least one, so `Content`, `keeps`, and `dropUnrefrenced` each name their key, while `guard` names none.
+
+An ignored key fails silently, and in the direction that breaks a page: `keeps: [".show"]` keeps nothing, so Bootstrap's dropdown never opens, and `dropUnrefrenced: true` drops nothing. A key some route ignores, as the plugins ignore `output` and every command but `check` ignores `pages`, is still a key a configuration holds, since the routes share one file. The Vite plugin's `guard` stays out, in its second argument, as [Catching what a script adds](#catching-what-a-script-adds) records, so a `guard` in the configuration fails like any other unknown key. An empty object, which Next.js and Angular pass the PostCSS plugin, holds no key and loads the config file, as [PostCSS](#postcss) records.
+
+Rejected: **a warning instead of a failure**, which scrolls past in a build log while the page ships broken, the outcome the check exists to prevent. Rejected: **listing every unknown key at once**, which a configuration with one typo, the usual case, does not need; each other message of the check names one mistake too.
+
 ### The command
 
 ```sh
