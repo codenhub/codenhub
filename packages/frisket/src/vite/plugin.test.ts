@@ -2967,6 +2967,7 @@ describe("frisket/vite: the configuration", () => {
       { sources: [kit()], languages: { pug: "HTML" } },
       'languages names "pug", which is not a file name ending',
     ],
+    ["an unknown key", { sources: [kit()], keeps: [".show"] }, 'unknown key "keeps"; did you mean "keep"\\?'],
   ])("fails when it holds %s", (_case, config, message) => {
     expect(() => frisket(config as never)).toThrow(new RegExp(`^frisket/vite: .*${message}`));
   });

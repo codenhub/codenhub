@@ -206,6 +206,12 @@ export default defineConfig({
 
 `defineConfig` returns the configuration as given; it changes nothing at run time. Vite exports a `defineConfig` of its own, so import one under another name, as `import { defineConfig as frisketConfig } from "frisket"`, in a file that needs both.
 
+Without an editor watching, the build checks the keys itself. A key `frisket` does not know stops every route, rather than being ignored: `keeps: [".show"]` would otherwise keep nothing, and the first sign would be a dropdown that never opens. The message names the key and, when one is close, the key you likely meant:
+
+```text
+frisket.config.mjs: unknown key "keeps"; did you mean "keep"?
+```
+
 The plugins take the same object as their argument. Keep it in the config file and import it, so the command and the plugin can never disagree:
 
 ```js
@@ -1096,6 +1102,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `frisket.config.mjs, config 1 and config 2 both write static/site.css, as their output; give each its own output, or list their stylesheets in one config to write them as one.` — and `… as their report; give each file its own name.` for a shared `report`.
 - `frisket.config.mjs exports a list of configs, so --output names no one config's file; set output in each config instead.` — and the same for `--report`. A stylesheet named on the command line reads `… so extra.css belongs to no one config; list it in the sources of the config it is for.`
 - Any other message from one config of a list starts with its label, as `frisket.config.mjs, config 2: cannot read ./src/admin.css: ENOENT: …`.
+- `frisket.config.mjs: unknown key "keeps"; did you mean "keep"?` — a key the configuration does not hold, usually misspelled. Rename it. When no key is close, the message lists the keys a config holds instead, as `… unknown key "guard"; a config holds sources, content, keep, languages, dropUnreferenced, report, output, and pages.`
 - `frisket.config.mjs lists no sources; export default { sources: [...] }, as in sources: [css("./app.css")].`
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
 - `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-source.md#delivery).
@@ -1342,6 +1349,7 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 - `frisket/vite: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the sources, or pass frisket({ sources: [...] }).` — `frisket()` was called with no configuration, and the folder Vite runs from has no config file. Run Vite from the project root, or pass the configuration.
 - `frisket/vite: cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead` — import the file in your Vite config and pass what it exports, as in [Setup](#setup). Any other reason the file cannot load follows `cannot load frisket.config.mjs:` in Node.js's words.
 - `frisket/vite: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ sources: [...] }).` — a [list of configs](docs/configuration.md#several-stylesheets) is for the command. Pass the plugin one of them, as `frisket(configs[0])`, or one config that lists every stylesheet the build imports.
+- `frisket/vite: the configuration: unknown key "keeps"; did you mean "keep"?` — a key the configuration does not hold, usually misspelled; when none is close, the message lists the keys it holds. `guard` is not one of them: pass it in the second argument, as `frisket(config, { guard: false })`.
 - `frisket/vite: the configuration lists no sources; pass frisket({ sources: [...] }), as in sources: [css("./app.css")].`
 - `frisket/vite: the configuration: source 1 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it.
 - `frisket/vite: the configuration: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-source.md#delivery).
@@ -1511,11 +1519,12 @@ If a `css(file)` stylesheet ends with [an unclosed block](docs/troubleshooting.m
 
 ## Errors
 
-The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](docs/vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, no sources, an entry that is not a source, a source with no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.
+The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](docs/vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, a key the configuration does not hold, as `frisket/postcss: the configuration: unknown key "keeps"; did you mean "keep"?`, no sources, an entry that is not a source, a source with no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.
 
 The rest stop the processing of the stylesheet:
 
 - with no `config`, no config file in the working directory, as `frisket/postcss: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the sources, or pass frisket({ sources: [...] }).`;
+- with no `config`, a config file that fails a check above, named by the file, as `frisket/postcss: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?`;
 - with no `config`, a config file that exports a list, as `frisket/postcss: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ sources: [...] }).`;
 - the two import-order errors above;
 - a `css(file)` stylesheet that cannot be read, as `frisket/postcss: cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …`. The hint after the semicolon appears when the path starts with a name rather than `./`, `../` or `/`, since a package name in `css()` is read as a folder of the project;
@@ -1937,6 +1946,16 @@ A path in `sources` is read from the working directory, not resolved as a packag
 - **`exports a list of configs, which only the frisket command builds`.** A plugin trims one set of stylesheets, so it takes one config. Pass the one it is for, as `frisket(configs[0])`, or export one object. [Several stylesheets](docs/configuration.md#several-stylesheets) explains the list.
 - **`cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead`.** The Vite plugin loads the file at once, as `require` does, which a file with a top-level `await` refuses. Import the config in `vite.config.mjs` and pass it, as `frisket(config)`.
 - **`no frisket.config.js, … in /home/me/app`.** The build runs from another folder, or the file is not written yet. Run from the project root, or pass the config.
+
+## A key in the config is unknown
+
+```text
+frisket: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?
+```
+
+Every route, the command, `build()`, and both plugins, stops on a key the configuration does not hold, rather than ignore it: a misspelled `keep` would keep nothing, and a misspelled `dropUnreferenced` would drop nothing, both without a word. Rename the key to the one the message suggests. It suggests one that differs only in case, as `Content`, or by a letter or two, as `dropUnrefrenced`. When none is close, the message lists every key a config holds instead.
+
+`guard` is not one of them. It is the Vite plugin's own option and goes in its second argument, as `frisket(config, { guard: false })`, since the command and the PostCSS plugin have no use for it.
 
 ## A content entry matches no file
 

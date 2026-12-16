@@ -113,6 +113,12 @@ describe("frisket/browser", () => {
     ).rejects.toThrow(new TypeError(message));
   });
 
+  it("refuses a key no configuration holds", async () => {
+    await expect(
+      build({ sources: [css("a.css", { text: ".a{}" })], keeps: [".show"] } as never, { files: [page("")] }),
+    ).rejects.toThrow('build(): unknown key "keeps"; did you mean "keep"?');
+  });
+
   it("refuses a config that names content, which it cannot read", async () => {
     await expect(
       build({ sources: [css("a.css", { text: ".a{}" })], content: ["*.html"] }, { files: [page("")] }),

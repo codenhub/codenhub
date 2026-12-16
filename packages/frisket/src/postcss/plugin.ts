@@ -52,12 +52,13 @@ interface Import {
  * `Once`, so the files `postcss-import` inlines are expanded too. It goes before
  * `postcss-import`, which reads the imports left.
  *
- * @throws Error when Node.js is older than 24, or when `config` lists no
- *   sources or a `content` that is not an array of non-empty strings. The
- *   stylesheet's processing fails instead for a replaced import followed by
- *   another `@import`, one with conditions, a `content` entry that matches no
- *   file, a file the plugin cannot read, a report it cannot write, a source
- *   that fails, or a `@compose` it cannot expand.
+ * @throws Error when Node.js is older than 24, or when `config` holds a key
+ *   no configuration has, or lists no sources or a `content` that is not an
+ *   array of non-empty strings. The stylesheet's processing fails instead for
+ *   a replaced import followed by another `@import`, one with conditions, a
+ *   `content` entry that matches no file, a file the plugin cannot read, a
+ *   report it cannot write, a source that fails, or a `@compose` it cannot
+ *   expand.
  *
  * @param config - The sources to write and, optionally, `content`: what a
  *   `frisket.config.js` exports. Without it, or given an empty object, as a

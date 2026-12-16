@@ -1197,6 +1197,25 @@ export default { sources: [css("./vendor/widgets.css")] };
     expect(css).toBe(".used{color:red}");
   });
 
+  it("fails naming the plugin and the key, given a key no configuration holds", () => {
+    expect(() => frisket({ sources: [kit()], Keep: [".show"] } as Config)).toThrow(
+      'frisket/postcss: the configuration: unknown key "Keep"; did you mean "keep"?',
+    );
+  });
+
+  it("fails naming the config file and the key, when the file holds a key no configuration holds", async () => {
+    await writeFiles({
+      "frisket.config.mjs": `export default { sources: ["./vendor/widgets.css"], keeps: [".show"] };\n`,
+      "vendor/widgets.css": ".used{color:red}",
+    });
+
+    await expect(
+      postcss([frisket({} as Config)]).process(`@import "../vendor/widgets.css";`, {
+        from: path.join(project, "src", "app.css"),
+      }),
+    ).rejects.toThrow('frisket/postcss: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?');
+  });
+
   it("fails naming the plugin, given no configuration and no config file", async () => {
     await expect(run(`@import "fixture-kit";`, undefined as unknown as Config)).rejects.toThrow(
       /^frisket\/postcss: no frisket\.config\.js, frisket\.config\.mjs, frisket\.config\.ts, or frisket\.config\.mts in /,

@@ -180,7 +180,7 @@ export interface Config {
 }
 ```
 
-What a configuration file exports, and the plugins take.
+What a configuration file exports, and the plugins take. A key it does not declare fails the build, naming the key.
 
 #### Config › content
 

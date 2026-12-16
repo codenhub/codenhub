@@ -98,6 +98,16 @@ A path in `sources` is read from the working directory, not resolved as a packag
 - **`cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead`.** The Vite plugin loads the file at once, as `require` does, which a file with a top-level `await` refuses. Import the config in `vite.config.mjs` and pass it, as `frisket(config)`.
 - **`no frisket.config.js, … in /home/me/app`.** The build runs from another folder, or the file is not written yet. Run from the project root, or pass the config.
 
+## A key in the config is unknown
+
+```text
+frisket: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?
+```
+
+Every route, the command, `build()`, and both plugins, stops on a key the configuration does not hold, rather than ignore it: a misspelled `keep` would keep nothing, and a misspelled `dropUnreferenced` would drop nothing, both without a word. Rename the key to the one the message suggests. It suggests one that differs only in case, as `Content`, or by a letter or two, as `dropUnrefrenced`. When none is close, the message lists every key a config holds instead.
+
+`guard` is not one of them. It is the Vite plugin's own option and goes in its second argument, as `frisket(config, { guard: false })`, since the command and the PostCSS plugin have no use for it.
+
 ## A content entry matches no file
 
 Every route fails rather than build without the files you named, and the message names the entry. When `frisket` can tell why, it says so instead of the generic "check the path":

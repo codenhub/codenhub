@@ -61,7 +61,7 @@ export interface Source {
   readonly variants?: Readonly<Record<string, string>>;
 }
 
-/** What a configuration file exports, and the plugins take. */
+/** What a configuration file exports, and the plugins take. A key it does not declare fails the build, naming the key. */
 export interface Config {
   /**
    * The inputs, in the order their CSS is written: a stylesheet's path, as `"./vendor/bootstrap.css"`,

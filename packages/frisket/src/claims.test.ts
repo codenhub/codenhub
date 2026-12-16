@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { shownByKeep } from "./claims.ts";
+import { checkConfig, shownByKeep } from "./claims.ts";
 
 describe("braces in keep", () => {
   it("reads every combination, including a list inside another and a descending range", () => {
@@ -112,4 +112,41 @@ describe("everything inside in keep", () => {
       expect(() => shownByKeep([entry], "config")).toThrow(JSON.stringify(entry));
     },
   );
+});
+
+describe("a configuration's keys", () => {
+  const source = { name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" };
+  const check = (config: object): unknown =>
+    checkConfig({ sources: [source], ...config }, "frisket.config.mjs", "export default { sources: [...] }", () => []);
+
+  it.each([
+    ["keeps", "keep"],
+    ["dropUnrefrenced", "dropUnreferenced"],
+    ["Content", "content"],
+    ["droppUnreferenced", "dropUnreferenced"],
+    ["langauges", "languages"],
+    ["outputs", "output"],
+  ])("fails on %j, naming the key it likely meant", (key, meant) => {
+    expect(() => check({ [key]: true })).toThrow(`frisket.config.mjs: unknown key "${key}"; did you mean "${meant}"?`);
+  });
+
+  it("fails on a key no known key is close to, naming the keys there are", () => {
+    expect(() => check({ guard: false })).toThrow(
+      'frisket.config.mjs: unknown key "guard"; a config holds sources, content, keep, languages, dropUnreferenced, report, output, and pages.',
+    );
+  });
+
+  it("accepts every key a configuration may hold", () => {
+    expect(() =>
+      check({
+        content: ["src/**/*.html"],
+        keep: [".show"],
+        languages: { ".tpl": "HTML" },
+        dropUnreferenced: true,
+        report: "report.json",
+        output: "app.css",
+        pages: ["dist/**/*.html"],
+      }),
+    ).not.toThrow();
+  });
 });

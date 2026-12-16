@@ -36,6 +36,12 @@ export default defineConfig({
 
 `defineConfig` returns the configuration as given; it changes nothing at run time. Vite exports a `defineConfig` of its own, so import one under another name, as `import { defineConfig as frisketConfig } from "frisket"`, in a file that needs both.
 
+Without an editor watching, the build checks the keys itself. A key `frisket` does not know stops every route, rather than being ignored: `keeps: [".show"]` would otherwise keep nothing, and the first sign would be a dropdown that never opens. The message names the key and, when one is close, the key you likely meant:
+
+```text
+frisket.config.mjs: unknown key "keeps"; did you mean "keep"?
+```
+
 The plugins take the same object as their argument. Keep it in the config file and import it, so the command and the plugin can never disagree:
 
 ```js

@@ -68,12 +68,13 @@ export interface ViteOptions {
  * as Bootstrap's `.dropdown-menu.show` once a script opens the dropdown, and prints the selector and
  * the `keep` entry that brings it back. `options.guard: false` turns that off.
  *
- * @throws Error when Node.js is older than 24, or when `config` lists no
- *   sources or a `content` that is not an array of non-empty strings, or
- *   when `options` is not an object or its `guard` is not a boolean. Vite's
- *   start or build fails instead for a `content` entry that matches no file, a
- *   file the plugin cannot read, a source that fails, or a stylesheet it cannot
- *   write; a stylesheet fails to load for a `@compose` it cannot expand.
+ * @throws Error when Node.js is older than 24, or when `config` holds a key
+ *   no configuration has, or lists no sources or a `content` that is not an
+ *   array of non-empty strings, or when `options` is not an object or its
+ *   `guard` is not a boolean. Vite's start or build fails instead for a
+ *   `content` entry that matches no file, a file the plugin cannot read, a
+ *   source that fails, or a stylesheet it cannot write; a stylesheet fails to
+ *   load for a `@compose` it cannot expand.
  *   Without `config`, it also throws when the working directory has no config
  *   file, when the file exports a list of configs, which only the command
  *   builds, or when the file awaits at its top level.

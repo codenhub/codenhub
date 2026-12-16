@@ -1,7 +1,7 @@
 import { findClasses } from "./classes.ts";
 import type { Paths } from "./core/paths.ts";
 import { REPORT_HEAD } from "./core/report.ts";
-import { type CheckedConfig, type Source, stylesheetOf } from "./core/stylesheet.ts";
+import { type CheckedConfig, type Config, type Source, stylesheetOf } from "./core/stylesheet.ts";
 import { addReads, camelCaseOf, isModuleFile, type ModuleReads, readImports } from "./modules.ts";
 import type { Positions } from "./positions.ts";
 import { type LanguageTable, languagesOf, readWith } from "./readers.ts";
@@ -693,6 +693,72 @@ function isDelivery(delivery: unknown): boolean {
   );
 }
 
+/* Every key a configuration may hold, in the order a message lists them. Typed by `Config`, so a
+   key added there and not here, or here and not there, fails to compile. */
+const CONFIG_KEYS: Readonly<Record<keyof Config, true>> = {
+  sources: true,
+  content: true,
+  keep: true,
+  languages: true,
+  dropUnreferenced: true,
+  report: true,
+  output: true,
+  pages: true,
+};
+
+/* A key no configuration holds, which would otherwise be ignored: `keeps: [".show"]` would keep
+   nothing, with no sign of it. The message names the key it likely meant, when one differs in case
+   alone or by a few letters. */
+function checkKeys(config: object, label: string): void {
+  const known = Object.keys(CONFIG_KEYS);
+  const unknown = Object.keys(config).find((key) => !Object.hasOwn(CONFIG_KEYS, key));
+
+  if (unknown === undefined) {
+    return;
+  }
+
+  const meant = closestKey(unknown, known);
+
+  throw new Error(
+    meant === undefined
+      ? `${label}: unknown key ${JSON.stringify(unknown)}; a config holds ${known.slice(0, -1).join(", ")}, and ${known.at(-1)}.`
+      : `${label}: unknown key ${JSON.stringify(unknown)}; did you mean ${JSON.stringify(meant)}?`,
+  );
+}
+
+// The first of `known` closest to `key`, in any case, within a third of its letters, and at least one.
+function closestKey(key: string, known: readonly string[]): string | undefined {
+  let closest: { key: string; distance: number } | undefined;
+
+  for (const candidate of known) {
+    const distance = editDistance(key.toLowerCase(), candidate.toLowerCase());
+
+    if (distance <= Math.max(1, Math.floor(candidate.length / 3)) && distance < (closest?.distance ?? Infinity)) {
+      closest = { key: candidate, distance };
+    }
+  }
+
+  return closest?.key;
+}
+
+// The fewest letters to insert, delete, or replace to turn `first` into `second`.
+function editDistance(first: string, second: string): number {
+  let previous = Array.from({ length: second.length + 1 }, (_, index) => index);
+
+  for (let row = 1; row <= first.length; row += 1) {
+    const current = [row];
+
+    for (let column = 1; column <= second.length; column += 1) {
+      const replaced = previous[column - 1]! + (first[row - 1] === second[column - 1] ? 0 : 1);
+
+      current.push(Math.min(current[column - 1]! + 1, previous[column]! + 1, replaced));
+    }
+    previous = current;
+  }
+
+  return previous[second.length]!;
+}
+
 // A `dropUnreferenced` list: each kind known, named once, and at least one.
 function checkKinds(kinds: unknown, label: string): void {
   if (!Array.isArray(kinds)) {
@@ -730,6 +796,7 @@ export function checkConfig(
   if (typeof config !== "object" || config === null) {
     throw new Error(`${label} is no object; ${shape}.`);
   }
+  checkKeys(config, label);
 
   const { sources, content, output, pages, keep, languages, dropUnreferenced, report } = config as {
     sources?: unknown;

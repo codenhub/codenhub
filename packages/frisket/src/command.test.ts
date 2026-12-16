@@ -1969,6 +1969,15 @@ describe("build()", () => {
       /^build\(\)/,
     );
   });
+
+  it("fails on a key no configuration holds", async () => {
+    await expect(
+      buildCss({ sources: await sourcesOf("api"), dropUnrefrenced: true } as never, {
+        cwd: project,
+        content: ["app/views/**/*.html"],
+      }),
+    ).rejects.toThrow('build(): unknown key "dropUnrefrenced"; did you mean "dropUnreferenced"?');
+  });
 });
 
 describe("content ! entries", () => {
@@ -2514,6 +2523,11 @@ describe("failures", () => {
       "a languages name no language has",
       'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], languages: { ".tpl": "Htm" } };',
       'languages maps ".tpl" to "Htm", which is no language',
+    ],
+    [
+      "an unknown key",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keeps: [".show"] };',
+      '--config an-unknown-key.mjs: unknown key "keeps"; did you mean "keep"?',
     ],
     [
       "a keep entry that is neither a name nor a pattern",
