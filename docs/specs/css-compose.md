@@ -31,7 +31,8 @@ Nothing else: no option names the file, and the configuration does not change. `
 
 - **Only a rule at the top level of the stylesheet whose selector is one class** holds `@compose`, as Tailwind's `@utility` takes a name and nothing else. `.toolbar .btn-save`, `.a, .b`, or a rule inside `@media` or another rule fails, naming the file and the line. Rejected: any selector, which needs `&` nesting, and nesting gives the selector `:is()`'s specificity, so the composed rules would weigh differently from the ones they copy.
 - **A composed class can compose another** defined in the same stylesheet, in any order, as `@compose btn-save destructive`; a cycle fails, naming the classes in it and the line of the rule that closes it. A class composed by two rules of the same stylesheet fails too. A composed class from another stylesheet cannot be composed, since each stylesheet is expanded on its own.
-- **A class no source composes fails**, naming it and the file, as does a class written with a variant, as `@compose md:btn`. Variants inside `@compose` are left for later, as [Not in the first version](#not-in-the-first-version) records.
+- **A class no source composes fails**, naming it and the file.
+- **A class may carry a variant**, as `@compose md:btn`, by the rules in [A variant inside `@compose`](#a-variant-inside-compose).
 
 ## Where `frisket` finds it
 
@@ -120,9 +121,25 @@ This is not the writing rejected in [CSS build → A CSS file](./css-build.md#a-
 
 Rejected: **only the tables of the sources a class composes from.** A class composed from a project's own stylesheet alone would get no variant, and following the sources through a class that composes another adds bookkeeping for a disagreement no two packages have today. Rejected: **a `variants` option in the configuration**, which a project would copy from a table its packages already hold, and which `frisket()` with no argument on Vite could not read without a configuration file.
 
+## A variant inside `@compose`
+
+```css
+.btn-save {
+  @compose btn md:primary;
+}
+```
+
+A class inside `@compose` may carry a variant, as Tailwind's `@apply` takes one: `md:primary` gives the rules `primary` gives, each wrapped as the variant says, with `.btn-save` for the class, so an element with `btn-save` gets what `class="btn md:primary"` gets. The variants come from the table [A composed class under a variant](#a-composed-class-under-a-variant) reads, and fail the same way:
+
+- **The variant is the text before the first `:` that is not escaped**, looked up in the sources' tables, and the rest is the class, composed from the sources or from the same stylesheet as any class is. An escaped colon is part of the class, as CSS writes one inside a name, so `md\:p-4` is Tailwind's class `md:p-4` with no variant, and `md:md\:p-4` is that class under `md`. Rejected: splitting at any colon, which leaves no way to compose a class whose name holds one. A class composed in the same stylesheet comes with the declarations written beside its `@compose`, and a cycle through a variant is still a cycle.
+- **A variant no source's table gives fails**, naming the variant and the word, as `no source gives the variant "sm" in "sm:primary"`. Rejected: composing the class without its variant, which would apply from the smallest screen what the project wrote for `sm` and up.
+- **Two tables that disagree fail where used.** A `@compose` that names a class under that variant fails, naming the variant and both sources; one that names another variant works.
+- **A rule the variant cannot wrap fails**, as `writeCandidate` refuses it, naming the stylesheet's line: an `@keyframes` a class carries, or a selector that does not name the class, as a `css(file)` rule inside `@scope (.btn)` whose own selector does not. A composed class's form fails only when a page names it; this one fails whether or not a page names the composing class, since the stylesheet itself asks for it.
+- **One variant per class.** `md:hover:btn` fails, `@compose takes one variant per class`. The table holds single variants, `writeCandidate` writes a word under the text before its first `:`, and a page's own `md:hover:btn` gets no rule either, so nothing records which wrapper goes inside the other. A project stacks two by composing the inner one into a class of its own, as `.btn-hover { @compose hover:btn; }`, and that class under the outer one, as `@compose md:btn-hover`, which puts `md`'s wrapper inside `hover`'s. Rejected: picking an order for a stacked word, a convention the tables never promised and the markup does not have.
+- **Where the copies go.** Each class's copies come where that class's would, in the order `@compose` names them, each in the `@layer` its rule was in. A composed class's own forms, as `lg:btn-save`, wrap its rules with the variant inside included.
+
 ## Not in the first version
 
-- **Variants inside `@compose`**, as `@compose md:btn`, which Tailwind's `@apply` takes.
 - **A plain stylesheet's selectors that need two composed classes**, as `.btn-outline.btn-primary`. `compose(name)` is asked one class at a time; matching them needs the whole list, a change to the method.
 - **The classes of the stylesheet that composes**, as `.btn-save { @compose card; }` beside `.card` in the same file on Vite and PostCSS, where that file is no source. On the command it is one when the configuration lists it.
 - **Trimming a composed class on the plugins.** On Vite and PostCSS a composed class is written whether or not a page names it, as every rule of the project's own stylesheet is today. Tailwind writes an `@utility` only when it is used, so the same page costs more bytes on this route. Trimming it means invalidating the stylesheet whenever the scan first finds one of its classes.
@@ -144,6 +161,10 @@ The maintainer decided on 2026-12-15:
 
 - **A composed class can be written under a variant**, as [A composed class under a variant](#a-composed-class-under-a-variant) settles, through an optional `variants` table on the source. It was left for the first version's successor; variants inside `@compose` stay for later.
 
+The maintainer decided on 2026-12-16:
+
+- **A class inside `@compose` can carry a variant**, as [A variant inside `@compose`](#a-variant-inside-compose) settles, from the same table as a composed class's forms. The 2026-12-15 decision left it for later without rejecting it.
+
 ## Releases
 
 - **`frisket` 0.3.0** adds the directive and the method. It breaks nothing a project writes today: `@compose` is not CSS, so no working stylesheet holds it.
@@ -152,3 +173,4 @@ The maintainer decided on 2026-12-15:
 - **`frisket` 0.6.0** adds `compose` to `css(file)`. A `@compose` that failed with `no source composes` can now succeed. A configuration that lists a `css(file)` before a package source, with a class both define, gets the stylesheet's rules where it got the package's, which the changelog says.
 - **`frisket` 0.7.0** adds `variants` to the source and writes a composed class under a variant. A page whose markup already holds such a word, as `md:btn-save`, gets a rule it did not have, which the changelog says.
 - **`@codenhub/styles` and `@codenhub/icons`** give `VARIANTS` as their `variants`, in the minor releases that raise their `frisket` peer to that release.
+- **`frisket` 0.8.0** takes a variant inside `@compose`. A stylesheet that failed with `@compose takes no variant` now builds.
