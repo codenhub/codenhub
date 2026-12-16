@@ -141,7 +141,7 @@ It tests the selectors in [the report](configuration.md#report), with nesting re
 The output holds, in order:
 
 1. **The head comment `/*! frisket */`.** It marks the file as one this command wrote, so a later build may replace it, and so no route reads it back for classes. The `!` keeps a minifier from removing it.
-2. **Each source's CSS**, in the order `sources` lists them. A listed stylesheet that another listed stylesheet imports is written once, trimmed, where that `@import` was, as the plugins place it, so `@import "./vendor.css"` or `@import "bootstrap"` in your `app.css` loads no second, untrimmed copy.
+2. **Each source's CSS**, in the order `sources` lists them. A source that a listed stylesheet imports is written once, where that `@import` was, as the plugins place it: a listed stylesheet trimmed, a package's source as it writes its CSS. So `@import "./vendor.css"` or `@import "bootstrap"` in your `app.css` loads no second, untrimmed copy, and `@import "@codenhub/styles"` doesn't ship to a browser that would go looking for it at `/@codenhub/styles` and find a 404.
 
 It writes nothing else, and no cascade layer order of its own, so trimming a stylesheet leaves its layers as it ordered them. A package source that writes into layers states their order in its own CSS, as `@codenhub/styles` and `@codenhub/icons` do.
 

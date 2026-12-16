@@ -1,10 +1,11 @@
 /* Where each source's CSS goes in the one stylesheet the command writes. A
-   listed stylesheet replaces the stylesheet wherever an import reaches it, as
-   the plugins replace it: an `@import` of it from another listed stylesheet
-   becomes its trimmed rules, and it is written there alone, not again at its
-   place in `sources`. A browser ignores an `@import` after a rule, so one
-   that would land after another source's rules fails the build rather than
-   ship a stylesheet without what it imports. */
+   source replaces what an import names wherever the import reaches it, as the
+   plugins replace it: an `@import` of a listed stylesheet, or of a package
+   whose source replaces it, from another listed stylesheet becomes the
+   source's CSS, and it is written there alone, not again at its place in
+   `sources`. A browser ignores an `@import` after a rule, so one that would
+   land after another source's rules fails the build rather than ship a
+   stylesheet without what it imports. */
 
 import { parse, serialize } from "../tree.ts";
 import type { Host } from "./build.ts";
@@ -31,17 +32,29 @@ export function place(
   host: Host,
 ): string {
   const { paths } = host;
+  // Each file a source replaces, as the system resolves it, and each package name.
   const listed = new Map<string, number>();
+  const named = new Map<string, number>();
 
   for (const [index, source] of sources.entries()) {
     const sheet = stylesheetOf(source);
 
     if (sheet !== undefined) {
       listed.set(host.realPath(paths.resolve(sheet.file)), index);
+    } else if ("replaces" in source.delivery) {
+      for (const specifier of source.delivery.replaces) {
+        const file = host.fileOf(specifier);
+
+        if (file === undefined) {
+          named.set(specifier, index);
+        } else {
+          listed.set(host.realPath(file), index);
+        }
+      }
     }
   }
 
-  // The listed stylesheet an import reaches from the stylesheet at `index`, if any.
+  // The source an import from the stylesheet at `index` reaches, if any.
   const targetOf = (index: number, request: string): number | undefined => {
     const sheet = stylesheetOf(sources[index]!);
 
@@ -58,6 +71,13 @@ export function place(
 
     if (found !== undefined || /^\.{0,2}[/\\]/.test(path) || paths.isAbsolute(path)) {
       return found === index ? undefined : found;
+    }
+
+    // A package by its exact name, without the `~` webpack writes before it.
+    const byName = named.get(/^~[^/\\]/.test(request) ? request.slice(1) : request);
+
+    if (byName !== undefined) {
+      return byName;
     }
 
     const resolved = host.resolveImport?.(request, dir);

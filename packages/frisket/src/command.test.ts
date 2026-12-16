@@ -1817,6 +1817,39 @@ describe("build()", () => {
     expect(css).toBe("/*! frisket */\n.btn{color:red}.card{padding:0}");
   });
 
+  it("writes a package's source where a listed stylesheet imports it, once, in either order", async () => {
+    const [kit] = await sourcesOf("kit");
+    await mkdir(path.join(project, "src"));
+    await writeFile(path.join(project, "src", "app.css"), '@import "kit";@import "~kit";.card{padding:0}');
+    const app = cssFile(path.join(project, "src", "app.css"));
+    const files = [{ path: "page.html", text: '<b class="btn card">' }];
+
+    for (const sources of [
+      [kit!, app],
+      [app, kit!],
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- one order at a time
+      const { css } = await buildCss({ sources }, { cwd: project, files, output: "dist/app.css" });
+
+      expect(css).toBe("/*! frisket */\n@layer components{.btn{--kit:1}}.card{padding:0}");
+    }
+  });
+
+  it("refuses an import a package's source replaces with conditions, which would nest the layers it declares", async () => {
+    const [kit] = await sourcesOf("kit");
+    await mkdir(path.join(project, "src"));
+    await writeFile(path.join(project, "src", "app.css"), '@import "kit" layer(vendor);.card{padding:0}');
+
+    await expect(
+      buildCss(
+        { sources: [kit!, cssFile(path.join(project, "src", "app.css"))] },
+        { cwd: project, files: [{ path: "page.html", text: '<b class="btn card">' }] },
+      ),
+    ).rejects.toThrow(
+      `${path.join(project, "src", "app.css")}: @import "kit" has conditions (layer(vendor)), which frisket cannot keep; import it plainly.`,
+    );
+  });
+
   describe("a CSS module", () => {
     const BUTTON = ".primary{color:red}.ghost{color:blue}.icon-only{color:green}";
 
