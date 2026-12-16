@@ -1449,7 +1449,11 @@ function assertNodeVersion(nodeVersion: string): void {
   }
 }
 
-/* The path as the system resolves it, or as given while nothing is there yet. */
+/* The path as the system resolves it. What is not there yet is kept as given
+   after the nearest folder that is, resolved: kept whole, an output folder a
+   build has yet to make was spelled otherwise than the stylesheets, as through
+   a Windows 8.3 short name or a link, so the paths rewritten to reach their
+   files from it came out as `../../..` back to the root and down again. */
 async function realPathOf(file: string): Promise<string> {
   try {
     return await fs.realpath(file);
@@ -1458,7 +1462,10 @@ async function realPathOf(file: string): Promise<string> {
       throw error;
     }
 
-    return file;
+    const parent = path.dirname(file);
+
+    // A root that is not there, as a drive letter no disk holds, fails when the output is written.
+    return parent === file ? file : path.join(await realPathOf(parent), path.basename(file));
   }
 }
 

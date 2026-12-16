@@ -417,6 +417,31 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.css"))})
     );
   });
 
+  it("rewrites the paths as into an existing folder, on the build that makes the output's folder", async () => {
+    /* Run from a link to the project, so the path given and the path the system
+       resolves differ, as a Windows 8.3 short name or macOS's /var does for the
+       temporary folder. A junction on Windows, which needs no administrator. */
+    const link = path.join(root, "link");
+
+    await symlink(project, link, process.platform === "win32" ? "junction" : "dir");
+    await mkdir(path.join(project, "src"));
+    await writeFile(path.join(project, "src", "app.css"), '@import "./base.css";.btn{background:url(./dot.png)}');
+    await writeFile(path.join(project, "plain.config.mjs"), 'export default { content: ["app/views/**/*.html"] };\n');
+
+    expect(
+      await run(["build", "src/app.css", "--config", "plain.config.mjs", "-o", "dist/app.css"], {
+        cwd: link,
+        nodeVersion,
+        stdout: (line) => stdout.push(line),
+        stderr: (line) => stderr.push(line),
+      }),
+    ).toBe(0);
+    expect(stderr).toEqual([]);
+    expect(await readOutput("dist/app.css")).toBe(
+      '/*! frisket */\n@import "../src/base.css";.btn{background:url(../src/dot.png)}',
+    );
+  });
+
   it("expands each @compose in a plain stylesheet, and trims a composed class no file names", async () => {
     await writeFile(
       path.join(project, "app.src.css"),
@@ -2266,8 +2291,6 @@ describe("no sources", () => {
   beforeEach(async () => {
     await rm(path.join(project, "frisket.config.mjs"));
     await mkdir(path.join(project, "src"));
-    // An output folder not made yet keeps its path as given, while the stylesheet's is resolved.
-    await mkdir(path.join(project, "dist"));
     const kit = path.join(project, "node_modules", "kit");
     await mkdir(kit, { recursive: true });
     await writeFile(path.join(kit, "package.json"), JSON.stringify({ name: "kit", style: "kit.css" }));
@@ -2371,8 +2394,6 @@ describe("no sources", () => {
     });
 
     it("follows only a written-out path to a .css file of the project, and builds each one once", async () => {
-      // The output's folder made first, so the rewritten imports are not resolved through a path not made yet.
-      await mkdir(path.join(project, "dist", "src"));
       await writeFile(path.join(project, "src", "print.css"), ".btn{color:black}.unused-print{color:gray}");
       await page(
         "layout.html",
@@ -2466,8 +2487,6 @@ describe("bundle", () => {
     await writeFile(src("app.css"), '@import "./base.css";@import "kit" supports(display: grid);.card{padding:0}');
     await writeFile(src("base.css"), '@import "./reset.css";.unused{background:url(./dot.png)}');
     await writeFile(src("reset.css"), "*{margin:0}");
-    // An output folder not made yet keeps its path as given, while the stylesheet's is resolved.
-    await mkdir(path.join(project, "dist"));
 
     const { css } = await buildCss(
       { sources: [cssFile(src("app.css"))], bundle: true },
@@ -2602,7 +2621,6 @@ describe("bundle", () => {
     beforeEach(async () => {
       await mkdir(path.join(project, "src", "img"));
       await mkdir(path.join(project, "fonts"));
-      await mkdir(path.join(project, "dist"));
       await writeFile(path.join(project, "src", "img", "dot.png"), "dot");
       await writeFile(path.join(project, "src", "img", "gone.png"), "gone");
       await writeFile(path.join(project, "fonts", "x.woff2"), "font");
@@ -2648,7 +2666,7 @@ describe("bundle", () => {
       const copy = path.join(project, "dist", "assets", copied("dot.png", "dot"));
 
       await writeFile(src("app.css"), ".btn{background:url(./img/dot.png)}");
-      await mkdir(path.dirname(copy));
+      await mkdir(path.dirname(copy), { recursive: true });
       await writeFile(copy, "not a dot");
 
       expect(await build("build", "--config", await config("clash.config.mjs"))).toBe(1);
@@ -2681,7 +2699,6 @@ describe("bundle", () => {
   it("is turned on by --bundle or by the config, for every config of a list", async () => {
     await writeFile(src("app.css"), '@import "./base.css";.btn{color:red}');
     await writeFile(src("base.css"), ".b{color:blue}");
-    await mkdir(path.join(project, "dist"));
     await writeFile(
       path.join(project, "bundle.config.mjs"),
       `export default { sources: [${JSON.stringify(src("app.css"))}], content: ["app/views/**/*.html"], output: "dist/app.css" };\n`,
