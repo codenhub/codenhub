@@ -2,7 +2,7 @@
 
 WebAuthnKit checks WebAuthn and passkey registrations and sign-ins on the server. It builds the options the browser takes, runs every check the WebAuthn specification requires on the response the browser sends back, and returns the credential to store, on Web Crypto alone, so the same code runs on Node.js, Cloudflare Workers, Deno and Bun.
 
-> **Experimental:** Registration and sign-in work. The build is tracked in [codenhub/codenhub#1090](https://github.com/codenhub/codenhub/issues/1090), and the API, behavior and build output will change before a first release.
+> **Experimental:** Registration and sign-in are complete, and checked against the WebAuthn test vectors and `@simplewebauthn/server`, but no application has built on them yet. The API may change if the first one, [Symbolon](https://github.com/codenhub/symbolon/issues/146), finds something it cannot do; credential records stored now stay readable.
 
 ## Installation
 
@@ -80,19 +80,25 @@ if (!claimed.ok) return;
 const stored = await findCredential(claimed.value.credentialId);
 if (stored === undefined) return;
 
-const result = await rp.verifyAuthentication(body, { challenge, credential: stored });
+const result = await rp.verifyAuthentication(body, { challenge, credential: stored, userHandle: null });
 if (!result.ok) return;
 // Store the updated record, with its new counter, and sign in the account that owns it.
 await saveCredential(result.value.credential);
 ```
 
-When the user is known before signing in, pass their credentials as `allow`, and their user handle as `userHandle` to `verifyAuthentication`, so a credential of another account is refused.
+When the user is known before signing in, pass their credentials as `allow`, and their user handle as `userHandle` to `verifyAuthentication` instead of `null`, so a credential of another account is refused.
 
 For your own tests, `createAuthenticator` in `@codenhub/webauthn/testing` registers and signs in without a browser.
 
 ## Documentation
 
-- [Documentation overview](docs/index.md)
+- [Documentation overview](docs/index.md): what the package does and the order to read the pages in
+- [The relying party](docs/relying-party.md): the RP ID, origins and requirements
+- [Registration](docs/registration.md) and [Sign-in](docs/sign-in.md): both ceremonies on the server
+- [The browser side](docs/browser.md): the page code, including autofill sign-in
+- [The credential record](docs/credential-record.md): what you store
+- [Issues](docs/errors.md): every issue code, the size limits, and what throws
+- [Testing](docs/testing.md): a software authenticator for your tests
 
 ## Requirements
 

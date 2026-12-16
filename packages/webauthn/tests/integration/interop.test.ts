@@ -105,7 +105,7 @@ describe("interop with @simplewebauthn/server", () => {
       const credential = await registered(algorithm);
       const response = await authenticate({ challenge: CHALLENGE, algorithm, signCount: 7 });
 
-      const ours = await rp.verifyAuthentication(response, { challenge: CHALLENGE, credential });
+      const ours = await rp.verifyAuthentication(response, { challenge: CHALLENGE, credential, userHandle: null });
       const theirs = await theirAuthentication(response, credential);
 
       expect(ours).toMatchObject({ ok: true, value: { userVerified: true, credential: { signCount: 7 } } });
@@ -194,7 +194,9 @@ describe("interop with @simplewebauthn/server", () => {
       const credential = { ...(await registered()), ...stored };
       const response = await authenticate({ challenge: CHALLENGE, ...(await input()) });
 
-      expect((await rp.verifyAuthentication(response, { challenge: CHALLENGE, credential })).ok).toBe(false);
+      expect((await rp.verifyAuthentication(response, { challenge: CHALLENGE, credential, userHandle: null })).ok).toBe(
+        false,
+      );
       expect(await accepts(() => theirAuthentication(response, credential))).toBe(false);
     });
   });
@@ -238,7 +240,9 @@ describe("interop with @simplewebauthn/server", () => {
       const credential = await registered("ES256", { flags: UP | UV | BE });
       const response = await authenticate({ challenge: CHALLENGE, flags: UP | UV });
 
-      expect(await rp.verifyAuthentication(response, { challenge: CHALLENGE, credential })).toMatchObject({
+      expect(
+        await rp.verifyAuthentication(response, { challenge: CHALLENGE, credential, userHandle: null }),
+      ).toMatchObject({
         ok: false,
         error: { issues: [{ code: "backup_eligibility_changed" }] },
       });

@@ -82,7 +82,7 @@ It depends on no other codenhub package. WebAuthn keys are COSE keys, not JWKs, 
 
 ## 4. Behavior details worth getting right
 
-- **Origins.** The caller lists every origin it accepts, and the client data's `origin` must equal one exactly, compared as the browser serializes it: scheme, host, and port only when it is not the default. Each `https:` origin's host must be the RP ID or a subdomain of it, or creating the relying party throws; `http:` is accepted only on `localhost` and loopback addresses, for development. Android apps sign in with an `android:apk-key-hash:` origin, which the caller lists like any other.
+- **Origins.** The caller lists every origin it accepts, and the client data's `origin` must equal one exactly, compared as the browser serializes it: scheme, host, and port only when it is not the default. Each `https:` origin's host must be the RP ID or a subdomain of it, or creating the relying party throws; `http:` is accepted only on `localhost` and its subdomains, for development; an RP ID cannot be an IP address, so no browser sends a loopback-address origin that could match. Android apps sign in with an `android:apk-key-hash:` origin, which the caller lists like any other.
 - **Cross-origin calls.** A response whose client data has `crossOrigin: true`, from a credential call inside an iframe, is refused unless the caller allows the top-level origins it embeds under, checked against `topOrigin`. A `topOrigin` in any response is checked the same way, as §7.1 and §7.2 ask, though browsers only send it with `crossOrigin: true`.
 - **Challenges.** 32 random bytes from `crypto.getRandomValues`, twice the specification's minimum of 16. The package compares the client data's challenge with the one the caller passes back, exactly, as bytes. Expiring a challenge and using it once are the caller's: the docs say to keep it beside the session that asked for it and delete it before verifying. A challenge is not secret, so the comparison need not be constant-time.
 - **The counter.** An authenticator that keeps no counter, as synced passkeys do, reports zero every time, and two zeros are never checked. Once either counter is non-zero, a new counter that is not greater than the stored one is the specification's sign of a cloned authenticator (§6.1.1, §7.2 step 22), and the sign-in fails with `counter_regressed` (decision 4). That includes a zero after a stored non-zero counter, which a clone keeping no counter would send.
@@ -126,7 +126,7 @@ const registered = await rp.verifyRegistration(body, { challenge, userHandle });
 // Sign-in
 const signIn = rp.authenticationOptions(); // no allowed list: discoverable sign-in and autofill
 const routing = rp.readAuthentication(body); // Result<{ credentialId, userHandle }>, unverified, to find the record
-const signedIn = await rp.verifyAuthentication(body, { challenge, credential: stored }); // userHandle too, for a known user
+const signedIn = await rp.verifyAuthentication(body, { challenge, credential: stored, userHandle: null }); // the user's handle for a known user
 // ok    → { ok: true, value: { credential: updatedRecord, userVerified } }
 ```
 
@@ -138,6 +138,7 @@ const signedIn = await rp.verifyAuthentication(body, { challenge, credential: st
 
 - `verifyRegistration` and `verifyAuthentication` take the response as `unknown`, so a parsed request body goes in unchecked; a string would make every caller serialize a body they already parsed.
 - The relying party is one configured object, so its settings are checked once, at startup, and every call stays short. `@simplewebauthn/server` passes the settings to each function instead.
+- `verifyAuthentication` requires `userHandle`, with `null` for a discoverable sign-in (decision 13).
 
 ---
 
@@ -182,3 +183,7 @@ These were asked explicitly, each with a recommendation, and the recommendations
 8. **Conditional create is out of 0.1.** Its registration has no user-present flag, so supporting it is one option that relaxes that check (invariant 1). Symbolon does not plan it, and adding it later is not breaking.
 9. **Node.js and workerd run in CI**, as `jwt`'s suites do, with Deno and Bun expected to work but not run. Browsers are not a target: the package checks responses on a server, and running its suite in three browser engines would test their Web Crypto signature checks and nothing this package does differently.
 10. **No dependency on another codenhub package**, `@codenhub/jwt` included, for the reasons in section 1: COSE keys and DER signatures share nothing with JOSE's but a base64url decoder.
+11. **The `prf` extension is deferred by the maintainer's decision (2026-12-16)**, not built into 0.1. It derives encryption keys from a passkey, which widens the package from checking who signed in to giving applications key material, with its own design questions: salts, which ceremonies evaluate it, and how its outputs reach the caller without the server keeping them. No consumer has asked for it; it is added when one does, without a breaking change, since an extension is a new option and a new result field. Rejected: building it into 0.1, which designs a key-derivation surface with no consumer to check it against.
+12. **ES384, ES512 and PS256 wait on an authenticator that uses them.** Decision 5 limits 0.1 to the algorithms passkey providers and security keys use today; each further one costs a key check, a signature form and tests, and none would be exercised by a real response until an authenticator sends one. A consumer reporting such an authenticator is what adds it, as a minor release.
+13. **`verifyAuthentication` requires `userHandle`: the account's handle for a known user, `null` for a discoverable sign-in.** An optional field meant both "discoverable" and "forgot to pass it", and a known user's sign-in that forgot it accepted any credential the caller's lookup found, so another account's security key completed a second-factor step. Required, the forgotten argument fails to compile, and leaving it out at run time throws a `TypeError`. Rejected: keeping it optional with a warning in the docs, which leaves the check to every caller's memory, the failure invariant 1 exists to prevent.
+14. **The test authenticator takes `discoverable: false`**, which makes credentials that sign in only when listed and send no user handle, as a security key used as a second factor does. Without it, a consumer could not test the known-user sign-in a second factor uses, with no user handle in the response, through `@codenhub/webauthn/testing` (decision 6).

@@ -6,9 +6,20 @@ import { decodeCbor } from "../encoding/cbor";
 export type CoseAlgorithm = typeof ES256 | typeof EDDSA | typeof ED25519 | typeof RS256;
 
 export type CoseKey =
-  | { readonly algorithm: typeof ES256; readonly x: Uint8Array; readonly y: Uint8Array }
-  | { readonly algorithm: typeof EDDSA | typeof ED25519; readonly x: Uint8Array }
-  | { readonly algorithm: typeof RS256; readonly n: Uint8Array; readonly e: Uint8Array };
+  | {
+      readonly algorithm: typeof ES256;
+      readonly x: Uint8Array;
+      readonly y: Uint8Array;
+    }
+  | {
+      readonly algorithm: typeof EDDSA | typeof ED25519;
+      readonly x: Uint8Array;
+    }
+  | {
+      readonly algorithm: typeof RS256;
+      readonly n: Uint8Array;
+      readonly e: Uint8Array;
+    };
 
 export type CoseKeyFailure = "malformed" | "unsupported_algorithm" | "invalid_key";
 
@@ -106,8 +117,9 @@ export async function importCoseKey(key: CoseKey): Promise<{ readonly ok: true; 
   try {
     return { ok: true, value: await importVerifyKey(key) };
   } catch (error) {
-    // Web Crypto's DataError is its refusal of the key material, such as an EC point off its curve.
-    if (error instanceof DOMException && error.name === "DataError") {
+    // Web Crypto refuses key material with a DataError, such as an EC point off its curve, and workerd with an
+    // OperationError for an RSA exponent other than 3, 17 or 65537, which this package's rule accepts.
+    if (error instanceof DOMException && (error.name === "DataError" || error.name === "OperationError")) {
       return INVALID;
     }
     throw error;

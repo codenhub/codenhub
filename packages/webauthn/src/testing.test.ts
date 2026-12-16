@@ -24,6 +24,7 @@ async function signIn(authenticator: ReturnType<typeof createAuthenticator>, cre
   return party.verifyAuthentication(await authenticator.signIn(options), {
     challenge,
     credential: credential as never,
+    userHandle: null,
   });
 }
 
@@ -118,6 +119,44 @@ describe("createAuthenticator", () => {
     expect((await rp.verifyAuthentication(response, { challenge, credential: first, userHandle: user.id })).ok).toBe(
       true,
     );
+  });
+
+  describe("with discoverable: false", () => {
+    // A security key used as a second factor: the credential is not stored on the authenticator, so it signs
+    // in only when the options list it, and the response carries no user handle.
+    const secondFactor = createRelyingParty({ ...OPTIONS, residentKey: "discouraged" });
+
+    it("reports a credential that is not discoverable", async () => {
+      const authenticator = createAuthenticator({ discoverable: false });
+      const { options, challenge } = secondFactor.registrationOptions({ user });
+      const result = await secondFactor.verifyRegistration(await authenticator.register(options), {
+        challenge,
+        userHandle: user.id,
+      });
+
+      expect(result.ok && result.value.discoverable).toBe(false);
+    });
+
+    it("signs in a known user without a user handle", async () => {
+      const authenticator = createAuthenticator({ discoverable: false });
+      const credential = await registered(authenticator, secondFactor);
+      const { options, challenge } = secondFactor.authenticationOptions({ allow: [credential] });
+      const response = await authenticator.signIn(options);
+
+      expect(response.response).not.toHaveProperty("userHandle");
+      expect(await secondFactor.verifyAuthentication(response, { challenge, credential, userHandle: user.id })).toEqual(
+        { ok: true, value: { credential, userVerified: true } },
+      );
+    });
+
+    it("refuses a discoverable sign-in, as a browser finds no credential to offer", async () => {
+      const authenticator = createAuthenticator({ discoverable: false });
+      await registered(authenticator, secondFactor);
+
+      await expect(authenticator.signIn(secondFactor.authenticationOptions().options)).rejects.toMatchObject({
+        name: "NotAllowedError",
+      });
+    });
   });
 
   it("signs in with its newest credential in a discoverable sign-in", async () => {

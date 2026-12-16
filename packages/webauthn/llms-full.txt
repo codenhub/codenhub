@@ -4,7 +4,7 @@
 
 WebAuthnKit checks WebAuthn and passkey registrations and sign-ins on the server. It builds the options the browser takes, runs every check the WebAuthn specification requires on the response the browser sends back, and returns the credential to store, on Web Crypto alone, so the same code runs on Node.js, Cloudflare Workers, Deno and Bun.
 
-> **Experimental:** Registration and sign-in work. The build is tracked in [codenhub/codenhub#1090](https://github.com/codenhub/codenhub/issues/1090), and the API, behavior and build output will change before a first release.
+> **Experimental:** Registration and sign-in are complete, and checked against the WebAuthn test vectors and `@simplewebauthn/server`, but no application has built on them yet. The API may change if the first one, [Symbolon](https://github.com/codenhub/symbolon/issues/146), finds something it cannot do; credential records stored now stay readable.
 
 ## Installation
 
@@ -82,19 +82,25 @@ if (!claimed.ok) return;
 const stored = await findCredential(claimed.value.credentialId);
 if (stored === undefined) return;
 
-const result = await rp.verifyAuthentication(body, { challenge, credential: stored });
+const result = await rp.verifyAuthentication(body, { challenge, credential: stored, userHandle: null });
 if (!result.ok) return;
 // Store the updated record, with its new counter, and sign in the account that owns it.
 await saveCredential(result.value.credential);
 ```
 
-When the user is known before signing in, pass their credentials as `allow`, and their user handle as `userHandle` to `verifyAuthentication`, so a credential of another account is refused.
+When the user is known before signing in, pass their credentials as `allow`, and their user handle as `userHandle` to `verifyAuthentication` instead of `null`, so a credential of another account is refused.
 
 For your own tests, `createAuthenticator` in `@codenhub/webauthn/testing` registers and signs in without a browser.
 
 ## Documentation
 
-- [Documentation overview](docs/index.md)
+- [Documentation overview](docs/index.md): what the package does and the order to read the pages in
+- [The relying party](docs/relying-party.md): the RP ID, origins and requirements
+- [Registration](docs/registration.md) and [Sign-in](docs/sign-in.md): both ceremonies on the server
+- [The browser side](docs/browser.md): the page code, including autofill sign-in
+- [The credential record](docs/credential-record.md): what you store
+- [Issues](docs/errors.md): every issue code, the size limits, and what throws
+- [Testing](docs/testing.md): a software authenticator for your tests
 
 ## Requirements
 
@@ -108,80 +114,794 @@ Licensed under [Apache-2.0](LICENSE).
 
 <!-- Source: docs/index.md -->
 
-# WebAuthnKit
+# Passkeys, checked on the server
 
-`@codenhub/webauthn` checks WebAuthn and passkey registrations and sign-ins on the server, on Web Crypto alone.
+`@codenhub/webauthn` (WebAuthnKit) is the server half of WebAuthn, the browser standard behind passkeys and security keys. It builds the options the browser needs to make or use a credential, checks the response the browser sends back with every step the WebAuthn specification requires, and gives you a small JSON record to store. It runs on Web Crypto alone, so the same code works on Node.js, Cloudflare Workers, Deno and Bun.
 
-It builds the options the browser's `navigator.credentials.create()` and `.get()` take, runs every check the WebAuthn specification requires on the response the browser sends back, and returns the credential record to store. It stores nothing; the caller keeps the challenges and the credentials, as it keeps its users.
+The checks are the reason it exists. Registering a credential and verifying a sign-in are about twenty steps each in [WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/), over JSON, CBOR, COSE keys and three signature formats, and skipping any one of them quietly opens an account. None of them fails loudly when it is missing: a server that forgets to check the origin still signs people in, including people on someone else's page.
 
-This version is experimental: registration and sign-in work, and the API may change before a first release.
+It stores nothing. Challenges, credentials and accounts live in your database, as they already do for passwords, and the package tells you what to keep and when.
+
+## How a passkey sign-in works
+
+A passkey is a key pair. The private key stays on the user's device, or in their password manager, which syncs it between their devices; your server keeps only the public key. Signing in is the server sending a random challenge, the device signing it after the user unlocks it with a fingerprint, a face or a PIN, and the server checking that signature with the public key it stored. Nothing secret ever crosses the network, which is why there is nothing to phish.
+
+Both ceremonies, as the specification calls them, have the same shape:
+
+1. **The server makes options** with a fresh challenge, keeps the challenge, and sends the options to the browser.
+2. **The browser asks the authenticator**, the device or password manager holding the keys, and the user approves.
+3. **The browser sends the response back**, and the server checks it against the challenge it kept.
+
+Registration makes a new key pair and gives the server its public key. Sign-in uses an existing one and proves the user holds it. This package does steps 1 and 3; the browser's own API does step 2, and [The browser side](docs/browser.md) shows the few lines it takes.
+
+## Reading path
+
+Read in this order the first time. Each page builds on the one before, around one running example: a site at `example.com` adding passkeys to its accounts.
+
+1. [The relying party](docs/relying-party.md): the one object you configure, with your domain, origins and requirements, and what each setting changes.
+2. [Registration](docs/registration.md): adding a passkey to an account, from the options to the record you store.
+3. [The browser side](docs/browser.md): the code on the page that calls the authenticator, including sign-in from the browser's autofill.
+4. [Sign-in](docs/sign-in.md): checking a sign-in against the stored record, for a user you know and for one the passkey names.
+5. [The credential record](docs/credential-record.md): every field you store, what it means, and how to keep it.
+6. [Issues](docs/errors.md): every way a response is refused, what each code means, and the mistakes that throw instead.
+7. [Testing](docs/testing.md): a software authenticator, so your tests register and sign in without a browser.
+
+## Requirements
+
+- Node.js 26 or newer, or another runtime with Web Crypto: Cloudflare Workers, Deno or Bun. The tests run on Node.js and on workerd, the Cloudflare Workers runtime; Deno and Bun are expected to work but are not tested.
+- ESM-aware package resolution.
+- No runtime dependencies.
 
 ## Setup
-
-### Installation
 
 ```sh
 pnpm add @codenhub/webauthn
 ```
 
-## Requirements
+| Import                       | What it is for                                                                                                                     |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `@codenhub/webauthn`         | `createRelyingParty` and `createUserHandle`, with the options, result, issue and credential record types.                          |
+| `@codenhub/webauthn/testing` | `createAuthenticator`, a software authenticator for tests, with its options and the response types it returns. Not for production. |
 
-- Node.js 26 or newer, or another runtime with Web Crypto: Cloudflare Workers, Deno or Bun.
-- ESM-aware package resolution.
-- No runtime dependencies.
+## What it does not do
 
-## Registration
+- **It does not verify attestation.** Attestation is the authenticator vouching for its own make and model with a certificate. A site that accepts any passkey, as passkeys are meant to be used, has no use for it, and the options this package builds ask for none. When a browser passes a statement along anyway, it is accepted without being checked, and the record notes its format. A site that must allow only specific hardware, such as the security keys a company issues, needs a library that checks certificate chains and the FIDO Metadata Service.
+- **It supports four algorithms:** ES256, EdDSA, Ed25519 and RS256. Those cover the passkey providers and security keys in use today. A key in any other algorithm, such as ES384, is refused at registration with `unsupported_algorithm`.
+- **It supports one extension**, `credProps`, which reports whether a new credential is discoverable. Others, such as `prf` for deriving encryption keys from a passkey, are not supported; their results in a response are ignored.
+- **It keeps no state.** Expiring challenges, using each one once, rate limiting, sessions and account recovery are yours. The pages say where each one fits.
+- **It has no browser code.** The browser's own `PublicKeyCredential` API is the client, and [The browser side](docs/browser.md) shows how to call it.
 
-`createRelyingParty` takes the RP ID, the site's name and every origin a response may come from, and checks them once. `registrationOptions` builds the options for `PublicKeyCredential.parseCreationOptionsFromJSON()` with a fresh 32-byte challenge. The defaults are for passkeys: a discoverable credential and user verification required, no attestation, and the algorithms EdDSA, ES256 and RS256.
+Start with [The relying party](docs/relying-party.md).
 
-The options are frozen, and their types say so with read-only arrays, where TypeScript's DOM types ask for mutable ones. Options read from a `fetch` response carry no type and need nothing, but code that keeps this package's type all the way to the browser, as a typed RPC client does, casts them: `parseCreationOptionsFromJSON(options as PublicKeyCredentialCreationOptionsJSON)`, and `PublicKeyCredentialRequestOptionsJSON` for sign-in. The browser only reads them.
+<!-- Source: docs/relying-party.md -->
 
-`verifyRegistration` takes the response as `credential.toJSON()` gives it, as any value, and runs the checks of WebAuthn Level 3 §7.1 on it: the credential type, the ID, the ceremony, challenge, origin and cross-origin use in the client data, the RP ID hash and flags in the authenticator data, and the public key against the algorithms offered. An attestation statement is accepted without being verified, and its format is recorded. A response that fails a check gives `{ ok: false, error: { issues } }`, naming the first check that failed and never a value from the response.
+# The relying party
 
-What the caller does itself:
+In WebAuthn's terms, your site is the _relying party_: it relies on the user's authenticator to prove who they are. `createRelyingParty` takes the few facts every check depends on, checks them once, and returns the object that builds options and checks responses. This page covers each setting and what changing it does.
 
-- Keep the challenge with the session that asked for it, and delete it before checking, so it is used once.
-- Refuse a registration whose credential ID is already stored.
-- Store the credential record as it is: a plain JSON object.
-
-## Sign-in
-
-`authenticationOptions` builds the options for `PublicKeyCredential.parseRequestOptionsFromJSON()` with a fresh challenge. Without `allow`, the sign-in is discoverable: the user picks a passkey, including from the browser's autofill. With `allow`, the user is already known, and only their credentials are offered.
-
-`readAuthentication` reads the credential ID and user handle the response claims, unverified, to find the stored credential record. `verifyAuthentication` then runs the checks of WebAuthn Level 3 §7.2 on the response against that record: the credential and its owner, the ceremony, challenge, origin and cross-origin use, the RP ID hash and flags, backup eligibility against the stored value, and the signature, with the algorithm recorded at registration. It returns the updated record, with its counter, backup state and `uvInitialized`, and whether the user was verified.
-
-A signature counter that does not move forward fails with `counter_regressed`, the specification's sign of a cloned authenticator, including a zero after a stored non-zero counter. Synced passkeys keep no counter and report zero every time, which is never refused.
-
-What the caller does itself:
-
-- Keep the challenge with the session that asked for it, and delete it before checking, so it is used once.
-- Look the credential record up by the claimed credential ID, and refuse the sign-in when there is none.
-- When the user was known before signing in, pass their user handle as `userHandle`, so a credential of another account is refused.
-- Store the updated record in place of the old one, and sign in the account whose user handle it holds.
-
-## Testing
-
-`createAuthenticator` in `@codenhub/webauthn/testing` is a software authenticator for your own tests: it registers and signs in from the options the relying party builds, as a browser with a platform authenticator would, and returns the response `credential.toJSON()` gives. It signs whatever it is asked to, so it is for tests only.
+## The smallest setup
 
 ```ts
+import { createRelyingParty } from "@codenhub/webauthn";
+
+export const rp = createRelyingParty({
+  id: "example.com",
+  name: "Example",
+  origins: ["https://example.com"],
+});
+```
+
+Create it once, when your server starts, and share it. A mistake in the configuration throws a `TypeError` right here, so a typo in an origin stops the deploy instead of failing every sign-in afterwards with a perfectly accurate `wrong_origin`.
+
+The defaults are for passkeys: the user must be verified with a fingerprint, a face or a PIN, the credential must be discoverable so the user can sign in without typing a username, and the keys may use EdDSA, ES256 or RS256.
+
+## `id`: the RP ID
+
+The RP ID is the domain your credentials belong to, such as `example.com`. The authenticator stores it inside every credential it makes, and only hands that credential to pages on that domain or its subdomains. That binding is what makes a passkey useless on a phishing site.
+
+- It is a bare domain in lowercase: no scheme, no port, no path, no trailing dot. An IP address is refused, since WebAuthn does not accept one.
+- Every web origin you list must be the RP ID itself or a subdomain of it.
+- **It cannot change later.** Every credential registered under `example.com` works only for `example.com`; moving to `example.org` makes all of them unusable, and every user registers again.
+
+A site at `app.example.com` usually sets the RP ID to `example.com`, so the same passkeys also work on `www.example.com` and any other subdomain you add later. Choose the broadest domain you control and will keep.
+
+`rp.id` gives the RP ID back.
+
+## `name`
+
+The site's name, such as `"Example"`. Some browsers show it while registering a passkey, and some password managers save it beside the passkey. It must not be empty.
+
+## `origins`
+
+Every origin a response may come from, written exactly as the browser serializes it: scheme, host, and a port only when it is not the default.
+
+```ts
+origins: ["https://example.com", "https://www.example.com", "http://localhost:5173"],
+```
+
+The browser writes the origin of the page that called it into every response, and the response is refused with `wrong_origin` unless that origin is listed exactly. So:
+
+- `https://example.com/` with a trailing slash, `https://Example.com` and `https://example.com:443` are all refused when you create the relying party: none is how a browser writes an origin, so none would ever match.
+- `https:` is required, except `http:` on `localhost` and its subdomains, for development. Browsers allow WebAuthn on `localhost` without TLS, and nowhere else.
+- A web origin whose host is not the RP ID or a subdomain of it throws, since no browser would make a credential for it.
+- **Android apps** sign in from an origin of the form `android:apk-key-hash:` followed by the SHA-256 hash of the app's signing certificate, in unpadded base64url. List it like any other origin. The hash must decode to 32 bytes, or creating the relying party throws.
+
+For local development, list your local origin beside the real one, and set the RP ID to `localhost` in that environment: the RP ID has to match the host the page runs on.
+
+## `topOrigins`: credentials inside an iframe
+
+A page can call WebAuthn from inside an iframe that another site embeds, when that site allows it. The response then says so (`crossOrigin: true`) and names the page on top (`topOrigin`). Such a response is refused with `cross_origin` unless its top origin is listed:
+
+```ts
+topOrigins: ["https://shop.example.net"],
+```
+
+Top origins need not be under the RP ID, since the point is to be embedded by another site. They are written like `origins`, with `https:`, or `http:` on `localhost`. The default is none, which refuses every embedded call. Leave it that way unless you embed your sign-in on purpose: a page that frames yours can dress it up as anything.
+
+## `userVerification`
+
+Whether the authenticator must verify the user, with a fingerprint, a face or a PIN, rather than only check that someone touched it.
+
+- `"required"`, the default, refuses a response without verification, with `user_not_verified`. Use it whenever the passkey is the only thing the user presents: without verification, a passkey proves only that someone is holding the device.
+- `"preferred"` asks for verification and accepts a response without it. The result's `userVerified` reports what happened, so you decide, such as asking for a password too.
+- `"discouraged"` asks the authenticator not to verify, and accepts either. Use it for a security key that is a second factor after a password, where a PIN prompt adds friction for little gain.
+
+The value goes into the options the browser receives, so the browser and the server agree on what was asked.
+
+## `residentKey`
+
+Whether the credential must be discoverable. A discoverable credential is stored on the authenticator together with the account it belongs to, so the user can sign in without first telling you who they are: the browser lists their passkeys for your site, and the response names the account. Passkeys are discoverable by definition.
+
+- `"required"`, the default, asks the browser for a discoverable credential, and the browser fails the registration when the authenticator cannot make one.
+- `"preferred"` asks for one when the authenticator can make it.
+- `"discouraged"` asks for a credential that is not discoverable, which a security key can make without spending one of its few storage slots.
+
+The browser enforces this, not the server: a response does not prove whether the credential is discoverable. The registration result's `discoverable` reports what the browser said (see [Registration](docs/registration.md)). A credential that is not discoverable can only sign in when you list it in `allow`, so the user has to be known first, such as by a username and password.
+
+## `algorithms`
+
+The signature algorithms you accept, most preferred first. The authenticator picks the first one it supports.
+
+| Name        | COSE number | What it is                                                                   |
+| ----------- | ----------- | ---------------------------------------------------------------------------- |
+| `"EdDSA"`   | -8          | Ed25519 keys. Ed448 keys share this number and are refused as `invalid_key`. |
+| `"Ed25519"` | -19         | The same Ed25519 keys under the newer, fully-specified name from RFC 9864.   |
+| `"ES256"`   | -7          | ECDSA on the P-256 curve with SHA-256: most passkeys and security keys.      |
+| `"RS256"`   | -257        | RSA PKCS #1 v1.5 with SHA-256, 2048 to 8192 bits: Windows Hello on many PCs. |
+
+The default is `["EdDSA", "ES256", "RS256"]`, the order the specification uses in its examples. Leaving out `ES256` or `RS256` locks out authenticators that support nothing else, which is most of them for `ES256`, so change the list only for a reason. It must hold at least one algorithm, and none twice.
+
+A credential's algorithm is recorded when it registers, and every later sign-in is checked with that algorithm, never one the response names. Removing an algorithm from the list later stops new registrations with it, and leaves existing credentials working.
+
+## Security keys as a second factor
+
+A site that signs in with a password and then asks for a security key sets the two requirements a passkey needs and a second factor does not:
+
+```ts
+export const secondFactor = createRelyingParty({
+  id: "example.com",
+  name: "Example",
+  origins: ["https://example.com"],
+  residentKey: "discouraged",
+  userVerification: "discouraged",
+});
+```
+
+Its sign-ins always list the user's credentials in `allow`, since the user is known from the password step. The same site can keep a second relying party with the defaults for passkeys; both read the same credential records.
+
+## Mistakes that throw
+
+Creating the relying party throws a `TypeError` for:
+
+- An option it does not know, so a misspelled `userVerfication` fails instead of quietly keeping the default.
+- An `id` that is not a lowercase domain.
+- An empty `name`.
+- An empty `origins`, or an origin that is not written as a browser writes it, uses `http:` outside `localhost`, is not under the RP ID, or is an Android origin without a 32-byte hash.
+- An `algorithms` list that is empty, repeats an algorithm, or names one this package does not support.
+- A `userVerification` or `residentKey` other than `"required"`, `"preferred"` or `"discouraged"`.
+
+Next: [Registration](docs/registration.md), adding the first passkey to an account.
+
+<!-- Source: docs/registration.md -->
+
+# Registration
+
+Registration adds a credential to an account: the authenticator makes a new key pair, and your server checks the response and keeps the public key. This page walks through it on the server, for a user who is already signed in, such as one adding a passkey from their account settings or right after signing up. [The browser side](docs/browser.md) shows the page's half.
+
+It takes two requests. The first returns options; the second sends the response back.
+
+## The user handle
+
+Every account that has credentials needs a _user handle_: a random ID the authenticator stores beside the credential, and hands back at sign-in to say which account the passkey belongs to. Make one per account with `createUserHandle`, the first time the account registers a credential, and keep it on the account for good:
+
+```ts
+import { createUserHandle } from "@codenhub/webauthn";
+
+const userHandle = account.webauthnUserHandle ?? createUserHandle();
+```
+
+It is 64 random bytes in base64url. Do not use the account's database ID, email address or username instead: the authenticator keeps the user handle, and may show it to anyone holding the device. It never changes, since every credential of the account carries the same one.
+
+## Step 1: the options
+
+```ts
+const { options, challenge } = rp.registrationOptions({
+  user: { id: userHandle, name: account.email, displayName: account.name },
+  exclude: await db.credentials.listByUser(userHandle),
+});
+
+session.registration = { challenge, userHandle, expires: Date.now() + 5 * 60_000 };
+return Response.json(options);
+```
+
+- `user.id` is the user handle, `user.name` tells the user's accounts apart in the browser's prompts, usually the email address, and `user.displayName` is the name they go by, which may be empty.
+- `exclude` lists the account's credentials already registered, as their stored records or any objects with an `id` and optional `transports`. The browser then refuses to register a second credential on an authenticator that already holds one, which keeps a user from collecting three identical passkeys for the same password manager. Leave it out for an account with none.
+- `options` is the JSON the browser's `PublicKeyCredential.parseCreationOptionsFromJSON()` takes. Send it as it is.
+- `challenge` is a fresh random 32-byte value, in base64url, that is also inside `options`. Keep it on the server, with the session that asked for it. The user handle goes with it, since step 2 needs both.
+
+The options give the user five minutes (`timeout: 300000`). Expire the stored challenge on about the same schedule: the package does not know when you made it.
+
+Both values come back frozen. `registrationOptions` throws a `TypeError` when the user handle is not one from `createUserHandle`, the name is empty, or an excluded credential has no valid ID: those are mistakes in the calling code, not in anything a user sent.
+
+## Step 2: checking the response
+
+The browser sends back the credential as `credential.toJSON()` gives it. Pass the parsed request body to `verifyRegistration` as it is, whatever it holds:
+
+```ts
+const pending = session.registration;
+delete session.registration; // one use, whatever happens next
+if (pending === undefined || pending.expires < Date.now()) {
+  return new Response("Start again", { status: 400 });
+}
+
+const result = await rp.verifyRegistration(await request.json(), {
+  challenge: pending.challenge,
+  userHandle: pending.userHandle,
+});
+if (!result.ok) {
+  return new Response("Registration refused", { status: 400 });
+}
+
+const { credential } = result.value;
+if (await db.credentials.findById(credential.id)) {
+  return new Response("Registration refused", { status: 400 });
+}
+await db.credentials.insert(credential);
+await db.accounts.update(account.id, { webauthnUserHandle: pending.userHandle });
+```
+
+Delete the challenge before checking, not after a success. A challenge that survives a failed attempt can be tried again, and a challenge is only worth anything because it is used once.
+
+`verifyRegistration` takes the response as `unknown`, so a body that is not a registration response at all is just another failed result. It runs every step of WebAuthn Level 3 §7.1 that applies:
+
+- The credential's type, and that its `id` and `rawId` agree.
+- The client data: a registration rather than a sign-in, your challenge, a listed origin, and no embedding unless the top origin is listed in `topOrigins`.
+- The authenticator data: your RP ID, the user present, the user verified when `userVerification` is `"required"`, and backup flags that make sense together.
+- The new credential: its ID matches the response's, its key uses an algorithm you offered, and the key is valid for that algorithm.
+
+The first check that fails gives `{ ok: false, error: { issues } }`. [Issues](docs/errors.md) lists every code, what causes it and what to do. Telling the user "Registration refused" and logging the code is usually right: most failures are a stale page, a cancelled prompt in another tab, or someone poking at your API.
+
+It throws a `TypeError` only when `expected` does not hold a challenge and a user handle in the form `registrationOptions` makes them, which is a bug in your code.
+
+## What you store
+
+`result.value.credential` is the [credential record](docs/credential-record.md): a frozen, plain JSON object with the credential ID, the public key, and what the authenticator reported about itself. Store it as it is, in a JSON column or as separate columns, and look it up by `id` at sign-in. It also needs to be findable by `userHandle`, to list an account's credentials.
+
+Two checks are yours, since they need your database:
+
+- **Refuse a credential ID you already store**, as the example does, whether it belongs to this account or another. A real authenticator never makes the same ID twice, so a repeat is someone replaying a credential.
+- **Register only to the account in the session.** The user handle you pass comes from the session, never from the request.
+
+## Discoverable or not
+
+`result.value.discoverable` is `true` or `false` when the browser reported whether the credential is discoverable, through the `credProps` extension the options ask for, and `undefined` when it did not say. With the default `residentKey: "required"` the browser already refused anything else, so it matters for `"preferred"`, when you might want to know that this credential can sign in only after the user gives their username.
+
+## Attestation
+
+Attestation is the authenticator proving its make and model with a certificate. The options ask for none (`attestation: "none"`), and most browsers then strip any statement the authenticator made. A few clients pass one through anyway. This package accepts such a statement without checking it, as if there were none, and records its format in `attestationFormat`. A format outside WebAuthn's registry fails with `unsupported_attestation`.
+
+The record's `aaguid` names the authenticator model, such as a particular password manager, and is useful for showing "iCloud Keychain" next to a passkey in account settings. Without verified attestation it is a claim, not a fact: any authenticator can send any AAGUID, so never base a security decision on it.
+
+Next: [The browser side](docs/browser.md), the code on the page that runs between these two steps.
+
+<!-- Source: docs/browser.md -->
+
+# The browser side
+
+This package runs on the server. On the page, the browser's own `PublicKeyCredential` API does the work, and the options and responses are already in the JSON form it reads and writes, so the page only carries them back and forth. This page shows that code for registration and sign-in, sign-in from the browser's autofill, and the errors the browser raises.
+
+## Registering
+
+```js
+async function addPasskey() {
+  const options = await fetch("/passkeys/register/options", { method: "POST" }).then((r) => r.json());
+
+  const credential = await navigator.credentials.create({
+    publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options),
+  });
+
+  const response = await fetch("/passkeys/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(credential.toJSON()),
+  });
+  return response.ok;
+}
+```
+
+`parseCreationOptionsFromJSON` turns the base64url strings in the options into the binary values `create()` wants, and `toJSON()` turns the credential back into strings that survive `JSON.stringify`. The body the server receives is exactly what `verifyRegistration` takes.
+
+## Signing in with a button
+
+```js
+async function signInWithPasskey() {
+  const options = await fetch("/passkeys/sign-in/options", { method: "POST" }).then((r) => r.json());
+
+  const credential = await navigator.credentials.get({
+    publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
+  });
+
+  const response = await fetch("/passkeys/sign-in", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(credential.toJSON()),
+  });
+  return response.ok;
+}
+```
+
+When the options list no credentials, the browser shows every passkey the user has for your site and lets them pick one. When they list the account's credentials, it offers only those.
+
+## Signing in from autofill
+
+Passkeys can also appear in the browser's autofill menu on your username field, beside saved passwords, so a user who has one never has to look for a separate button. The browser calls this _conditional mediation_. Mark the field:
+
+```html
+<input type="text" name="username" autocomplete="username webauthn" />
+```
+
+and start a sign-in as soon as the page loads, which waits quietly until the user picks a passkey from the menu:
+
+```js
+const autofill = new AbortController();
+
+async function startAutofillSignIn() {
+  if (!(await PublicKeyCredential.isConditionalMediationAvailable?.())) {
+    return;
+  }
+  const options = await fetch("/passkeys/sign-in/options", { method: "POST" }).then((r) => r.json());
+  const credential = await navigator.credentials.get({
+    publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
+    mediation: "conditional",
+    signal: autofill.signal,
+  });
+  await fetch("/passkeys/sign-in", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(credential.toJSON()),
+  });
+}
+```
+
+The server side is an ordinary discoverable sign-in: `authenticationOptions()` with no `allow`. Two things are easy to miss:
+
+- **Only one WebAuthn call runs at a time.** Before a button starts its own sign-in, call `autofill.abort()`, or the button's call fails.
+- **The pending call holds a challenge.** It can wait for as long as the page stays open, longer than the options' five-minute timeout, so the challenge it carries may have expired on your server by the time the user picks a passkey. When the sign-in fails for that reason, fetch new options and start again.
+
+## Errors the browser raises
+
+`create()` and `get()` reject with a `DOMException`, and its `name` says why:
+
+| `name`              | What happened                                                                                                                       |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `NotAllowedError`   | The user cancelled, the prompt timed out, or no passkey matched. The browser does not say which, on purpose, so offer to try again. |
+| `InvalidStateError` | At registration: the authenticator already holds one of the `exclude` credentials. Tell the user this device already has a passkey. |
+| `AbortError`        | Your code aborted the call, such as `autofill.abort()`.                                                                             |
+| `SecurityError`     | The page is not on the RP ID or a subdomain of it, or not on `https:` (or `localhost`). A configuration mistake, not a user one.    |
+| `NotSupportedError` | The authenticator supports none of the algorithms in the options.                                                                   |
+
+None of these reach your server, since the request is never sent. Failures your server reports come from the checks described in [Issues](docs/errors.md).
+
+## Browsers without the JSON methods
+
+`parseCreationOptionsFromJSON`, `parseRequestOptionsFromJSON` and `toJSON()` are part of WebAuthn Level 3, and older browsers lack them. Check before showing anything passkey-related:
+
+```js
+const passkeysSupported = typeof PublicKeyCredential !== "undefined" && typeof PublicKeyCredential.parseCreationOptionsFromJSON === "function";
+```
+
+Where they are missing, the cheapest path is to hide the passkey option and keep the user's other ways to sign in. Supporting those browsers means converting every base64url field in the options to an `ArrayBuffer` and every `ArrayBuffer` in the credential back, field by field, which is exactly the work these three methods were added to end.
+
+## TypeScript
+
+The options this package builds are frozen, and their types say so with read-only arrays, where TypeScript's DOM types ask for mutable ones. Options read from a `fetch` response carry no type and need nothing. Code that keeps this package's types all the way to the browser, as a typed RPC client does, casts them, since the browser only reads them:
+
+```ts
+PublicKeyCredential.parseCreationOptionsFromJSON(options as PublicKeyCredentialCreationOptionsJSON);
+PublicKeyCredential.parseRequestOptionsFromJSON(options as PublicKeyCredentialRequestOptionsJSON);
+```
+
+Next: [Sign-in](docs/sign-in.md), checking what the browser sends back.
+
+<!-- Source: docs/sign-in.md -->
+
+# Sign-in
+
+Signing in proves the user holds the private key of a credential you stored at registration. Your server sends a challenge, the authenticator signs it, and `verifyAuthentication` checks that signature with the stored public key, along with everything around it. This page covers the two ways a sign-in starts, finding the stored record, the checks, and what to store afterwards.
+
+## Two kinds of sign-in
+
+- **Discoverable:** you do not know who is signing in. The browser lists the user's passkeys for your site, the user picks one, and the response names the account through its user handle. This is the passkey sign-in, from a button or the browser's autofill.
+- **Known user:** you already know the account, such as after a password step, and the options list that account's credentials. Security keys used as a second factor sign in this way, and so does any credential that is not discoverable.
+
+## Step 1: the options
+
+For a discoverable sign-in, ask for options without arguments:
+
+```ts
+const { options, challenge } = rp.authenticationOptions();
+session.signIn = { challenge, expires: Date.now() + 5 * 60_000 };
+return Response.json(options);
+```
+
+For a known user, list their credentials in `allow`, as their stored records or objects with an `id` and optional `transports`, and remember who they are:
+
+```ts
+const credentials = await db.credentials.listByUser(account.webauthnUserHandle);
+const { options, challenge } = rp.authenticationOptions({ allow: credentials });
+session.signIn = { challenge, userHandle: account.webauthnUserHandle, expires: Date.now() + 5 * 60_000 };
+```
+
+As with registration, the challenge is fresh, 32 random bytes, kept on the server for one use, and the options give the user five minutes. `authenticationOptions` throws a `TypeError` only when a listed credential has no valid ID.
+
+A known-user sign-in that starts from a username can tell an attacker whether an account exists and which credentials it has, from whether `allow` is empty. When that matters, answer an unknown username the same way as a known one without credentials.
+
+## Step 2: finding the record
+
+The response says which credential signed it, but the record to check it against is in your database. `readAuthentication` reads the credential ID and user handle the response claims, without checking anything else, so you can look the record up:
+
+```ts
+const pending = session.signIn;
+delete session.signIn; // one use, whatever happens next
+if (pending === undefined || pending.expires < Date.now()) {
+  return new Response("Start again", { status: 400 });
+}
+
+const body = await request.json();
+const claimed = rp.readAuthentication(body);
+if (!claimed.ok) {
+  return new Response("Sign-in refused", { status: 400 });
+}
+const stored = await db.credentials.findById(claimed.value.credentialId);
+if (stored === undefined) {
+  return new Response("Sign-in refused", { status: 400 });
+}
+```
+
+Nothing it returns is verified yet. Use the credential ID only for this lookup and the user handle not at all: they are whatever the request said, until step 3 says otherwise. A failed result here means the body is not a sign-in response, or its ID or user handle is malformed or too long.
+
+When no record has that ID, refuse the sign-in. That happens in real life when a user deleted a passkey from your site but not from their password manager, which keeps offering it.
+
+## Step 3: checking the response
+
+```ts
+const result = await rp.verifyAuthentication(body, {
+  challenge: pending.challenge,
+  credential: stored,
+  userHandle: pending.userHandle ?? null, // null for a discoverable sign-in
+});
+if (!result.ok) {
+  return new Response("Sign-in refused", { status: 400 });
+}
+
+await db.credentials.replace(result.value.credential);
+signInAs(result.value.credential.userHandle);
+```
+
+It runs every step of WebAuthn Level 3 §7.2 that applies:
+
+- The response is for the stored credential: its `id` and `rawId` agree and equal the record's `id`.
+- **The account.** For a known user, the record must belong to the user handle you pass, or the sign-in fails with `credential_not_allowed`. For a discoverable sign-in, the response must carry a user handle equal to the record's, or it fails with `wrong_user`. A known user's response may leave the user handle out, and when it carries one, it must match.
+- The client data: a sign-in rather than a registration, your challenge, a listed origin, and no embedding unless the top origin is listed.
+- The authenticator data: your RP ID, the user present, the user verified when `userVerification` is `"required"`, and backup flags that make sense and agree with the record.
+- The signature, over the authenticator data and the client data, with the public key and the algorithm stored at registration. The algorithm is never taken from the response.
+- The signature counter, described below.
+
+Pass the record exactly as you stored it. A record that is not one `verifyRegistration` or an earlier sign-in returned, such as one with a field missing or a public key that does not match its algorithm, throws a `TypeError`: that is a bug in your code or your store, not something a user sent.
+
+After a success, sign in the account whose user handle is in the returned record, never one taken from the request.
+
+`userHandle` is required, and `null` is a choice. Passing `null` makes the check a discoverable sign-in, which accepts any credential your lookup finds, including another account's, and trusts the response to name the account. For a known user that would let someone complete account A's second-factor step with account B's security key, so pass the user handle from the session, and the sign-in fails with `credential_not_allowed` when the credential belongs to anyone else. Leaving `userHandle` out throws a `TypeError`, so forgetting it fails your tests instead of your users.
+
+## What to store afterwards
+
+`result.value.credential` is the record updated by this sign-in: the new signature counter, the current backup state, and `uvInitialized` set once the user has been verified. Store it in place of the old one. Skipping this step works fine right up until the counter check refuses the next sign-in.
+
+Two sign-ins with the same security key can run at once, such as in two tabs. To keep the newer counter, update the record only when its `signCount` is still the one you read, and treat a conflict as a failed sign-in.
+
+`result.value.userVerified` says whether the user was verified in this sign-in. With `userVerification: "required"` it is always `true`; with `"preferred"` or `"discouraged"`, it is what you decide on, such as asking for a password when it is `false`. The record's `uvInitialized` tells you whether this credential has ever verified the user, so a credential that has can be required to keep doing it.
+
+## The signature counter
+
+Some authenticators, mostly hardware security keys, count their signatures and report the count with each one. A copy of the key would count separately, so a count that goes back is the specification's sign of a cloned authenticator. Synced passkeys keep no counter and report zero every time.
+
+The rule, applied on every sign-in:
+
+- Both the stored and the new counter are zero: fine. That is every synced passkey, every time.
+- Otherwise the new counter must be greater than the stored one, or the sign-in fails with `counter_regressed`. That includes a zero after a stored non-zero counter, which is what a clone that keeps no counter would send.
+
+When it fails, refuse the sign-in and treat the credential as suspect: tell the user, and consider disabling the credential until they register a new one. There is no option to accept it, since a server that warns and continues is only a server that signs in clones.
+
+## Backup flags
+
+A credential is _backup eligible_ when it can be synced, as passkeys in a password manager are, and _backed up_ when it currently is. Eligibility is fixed when the credential is made, so a sign-in that reports a different value than the record fails with `backup_eligibility_changed`: it comes from a different credential or a broken authenticator. The backup state may change, such as when the user turns on sync, and the updated record carries it.
+
+Next: [The credential record](docs/credential-record.md), every field you store.
+
+<!-- Source: docs/credential-record.md -->
+
+# The credential record
+
+The credential record is what your database keeps for each registered credential: a plain JSON object that `verifyRegistration` returns, and every successful sign-in returns updated. It is the only thing that carries a credential from registration to sign-in, so this page covers each field, which ones you may use and how, and how the record holds up over time.
+
+## An example
+
+```json
+{
+  "id": "x3RmT8Pq0yVfQ2Wl5kGz4A",
+  "publicKey": "pQECAyYgASFYIJ3m…",
+  "algorithm": -7,
+  "userHandle": "Gv7pN0c…",
+  "signCount": 0,
+  "transports": ["hybrid", "internal"],
+  "uvInitialized": true,
+  "backupEligible": true,
+  "backupState": true,
+  "aaguid": "ea9b8d66-4d01-1d21-3ce4-b6b48cb575d4",
+  "attestationFormat": "none"
+}
+```
+
+## The fields
+
+| Field               | What it is                                                                                                                                                                                                                              |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                | The credential ID, in base64url, at most 1023 bytes. Unique: look the record up by it at sign-in.                                                                                                                                       |
+| `publicKey`         | The public key, as the COSE key the authenticator sent, unchanged, in base64url.                                                                                                                                                        |
+| `algorithm`         | The key's COSE algorithm number: `-7` (ES256), `-8` (EdDSA), `-19` (Ed25519) or `-257` (RS256). Every sign-in is checked with it.                                                                                                       |
+| `userHandle`        | The user handle of the account the credential belongs to, in base64url. Index it, to list an account's credentials.                                                                                                                     |
+| `signCount`         | The authenticator's signature counter, from 0 to 2³² − 1. It stays 0 for authenticators that keep no counter, as synced passkeys do.                                                                                                    |
+| `transports`        | How the browser can reach the authenticator, such as `"internal"`, `"usb"`, `"nfc"`, `"ble"` or `"hybrid"` (a phone, through a QR code). Hints the browser uses to offer the right prompt; values it does not know are kept. At most 8. |
+| `uvInitialized`     | Whether the user has been verified, at registration or any sign-in since. Once `true`, it stays `true`.                                                                                                                                 |
+| `backupEligible`    | Whether the credential can be synced or backed up. Fixed for the life of the credential.                                                                                                                                                |
+| `backupState`       | Whether it was backed up when last used. Updated by every sign-in.                                                                                                                                                                      |
+| `aaguid`            | The authenticator model's ID, as a UUID, or all zeros when it gives none. Unverified.                                                                                                                                                   |
+| `attestationFormat` | The format of the attestation statement, usually `"none"`. Recorded, not verified.                                                                                                                                                      |
+
+The record has no name, creation date or last-used date. Keep those in your own columns beside it: they are yours, and the account settings page needs them to tell "MacBook" from "the YubiKey in the drawer".
+
+## Fields you may show or act on
+
+- **`backupEligible` and `backupState`** tell a synced passkey from one tied to a single device. A user whose only credential is not backed up loses the account with the device, so it is a good moment to suggest a second passkey or a recovery method.
+- **`aaguid`** maps to a model name and icon through community lists of known authenticators, which is how an account page can show "iCloud Keychain" or "Google Password Manager". It is a claim the authenticator makes about itself, with nothing to check it against, so use it for display only.
+- **`uvInitialized`** lets you require user verification from credentials that have shown they can do it, when the relying party only prefers it.
+- **`transports`** is for passing back in `exclude` and `allow`, which is why those take records as they are.
+
+Never decide anything about security from `aaguid` or `attestationFormat`: without verified attestation, any authenticator can claim to be any other.
+
+## Storing it
+
+- **Store it as it is**, in a JSON column or as one column per field. Every field is a string, a number, a boolean, or an array of strings, so it survives `JSON.stringify` and `JSON.parse` unchanged.
+- **Pass it back as it was stored.** `verifyAuthentication` checks that the record has every field with a valid value, and that the public key matches the algorithm, and throws a `TypeError` otherwise. A store that drops a field or turns `signCount` into a string fails loudly here, instead of quietly skipping a check.
+- **Replace it after each sign-in**, with the record the sign-in returned (see [Sign-in](docs/sign-in.md)).
+- **Delete it to remove a credential.** The passkey stays in the user's password manager, which keeps offering it, and its sign-ins then fail at your lookup, because no record has its ID.
+
+The public key is not secret; the record needs no encryption for that. It does need integrity: anyone who can write a record into your database can attach their own key to any account, as with any credential store.
+
+## Across releases
+
+The record is a stored format, so its form is kept across releases: a record stored by one release is read by every later one, without migrating it.
+
+Next: [Issues](docs/errors.md), every way a response is refused.
+
+<!-- Source: docs/errors.md -->
+
+# Issues
+
+Everything that reads a response the browser sent returns a result instead of throwing. Responses arrive over the network, from pages you do not control, so a broken or forged one is an ordinary event to handle, not an exception. This page describes the failed result, lists every issue code, gives the size limits, and lists the mistakes in your own code that throw instead.
+
+## The failed result
+
+```ts
+const result = await rp.verifyAuthentication(body, { challenge, credential, userHandle: null });
+if (!result.ok) {
+  const [issue] = result.error.issues;
+  log.warn("passkey sign-in refused", { code: issue.code, path: issue.path });
+}
+```
+
+A result is `{ ok: true, value }` or `{ ok: false, error: { issues } }`, the same shape as the other `@codenhub` packages. `issues` is never empty, and holds the first check that failed: the checks run in order and stop there. Each issue has:
+
+- `code`: which check failed, from the list below. Branch on it rather than on any message.
+- `path`: where in the response, such as `["response", "clientDataJSON"]`, or absent when the issue is about the response as a whole.
+- `params`: facts from this package's limits, such as `{ maximum: 4096 }` on `too_large`, or absent.
+
+**An issue never holds a value from the response.** No challenge, origin, credential ID, user handle or key appears in it, so issues are safe to log as they are. It names the check that failed, not what the response claimed.
+
+Results and their values are frozen.
+
+## What to tell the user
+
+Almost nothing. "Sign-in refused, please try again" covers every code. The details help an attacker more than a user, and the user can act on none of them, with two exceptions: `wrong_challenge` usually means the page sat open too long, so offer a fresh start, and `counter_regressed` deserves a message to the account owner through another channel (see [Sign-in](docs/sign-in.md#the-signature-counter)).
+
+Log the code. A sudden run of `wrong_origin` after a deploy is your configuration; a steady trickle of `bad_signature` is someone else's hobby.
+
+## Codes
+
+A minor release may add a code when a new check needs its own name; an existing code never changes meaning. Treat a code you do not know as a failure like any other.
+
+### The response's form
+
+| Code                     | Cause and fix                                                                                                                                                                                                                                                                                |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `malformed`              | The body is not a response of the expected kind, or a part of it cannot be read: base64url that is not canonical, client data that is not a JSON object or repeats a key, CBOR that is not well formed, authenticator data with missing or extra bytes. Send `credential.toJSON()` as it is. |
+| `too_large`              | A part of the response is over its limit (see [Limits](#limits)). `params.maximum` gives the limit in bytes when the part was refused before decoding it.                                                                                                                                    |
+| `wrong_credential_type`  | `type` is not `"public-key"`.                                                                                                                                                                                                                                                                |
+| `credential_id_mismatch` | `id` and `rawId` disagree, or, at registration, the new credential's ID differs from `rawId`.                                                                                                                                                                                                |
+
+### Client data
+
+| Code              | Cause and fix                                                                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wrong_ceremony`  | A sign-in response sent to registration, or the reverse. Usually two endpoints mixed up on the page.                                                                                        |
+| `wrong_challenge` | The challenge is not the one you passed. A stale page, a second tab that replaced the session's challenge, or a replayed response. Start again with fresh options.                          |
+| `wrong_origin`    | The page's origin is not in `origins`. After a deploy, compare it with your list character by character; the browser writes it as scheme, host, and a port only when it is not the default. |
+| `cross_origin`    | The call came from inside an iframe, or named a top-level page, whose origin is not in `topOrigins`.                                                                                        |
+
+### Authenticator data
+
+| Code                | Cause and fix                                                                                                                                                                                                                                  |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wrong_rp_id`       | The credential is for another RP ID. The page passed a different `rp.id` or `rpId` than this relying party's, or the response came from somewhere else.                                                                                        |
+| `user_not_present`  | The authenticator did not confirm a user was there. Real authenticators always do in a normal ceremony.                                                                                                                                        |
+| `user_not_verified` | `userVerification` is `"required"` and the user was not verified, such as with a security key that has no PIN set. The user sets one up, or you relax the requirement on purpose (see [The relying party](docs/relying-party.md#userverification)). |
+| `invalid_flags`     | The flags contradict each other: backed up but not backup eligible, or, at sign-in, the flag that says a new credential was made.                                                                                                              |
+
+### The credential's key, at registration
+
+| Code                      | Cause and fix                                                                                                                                                                                                                                                                                                                             |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unsupported_algorithm`   | The key uses an algorithm this package does not support. The browser should have refused it, since the options do not offer it.                                                                                                                                                                                                           |
+| `algorithm_not_offered`   | The key uses a supported algorithm that your `algorithms` list does not include.                                                                                                                                                                                                                                                          |
+| `invalid_key`             | The key does not fit its algorithm: the wrong key type or curve, an EC point that is not on the curve, an Ed448 key, an RSA modulus outside 2048 to 8192 bits, or an RSA exponent that is even, below 3, or over 4 bytes. Cloudflare Workers also refuses RSA exponents other than 3, 17 and 65537, which real authenticators do not use. |
+| `unsupported_attestation` | The attestation statement's format is not one WebAuthn defines.                                                                                                                                                                                                                                                                           |
+
+### The stored credential, at sign-in
+
+| Code                         | Cause and fix                                                                                                                                                         |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `credential_not_allowed`     | The response is for another credential than the record you passed, or the record belongs to another account than the `userHandle` you passed. Check the lookup.       |
+| `wrong_user`                 | The response's user handle is not the record's, or a discoverable sign-in's response carries none.                                                                    |
+| `backup_eligibility_changed` | The response's backup eligibility differs from the record's, which never changes for a real credential.                                                               |
+| `bad_signature`              | The signature does not verify with the stored public key. A forged response, or a record that belongs to another credential.                                          |
+| `counter_regressed`          | The signature counter did not move forward (see [Sign-in](docs/sign-in.md#the-signature-counter)). A sign of a cloned authenticator: refuse it and warn the account owner. |
+
+## Limits
+
+Every part of a response is checked against its limit before it is decoded, so an oversized response fails quickly and cheaply. A real registration with no attestation is a few hundred bytes, so these leave plenty of room.
+
+| Part                            | Limit                     |
+| ------------------------------- | ------------------------- |
+| `clientDataJSON`                | 4096 bytes                |
+| `authenticatorData`             | 4096 bytes                |
+| `attestationObject`             | 16384 bytes               |
+| `signature`                     | 1024 bytes                |
+| Credential ID                   | 1023 bytes, and not empty |
+| User handle                     | 64 bytes                  |
+| Nesting in client data and CBOR | 8 levels                  |
+| `transports` kept in the record | 8, of up to 32 characters |
+
+Transports over those limits are dropped rather than failing the registration, since they are only hints.
+
+## Mistakes that throw
+
+A `TypeError` means a bug in your code or your store, not a bad response, so it is thrown as early as possible instead of returned:
+
+- `createRelyingParty` with an invalid or unknown option (see [The relying party](docs/relying-party.md#mistakes-that-throw)).
+- `registrationOptions` with a user handle that is not one from `createUserHandle`, an empty `user.name`, a `displayName` that is not a string, or an `exclude` entry without a valid ID.
+- `authenticationOptions` with an `allow` entry without a valid ID.
+- `verifyRegistration` without a challenge from `registrationOptions` and a valid user handle.
+- `verifyAuthentication` without a challenge from `authenticationOptions`, without a `userHandle` (pass `null` for a discoverable sign-in), with one that is not valid base64url, or with a credential record that is not as the package returned it.
+
+Next: [Testing](docs/testing.md), checking all of this without a browser.
+
+<!-- Source: docs/testing.md -->
+
+# Testing
+
+A real passkey needs a browser, a device and a person with a finger, none of which run well in CI. `createAuthenticator`, from `@codenhub/webauthn/testing`, stands in for all three: it takes the options your relying party builds and returns the response the browser would send, signed with a key it made with Web Crypto. Your tests then run the same server code a real sign-in does.
+
+## A registration and a sign-in
+
+```ts
+import { createRelyingParty, createUserHandle } from "@codenhub/webauthn";
 import { createAuthenticator } from "@codenhub/webauthn/testing";
 
+const rp = createRelyingParty({ id: "example.com", name: "Example", origins: ["https://example.com"] });
+const user = { id: createUserHandle(), name: "ada@example.com", displayName: "Ada" };
 const authenticator = createAuthenticator();
+
 const registration = rp.registrationOptions({ user });
 const registered = await rp.verifyRegistration(await authenticator.register(registration.options), {
   challenge: registration.challenge,
   userHandle: user.id,
 });
+if (!registered.ok) throw new Error(registered.error.issues[0].code);
 
 const signIn = rp.authenticationOptions();
-const response = await authenticator.signIn(signIn.options); // the newest credential it holds for the RP ID
+const signedIn = await rp.verifyAuthentication(await authenticator.signIn(signIn.options), {
+  challenge: signIn.challenge,
+  credential: registered.value.credential,
+  userHandle: null, // a discoverable sign-in; a known user's handle otherwise
+});
 ```
 
-By default it makes passkeys: discoverable, with the user verified, no signature counter, and not synced. `verifiesUser: false`, `synced: true` and `counter: true` change that, `algorithms` limits the keys it makes, and `origin` changes the origin it reports, which is `https://` and the RP ID otherwise. Like a browser, `register` rejects with a `DOMException` named `InvalidStateError` when the options exclude a credential it holds, and `signIn` with one named `NotAllowedError` when it holds no credential the options allow. A response is a plain object, so a test can change any member of it to check a refusal.
+`register` acts as `navigator.credentials.create()` followed by `credential.toJSON()`, and `signIn` as `navigator.credentials.get()` followed by the same. `signIn` uses the newest credential the authenticator holds for the RP ID that the options allow, so one authenticator can hold credentials for several accounts and sites.
 
-## Imports
+It keeps its credentials in memory for as long as the object lives.
 
-| Import                       | What it is for                                                                                                                     |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `@codenhub/webauthn`         | `createRelyingParty` and `createUserHandle`, with the options, result, issue and credential record types.                          |
-| `@codenhub/webauthn/testing` | `createAuthenticator`, a software authenticator for tests, with its options and the response types it returns. Not for production. |
+## Options
+
+By default it makes passkeys: discoverable, with the user verified, no signature counter, and not synced.
+
+| Option         | Default                  | What it changes                                                                               |
+| -------------- | ------------------------ | --------------------------------------------------------------------------------------------- |
+| `verifiesUser` | `true`                   | `false` reports the user present but not verified, as a security key without a PIN does.      |
+| `synced`       | `false`                  | `true` makes credentials backup eligible and backed up, as a password manager's passkeys are. |
+| `counter`      | `false`                  | `true` keeps a signature counter starting at 1, as many security keys do.                     |
+| `algorithms`   | all four                 | The algorithms it can make keys for. It takes the first one the options offer.                |
+| `origin`       | `https://` and the RP ID | The origin the client data reports, such as a subdomain or `http://localhost:5173`.           |
+| `discoverable` | `true`                   | `false` makes credentials as a security key used as a second factor does: see below.          |
+
+## Security keys as a second factor
+
+With `discoverable: false`, the authenticator makes credentials that are not stored on it, as a security key used after a password does. Such a credential signs in only when the options list it in `allow`, and the response leaves out the user handle, as a browser does. A discoverable sign-in, with no `allow`, rejects with `NotAllowedError`, since the browser would find nothing to offer.
+
+```ts
+const secondFactor = createRelyingParty({ ...settings, residentKey: "discouraged", userVerification: "discouraged" });
+const key = createAuthenticator({ discoverable: false, verifiesUser: false });
+
+const signIn = secondFactor.authenticationOptions({ allow: [credential] });
+const result = await secondFactor.verifyAuthentication(await key.signIn(signIn.options), {
+  challenge: signIn.challenge,
+  credential,
+  userHandle: account.webauthnUserHandle, // the account from the password step
+});
+```
+
+The registration result's `discoverable` is `false` for its credentials.
+
+## Testing refusals
+
+A response is a plain object, so a test changes one member of it to check that your code refuses it:
+
+```ts
+const response = await authenticator.signIn(signIn.options);
+const result = await rp.verifyAuthentication({ ...response, response: { ...response.response, signature: "AAAA" } }, { challenge: signIn.challenge, credential: registered.value.credential, userHandle: null });
+expect(result).toMatchObject({ ok: false, error: { issues: [{ code: "bad_signature" }] } });
+```
+
+Other cases take an option or a changed record instead: an authenticator with `origin: "https://evil.example"` tests `wrong_origin`, and a sign-in checked against a record with a higher counter than the authenticator's, such as `{ ...credential, signCount: 1000 }`, tests `counter_regressed`.
+
+## Errors it raises
+
+Like a browser, it rejects with a `DOMException`:
+
+- `register` with `InvalidStateError` when the options exclude a credential it holds, and with `NotSupportedError` when they offer none of its algorithms.
+- `signIn` with `NotAllowedError` when it holds no credential the options allow.
+
+## Not for production
+
+It signs anything it is asked to, keeps its private keys in memory, and never asks anyone anything. That is exactly what a test wants and exactly what a server must never ship, so import it only from test code.
+
+This is the last page. To go back over the flow, start again from [the overview](docs/index.md).
