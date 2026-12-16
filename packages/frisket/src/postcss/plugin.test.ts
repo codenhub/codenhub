@@ -598,6 +598,27 @@ describe("frisket/postcss: a stylesheet compiled from Sass, Less, or Stylus", ()
     },
   );
 
+  // As Turbopack names it: relative to the project, which PostCSS resolves from the working directory, with `.css` added.
+  it.each(["src/app.scss", "src/app.sass", "src/app.less", "src/app.styl"])(
+    "trims %s in place where the build names it with .css added, a file that does not exist",
+    async (name) => {
+      await writeFiles({ "index.html": '<p class="widget"></p>', [name]: "" });
+
+      const { css } = await run(COMPILED, { sources: [cssFile(name)] }, `${name}.css`);
+
+      expect(css).toBe(".widget{color:red}");
+    },
+  );
+
+  it.each(["src/app.css", "src/other.scss.css"])(
+    "leaves %s whole, which names no listed file with .css added",
+    async (from) => {
+      await writeFiles({ "index.html": '<p class="widget"></p>', "src/app.scss": "", "src/other.scss": "" });
+
+      expect((await run(COMPILED, { sources: [cssFile("src/app.scss")] }, from)).css).toBe(COMPILED);
+    },
+  );
+
   it("reads its classes from the CSS handed over in each run", async () => {
     await writeFiles({ "index.html": '<p class="widget badge"></p>', "src/app.scss": "" });
     const plugin = frisket({ sources: [cssFile("src/app.scss")] });

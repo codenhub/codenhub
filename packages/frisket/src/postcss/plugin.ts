@@ -526,18 +526,33 @@ function importsOf(root: Root): Import[] {
 
 // The `css(file)` source of the stylesheet `from`, matched by the file as the system resolves it.
 function listedAs(replaced: readonly Replaced[], from: string): Source | undefined {
-  let file: string;
+  /* Then, for a name with `.css` after a Sass, Less, or Stylus ending, the
+     file it names without it: Turbopack names the CSS it compiles from
+     `app.scss` as `app.scss.css`, which does not exist. */
+  const names = COMPILED_NAME.test(from) ? [from, from.slice(0, -".css".length)] : [from];
 
-  try {
-    file = fs.realpathSync.native(from);
-  } catch {
-    return undefined;
+  for (const name of names) {
+    let file: string;
+
+    try {
+      file = fs.realpathSync.native(name);
+    } catch {
+      continue;
+    }
+
+    const listed = replaced.find(
+      (candidate) => (candidate.file ?? candidate.resolved) === file && stylesheetOf(candidate.source) !== undefined,
+    )?.source;
+
+    if (listed !== undefined) {
+      return listed;
+    }
   }
 
-  return replaced.find(
-    (candidate) => (candidate.file ?? candidate.resolved) === file && stylesheetOf(candidate.source) !== undefined,
-  )?.source;
+  return undefined;
 }
+
+const COMPILED_NAME = /\.(?:scss|sass|less|styl|stylus)\.css$/i;
 
 /* Whether an import names what a source replaces: a package by its exact
    name, a file by the file `target` is, the one the import reaches from the
