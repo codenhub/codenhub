@@ -67,8 +67,8 @@ name. With a stylesheet named, the config is optional, and so are its sources:
 with none, --bundle trims each stylesheet of the project the one named imports.
 With no stylesheet named and no sources, it builds each stylesheet the
 project's pages link, into the folder --output names, at its path in the
-project. A config file that exports a list of configs writes one stylesheet for each, to
-its own output.
+project. A config file that exports a list of configs writes one stylesheet
+for each, to its own output.
 
 why reads the same inputs and writes nothing. It says where the project shows
 the query, a name such as .card, table, #main, or [data-state], or a whole
@@ -93,7 +93,8 @@ Options:
   --pages <glob>         Built HTML pages to check, for check only, for each
                          config that names no pages. Repeat for more globs.
                          Quote each glob.
-  -o, --output <file>    Stylesheet to write, in place of the config's output.
+  -o, --output <file>    Stylesheet to write, in place of the config's output,
+                         or the folder for the stylesheets the pages link.
                          Parent directories are created. Not with a list of
                          configs, each of which names its own.
   --report <file>        Also write what was removed, and why, as JSON, in
