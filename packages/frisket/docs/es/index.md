@@ -88,4 +88,4 @@ Lee estas páginas en orden la primera vez, y después salta de una a otra, como
 
 [Herramientas de build](./build-tools/index.md) tiene una página para cada herramienta de build común, de Astro y Next.js a Django y Eleventy, con la configuración que lee esa herramienta, probada con la versión que nombra.
 
-Cuando necesites la firma exacta de un export, la [referencia de la API](../reference/index.md) enumera cada export de `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss` y `frisket/browser`.
+Cuando necesites la firma exacta de un export, la [referencia de la API](../reference/index.md) (en inglés) enumera cada export de `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss` y `frisket/browser`.

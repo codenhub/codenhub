@@ -2,7 +2,7 @@
 title: Bulma
 description: La lista de keep para Bulma 1, las clases is-active e is-clipped que añaden los scripts de un proyecto para abrir el menú de una navbar, un modal o un menú desplegable, y cuándo no hace falta ninguna lista.
 order: 2
-source: f055ced127747e9b9108882e394b47d75e639d2e
+source: 9f85d9a2fa2a35c4670e583818e9e04881d4a30e
 ---
 
 # Bulma
@@ -45,7 +45,7 @@ export default {
 
 Con la lista, y también con el script en `content` en lugar de la lista, la hamburguesa, el modal y el menú desplegable mostraron cada uno los estilos calculados del `bulma.css` sin recortar; sin ninguna de las dos cosas, cada uno se quedó cerrado. `bulma.css` ocupa 763 923 bytes; la copia recortada para esa página, sin minificar, fue de 153 457 bytes sin la lista y de 154 766 bytes con ella.
 
-Otras clases de estado, como `.is-loading` en un botón que espera una petición, también las añaden scripts tuyos. Siguen la misma regla: enumerados en `content`, no necesitan nada; servidos desde otro sitio, van en `keep`.
+Otras clases de estado, como `.is-loading` en un botón que espera una petición, también las añaden scripts tuyos. Siguen la misma regla: con el script que añade una de ellas enumerado en `content`, la clase no necesita nada; con ese script servido desde otro sitio, la clase va en `keep`.
 
 ## Sus propiedades personalizadas
 

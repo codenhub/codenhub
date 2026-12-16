@@ -2,7 +2,7 @@
 title: Rsbuild
 description: Añade frisket/postcss a un proyecto de Rsbuild con un postcss.config.mjs, que Rsbuild lee por su cuenta.
 order: 9
-source: c4747f99e61e0fa607cfadd5d4d67d0aa7745566
+source: f6b5a6550be0dc682156d10d6a51d91396ec8c55
 ---
 
 # Rsbuild
@@ -11,7 +11,7 @@ Rsbuild ejecuta PostCSS sobre cada hoja de estilos y lee `postcss.config.mjs` po
 
 ## Configuración
 
-Instala `frisket`:
+Instala `frisket` y `postcss`:
 
 ```sh
 npm install -D frisket postcss

@@ -60,8 +60,8 @@ El comando se niega a sobrescribir un archivo que no escribió, y todas las vía
 - [Componer clases](docs/composing.md): `@compose`, para una clase propia construida a partir de las clases de tus sources.
 - [Escribir un source](docs/es/writing-a-source.md): la interfaz `Source` y los helpers, para autores de paquetes.
 - [Solución de problemas](docs/es/troubleshooting.md): una regla que falta, una regla que debería haber desaparecido y cada mensaje de error.
-- [Referencia de la API](docs/reference/index.md): cada export de `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss` y `frisket/browser`.
-- [Registro de cambios](docs/changelog/index.md): qué cambió en cada versión.
+- [Referencia de la API](docs/reference/index.md) (en inglés): cada export de `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss` y `frisket/browser`.
+- [Registro de cambios](docs/changelog/index.md) (en inglés): qué cambió en cada versión.
 
 ## Requisitos
 

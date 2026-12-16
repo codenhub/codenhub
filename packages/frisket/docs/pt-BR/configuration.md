@@ -2,7 +2,7 @@
 title: Configuração
 description: O arquivo de configuração, os sources, content, keep, languages e output que ele lista, e css(file) para uma folha de estilos sua.
 order: 1
-source: 7689358306c8bcffe3f3ce41d1087eee75ddaba0
+source: 25cf2c3c8231af81463d7921cb32cf5760ce7c11
 ---
 
 # Configuração
@@ -121,7 +121,7 @@ O glob é comparado com o caminho de cada arquivo a partir da pasta da qual as e
 
 Uma entrada `!` não nomeia nenhum arquivo a ler, então o comando ainda precisa de uma que nomeie. Uma entrada cujos arquivos uma entrada `!` deixa todos de fora falha, nomeando-a, assim como uma entrada `!` que nomeia uma pasta, já que um glob nomeia arquivos: escreva `!stories/**`, não `!stories`. Uma entrada `!` que não corresponde a nenhum arquivo não tem problema, então um mesmo arquivo de configuração serve a projetos que ainda não têm stories. Na linha de comando, coloque uma entrada `!` entre aspas simples, como em `-c '!**/*.stories.*'`, já que um Bash ou um Zsh interativo lê `!` entre aspas duplas como o histórico dele.
 
-`content` precisa ser um array de strings, e nenhuma delas pode ser vazia; qualquer outra coisa falha nomeando o plugin, com um exemplo da forma certa. Um `!` sem glob depois dele, ou um segundo `!`, também falha.
+`content` precisa ser um array de strings, e nenhuma delas pode ser vazia; qualquer outra coisa falha, e o erro de um plugin mostra a forma certa. Um `!` sem glob depois dele, ou um segundo `!`, também falha.
 
 ## `keep`
 
@@ -398,6 +398,8 @@ Como uma regra é avaliada:
 
 `file` é lido em relação ao diretório de trabalho: onde você roda o `frisket build`, o `vite` ou o build com PostCSS. Rode-os a partir da raiz do projeto, ou o caminho vai nomear outro arquivo. Um arquivo que não pode ser lido interrompe o build com `cannot read ./src/vendor/widgets.css: ENOENT: …`.
 
+O source acompanha as edições: ele lê a folha de estilos na primeira vez em que é consultado sobre uma classe. O plugin de Vite a lê de novo quando ela muda, e o plugin de PostCSS a cada execução, então uma edição na própria folha de estilos chega à cópia reduzida como uma edição num template. O comando a lê a cada execução.
+
 A folha de estilos de um pacote é listada pelo caminho dela dentro do `node_modules`, como `./node_modules/bootstrap/dist/css/bootstrap.css`. `file` é um caminho, não um nome de pacote, então `bootstrap/dist/css/bootstrap.css` nomeia uma pasta `bootstrap` no projeto, e falha com uma dica quando ela não existe:
 
 ```text
@@ -482,8 +484,6 @@ Dentro do module:
 - Elementos, ids e atributos são avaliados como em qualquer folha de estilos, e o [`keep`](#keep) também mantém as classes de um module.
 
 A cópia reduzida do plugin de Vite mantém o final `.module.css`, então o Vite continua reescrevendo os nomes de classe dela e o importador recebe o mesmo objeto. O [`frisket why`](command.md#por-que-uma-regra-ficou-ou-saiu) nomeia os arquivos que importam um module e leem a classe.
-
-O source acompanha as edições: ele lê a folha de estilos na primeira vez em que é consultado sobre uma classe. O plugin de Vite a lê de novo quando ela muda, e o plugin de PostCSS a cada execução, então uma edição na própria folha de estilos chega à cópia reduzida como uma edição num template. O comando a lê a cada execução.
 
 ### O que ela não faz
 

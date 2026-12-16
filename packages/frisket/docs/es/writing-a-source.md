@@ -130,7 +130,7 @@ Como peer, `frisket` es la copia que instaló el proyecto, así que tu source y 
 
 ## Los helpers
 
-`frisket/source` exporta las piezas que usa el propio `frisket`, para que un source escriba reglas como lo hace cualquier otro source, y el tipo `Source`. Cada una aparece en la [referencia de la API](../reference/source.md) con su firma completa. La configuración de un proyecto nunca las necesita, y por eso viven aparte del propio `frisket`.
+`frisket/source` exporta las piezas que usa el propio `frisket`, para que un source escriba reglas como lo hace cualquier otro source, y el tipo `Source`. Cada una aparece en la [referencia de la API](../reference/source.md) (en inglés) con su firma completa. La configuración de un proyecto nunca las necesita, y por eso viven aparte del propio `frisket`.
 
 ### Leer y recortar CSS
 

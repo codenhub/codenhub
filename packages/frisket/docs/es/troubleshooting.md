@@ -2,7 +2,7 @@
 title: Solución de problemas
 description: Una regla que falta, una regla que debería haberse ido, una entrada de content que no coincide con nada, y dónde se explica cada error.
 order: 8
-source: c0fe8e8977d34f08be18b04c8644394e04133dcc
+source: 8752197d7287b93436f171f05e59f284c3140ab9
 ---
 
 # Solución de problemas
@@ -77,7 +77,7 @@ Sin `sources`, los plugins recortan las hojas de estilos de tu proyecto a las qu
 - **Está en `public/`,** que Vite copia tal cual, sin ningún import. Muévela junto a tus scripts e impórtala, como `import "./app.css";`.
 - **Es Sass, Less o Stylus.** Sin `sources`, solo se recorta un archivo `.css`. Enumera tu hoja de estilos, como `sources: [css("./src/app.scss")]`, y el plugin recorta el CSS al que se compila, como describe [Una hoja de estilos Sass, Less o Stylus](./configuration.md#una-hoja-de-estilos-sass-less-o-stylus).
 
-PostCSS nunca se entera de que un build terminó, así que dice `the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.` solo cuando la carpeta en la que se ejecuta no contiene ningún archivo `.css` fuera de `node_modules` y de lo que excluye `.gitignore`. Ejecuta el build desde la raíz del proyecto, o enumera la hoja de estilos.
+PostCSS nunca se entera de que un build terminó, así que dice `the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.` solo cuando la carpeta en la que se ejecuta no contiene ningún archivo `.css`, sin contar `node_modules` ni lo que excluye `.gitignore`. Ejecuta el build desde la raíz del proyecto, o enumera la hoja de estilos.
 
 ## Una hoja de estilos de sources se rechaza o no se puede leer
 
@@ -236,4 +236,4 @@ Una clase dentro de `@compose` acepta las variantes que tus sources enumeran en 
 
 ## Si nada de esto funciona
 
-Escribe un [informe](./configuration.md#report), como `frisket build --report frisket-report.json`: enumera cada selector eliminado y los nombres que le faltan, así que buscar en él el selector de la regla te dice qué nombre mostrar en un archivo o añadir a `keep`. O genera con `frisket build --no-minify` y lee la salida: contiene exactamente lo que se conservó, una declaración por línea, lo que muestra si se encontró una clase. La [referencia de la API](../reference/index.md) tiene la firma exacta de cada export.
+Escribe un [informe](./configuration.md#report), como `frisket build --report frisket-report.json`: enumera cada selector eliminado y los nombres que le faltan, así que buscar en él el selector de la regla te dice qué nombre mostrar en un archivo o añadir a `keep`. O genera con `frisket build --no-minify` y lee la salida: contiene exactamente lo que se conservó, una declaración por línea, lo que muestra si se encontró una clase. La [referencia de la API](../reference/index.md) (en inglés) tiene la firma exacta de cada export.

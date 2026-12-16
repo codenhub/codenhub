@@ -3,14 +3,14 @@ title: Herramientas de build
 description: Qué vía toma cada herramienta de build hacia frisket, la versión con la que se probó cada configuración y una página por herramienta.
 group: Herramientas de build
 order: 9
-source: 47087e1b759000c55d12f3e612fb7c78ca7fae98
+source: dd2926bd3e98dd369251bf7400fde9eb7b8551b9
 ---
 
 # Herramientas de build
 
 Tu herramienta de build ya ejecuta Vite, ejecuta PostCSS o no ejecuta ninguno. Eso decide cómo se une a ella `frisket`, y las páginas de aquí muestran la configuración para cada herramienta, hasta los nombres de archivo que lee. Cada una se probó en un proyecto nuevo creado con la plantilla inicial de la propia herramienta: un build de producción conservó la regla de una clase que usa una página y eliminó una que ningún archivo nombra, y un build sin `frisket` publicó las dos, para que la prueba significara algo.
 
-Cada página usa el ejemplo recurrente de [la visión general](../index.md#inicio-rápido): una hoja de estilos propia que contiene `.widget` y `.gadget`, y una página que solo muestra `widget`. La hoja de estilos es `widgets.css` en la mayoría de los ejemplos, `app/globals.css` en Next.js y `src/styles.css` en Angular.
+Cada página usa el mismo ejemplo: una hoja de estilos propia que contiene `.widget` y `.gadget`, y una página que solo muestra `widget`. La hoja de estilos es `widgets.css` en la mayoría de los ejemplos, `app/globals.css` en Next.js y `src/styles.css` en Angular.
 
 | Herramienta               | Vía               | Probado con          | Página                                     |
 | ------------------------- | ----------------- | -------------------- | ------------------------------------------ |
