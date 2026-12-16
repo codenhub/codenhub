@@ -6,6 +6,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import postcss, { type AcceptedPlugin } from "postcss";
+import { compile, NodePackageImporter } from "sass";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Config, css as cssFile, type Source } from "../source.ts";
@@ -735,6 +736,24 @@ describe("frisket/postcss: a listed stylesheet of a package", () => {
 
     await expect(run(BOOTSTRAP, { sources: ["bootstrap/dist/css/bootstrap.css"] }, from)).rejects.toThrow(
       /^frisket\/postcss: cannot read bootstrap\/dist\/css\/bootstrap\.css; a package's stylesheet is listed by its path/,
+    );
+  });
+
+  /* Sass compiles in what a `pkg:` URL loads before PostCSS runs, so no import
+     is left to replace; listing the project's own Sass file trims all of it. */
+  it("is trimmed with the Sass file that loads it by a pkg: URL, when that file is listed", async () => {
+    await writeFiles({
+      "index.html": `<button class="btn own">Save</button>`,
+      "src/styles.scss": `@use "pkg:bootstrap/dist/css/bootstrap";\n.own{color:teal}\n.unused{color:gray}\n`,
+    });
+
+    const from = path.join(project, "src", "styles.scss");
+    const compiled = compile(from, { importers: [new NodePackageImporter(project)], style: "compressed" }).css;
+
+    expect(compiled).toBe(`${BOOTSTRAP}.own{color:teal}.unused{color:gray}`);
+    expect((await run(compiled, { sources: [LISTED] }, from)).css).toBe(compiled);
+    expect((await run(compiled, { sources: [cssFile("src/styles.scss")] }, from)).css).toBe(
+      ".btn{color:red}.own{color:teal}",
     );
   });
 });

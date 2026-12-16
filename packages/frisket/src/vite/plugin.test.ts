@@ -708,6 +708,25 @@ describe("frisket/vite: every way an import names a plain stylesheet", () => {
     expect(hasRuleFor(css, "sassy")).toBe(!isTrimmed);
   });
 
+  it("trims what a Sass pkg: URL compiles in, the package's Sass entry too, when the Sass file is listed", async () => {
+    await writeFiles({
+      "node_modules/fixture-css/package.json": JSON.stringify({
+        name: "fixture-css",
+        exports: { ".": { sass: "./scss/index.scss", style: "./dist/widgets.css" } },
+      }),
+      "node_modules/fixture-css/dist/widgets.css": WIDGETS,
+      "node_modules/fixture-css/scss/index.scss": ".sassy{color:red}.unused{color:gray}",
+      "index.html": PAGE(`<p class="sassy">Hi</p>`),
+      "main.js": 'import "./app.scss";',
+      "app.scss": '@use "pkg:fixture-css";',
+    });
+
+    const { css } = await build([cssFile("app.scss")], { ...SASS_PACKAGES(), customLogger: collectingLogger([]) });
+
+    expect(hasRuleFor(css, "sassy")).toBe(true);
+    expect(hasRuleFor(css, "unused")).toBe(false);
+  });
+
   it("leaves a Sass @use to the Sass file beside a listed stylesheet of the same name", async () => {
     await writeFiles({
       "index.html": PAGE(`<p class="widget sassy">Hi</p>`),
