@@ -7,7 +7,7 @@
  */
 import path from "node:path";
 
-import { LAYER_ORDER } from "@codenhub/style-system";
+import { LAYER_ORDER, VARIANTS } from "@codenhub/style-system";
 import { purge, serialize, type Source } from "frisket/source";
 
 import {
@@ -55,7 +55,7 @@ function importsOf(): Map<string, string> {
  * each aesthetic in `aesthetics`, trimmed to the classes found. For an import
  * it replaces, it writes that stylesheet trimmed. Each `@utility` of `/tw`
  * outside the aesthetics can be composed with `@compose`, as Tailwind's
- * `@apply` takes it.
+ * `@apply` takes it, under a variant too, as `md:btn-save`.
  */
 export function styles({ aesthetics = [] }: StylesOptions = {}): Source {
   const imports = importsOf();
@@ -83,6 +83,7 @@ export function styles({ aesthetics = [] }: StylesOptions = {}): Source {
   return {
     name: PACKAGE,
     delivery: { replaces: [...imports.keys()] },
+    variants: VARIANTS,
     isClass(word) {
       const { own, utilities } = read();
 

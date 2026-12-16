@@ -32,7 +32,7 @@ catalog:
   bulma: 1.0.4
   css-select: ^7.0.0
   esbuild: ^0.28.1
-  frisket: ^0.6.0
+  frisket: ^0.7.0
   htmlparser2: ^12.0.0
   jose: ^6.2.18
   oidc-provider: ^9.16.0
@@ -110,5 +110,5 @@ patchedDependencies:
 engineStrict: true
 minimumReleaseAgeExclude:
   - "@codenhub/jwt@0.1.0"
-  - frisket@0.1.0 || 0.2.0 || 0.3.0 || 0.4.0 || 0.5.1 || 0.5.2 || 0.6.0
+  - frisket@0.1.0 || 0.2.0 || 0.3.0 || 0.4.0 || 0.5.1 || 0.5.2 || 0.6.0 || 0.7.0
   - "@codenhub/styles@0.13.0"

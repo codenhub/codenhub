@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { build, css } from "frisket";
 import { frisket } from "frisket/postcss";
 import { type Node, parse, serialize } from "frisket/source";
 import postcss, { type AtRule, type Rule } from "postcss";
@@ -68,7 +69,10 @@ async function applied(classes: string): Promise<string> {
 }
 
 async function composed(classes: string): Promise<string> {
-  const { css } = await postcss([frisket({ sources: [styles()] })]).process(`.${OWN}{@compose ${classes}}`, {
+  /* The plugin reads the package for words, and its docs, build and tests name
+     `md:btn-save`, which would write that form too: leave them out. */
+  const content = ["!**/*.md", "!llms*.txt", "!dist/**", "!tests/**"];
+  const { css } = await postcss([frisket({ sources: [styles()], content })]).process(`.${OWN}{@compose ${classes}}`, {
     from: path.join(packageRoot, "app.css"),
   });
 
@@ -96,6 +100,21 @@ describe("@compose with the package's source", () => {
       expect(winners(await composed(classes))).toEqual(winners(await applied(classes)));
     },
   );
+});
+
+describe("@compose under a variant", () => {
+  /* The package's source gives `VARIANTS`, so a project's composed class takes
+     them in markup, as Tailwind's `md:` does on a project's `@utility`. */
+  it("writes md:btn-save under md, and no form the files do not name", async () => {
+    const { css: out } = await build(
+      { sources: [styles(), css("app.css", { text: `.${OWN}{@compose btn primary soft sm}` })] },
+      { cwd: packageRoot, files: [{ path: "index.html", text: `<a class="md:${OWN}">Save</a>` }] },
+    );
+
+    // The minifier writes `min-width:48rem` as `width>=48rem`.
+    expect(out).toMatch(new RegExp(String.raw`@media ?\((?:min-width: ?|width ?>= ?)48rem\) ?\{\.md\\:${OWN}\{`));
+    expect(out).not.toContain(`lg\\:${OWN}`);
+  });
 });
 
 describe("styles().compose", () => {

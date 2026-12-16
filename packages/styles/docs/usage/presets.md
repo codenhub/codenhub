@@ -92,7 +92,7 @@ Without Tailwind, [frisket](https://docs.codenhub.dev/frisket/) builds the same 
 }
 ```
 
-frisket writes the rules of the four classes, in that order, with `.btn-save` in place of each, in the package's own layers, so `btn-save` gets what `@apply` gives it under Tailwind. Every class `@apply` takes from the package can be composed: each component, helper, axis class, and modifier. Tailwind utilities, such as `mt-4`, cannot, even where frisket writes them for your markup, and neither can a variant, such as `md:btn`; write those in your markup. [frisket → Composing classes](https://docs.codenhub.dev/frisket/composing/) has the rules and the errors.
+frisket writes the rules of the four classes, in that order, with `.btn-save` in place of each, in the package's own layers, so `btn-save` gets what `@apply` gives it under Tailwind. Every class `@apply` takes from the package can be composed: each component, helper, axis class, and modifier. Tailwind utilities, such as `mt-4`, cannot, even where frisket writes them for your markup, and neither can a variant, such as `md:btn`; write those in your markup. Your class takes the package's variants there too: `class="md:btn-save"` gets the saved button from the `md` breakpoint up, and frisket writes that form only where your files name it. [frisket → Composing classes](https://docs.codenhub.dev/frisket/composing/) has the rules and the errors.
 
 With a compiled stylesheet you link as it is, with no build step, there is neither. Keep the recipe in one place on the other side instead: a template partial, a component in your framework, or a constant such as `const saveButton = "btn primary soft sm"`.
 
