@@ -1,20 +1,25 @@
 // Registration (WebAuthn Level 3 §7.1): the options the browser takes, and the checks on its response.
+import {
+  checkAuthenticatorData,
+  checkClientData,
+  createChallenge,
+  type CredentialDescriptorJSON,
+  decodeMember,
+  equalBytes,
+  MAX_USER_HANDLE_BYTES,
+  readChallenge,
+  readCredentialId,
+  readDescriptor,
+  requireBase64Url,
+  TIMEOUT_MS,
+} from "./ceremony";
 import type { RelyingPartyConfig } from "./config";
-import { decodeBase64Url, encodeBase64Url } from "./encoding/base64url";
+import { encodeBase64Url } from "./encoding/base64url";
 import { importCoseKey, readCoseKey } from "./keys/cose-key";
-import { readAttestationObject, MAX_ATTESTATION_OBJECT_BYTES } from "./response/attestation-object";
-import { MAX_CREDENTIAL_ID_BYTES, readAuthenticatorData } from "./response/authenticator-data";
-import { MAX_CLIENT_DATA_BYTES, readClientData } from "./response/client-data";
+import { MAX_ATTESTATION_OBJECT_BYTES, readAttestationObject } from "./response/attestation-object";
+import { readAuthenticatorData } from "./response/authenticator-data";
 import { deepFreeze, fail, field, ok } from "./result";
-import type { CredentialRecord, ResidentKey, UserVerification, WebAuthnErr, WebAuthnResult } from "./types";
-
-/** A credential as the browser's options name it: to exclude at registration, or to allow at sign-in. */
-export interface CredentialDescriptorJSON {
-  readonly type: "public-key";
-  /** The credential ID, as base64url. */
-  readonly id: string;
-  readonly transports?: readonly string[];
-}
+import type { CredentialRecord, ResidentKey, UserVerification, WebAuthnResult } from "./types";
 
 /**
  * Registration options in the JSON form `PublicKeyCredential.parseCreationOptionsFromJSON()` takes. Send
@@ -86,12 +91,6 @@ export interface Registration {
   readonly discoverable: boolean | undefined;
 }
 
-const CHALLENGE_BYTES = 32;
-const MIN_CHALLENGE_BYTES = 16;
-const MAX_CHALLENGE_BYTES = 64;
-const MAX_USER_HANDLE_BYTES = 64;
-// What Level 3 §5.4.1 recommends when user verification is required, and enough when it is not.
-const TIMEOUT_MS = 300_000;
 const MAX_TRANSPORTS = 8;
 const MAX_TRANSPORT_LENGTH = 32;
 
@@ -108,12 +107,7 @@ const ATTESTATION_FORMATS: ReadonlySet<string> = new Set([
   "compound",
 ]);
 
-const CLIENT_DATA_PATH = ["response", "clientDataJSON"];
 const ATTESTATION_PATH = ["response", "attestationObject"];
-
-export function createChallenge(): string {
-  return encodeBase64Url(crypto.getRandomValues(new Uint8Array(CHALLENGE_BYTES)));
-}
 
 export function registrationOptions(config: RelyingPartyConfig, input: RegistrationOptionsInput): RegistrationStart {
   const user = field(input, "user");
@@ -150,48 +144,14 @@ export function registrationOptions(config: RelyingPartyConfig, input: Registrat
   return deepFreeze({ options, challenge });
 }
 
-export function readDescriptor(record: unknown): CredentialDescriptorJSON {
-  const id = field(record, "id");
-  const transports = field(record, "transports");
-  requireBase64Url(id, MAX_CREDENTIAL_ID_BYTES, "each credential must have the id of a stored credential record");
-  if (transports === undefined) {
-    return { type: "public-key", id: id as string };
-  }
-  if (!Array.isArray(transports) || !transports.every((transport) => typeof transport === "string")) {
-    throw new TypeError("a credential's transports must be an array of strings");
-  }
-  return { type: "public-key", id: id as string, transports: [...transports] };
-}
-
-export function requireBase64Url(value: unknown, maxBytes: number, message: string): void {
-  const bytes = decodeBase64Url(value, maxBytes);
-  if (typeof bytes === "string" || bytes.length === 0) {
-    throw new TypeError(message);
-  }
-}
-
 function readExpected(expected: unknown): ExpectedRegistration {
-  const challenge = field(expected, "challenge");
+  const challenge = readChallenge(
+    field(expected, "challenge"),
+    "challenge must be the challenge registrationOptions() returned",
+  );
   const userHandle = field(expected, "userHandle");
-  const bytes = decodeBase64Url(challenge, MAX_CHALLENGE_BYTES);
-  if (typeof bytes === "string" || bytes.length < MIN_CHALLENGE_BYTES) {
-    throw new TypeError("challenge must be the challenge registrationOptions() returned");
-  }
   requireBase64Url(userHandle, MAX_USER_HANDLE_BYTES, "userHandle must be the user handle the options named");
-  return { challenge: challenge as string, userHandle: userHandle as string };
-}
-
-// A base64url member of the response, decoded within its limit, or the failure naming where and why.
-function decodeMember(
-  value: unknown,
-  maxBytes: number,
-  path: readonly string[],
-): Uint8Array<ArrayBuffer> | WebAuthnErr {
-  const bytes = decodeBase64Url(value, maxBytes);
-  if (bytes === "too_large") {
-    return fail("too_large", path, { maximum: maxBytes });
-  }
-  return bytes === "malformed" ? fail("malformed", path) : bytes;
+  return { challenge, userHandle: userHandle as string };
 }
 
 export async function verifyRegistration(
@@ -200,43 +160,14 @@ export async function verifyRegistration(
   expectedInput: unknown,
 ): Promise<WebAuthnResult<Registration>> {
   const expected = readExpected(expectedInput);
-  if (typeof response !== "object" || response === null || Array.isArray(response)) {
-    return fail("malformed");
-  }
-  if (field(response, "type") !== "public-key") {
-    return fail("wrong_credential_type", ["type"]);
-  }
-  const rawId = decodeMember(field(response, "rawId"), MAX_CREDENTIAL_ID_BYTES, ["rawId"]);
+  const rawId = readCredentialId(response);
   if (!(rawId instanceof Uint8Array)) {
     return rawId;
   }
-  // `rawId` decoded, so it is canonical base64url, and equal text means equal bytes.
-  if (field(response, "id") !== field(response, "rawId")) {
-    return fail("credential_id_mismatch", ["id"]);
-  }
-
   const body = field(response, "response");
-  const clientDataJSON = decodeMember(field(body, "clientDataJSON"), MAX_CLIENT_DATA_BYTES, CLIENT_DATA_PATH);
-  if (!(clientDataJSON instanceof Uint8Array)) {
-    return clientDataJSON;
-  }
-  const clientData = readClientData(clientDataJSON);
-  if (!clientData.ok) {
-    return fail(clientData.reason, CLIENT_DATA_PATH);
-  }
-  const { type, challenge, origin, crossOrigin, topOrigin } = clientData.value;
-  if (type !== "webauthn.create") {
-    return fail("wrong_ceremony", CLIENT_DATA_PATH);
-  }
-  // Both are canonical base64url when they match, so comparing the text compares the bytes.
-  if (challenge !== expected.challenge) {
-    return fail("wrong_challenge", CLIENT_DATA_PATH);
-  }
-  if (!config.origins.has(origin)) {
-    return fail("wrong_origin", CLIENT_DATA_PATH);
-  }
-  if (crossOrigin && (topOrigin === undefined || !config.topOrigins.has(topOrigin))) {
-    return fail("cross_origin", CLIENT_DATA_PATH);
+  const clientData = checkClientData(config, field(body, "clientDataJSON"), "webauthn.create", expected.challenge);
+  if (!(clientData instanceof Uint8Array)) {
+    return clientData;
   }
 
   const attestationBytes = decodeMember(
@@ -255,19 +186,11 @@ export async function verifyRegistration(
   if (!authData.ok) {
     return fail(authData.reason, ATTESTATION_PATH);
   }
-  const { rpIdHash, flags, signCount, attestedCredential } = authData.value;
-  if (!equalBytes(rpIdHash, await sha256(config.id))) {
-    return fail("wrong_rp_id", ATTESTATION_PATH);
+  const refused = await checkAuthenticatorData(config, authData.value, ATTESTATION_PATH);
+  if (refused !== undefined) {
+    return refused;
   }
-  if (!flags.userPresent) {
-    return fail("user_not_present", ATTESTATION_PATH);
-  }
-  if (config.userVerification === "required" && !flags.userVerified) {
-    return fail("user_not_verified", ATTESTATION_PATH);
-  }
-  if (flags.backupState && !flags.backupEligible) {
-    return fail("invalid_flags", ATTESTATION_PATH);
-  }
+  const { flags, signCount, attestedCredential } = authData.value;
   if (attestedCredential === undefined) {
     return fail("malformed", ATTESTATION_PATH);
   }
@@ -334,12 +257,4 @@ function readTransports(value: unknown): string[] {
 function formatUuid(bytes: Uint8Array): string {
   const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
-export function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
-  return left.length === right.length && left.every((byte, index) => byte === right[index]);
-}
-
-export async function sha256(text: string): Promise<Uint8Array> {
-  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 }

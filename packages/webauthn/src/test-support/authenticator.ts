@@ -73,7 +73,7 @@ async function generate(algorithm: WebAuthnAlgorithm): Promise<TestKey> {
   return { algorithm, cose: encodeCbor(new Map(entries)), privateKey: pair.privateKey };
 }
 
-export const concat = (...parts: readonly (Uint8Array | readonly number[])[]): Uint8Array =>
+export const concat = (...parts: readonly (Uint8Array | readonly number[])[]): Uint8Array<ArrayBuffer> =>
   Uint8Array.from(parts.flatMap((part) => [...part]));
 
 export async function sha256(text: string): Promise<Uint8Array> {
@@ -109,6 +109,7 @@ export type RegistrationResponse = {
 
 export const DEFAULT_CREDENTIAL_ID = Uint8Array.from({ length: 16 }, (_, index) => 0x40 + index);
 export const DEFAULT_AAGUID = Uint8Array.from({ length: 16 }, (_, index) => index * 17);
+export const USER_HANDLE = encodeBase64Url(Uint8Array.from({ length: 64 }, (_, index) => index));
 
 export async function authenticatorData(input: RegistrationInput): Promise<Uint8Array> {
   const key = input.publicKey ?? (await testKey(input.algorithm ?? "ES256")).cose;
@@ -156,4 +157,109 @@ export async function register(input: RegistrationInput): Promise<RegistrationRe
     clientExtensionResults: { credProps: { rk: true } },
     authenticatorAttachment: "platform",
   };
+}
+
+export type AuthenticationInput = {
+  readonly challenge: string;
+  readonly algorithm?: WebAuthnAlgorithm;
+  // The key that signs, in place of the algorithm's test key.
+  readonly privateKey?: CryptoKey;
+  readonly rpId?: string;
+  readonly flags?: number;
+  readonly signCount?: number;
+  readonly credentialId?: Uint8Array;
+  // The response's user handle, as base64url; null leaves it out.
+  readonly userHandle?: string | null;
+  readonly extensions?: Uint8Array;
+  // The authenticator data to sign, in place of the one built from the members above.
+  readonly authenticatorData?: Uint8Array;
+  // Members of the client data; undefined removes one.
+  readonly clientData?: Readonly<Record<string, unknown>>;
+  // Rewrites the signature the authenticator made, such as its DER encoding.
+  readonly editSignature?: (signature: Uint8Array) => Uint8Array;
+};
+
+export type AuthenticationResponse = {
+  id: string;
+  rawId: string;
+  type: string;
+  response: { clientDataJSON: string; authenticatorData: string; signature: string; userHandle?: string };
+  clientExtensionResults: Record<string, unknown>;
+  authenticatorAttachment?: string;
+};
+
+const SIGN: Record<WebAuthnAlgorithm, AlgorithmIdentifier | EcdsaParams> = {
+  ES256: { name: "ECDSA", hash: "SHA-256" },
+  EdDSA: { name: "Ed25519" },
+  Ed25519: { name: "Ed25519" },
+  RS256: { name: "RSASSA-PKCS1-v1_5" },
+};
+
+export async function authenticate(input: AuthenticationInput): Promise<AuthenticationResponse> {
+  const algorithm = input.algorithm ?? "ES256";
+  const signCount = input.signCount ?? 0;
+  const authData =
+    input.authenticatorData ??
+    concat(
+      await sha256(input.rpId ?? RP_ID),
+      [
+        (input.flags ?? UP | UV) | (input.extensions === undefined ? 0 : ED),
+        signCount >>> 24,
+        (signCount >>> 16) & 0xff,
+        (signCount >>> 8) & 0xff,
+        signCount & 0xff,
+      ],
+      input.extensions ?? [],
+    );
+  const clientData = new TextEncoder().encode(
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries({
+          type: "webauthn.get",
+          challenge: input.challenge,
+          origin: ORIGIN,
+          crossOrigin: false,
+          ...input.clientData,
+        }).filter(([, value]) => value !== undefined),
+      ),
+    ),
+  );
+  const signed = concat(authData, new Uint8Array(await crypto.subtle.digest("SHA-256", clientData)));
+  const privateKey = input.privateKey ?? (await testKey(algorithm)).privateKey;
+  const raw = new Uint8Array(await crypto.subtle.sign(SIGN[algorithm], privateKey, signed));
+  // Web Crypto signs ECDSA as raw `r || s`; authenticators send it DER-encoded.
+  const signature = algorithm === "ES256" ? derSignature(raw) : raw;
+  const id = encodeBase64Url(input.credentialId ?? DEFAULT_CREDENTIAL_ID);
+  const userHandle = input.userHandle === undefined ? USER_HANDLE : input.userHandle;
+  return {
+    id,
+    rawId: id,
+    type: "public-key",
+    response: {
+      clientDataJSON: encodeBase64Url(clientData),
+      authenticatorData: encodeBase64Url(authData),
+      signature: encodeBase64Url(input.editSignature?.(signature) ?? signature),
+      ...(userHandle !== null && { userHandle }),
+    },
+    clientExtensionResults: {},
+    authenticatorAttachment: "platform",
+  };
+}
+
+// A raw `r || s` ECDSA signature as DER: two minimal positive integers in a sequence, or with a needless
+// leading zero on `r` when `padded` is set.
+export function derSignature(raw: Uint8Array, padded = false): Uint8Array {
+  const integer = (bytes: Uint8Array, pad = false): number[] => {
+    let start = 0;
+    while (start < bytes.length - 1 && bytes[start] === 0) {
+      start += 1;
+    }
+    const value = [...bytes.subarray(start)];
+    const minimal = (value[0] as number) >= 0x80 ? [0, ...value] : value;
+    const body = pad ? [0, ...minimal] : minimal;
+    return [0x02, body.length, ...body];
+  };
+  const half = raw.length / 2;
+  const body = [...integer(raw.subarray(0, half), padded), ...integer(raw.subarray(half))];
+  return Uint8Array.from([0x30, body.length, ...body]);
 }

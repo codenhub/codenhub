@@ -1,3 +1,13 @@
+import {
+  type Authentication,
+  type AuthenticationOptionsInput,
+  type AuthenticationStart,
+  authenticationOptions,
+  type ExpectedAuthentication,
+  readAuthentication,
+  type UnverifiedAuthentication,
+  verifyAuthentication,
+} from "./authentication";
 import { readConfig } from "./config";
 import { encodeBase64Url } from "./encoding/base64url";
 import {
@@ -63,6 +73,34 @@ export interface RelyingParty {
    *   handle, a mistake in the calling code rather than in the response.
    */
   verifyRegistration(response: unknown, expected: ExpectedRegistration): Promise<WebAuthnResult<Registration>>;
+  /**
+   * Builds sign-in options with a fresh challenge. Send `options` to the browser's
+   * `PublicKeyCredential.parseRequestOptionsFromJSON()`, and keep `challenge` for checking the response.
+   * Without `allow`, the sign-in is discoverable: the user picks a passkey, and the response names it.
+   *
+   * @throws {TypeError} When an allowed credential has no valid ID.
+   */
+  authenticationOptions(input?: AuthenticationOptionsInput): AuthenticationStart;
+  /**
+   * Reads the credential ID and user handle a sign-in response claims, to find the stored credential record
+   * to pass to {@link verifyAuthentication}. Nothing it returns is verified: use it only for that lookup.
+   *
+   * @param response - The parsed request body. Any value is accepted, and one that is not a sign-in response
+   *   fails with `malformed`.
+   */
+  readAuthentication(response: unknown): WebAuthnResult<UnverifiedAuthentication>;
+  /**
+   * Checks a sign-in response, as `credential.toJSON()` gives it in the browser, against the stored credential
+   * record and every step of WebAuthn Level 3 §7.2 that applies, and returns the updated record to store.
+   *
+   * @param response - The parsed request body. Any value is accepted, and one that is not a sign-in response
+   *   fails with `malformed`.
+   * @returns The frozen sign-in, or the first check that failed.
+   * @throws {TypeError} When `expected` does not hold a challenge from {@link authenticationOptions} and a
+   *   credential record from {@link verifyRegistration} or an earlier sign-in, a mistake in the calling code or
+   *   the store rather than in the response.
+   */
+  verifyAuthentication(response: unknown, expected: ExpectedAuthentication): Promise<WebAuthnResult<Authentication>>;
 }
 
 const USER_HANDLE_BYTES = 64;
@@ -80,6 +118,10 @@ export function createRelyingParty(options: RelyingPartyOptions): RelyingParty {
     registrationOptions: (input: RegistrationOptionsInput) => registrationOptions(config, input),
     verifyRegistration: (response: unknown, expected: ExpectedRegistration) =>
       verifyRegistration(config, response, expected),
+    authenticationOptions: (input?: AuthenticationOptionsInput) => authenticationOptions(config, input),
+    readAuthentication,
+    verifyAuthentication: (response: unknown, expected: ExpectedAuthentication) =>
+      verifyAuthentication(config, response, expected),
   });
 }
 

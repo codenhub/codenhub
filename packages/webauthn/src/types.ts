@@ -42,7 +42,13 @@ export type WebAuthnIssueCode =
   | "unsupported_algorithm"
   | "algorithm_not_offered"
   | "invalid_key"
-  | "unsupported_attestation";
+  | "unsupported_attestation"
+  // The stored credential, at sign-in
+  | "credential_not_allowed"
+  | "wrong_user"
+  | "backup_eligibility_changed"
+  | "bad_signature"
+  | "counter_regressed";
 
 /**
  * One reason a response was refused. It never holds a value taken from the response, such as a challenge,
