@@ -3,14 +3,14 @@ title: Ferramentas de build
 description: Qual rota cada ferramenta de build segue até o frisket, a versão com que cada configuração foi testada, e uma página por ferramenta.
 group: Ferramentas de build
 order: 9
-source: 47087e1b759000c55d12f3e612fb7c78ca7fae98
+source: dd2926bd3e98dd369251bf7400fde9eb7b8551b9
 ---
 
 # Ferramentas de build
 
 A sua ferramenta de build já roda o Vite, roda o PostCSS, ou não roda nenhum dos dois. É isso que decide como o `frisket` entra nela, e as páginas aqui mostram a configuração para cada ferramenta, até os nomes dos arquivos que ela lê. Cada uma foi testada num projeto novo criado com o starter da própria ferramenta: um build de produção manteve a regra de uma classe que uma página usa e descartou uma que nenhum arquivo nomeia, e um build sem o `frisket` entregou as duas, para que o teste valesse alguma coisa.
 
-Toda página usa o exemplo que acompanha [a visão geral](../index.md#início-rápido), uma folha de estilos sua com `.widget` e `.gadget`, e uma página que mostra só `widget`. A folha de estilos é `widgets.css` na maioria dos exemplos, `app/globals.css` no Next.js e `src/styles.css` no Angular.
+Toda página usa o mesmo exemplo: uma folha de estilos sua com `.widget` e `.gadget`, e uma página que mostra só `widget`. A folha de estilos é `widgets.css` na maioria dos exemplos, `app/globals.css` no Next.js e `src/styles.css` no Angular.
 
 | Ferramenta                 | Rota              | Testado com          | Página                                             |
 | -------------------------- | ----------------- | -------------------- | -------------------------------------------------- |

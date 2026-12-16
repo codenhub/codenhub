@@ -2,7 +2,7 @@
 title: Solução de problemas
 description: Uma regra que falta, uma regra que deveria ter saído, uma entrada de content que não casa com nada, e onde cada erro é explicado.
 order: 8
-source: c0fe8e8977d34f08be18b04c8644394e04133dcc
+source: 8752197d7287b93436f171f05e59f284c3140ab9
 ---
 
 # Solução de problemas
@@ -77,7 +77,7 @@ Sem `sources`, os plugins reduzem as folhas de estilos do seu projeto a que um i
 - **Ela está em `public/`,** que o Vite copia como está, sem import. Mova-a para perto dos seus scripts e importe-a, como `import "./app.css";`.
 - **Ela é Sass, Less ou Stylus.** Sem `sources`, só um arquivo `.css` é reduzido. Liste a sua folha de estilos, como `sources: [css("./src/app.scss")]`, e o plugin reduz o CSS em que ela é compilada, como descreve [Uma folha de estilos Sass, Less ou Stylus](configuration.md#uma-folha-de-estilos-sass-less-ou-stylus).
 
-O PostCSS nunca fica sabendo que um build terminou, então ele só diz `the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.` quando a pasta em que roda não tem nenhum arquivo `.css` fora do `node_modules` e do `.gitignore`. Rode o build a partir da raiz do projeto, ou liste a folha de estilos.
+O PostCSS nunca fica sabendo que um build terminou, então ele só diz `the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.` quando a pasta em que roda não tem nenhum arquivo `.css`, deixando de fora o `node_modules` e o que o `.gitignore` exclui. Rode o build a partir da raiz do projeto, ou liste a folha de estilos.
 
 ## Uma folha de estilos em sources é recusada ou não pode ser lida
 

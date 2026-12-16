@@ -2,7 +2,7 @@
 title: Nuxt
 description: Adicione o frisket/vite a um projeto Nuxt pela chave vite do nuxt.config.ts, importe a folha de estilos a partir de um componente, e nomeie no content os arquivos fora de app/.
 order: 3
-source: cb26b7f722390925af9f2616cb5f75edb7deb5a9
+source: 8a997954adcbaac768eb055407c4d4121669cbeb
 ---
 
 # Nuxt
@@ -67,7 +67,7 @@ Rode `npm run build`. A folha de estilos em `.output/public/_nuxt/`, chamada `en
 
 ```js
 export default {
-  sources: [css("./app/assets/widgets.css")],
+  sources: ["./app/assets/widgets.css"],
   content: ["../shared/**/*.ts"],
 };
 ```

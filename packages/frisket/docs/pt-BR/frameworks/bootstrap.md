@@ -2,7 +2,7 @@
 title: Bootstrap
 description: A lista de keep para o Bootstrap 5, as classes e os atributos que os scripts dele adicionam em tempo de execução, para que um dropdown, modal, collapse, tooltip, offcanvas ou carousel reduzido continue funcionando.
 order: 1
-source: 192b9064131d23d820074c3ddbc00f89df918716
+source: 560675b81632802128546cc19a2cdc9c997d911f
 ---
 
 # Bootstrap
@@ -49,7 +49,7 @@ export default {
 
 Com um plugin, o `sources` nomeia o arquivo que o seu código importa, e só ele. O Bootstrap entrega a folha de estilos dele tanto como `bootstrap.css` quanto como o minificado `bootstrap.min.css`. Liste o `bootstrap.css` e importe o `bootstrap.min.css`, e o plugin deixa esse import em paz, então o arquivo minificado vai inteiro; o [plugin de Vite](../vite.md#quando-nenhum-import-chega-a-uma-folha-de-estilos-listada) também avisa que nenhum import chegou ao `bootstrap.css`. Importe o arquivo que você lista, como `import "bootstrap/dist/css/bootstrap.css"`, e deixe o seu bundler minificá-lo.
 
-A lista é a mesma em todas as rotas: o comando, como aqui, o [plugin de Vite](../vite.md) e o [plugin de PostCSS](../../postcss.md) (em inglês). Cada entrada mantém só as regras para as quais só faltava ela, então `.show` mantém `.dropdown-menu.show` numa página com um dropdown, e nada do carousel numa página sem um.
+A lista é a mesma em todas as rotas: o comando, como aqui, o [plugin de Vite](../vite.md) e o [plugin de PostCSS](../../postcss.md) (em inglês). Uma entrada só mantém uma regra quando a página já usa todo o resto de que a regra precisa, então `.show` mantém `.dropdown-menu.show` numa página com um dropdown, e nada do carousel numa página sem um.
 
 ## O que cada entrada mantém funcionando
 

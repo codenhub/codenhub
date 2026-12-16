@@ -2,7 +2,7 @@
 title: webpack
 description: Rode o frisket/postcss no webpack pelo postcss-loader, e mantenha a saída do build fora do watcher do webpack.
 order: 7
-source: faa6f722f3a0e4cd3bd97643b568988a03cd5dd9
+source: 3fe18a4e2f1d1bb6f543fd8b4e9ad4a2479d12ba
 ---
 
 # webpack
@@ -39,7 +39,7 @@ export default {
 };
 ```
 
-Coloque o `postcss-loader` por último na regra de CSS, para que ele rode primeiro, e mantenha a saída do build fora do watcher. Sim, por último, para que ele rode primeiro; o webpack tem lá os motivos dele. A extensão `.cjs` mantém essa configuração em CommonJS num projeto cujo `package.json` define `"type": "module"`, e o webpack a encontra por conta própria.
+Coloque o `postcss-loader` por último na regra de CSS, para que ele rode primeiro, e mantenha a saída do build fora do watcher, como mostra [O que saber](#o-que-saber). Sim, por último, para que ele rode primeiro; o webpack tem lá os motivos dele. A extensão `.cjs` mantém essa configuração em CommonJS num projeto cujo `package.json` define `"type": "module"`, e o webpack a encontra por conta própria.
 
 Substitua a configuração de webpack do seu projeto por este arquivo. Apague um `webpack.config.js` se o seu projeto tiver um, como o que o `create-webpack-app` gera: o webpack carrega o `webpack.config.js` antes do `webpack.config.cjs`, então este arquivo seria ignorado e a folha de estilos iria inteira.
 
@@ -82,7 +82,7 @@ O `npx webpack --watch` faz o build de novo quando um arquivo que nomeia uma cla
 
 **Adicione a saída ao `.gitignore`, ou o watch nunca para.** O plugin lê todo arquivo do projeto que o `.gitignore` não exclui, e diz ao webpack que depende de cada pasta que leu, para que um template que você edita dispare um build. Um bundle antigo em `dist` que nomeia uma classe mantém a regra dela, e a saída de cada build dispara o próximo. Se a saída precisar ficar fora do `.gitignore`, `watchOptions: { ignored: "**/dist" }` interrompe o ciclo, mas não as regras velhas.
 
-**Escreva o [relatório](../configuration.md#report) onde o watch não olha.** O plugin o escreve depois de cada folha de estilos que ele altera, e um relatório dentro do projeto, fora do `.gitignore`, dispara o build seguinte, que o escreve de novo: um `report` de `frisket-report.json` ou de `src/frisket-report.json` refez o build centenas de vezes em meio minuto. Nomeie uma pasta que o `.gitignore` exclui, como `report: "node_modules/.cache/frisket/report.json"`.
+**Escreva o [relatório](../configuration.md#report) onde o watch não olha.** O plugin o escreve depois de cada folha de estilos que ele altera, e um relatório dentro do projeto que o `.gitignore` não exclui dispara o build seguinte, que o escreve de novo: um `report` de `frisket-report.json` ou de `src/frisket-report.json` refez o build centenas de vezes em meio minuto. Nomeie uma pasta que o `.gitignore` exclui, como `report: "node_modules/.cache/frisket/report.json"`.
 
 **Uma folha de estilos Sass é listada pelo próprio caminho.** Coloque o `sass-loader` depois do `postcss-loader`, para que o Sass compile primeiro, e liste `"./src/styles.scss"` nos `sources`. O plugin reduz o CSS que o Sass compila a partir dela, como explica [o plugin de PostCSS](../../postcss.md#a-sass-less-or-stylus-stylesheet) (em inglês). Testado com o `sass-loader` 17.1.1 e o `sass` 1.109.0:
 
