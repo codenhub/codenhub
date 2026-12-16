@@ -223,7 +223,7 @@ route("/notes/:id", {
 });
 ```
 
-From a `guard`, the URL falls through to the next route that matches it, such as the `/*` catch-all, as if this route's pattern had not matched; when nothing else does, the page has no routes, and `RouterProvider` renders nothing. From a `load` or an `action`, it reaches the route's [`errorComponent`](react.md#when-a-page-fails) as a `NotFound` error, which `isNotFound(error)` tells apart from a failure. Either way, a server rendering the page answers 404.
+From a `guard`, the URL falls through to the next route that matches it, such as the `/*` catch-all, as if this route's pattern had not matched; when nothing else does, the page has no routes, and `RouterProvider` renders nothing. From a `load` or an `action`, it reaches the route's [`errorComponent`](react.md#when-a-page-fails) as a `NotFound` error, which `isNotFound(error)` tells apart from a failure. `NotFound` is exported only as a type, for annotations, so `isNotFound` is the check. Either way, a server rendering the page answers 404.
 
 ## Loading ahead
 

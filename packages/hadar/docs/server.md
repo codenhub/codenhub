@@ -204,7 +204,7 @@ const router = createRouter({ routes, serialize: { stringify, parse } });
 
 The default writer refuses a value with a promise inside it, which JSON would turn into `{}`, and the browser loads it again; a custom one is trusted with whatever it accepts.
 
-A `load` that fails on the server reaches the browser without its message, since a message can hold what the server knows and the user may not: the route's `errorComponent` receives an `Error` that says only that the page failed to load, on the server too, so the HTML never holds the message either. A `notFound()` arrives as `NotFound`, and a `RouterError` keeps its code.
+A `load` that fails on the server reaches the browser without its message, since a message can hold what the server knows and the user may not: the route's `errorComponent` receives an `Error` that says only that the page failed to load, on the server too, so the HTML never holds the message either. A `notFound()` arrives as a `NotFound`, which `isNotFound` recognizes, and a `RouterError` keeps its code.
 
 Everything a `load` returns is written into the page, where anyone who can see the page can read it. Return what the page shows, never a token or a record with fields the user may not see.
 

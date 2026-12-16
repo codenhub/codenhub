@@ -171,26 +171,6 @@ route("/oauth/consent", {
 
 ## Classes
 
-### NotFound
-
-```ts
-export declare class NotFound extends Error
-```
-
-Thrown by [`notFound`](#notfound): the URL names nothing.
-
-#### NotFound › constructor
-
-```ts
-constructor();
-```
-
-#### NotFound › name
-
-```ts
-readonly name = "NotFound";
-```
-
 ### RouterError
 
 ```ts
@@ -625,6 +605,20 @@ readonly followLinks?: boolean | Element | undefined;
 Follows same-origin links and form submissions while something listens to `navigate`, as a browser would, so a test can click a link. An element limits it to that element.
 
 **Default** — `true` when a `document` exists
+
+### NotFound
+
+```ts
+export declare class NotFound extends Error
+```
+
+Thrown by [`notFound`](#notfound): the URL names nothing. Exported as a type only: check for it with [`isNotFound`](#isnotfound).
+
+#### NotFound › name
+
+```ts
+readonly name = "NotFound";
+```
 
 ### ParentRoute
 

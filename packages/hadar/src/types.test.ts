@@ -10,6 +10,7 @@ import type {
   HookContext,
   LoadResult,
   NavigateOptions,
+  NotFound,
   RegisteredState,
   RouteBuilderFor,
   RouterLocation,
@@ -22,6 +23,7 @@ import type { StandardResult } from "./index";
 import type { TargetArgs } from "./index";
 // @ts-expect-error -- Internal.
 import type { PathParamsInput as InternalPathParamsInput } from "./index";
+import * as entry from "./index";
 import type { PathParams, PathParamsInput } from "./pattern";
 import { group } from "./route";
 import { createRouter, redirect, route } from "./router";
@@ -578,6 +580,13 @@ describe("groups", () => {
 });
 
 describe("contract", () => {
+  it("exports `NotFound` as a type only, leaving `isNotFound` as the check", () => {
+    expect(Object.keys(entry)).not.toContain("NotFound");
+    // @ts-expect-error -- A type only, so `new NotFound()` and `instanceof NotFound` do not compile.
+    expect(entry.NotFound).toBeUndefined();
+    expectTypeOf(entry.isNotFound).guards.toEqualTypeOf<NotFound>();
+  });
+
   it("rejects `children` given as a list", () => {
     const rejected = (): void => {
       // @ts-expect-error -- `children` is a function of `route`.
