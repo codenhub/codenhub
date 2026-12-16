@@ -56,9 +56,8 @@ export async function runGuards(input: RunGuardsInput): Promise<GuardOutcome> {
         },
       });
       signal.throwIfAborted();
-      // Even a synchronous redirect must wait a microtask on WebKit. See the package's AGENTS.md.
       // oxlint-disable-next-line no-await-in-loop -- Parents must allow entry before their children run.
-      await (async () => guard(tracked.context))();
+      await guard(tracked.context);
       signal.throwIfAborted();
       records.push({ level: id, inputs, reads: tracked.reads() });
       if (inspector.has()) {

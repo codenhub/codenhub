@@ -124,7 +124,10 @@ for (const { port, label } of servers) {
       await expect(page.locator("#data-pending")).toHaveCount(0);
       const changes = await times.jsonValue();
       expect(changes).toHaveLength(2);
-      expect(Number(changes[1]) - Number(changes[0])).toBeGreaterThanOrEqual(400);
+      // The minimum counts from the commit. The observer records the skeleton's insertion only after the rest of
+      // that commit has run, up to 10 ms later on a loaded runner, so the insertion is timed from the skeleton itself.
+      const shownAt = await page.evaluate(() => window.dataPendingShownAt);
+      expect(Number(changes[1]) - Number(shownAt)).toBeGreaterThanOrEqual(400);
     });
   });
 }

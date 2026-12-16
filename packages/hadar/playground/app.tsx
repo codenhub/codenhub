@@ -18,7 +18,7 @@ import {
   useRouterState,
   useScrollRestoration,
 } from "hadar/react";
-import { lazy, Suspense, use, useEffect, useState, ViewTransition, type ReactNode } from "react";
+import { lazy, Suspense, use, useEffect, useLayoutEffect, useState, ViewTransition, type ReactNode } from "react";
 
 // How long the lazy page takes to load, so a person can see the current page stay on screen meanwhile.
 const SLOW_DELAY_MS = 600;
@@ -37,6 +37,8 @@ declare global {
     routerCalls?: string[];
     // The page's router, for the tests to watch its commits.
     playgroundRouter?: AnyRouter;
+    // When the data page's skeleton first committed, which is where its minimum time on screen starts.
+    dataPendingShownAt?: number;
   }
 }
 
@@ -436,6 +438,10 @@ function Pane(): ReactNode {
 }
 
 function DataPending(): ReactNode {
+  // A child's layout effect runs before the router's, which starts the minimum in the same commit.
+  useLayoutEffect(() => {
+    window.dataPendingShownAt ??= performance.now();
+  }, []);
   return <p id="data-pending">Loading the data…</p>;
 }
 
