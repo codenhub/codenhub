@@ -713,6 +713,7 @@ const CONFIG_KEYS: Readonly<Record<keyof Config, true>> = {
   dropUnreferenced: true,
   report: true,
   output: true,
+  bundle: true,
   pages: true,
 };
 

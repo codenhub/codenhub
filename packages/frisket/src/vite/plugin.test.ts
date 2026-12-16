@@ -3269,6 +3269,22 @@ describe("frisket/vite: the configuration", () => {
     expect(await readFile(path.join(folder, file ?? ""), "utf8")).toBe(".used{color:red}\n");
   });
 
+  it("ignores bundle in a config file the command shares, trimming as it would without it", async () => {
+    await writeFiles({
+      "frisket.config.mjs": `export default { sources: ["./vendor/widgets.css"], bundle: true };\n`,
+      "vendor/widgets.css": ".used{color:red}.unused{color:blue}",
+      "index.html": PAGE(`<p class="used"></p>`),
+      "main.js": `import "./vendor/widgets.css";\n`,
+    });
+
+    await vite.build({ root: project, configFile: false, logLevel: "silent", plugins: [frisket()] });
+
+    const folder = path.join(project, "dist", "assets");
+    const [file] = (await readdir(folder)).filter((name) => name.endsWith(".css"));
+
+    expect(await readFile(path.join(folder, file ?? ""), "utf8")).toBe(".used{color:red}\n");
+  });
+
   it("fails naming the plugin, given no configuration and no config file", () => {
     expect(() => frisket()).toThrow(
       /^frisket\/vite: no frisket\.config\.js, frisket\.config\.mjs, frisket\.config\.ts, or frisket\.config\.mts in .*or pass frisket\(\{ sources: \[\.\.\.\] \}\)/,

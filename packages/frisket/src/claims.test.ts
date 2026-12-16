@@ -152,7 +152,7 @@ describe("a configuration's keys", () => {
 
   it("fails on a key no known key is close to, naming the keys there are", () => {
     expect(() => check({ minify: false })).toThrow(
-      'frisket.config.mjs: unknown key "minify"; a config holds sources, content, keep, languages, dropUnreferenced, report, output, and pages.',
+      'frisket.config.mjs: unknown key "minify"; a config holds sources, content, keep, languages, dropUnreferenced, report, output, bundle, and pages.',
     );
   });
 
@@ -171,6 +171,7 @@ describe("a configuration's keys", () => {
         dropUnreferenced: true,
         report: "report.json",
         output: "app.css",
+        bundle: true,
         pages: ["dist/**/*.html"],
       }),
     ).not.toThrow();

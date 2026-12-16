@@ -1400,6 +1400,20 @@ export default { sources: [css("./vendor/widgets.css")] };
     expect(css).toBe(".used{color:red}");
   });
 
+  it("ignores bundle in a config file the command shares, trimming as it would without it", async () => {
+    await writeFiles({
+      "frisket.config.mjs": `export default { sources: ["./vendor/widgets.css"], bundle: true };\n`,
+      "vendor/widgets.css": ".used{color:red}.unused{color:blue}",
+      "index.html": `<p class="used"></p>`,
+    });
+
+    const { css } = await postcss([frisket()]).process(`@import "../vendor/widgets.css";`, {
+      from: path.join(project, "src", "app.css"),
+    });
+
+    expect(css).toBe(".used{color:red}");
+  });
+
   it("fails naming the plugin and the key, given a key no configuration holds", () => {
     expect(() => frisket({ sources: [kit()], Keep: [".show"] } as Config)).toThrow(
       'frisket/postcss: the configuration: unknown key "Keep"; did you mean "keep"?',
