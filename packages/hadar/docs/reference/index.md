@@ -228,6 +228,7 @@ Stable failure category.
 export interface ActionContext<Pattern extends string = string, Search extends object = object, Params extends object = EmptyObject> extends HookContext<Pattern, Search, Params> {
     readonly formData: FormData;
     readonly request: Request | undefined;
+    readonly signal: AbortSignal;
 }
 ```
 
@@ -267,7 +268,11 @@ Inherited from [`HookContext`](#hookcontext--search).
 
 #### ActionContext › signal
 
-Inherited from [`HookContext`](#hookcontext--signal).
+```ts
+readonly signal: AbortSignal;
+```
+
+Never aborted in the browser: a save keeps going when the user navigates or submits again, since the server may already have it, and once it finishes the page on screen loads again. For `router.load`, aborted when the request's signal aborts, such as when the client disconnects, or when a newer `router.load` replaces it.
 
 ### BlockedNavigation
 

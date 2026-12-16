@@ -47,7 +47,7 @@ function EditNote() {
 }
 ```
 
-The form has no `action` attribute, so it posts to the page's own URL, `/notes/42/edit`, whose route has the action. The router intercepts the submission, asks the page's guards again, and calls the action with the form's data as `formData`, along with the same `params`, `search`, `location`, `context`, and `signal` a guard receives. Any element works as long as it submits a form, so a `<button formAction="/notes/42/delete" formMethod="post">` inside the same form posts to another route's action.
+The form has no `action` attribute, so it posts to the page's own URL, `/notes/42/edit`, whose route has the action. The router intercepts the submission, asks the page's guards again, and calls the action with the form's data as `formData`, along with the same `params`, `search`, `location`, and `context` a guard receives, and a `signal`. In the browser that signal never aborts: a save keeps going when the user navigates away or submits again, since the server may already have it, and the page on screen loads again once it finishes. On a server it aborts when the client disconnects. Any element works as long as it submits a form, so a `<button formAction="/notes/42/delete" formMethod="post">` inside the same form posts to another route's action.
 
 What the action does next decides what the user sees:
 
