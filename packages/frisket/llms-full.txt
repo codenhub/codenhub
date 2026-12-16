@@ -2261,13 +2261,13 @@ Every page uses the running example of [the overview](docs/index.md#quick-start)
 
 | Tool                         | Route             | Tried with           | Page                            |
 | ---------------------------- | ----------------- | -------------------- | ------------------------------- |
-| Vite                         | `frisket/vite`    | Vite 8.4.2           | [Vite plugin](docs/vite.md#setup) |
+| Vite                         | `frisket/vite`    | Vite 8.4.4           | [Vite plugin](docs/vite.md#setup) |
 | Astro                        | `frisket/vite`    | Astro 7.5.0          | [Astro](docs/build-tools/astro.md)               |
 | SvelteKit                    | `frisket/vite`    | SvelteKit 3.5.2      | [SvelteKit](docs/build-tools/sveltekit.md)       |
 | Nuxt                         | `frisket/vite`    | Nuxt 4.7.1           | [Nuxt](docs/build-tools/nuxt.md)                 |
 | React Router, formerly Remix | `frisket/vite`    | React Router 8.5.4   | [React Router](docs/build-tools/react-router.md) |
 | Qwik City                    | `frisket/vite`    | Qwik City 1.20.5     | [Qwik City](docs/build-tools/qwik.md)            |
-| Next.js                      | `frisket/postcss` | Next.js 16.5.1       | [Next.js](docs/build-tools/nextjs.md)            |
+| Next.js                      | `frisket/postcss` | Next.js 16.5.2       | [Next.js](docs/build-tools/nextjs.md)            |
 | webpack                      | `frisket/postcss` | webpack 5.113.0      | [webpack](docs/build-tools/webpack.md)           |
 | Rspack                       | `frisket/postcss` | Rspack 2.3.7         | [Rspack](docs/build-tools/rspack.md)             |
 | Rsbuild                      | `frisket/postcss` | Rsbuild 2.3.10       | [Rsbuild](docs/build-tools/rsbuild.md)           |
@@ -2438,7 +2438,7 @@ SvelteKit writes its own HTML, so `frisket` cannot add a `<link>` to it. That ch
 
 # Nuxt
 
-Nuxt builds with Vite, so `frisket` joins it as [the Vite plugin](docs/vite.md), passed through the `vite` key of `nuxt.config.ts`. Tried with Nuxt 4.7.1, which ran Vite 8.4.2, on the `minimal` template of `create-nuxt`.
+Nuxt builds with Vite, so `frisket` joins it as [the Vite plugin](docs/vite.md), passed through the `vite` key of `nuxt.config.ts`. Tried with Nuxt 4.7.1, which ran Vite 8.4.4, on the `minimal` template of `create-nuxt`.
 
 ## Setup
 
@@ -2638,7 +2638,7 @@ Run `npm run build`. The stylesheet under `dist/assets/` holds the `.widget` rul
 
 # Next.js
 
-Next.js runs PostCSS on every stylesheet, with Turbopack or with webpack, so `frisket` joins it as [the PostCSS plugin](docs/postcss.md). Next.js takes a PostCSS plugin only by its name, so the plugin loads your `frisket.config.mjs` itself. Tried with Next.js 16.5.1, with `next build` on Turbopack and `next build --webpack`, on the App Router template of `create-next-app` without Tailwind CSS.
+Next.js runs PostCSS on every stylesheet, with Turbopack or with webpack, so `frisket` joins it as [the PostCSS plugin](docs/postcss.md). Next.js takes a PostCSS plugin only by its name, so the plugin loads your `frisket.config.mjs` itself. Tried with Next.js 16.5.2, with `next build` on Turbopack and `next build --webpack`, on the App Router template of `create-next-app` without Tailwind CSS.
 
 ## Setup
 
@@ -3044,7 +3044,7 @@ Run `npx ng build`. The stylesheet in `dist/<project>/browser/` holds the `.widg
 
 **Only list the stylesheets you want trimmed.** A component's stylesheet, named in `styleUrl`, stays whole. List it with `css("./src/app/app.css")` to trim it too.
 
-**A Sass stylesheet is listed by its own path.** In a project made by `ng new` with Sass, list `"./src/styles.scss"`, and [the PostCSS plugin](docs/postcss.md#a-sass-less-or-stylus-stylesheet) trims the CSS Angular compiles from it, as long as Angular names the Sass file as the one PostCSS processes. This page was tried with CSS only, so look for the rule you expect gone, as [Check it](#check-it) does.
+**A Sass stylesheet is listed by its own path.** In a project made by `ng new` with Sass, list `"./src/styles.scss"`, and [the PostCSS plugin](docs/postcss.md#a-sass-less-or-stylus-stylesheet) trims the CSS Angular compiles from it, as long as Angular names the Sass file as the one PostCSS processes. Tried with Angular 22.3.1 and the `sass` 1.108.2 it installs, on a project made by `ng new` with SCSS, with `ng build` and `ng serve`.
 
 **Run `ng` from the workspace root.** The plugin reads `frisket.config.mjs` and your files from the working directory. The `npm` scripts of `ng new` run there.
 

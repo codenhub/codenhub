@@ -13,13 +13,13 @@ Every page uses the running example of [the overview](../index.md#quick-start), 
 
 | Tool                         | Route             | Tried with           | Page                            |
 | ---------------------------- | ----------------- | -------------------- | ------------------------------- |
-| Vite                         | `frisket/vite`    | Vite 8.4.2           | [Vite plugin](../vite.md#setup) |
+| Vite                         | `frisket/vite`    | Vite 8.4.4           | [Vite plugin](../vite.md#setup) |
 | Astro                        | `frisket/vite`    | Astro 7.5.0          | [Astro](astro.md)               |
 | SvelteKit                    | `frisket/vite`    | SvelteKit 3.5.2      | [SvelteKit](sveltekit.md)       |
 | Nuxt                         | `frisket/vite`    | Nuxt 4.7.1           | [Nuxt](nuxt.md)                 |
 | React Router, formerly Remix | `frisket/vite`    | React Router 8.5.4   | [React Router](react-router.md) |
 | Qwik City                    | `frisket/vite`    | Qwik City 1.20.5     | [Qwik City](qwik.md)            |
-| Next.js                      | `frisket/postcss` | Next.js 16.5.1       | [Next.js](nextjs.md)            |
+| Next.js                      | `frisket/postcss` | Next.js 16.5.2       | [Next.js](nextjs.md)            |
 | webpack                      | `frisket/postcss` | webpack 5.113.0      | [webpack](webpack.md)           |
 | Rspack                       | `frisket/postcss` | Rspack 2.3.7         | [Rspack](rspack.md)             |
 | Rsbuild                      | `frisket/postcss` | Rsbuild 2.3.10       | [Rsbuild](rsbuild.md)           |

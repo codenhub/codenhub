@@ -56,7 +56,7 @@ Run `npx ng build`. The stylesheet in `dist/<project>/browser/` holds the `.widg
 
 **Only list the stylesheets you want trimmed.** A component's stylesheet, named in `styleUrl`, stays whole. List it with `css("./src/app/app.css")` to trim it too.
 
-**A Sass stylesheet is listed by its own path.** In a project made by `ng new` with Sass, list `"./src/styles.scss"`, and [the PostCSS plugin](../postcss.md#a-sass-less-or-stylus-stylesheet) trims the CSS Angular compiles from it, as long as Angular names the Sass file as the one PostCSS processes. This page was tried with CSS only, so look for the rule you expect gone, as [Check it](#check-it) does.
+**A Sass stylesheet is listed by its own path.** In a project made by `ng new` with Sass, list `"./src/styles.scss"`, and [the PostCSS plugin](../postcss.md#a-sass-less-or-stylus-stylesheet) trims the CSS Angular compiles from it, as long as Angular names the Sass file as the one PostCSS processes. Tried with Angular 22.3.1 and the `sass` 1.108.2 it installs, on a project made by `ng new` with SCSS, with `ng build` and `ng serve`.
 
 **Run `ng` from the workspace root.** The plugin reads `frisket.config.mjs` and your files from the working directory. The `npm` scripts of `ng new` run there.
 

@@ -6,7 +6,7 @@ order: 6
 
 # Next.js
 
-Next.js runs PostCSS on every stylesheet, with Turbopack or with webpack, so `frisket` joins it as [the PostCSS plugin](../postcss.md). Next.js takes a PostCSS plugin only by its name, so the plugin loads your `frisket.config.mjs` itself. Tried with Next.js 16.5.1, with `next build` on Turbopack and `next build --webpack`, on the App Router template of `create-next-app` without Tailwind CSS.
+Next.js runs PostCSS on every stylesheet, with Turbopack or with webpack, so `frisket` joins it as [the PostCSS plugin](../postcss.md). Next.js takes a PostCSS plugin only by its name, so the plugin loads your `frisket.config.mjs` itself. Tried with Next.js 16.5.2, with `next build` on Turbopack and `next build --webpack`, on the App Router template of `create-next-app` without Tailwind CSS.
 
 ## Setup
 

@@ -6,7 +6,7 @@ order: 3
 
 # Nuxt
 
-Nuxt builds with Vite, so `frisket` joins it as [the Vite plugin](../vite.md), passed through the `vite` key of `nuxt.config.ts`. Tried with Nuxt 4.7.1, which ran Vite 8.4.2, on the `minimal` template of `create-nuxt`.
+Nuxt builds with Vite, so `frisket` joins it as [the Vite plugin](../vite.md), passed through the `vite` key of `nuxt.config.ts`. Tried with Nuxt 4.7.1, which ran Vite 8.4.4, on the `minimal` template of `create-nuxt`.
 
 ## Setup
 
