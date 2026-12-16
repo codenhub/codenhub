@@ -252,6 +252,22 @@ it("owns scroll restoration while active and reconciles a persisted pageshow onl
   expect(history.scrollRestoration).toBe("auto");
 });
 
+it("restores the scroll restoration the tab had before the router first set it, after a reload too", async () => {
+  listen(await fresh())();
+  // A reload keeps the value the router set on the entry.
+  history.scrollRestoration = "manual";
+  const stop = listen(await fresh());
+  expect(history.scrollRestoration).toBe("manual");
+  stop();
+  expect(history.scrollRestoration).toBe("auto");
+});
+
+it("restores an app's own manual scroll restoration", async () => {
+  history.scrollRestoration = "manual";
+  listen(await fresh())();
+  expect(history.scrollRestoration).toBe("manual");
+});
+
 const click = (anchor: Element, init: MouseEventInit = {}) => {
   let prevented = false;
   window.addEventListener(
