@@ -201,6 +201,25 @@ To send the user to another site on purpose, such as back to an OAuth client aft
 
 A guard is a convenience for the user, not access control. Anyone can change the code running in their browser, so the server must still refuse data the user may not see.
 
+### What a guard fetched
+
+A guard cannot hand the page what it fetched: what it returns is ignored. Two habits cover what that would be for. The session lives in an auth client passed as [`context`](#giving-hooks-the-apps-services), which keeps it, so the guard and the page's `load` ask the same client and the server is asked once:
+
+```ts
+route("/account", {
+  guard: async ({ context }) => {
+    if ((await context.auth.getSession()) === null) {
+      throw redirect("/login");
+    }
+  },
+  load: ({ context }) => context.auth.getSession(),
+});
+```
+
+The router does not watch the client, so call `router.invalidate()` after the user signs in or out.
+
+A record the page shows and that may be gone, such as a note, is fetched in `load`, which throws [`notFound()`](#pages-that-do-not-exist) when it is missing, rather than checked in a guard and fetched again in `load`. The page shows its error component instead of the catch-all, and a server that waits for [`settled`](server.md#status-codes-and-settled) still answers 404, with one request instead of two.
+
 ## Pages that do not exist
 
 Two things mean "not found", and the router handles both.
