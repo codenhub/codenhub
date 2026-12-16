@@ -2568,6 +2568,17 @@ import "./view.js";
       await withNuxtServers(expectRuleInBoth, { sources: [cssFile("vendor/kit.css")] });
     });
 
+    it("lists the project's stylesheets for both servers with no sources, and updates both", async () => {
+      await writeFiles({
+        "index.html": PAGE(`<p>Hello</p>`),
+        "main.js": `import "./src/kit.css";\nimport "./view.js";\n`,
+        "view.js": VIEW(`<p>Hi</p>`),
+        "src/kit.css": KIT,
+        "entry.js": `export { default } from "./src/kit.css?inline";\n`,
+      });
+      await withNuxtServers(expectRuleInBoth, { sources: [] });
+    });
+
     it("updates the client's stylesheet for a file created, though the server without HMR reports it first", async () => {
       await writeFiles(SCRIPT_PAGE);
       await withNuxtServers(
