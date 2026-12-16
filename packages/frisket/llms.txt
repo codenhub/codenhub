@@ -1,21 +1,31 @@
 # frisket
 
-> Experimental build tool that reads a project's files, finds the classes they name, and writes only the CSS those classes need, from the sources a configuration lists, as the `frisket build` command, the `frisket/vite` plugin, or the `frisket/postcss` plugin. Node.js 24 or newer.
+> CSS trimmer that drops the rules no file uses from any stylesheet: a package's, such as Bootstrap's or Bulma's, or your own. It reads a project's files by their language, never running them, finds the classes, elements, ids, and attributes they use, and keeps a rule whenever it cannot tell whether a page needs it. It runs as the `frisket` command, a Vite plugin, a PostCSS plugin, `build()` from code, or `frisket/browser` in a web page. Node.js 24 or newer for the command and the plugins. The package is experimental.
 
-A configuration (`frisket.config.js` or `frisket.config.mjs`, default export) lists `sources` and, optionally, `content` globs, the names to `keep` though no file shows them, and the `output` stylesheet `frisket build` writes. A project's own stylesheet is a source through `css(file)` from `frisket`; `@codenhub/styles` and `@codenhub/icons` export theirs from `/frisket`. Classes, elements, ids, and attributes are found by reading each file by its language, never by running code, so a class name built at runtime is never found. The PostCSS plugin must come before `postcss-import`. The root export also holds the `Source` interface and the CSS helpers a package's source writes its rules with.
+Entrypoints: `frisket` exports `build()`, `css(file)`, `defineConfig()`, and the configuration's types; `frisket/vite` and `frisket/postcss` export the plugins; `frisket/browser` exports a `build()` and a `css()` that work from text, with no Node.js; `frisket/source` exports the `Source` type and the helpers a package's source writes its CSS with. The command has three subcommands: `frisket build` writes the trimmed stylesheet, `frisket why` says why a rule stayed or went, and `frisket check` tests the selectors the trim removes against built HTML.
+
+The config file, `frisket.config.js`, `.mjs`, `.ts`, or `.mts`, is an ES module whose default export is the configuration, and the plugins take the same object. Its keys are `sources`, `content`, `keep`, `languages`, `dropUnreferenced`, `report`, `output`, `bundle`, and `pages`; any other key stops the build. `sources` lists the stylesheets to trim, by path or through `css(file)`, and package sources, such as the ones `@codenhub/styles` and `@codenhub/icons` export from `/frisket`. With no `sources`, the command and the plugins trim the project's own stylesheets and leave packages' whole; `build()` and `frisket/browser` need at least one source. A class name built at runtime, such as `"btn-" + kind`, is never found, and neither is a class a framework's script adds, such as Bootstrap's `show`: name those in `keep`. The PostCSS plugin goes before `postcss-import`.
 
 ## Documentation
 
-- [Documentation overview](docs/index.md): What frisket does, installation, a quick start, and the reading path.
-- [Configuration](docs/configuration.md): The config file, `sources`, `content`, `keep`, and `css(file)`, with what it trims and what it does not do.
-- [Finding classes](docs/finding-classes.md): How each file is read by its language, which words count, which files each route reads, and how copies are skipped.
-- [The command](docs/command.md): `frisket build` and `frisket why`, their options, its output, when it refuses to overwrite, and every error.
-- [Vite plugin](docs/vite.md): Setup, replaced imports, a source's own stylesheet, live update, and errors.
-- [PostCSS plugin](docs/postcss.md): Setup before `postcss-import`, import-order rules, what it reads per run, and errors.
-- [Build tools](docs/build-tools/index.md): Setup per build tool (Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, postcss-cli, Django, Eleventy), each tried with the version it names.
-- [Writing a source](docs/writing-a-source.md): The `Source` interface and the helpers, for package authors.
-- [Troubleshooting](docs/troubleshooting.md): Missing rules, rules that should be gone, and failing content entries.
+- [Documentation overview](docs/index.md): Start here: what frisket does, installation, a quick start that trims Bootstrap for a Django site, requirements, and the reading path.
+- [Configuration](docs/configuration.md): Read when writing a config: the config file, `sources` and running with none, `content` and its `!` entries, `keep`, `languages`, `dropUnreferenced`, `report`, `output`, `bundle`, `pages`, several stylesheets, and `css(file)` for a stylesheet of your own, Sass, Less, Stylus, and CSS modules included.
+- [Finding classes](docs/finding-classes.md): Read when a class is found or missed unexpectedly: how each file is read by its language, a reader of your own, names built at runtime, and which files each route reads and skips.
+- [The command](docs/command.md): Read for a project with no bundler, or to run a build from code: `frisket build`, `frisket why`, `frisket check`, every option including `--watch`, `--keep`, and `--bundle`, building the stylesheets a page links, what it writes, `build()`, `frisket/browser`, and every error.
+- [Vite plugin](docs/vite.md): Read for a project built with Vite: setup, which imports reach a listed stylesheet (a Sass `pkg:` URL among them), Sass, Less, and Stylus stylesheets, live update, catching what a script adds in `vite dev`, and errors.
+- [PostCSS plugin](docs/postcss.md): Read for a build that runs PostCSS without Vite: setup before `postcss-import`, Sass, Less, and Stylus stylesheets, which imports it replaces (webpack's `~` and Parcel's `npm:` among them), the import-order rules, and errors.
+- [Build tools](docs/build-tools/index.md): Read before setting up a framework or bundler: which route each tool takes, with a tried setup for Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, Angular, `postcss-cli`, Django, and Eleventy.
+- [CSS frameworks](docs/frameworks/index.md): Read when trimming Bootstrap or Bulma: the `keep` list for the classes their scripts add, which no template names.
+- [Compared with PurgeCSS](docs/comparison.md): Read when choosing between frisket and PurgeCSS: what each keeps and drops on the same stylesheets, how long each takes, and where PurgeCSS is the better choice.
+- [Composing classes](docs/composing.md): Read to build a class of your own from your sources' classes with `@compose`.
+- [Writing a source](docs/writing-a-source.md): Read only when writing a package whose CSS takes part in a build: the `Source` interface and the `frisket/source` helpers.
+- [Troubleshooting](docs/troubleshooting.md): Read when a rule is missing, a rule ships that nothing uses, or a build stops with an error: each symptom with its cause and fix.
 
 ## Optional
 
-- [API reference](docs/reference/index.md): Generated signatures of every export of `frisket`, `frisket/vite`, and `frisket/postcss`.
+- [`frisket` reference](docs/reference/index.md): Exact signatures of `build()`, `css()`, `defineConfig()`, and the configuration and report types.
+- [`frisket/source` reference](docs/reference/source.md): Exact signatures of the helpers a package's source writes its CSS with.
+- [`frisket/vite` reference](docs/reference/vite.md): The Vite plugin's signature and its own options.
+- [`frisket/postcss` reference](docs/reference/postcss.md): The PostCSS plugin's signature.
+- [`frisket/browser` reference](docs/reference/browser.md): `build()` and `css()` for a web page, and their types.
+- [Changelog](docs/changelog/index.md): What changed in each release.
