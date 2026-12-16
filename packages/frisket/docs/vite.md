@@ -123,6 +123,7 @@ Vite compiles `styles.scss` as it always does, and the plugin trims the CSS Vite
 - **Each compile is read again.** In dev, an edit to `styles.scss` or to a partial it uses shows up trimmed, and so does a class you add to a component. A build ships the trimmed CSS and logs its kept line, measured on the compiled CSS, as `frisket/vite: src/styles.scss: kept 5210 of 48900 bytes, 89% trimmed`.
 - **`?inline` is trimmed.** `?raw` and `?url` are left alone, since they hand over the Sass itself or its URL rather than CSS.
 - **The guard** in dev tests the selectors trimmed from it too, and the [report](configuration.md#report) lists them.
+- **[`@compose`](composing.md) in it composes its own classes**, read from the CSS Vite compiled. Listing it is what does that: an unlisted Sass, Less, or Stylus stylesheet offers no classes of its own, since `frisket` reads one it does not trim as you wrote it, which is not CSS.
 - **List the file a script or page imports.** A partial another stylesheet `@use`s is compiled into that stylesheet, so no import reaches it, and the build warns:
 
   ```text

@@ -65,7 +65,7 @@ export default {
 };
 ```
 
-Its classes are read from the CSS each run hands over, never from the Sass. It replaces no `@import`, since the preprocessor has already compiled in what the file uses. With the PostCSS API, pass the Sass file's path as `from`. [Configuration](configuration.md#a-sass-less-or-stylus-stylesheet) lists what holds on every route.
+Its classes are read from the CSS each run hands over, never from the Sass. So are the classes a Sass stylesheet's [`@compose`](composing.md#your-stylesheets-own-classes) takes from itself, whether you list it or not. It replaces no `@import`, since the preprocessor has already compiled in what the file uses. With the PostCSS API, pass the Sass file's path as `from`. [Configuration](configuration.md#a-sass-less-or-stylus-stylesheet) lists what holds on every route.
 
 ## Which imports it replaces
 

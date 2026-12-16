@@ -568,7 +568,7 @@ The plugin trims the CSS your build compiles from the file, where the build hand
 
   For the command, list the `.css` file the preprocessor writes, or the package's compiled stylesheet.
 
-- **[`@compose`](docs/composing.md) in it** composes the sources' classes and its own. No other stylesheet can compose its classes, since whether the build has compiled it yet depends on the order the build runs in.
+- **[`@compose`](docs/composing.md) in it** composes the sources' classes and its own, as in a `.css` file: its own come from the CSS the build compiled, together when one rule names two of them, and under a variant too. On Vite, listing the file is what gives `@compose` its own classes, since an unlisted Sass stylesheet offers none there. No other stylesheet can compose its classes, since whether the build has compiled it yet depends on the order the build runs in.
 - **A CSS module written in Sass, Less, or Stylus, as `card.module.scss`, is refused.** Leave it out of `sources`, and it ships whole.
 - **`css(file, { text })` takes CSS**, so it refuses one of these names. Name the stylesheet held in memory by a `.css` file.
 - **With [`dropUnreferenced`](#dropunreferenced)**, the file's own text counts as mentions, as any project stylesheet's does. A custom property that another listed stylesheet declares and this one reads only by a name Sass builds, as `var(--#{$prefix}primary)`, can be dropped from that other stylesheet. Name it in `keep`.
@@ -1271,6 +1271,7 @@ Vite compiles `styles.scss` as it always does, and the plugin trims the CSS Vite
 - **Each compile is read again.** In dev, an edit to `styles.scss` or to a partial it uses shows up trimmed, and so does a class you add to a component. A build ships the trimmed CSS and logs its kept line, measured on the compiled CSS, as `frisket/vite: src/styles.scss: kept 5210 of 48900 bytes, 89% trimmed`.
 - **`?inline` is trimmed.** `?raw` and `?url` are left alone, since they hand over the Sass itself or its URL rather than CSS.
 - **The guard** in dev tests the selectors trimmed from it too, and the [report](docs/configuration.md#report) lists them.
+- **[`@compose`](docs/composing.md) in it composes its own classes**, read from the CSS Vite compiled. Listing it is what does that: an unlisted Sass, Less, or Stylus stylesheet offers no classes of its own, since `frisket` reads one it does not trim as you wrote it, which is not CSS.
 - **List the file a script or page imports.** A partial another stylesheet `@use`s is compiled into that stylesheet, so no import reaches it, and the build warns:
 
   ```text
@@ -1436,7 +1437,7 @@ export default {
 };
 ```
 
-Its classes are read from the CSS each run hands over, never from the Sass. It replaces no `@import`, since the preprocessor has already compiled in what the file uses. With the PostCSS API, pass the Sass file's path as `from`. [Configuration](docs/configuration.md#a-sass-less-or-stylus-stylesheet) lists what holds on every route.
+Its classes are read from the CSS each run hands over, never from the Sass. So are the classes a Sass stylesheet's [`@compose`](docs/composing.md#your-stylesheets-own-classes) takes from itself, whether you list it or not. It replaces no `@import`, since the preprocessor has already compiled in what the file uses. With the PostCSS API, pass the Sass file's path as `from`. [Configuration](docs/configuration.md#a-sass-less-or-stylus-stylesheet) lists what holds on every route.
 
 ## Which imports it replaces
 
@@ -1638,7 +1639,7 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
 
 - **Your sources come first.** A class a source composes comes from that source, even when your stylesheet defines it too. With Bootstrap listed, `.btn { --bs-btn-border-radius: 0; }` in your stylesheet stays out of a class that composes `btn`; set it beside `@compose` instead, where it overrides what was composed.
 - **The stylesheet itself, as you wrote it.** A class of a file it `@import`s does not compose; list that file as a [`css(file)`](docs/configuration.md#a-stylesheet-of-your-own-cssfile) source, which composes on every route. A `@compose` in a file another stylesheet imports reaches the classes of the stylesheet that imports it.
-- **On Vite, a stylesheet in CSS.** A Sass, Less, or Stylus stylesheet offers no classes of its own, since `frisket` reads it as you wrote it. On PostCSS, `frisket` reads the stylesheet as PostCSS hands it over, after the plugins before it, so one an earlier step compiled works.
+- **On Vite, a stylesheet in CSS, or one you list.** A Sass, Less, or Stylus stylesheet offers no classes of its own, since `frisket` reads it as you wrote it, unless you [list it as a source](docs/configuration.md#a-sass-less-or-stylus-stylesheet): then its classes come from the CSS Vite compiles, and compose as a listed `.css` file's do. On PostCSS, `frisket` reads the stylesheet as PostCSS hands it over, after the plugins before it, so one an earlier step compiled works, listed or not.
 
 ## What a rule may hold
 

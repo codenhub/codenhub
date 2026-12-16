@@ -93,7 +93,7 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
 
 - **Your sources come first.** A class a source composes comes from that source, even when your stylesheet defines it too. With Bootstrap listed, `.btn { --bs-btn-border-radius: 0; }` in your stylesheet stays out of a class that composes `btn`; set it beside `@compose` instead, where it overrides what was composed.
 - **The stylesheet itself, as you wrote it.** A class of a file it `@import`s does not compose; list that file as a [`css(file)`](configuration.md#a-stylesheet-of-your-own-cssfile) source, which composes on every route. A `@compose` in a file another stylesheet imports reaches the classes of the stylesheet that imports it.
-- **On Vite, a stylesheet in CSS.** A Sass, Less, or Stylus stylesheet offers no classes of its own, since `frisket` reads it as you wrote it. On PostCSS, `frisket` reads the stylesheet as PostCSS hands it over, after the plugins before it, so one an earlier step compiled works.
+- **On Vite, a stylesheet in CSS, or one you list.** A Sass, Less, or Stylus stylesheet offers no classes of its own, since `frisket` reads it as you wrote it, unless you [list it as a source](configuration.md#a-sass-less-or-stylus-stylesheet): then its classes come from the CSS Vite compiles, and compose as a listed `.css` file's do. On PostCSS, `frisket` reads the stylesheet as PostCSS hands it over, after the plugins before it, so one an earlier step compiled works, listed or not.
 
 ## What a rule may hold
 

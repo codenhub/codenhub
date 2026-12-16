@@ -398,7 +398,7 @@ The plugin trims the CSS your build compiles from the file, where the build hand
 
   For the command, list the `.css` file the preprocessor writes, or the package's compiled stylesheet.
 
-- **[`@compose`](composing.md) in it** composes the sources' classes and its own. No other stylesheet can compose its classes, since whether the build has compiled it yet depends on the order the build runs in.
+- **[`@compose`](composing.md) in it** composes the sources' classes and its own, as in a `.css` file: its own come from the CSS the build compiled, together when one rule names two of them, and under a variant too. On Vite, listing the file is what gives `@compose` its own classes, since an unlisted Sass stylesheet offers none there. No other stylesheet can compose its classes, since whether the build has compiled it yet depends on the order the build runs in.
 - **A CSS module written in Sass, Less, or Stylus, as `card.module.scss`, is refused.** Leave it out of `sources`, and it ships whole.
 - **`css(file, { text })` takes CSS**, so it refuses one of these names. Name the stylesheet held in memory by a `.css` file.
 - **With [`dropUnreferenced`](#dropunreferenced)**, the file's own text counts as mentions, as any project stylesheet's does. A custom property that another listed stylesheet declares and this one reads only by a name Sass builds, as `var(--#{$prefix}primary)`, can be dropped from that other stylesheet. Name it in `keep`.
