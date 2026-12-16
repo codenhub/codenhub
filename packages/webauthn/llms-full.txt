@@ -4,7 +4,7 @@
 
 WebAuthnKit checks WebAuthn and passkey registrations and sign-ins on the server. It builds the options the browser takes, runs every check the WebAuthn specification requires on the response the browser sends back, and returns the credential to store, on Web Crypto alone, so the same code runs on Node.js, Cloudflare Workers, Deno and Bun.
 
-> **Experimental, not implemented yet:** This version is a scaffold with no usable API. Its scope is being settled in [codenhub/codenhub#1090](https://github.com/codenhub/codenhub/issues/1090), and its API, behavior and build output will change before a first release.
+> **Experimental, not implemented yet:** This version is a scaffold with no usable API. Its scope is approved and the build is tracked in [codenhub/codenhub#1090](https://github.com/codenhub/codenhub/issues/1090); its API, behavior and build output will change before a first release.
 
 ## Installation
 
