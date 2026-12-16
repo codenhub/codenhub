@@ -68,10 +68,10 @@ Neither row is a typo. Each such rule comes once, with whichever of its classes 
 Where the result differs from writing the classes in your markup, write the rule by hand, or keep the class in the markup:
 
 - **A selector that needs two classes composed one at a time.** `.big-save { @compose btn-save is-small; }`, where `btn-save` composes `button`, turns `.button.is-small` into `.button.big-save`, and an element with `big-save` alone does not match it. Name both classes in one rule.
-- **A selector that names the class twice.** `.btn + .btn` becomes `.btn-save + .btn-save`: a saved button after a plain `.btn` does not match it.
+- **A selector that names the class twice.** `.btn + .btn` becomes `.btn-save + .btn-save`: a save button after a plain `.btn` does not match it.
 - **Two classes that set the same property.** The class `@compose` names last wins, while in markup the rule later in the stylesheet wins. Name the classes in the order the stylesheet defines them.
 - **An `:is()` that loses its most specific selector.** `:is(.btn, #nav a)` weighs an id; its copy `:is(.btn-save)` weighs a class.
-- **A class a nested rule names.** `.btn { & + .btn { } }` becomes `.btn-save + .btn`: two saved buttons in a row do not match it.
+- **A class a nested rule names.** `.btn { & + .btn { } }` becomes `.btn-save + .btn`: two save buttons in a row do not match it.
 - **A rule in an unnamed `@layer { }`.** Its copy lands in a new layer of its own, after every layer declared so far.
 
 ## Your stylesheet's own classes
@@ -128,7 +128,7 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
 A composed class takes the variants of your sources, in your markup, as any of their classes does:
 
 ```html
-<!-- A plain link on a phone, the saved button from `md` up. -->
+<!-- A plain link on a phone, the save button from `md` up. -->
 <a class="link md:btn-save" href="/save">Save</a>
 ```
 
