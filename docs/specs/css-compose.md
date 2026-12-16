@@ -102,6 +102,28 @@ Where this differs from writing the classes in the markup, and the stylesheet mu
 - **A class a nested rule names.** A nested rule comes along as written, so `.btn { & + .btn { } }` gives `.btn-save + .btn`, and two saved buttons in a row do not match it.
 - **A rule in an anonymous layer.** Each `@layer { }` block is a layer of its own, so the copy lands in a new one, after every layer the page has declared so far. With `@layer { .btn { color: red } }` then `@layer theme { .btn { color: blue } }`, a `.btn` is blue and the composed class is red. Name the layer, or write the rule by hand.
 
+## The stylesheet's own classes
+
+```css
+/* src/app.css, which the configuration does not list */
+.card {
+  padding: 1rem;
+}
+
+.panel {
+  @compose card;
+}
+```
+
+The stylesheet that holds `@compose` offers its own classes, by the rules of [A plain stylesheet](#a-plain-stylesheet), on every route, whether or not the configuration lists it: `.panel` gets `padding: 1rem`, where the plugins failed with `no source composes "card"`.
+
+- **After the sources.** A class composed in the same stylesheet comes from its own rule, as before. Any other class is asked of the sources in order, and the stylesheet gives it only when none composes it, so nothing that builds today changes. A stylesheet the configuration lists as `css(file)`, as every stylesheet the command expands is, is one of the sources and still gives its classes in its place among them, as before. Rejected: **the stylesheet first**, which changes classes that compose today. A project on Bootstrap that adds to `.btn` in its own stylesheet, as `.btn { --bs-btn-border-radius: 0; }`, and composes `btn` there gets Bootstrap's rules today, and would get the override alone, losing the button. Rejected for now: **the rules of both, the source's then the stylesheet's**, which is what an element with the class gets in markup, override included. It changes what such a class gets today, and needs the stylesheet told apart from its own entry where the configuration lists it; [Not in the first version](#not-in-the-first-version) keeps it. Rejected: **by the stylesheet's place in `sources`**, which a file the configuration does not list has none of.
+- **As the route is handed it, not as compiled.** On Vite, the stylesheet's text before `vite:css` compiles it. On PostCSS, the stylesheet as `frisket`'s plugin receives it, with what earlier plugins changed, as it reads a listed stylesheet. On the command, the file as read. The compiled text holds the trimmed copies of the sources' stylesheets its imports bring in, so a class would compose from a copy whose rules depend on which classes the pages name. So:
+  - A class of a file the stylesheet `@import`s is not its own. Listing that file as a `css(file)` source composes it on every route.
+  - A `@compose` in a file another stylesheet imports reaches the classes of the stylesheet that imports it, the one the route is handed, not those of its own file.
+  - On Vite, a stylesheet written in Sass, Less, or Stylus offers no classes of its own: its text as written is not CSS.
+- **A relative path stays right.** The copies land in the file they come from, so on PostCSS and the command a relative `url()` stays as written, and on Vite the plugin resolves it as it does a source's, since Vite has resolved the stylesheet's own paths by then.
+
 ## A composed class under a variant
 
 ```html
@@ -141,7 +163,7 @@ A class inside `@compose` may carry a variant, as Tailwind's `@apply` takes one:
 ## Not in the first version
 
 - **A plain stylesheet's selectors that need two composed classes**, as `.btn-outline.btn-primary`. `compose(name)` is asked one class at a time; matching them needs the whole list, a change to the method.
-- **The classes of the stylesheet that composes**, as `.btn-save { @compose card; }` beside `.card` in the same file on Vite and PostCSS, where that file is no source. On the command it is one when the configuration lists it.
+- **A class both the stylesheet and a source define, composed as both**, as markup gives it. Today the source's rules come alone, as [The stylesheet's own classes](#the-stylesheets-own-classes) records.
 - **Trimming a composed class on the plugins.** On Vite and PostCSS a composed class is written whether or not a page names it, as every rule of the project's own stylesheet is today. Tailwind writes an `@utility` only when it is used, so the same page costs more bytes on this route. Trimming it means invalidating the stylesheet whenever the scan first finds one of its classes.
 
 ## Decisions
@@ -164,6 +186,7 @@ The maintainer decided on 2026-12-15:
 The maintainer decided on 2026-12-16:
 
 - **A class inside `@compose` can carry a variant**, as [A variant inside `@compose`](#a-variant-inside-compose) settles, from the same table as a composed class's forms. The 2026-12-15 decision left it for later without rejecting it.
+- **The stylesheet that composes offers its own classes** on every route, as [The stylesheet's own classes](#the-stylesheets-own-classes) settles. The first version left them to the command, where the configuration lists the stylesheet.
 
 ## Releases
 
@@ -173,4 +196,4 @@ The maintainer decided on 2026-12-16:
 - **`frisket` 0.6.0** adds `compose` to `css(file)`. A `@compose` that failed with `no source composes` can now succeed. A configuration that lists a `css(file)` before a package source, with a class both define, gets the stylesheet's rules where it got the package's, which the changelog says.
 - **`frisket` 0.7.0** adds `variants` to the source and writes a composed class under a variant. A page whose markup already holds such a word, as `md:btn-save`, gets a rule it did not have, which the changelog says.
 - **`@codenhub/styles` and `@codenhub/icons`** give `VARIANTS` as their `variants`, in the minor releases that raise their `frisket` peer to that release.
-- **`frisket` 0.8.0** takes a variant inside `@compose`. A stylesheet that failed with `@compose takes no variant` now builds.
+- **`frisket` 0.8.0** takes a variant inside `@compose`, and the classes of the stylesheet that composes on every route. A stylesheet that failed with `@compose takes no variant`, or with `no source composes` for a class it defines, now builds; what a stylesheet that built before gets does not change.
