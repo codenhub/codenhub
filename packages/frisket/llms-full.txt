@@ -2145,7 +2145,7 @@ export default {
 };
 ```
 
-**In dev, restart the server after you start using a class.** Nuxt runs the client and the server through two Vite builds, each with its own cache, and while the server runs, only the server's copy of the stylesheet is rewritten, so a class you add may not get its rule on the page until you restart `npm run dev`. The build is not affected.
+**In dev, a class you start using gets its rule without a restart.** Nuxt runs the client and the server through two Vite servers, each with its own cache, and a change rewrites the stylesheet in both, so the page updates in place and the next page the server renders has the rule too.
 
 ## Next
 
