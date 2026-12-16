@@ -124,31 +124,38 @@ const sameOrigin = (url: string, page: URL): boolean => {
 
 // A mirror describes only a contiguous, known part of history. The browser's current entry must
 // vouch for its position and identity. Never infer an offset from history.length.
+const savedList = (browser: Window, meta: Metadata, current: BaseEntry) => {
+  const saved = stored(browser, slot);
+  const page = new URL(current.url);
+  if (
+    !Array.isArray(saved) ||
+    !saved.every(
+      (item: Partial<BaseEntry> | null) =>
+        item &&
+        typeof item.key === "string" &&
+        typeof item.id === "string" &&
+        typeof item.url === "string" &&
+        sameOrigin(item.url, page),
+    )
+  ) {
+    return null;
+  }
+  const entries: BaseEntry[] = saved;
+  const index = position(entries, meta, current.url);
+  if (index < 0) {
+    return null;
+  }
+  entries[index] = current;
+  return { entries, index };
+};
+
 const seed = (browser: Window, hash: boolean) => {
   const url = currentUrl(browser, hash);
   const meta = metadata(browser.history.state);
   const current = entryFrom(url, meta);
-  if (meta) {
-    const saved = stored(browser, slot);
-    const page = new URL(url);
-    if (
-      Array.isArray(saved) &&
-      saved.every(
-        (item: Partial<BaseEntry> | null) =>
-          item &&
-          typeof item.key === "string" &&
-          typeof item.id === "string" &&
-          typeof item.url === "string" &&
-          sameOrigin(item.url, page),
-      )
-    ) {
-      const entries: BaseEntry[] = saved;
-      const index = position(entries, meta, url);
-      if (index >= 0) {
-        entries[index] = current;
-        return { entries, index };
-      }
-    }
+  const saved = meta && savedList(browser, meta, current);
+  if (saved) {
+    return saved;
   }
   if (meta?.index !== 0) {
     write(browser, current, 0, browser.location.href, false);
@@ -171,6 +178,9 @@ class HistoryNavigation extends NavigationBase {
   private restoring: { from: string; rejected: string } | null = null;
   private fragment: string | null = null;
   private previousRestoration: ScrollRestoration = "auto";
+  // The browser restores no scroll on an entry the fallback made manual, so a reload, or a Back that loads the
+  // document again, would open at the top. The first start in a document restores the entry's saved position.
+  private firstStart = true;
   private readonly positions = new Map<string, readonly [number, number]>();
 
   constructor(browser: Window, hash: boolean) {
@@ -195,6 +205,10 @@ class HistoryNavigation extends NavigationBase {
       browser.addEventListener("pageshow", this.show);
       browser.addEventListener("pagehide", this.hide);
       this.sync();
+      if (this.firstStart) {
+        this.firstStart = false;
+        this.restorePosition(this.currentEntry.key);
+      }
     } else {
       browser.removeEventListener("popstate", this.pop);
       browser.removeEventListener("hashchange", this.hashChanged);
@@ -340,9 +354,13 @@ class HistoryNavigation extends NavigationBase {
     }
     if (same) {
       if (resume) {
-        const { entries, index } = seed(browser, this.hash);
-        this.list = entries;
-        this.index = index;
+        // Another document of this app may have changed the saved list. Another app on this origin may have
+        // replaced it with its own, which this page's entries are not part of.
+        const saved = savedList(browser, meta, entryFrom(url, meta));
+        if (saved) {
+          this.list = saved.entries;
+          this.index = saved.index;
+        }
         this.committed();
       }
       return;
@@ -404,15 +422,20 @@ class HistoryNavigation extends NavigationBase {
     store(this.browser, slot + ".scroll." + key, position);
   }
 
+  // Scrolls to the position saved for an entry, and tells whether one was saved.
+  private restorePosition(key: string): boolean {
+    const position = this.positions.get(key) ?? stored(this.browser, slot + ".scroll." + key);
+    if (Array.isArray(position) && position.length === 2 && position.every(Number.isFinite)) {
+      this.browser.scrollTo(position[0], position[1]);
+      return true;
+    }
+    return false;
+  }
+
   protected override scroll(url: string, type: NavigationType): void {
     const { browser } = this;
-    if (type === "traverse") {
-      const key = this.currentEntry.key;
-      const position = this.positions.get(key) ?? stored(browser, slot + ".scroll." + key);
-      if (Array.isArray(position) && position.length === 2 && position.every(Number.isFinite)) {
-        browser.scrollTo(position[0], position[1]);
-        return;
-      }
+    if (type === "traverse" && this.restorePosition(this.currentEntry.key)) {
+      return;
     }
     const hash = new URL(url).hash.slice(1);
     if (hash) {

@@ -395,8 +395,9 @@ export interface RouteHooks<
    * 403 to a submission whose `Sec-Fetch-Site` header is not `same-origin` or `none`, or, without that header,
    * whose `Origin` header differs from the request URL's origin, before any guard or action runs, so another
    * site cannot submit a form as the user. It applies to the route whose `action` handles the submission: the
-   * deepest one of the matched chain. Such an action must check the submission itself, such as its `state`
-   * parameter.
+   * deepest one of the matched chain. When a guard's `notFound()` falls through to another chain, the route whose
+   * `action` would handle the submission there must set it too, or the answer is 403 before any more guards run.
+   * Such an action must check the submission itself, such as its `state` parameter.
    *
    * @defaultValue `false`
    */
@@ -867,7 +868,8 @@ export type NavigationKind = "push" | "replace" | "back" | "forward";
 
 /**
  * Decides whether to hold a navigation. `destination` is `null` when the page itself is being left, such
- * as when the tab closes, where only the browser's own prompt can be shown.
+ * as when the tab closes, where only the browser's own prompt can be shown. A blocker that throws holds the
+ * navigation, and its error is reported as an uncaught one would be.
  */
 export type Blocker = (destination: URL | null) => boolean;
 
@@ -959,7 +961,8 @@ export interface LoadResult<R extends AnyRouter = RegisteredRouter> {
   /**
    * 200, a redirect's 302 (GET or HEAD) or 303 (other methods), 404 when nothing matches, a `notFound` route is the
    * leaf, or a `load` threw `notFound()` synchronously; 403 for a submission from another site, before any guard or
-   * action runs, unless the handling route sets `acceptCrossSite`; 405 for a submission no route's `action`
+   * action runs, unless the handling route sets `acceptCrossSite`, and the same after a guard's `notFound()` falls
+   * through to a chain whose handling route does not; 405 for a submission no route's `action`
    * handles; 415 for a submission whose body is not form data; 500 when a load threw synchronously or the action
    * threw.
    */
@@ -1030,7 +1033,8 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * Loads the page on screen again without adding a history entry: runs its routes' `guard` and `load` hooks
    * again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state.
    * Blockers are not asked, since the page stays mounted and nothing on it is lost. The browser's own reload, such
-   * as the user pressing F5, still loads the document again.
+   * as the user pressing F5, still loads the document again. A navigation still entering, such as a form submission
+   * whose guard or action is running, is not cancelled: the page loads again once it settled.
    *
    * @returns `true` once the page has loaded again, or `false` when it was cancelled, such as by a newer
    *   navigation.
@@ -1047,8 +1051,8 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * function, those of the matches it returns `true` for. A result on screen that nothing invalidated and that
    * does not depend on one that was is kept.
    *
-   * @returns What `reload()` returns; `true` at once when a filter selects nothing on screen, which then only
-   *   forgets the kept results.
+   * @returns What `reload()` returns; `true` at once when a filter selects nothing on screen, even while a
+   *   navigation is entering, which then only forgets the kept results.
    * @throws {RouterError} Rejects with `router.no_navigation` without a navigation.
    */
   invalidate(filter?: RoutePattern<Router<Routes>> | ((match: RouteMatch) => boolean)): Promise<boolean>;
@@ -1078,15 +1082,17 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
   /**
    * Matches an app-local path, such as `/users/42?tab=posts`, without navigating.
    *
-   * @returns The route chain, from the root route to the leaf, or an empty array when no route matches, typed
-   *   as the state's matches.
+   * @returns The route chain, from the root route to the leaf, or an empty array when no route matches or the
+   *   browser would read the path as naming a host, such as `//localhost/users` or `/\localhost/users`, even
+   *   the app's own; typed as the state's matches.
    */
   match(path: string): readonly StateMatch<Router<Routes>>[];
 
   /**
    * Holds navigations for which `blocker` returns `true` while it is registered, exposing each as
    * `getState().blocked`. A navigation to the page on screen, same path and query, such as `reload()` or a
-   * submission to its own action, is not held, since the page stays mounted. A held form submission the router handles is sent again with its data on `proceed()`.
+   * submission to its own action, is not held, since the page stays mounted, and a navigation held before it stays
+   * held. A held form submission the router handles is sent again with its data on `proceed()`.
    * Closing or reloading the page, or submitting a form the router does not handle, asks the browser to confirm
    * instead. A back or forward navigation is held only when the browser lets the page cancel it, which needs a
    * user interaction since the last time one was cancelled.
@@ -1101,6 +1107,10 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    *
    * @throws {RouterError} `router.running` while `start()` is in effect. Rejects with what a guard threw that is
    *   not `redirect()` or `notFound()`.
+   * @throws {DOMException} Rejects with an `AbortError` when the request's `signal` aborts before the promise
+   *   resolves, such as when the client disconnects, whatever a guard or the action running then throws; one that
+   *   ignores its `signal` delays the rejection until it returns. No one is left to answer, so a handler can tell
+   *   it apart by the error's `name` or by `request.signal.aborted`, and ignore it.
    */
   load(url: string | URL, options?: LoadOptions): Promise<LoadResult<Router<Routes>>>;
 

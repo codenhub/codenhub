@@ -299,6 +299,37 @@ it("prevents clicks only on interception or cancellation and skips native link b
   expect(events).toHaveLength(3);
 });
 
+// A link a web component renders in its shadow root, and the element a click lands on. The click reaches the
+// document retargeted to the component, and only an open root shows the link in the event's path.
+const shadowLink = (mode: ShadowRootMode, slotted: boolean): HTMLElement => {
+  const host = document.createElement("div");
+  const anchor = document.createElement("a");
+  anchor.href = "/users/3";
+  const label = document.createElement("span");
+  anchor.append(slotted ? document.createElement("slot") : label);
+  host.attachShadow({ mode }).append(anchor);
+  if (slotted) {
+    host.append(label);
+  }
+  document.body.append(host);
+  return label;
+};
+
+it.each([
+  ["inside an open shadow root", "open", false, true],
+  ["in an open shadow root around the clicked slotted content", "open", true, true],
+  ["inside a closed shadow root, which the document cannot see into", "closed", false, false],
+] as const)("follows a link %s only when the click's path shows it", async (_, mode, slotted, followed) => {
+  const navigation = await fresh();
+  const urls: string[] = [];
+  listen(navigation, (event) => {
+    urls.push(event.destination.url);
+    event.intercept();
+  });
+  expect(click(shadowLink(mode, slotted), { composed: true })).toBe(followed);
+  expect(urls).toEqual(followed ? [location.origin + "/users/3"] : []);
+});
+
 const submit = (form: HTMLFormElement, submitter: HTMLElement | null = null) =>
   !form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter }));
 
@@ -709,6 +740,61 @@ it("restores the last pagehide position after a bfcache reconciliation", async (
   expect(window.scrollTo).toHaveBeenLastCalledWith(0, 123);
 });
 
+// Leaves the document as the browser would before loading it again, and returns the scroll the new document should
+// start with. The fallback's manual scroll restoration stays on every entry it wrote, so the browser restores none.
+const leaveFor: Record<string, () => Promise<[number, number][]>> = {
+  "a reload": async () => {
+    const navigation = await fresh();
+    const stop = listen(navigation);
+    await navigation.navigate("/list").finished;
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(456);
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false }));
+    stop();
+    return [[0, 456]];
+  },
+  "a Back that loads the document again": async () => {
+    const navigation = await fresh();
+    const stop = listen(navigation);
+    await navigation.navigate("/list").finished;
+    const list = snapshot();
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(123);
+    await navigation.navigate("/users/3").finished;
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(456);
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false }));
+    stop();
+    history.replaceState(list.state, "", list.url);
+    return [[0, 123]];
+  },
+  "a new entry at the same URL, as when the address is typed": async () => {
+    const navigation = await fresh();
+    const stop = listen(navigation);
+    await navigation.navigate("/list").finished;
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(456);
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false }));
+    stop();
+    history.pushState(null, "", "/list");
+    return [];
+  },
+};
+
+it.each(Object.keys(leaveFor))("starts at the saved scroll position of its entry after %s", async (way) => {
+  const expected = await leaveFor[way]?.();
+  vi.spyOn(window, "scrollY", "get").mockReturnValue(0);
+  const loaded = await fresh();
+  vi.mocked(window.scrollTo).mockClear();
+  listen(loaded);
+  expect(vi.mocked(window.scrollTo).mock.calls).toEqual(expected);
+});
+
+it("restores the position of a loaded entry only on its first start in the document", async () => {
+  await leaveFor["a reload"]?.();
+  const loaded = await fresh();
+  listen(loaded)();
+  vi.mocked(window.scrollTo).mockClear();
+  listen(loaded);
+  expect(window.scrollTo).not.toHaveBeenCalled();
+});
+
 it("works in older webviews without Promise.withResolvers or URL.canParse", async () => {
   const navigation = await fresh();
   listen(navigation);
@@ -739,6 +825,26 @@ it("reconciles the mirror when a persisted page returns to the same entry", asyn
   history.replaceState(home.state, "", home.url);
   window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
   expect(navigation.entries().at(-1)?.key).toBe(latest);
+});
+
+it("keeps its own entries when the back-forward cache returns it after another app on the origin saved its list", async () => {
+  const navigation = await fresh();
+  listen(navigation);
+  await navigation.navigate("/app/users").finished;
+  const users = snapshot();
+  const own = navigation.entries().map((entry) => entry.key);
+  window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+  // The other app's document: a new entry without state, as after following a plain link.
+  history.pushState(null, "", "/admin");
+  const admin = await fresh();
+  const stopAdmin = listen(admin);
+  await admin.navigate("/admin/roles").finished;
+  stopAdmin();
+  history.replaceState(users.state, "", users.url);
+  window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  expect(navigation.entries().map((entry) => entry.key)).toEqual(own);
+  expect(navigation.currentEntry?.index).toBe(1);
+  expect((await fresh()).entries().map((entry) => entry.key)).toEqual(own);
 });
 
 it.each([

@@ -132,7 +132,15 @@ export function createBlocking(host: BlockingHost): Blocking {
   return {
     block(blocker) {
       // A wrapper, so the same function registered twice is removed once per call.
-      const entry: Blocker = (destination) => blocker(destination);
+      const entry: Blocker = (destination) => {
+        try {
+          return blocker(destination);
+        } catch (error) {
+          // A blocker that fails cannot say the user's work is safe to lose, so it holds.
+          report(error);
+          return true;
+        }
+      };
       blockers.add(entry);
       sync();
       return () => {

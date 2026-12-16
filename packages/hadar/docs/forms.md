@@ -103,7 +103,7 @@ A request with any method other than GET or HEAD counts as a submission.
 
 ### Submissions from other sites
 
-A page on another site can hold a form that posts to yours, and the user's browser sends it with their cookies. To stop such a form from acting as the user, such as signing them into the attacker's account, `router.load` answers 403 to a submission another site sent, before any guard, action, or load runs, as Go's `http.CrossOriginProtection` and SvelteKit do. The browser says where a submission came from: when the request has a `Sec-Fetch-Site` header, only `same-origin`, and `none`, which marks a request the user started, such as from a bookmark, pass; without it, an `Origin` header must equal the request URL's origin. A request with neither header, such as from curl or another server, is not a browser's, so no page made it, and it passes. The request URL must carry the origin the browser used: behind a proxy, rebuild it from the forwarded host and protocol before creating the `Request`, or every submission gets 403.
+A page on another site can hold a form that posts to yours, and the user's browser sends it with their cookies. To stop such a form from acting as the user, such as signing them into the attacker's account, `router.load` answers 403 to a submission another site sent, before any guard, action, or load runs, as Go's `http.CrossOriginProtection` and SvelteKit do. The browser says where a submission came from: when the request has a `Sec-Fetch-Site` header, only `same-origin`, and `none`, which marks a request the user started, such as from a bookmark, pass; without it, an `Origin` header must equal the request URL's origin. A request with neither header, such as from curl or another server, is not a browser's, so no page made it, and it passes. Only the `Origin` comparison reads the request URL, so its origin must be the one the browser used: behind a proxy, where the server sees its own address, rebuild it from the forwarded host and protocol before creating the `Request`, or every submission from a browser that does not send `Sec-Fetch-Site` gets 403. A browser that sends it passes either way. A submission without `Sec-Fetch-Site` whose `Origin` is `null` gets 403 with or without a proxy, even from your own page: the Fetch standard has browsers send `null` for a form on a page served with `Referrer-Policy: no-referrer`.
 
 A 403 renders nothing: `result.state` holds no location or matches, and `hydrationScript` throws, as after a redirect. Answer with a short error page.
 
@@ -118,6 +118,8 @@ route("/auth/callback", {
   },
 });
 ```
+
+When a guard throws [`notFound()`](routes.md#pages-that-do-not-exist) and the URL falls through to another route, `acceptCrossSite` is read again from the route whose action would handle the submission there. Unless that route sets it too, a submission from another site gets the same 403 at that point, and no more guards, no action, and no load run. So a guard on `/teams/:team/sso` that throws `notFound()` for an unknown team cannot hand a post from another site to the action of `/teams/:team/:section`.
 
 A form the router handles in the browser never reaches `router.load`, and is the page's own, so it needs no check.
 

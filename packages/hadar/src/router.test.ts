@@ -844,6 +844,66 @@ describe("match", () => {
   ])("matches nothing for %j, which is not an app-local path", (path) => {
     expect(router.match(path)).toEqual([]);
   });
+
+  // Every spelling the URL parser reads as the start of a host, found by asking it about each ASCII character before
+  // the leading slashes, and alone, before a slash, and doubled before a slash after the first one.
+  const hostStarts = (() => {
+    const characters = Array.from({ length: 128 }, (_, code) => String.fromCodePoint(code));
+    const candidates = [
+      "/\t\r\n/",
+      ...characters.flatMap((c) => [
+        `${c}//`,
+        ...["/", "\\"].flatMap((first) => [first + c, `${first}${c}/`, `${first}${c}${c}/`]),
+      ]),
+    ];
+    const isHostStart = (prefix: string): boolean => {
+      try {
+        return new URL(`${prefix}localhost/users/3`, "http://base.invalid").hostname === "localhost";
+      } catch {
+        return false;
+      }
+    };
+    return [...new Set(candidates.filter(isHostStart))];
+  })();
+
+  it("finds the host starts a check for // alone would miss", () => {
+    expect(hostStarts).toEqual(
+      expect.arrayContaining(["//", "\\\\", "/\\", "\\/", "/\t/", "/\t\t/", "/\r/", "/\r\r/", "/\n/", "/\t\r\n/"]),
+    );
+  });
+
+  const routers = {
+    "a browser router": async () => {
+      const context = setup();
+      context.start();
+      return { router: context.router, host: "app.test" };
+    },
+    "a server router after load": async () => {
+      const server = createRouter({ routes });
+      await server.load("https://app.example/");
+      return { router: server, host: "app.example" };
+    },
+  };
+
+  it.each(Object.keys(routers) as (keyof typeof routers)[])(
+    "matches nothing for a path that names a host on %s",
+    async (name) => {
+      const { router: subject, host } = await routers[name]();
+      const hosts = ["localhost", "LOCALHOST", "localhost:80", host, `${host.toUpperCase()}:443`];
+      const paths = hostStarts.flatMap((start) => hosts.map((spelling) => `${start}${spelling}/users/3`));
+      expect(paths.filter((path) => subject.match(path).length > 0)).toEqual([]);
+    },
+  );
+
+  it.each(Object.keys(routers) as (keyof typeof routers)[])(
+    "still matches a path, its query, and its hash on %s",
+    async (name) => {
+      const { router: subject } = await routers[name]();
+      for (const path of ["/users/3", "/users/3?tab=posts", "/users/3#top"]) {
+        expect(subject.match(path).map((match) => match.pattern)).toEqual(["/users", "/users/:id"]);
+      }
+    },
+  );
 });
 
 describe("block", () => {
@@ -884,6 +944,16 @@ describe("block", () => {
     const held = router.getState().blocked;
     offFirst();
     expect(router.getState().blocked).toBe(held);
+  });
+
+  it("drops a held navigation once another the blockers let through leaves the page", async () => {
+    const { navigation, router, start } = setup();
+    start();
+    router.block((destination) => destination?.pathname === "/users/1");
+    void navigation.navigate("/users/1");
+    expect(router.getState().blocked?.url.pathname).toBe("/users/1");
+    await navigation.navigate("/users").finished;
+    expect(router.getState().blocked).toBeNull();
   });
 
   it("lets a navigation through when the blocker returns false", async () => {
@@ -969,7 +1039,7 @@ describe("block", () => {
   describe("on the page on screen", () => {
     // A form page with unsaved changes: its blocker holds every navigation it is asked about.
     const form = () => {
-      const action = vi.fn(() => "saved");
+      const action = vi.fn(async () => "saved");
       const load = vi.fn(() => "note");
       const tree = [route("/", {}), route("/notes/:id", { load, action }), route("/other", { action })] as const;
       const context = setup({ url: "https://app.test/notes/1?mode=edit", routes: tree });
@@ -1035,6 +1105,87 @@ describe("block", () => {
       expect(context.asked).toHaveLength(1);
       expect(context.router.getState().blocked).not.toBeNull();
       expect(context.action).not.toHaveBeenCalled();
+    });
+
+    // The user follows a link away from the form, and the blocker holds it.
+    const hold = (context: ReturnType<typeof form>) => {
+      void context.navigation.navigate("/notes/2");
+      const held = context.router.getState().blocked;
+      expect(held?.url.pathname).toBe("/notes/2");
+      return held;
+    };
+
+    it.each([
+      [
+        "the reload after an action the held navigation interrupted",
+        async (context: ReturnType<typeof form>) => {
+          const saving = Promise.withResolvers<void>();
+          context.action.mockImplementationOnce(async () => {
+            await saving.promise;
+            return "saved";
+          });
+          // oxlint-disable-next-line promise/prefer-await-to-then -- awaiting would wait for the action the test holds
+          context.navigation.submit("/notes/1?mode=edit", new FormData()).finished.catch(() => {});
+          await vi.waitFor(() => expect(context.action).toHaveBeenCalledOnce());
+          const held = hold(context);
+          saving.resolve();
+          await vi.waitFor(() => expect(context.load).toHaveBeenCalledTimes(2));
+          return held;
+        },
+      ],
+      [
+        "router.reload()",
+        async (context: ReturnType<typeof form>) => {
+          const held = hold(context);
+          await expect(context.router.reload()).resolves.toBe(true);
+          expect(context.load).toHaveBeenCalledTimes(2);
+          return held;
+        },
+      ],
+      [
+        "router.invalidate()",
+        async (context: ReturnType<typeof form>) => {
+          const held = hold(context);
+          await expect(context.router.invalidate()).resolves.toBe(true);
+          expect(context.load).toHaveBeenCalledTimes(2);
+          return held;
+        },
+      ],
+      [
+        "a link to a #section",
+        async (context: ReturnType<typeof form>) => {
+          const held = hold(context);
+          await context.navigation.navigate("#section").finished;
+          expect(context.router.getState().location?.hash).toBe("#section");
+          return held;
+        },
+      ],
+      [
+        "a link to the URL on screen",
+        async (context: ReturnType<typeof form>) => {
+          const held = hold(context);
+          const published = context.states.length;
+          await context.navigation.navigate("/notes/1?mode=edit").finished;
+          expect(context.states.length).toBeGreaterThan(published);
+          return held;
+        },
+      ],
+      [
+        "a submission to the page's own action",
+        async (context: ReturnType<typeof form>) => {
+          const held = hold(context);
+          await context.navigation.submit("/notes/1?mode=edit", new FormData()).finished;
+          expect(context.action).toHaveBeenCalledOnce();
+          return held;
+        },
+      ],
+    ])("keeps a held navigation through %s, which stays on the page", async (_, go) => {
+      const context = form();
+      const held = await go(context);
+      expect(context.router.getState().blocked).toBe(held);
+      expect(context.asked).toEqual(["https://app.test/notes/2"]);
+      held?.proceed();
+      await vi.waitFor(() => expect(context.router.getState().location?.pathname).toBe("/notes/2"));
     });
 
     // The editor's session expired while the user typed: a guard sends its Save to the login page.
@@ -1309,6 +1460,20 @@ describe("block", () => {
     router.block(blocker);
     first();
     await expect(navigation.navigate("/users").finished).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("holds a navigation leaving the page when a blocker throws, and reports the error", () => {
+    const { navigation, router, start } = setup();
+    start();
+    const failure = new Error("blocker failed");
+    router.block(() => {
+      throw failure;
+    });
+    const reportError = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    void navigation.navigate("/elsewhere");
+    expect(router.getState().blocked?.url.pathname).toBe("/elsewhere");
+    expect(navigation.loads).toEqual([]);
+    expect(reportError).toHaveBeenCalledWith(failure);
   });
 
   it("is a RouterError class instances can be checked against", () => {
@@ -3256,12 +3421,12 @@ describe("form actions", () => {
     expect(list).toHaveBeenCalledTimes(2);
   });
 
-  it("loads the page again when an action that a reload interrupted finishes", async () => {
-    const { router, start, edit, gates, submit } = slowSave("old");
+  it("loads the page again when an action that a link to the same page interrupted finishes", async () => {
+    const { navigation, router, start, edit, gates, submit } = slowSave("old");
     start();
     await vi.waitFor(() => expect(edit).toHaveBeenCalledOnce());
     await submit("new", true);
-    await router.reload();
+    await navigation.navigate("/edit").finished;
     expect(router.getState().matches[0]?.data).toBe("old");
     gates[0]?.resolve();
     await vi.waitFor(() => expect(router.getState().matches[0]?.data).toBe("new"));
@@ -3281,6 +3446,104 @@ describe("form actions", () => {
     await vi.waitFor(() => expect(router.getState().matches[0]?.data).toBe("first"));
     expect(edit).toHaveBeenCalledTimes(before + 1);
   });
+
+  // A save posted to the note's own action, held up in its guard or in its action.
+  const saving = (phase: "guard" | "action") => {
+    const gate = Promise.withResolvers<void>();
+    let isSubmitting = false;
+    const guard = vi.fn(async () => {
+      if (phase === "guard" && isSubmitting) {
+        await gate.promise;
+      }
+    });
+    const action = vi.fn(async () => {
+      if (phase === "action") {
+        await gate.promise;
+      }
+      return "saved";
+    });
+    const load = vi.fn(() => "note");
+    const tree = [route("/notes/:id", { guard, load, action }), route("/other", {})] as const;
+    const context = setup({ url: "https://app.test/notes/1", routes: tree });
+    context.start();
+    const submit = () => {
+      isSubmitting = true;
+      return context.navigation.submit("/notes/1", new FormData()).finished;
+    };
+    return { ...context, guard, action, load, gate, submit };
+  };
+
+  // Each call, how many times the guard has run once it settles, and which settles first. A reload waits for the
+  // submission and asks the guard again; a filter that selects nothing on screen reloads nothing and resolves at once.
+  const waits = ["submission", "call"];
+  const doesNotWait = ["call", "submission"];
+  const calls = [
+    ["router.reload()", (router: AnyRouter) => router.reload(), 3, waits],
+    ["router.invalidate()", (router: AnyRouter) => router.invalidate(), 3, waits],
+    ["router.invalidate() of the page", (router: AnyRouter) => router.invalidate("/notes/:id" as never), 3, waits],
+    [
+      "router.invalidate() of nothing on screen",
+      (router: AnyRouter) => router.invalidate("/other" as never),
+      2,
+      doesNotWait,
+    ],
+  ] as const;
+  const duringSave = calls.flatMap(([name, call, guards, order]) =>
+    (["guard", "action"] as const).map((phase) => [name, phase, call, guards, order] as const),
+  );
+
+  it.each(calls.filter(([, , , order]) => order === waits))(
+    "drops %s waiting for a submission when the router stops meanwhile, which nothing would intercept",
+    async (_, call) => {
+      const context = saving("action");
+      await vi.waitFor(() => expect(context.load).toHaveBeenCalledOnce());
+      const submitted = Promise.allSettled([context.submit()]);
+      await vi.waitFor(() => expect(context.action).toHaveBeenCalledOnce());
+      const reload = vi.spyOn(context.navigation, "reload");
+      // A reload left to the browser loads the document again and never settles here, so the test waits for either.
+      let result: boolean | undefined;
+      void (async () => {
+        result = await call(context.router);
+      })();
+      for (const stop of stops.splice(0)) {
+        stop();
+      }
+      context.gate.resolve();
+      await submitted;
+      await vi.waitFor(() => expect(result !== undefined || reload.mock.calls.length > 0).toBe(true));
+      expect(reload).not.toHaveBeenCalled();
+      expect(result).toBe(false);
+    },
+  );
+
+  it.each(duringSave)(
+    "lets a submission finish when %s is called during its %s",
+    async (_, phase, call, guards, order) => {
+      const context = saving(phase);
+      await vi.waitFor(() => expect(context.load).toHaveBeenCalledOnce());
+      const settled: string[] = [];
+      const submitted = (async () => {
+        const entry = await context.submit();
+        settled.push("submission");
+        return entry;
+      })();
+      await vi.waitFor(() =>
+        expect(phase === "guard" ? context.guard : context.action).toHaveBeenCalledTimes(phase === "guard" ? 2 : 1),
+      );
+      const called = (async () => {
+        const result = await call(context.router);
+        settled.push("call");
+        return result;
+      })();
+      context.gate.resolve();
+      await expect(submitted).resolves.toMatchObject({ url: "https://app.test/notes/1" });
+      await expect(called).resolves.toBe(true);
+      expect(settled).toEqual(order);
+      expect(context.action).toHaveBeenCalledOnce();
+      expect(context.guard).toHaveBeenCalledTimes(guards);
+    },
+  );
+
   it("replays a blocked POST to a section of another page", async () => {
     const action = vi.fn(() => "saved");
     const { router, navigation, start } = setup({
@@ -3531,6 +3794,26 @@ describe("selective invalidation", () => {
     await router.invalidate("/");
     await router.navigate("/users");
     expect(load).toHaveBeenCalledOnce();
+  });
+
+  it("forgets a preload the navigation under way would show, without stopping it", async () => {
+    const checking = Promise.withResolvers<void>();
+    let isChecking = false;
+    const load = vi.fn(() => ({}));
+    const guard = () => (isChecking ? checking.promise : undefined);
+    // A preload loads the levels above the first guard.
+    const tree = [route("/"), route("/users", { load }, (route) => [route("/", { guard })])];
+    const { start, router } = setup({ routes: tree });
+    start();
+    router.preload("/users");
+    await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+    isChecking = true;
+    const navigated = router.navigate("/users");
+    await vi.waitFor(() => expect(router.getState().pending?.location.pathname).toBe("/users"));
+    await expect(router.invalidate("/users")).resolves.toBe(true);
+    checking.resolve();
+    await expect(navigated).resolves.toBe(true);
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it("revalidates a group and its dependent without replacing independent data", async () => {
@@ -4220,6 +4503,36 @@ describe("adopting a server render", () => {
     start();
     await vi.waitFor(() => expect(router.getState().matches[0]?.data).toBe(1));
     expect(guard).toHaveBeenCalledOnce();
+  });
+
+  describe("behind a proxy, which serves the page at another origin than the server saw", () => {
+    const proxied = (href: string) => {
+      seed({ href });
+      const guard = vi.fn();
+      const load = vi.fn(() => 1);
+      const context = setup({
+        routes: [route("/users/:id", { guard, load })],
+        url: "https://example.com/users/3?tab=a",
+      });
+      context.start();
+      return { ...context, guard, load };
+    };
+
+    it("adopts the render of the same path and query", () => {
+      const { router, guard, load } = proxied("http://app:3000/users/3?tab=a");
+      expect(router.getState().matches[0]?.data).toBe(7);
+      expect(guard).not.toHaveBeenCalled();
+      expect(load).not.toHaveBeenCalled();
+    });
+
+    it.each(["http://app:3000/users/4?tab=a", "http://app:3000/users/3?tab=b", "http://app:3000/users/3"])(
+      "discards the render of %s",
+      async (href) => {
+        const { router, guard } = proxied(href);
+        await vi.waitFor(() => expect(router.getState().matches[0]?.data).toBe(1));
+        expect(guard).toHaveBeenCalledOnce();
+      },
+    );
   });
 
   it("routes a late result by stream and level and ignores duplicates", async () => {

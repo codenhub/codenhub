@@ -1021,6 +1021,11 @@ function MenuLink({ icon, ...link }: LinkProps & { readonly icon?: string }) {
 // An app's own component that renders the anchor.
 const Button = (props: ComponentProps<"a"> & { readonly variant: "primary" | "ghost" }) => <a {...props} />;
 const ButtonLink = createLink(Button);
+// A component whose props are a union, as an icon button's and a text button's: each variant keeps its own props.
+type ToolProps = Pick<ComponentProps<"a">, "href" | "ref" | "onClick"> &
+  ({ readonly variant: "icon"; readonly label: string } | { readonly variant: "text"; readonly children: string });
+const Tool = (props: ToolProps) => <a {...props} />;
+const ToolLink = createLink(Tool);
 // Links kept as data go to a link \`createLink\` made as they go to \`Link\`.
 const toolbar: readonly LinkProps[] = [{ to: "/notes/:id", params: { id: 2 }, children: "Open" }];
 declare const anyPath: string;
@@ -1048,6 +1053,14 @@ export const Nav = () => (
     <Link to={anyPath} />
     {/* @ts-expect-error -- Any string may name no route. */}
     <ButtonLink to={anyPath} variant="ghost" />
+    <ToolLink to="/notes/:id" params={{ id: 1 }} variant="icon" label="Open" />
+    <ToolLink to="/notes" variant="text">Notes</ToolLink>
+    {/* @ts-expect-error -- An icon's \`label\` is required. */}
+    <ToolLink to="/notes" variant="icon" />
+    {/* @ts-expect-error -- \`children\` is a text button's, not an icon's. */}
+    <ToolLink to="/notes" variant="icon" label="Notes">Notes</ToolLink>
+    {/* @ts-expect-error -- \`label\` is an icon's, not a text button's. */}
+    <ToolLink to="/notes" variant="text" label="Notes">Notes</ToolLink>
   </>
 );
 

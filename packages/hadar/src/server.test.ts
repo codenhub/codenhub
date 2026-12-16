@@ -413,6 +413,33 @@ describe("a client that disconnects", () => {
     await expect(result.settled).resolves.toBe(status);
   });
 
+  it.each([
+    { when: "before router.load starts", early: true },
+    { when: "while a guard runs, which rejects with its own error", early: false },
+  ])("rejects router.load with an AbortError DOMException when it disconnects $when", async ({ early }) => {
+    const disconnect = new AbortController();
+    const entered = Promise.withResolvers<void>();
+    const guard = ({ signal }: { signal: AbortSignal }) => {
+      entered.resolve();
+      return new Promise<never>((_, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("the guard saw the abort")));
+      });
+    };
+    const router = createRouter({ routes: [route("/", { guard })] });
+    if (early) {
+      disconnect.abort(new Error("closed"));
+    }
+    const request = new Request("https://app.test/", { signal: disconnect.signal });
+    const loading = router.load(request.url, { request });
+    if (!early) {
+      await entered.promise;
+      disconnect.abort(new Error("closed"));
+    }
+    const error: unknown = await loading.catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(DOMException);
+    expect(error).toMatchObject({ name: "AbortError" });
+  });
+
   it("resolves settled once a newer router.load replaces the render", async () => {
     const router = createRouter({ routes: [route("/slow", { load: never }), route("/next")] });
     const { settled } = await router.load("/slow");

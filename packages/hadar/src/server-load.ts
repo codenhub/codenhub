@@ -29,8 +29,15 @@ export interface ServerHost {
   location(url: URL): RouterLocation | null;
   /** The branch the location matches before any guard runs. */
   match(location: RouterLocation | null): BranchMatch;
-  /** The branch the URL renders once its guards ran, or their redirect. */
-  select(location: RouterLocation | null, run: Run): Promise<Selection | Redirect>;
+  /**
+   * The branch the URL renders once its guards ran, or their redirect; `null` when a guard's `notFound()` fell
+   * through to a branch `admits` refuses, before any of that branch's guards ran.
+   */
+  select(
+    location: RouterLocation | null,
+    run: Run,
+    admits?: (found: BranchMatch) => boolean,
+  ): Promise<Selection | Redirect | null>;
   act(
     run: Run,
     location: RouterLocation,
@@ -148,15 +155,23 @@ export async function serverLoad(
     }
     return { state: host.state(), status, settled: Promise.resolve(status), redirect: written };
   };
-  if (submission && isCrossSite(request) && !acceptsCrossSite(host.match(location))) {
+  const blocked = (): LoadResult<AnyRouter> => {
     if (inspector.has()) {
       inspector.emit({ type: "navigation-cancel", navigation: run.id, url: url.href, reason: "blocked" });
     }
     return { state: host.state(), status: 403, settled: Promise.resolve(403), redirect: null };
+  };
+  const crossSite = submission && isCrossSite(request);
+  if (crossSite && !acceptsCrossSite(host.match(location))) {
+    return blocked();
   }
   try {
-    const selected = await host.select(location, run);
+    // A guard's `notFound()` can fall through to a branch whose action never accepted posts from other sites.
+    const selected = await host.select(location, run, crossSite ? acceptsCrossSite : undefined);
     signal.throwIfAborted();
+    if (selected === null) {
+      return blocked();
+    }
     if (selected instanceof Redirect) {
       return redirected(selected);
     }

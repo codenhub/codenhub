@@ -53,11 +53,18 @@ export const groupQuery = (query: URLSearchParams): Map<string, string[]> => {
 const invalidSearch = (pattern: string, reason: string): RouterError =>
   new RouterError("router.invalid_search", `The search values of "${pattern}" cannot be read: ${reason}.`);
 
+// How many times a schema validates a query, counting each retry as a list of one, before it gets an empty query
+// instead. A schema that reports one rejected key per run, such as Valibot's `strictObject` for unknown keys, would
+// otherwise validate a query of n bad keys about 2n times, each over up to n keys: 2,000 such keys, a 13 KB URL,
+// held a server for about 8 seconds.
+const MAX_SEARCH_ROUNDS = 8;
+
 // The search values a level reads from a query, through its search function or its schema. A schema gets the
 // query as an object, a repeated key as an array. A key given once that it rejects is tried again as a list of
 // one, since a query cannot tell a list of one from a single value; each key it still rejects is left out and the
 // rest validated again, so the schema's default applies, as a search function falls back to one. An issue that
-// names no key, such as a strict schema's for an unknown key, has the schema read an empty query instead.
+// names no key, such as a strict schema's for an unknown key, has the schema read an empty query instead, as does
+// a query still rejected after `MAX_SEARCH_ROUNDS` runs.
 export const readSearch = (level: Level, query: URLSearchParams): object => {
   const search = level.route.options.search;
   if (search === undefined) {
@@ -71,7 +78,7 @@ export const readSearch = (level: Level, query: URLSearchParams): object => {
   );
   // The keys given once that were tried again as a list of one.
   const listed = new Set<string>();
-  for (;;) {
+  for (let round = 1; ; round++) {
     const result = search["~standard"].validate(input);
     if (isThenable(result)) {
       throw invalidSearch(level.pattern, "its schema validates asynchronously");
@@ -87,8 +94,8 @@ export const readSearch = (level: Level, query: URLSearchParams): object => {
       }),
     );
     // An issue on the query as a whole, such as a strict schema's unknown key, names no key to leave out, so the
-    // schema gets an empty query once, where its defaults apply.
-    if (rejected.has(undefined)) {
+    // schema gets an empty query once, where its defaults apply. So does a query that used up its rounds.
+    if (rejected.has(undefined) || round >= MAX_SEARCH_ROUNDS) {
       if (Object.keys(input).length === 0) {
         throw invalidSearch(level.pattern, "its schema rejects them, even with every rejected key left out");
       }

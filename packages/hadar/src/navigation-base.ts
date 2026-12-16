@@ -236,7 +236,11 @@ export abstract class NavigationBase extends EventTarget {
     ) {
       return;
     }
-    const link = event.target instanceof Element ? event.target.closest("a[href], area[href]") : null;
+    // A click in a component's open shadow root reaches this listener retargeted to the component, but its path
+    // still holds the link, as the browser's own activation finds it. A closed root's path ends at the component.
+    const link = event
+      .composedPath()
+      .find((node): node is Element => node instanceof Element && node.matches("a[href], area[href]"));
     if (!link || link.hasAttribute("download") || !targetsSelf(link.getAttribute("target"))) {
       return;
     }
