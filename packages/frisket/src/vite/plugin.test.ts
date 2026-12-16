@@ -2622,6 +2622,47 @@ import "./view.js";
         { sources: [cssFile("tokens.css"), cssFile("app.scss")], dropUnreferenced: true },
       );
     });
+
+    it("updates in the client and in the server a stylesheet that composes, when it or one it composes from changes", async () => {
+      await writeFiles({
+        "index.html": PAGE(`<p>Hello</p>`),
+        "main.js": `import "./app.css";\nimport "./view.js";\n`,
+        "view.js": VIEW(`<button class="btn-save">Save</button>`),
+        "vendor/kit.css": ".btn{color:red}",
+        // `card` is the stylesheet's own class, which no source composes.
+        "app.css": ".card{padding:1rem}\n.btn-save{@compose btn card}\n",
+        "entry.js": `export { default } from "./app.css?inline";\n`,
+      });
+      await withNuxtServers(
+        async (dev, ssr) => {
+          const stylesheet = (await dev.load("/main.js")).find((url) => url.endsWith("/app.css"));
+          const expectInBoth = async (from: number, text: string): Promise<void> => {
+            await dev.waitFor((message) => updates(message, stylesheet!), from, "client stylesheet update");
+
+            expect(await dev.fetch(stylesheet!, "text/css")).toContain(text);
+            await vi.waitFor(async () => {
+              const after = (await ssr.ssrLoadModule("/entry.js")) as { default: string };
+
+              expect(after.default).toContain(text);
+            }, WAIT);
+          };
+
+          expect(stylesheet).toBeDefined();
+          expect(await dev.fetch(stylesheet!, "text/css")).toContain("color:red");
+          expect(((await ssr.ssrLoadModule("/entry.js")) as { default: string }).default).toContain("color:red");
+
+          let from = dev.messages.length;
+
+          await writeFiles({ "vendor/kit.css": ".btn{color:blue}" });
+          await expectInBoth(from, "color:blue");
+
+          from = dev.messages.length;
+          await writeFiles({ "app.css": ".card{padding:2rem}\n.btn-save{@compose btn card}\n" });
+          await expectInBoth(from, ".btn-save{padding:2rem}");
+        },
+        { sources: [cssFile("vendor/kit.css")] },
+      );
+    });
   });
 
   it("shows the terminal an error for a file it cannot write, after a file is created", async () => {
