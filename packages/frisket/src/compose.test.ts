@@ -644,13 +644,89 @@ describe("the stylesheet's own classes", () => {
     );
   });
 
-  it("takes a class composed in the same stylesheet from its rule alone", async () => {
-    const css = ".a{@compose primary}\n.a:hover{color:red}\n.x{@compose a}";
+  describe("a class that composes, composed in turn", () => {
+    const last = async (css: string, sources?: readonly Source[]) => (await own(css, css, sources)).split("\n").at(-1);
 
-    await expect(own(css, css)).resolves.toBe(
-      "@layer utilities{@layer families{.a{--intent:blue}}}\n.a:hover{color:red}\n" +
-        "@layer utilities{@layer families{.x{--intent:blue}}}",
-    );
+    it("brings every rule the class has, as an element with it gets them", async () => {
+      const css =
+        ".card{padding:1rem}\n.card:hover{outline:1px solid}\n" +
+        ".btn-primary{@compose card;color:blue}\n.btn-primary:hover{color:navy}\n" +
+        ".btn-save{@compose btn-primary}";
+
+      await expect(own(css, css)).resolves.toBe(
+        ".card{padding:1rem}\n.card:hover{outline:1px solid}\n" +
+          ".btn-primary{padding:1rem}.btn-primary:hover{outline:1px solid}.btn-primary{color:blue}\n" +
+          ".btn-primary:hover{color:navy}\n" +
+          ".btn-save{padding:1rem}.btn-save:hover{outline:1px solid}.btn-save{color:blue}.btn-save:hover{color:navy}",
+      );
+    });
+
+    it("expands its @compose where its rule stands among its other rules", async () => {
+      const css =
+        ".card{color:blue}\n.btn-primary{color:red}\n.btn-primary{@compose card}\n" +
+        ".btn-primary:hover{color:navy}\n.btn-save{@compose btn-primary}";
+
+      await expect(last(css)).resolves.toBe(".btn-save{color:red}.btn-save{color:blue}.btn-save:hover{color:navy}");
+    });
+
+    it("brings them through a chain three deep", async () => {
+      const css =
+        ".a{padding:1rem}\n.a:hover{color:red}\n.b{@compose a;margin:0}\n.b:focus{outline:0}\n" +
+        ".c{@compose b}\n.c.active{color:blue}\n.d{@compose c}";
+
+      await expect(last(css)).resolves.toBe(
+        ".d{padding:1rem}.d:hover{color:red}.d{margin:0}.d:focus{outline:0}.d.active{color:blue}",
+      );
+    });
+
+    it("brings a rule inside @media in its at-rule", async () => {
+      const css =
+        ".card{padding:1rem}\n.btn-primary{@compose card}\n" +
+        "@media (width >= 48rem){.btn-primary{padding:2rem}}\n.btn-save{@compose btn-primary}";
+
+      // An at-rule comes back as written, the line break before it included.
+      await expect(own(css, css)).resolves.toBe(
+        ".card{padding:1rem}\n.btn-primary{padding:1rem}\n@media (width >= 48rem){.btn-primary{padding:2rem}}\n" +
+          ".btn-save{padding:1rem}\n@media (width >= 48rem){.btn-save{padding:2rem}}",
+      );
+    });
+
+    it("wraps every rule it brings under a variant, inside @compose and in a form", async () => {
+      const rules = ".card{padding:1rem}\n.btn-primary{@compose card;color:blue}\n.btn-primary:hover{color:navy}\n";
+      const sources = [{ ...kit(), variants: { md: "@media (width >= 48rem){$s{$b}}" } }];
+      const md = (rule: string) => `@media (width >= 48rem){${rule}}`;
+
+      await expect(last(`${rules}.x{@compose md:btn-primary}`, sources)).resolves.toBe(
+        md(".x{padding:1rem}") + md(".x{color:blue}") + md(".x:hover{color:navy}"),
+      );
+
+      const css = `${rules}.btn-save{@compose btn-primary}`;
+
+      await expect(
+        expandCompose(css, { file: "src/app.css", sources, asWritten: css, under: (form) => form === "md:btn-save" }),
+      ).resolves.toContain(
+        md(String.raw`.md\:btn-save{padding:1rem}`) +
+          md(String.raw`.md\:btn-save{color:blue}`) +
+          md(String.raw`.md\:btn-save:hover{color:navy}`),
+      );
+    });
+
+    it("brings a class it composes from a source and the stylesheet, the source's rules first", async () => {
+      const css =
+        ".btn{border-radius:0}\n.btn-primary{@compose btn;color:blue}\n.btn-primary:hover{color:navy}\n" +
+        ".btn-save{@compose btn-primary}";
+
+      await expect(last(css, [kit({ btn: "&{padding:1rem}" })])).resolves.toBe(
+        ".btn-save{padding:1rem}.btn-save{border-radius:0}.btn-save{color:blue}.btn-save:hover{color:navy}",
+      );
+    });
+
+    it.each([
+      [".a{@compose b}\n.a:hover{color:red}\n.b{@compose a}", "src/app.css:3: @compose forms a cycle: a, b, a"],
+      [".a{@compose a}\n.a:hover{color:red}", "src/app.css:1: @compose forms a cycle: a, a"],
+    ])("fails on a cycle, %j", async (css, message) => {
+      await expect(own(css, css)).rejects.toThrow(message);
+    });
   });
 });
 

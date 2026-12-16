@@ -254,8 +254,35 @@ export async function expandParts(
 
     return rebased(fromSource, answer?.source) + rebased(fromOwn, undefined);
   };
-  /* A class's rules with `&` for it, `name` as written: a composed class's own, found by the
-     class it names however it is escaped, or the first source's and the stylesheet's own,
+  /* A class composed here, as an element with it gets it: each rule of the stylesheet as written
+     that names it, in order, with its rule that holds `@compose` expanded where it stands. */
+  const everyRuleOf = async (own: Composed, chain: readonly string[]): Promise<string> => {
+    const rule = await composedRules(own, chain);
+
+    if (asWritten === undefined) {
+      return rule;
+    }
+
+    const name = chain.at(-1)!;
+    const nodes = (ownNodes ??= parse(asWritten));
+    // That rule is at the top level, so the rules before and after it are in the nodes before and after it.
+    const at = nodes.findIndex(
+      (node) =>
+        node.kind === "block" &&
+        node.isRule &&
+        unescapeIdent(ONE_CLASS.exec(node.prelude.trim())?.[1] ?? "") === name &&
+        hasCompose(node.body),
+    );
+    const around = (part: readonly Node[]): string => {
+      const rules = rulesNaming(part, name);
+
+      return rules === undefined ? "" : rebased(rules, undefined);
+    };
+
+    return at === -1 ? rule + around(nodes) : around(nodes.slice(0, at)) + rule + around(nodes.slice(at + 1));
+  };
+  /* A class's rules with `&` for it, `name` as written: a composed class's every rule, found by
+     the class it names however it is escaped, or the first source's and the stylesheet's own,
      wrapped as its variant says when it is written under one. */
   const rulesOf = (name: string, chain: readonly string[], at: number): Promise<string> => {
     const unescaped = unescapeIdent(name);
@@ -272,7 +299,7 @@ export async function expandParts(
         ? underVariant(name, chain, at)
         : own === undefined
           ? givenRules(name, at)
-          : composedRules(own, [...chain, unescaped]);
+          : everyRuleOf(own, [...chain, unescaped]);
       expanded.set(name, rules);
     }
 
@@ -353,10 +380,22 @@ export async function expandParts(
       return fail(at, error instanceof Error ? error.message : String(error));
     }
   };
-  const composedRules = async (own: Composed, chain: readonly string[]): Promise<string> => {
+  const expandRule = async (own: Composed, chain: readonly string[]): Promise<string> => {
     const rules = await listRules(own, chain);
 
     return own.rest.trim() === "" ? rules : `${rules}&{${own.rest}}`;
+  };
+  const ownRule = new Map<Composed, Promise<string>>();
+  // The rule that holds `@compose`, expanded once: the rules it composes, then its declarations.
+  const composedRules = (own: Composed, chain: readonly string[]): Promise<string> => {
+    let rules = ownRule.get(own);
+
+    if (rules === undefined) {
+      rules = expandRule(own, chain);
+      ownRule.set(own, rules);
+    }
+
+    return rules;
   };
 
   let written = "";
@@ -403,9 +442,9 @@ export async function expandParts(
         fail(own.at, conflictError(candidate, variant, conflict).message);
       }
 
-      // The class as its selector writes it, where a colon in its name is no variant.
+      // The rule that holds `@compose` alone: the class's other rules, as `.btn-save:hover`, stay out of its forms.
       // oxlint-disable-next-line no-await-in-loop -- as above
-      const rules = await rulesOf(ONE_CLASS.exec(own.selector)![1]!, [], own.at);
+      const rules = await composedRules(own, [name]);
       let copy: string;
 
       try {
