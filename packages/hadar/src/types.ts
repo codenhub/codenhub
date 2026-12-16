@@ -867,7 +867,8 @@ export type NavigationKind = "push" | "replace" | "back" | "forward";
 
 /**
  * Decides whether to hold a navigation. `destination` is `null` when the page itself is being left, such
- * as when the tab closes, where only the browser's own prompt can be shown.
+ * as when the tab closes, where only the browser's own prompt can be shown. A blocker that throws holds the
+ * navigation, and its error is reported as an uncaught one would be.
  */
 export type Blocker = (destination: URL | null) => boolean;
 
@@ -1030,7 +1031,8 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * Loads the page on screen again without adding a history entry: runs its routes' `guard` and `load` hooks
    * again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state.
    * Blockers are not asked, since the page stays mounted and nothing on it is lost. The browser's own reload, such
-   * as the user pressing F5, still loads the document again.
+   * as the user pressing F5, still loads the document again. A navigation still entering, such as a form submission
+   * whose guard or action is running, is not cancelled: the page loads again once it settled.
    *
    * @returns `true` once the page has loaded again, or `false` when it was cancelled, such as by a newer
    *   navigation.
@@ -1047,8 +1049,8 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    * function, those of the matches it returns `true` for. A result on screen that nothing invalidated and that
    * does not depend on one that was is kept.
    *
-   * @returns What `reload()` returns; `true` at once when a filter selects nothing on screen, which then only
-   *   forgets the kept results.
+   * @returns What `reload()` returns; `true` at once when a filter selects nothing on screen, even while a
+   *   navigation is entering, which then only forgets the kept results.
    * @throws {RouterError} Rejects with `router.no_navigation` without a navigation.
    */
   invalidate(filter?: RoutePattern<Router<Routes>> | ((match: RouteMatch) => boolean)): Promise<boolean>;
@@ -1078,15 +1080,17 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
   /**
    * Matches an app-local path, such as `/users/42?tab=posts`, without navigating.
    *
-   * @returns The route chain, from the root route to the leaf, or an empty array when no route matches, typed
-   *   as the state's matches.
+   * @returns The route chain, from the root route to the leaf, or an empty array when no route matches or the
+   *   browser would read the path as naming a host, such as `//localhost/users` or `/\localhost/users`, even
+   *   the app's own; typed as the state's matches.
    */
   match(path: string): readonly StateMatch<Router<Routes>>[];
 
   /**
    * Holds navigations for which `blocker` returns `true` while it is registered, exposing each as
    * `getState().blocked`. A navigation to the page on screen, same path and query, such as `reload()` or a
-   * submission to its own action, is not held, since the page stays mounted. A held form submission the router handles is sent again with its data on `proceed()`.
+   * submission to its own action, is not held, since the page stays mounted, and a navigation held before it stays
+   * held. A held form submission the router handles is sent again with its data on `proceed()`.
    * Closing or reloading the page, or submitting a form the router does not handle, asks the browser to confirm
    * instead. A back or forward navigation is held only when the browser lets the page cancel it, which needs a
    * user interaction since the last time one was cancelled.

@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createBlocking } from "./blocking";
 import type { BlockedNavigation } from "./types";
 
-const setup = () => {
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const createHost = () => {
   const host = { held: null as BlockedNavigation | null };
   const blocking = createBlocking({
     blocked: () => host.held,
@@ -12,12 +16,17 @@ const setup = () => {
       host.held = held;
     },
   });
-  const blocker = vi.fn(() => true);
-  blocking.block(blocker);
   const url = new URL("https://app.test/save");
   const submit = (info?: object, cancelable = true) =>
     Object.assign(new Event("navigate", { cancelable }), { formData: new FormData(), info }) as NavigateEvent;
-  return { host, blocking, blocker, url, submit };
+  return { host, blocking, url, submit };
+};
+
+const setup = () => {
+  const created = createHost();
+  const blocker = vi.fn(() => true);
+  created.blocking.block(blocker);
+  return { ...created, blocker };
 };
 
 describe("blocking submissions", () => {
@@ -78,3 +87,66 @@ describe("the page on screen", () => {
     expect(blocker).toHaveBeenCalledWith(url);
   });
 });
+
+describe("a blocker that throws", () => {
+  const failure = new Error("blocker failed");
+
+  it.each<[string, (setup: ReturnType<typeof createFailing>) => boolean]>([
+    [
+      "holds a navigation",
+      ({ host, blocking, url, submit, fail }) => {
+        fail();
+        const event = submit();
+        blocking.check(event, { url, isIntercepted: true, isOnScreen: false, replay: vi.fn() });
+        return event.defaultPrevented && host.held?.url === url;
+      },
+    ],
+    [
+      "asks to stay when the page is left",
+      ({ blocking, fail }) => {
+        fail();
+        blocking.sync(true);
+        try {
+          const unload = new Event("beforeunload", { cancelable: true });
+          globalThis.dispatchEvent(unload);
+          return unload.defaultPrevented;
+        } finally {
+          blocking.sync(false);
+        }
+      },
+    ],
+    [
+      "keeps the held navigation when another blocker is removed",
+      ({ host, blocking, url, submit, fail }) => {
+        const unblock = blocking.block(() => true);
+        blocking.check(submit(), { url, isIntercepted: true, isOnScreen: false, replay: vi.fn() });
+        const held = host.held;
+        fail();
+        unblock();
+        return held !== null && host.held === held;
+      },
+    ],
+  ])("%s, and reports the error", (_, run) => {
+    const reportError = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    expect(run(createFailing(failure))).toBe(true);
+    expect(reportError).toHaveBeenCalledWith(failure);
+  });
+});
+
+// Blockers whose only one returns `false` until `fail()`, then throws `failure`.
+function createFailing(failure: Error) {
+  const created = createHost();
+  let isFailing = false;
+  created.blocking.block(() => {
+    if (isFailing) {
+      throw failure;
+    }
+    return false;
+  });
+  return {
+    ...created,
+    fail: () => {
+      isFailing = true;
+    },
+  };
+}

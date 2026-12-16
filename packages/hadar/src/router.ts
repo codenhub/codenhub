@@ -111,6 +111,19 @@ const appPath = (pathname: string): string => (pathname.length > 1 ? pathname.re
 // The base URL `match()` parses an app-local path against; any origin works, since only the path is read.
 const LOCAL_ORIGIN = "http://localhost";
 
+// The URL parser reads "//", "/\", and "/" with tabs or newlines before the next "/" as the start of a host. Against
+// two bases with different hosts, such a path names its own host both times, while an app-local path keeps each one.
+const HOST_PROBES = ["http://a.invalid", "http://b.invalid"];
+
+const isAppLocal = (path: string): boolean => {
+  try {
+    return HOST_PROBES.every((base) => new URL(path, base).origin === base);
+  } catch {
+    // A path that reads as a host the URL parser rejects, such as "//[", names no page of the app either.
+    return false;
+  }
+};
+
 const hooksOf = (level: Level): RouteHooks => level.route.options as RouteHooks;
 
 // A URL without its fragment: a fragment change stays on the same page.
@@ -242,6 +255,17 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   let render: RenderSnapshot | null = null;
   let server: Run | null = null;
   let entering: Run | null = null;
+  // The handlers of the navigations under way, which `reload()` and `invalidate()` wait for rather than abort.
+  const handling = new Set<Promise<unknown>>();
+  const untrack = async (task: Promise<unknown>): Promise<void> => {
+    await Promise.allSettled([task]);
+    handling.delete(task);
+  };
+  const track = <T>(task: Promise<T>): Promise<T> => {
+    handling.add(task);
+    void untrack(task);
+    return task;
+  };
   let nextId = 0;
   let starts = 0;
   let generation = 0;
@@ -779,11 +803,13 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       }
     }
     shownId = entryOf(activeNavigation())?.id ?? null;
+    // The blockers were not asked about a navigation that stays on the page, so what they hold stays held.
+    const stays = !!location && !!state.location && pageOf(location.url) === pageOf(state.location.url);
     state = {
       location,
       matches: next,
       pending: null,
-      blocked: null,
+      blocked: stays ? state.blocked : null,
       background: behind ? { location: behind.location, matches: behind.matches } : null,
     };
     changed();
@@ -988,7 +1014,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       const guarded = hasGuard(found.levels);
       if (!initial || guarded) {
         pendingKind = kind;
-        publish({ pending: { location, formData: body }, blocked: null });
+        publish({ pending: { location, formData: body }, blocked: same ? state.blocked : null });
         throwIfAborted(signal);
       }
       const selected = guarded
@@ -1155,15 +1181,17 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       appPath(url.pathname) !== appPath(current.pathname)
         ? "after-transition"
         : "manual";
+    const handle = async (): Promise<void> => {
+      if (attached === navigation && !event.signal.aborted) {
+        const key = entryOf(navigation)?.key ?? location.key;
+        await enter(key === location.key ? location : { ...location, key }, found, type, kind, event, command);
+      }
+    };
     event.intercept({
       scroll: reset,
       focusReset: reset,
-      handler: async () => {
-        if (attached === navigation && !event.signal.aborted) {
-          const key = entryOf(navigation)?.key ?? location.key;
-          await enter(key === location.key ? location : { ...location, key }, found, type, kind, event, command);
-        }
-      },
+      // The handler's own promise, which the browser settles the navigation on, not `enter`'s, which settles first.
+      handler: () => track(handle()),
     });
   };
 
@@ -1190,10 +1218,10 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     if (shown && location && pageOf(location.url) === pageOf(shown.location.url)) {
       shownId = entry.id;
       shown = { ...shown, location };
-      state = { ...state, location, blocked: null };
+      state = { ...state, location };
       void observe(notify(kind));
     } else if (location) {
-      void observe(enter(location, table.match(location.pathname) ?? emptyBranch, "start", kind));
+      void observe(track(enter(location, table.match(location.pathname) ?? emptyBranch, "start", kind)));
     }
   };
 
@@ -1221,7 +1249,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     } catch {
       return false;
     }
-    if (entry.v !== 1 || pageOf(serverUrl) !== pageOf(location.url)) {
+    // Not the origin: behind a proxy the server sees its own address, such as `http://app:3000`.
+    const { url } = location;
+    if (entry.v !== 1 || serverUrl.pathname + serverUrl.search !== url.pathname + url.search) {
       return false;
     }
     const found = table.match(location.pathname, new Set(entry.skip)) ?? emptyBranch;
@@ -1338,7 +1368,7 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       if (!state.location && guarded) {
         state = { ...state, location };
       }
-      void observe(enter(location, found, "start"));
+      void observe(track(enter(location, found, "start")));
       return;
     }
     const page = guarded ? null : pageFor(location, selection(found), shown);
@@ -1421,6 +1451,20 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   };
   const reload = (navigation: RouterNavigation, mode: LoadMode) =>
     send((info) => navigation.reload({ info }), { mode });
+  const untilSettled = async (): Promise<void> => {
+    while (handling.size > 0) {
+      // oxlint-disable-next-line no-await-in-loop -- A navigation that started meanwhile, such as a redirect, too.
+      await Promise.allSettled(handling);
+    }
+  };
+  // A reload would abort the navigation under way, and with it the form a submission is sending, so it waits. With
+  // nothing under way it starts at once, so a navigation right after it supersedes it.
+  const afterEntering = async (reloading: () => Promise<boolean>): Promise<boolean> => {
+    if (entering) {
+      await untilSettled();
+    }
+    return reloading();
+  };
 
   const serverHost: ServerHost = {
     inspector,
@@ -1567,14 +1611,14 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     },
 
     reload() {
-      return operate((navigation) => reload(navigation, "refresh"));
+      return operate((navigation) => afterEntering(() => reload(navigation, "refresh")));
     },
 
     invalidate(filter?: string | ((match: RouteMatch) => boolean)) {
       return operate(async (navigation) => {
         if (filter === undefined) {
           loads.invalidate(null, held());
-          return reload(navigation, "invalidate");
+          return afterEntering(() => reload(navigation, "invalidate"));
         }
         const isSelected = typeof filter === "string" ? (match: RouteMatch) => match.pattern === filter : filter;
         // The filter is asked once per match on screen, for both its guard and its result.
@@ -1591,11 +1635,12 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           }
         }
         const isStale = loads.invalidate((match) => onScreen.get(match) ?? isSelected(match), held());
-        // Nothing on screen changes: the forgotten results were only kept for later.
-        if (!isStale && guards.size === 0 && !entering) {
+        // Nothing on screen changes: the forgotten results were only kept for later, and a navigation under way
+        // binds its results after this, so it does not take a forgotten one.
+        if (!isStale && guards.size === 0) {
           return true;
         }
-        return send((info) => navigation.reload({ info }), { mode: "invalidate", guards });
+        return afterEntering(() => send((info) => navigation.reload({ info }), { mode: "invalidate", guards }));
       });
     },
 
@@ -1615,22 +1660,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     },
 
     match(path) {
-      if (!path.startsWith("/")) {
+      // A path that names a host names no page of the app, even the app's own host, which the router may not know.
+      if (!path.startsWith("/") || !isAppLocal(path)) {
         return [];
       }
-      // The URL parser reads "//", "/\", and "/" with tabs or newlines before the next "/" as the start of a host,
-      // so the parsed origin, not the spelling, tells whether the path stays on the app.
-      const base = new URL(server?.url ?? LOCAL_ORIGIN);
-      let url: URL;
-      try {
-        url = new URL(path, base);
-      } catch {
-        // A path that reads as a host the URL parser rejects, such as "//[", names no page of the app either.
-        return [];
-      }
-      if (!isSameOrigin(url, base)) {
-        return [];
-      }
+      const url = new URL(path, server?.url ?? LOCAL_ORIGIN);
       const found = table.match(url.pathname);
       if (!found) {
         return [];

@@ -40,7 +40,7 @@ A navigation to the URL already on screen replaces its history entry, as a link 
 
 ## Loading the page again
 
-`router.reload()` loads the page on screen again, such as after the app saved what it shows: it runs the page's `guard` and `load` hooks again, without adding a history entry, and keeps scroll, focus, and the entry's state. It resolves like `navigate`, but blockers are not asked, since the page stays on screen. The browser's reload button still loads the whole document again, and so does a `navigation.reload()` the app calls itself: call `router.reload()` instead.
+`router.reload()` loads the page on screen again, such as after the app saved what it shows: it runs the page's `guard` and `load` hooks again, without adding a history entry, and keeps scroll, focus, and the entry's state. It resolves like `navigate`, but blockers are not asked, since the page stays on screen. Called while a navigation is still entering, such as a form submission whose guard or action is running, it waits for that navigation, then loads the page again, so a guard or action that awaits `router.reload()` or `router.invalidate()` never finishes. The browser's reload button still loads the whole document again, and so does a `navigation.reload()` the app calls itself: call `router.reload()` instead.
 
 ```ts
 await saveNote(note);
@@ -49,7 +49,7 @@ await router.reload();
 
 `router.reload()` keeps the data the router holds for other pages, such as the ones Back and Forward return to. When a save changes what several pages show, such as a note's title in the list and on its page, call `router.invalidate()` instead: it forgets the `load` results the router kept, for the pages in the history and the links pointed at, then reloads the page on screen and resolves as `reload()` does. Give it a pattern, such as `router.invalidate("/notes")`, a group's `"(name)"`, or a function of each match, to forget only some of them, as [Routes](routes.md#when-data-loads-again) describes. A filtered call asks again only the guards of the levels it selects, so `router.invalidate("/notes")` leaves a session guard above the list alone; and when it selects nothing on screen, it only forgets the kept results and resolves `true` without loading the page again. Call `router.invalidate()` without a filter after the user signs in or out: the router does not watch `context`, and only the unfiltered call asks every guard again.
 
-A form that saves through a route [`action`](forms.md) needs neither: the router reloads the page's data after the action runs. When the user leaves, reloads, or submits again before the action finishes, the page on screen loads its data again once the action does.
+A form that saves through a route [`action`](forms.md) needs neither: the router reloads the page's data after the action runs. When the user leaves or submits again before the action finishes, the page on screen loads its data again once the action does; `router.reload()` and `router.invalidate()` called meanwhile wait for the action.
 
 ## Building URLs and matching paths
 
@@ -115,7 +115,7 @@ function NoteEditor() {
 }
 ```
 
-The held navigation, a `BlockedNavigation`, has the destination as `url`; `proceed()` runs the navigation again past every blocker, and `cancel()` drops it. Either way, `blocked` goes back to `null`. Each `useBlocker` returns only the navigations its own `when` held, so two forms on one page each show their dialog only when they are the one with unsaved changes. Without React, `router.block(blocker)` registers a blocker, returns a function that removes it, and the held navigation is `router.getState().blocked`.
+The held navigation, a `BlockedNavigation`, has the destination as `url`; `proceed()` runs the navigation again past every blocker, and `cancel()` drops it. Either way, `blocked` goes back to `null`; a navigation that keeps the page on screen, such as `router.reload()` or a link to a `#section`, leaves it held. A blocker that throws holds the navigation, and its error is reported. Each `useBlocker` returns only the navigations its own `when` held, so two forms on one page each show their dialog only when they are the one with unsaved changes. Without React, `router.block(blocker)` registers a blocker, returns a function that removes it, and the held navigation is `router.getState().blocked`.
 
 Instead of a boolean, `when` can be a function of the destination `URL`, a `Blocker` as `router.block` takes, deciding per navigation, such as letting the editor's own tabs through:
 
