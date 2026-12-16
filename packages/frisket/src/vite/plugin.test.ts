@@ -3221,6 +3221,24 @@ describe("frisket/vite: no sources", () => {
       "frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in sources.",
     ]);
   });
+
+  it("ships a Sass stylesheet whole, as only a .css file is trimmed unlisted, and says nothing was trimmed", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      "index.html": PAGE(`<p class="card">Hi</p>`),
+      "main.js": 'import "./src/app.scss";',
+      "src/app.scss": ".card{margin:0}.unused-app{margin:1px}",
+    });
+
+    const { css } = await build([], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "card")).toBe(true);
+    expect(hasRuleFor(css, "unused-app")).toBe(true);
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([
+      "frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in sources.",
+    ]);
+  });
 });
 
 describe("frisket/vite: the configuration", () => {

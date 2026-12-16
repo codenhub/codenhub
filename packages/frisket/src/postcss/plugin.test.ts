@@ -1346,6 +1346,22 @@ describe("frisket/postcss: no sources", () => {
     expect(css).toBe(".card{margin:0}.unused{margin:1px}");
   });
 
+  it("leaves the CSS compiled from a Sass stylesheet whole, as only a .css file is trimmed unlisted", async () => {
+    await writeFiles({
+      "index.html": `<p class="card">Hi</p>`,
+      "src/app.css": ".card{margin:0}",
+      "src/styles.scss": ".card{margin:0}.unused{margin:1px}",
+    });
+
+    const { css } = await run(
+      ".card{margin:0}.unused{margin:1px}",
+      { content: [] } as unknown as Config,
+      path.join(project, "src", "styles.scss"),
+    );
+
+    expect(css).toBe(".card{margin:0}.unused{margin:1px}");
+  });
+
   it("says in one line that the project holds no .css file to trim", async () => {
     await writeFiles({ "index.html": `<p class="card">Hi</p>`, "src/app.pcss": ".card{margin:0}" });
 
