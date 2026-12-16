@@ -10,7 +10,7 @@ A Django project has no bundler, so `frisket` joins it as [the command](../comma
 
 ## Setup
 
-`frisket` is a Node.js package, so the project needs a `package.json` beside `manage.py`. Install `frisket`, and `lightningcss` to minify what it writes:
+`frisket` is a Node.js package, so the project needs a `package.json` beside `manage.py`. It looks out of place for about a day. Install `frisket`, and `lightningcss` to minify what it writes:
 
 ```sh
 npm init -y

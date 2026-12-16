@@ -21,7 +21,7 @@ export default {
 };
 ```
 
-This is the usual case, since the scripts are yours: Bulma's documentation hands them over for you to paste into your own file.
+This is the usual case, since the scripts are yours: Bulma's documentation hands them over for you to paste into your own file. For once, copying and pasting is the documented way.
 
 ## When it does not
 

@@ -2277,7 +2277,7 @@ Every page uses the running example of [the overview](docs/index.md#quick-start)
 | Django                       | `frisket build`   | Django 6.1.4         | [Django](docs/build-tools/django.md)             |
 | Eleventy                     | `frisket build`   | Eleventy 3.1.8       | [Eleventy](docs/build-tools/eleventy.md)         |
 
-A tool missing from the table still takes one of the three routes. One built on Vite takes [the Vite plugin](docs/vite.md), as Laravel does through `laravel-vite-plugin`, one whose build runs PostCSS takes [the PostCSS plugin](docs/postcss.md), and a server framework or static site generator with no bundler, such as Rails or Hugo, takes [the command](docs/command.md), whose [Linking the stylesheet](docs/command.md#linking-the-stylesheet) shows the link tag for Rails. In Laravel, `@import` the stylesheet you list with `css(file)` from `resources/css/app.css`: one that `laravel({ input })` names itself is not trimmed, and the build warns that no import reached it.
+JavaScript gains build tools faster than any table can list them. A tool missing from the table still takes one of the three routes. One built on Vite takes [the Vite plugin](docs/vite.md), as Laravel does through `laravel-vite-plugin`, one whose build runs PostCSS takes [the PostCSS plugin](docs/postcss.md), and a server framework or static site generator with no bundler, such as Rails or Hugo, takes [the command](docs/command.md), whose [Linking the stylesheet](docs/command.md#linking-the-stylesheet) shows the link tag for Rails. In Laravel, `@import` the stylesheet you list with `css(file)` from `resources/css/app.css`: one that `laravel({ input })` names itself is not trimmed, and the build warns that no import reached it.
 
 A stylesheet your build compiles from Sass, Less, or Stylus takes either plugin, listed by its own path, as [the Vite plugin](docs/vite.md#a-sass-less-or-stylus-stylesheet) and [the PostCSS plugin](docs/postcss.md#a-sass-less-or-stylus-stylesheet) show. The command compiles none, so with it, list the `.css` file your build writes.
 
@@ -2736,7 +2736,7 @@ export default {
 };
 ```
 
-Put `postcss-loader` last in the rule for CSS, so it runs first, and keep the build output out of the watcher. The `.cjs` extension keeps this config CommonJS in a project whose `package.json` sets `"type": "module"`, and webpack finds it on its own.
+Put `postcss-loader` last in the rule for CSS, so it runs first, and keep the build output out of the watcher. Yes, last, so that it runs first; webpack has its reasons. The `.cjs` extension keeps this config CommonJS in a project whose `package.json` sets `"type": "module"`, and webpack finds it on its own.
 
 Replace your project's webpack config with this file. Delete a `webpack.config.js` if your project has one, such as the one `create-webpack-app` generates: webpack loads `webpack.config.js` before `webpack.config.cjs`, so this file would be ignored and the stylesheet would ship whole.
 
@@ -3124,7 +3124,7 @@ A Django project has no bundler, so `frisket` joins it as [the command](docs/com
 
 ## Setup
 
-`frisket` is a Node.js package, so the project needs a `package.json` beside `manage.py`. Install `frisket`, and `lightningcss` to minify what it writes:
+`frisket` is a Node.js package, so the project needs a `package.json` beside `manage.py`. It looks out of place for about a day. Install `frisket`, and `lightningcss` to minify what it writes:
 
 ```sh
 npm init -y
@@ -3414,7 +3414,7 @@ The list covers what Bootstrap's scripts add. A script of your own adds its own 
 
 ## Reading the bundle instead
 
-`content` can name Bootstrap's own script, as `"node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"`, so that every name written in it as a string shows. On the same page, that kept every component working but two: a tooltip's arrow pointed the wrong way and a navbar dropdown lost its gap, since the script builds `bs-tooltip-auto` and `data-bs-popper` from parts at runtime. It also kept more, 39,802 bytes, since every class name a string in the bundle holds counts, for components your pages never use. The list is the smaller and the complete choice.
+Reading the bundle looks like a shortcut, and very nearly is. `content` can name Bootstrap's own script, as `"node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"`, so that every name written in it as a string shows. On the same page, that kept every component working but two: a tooltip's arrow pointed the wrong way and a navbar dropdown lost its gap, since the script builds `bs-tooltip-auto` and `data-bs-popper` from parts at runtime. It also kept more, 39,802 bytes, since every class name a string in the bundle holds counts, for components your pages never use. The list is the smaller and the complete choice.
 
 ## Component libraries
 
@@ -3471,7 +3471,7 @@ export default {
 };
 ```
 
-This is the usual case, since the scripts are yours: Bulma's documentation hands them over for you to paste into your own file.
+This is the usual case, since the scripts are yours: Bulma's documentation hands them over for you to paste into your own file. For once, copying and pasting is the documented way.
 
 ## When it does not
 
