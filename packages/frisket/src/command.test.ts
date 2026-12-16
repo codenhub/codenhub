@@ -1926,6 +1926,35 @@ describe("build()", () => {
     }
   });
 
+  it("writes a package's source where a listed stylesheet imports it through Parcel's npm:", async () => {
+    const [kit] = await sourcesOf("kit");
+    await mkdir(path.join(project, "src"));
+    await writeFile(path.join(project, "src", "app.css"), '@import "npm:kit";.card{padding:0}');
+
+    const { css } = await buildCss(
+      { sources: [kit!, cssFile(path.join(project, "src", "app.css"))] },
+      { cwd: project, files: [{ path: "page.html", text: '<b class="btn card">' }], output: "dist/app.css" },
+    );
+
+    expect(css).toBe("/*! frisket */\n@layer components{.btn{--kit:1}}.card{padding:0}");
+  });
+
+  it("writes a listed stylesheet an import reaches through Parcel's npm: there", async () => {
+    const kit = path.join(project, "node_modules", "kit");
+    await mkdir(kit, { recursive: true });
+    await mkdir(path.join(project, "src"));
+    await writeFile(path.join(kit, "package.json"), JSON.stringify({ name: "kit", style: "kit.css" }));
+    await writeFile(path.join(kit, "kit.css"), ".btn{color:red}.unused{color:blue}");
+    await writeFile(path.join(project, "src", "app.css"), '@import "npm:kit/kit.css";.card{padding:0}');
+
+    const { css } = await buildCss(
+      { sources: [cssFile(path.join(project, "src", "app.css")), cssFile(path.join(kit, "kit.css"))] },
+      { cwd: project, files: [{ path: "page.html", text: '<b class="btn card">' }], output: "dist/app.css" },
+    );
+
+    expect(css).toBe("/*! frisket */\n.btn{color:red}.card{padding:0}");
+  });
+
   it("wraps a listed stylesheet in the conditions of the import that reaches it, as a browser applies them", async () => {
     await mkdir(path.join(project, "src"));
     await writeFile(path.join(project, "src", "vendor.css"), "@layer a, b;.btn{color:red}.unused{color:blue}");
@@ -2433,6 +2462,19 @@ describe("bundle", () => {
     expect(css).toBe(
       "/*! frisket */\n*{margin:0}.unused{background:url(../src/dot.png)}@supports (display: grid){.widget{color:red}}.card{padding:0}",
     );
+  });
+
+  it("follows an import through Parcel's npm: or webpack's ~ as the bare import of the package", async () => {
+    const kit = path.join(project, "node_modules", "kit");
+    await mkdir(kit, { recursive: true });
+    await writeFile(path.join(kit, "package.json"), JSON.stringify({ name: "kit", style: "kit.css" }));
+    await writeFile(path.join(kit, "kit.css"), ".widget{color:red}");
+    await writeFile(path.join(kit, "extra.css"), ".gadget{color:blue}");
+    await writeFile(src("app.css"), '@import "npm:kit";@import "~kit/extra.css";.card{padding:0}');
+
+    const { css } = await buildCss({ sources: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page });
+
+    expect(css).toBe("/*! frisket */\n.widget{color:red}.gadget{color:blue}.card{padding:0}");
   });
 
   it("writes a stylesheet two imports reach once, at the first", async () => {

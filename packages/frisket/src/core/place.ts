@@ -20,6 +20,10 @@ const IMPORT = /^\s*@import\s*(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])(.*?)\3)\s*(.
 // A statement that may come before an `@import`, or is one.
 const BEFORE_RULES = /^\s*(?:\/\*|@(?:charset|layer|namespace|import)\b|$)/i;
 const SCHEME = /^[a-z][\d+.a-z-]*:/i;
+/* What a tool writes before a package's name, which no browser reads as a URL: webpack's `~`,
+   Parcel's `npm:`, and Sass's `pkg:`. `withoutPrefix` in `src/postcss/resolve.ts` drops the same,
+   but that module reads the disk, and this one runs in the browser too. */
+const TOOL_PREFIX = /^(?:~(?=[^/\\])|npm:|pkg:)/;
 
 /** A file a bundle writes whole: one an `@import` reached that no source lists. */
 export interface Bundled {
@@ -294,7 +298,7 @@ function graphOf(sources: readonly Source[], host: Host) {
     targetOf(index: number, request: string): number | undefined {
       const file = files[index];
 
-      if (file === undefined || request === "" || SCHEME.test(request)) {
+      if (file === undefined || request === "" || hasScheme(request)) {
         return undefined;
       }
 
@@ -309,8 +313,8 @@ function graphOf(sources: readonly Source[], host: Host) {
         return found === index ? undefined : found;
       }
 
-      // A package by its exact name, without the `~` webpack writes before it.
-      const byName = named.get(/^~[^/\\]/.test(request) ? request.slice(1) : request);
+      // A package by its exact name, without the prefix a tool writes before it.
+      const byName = named.get(request.replace(TOOL_PREFIX, ""));
 
       if (byName !== undefined) {
         return byName;
@@ -342,5 +346,10 @@ function pathOf(request: string): string {
 
 // A URL, as `https://…`, or a path from the site's root, which names no file to bundle.
 function isUrl(path: string): boolean {
-  return path === "" || SCHEME.test(path) || /^[/\\]/.test(path);
+  return path === "" || hasScheme(path) || /^[/\\]/.test(path);
+}
+
+// Whether `path` starts with a URL's scheme, as `https:`, rather than a tool's prefix, as `npm:`.
+function hasScheme(path: string): boolean {
+  return SCHEME.test(path) && !TOOL_PREFIX.test(path);
 }
