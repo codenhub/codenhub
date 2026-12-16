@@ -132,7 +132,7 @@ A composed class takes the variants of your sources, in your markup, as any of t
 <a class="link md:btn-save" href="/save">Save</a>
 ```
 
-`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` included, inside the variant's media query. The variants are the ones your sources list in their [`variants`](writing-a-source.md#variants-optional) table; with no source that lists one, `md:btn-save` gets no rule.
+`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` and its other rules, as `.btn-save:hover`, included, inside the variant's media query. The variants are the ones your sources list in their [`variants`](writing-a-source.md#variants-optional) table; with no source that lists one, `md:btn-save` gets no rule.
 
 - **Only the forms your files name are written**, on every route, so a class you compose costs nothing under the variants no page uses. In `vite dev`, the stylesheet updates when a page first names a new one.
 - **After your stylesheet's own rules**, in the `@layer` its rule was in, and in the order of the variants in the table: a variant the table lists later comes after one it lists earlier, so it wins between selectors of the same specificity. With a table that lists `md` before `lg`, `lg:btn-save` overrides `md:btn-save`, which overrides `btn-save`. A variant that adds to the selector, as `hover` writes `.hover\:btn-save:hover`, outweighs `btn-save` wherever it matches, wherever the table lists it.
