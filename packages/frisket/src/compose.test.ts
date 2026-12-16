@@ -711,6 +711,25 @@ describe("the stylesheet's own classes", () => {
       );
     });
 
+    it("wraps every rule a composing class has in its own form, as @compose md: gives them", async () => {
+      const css = ".card{padding:1rem}\n.btn-primary{@compose card;color:blue}\n.btn-primary:hover{color:navy}";
+      const sources = [{ ...kit(), variants: { md: "@media (width >= 48rem){$s{$b}}" } }];
+      const md = (rule: string) => `@media (width >= 48rem){${rule}}`;
+
+      await expect(
+        expandCompose(css, {
+          file: "src/app.css",
+          sources,
+          asWritten: css,
+          under: (form) => form === "md:btn-primary",
+        }),
+      ).resolves.toContain(
+        md(String.raw`.md\:btn-primary{padding:1rem}`) +
+          md(String.raw`.md\:btn-primary{color:blue}`) +
+          md(String.raw`.md\:btn-primary:hover{color:navy}`),
+      );
+    });
+
     it("brings a class it composes from a source and the stylesheet, the source's rules first", async () => {
       const css =
         ".btn{border-radius:0}\n.btn-primary{@compose btn;color:blue}\n.btn-primary:hover{color:navy}\n" +

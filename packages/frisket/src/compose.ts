@@ -442,9 +442,9 @@ export async function expandParts(
         fail(own.at, conflictError(candidate, variant, conflict).message);
       }
 
-      // The rule that holds `@compose` alone: the class's other rules, as `.btn-save:hover`, stay out of its forms.
+      // What composing the class gives, so `md:btn-save` is what `@compose md:btn-save` gives, `.btn-save:hover` included.
       // oxlint-disable-next-line no-await-in-loop -- as above
-      const rules = await composedRules(own, [name]);
+      const rules = await everyRuleOf(own, [name]);
       let copy: string;
 
       try {
