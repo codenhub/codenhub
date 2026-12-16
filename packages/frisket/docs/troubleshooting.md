@@ -48,7 +48,7 @@ Start with [`frisket why .card`](command.md#why-a-rule-stayed-or-went) with your
 - **A copy of a package's stylesheet is read.** A copy the source does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or leave it out with a `!` entry, as `"!vendor/**"`.
 - **The rule needs nothing `frisket` checks.** `body`, `:root`, `[open]`, `@font-face`, `@keyframes`, and `@property` always stay, since every page has a body and a root, and the browser sets `open` itself.
 - **A class inside `:not()` or `:where()`.** `.card:not(.flush)` needs only `card`. A rule is dropped only when a class it requires is missing.
-- **The import misses the source.** Import a package by the name its source replaces, as `@codenhub/styles` or, for a Sass `pkg:` URL, a plain `@use "@codenhub/styles"`. A path into its `dist/` folder misses it. For `css(file)`, check that the import reaches that same file. If PostCSS processes the file directly, pass its path as `from` so the plugin can match it.
+- **The import misses the source.** Import a package by the name its source replaces, as `@codenhub/styles`. A path into its `dist/` folder misses it. Under PostCSS, Sass compiles in what a `@use` loads before the plugin runs, so write a plain CSS `@import` with `.css` there, as [the PostCSS plugin](postcss.md#which-imports-it-replaces) explains. For `css(file)`, check that the import reaches that same file. If PostCSS processes the file directly, pass its path as `from` so the plugin can match it.
 
 ## A listed stylesheet ships whole under Vite
 

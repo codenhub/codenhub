@@ -69,7 +69,7 @@ Its classes are read from the CSS each run hands over, never from the Sass. It r
 
 ## Which imports it replaces
 
-- **A package's import** by its exact name: `@import "@codenhub/styles";` is replaced, `@import "@codenhub/styles/tw";` is not, unless the source lists it too. Both `@import "…"` and `@import url("…")` count, and so does webpack's `~`, as `@import "~@codenhub/styles"`.
+- **A package's import** by its exact name: `@import "@codenhub/styles";` is replaced, `@import "@codenhub/styles/tw";` is not, unless the source lists it too. Both `@import "…"` and `@import url("…")` count, and so do webpack's `~`, as `@import "~@codenhub/styles"`, and Parcel's `npm:`, as `@import "npm:@codenhub/styles"`.
 - **A stylesheet's import** by the file it reaches from the importing stylesheet, however it spells it. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` in `sources`, each of these is replaced:
 
   ```css
@@ -77,10 +77,13 @@ Its classes are read from the CSS each run hands over, never from the Sass. It r
   @import "bootstrap/dist/css/bootstrap"; /* .css is added to a path that lacks it */
   @import url("bootstrap/dist/css/bootstrap.css");
   @import "~bootstrap/dist/css/bootstrap.css";
+  @import "npm:bootstrap/dist/css/bootstrap.css"; /* Parcel's prefix */
   @import "bootstrap"; /* the package's own stylesheet */
   ```
 
   A package is found as Node.js finds it, in the nearest `node_modules` above the importing stylesheet, and through a pnpm link too. Its name alone reaches the file its `exports` give under the `style` condition, else its `style` field, as `postcss-import` and webpack's `css-loader` read it. A relative or absolute path, as `./vendor/widgets.css` or `../vendor/widgets`, reaches its file the same way, with `.css` added when the path has no such file. Another file is left alone, even one named `widgets.css` elsewhere, or `bootstrap.min.css` beside the listed `bootstrap.css`.
+
+- **From Sass, a plain CSS import.** Sass compiles in a stylesheet it loads by `@use`, `@forward`, or an `@import` without `.css` before PostCSS runs, so there is no import left to replace, and the whole stylesheet ships without a warning. That holds for a Sass `pkg:` URL too, as `@use "pkg:bootstrap/dist/css/bootstrap"`. Write an `@import` with `.css`, which Sass leaves as written for the plugin: `@import "bootstrap/dist/css/bootstrap.css"`, or `@import "pkg:bootstrap/dist/css/bootstrap.css"`, which reaches the file Sass's package importer would.
 
 The trimmed rules keep their relative `@import` and `url()` paths reaching the same files, rewritten from the importing stylesheet's folder. That needs PostCSS to know which file it is processing, which every bundler tells it; with the PostCSS API, pass `from`.
 

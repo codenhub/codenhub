@@ -19,7 +19,7 @@ import { collectInto, type DroppedSelector, reportOf, type Report, writeReport }
 import { type Config, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
 import { dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
 import { variantTable } from "../variants.ts";
-import { resolveImport } from "./resolve.ts";
+import { resolveImport, withoutPrefix } from "./resolve.ts";
 
 const LABEL = "frisket/postcss";
 
@@ -161,7 +161,7 @@ export const frisket = (config?: Config): Plugin => {
         });
       const matched = matchesIn(imports);
       const appended = own.filter((source) =>
-        imports.some(({ request }) => "after" in source.delivery && nameOf(request) === source.delivery.after),
+        imports.some(({ request }) => "after" in source.delivery && withoutPrefix(request) === source.delivery.after),
       );
 
       if (self === undefined && matched.length === 0 && appended.length === 0) {
@@ -497,12 +497,7 @@ function isImportOf({ specifier, file, resolved }: Replaced, request: string, ta
     return target === file;
   }
 
-  return nameOf(request) === specifier || (resolved !== undefined && target === resolved);
-}
-
-// A package's name as an import writes it, without the `~` webpack writes before it.
-function nameOf(request: string): string {
-  return /^~[^/\\]/.test(request) ? request.slice(1) : request;
+  return withoutPrefix(request) === specifier || (resolved !== undefined && target === resolved);
 }
 
 /* A source's stylesheet that cannot be read, or whose `@compose` cannot be

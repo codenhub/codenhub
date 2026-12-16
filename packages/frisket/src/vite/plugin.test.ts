@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { NodePackageImporter } from "sass";
 import type * as Vite from "vite";
 import type { InlineConfig, Logger, Plugin, ViteDevServer } from "vite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -217,6 +218,21 @@ describe("frisket/vite: an import a source replaces", () => {
 
     expect(css).not.toContain("table{");
     expect(css).toContain("button{color:teal}");
+  });
+
+  it("resolves a Sass pkg: URL of the package's name to the CSS the source writes", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn">Save</button>`),
+      "main.js": `import "./app.scss";\n`,
+      "app.scss": `@use "pkg:fixture-kit";\n`,
+    });
+
+    const { css } = await build(undefined, {
+      css: { preprocessorOptions: { scss: { importers: [new NodePackageImporter(project)] } } },
+    });
+
+    expect(hasRuleFor(css, "btn")).toBe(true);
+    expect(hasRuleFor(css, "card")).toBe(false);
   });
 
   it("keeps what keep names though no file shows it", async () => {
@@ -642,6 +658,54 @@ describe("frisket/vite: every way an import names a plain stylesheet", () => {
 
     expect(hasRuleFor(css, "sassy")).toBe(true);
     expect(hasRuleFor(css, "widget")).toBe(false);
+  });
+
+  // Sass's own importer of `pkg:` URLs, which a project adds itself.
+  const SASS_PACKAGES = (): InlineConfig => ({
+    css: { preprocessorOptions: { scss: { importers: [new NodePackageImporter(project)] } } },
+  });
+
+  it.each([
+    ["by its path", '@use "pkg:fixture-css/dist/widgets";'],
+    ["by its path with .css", '@use "pkg:fixture-css/dist/widgets.css";'],
+    ["by its name", '@use "pkg:fixture-css";'],
+    ["by a plain CSS @import", '@import "pkg:fixture-css/dist/widgets.css";'],
+  ])("trims the stylesheet a Sass pkg: URL reaches %s", async (_route, use) => {
+    await writeFiles({
+      ...PACKAGE,
+      "index.html": PAGE(`<p class="widget">Hi</p>`),
+      "main.js": 'import "./app.scss";',
+      "app.scss": use,
+    });
+    const warnings: string[] = [];
+
+    const { css } = await build([cssFile(LISTED)], { ...SASS_PACKAGES(), customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "widget")).toBe(true);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([]);
+  });
+
+  // Sass reads the first of the `sass`, `style`, and `default` conditions, and the `sass` field before the `style` field.
+  it.each([
+    ["exports, style first", { exports: { ".": { style: "./dist/widgets.css", sass: "./scss/index.scss" } } }, true],
+    ["exports, sass first", { exports: { ".": { sass: "./scss/index.scss", style: "./dist/widgets.css" } } }, false],
+    ["fields", { style: "dist/widgets.css", sass: "scss/index.scss" }, false],
+  ])("reaches the entry Sass's package importer picks for a pkg: URL, by %s", async (_route, entries, isTrimmed) => {
+    await writeFiles({
+      "node_modules/fixture-css/package.json": JSON.stringify({ name: "fixture-css", ...entries }),
+      "node_modules/fixture-css/dist/widgets.css": WIDGETS,
+      "node_modules/fixture-css/scss/index.scss": ".sassy{color:red}",
+      "index.html": PAGE(`<p class="widget sassy">Hi</p>`),
+      "main.js": 'import "./app.scss";',
+      "app.scss": '@use "pkg:fixture-css";',
+    });
+
+    const { css } = await build([cssFile(LISTED)], { ...SASS_PACKAGES(), customLogger: collectingLogger([]) });
+
+    expect(hasRuleFor(css, "widget")).toBe(isTrimmed);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+    expect(hasRuleFor(css, "sassy")).toBe(!isTrimmed);
   });
 
   it("leaves a Sass @use to the Sass file beside a listed stylesheet of the same name", async () => {

@@ -96,9 +96,11 @@ frisket/vite: resolve.alias already maps "@codenhub/styles", so that import keep
 
 An alias for a longer name, such as `@codenhub/styles-extra`, does not count. The other imports the source lists are still replaced.
 
-### A Sass `pkg:` URL is not replaced
+### A Sass `pkg:` URL
 
-Sass's own package importer resolves `@use "pkg:@codenhub/styles"` without asking Vite, so the alias never sees it and the whole stylesheet ships, without a warning. Write `@use "@codenhub/styles"` instead, which Vite resolves.
+Sass's own package importer, which you add to `css.preprocessorOptions.scss.importers` as `new NodePackageImporter()`, loads a `pkg:` URL without asking Vite. So the plugin rewrites the URL before Sass compiles, to the file that importer would load: `@use "pkg:bootstrap/dist/css/bootstrap"` reaches the listed `bootstrap.css`, and `@use "pkg:@codenhub/styles"` the trimmed copy, as `@use "@codenhub/styles"` does.
+
+A package's name alone is read as Sass reads it, not as Vite does: the first of the `sass`, `style`, and `default` conditions its `exports` lists, else its `sass` field before its `style` field. A package whose Sass entry comes first gets its Sass, and its listed CSS is not part of the build. A URL the plugin reads another way than Sass, as `pkg:kit/dist` for a folder's `index.css`, ships the stylesheet whole, and the build [warns that no import reached it](#when-no-import-reaches-a-listed-stylesheet).
 
 ## A Sass, Less, or Stylus stylesheet
 

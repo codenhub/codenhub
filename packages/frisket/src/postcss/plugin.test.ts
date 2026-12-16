@@ -91,6 +91,12 @@ describe("frisket/postcss: an import a source replaces", () => {
     expect(css).toBe(`.btn{color:red}.chip{color:black}`);
   });
 
+  it("becomes the source's CSS where Parcel's npm: prefix names the package", async () => {
+    await writeFiles({ "index.html": `<button class="btn">Save</button>` });
+
+    expect((await run(`@import "npm:fixture-kit";`, { sources: [kit()] })).css).toBe(".btn{color:red}");
+  });
+
   it("may follow other imports, which it leaves for postcss-import", async () => {
     await writeFiles({ "index.html": `<button class="btn">Save</button>` });
 
@@ -640,6 +646,10 @@ describe("frisket/postcss: a listed stylesheet of a package", () => {
     `@import "~bootstrap/dist/css/bootstrap.css";`,
     `@import "bootstrap";`,
     `@import "~bootstrap";`,
+    `@import "npm:bootstrap/dist/css/bootstrap.css";`,
+    `@import "npm:bootstrap";`,
+    // As Sass leaves a plain CSS import of a `pkg:` URL for the next tool.
+    `@import "pkg:bootstrap/dist/css/bootstrap.css";`,
   ])("is trimmed where a stylesheet imports it by its package: %s", async (input) => {
     expect((await run(input, { sources: [LISTED] })).css).toBe(".btn{color:red}");
   });

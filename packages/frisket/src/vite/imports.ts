@@ -3,6 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { realPathOf } from "../host.ts";
+import { hasSassBeside, resolveImport } from "../postcss/resolve.ts";
 import type { Source } from "../source.ts";
 import type { ReplacedImport } from "./builder.ts";
 
@@ -22,9 +23,10 @@ const SASS_FILE = /\.s[ac]ss$|[?&]lang\.s[ac]ss(?:&|$)/i;
 
 /**
  * Which import reaches a stylesheet a source replaces, however the import names it: relative, from
- * the root, through `node_modules` by its package's path or, from a stylesheet, its name alone, or
- * through the project's own aliases. A file is matched as the system resolves it, so a link into a
- * pnpm store reaches it too. Imports of a package's name, as `@codenhub/styles`, are aliases instead.
+ * the root, through `node_modules` by its package's path or, from a stylesheet, its name alone,
+ * through the project's own aliases, or by a Sass `pkg:` URL. A file is matched as the system
+ * resolves it, so a link into a pnpm store reaches it too. Imports of a package's name, as
+ * `@codenhub/styles`, are aliases instead.
  */
 export class Imports {
   // Each replaced file's import, by the file as the system resolves it.
@@ -139,6 +141,22 @@ export class Imports {
     return from === "script" ? undefined : this.#byStyle(specifier, from === "sass");
   }
 
+  /**
+   * The replaced import a Sass `pkg:` URL reaches from the folder `dir`, or none, and records it as
+   * delivered. Sass's own package importer loads the URL without asking Vite, so the URL is resolved
+   * as that importer resolves it, and a package's name the source replaces is its alias's file.
+   */
+  findSassPackage(url: string, dir: string): ReplacedImport | undefined {
+    const file = resolveImport(url, dir);
+    const replaced = this.#aliased.get(url.slice(4)) ?? (file === undefined ? undefined : this.#byFile.get(file));
+
+    if (replaced !== undefined) {
+      this.#delivered.add(replaced.source);
+    }
+
+    return replaced;
+  }
+
   /** The sources an import has reached since the plugin started, through `find` or an alias. */
   delivered(): ReadonlySet<Source> {
     return this.#delivered;
@@ -213,8 +231,11 @@ export async function rewriteImports(
 
     const at = specifier.search(/[?#]/);
     const [request, query] = at === -1 ? [specifier, ""] : [specifier.slice(0, at), specifier.slice(at)];
-    // oxlint-disable-next-line no-await-in-loop -- one import at a time, as each records the sources it delivers
-    const replaced = await imports.find(request, resolve, isSass ? "sass" : "stylesheet");
+    const replaced =
+      isSass && request.startsWith("pkg:")
+        ? imports.findSassPackage(request, path.dirname(file))
+        : // oxlint-disable-next-line no-await-in-loop -- one import at a time, as each records the sources it delivers
+          await imports.find(request, resolve, isSass ? "sass" : "stylesheet");
 
     if (replaced === undefined) {
       continue;
@@ -229,7 +250,7 @@ export async function rewriteImports(
     // Sass names a module after its file, so the copy's keeps the name the stylesheet uses, unless it gives one.
     if (keyword === "use" && isSassModule && !/^\s*as\b/.test(scanned.slice(match.index + whole.length))) {
       text += ` as ${path.posix
-        .basename(request)
+        .basename(request.replace(/^pkg:/, ""))
         .replace(/^_/, "")
         .replace(/\.css$/i, "")}`;
     }
@@ -273,12 +294,4 @@ function sassUrl(importer: string, file: string): string {
   const url = relative.split(path.sep).join("/");
 
   return url.startsWith(".") ? url : `./${url}`;
-}
-
-// Whether Sass finds a file of its own for `widgets.css` named without `.css`, as `widgets.scss` or `_widgets.sass`, which it loads first.
-function hasSassBeside(file: string): boolean {
-  const base = path.join(path.dirname(file), path.basename(file, path.extname(file)));
-  const partial = path.join(path.dirname(file), `_${path.basename(base)}`);
-
-  return [base, partial].some((each) => fs.existsSync(`${each}.scss`) || fs.existsSync(`${each}.sass`));
 }
