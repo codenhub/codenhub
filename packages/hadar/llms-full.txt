@@ -87,7 +87,7 @@ Links are plain `<a href>` elements: the router takes over clicks through the br
 
 - In a browser, the Navigation API (Chrome or Edge 105, Firefox 147, Safari 26.2, or later) is used when present; elsewhere, such as in older Safari or a desktop app's webview, the router loads its History API fallback by itself. Either needs Chrome or Edge 98, Firefox 104, Safari 15.4, or later.
 - React 19 or later for `hadar/react`. React is an optional peer dependency; the core needs no framework.
-- On a server, a runtime with `URL`, `Request`, and `AbortController`, such as Node, Deno, Bun, or a Worker. Every entry is safe to import there.
+- On a server, Node.js 26 or newer, or another runtime with `URL`, `Request`, and `AbortController`, such as Deno, Bun, or a Worker. Every entry is safe to import there.
 
 ## Notes
 
@@ -159,7 +159,7 @@ createRoot(document.querySelector("#root")!).render(<RouterProvider router={rout
 
 - In a browser, nothing beyond a modern one. With the Navigation API (Chrome or Edge 105, Firefox 147, Safari 26.2, or later), the router uses it directly. Without it, such as in an older Safari or a desktop app's webview, the router loads its History API fallback the first time it starts, and navigations still stay in the page. Either way, the browser or webview needs Chrome or Edge 98, Firefox 104, Safari 15.4, or later, for JavaScript the router uses, such as `structuredClone` and `Array.prototype.findLast`.
 - React 19 or later for `hadar/react`. The core, `hadar`, needs no framework.
-- On a server, any runtime with `URL`, `Request`, and `AbortController`, such as Node, Deno, Bun, or a Worker. Every entry is safe to import there.
+- On a server, Node.js 26 or newer, or any other runtime with `URL`, `Request`, and `AbortController`, such as Deno, Bun, or a Worker. Every entry is safe to import there.
 
 ## Which setup fits your app
 

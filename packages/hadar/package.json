@@ -102,6 +102,9 @@
       "optional": true
     }
   },
+  "engines": {
+    "node": ">=26"
+  },
   "codenhub": {
     "label": "hadar",
     "status": "experimental",
