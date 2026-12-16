@@ -7,7 +7,7 @@ source: 58266a59e954c1b074d3ee1d9160448e1ab08021
 
 # Parcel
 
-Parcel ejecuta PostCSS cuando el proyecto tiene una configuración de PostCSS, así que `frisket` se une a él como [el plugin de PostCSS](../../postcss.md). Parcel prefiere una configuración en JSON, que nombra el plugin, y después el plugin carga por sí mismo tu `frisket.config.mjs`. Probado con Parcel 2.16.4, con la plantilla `vanilla` de `create-parcel`, generando una página HTML.
+Parcel ejecuta PostCSS cuando el proyecto tiene una configuración de PostCSS, así que `frisket` se une a él como [el plugin de PostCSS](../postcss.md). Parcel prefiere una configuración en JSON, que nombra el plugin, y después el plugin carga por sí mismo tu `frisket.config.mjs`. Probado con Parcel 2.16.4, con la plantilla `vanilla` de `create-parcel`, generando una página HTML.
 
 ## Configuración
 

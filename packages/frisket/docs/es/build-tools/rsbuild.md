@@ -7,7 +7,7 @@ source: f6b5a6550be0dc682156d10d6a51d91396ec8c55
 
 # Rsbuild
 
-Rsbuild ejecuta PostCSS sobre cada hoja de estilos y lee `postcss.config.mjs` por su cuenta, así que `frisket` se une a él como [el plugin de PostCSS](../../postcss.md) sin cambiar nada en `rsbuild.config.js`. Probado con Rsbuild 2.3.10, que ejecutaba Rspack 2.3.7, con la plantilla `vanilla` de `create-rsbuild`.
+Rsbuild ejecuta PostCSS sobre cada hoja de estilos y lee `postcss.config.mjs` por su cuenta, así que `frisket` se une a él como [el plugin de PostCSS](../postcss.md) sin cambiar nada en `rsbuild.config.js`. Probado con Rsbuild 2.3.10, que ejecutaba Rspack 2.3.7, con la plantilla `vanilla` de `create-rsbuild`.
 
 ## Configuración
 

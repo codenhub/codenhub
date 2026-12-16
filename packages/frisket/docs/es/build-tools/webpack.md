@@ -7,7 +7,7 @@ source: 3fe18a4e2f1d1bb6f543fd8b4e9ad4a2479d12ba
 
 # webpack
 
-webpack ejecuta PostCSS a través de `postcss-loader`, así que `frisket` se une a él como [el plugin de PostCSS](../../postcss.md), sin ningún plugin de webpack propio. Probado con webpack 5.113.0, `postcss-loader` 8.2.2, `css-loader` 7.1.5 y `mini-css-extract-plugin` 2.10.2.
+webpack ejecuta PostCSS a través de `postcss-loader`, así que `frisket` se une a él como [el plugin de PostCSS](../postcss.md), sin ningún plugin de webpack propio. Probado con webpack 5.113.0, `postcss-loader` 8.2.2, `css-loader` 7.1.5 y `mini-css-extract-plugin` 2.10.2.
 
 ## Configuración
 
@@ -84,7 +84,7 @@ Ejecuta `npx webpack --mode production`. `dist/main.css` contiene la regla `.wid
 
 **Escribe el [informe](../configuration.md#report) donde la vigilancia no mira.** El plugin lo escribe después de cada hoja de estilos que cambia, y un informe dentro del proyecto que `.gitignore` no excluye inicia el siguiente build, que lo vuelve a escribir: un `report` de `frisket-report.json` o `src/frisket-report.json` se volvió a generar cientos de veces en medio minuto. Nombra una carpeta que `.gitignore` excluya, como `report: "node_modules/.cache/frisket/report.json"`.
 
-**Una hoja de estilos Sass se enumera por su propia ruta.** Pon `sass-loader` después de `postcss-loader`, para que Sass compile primero, y enumera `"./src/styles.scss"` en `sources`. El plugin recorta el CSS que Sass compila a partir de ella, como explica [el plugin de PostCSS](../../postcss.md#a-sass-less-or-stylus-stylesheet). Probado con `sass-loader` 17.1.1 y `sass` 1.109.0:
+**Una hoja de estilos Sass se enumera por su propia ruta.** Pon `sass-loader` después de `postcss-loader`, para que Sass compile primero, y enumera `"./src/styles.scss"` en `sources`. El plugin recorta el CSS que Sass compila a partir de ella, como explica [el plugin de PostCSS](../postcss.md#una-hoja-de-estilos-sass-less-o-stylus). Probado con `sass-loader` 17.1.1 y `sass` 1.109.0:
 
 ```js
 {

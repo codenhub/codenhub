@@ -50,7 +50,7 @@ Una cadena que nombra el source en los mensajes, normalmente el nombre del paque
 
 ### `delivery`
 
-Adónde va tu CSS. Tiene una de dos formas, y los plugins de [Vite](./vite.md) y [PostCSS](../postcss.md) implementan las dos para cada source:
+Adónde va tu CSS. Tiene una de dos formas, y los plugins de [Vite](./vite.md) y [PostCSS](./postcss.md) implementan las dos para cada source:
 
 - **`{ replaces: [...] }`**: tu CSS ocupa el lugar de cada import de la lista. En Vite, cada import se resuelve a un archivo que contiene tu CSS para él; con PostCSS, cada `@import` se convierte en tus reglas. El import de un paquete se reconoce por su nombre exacto, así que enumera cada punto de entrada que quieras recortar, como `["@acme/badges", "@acme/badges/dark"]`. Una entrada que nombra un archivo que existe, como `./src/x.css`, resuelto desde el directorio de trabajo, se reconoce en cambio por el archivo al que llega un import, que es como funciona `css(file)`.
 - **`{ module, after }`**: tu CSS es una hoja de estilos propia, junto a un import que se queda. Vite la sirve como el módulo virtual `module`, como `virtual:badges.css`, y la enlaza desde cada página; a un nombre sin `.css` se le añade, ya que Vite trata un módulo como CSS por su extensión. PostCSS la añade al final de cada hoja de estilos que importa `after`, como `@acme/badges`, que el proyecto sigue importando y que tú sigues publicando como tus reglas base.
@@ -83,7 +83,7 @@ El plugin de Vite solo lo vuelve a llamar cuando cambian las clases que reclamó
 
 ### `compose(name)` (opcional)
 
-Las reglas de `name`, una de tus clases, para un proyecto que escribe `@compose name` en su hoja de estilos, como describe [Componer clases](../composing.md). Devuelve una cadena o una promesa de una, o `undefined` para una clase que no ofreces, y `frisket` le pregunta al siguiente source.
+Las reglas de `name`, una de tus clases, para un proyecto que escribe `@compose name` en su hoja de estilos, como describe [Componer clases](./composing.md). Devuelve una cadena o una promesa de una, o `undefined` para una clase que no ofreces, y `frisket` le pregunta al siguiente source.
 
 Escribe cada regla de la clase con `&` donde la clase es el sujeto, dentro de la `@layer` a la que pertenece si tus reglas usan capas, y `frisket` pone en su lugar la clase del proyecto. Para los badges de arriba:
 
@@ -97,7 +97,7 @@ Con `.hot-deal { @compose badge-hot; }` en la hoja de estilos de un proyecto, el
 
 Se llama una vez por cada clase que compone una hoja de estilos, cada vez que se genera la hoja de estilos. Si lo omites, el `@compose` de tus clases en un proyecto falla, nombrando la clase.
 
-A cada clase se le pregunta por separado, aunque una regla componga varias de las tuyas, así que dale a cada clase reglas que la nombren solo a ella. Una regla que necesita dos de tus clases en un mismo elemento, como `.badge.hot`, le llega a un proyecto que compone ambas como `&.hot` para una y `.badge&` para la otra, con lo que no coincide un elemento que solo tiene la clase que compone. Las clases de una hoja de estilos de [`css(file)`](../composing.md#a-plain-stylesheet) son distintas: `frisket` lee el archivo entero, así que las clases que una regla compone a partir de él se componen juntas.
+A cada clase se le pregunta por separado, aunque una regla componga varias de las tuyas, así que dale a cada clase reglas que la nombren solo a ella. Una regla que necesita dos de tus clases en un mismo elemento, como `.badge.hot`, le llega a un proyecto que compone ambas como `&.hot` para una y `.badge&` para la otra, con lo que no coincide un elemento que solo tiene la clase que compone. Las clases de una hoja de estilos de [`css(file)`](./composing.md#una-hoja-de-estilos-simple) son distintas: `frisket` lee el archivo entero, así que las clases que una regla compone a partir de él se componen juntas.
 
 ### `variants` (opcional)
 

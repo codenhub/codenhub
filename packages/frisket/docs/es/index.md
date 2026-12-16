@@ -61,7 +61,7 @@ export default {
 npx frisket build
 ```
 
-Cualquier hoja de estilos funciona igual, la tuya incluida; Bootstrap solo hace los números más grandes. Con Vite o PostCSS, pasa la misma configuración a [el plugin de Vite](./vite.md) o a [el plugin de PostCSS](../postcss.md), que leen todos los archivos del proyecto y cambian el import de la hoja de estilos por su copia recortada, y [Herramientas de build](./build-tools/index.md) tiene la configuración para cada uno.
+Cualquier hoja de estilos funciona igual, la tuya incluida; Bootstrap solo hace los números más grandes. Con Vite o PostCSS, pasa la misma configuración a [el plugin de Vite](./vite.md) o a [el plugin de PostCSS](./postcss.md), que leen todos los archivos del proyecto y cambian el import de la hoja de estilos por su copia recortada, y [Herramientas de build](./build-tools/index.md) tiene la configuración para cada uno.
 
 ## Requisitos
 
@@ -81,8 +81,8 @@ Lee estas páginas en orden la primera vez, y después salta de una a otra, como
 2. [Cómo se encuentran las clases](./finding-classes.md): cómo lee `frisket` cada archivo según su lenguaje, qué palabras cuentan y qué archivos lee y omite cada vía.
 3. [El comando](./command.md): `frisket build`, cada opción, lo que escribe y cuándo se niega a escribir.
 4. [Plugin de Vite](./vite.md): configuración, cómo se reemplazan los imports, la hoja de estilos propia de un source, la actualización en vivo y `vite build --watch`.
-5. [Plugin de PostCSS](../postcss.md): configuración, su lugar antes de `postcss-import` y las reglas de orden de los imports que impone.
-6. [Componer clases](../composing.md): `@compose`, para una clase propia construida a partir de las clases que escriben tus sources.
+5. [Plugin de PostCSS](./postcss.md): configuración, su lugar antes de `postcss-import` y las reglas de orden de los imports que impone.
+6. [Componer clases](./composing.md): `@compose`, para una clase propia construida a partir de las clases que escriben tus sources.
 7. [Escribir un source](./writing-a-source.md): la interfaz `Source` y los helpers, para un autor cuyo paquete participa en un build.
 8. [Solución de problemas](./troubleshooting.md): una regla que falta, una regla que debería haber desaparecido y cada mensaje de error con su solución.
 

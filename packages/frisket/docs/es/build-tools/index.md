@@ -20,7 +20,7 @@ Cada página usa el mismo ejemplo: una hoja de estilos propia que contiene `.wid
 | Nuxt                      | `frisket/vite`    | Nuxt 4.7.1           | [Nuxt](nuxt.md)                            |
 | React Router, antes Remix | `frisket/vite`    | React Router 8.5.4   | [React Router](react-router.md)            |
 | Qwik City                 | `frisket/vite`    | Qwik City 1.20.5     | [Qwik City](qwik.md)                       |
-| Next.js                   | `frisket/postcss` | Next.js 16.5.2       | [Next.js](../../build-tools/nextjs.md)     |
+| Next.js                   | `frisket/postcss` | Next.js 16.5.2       | [Next.js](nextjs.md)                       |
 | webpack                   | `frisket/postcss` | webpack 5.113.0      | [webpack](webpack.md)                      |
 | Rspack                    | `frisket/postcss` | Rspack 2.3.7         | [Rspack](rspack.md)                        |
 | Rsbuild                   | `frisket/postcss` | Rsbuild 2.3.10       | [Rsbuild](rsbuild.md)                      |
@@ -30,9 +30,9 @@ Cada página usa el mismo ejemplo: una hoja de estilos propia que contiene `.wid
 | Django                    | `frisket build`   | Django 6.1.4         | [Django](django.md)                        |
 | Eleventy                  | `frisket build`   | Eleventy 3.1.8       | [Eleventy](eleventy.md)                    |
 
-JavaScript gana herramientas de build más rápido de lo que cualquier tabla puede enumerarlas. Una herramienta que falta en la tabla igualmente toma una de las tres vías. Una construida sobre Vite toma [el plugin de Vite](../vite.md), como hace Laravel a través de `laravel-vite-plugin`; una cuyo build ejecuta PostCSS toma [el plugin de PostCSS](../../postcss.md), y un framework de servidor o un generador de sitios estáticos sin bundler, como Rails o Hugo, toma [el comando](../command.md), cuya sección [Enlazar la hoja de estilos](../command.md#enlazar-la-hoja-de-estilos) muestra la etiqueta link para Rails. En Laravel, haz `@import` de la hoja de estilos que enumeras con `css(file)` desde `resources/css/app.css`: una que `laravel({ input })` nombra directamente no se recorta, y el build avisa de que ningún import llegó a ella.
+JavaScript gana herramientas de build más rápido de lo que cualquier tabla puede enumerarlas. Una herramienta que falta en la tabla igualmente toma una de las tres vías. Una construida sobre Vite toma [el plugin de Vite](../vite.md), como hace Laravel a través de `laravel-vite-plugin`; una cuyo build ejecuta PostCSS toma [el plugin de PostCSS](../postcss.md), y un framework de servidor o un generador de sitios estáticos sin bundler, como Rails o Hugo, toma [el comando](../command.md), cuya sección [Enlazar la hoja de estilos](../command.md#enlazar-la-hoja-de-estilos) muestra la etiqueta link para Rails. En Laravel, haz `@import` de la hoja de estilos que enumeras con `css(file)` desde `resources/css/app.css`: una que `laravel({ input })` nombra directamente no se recorta, y el build avisa de que ningún import llegó a ella.
 
-Una hoja de estilos que tu build compila desde Sass, Less o Stylus toma cualquiera de los dos plugins, enumerada por su propia ruta, como muestran [el plugin de Vite](../vite.md#una-hoja-de-estilos-sass-less-o-stylus) y [el plugin de PostCSS](../../postcss.md#a-sass-less-or-stylus-stylesheet). El comando no compila ninguno, así que con él enumera el archivo `.css` que escribe tu build.
+Una hoja de estilos que tu build compila desde Sass, Less o Stylus toma cualquiera de los dos plugins, enumerada por su propia ruta, como muestran [el plugin de Vite](../vite.md#una-hoja-de-estilos-sass-less-o-stylus) y [el plugin de PostCSS](../postcss.md#una-hoja-de-estilos-sass-less-o-stylus). El comando no compila ninguno, así que con él enumera el archivo `.css` que escribe tu build.
 
 ## Siguiente
 

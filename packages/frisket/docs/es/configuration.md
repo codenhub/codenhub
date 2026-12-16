@@ -249,7 +249,7 @@ export default {
 };
 ```
 
-Uno se queda cuando un archivo del proyecto lo menciona, o lo lee un CSS que se queda: `var(--brand)` o el nombre `--brand` en cualquier lugar conservan `--brand`, y la palabra `spin` conserva `@keyframes spin`, igual que una `.loader { animation: spin 1s }` conservada. Lo que se queda lee a su vez, así que `--brand: var(--blue-600)` conserva `--blue-600`. Las hojas de estilos propias del proyecto y los bloques `<style>` cuentan, para esto y no para las clases, y el [`@compose`](../composing.md) de una hoja de estilos cuenta como las reglas en las que se convierte; además, el CSS de todos los sources se juzga en conjunto, así que se queda un token que un source declara y otro lee.
+Uno se queda cuando un archivo del proyecto lo menciona, o lo lee un CSS que se queda: `var(--brand)` o el nombre `--brand` en cualquier lugar conservan `--brand`, y la palabra `spin` conserva `@keyframes spin`, igual que una `.loader { animation: spin 1s }` conservada. Lo que se queda lee a su vez, así que `--brand: var(--blue-600)` conserva `--blue-600`. Las hojas de estilos propias del proyecto y los bloques `<style>` cuentan, para esto y no para las clases, y el [`@compose`](./composing.md) de una hoja de estilos cuenta como las reglas en las que se convierte; además, el CSS de todos los sources se juzga en conjunto, así que se queda un token que un source declara y otro lee.
 
 Lo que lee un token puede estar fuera de la vista: una hoja de estilos en `node_modules`, el estilo en línea de un CMS o un nombre que arma un script, como `` `--${tone}` ``. Nombra esos en `keep`, como `"--tone-info"` o `/^--tone-/`, un nombre de keyframes o una familia tipográfica como palabra simple, como `"spin"`, o deja la opción desactivada. Una familia de varias palabras necesita cada una, como `"fira", "code"` para `"Fira Code"`, o un patrón, como `/^Fira Code$/`.
 
@@ -329,7 +329,7 @@ export default {
 `static/app.css` contiene entonces `base.css`, después `normalize.css` dentro de `@layer reset { … }`, y después lo que `app.css` conservó de sus propias reglas.
 
 - **Recorta solo lo que enumera `sources`.** `app.css` se recorta, como siempre. `base.css` y `normalize.css` se escriben enteros, porque nunca le pediste a `frisket` que los recortara; enumera uno en `sources` y se recorta justo donde estaba su import. Sin `sources`, y con `app.css` nombrado en la línea de comandos, `base.css` también se recorta, por ser tuyo, y `normalize.css` se sigue escribiendo entero, como explica [Sin sources](#sin-sources). Sus rutas relativas se reescriben para llegar a los mismos archivos desde la salida, como las de una hoja de estilos de la lista.
-- **Un archivo se resuelve como lo resuelve el [plugin de PostCSS](../postcss.md).** Una ruta es relativa a la hoja de estilos que la importa, y el nombre de un paquete se busca en `node_modules`, por sus `exports` con la condición `style` y después por su campo `style`. Se quitan el `~` de webpack, el `npm:` de Parcel y el `pkg:` de Sass delante del nombre de un paquete, así que `@import "npm:bootstrap/dist/css/bootstrap.css"` llega al mismo archivo que `@import "bootstrap/dist/css/bootstrap.css"`.
+- **Un archivo se resuelve como lo resuelve el [plugin de PostCSS](./postcss.md).** Una ruta es relativa a la hoja de estilos que la importa, y el nombre de un paquete se busca en `node_modules`, por sus `exports` con la condición `style` y después por su campo `style`. Se quitan el `~` de webpack, el `npm:` de Parcel y el `pkg:` de Sass delante del nombre de un paquete, así que `@import "npm:bootstrap/dist/css/bootstrap.css"` llega al mismo archivo que `@import "bootstrap/dist/css/bootstrap.css"`.
 - **Las condiciones de un import envuelven lo que trae**, como las aplicaría el navegador: `layer(reset)` como `@layer reset { … }`, una media query como `@media`, `supports(…)` como `@supports`.
 - **Un archivo al que llegan dos imports entra una sola vez**, en el primero.
 - **Un import de una URL se queda como `@import`**, como el `@import url("https://fonts.googleapis.com/…")` de Google Fonts, y también una ruta desde la raíz de tu sitio, como `/print.css`: no hay ningún archivo en disco que escribir en su lugar. Un navegador sigue ignorando uno que va después de una regla, así que el build falla si fuera a quedar así; ponlo primero.
@@ -430,7 +430,7 @@ En todas las vías, cada ruta relativa que la hoja de estilos nombra en un `@imp
 
 ### Una hoja de estilos Sass, Less o Stylus
 
-Los plugins de [Vite](./vite.md#una-hoja-de-estilos-sass-less-o-stylus) y de [PostCSS](../postcss.md#a-sass-less-or-stylus-stylesheet) recortan una hoja de estilos que tu build compila desde Sass, Less o Stylus. Enumera el propio archivo, por su terminación `.scss`, `.sass`, `.less`, `.styl` o `.stylus`:
+Los plugins de [Vite](./vite.md#una-hoja-de-estilos-sass-less-o-stylus) y de [PostCSS](./postcss.md#una-hoja-de-estilos-sass-less-o-stylus) recortan una hoja de estilos que tu build compila desde Sass, Less o Stylus. Enumera el propio archivo, por su terminación `.scss`, `.sass`, `.less`, `.styl` o `.stylus`:
 
 ```js
 export default {
@@ -449,7 +449,7 @@ El plugin recorta el CSS que tu build compila a partir del archivo, donde el bui
 
   Para el comando, enumera el archivo `.css` que escribe el preprocesador, o la hoja de estilos compilada del paquete.
 
-- **[`@compose`](../composing.md) dentro de ella** compone las clases de los sources y las suyas, como en un archivo `.css`: las suyas salen del CSS que compiló el build, juntas cuando una regla nombra dos de ellas, y también bajo una variante. En Vite, enumerar el archivo es lo que da a `@compose` sus propias clases, porque una hoja de estilos Sass que no está en la lista no ofrece ninguna ahí. Ninguna otra hoja de estilos puede componer sus clases, porque que el build ya la haya compilado o no depende del orden en que se ejecuta el build.
+- **[`@compose`](./composing.md) dentro de ella** compone las clases de los sources y las suyas, como en un archivo `.css`: las suyas salen del CSS que compiló el build, juntas cuando una regla nombra dos de ellas, y también bajo una variante. En Vite, enumerar el archivo es lo que da a `@compose` sus propias clases, porque una hoja de estilos Sass que no está en la lista no ofrece ninguna ahí. Ninguna otra hoja de estilos puede componer sus clases, porque que el build ya la haya compilado o no depende del orden en que se ejecuta el build.
 - **Un CSS module escrito en Sass, Less o Stylus, como `card.module.scss`, se rechaza.** Déjalo fuera de `sources`, y se publica entero.
 - **`css(file, { text })` recibe CSS**, así que rechaza uno de estos nombres. Nombra la hoja de estilos que está en memoria con un archivo `.css`.
 - **Con [`dropUnreferenced`](#dropunreferenced)**, el propio texto del archivo cuenta como menciones, como el de cualquier hoja de estilos del proyecto. Una propiedad personalizada que otra hoja de estilos de la lista declara y que esta solo lee mediante un nombre que arma Sass, como `var(--#{$prefix}primary)`, se puede eliminar de esa otra hoja de estilos. Nómbrala en `keep`.

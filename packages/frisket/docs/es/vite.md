@@ -130,7 +130,7 @@ Vite compila `styles.scss` como siempre, y el plugin recorta el CSS que compiló
 - **Cada compilación se vuelve a leer.** En desarrollo, una edición de `styles.scss` o de un parcial que usa aparece recortada, igual que una clase que añades a un componente. Un build publica el CSS recortado y registra su línea de lo conservado, medida sobre el CSS compilado, como `frisket/vite: src/styles.scss: kept 5210 of 48900 bytes, 89% trimmed`.
 - **`?inline` se recorta.** `?raw` y `?url` se dejan en paz, ya que entregan el propio Sass o su URL en lugar de CSS.
 - **El guard** en desarrollo también prueba los selectores que se le recortaron, y el [informe](./configuration.md#report) los enumera.
-- **[`@compose`](../composing.md) en ella compone sus propias clases**, leídas del CSS que compiló Vite. Es enumerarla lo que lo hace posible: una hoja de estilos Sass, Less o Stylus sin enumerar no ofrece clases propias, ya que `frisket` lee una que no recorta tal como la escribiste, y eso no es CSS.
+- **[`@compose`](./composing.md) en ella compone sus propias clases**, leídas del CSS que compiló Vite. Es enumerarla lo que lo hace posible: una hoja de estilos Sass, Less o Stylus sin enumerar no ofrece clases propias, ya que `frisket` lee una que no recorta tal como la escribiste, y eso no es CSS.
 - **Enumera el archivo que importa un script o una página.** Un parcial que otra hoja de estilos usa con `@use` se compila dentro de esa hoja de estilos, así que ningún import llega a él, y el build avisa:
 
   ```text
@@ -166,7 +166,7 @@ Un source de `css(file)` vuelve a leer su hoja de estilos cuando cambia, y enton
 
 El plugin [avisa de un bloque sin cerrar](./troubleshooting.md#un-bloque-nunca-se-cierra) a través del logger de Vite cuando lee una hoja de estilos de `css(file)`, también cuando la editas.
 
-Después de un build, el plugin registra cuánto conservó de cada hoja de estilos de `css(file)`, una sola vez, tenga el build los entornos que tenga, a través del logger de Vite: `frisket/vite: src/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Ambos tamaños son los de la hoja de estilos tal como el plugin la escribe para Vite, antes de que Vite minifique: el primero es la copia recortada, y el segundo la hoja de estilos entera, con cada [`@compose`](../composing.md) expandido y sus rutas reescritas como las de la copia, así que el porcentaje es lo que eliminó el recorte. Solo recibe una línea una hoja de estilos a la que llegó un import; una a la que no llegó ninguno recibe en su lugar [el aviso de arriba](#cuando-ningún-import-llega-a-una-hoja-de-estilos-de-la-lista). El servidor de desarrollo no registra tamaños, ya que vuelve a recortar en cada cambio.
+Después de un build, el plugin registra cuánto conservó de cada hoja de estilos de `css(file)`, una sola vez, tenga el build los entornos que tenga, a través del logger de Vite: `frisket/vite: src/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Ambos tamaños son los de la hoja de estilos tal como el plugin la escribe para Vite, antes de que Vite minifique: el primero es la copia recortada, y el segundo la hoja de estilos entera, con cada [`@compose`](./composing.md) expandido y sus rutas reescritas como las de la copia, así que el porcentaje es lo que eliminó el recorte. Solo recibe una línea una hoja de estilos a la que llegó un import; una a la que no llegó ninguno recibe en su lugar [el aviso de arriba](#cuando-ningún-import-llega-a-una-hoja-de-estilos-de-la-lista). El servidor de desarrollo no registra tamaños, ya que vuelve a recortar en cada cambio.
 
 Una hoja de estilos que compone desde una hoja de estilos de `css(file)` también se actualiza cuando editas la hoja de estilos desde la que compone: cambia `.btn` en `vendor/kit.css`, y `src/app.css`, cuyo `.btn-save` compone `btn`, recibe las nuevas reglas, sin reiniciar.
 
@@ -224,10 +224,10 @@ Cada error empieza por `frisket/vite:`, para que sepas qué plugin detuvo el bui
 - `frisket/vite: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.` — para un archivo de `content`, el consejo es quitarlo de `content`; para un `.gitignore` ilegible, eliminarlo.
 - `frisket/vite: cannot write to "/home/me/app/node_modules/.vite/frisket/…": permission denied (EACCES); fix that, or set cacheDir to a folder you can write to.`
 - `frisket/vite: a file changed before the plugin read the project; restart Vite.` — llegó un cambio antes de que terminara el arranque. Reinicia.
-- `frisket/vite: src/app.css:4: no source composes "btn"` — un `@compose` que el plugin no puede expandir. [Componer clases](../composing.md#errors) enumera cada mensaje.
+- `frisket/vite: src/app.css:4: no source composes "btn"` — un `@compose` que el plugin no puede expandir. [Componer clases](./composing.md#errores) enumera cada mensaje.
 
 Un source que falla aparece nombrado en el mensaje, como se describe en [El comando](./command.md#errores).
 
 ## Siguiente
 
-[Plugin de PostCSS](../postcss.md) hace lo mismo para un build que ejecuta PostCSS sin Vite. Si usas Vite, salta a [Escribir un source](./writing-a-source.md) o a [Solución de problemas](./troubleshooting.md).
+[Plugin de PostCSS](./postcss.md) hace lo mismo para un build que ejecuta PostCSS sin Vite. Si usas Vite, salta a [Escribir un source](./writing-a-source.md) o a [Solución de problemas](./troubleshooting.md).

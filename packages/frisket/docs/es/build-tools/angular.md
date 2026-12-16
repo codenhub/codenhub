@@ -7,7 +7,7 @@ source: 95a9fb1aaf5e0807311b5eee5a845e39fc0e79a2
 
 # Angular
 
-El application builder de Angular ejecuta PostCSS cuando el proyecto tiene una configuración de PostCSS, así que `frisket` se une a él como [el plugin de PostCSS](../../postcss.md). Angular lee esa configuración solo como JSON, que nombra el plugin, y después el plugin carga por sí mismo tu `frisket.config.mjs`. Probado con Angular 22.3.1, en un proyecto creado con `ng new` con CSS y sin renderizado en el servidor.
+El application builder de Angular ejecuta PostCSS cuando el proyecto tiene una configuración de PostCSS, así que `frisket` se une a él como [el plugin de PostCSS](../postcss.md). Angular lee esa configuración solo como JSON, que nombra el plugin, y después el plugin carga por sí mismo tu `frisket.config.mjs`. Probado con Angular 22.3.1, en un proyecto creado con `ng new` con CSS y sin renderizado en el servidor.
 
 ## Configuración
 
@@ -57,7 +57,7 @@ Ejecuta `npx ng build`. La hoja de estilos de `dist/<project>/browser/` contiene
 
 **Enumera solo las hojas de estilos que quieres recortar.** La hoja de estilos de un componente, nombrada en `styleUrl`, se queda entera. Enumérala con `css("./src/app/app.css")` para recortarla también.
 
-**Una hoja de estilos Sass se enumera por su propia ruta.** En un proyecto creado con `ng new` con Sass, enumera `"./src/styles.scss"`, y [el plugin de PostCSS](../../postcss.md#a-sass-less-or-stylus-stylesheet) recorta el CSS que Angular compila a partir de ella, siempre que Angular nombre el archivo Sass como el que procesa PostCSS. Probado con Angular 22.3.1 y el `sass` 1.108.2 que instala, en un proyecto creado con `ng new` con SCSS, con `ng build` y `ng serve`.
+**Una hoja de estilos Sass se enumera por su propia ruta.** En un proyecto creado con `ng new` con Sass, enumera `"./src/styles.scss"`, y [el plugin de PostCSS](../postcss.md#una-hoja-de-estilos-sass-less-o-stylus) recorta el CSS que Angular compila a partir de ella, siempre que Angular nombre el archivo Sass como el que procesa PostCSS. Probado con Angular 22.3.1 y el `sass` 1.108.2 que instala, en un proyecto creado con `ng new` con SCSS, con `ng build` y `ng serve`.
 
 **Ejecuta `ng` desde la raíz del workspace.** El plugin lee `frisket.config.mjs` y tus archivos desde el directorio de trabajo. Los scripts de `npm` de `ng new` se ejecutan ahí.
 

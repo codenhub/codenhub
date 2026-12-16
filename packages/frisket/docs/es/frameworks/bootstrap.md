@@ -49,7 +49,7 @@ export default {
 
 Con un plugin, `sources` nombra el archivo que importa tu código, y solo ese. Bootstrap publica su hoja de estilos como `bootstrap.css` y también como el minificado `bootstrap.min.css`. Si enumeras `bootstrap.css` e importas `bootstrap.min.css`, el plugin deja ese import en paz, así que se publica el archivo minificado entero; el [plugin de Vite](../vite.md#cuando-ningún-import-llega-a-una-hoja-de-estilos-de-la-lista) además avisa de que ningún import llegó a `bootstrap.css`. Importa el archivo que enumeras, como `import "bootstrap/dist/css/bootstrap.css"`, y deja que tu bundler lo minifique.
 
-La lista es la misma en todas las vías: el comando, como aquí, el [plugin de Vite](../vite.md) y el [plugin de PostCSS](../../postcss.md). Una entrada solo conserva una regla cuando la página ya usa todo lo demás que la regla necesita, así que `.show` conserva `.dropdown-menu.show` en una página con un menú desplegable, y nada del carrusel en una página sin carrusel.
+La lista es la misma en todas las vías: el comando, como aquí, el [plugin de Vite](../vite.md) y el [plugin de PostCSS](../postcss.md). Una entrada solo conserva una regla cuando la página ya usa todo lo demás que la regla necesita, así que `.show` conserva `.dropdown-menu.show` en una página con un menú desplegable, y nada del carrusel en una página sin carrusel.
 
 ## Lo que cada entrada mantiene funcionando
 
@@ -101,7 +101,7 @@ Un nombre que la librería escribe entero, como `"btn"` y `"card-body"` de react
 
 ## El Sass de Bootstrap
 
-Un proyecto que compila Bootstrap desde su Sass, para definir sus variables, enumera su propia hoja de estilos y la recorta con el plugin de [Vite](../vite.md#una-hoja-de-estilos-sass-less-o-stylus) o de [PostCSS](../../postcss.md#a-sass-less-or-stylus-stylesheet):
+Un proyecto que compila Bootstrap desde su Sass, para definir sus variables, enumera su propia hoja de estilos y la recorta con el plugin de [Vite](../vite.md#una-hoja-de-estilos-sass-less-o-stylus) o de [PostCSS](../postcss.md#una-hoja-de-estilos-sass-less-o-stylus):
 
 ```js
 // frisket.config.mjs
