@@ -130,7 +130,7 @@ A composed class takes the variants of your sources, in your markup, as any of t
 
 The same stylesheet works on every route, with no option to set:
 
-- **[Vite](vite.md):** every `.css` stylesheet Vite builds, including a file one `@import`s. An edit updates the page as any CSS edit does, and so does an edit to a `css(file)` stylesheet your stylesheet composes from, unless it is under `node_modules`, which Vite's watcher leaves out: restart `vite dev` after changing one there.
+- **[Vite](vite.md):** every stylesheet Vite builds, in CSS or compiled from Sass, Less, or Stylus, including a file one `@import`s; a compiled one composes its own classes only once you list it, as [Your stylesheet's own classes](#your-stylesheets-own-classes) says. An edit updates the page as any CSS edit does, and so does an edit to a `css(file)` stylesheet your stylesheet composes from, unless it is under `node_modules`, which Vite's watcher leaves out: restart `vite dev` after changing one there.
 - **[PostCSS](postcss.md):** every stylesheet the plugin runs on, including the files `postcss-import` inlines, whichever runs first.
 - **[The command](command.md):** list your stylesheet as a `css(file)` source, as you would to trim it, and the command expands it before trimming it.
 
