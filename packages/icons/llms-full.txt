@@ -1333,13 +1333,10 @@ A minifier configured with `legalComments: "none"` strips `/*! … */` comments.
 
 Return to the [Overview](docs/index.md) for the full reading path, or look up individual exports and options in the [API reference](docs/reference/index.md).
 
-<!-- Source: docs/changelog/0.8.0.md -->
+<!-- Source: docs/changelog/0.9.0.md -->
 
-# 0.8.0
-
-0.7.3 was tagged but never reached npm, so its change, the `frisket` 0.4 peer, is listed here too.
+# 0.9.0
 
 ## Changed
 
-- **Breaking.** The `/frisket` source writes only the size, motion, and hover classes of the base rules that your files name, as `ic-lg`, `ic-anim-spin`, and `ic-on-hover`, where it wrote all of them whatever the project used. A page that uses none of them gets a smaller stylesheet. A project that builds one of these classes from pieces in a script, as `"ic-" + size`, writes each one whole instead, as it already does for an icon class. The element rules every icon needs and the motion keyframes still ship, since a stylesheet of your own may name a keyframe. The stylesheets in `dist/` and `generateIconSetCss` are unchanged.
-- The optional `frisket` peer accepts `^0.2.0 || ^0.3.0 || ^0.4.0 || ^0.5.1`, where 0.7.2 accepted `^0.2.0 || ^0.3.0`. npm checks an optional peer that is installed, so a project with `frisket` 0.4 or 0.5 failed to install with `ERESOLVE`. The icons stylesheets state their own sublayer order, so the cascade is the same on each. The floor is 0.5.1, not 0.5.0: frisket 0.5.0 trims `i[class^="ic-"]` when only a script sets an icon's class, as `el.className = "ic-lucide-home"`, and the icon shows nothing.
+- **Breaking.** The optional `frisket` peer is `^0.7.0`, where 0.8.0 accepted `^0.2.0 || ^0.3.0 || ^0.4.0 || ^0.5.1`. The `/frisket` source now imports its helpers from `frisket/source`, where `frisket` 0.6 moved them and states the package's variants in the form `frisket` 0.7 reads, as `@codenhub/styles` 0.17 does, so one `frisket` serves both. npm checks an optional peer that is installed, so a project with an older `frisket` fails to install with `ERESOLVE` until it upgrades `frisket` to 0.7; `frisket`'s 0.6.0 changelog lists what that upgrade changes in its own config. A project without `frisket` changes nothing, and the stylesheets in `dist/` are unchanged.

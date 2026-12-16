@@ -3980,10 +3980,14 @@ Use ARIA or data attributes where the element or your component library has no n
 
 That completes the reading path. The [Introduction](docs/index.md) links every page, and [Composing](docs/usage/composing.md), [Customizing](docs/usage/customizing.md), and [Content and layout](docs/usage/content-and-layout.md) are the lookup pages for later.
 
-<!-- Source: docs/changelog/0.16.1.md -->
+<!-- Source: docs/changelog/0.17.0.md -->
 
-# 0.16.1
+# 0.17.0
 
-## Fixed
+## Added
 
-- **A button inside an `.input-group` takes the group's height.** It stood at its own default height, since a size class reaches only its own element: a group holding one was 42px tall beside a 40px field, and an `.input-group.sm` 42px beside a 32px one. The button now fills the height inside the group's border, so the group is as tall as a lone field at every size, under any border width and density. A size class on the button itself, such as `.btn.sm`, still wins. A group holding a default button renders 2px shorter, and one at `.sm` or `.lg` keeps its own height. ([#863](https://github.com/codenhub/codenhub/issues/863))
+- **Variants on a class of your own.** A class composed with `@compose`, as `.btn-save { @compose btn primary soft sm; }`, takes the package's variants in markup, as `class="md:btn-save"`, which gives the saved button from the `md` breakpoint up. `frisket` writes each form only where your files name it. See Presets, Your own component classes.
+
+## Changed
+
+- **Breaking.** The optional `frisket` peer is `^0.7.0`, where 0.16.1 accepted `^0.3.0 || ^0.4.0 || ^0.5.1`. Variants on a composed class need `frisket` 0.7, and the package's source now imports its helpers from `frisket/source`, where 0.6 moved them. npm checks an optional peer that is installed, so a project with an older `frisket` fails to install with `ERESOLVE` until it upgrades `frisket` to 0.7; `frisket`'s 0.6.0 changelog lists what that upgrade changes in its own config. A project without `frisket` changes nothing. The stylesheet the source writes still starts with the package's layer order, though `frisket build` 0.6 stopped writing it.
