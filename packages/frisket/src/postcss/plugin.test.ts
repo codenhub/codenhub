@@ -463,6 +463,21 @@ describe("frisket/postcss: a plain stylesheet", () => {
     expect(css).toBe(`:root{--accent:teal}.widget{animation:pulse 1s}@keyframes pulse{to{opacity:0}}`);
   });
 
+  it("keeps, with dropUnreferenced, the keyframes a plain word in keep names", async () => {
+    await writeFiles({
+      "index.html": `<p>Hi</p>`,
+      "src/vendor/widgets.css": `@keyframes pulse{to{opacity:0}}@keyframes gone{to{opacity:1}}`,
+    });
+
+    const { css } = await run(`@import "./vendor/widgets.css";`, {
+      sources: [cssFile("src/vendor/widgets.css")],
+      keep: ["pulse"],
+      dropUnreferenced: true,
+    });
+
+    expect(css).toBe(`@keyframes pulse{to{opacity:0}}`);
+  });
+
   it("drops, with dropUnreferenced listing kinds, only what nothing reads of those kinds", async () => {
     await writeFiles({
       "index.html": `<p class="widget">Hi</p>`,

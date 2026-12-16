@@ -2191,6 +2191,20 @@ describe("keep comments", () => {
     expect(css).not.toContain("@keyframes fade");
   });
 
+  it("keeps the keyframes and font family a plain keep word names under dropUnreferenced, and none a class names", async () => {
+    const { css } = await trimmed(
+      "@keyframes spin{to{rotate:1turn}}@keyframes Pulse{}@keyframes fade{}" +
+        '@font-face{font-family:"Brand";src:url(brand.woff2)}@font-face{font-family:Other;src:url(other.woff2)}',
+      { dropUnreferenced: true, keep: ["spin", "{pulse,brand}", ".fade", ".other"] },
+    );
+
+    expect(css).toContain("@keyframes spin");
+    expect(css).toContain("@keyframes Pulse");
+    expect(css).toContain('font-family:"Brand"');
+    expect(css).not.toContain("@keyframes fade");
+    expect(css).not.toContain("Other");
+  });
+
   it("reads no keep comment in a package source's CSS", async () => {
     const kit = {
       name: "kit",

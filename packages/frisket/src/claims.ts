@@ -554,7 +554,8 @@ function expandBraces(entry: string): string[] {
 /**
  * What the `keep` option shows, as a file would show it, or an error naming the first entry
  * that is not one element, class, id, attribute, or custom property name, a name and a `*` after
- * it, or a regular expression, once its braces are expanded. `label` names the configuration;
+ * it, or a regular expression, once its braces are expanded. An element also marks its word, as
+ * {@link mentionsIn} marks one, for `dropUnreferenced`. `label` names the configuration;
  * `canHoldPatterns` is false where no regular expression can be written, as on a command line.
  */
 export function shownByKeep(
@@ -601,6 +602,10 @@ export function shownByKeep(
         classes.add(marked.slice(1));
       } else {
         names.add(marked);
+      }
+      // A plain word is also the word a file mentions, which keeps the keyframes and font family it names.
+      if (marked.startsWith("<")) {
+        names.add(`~${marked.slice(1)}`);
       }
       if (KEEP_INSIDE.test(result)) {
         inside.add(marked);

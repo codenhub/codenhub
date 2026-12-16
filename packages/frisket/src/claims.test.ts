@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { checkConfig, shownByKeep } from "./claims.ts";
 
+describe("a plain word in keep", () => {
+  it("marks the word too, in lowercase, for the keyframes and font families it keeps, and a class or id does not", () => {
+    const { names } = shownByKeep(["Spin", "fade *", "{pulse,glow}", ".shake", "#wobble"], "config");
+
+    expect([...names].filter((name) => name.startsWith("~"))).toEqual(["~spin", "~fade", "~pulse", "~glow"]);
+  });
+});
+
 describe("braces in keep", () => {
   it("reads every combination, including a list inside another and a descending range", () => {
     const { classes, names } = shownByKeep(
@@ -21,7 +29,19 @@ describe("braces in keep", () => {
       "btn-danger-02",
       "btn-danger-03",
     ]);
-    expect([...names]).toEqual(["#item-1", "#item-0", "#item--1", "[data-a", "[data-b", "<h1", "<h2", "--x", "--y"]);
+    expect([...names]).toEqual([
+      "#item-1",
+      "#item-0",
+      "#item--1",
+      "[data-a",
+      "[data-b",
+      "<h1",
+      "~h1",
+      "<h2",
+      "~h2",
+      "--x",
+      "--y",
+    ]);
   });
 
   it("reads a range's step, up or down, padded or not, as Tailwind CSS's @source inline does", () => {
@@ -102,7 +122,7 @@ describe("everything inside in keep", () => {
     );
 
     expect([...classes]).toEqual(["prose", "x-a", "x-b"]);
-    expect([...names]).toEqual(["<article", "#cms", "[data-cms"]);
+    expect([...names]).toEqual(["<article", "~article", "#cms", "[data-cms"]);
     expect([...inside]).toEqual([".prose", "<article", "#cms", "[data-cms", ".x-a", ".x-b"]);
   });
 
