@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WebAuthn recorder</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        line-height: 1.5;
+      }
+      body {
+        max-width: 44rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      label {
+        display: block;
+        margin-top: 1rem;
+        font-weight: 600;
+      }
+      input,
+      select,
+      button {
+        font: inherit;
+        padding: 0.4rem 0.6rem;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+      }
+      button {
+        margin-top: 1.5rem;
+      }
+      .hint {
+        margin: 0.25rem 0 0;
+        font-size: 0.9rem;
+        opacity: 0.75;
+      }
+      pre {
+        overflow-x: auto;
+        padding: 0.75rem;
+        border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+        border-radius: 0.375rem;
+        font-size: 0.85rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>WebAuthn recorder</h1>
+    <p>
+      Registers a throwaway passkey, signs in with it once, checks both with the built package, and saves the two
+      responses as a test fixture. Delete the passkey from the device afterwards.
+    </p>
+
+    <form id="recorder">
+      <label for="name">Fixture name</label>
+      <input id="name" list="names" required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="60" />
+      <datalist id="names">
+        <option value="chrome-google-password-manager"></option>
+        <option value="windows-hello"></option>
+        <option value="password-manager-bitwarden"></option>
+        <option value="password-manager-1password"></option>
+        <option value="security-key-es256"></option>
+        <option value="security-key-eddsa"></option>
+        <option value="android-google-password-manager"></option>
+        <option value="iphone-icloud-keychain"></option>
+      </datalist>
+      <p class="hint">Lowercase words and hyphens. It names the file, so describe the authenticator, never a person.</p>
+
+      <label for="description">What recorded it</label>
+      <input id="description" required maxlength="200" placeholder="Windows Hello in Chrome 143, Windows 11" />
+      <p class="hint">Browser, authenticator and system, for whoever reads the fixture later.</p>
+
+      <label for="first">Algorithm offered first</label>
+      <select id="first">
+        <option value="EdDSA">EdDSA</option>
+        <option value="ES256">ES256</option>
+        <option value="RS256">RS256</option>
+      </select>
+      <p class="hint">
+        All four are offered, and an authenticator takes the first it supports. Put ES256 first to record a security key
+        that also supports EdDSA.
+      </p>
+
+      <button type="submit">Register, sign in and save</button>
+    </form>
+
+    <h2>Result</h2>
+    <pre id="output">Nothing recorded yet.</pre>
+
+    <script type="module" src="./index.ts"></script>
+  </body>
+</html>

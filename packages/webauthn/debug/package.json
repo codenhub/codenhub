@@ -1,0 +1,13 @@
+{
+  "name": "@codenhub/webauthn-debug",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite"
+  },
+  "devDependencies": {
+    "@codenhub/webauthn": "workspace:*",
+    "vite": "catalog:"
+  }
+}
