@@ -657,13 +657,19 @@ describe("Link", () => {
         createElement(TestLink, { to: "/items/:id", params: { id: "1" } }),
         createElement(TestLink, { to: "/items/:id", params: { id: "2" }, search: { tab: "info" } }),
       );
-    provide([
-      route(
-        "/",
-        { component: () => createElement(Fragment, null, createElement(Nav), createElement(Outlet)) },
-        (route) => [route("/items/:id", { component: Page, search: (query) => ({ tab: query.get("tab") ?? "info" }) })],
-      ),
-    ]);
+    const router = createRouter({
+      routes: [
+        route(
+          "/",
+          { component: () => createElement(Fragment, null, createElement(Nav), createElement(Outlet)) },
+          (route) => [
+            route("/items/:id", { component: Page, search: (query) => ({ tab: query.get("tab") ?? "info" }) }),
+          ],
+        ),
+      ],
+    });
+    // The announcer sets its text a frame after each page, which a slow run records next to the page's own.
+    render(createElement(RouterProvider, { router, announce: false }));
     await go("/items/1");
     const seen: string[] = [];
     const record = (): void => {
