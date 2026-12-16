@@ -2364,6 +2364,106 @@ import "./view.js";
     });
   });
 
+  describe("with two dev servers that share the plugin, as Nuxt runs", () => {
+    /* Nuxt passes one `frisket()` to two dev servers: the client's, then the
+       server's, each with a cache folder of its own, and the server's without
+       HMR, so no change ever reaches its `hotUpdate`. */
+    async function withNuxtServers(
+      use: (dev: DevServer, ssr: ViteDevServer) => Promise<void>,
+      config: Config,
+    ): Promise<void> {
+      const plugins = frisket(config);
+
+      await withDevServer(
+        async (dev) => {
+          const ssr = await vite.createServer({
+            root: project,
+            configFile: false,
+            logLevel: "silent",
+            appType: "custom",
+            cacheDir: "node_modules/.cache/vite/server",
+            server: { middlewareMode: true, hmr: false },
+            optimizeDeps: { noDiscovery: true },
+            plugins,
+          });
+
+          try {
+            await use(dev, ssr);
+          } finally {
+            await ssr.close();
+          }
+        },
+        config,
+        { cacheDir: "node_modules/.cache/vite/client", plugins },
+      );
+    }
+
+    // The URL the client loads the stylesheet by, which main.js imports.
+    async function loadClient(dev: DevServer): Promise<string> {
+      const stylesheet = (await dev.load("/main.js")).find((url) => url.includes("/frisket/"));
+
+      expect(stylesheet).toBeDefined();
+
+      return stylesheet as string;
+    }
+
+    async function expectRuleInBoth(dev: DevServer, ssr: ViteDevServer): Promise<void> {
+      const stylesheet = await loadClient(dev);
+      const before = (await ssr.ssrLoadModule("/entry.js")) as { default: string };
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(false);
+      expect(hasRuleFor(before.default, "btn")).toBe(false);
+
+      const from = dev.messages.length;
+
+      await writeFiles({ "view.js": VIEW(BUTTON) });
+      await dev.waitFor((message) => updates(message, stylesheet), from, "client stylesheet update");
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+      await vi.waitFor(async () => {
+        const after = (await ssr.ssrLoadModule("/entry.js")) as { default: string };
+
+        expect(hasRuleFor(after.default, "btn")).toBe(true);
+      }, WAIT);
+    }
+
+    it("updates an import a source replaces in the client and in the server", async () => {
+      await writeFiles({ ...SCRIPT_PAGE, "entry.js": `export { default } from "fixture-kit?inline";\n` });
+      await withNuxtServers(expectRuleInBoth, { sources: [kit()] });
+    });
+
+    it("updates a plain stylesheet's trimmed copy in the client and in the server", async () => {
+      await writeFiles({
+        "index.html": PAGE(`<p>Hello</p>`),
+        "main.js": `import "./vendor/kit.css";\nimport "./view.js";\n`,
+        "view.js": VIEW(`<p>Hi</p>`),
+        "vendor/kit.css": KIT,
+        "entry.js": `export { default } from "./vendor/kit.css?inline";\n`,
+      });
+      await withNuxtServers(expectRuleInBoth, { sources: [cssFile("vendor/kit.css")] });
+    });
+
+    it("updates the client's stylesheet for a file created, though the server without HMR reports it first", async () => {
+      await writeFiles(SCRIPT_PAGE);
+      await withNuxtServers(
+        async (dev, ssr) => {
+          const stylesheet = await loadClient(dev);
+          const from = dev.messages.length;
+          const card = path.join(project, "src", "card.txt");
+
+          await mkdir(path.dirname(card), { recursive: true });
+          writeNow(card, BUTTON);
+          // Vite 5 tells the plugin of a created file once per server, so the server without HMR could take the change.
+          ssr.watcher.emit("add", card);
+          await dev.waitFor((message) => updates(message, stylesheet), from, "client stylesheet update");
+
+          expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+        },
+        { sources: [kit()] },
+      );
+    });
+  });
+
   it("shows the terminal an error for a file it cannot write, after a file is created", async () => {
     const errors: string[] = [];
     const logger = vite.createLogger("silent");

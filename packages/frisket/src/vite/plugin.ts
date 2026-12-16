@@ -101,6 +101,12 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   let every: ReplacedImport[] = [];
   // Which import reaches each replaced stylesheet, and which sources an import has reached.
   let replacing = new Imports([]);
+  /* The imports of each dev server this plugin serves, by the folder they are
+     written to. Nuxt passes one plugin to two servers, the client's and then the
+     server's, each with a cache folder of its own, so every change writes both. */
+  const served = new Map<string, readonly ReplacedImport[]>();
+  // The dev servers without HMR, as Nuxt's for server-side rendering, whose hooks no change reaches.
+  const serversWithoutHmr = new Set<ViteDevServer>();
   // The first replaced import each of the project's aliases maps, which keeps that alias.
   let aliased: string[] = [];
   // Each own module's stylesheet asset in the build in progress.
@@ -196,7 +202,13 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
      terminal too, once however many environments call for the change. */
   const changeInServer = async (file: string, event: FileEvent): Promise<Written> => {
     try {
-      return await started().change(toScanPath(file), event);
+      const written = await started().change(toScanPath(file), event);
+
+      for (const server of serversWithoutHmr) {
+        invalidateWritten(server, withComposing(written, file));
+      }
+
+      return written;
     } catch (error) {
       logger?.error(error instanceof Error ? error.message : String(error), {
         timestamp: true,
@@ -277,6 +289,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
           (replaced) => !isPackage(replaced) || !finds.some((find) => isAliasedBy(find, replaced.specifier)),
         );
         replacing = new Imports(imports);
+        if (env.command === "serve") {
+          served.set(output, imports);
+        }
 
         return {
           resolve: {
@@ -313,7 +328,8 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       builder = await Builder.start({
         maps,
         warn: (notice) => config.logger.warn(pluginError(notice).message),
-        imports,
+        // This server's first, which the kept line measures.
+        imports: isServe ? [...new Set([imports, ...served.values()].flat())] : imports,
         modules,
         claims,
         kinds: dropUnreferenced,
@@ -451,6 +467,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
     configureServer(server) {
       // The types are the newest Vite's, which always has environments.
       environmentCount = Object.keys((server as Partial<ViteDevServer>).environments ?? {}).length || 1;
+      if (server.config.server.hmr === false) {
+        serversWithoutHmr.add(server);
+      }
 
       if (isGuarding) {
         guardLog = new GuardLog();
@@ -489,8 +508,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       if (outside.length > 0) {
         server.watcher.add(outside);
       }
-      // Vite 6 and newer call `hotUpdate` for a file created or deleted too; Vite 5 has no hook for either.
-      if ((server as Partial<ViteDevServer>).environments === undefined) {
+      /* Vite 6 and newer call `hotUpdate` for a file created or deleted too; Vite 5 has no hook for either.
+         A server without HMR updates no page, so the one with HMR takes the change. */
+      if ((server as Partial<ViteDevServer>).environments === undefined && server.config.server.hmr !== false) {
         server.watcher
           .on("add", (file: string) => void reloadWritten(server, () => changeInServer(file, "create")))
           .on("unlink", (file: string) => void reloadWritten(server, () => changeInServer(file, "delete")));
@@ -743,6 +763,31 @@ function updateWritten<Module>({
   }
 
   return [...new Set([...modules, ...affected])];
+}
+
+/* A dev server without HMR runs no hook for a change, so the stylesheets the
+   change rewrote are invalidated in each of its module graphs, and it loads
+   them again when next asked, as Nuxt's server does for each page it renders. */
+function invalidateWritten(server: ViteDevServer, written: Written): void {
+  // The types are the newest Vite's, which always has environments.
+  const environments = (server as Partial<ViteDevServer>).environments;
+
+  if (environments === undefined) {
+    invalidateIn(server.moduleGraph, written);
+
+    return;
+  }
+  for (const { moduleGraph } of Object.values(environments)) {
+    invalidateIn(moduleGraph, written);
+  }
+}
+
+function invalidateIn<Module>(graph: ModuleGraphOf<Module>, written: Written): void {
+  const seen = new Set<Module>();
+
+  for (const module of modulesOf(graph, written)) {
+    graph.invalidateModule(module, seen, Date.now(), false);
+  }
 }
 
 // Vite 5: a file created or deleted reaches no hook, so the stylesheets are reloaded here, and an error shown as Vite shows a hook's.
