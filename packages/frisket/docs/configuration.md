@@ -325,8 +325,11 @@ export default {
 - **An import of a URL stays an `@import`**, as Google Fonts' `@import url("https://fonts.googleapis.com/…")`, and so does a path from your site's root, as `/print.css`: there's no file on disk to write in their place. A browser still ignores one that follows a rule, so the build fails if it would; put it first.
 - **An import that reaches no file fails the build**, naming the stylesheet and the import, rather than ship an `@import` that 404s.
 - **[`dropUnreferenced`](#dropunreferenced) leaves a bundled file whole**, and keeps whatever it uses in the stylesheets you listed.
+- **The files a kept rule's `url()` names come along.** Each font, icon, or image is copied to `assets/` beside the output, as `static/assets/dot.png`, and the `url()` points at the copy, `url(./assets/dot.png)`, rather than at a path into `node_modules` your server has never heard of. A rule the trim removed copies nothing.
+- **A `url()` that names no file on disk stays as written**: a `data:` URL, a URL as `https://…`, a path from your site's root, as `/static/logo.png`, or a fragment, as `#shape`. So does a relative one that reaches no file, with a line on stderr saying so, since your framework may serve that path from somewhere the build can't see.
+- **A copy never replaces a file in `assets/` that holds other bytes**, since that folder may be yours: the build fails before it writes the output, naming both. The build never deletes from `assets/` either; clear old copies as you'd clear any other build output.
 
-The plugins ignore `bundle`, as they ignore `output`: Vite and a PostCSS pipeline bundle on their own. [`frisket/browser`](command.md#in-the-browser-frisketbrowser) refuses it, since it reads no file. Anything but `true` or `false` fails naming the config file.
+The plugins ignore `bundle`, as they ignore `output`: Vite and a PostCSS pipeline bundle on their own, assets included. [`build()`](command.md#from-code-build) writes no file, so with `bundle` it copies none either, and each `url()` reaches the file itself. [`frisket/browser`](command.md#in-the-browser-frisketbrowser) refuses it, since it reads no file. Anything but `true` or `false` fails naming the config file.
 
 ## `pages`
 

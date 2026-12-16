@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 
 import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
+import { copyAssets } from "./assets.ts";
 import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check.ts";
 import { ask, checkConfig, cssOf, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD, shownByKeep } from "./claims.ts";
 import { CONFIG_FILES, loadConfigs } from "./config.ts";
@@ -620,19 +621,26 @@ async function buildFile(
     await reportOrFail(reportGiven!, () => assertReportReplaceable(reportFile));
   }
 
-  const { css, report, notices, kept, bundled } = await buildCss(config, {
+  const resolved = await resolvedOutput(output);
+  const built = await buildCss(config, {
     entries,
     files: [],
     cwd: io.cwd,
-    output: await resolvedOutput(output),
+    output: resolved,
     given,
     shouldMinify: options.shouldMinify,
     isReporting: reportFile !== undefined,
     isMeasuring: true,
     nodeVersion: io.nodeVersion,
   });
+  // The copies go first, so one that fails leaves the last stylesheet in place.
+  const assets =
+    config.bundle === true ? await copyAssets(built.css, resolved, io.cwd) : { css: built.css, files: [], notices: [] };
+  const { report, kept } = built;
+  const notices = [...built.notices, ...assets.notices];
+  const bundled = [...built.bundled, ...assets.files];
 
-  await writeOutput(css, output, given);
+  await writeOutput(assets.css, output, given);
   if (reportFile === undefined || report === undefined) {
     return { output, report: undefined, notices, kept, bundled };
   }

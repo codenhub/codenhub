@@ -95,10 +95,47 @@ export function rebase(css: string, from: string, to: string, edits: Edits | und
           return match;
         }
 
-        return rewrite(`url(${isQuoted || /[\s"'()\\]/.test(moved) ? quote(moved) : moved})`);
+        return rewrite(urlOf(moved, isQuoted));
       }
 
       return match;
+    },
+  );
+}
+
+/**
+ * Returns `css` with each relative path a `url()` names, outside an `@import`, replaced by what
+ * `move` returns for it, the path without its query or fragment, which stay as written. A path
+ * `move` returns nothing for stays.
+ */
+export function moveUrls(css: string, move: (path: string) => string | undefined): string {
+  return css.replace(
+    REFERENCE,
+    (
+      match,
+      _importAt: string,
+      _imported: string | undefined,
+      url: string | undefined,
+      _composesAt: string,
+      _composed: string | undefined,
+      _annotation: string | undefined,
+      offset: number,
+    ) => {
+      if (url === undefined || /@import\s*$/.test(css.slice(Math.max(0, offset - 16), offset))) {
+        return match;
+      }
+
+      const isQuoted = url.startsWith('"') || url.startsWith("'");
+      const reference = isQuoted ? unquote(url) : url;
+
+      if (reference === "" || NOT_RELATIVE.test(reference)) {
+        return match;
+      }
+
+      const suffix = /[?#][\s\S]*$/.exec(reference)?.[0] ?? "";
+      const moved = move(reference.slice(0, reference.length - suffix.length));
+
+      return moved === undefined ? match : urlOf(`${moved}${suffix}`, isQuoted);
     },
   );
 }
@@ -122,6 +159,10 @@ function isPackage(specifier: string, from: string, paths: Paths): boolean {
 
   // As Vite and `postcss-import` add `.css` to an import without an extension.
   return !paths.isFile(beside) && !(!/\.[^/\\]+$/.test(path) && paths.isFile(`${beside}.css`));
+}
+
+function urlOf(reference: string, isQuoted: boolean): string {
+  return `url(${isQuoted || /[\s"'()\\]/.test(reference) ? quote(reference) : reference})`;
 }
 
 function unquote(text: string): string {

@@ -1568,6 +1568,24 @@ describe("--watch", () => {
     expect(stderr).toEqual([]);
   });
 
+  it("builds again when a file a bundled url() names changes, and refuses to replace its copy", async () => {
+    const dot = path.join(root, "vendor", "dot.png");
+
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.dirname(dot));
+    await mkdir(path.join(project, "src"));
+    await writeFile(dot, "dot");
+    writeNow(path.join("src", "app.css"), ".btn{background:url(../../vendor/dot.png)}\n");
+    const { stop, done } = await watching("src/app.css", "-c", "app/views/**/*.html", "-o", "app.css", "--bundle");
+
+    expect(await readOutput()).toContain("url(./assets/dot.png)");
+    await writeFile(dot, "a bigger dot");
+    await vi.waitFor(() => expect(stderr.join("\n")).toContain("a file there holds other bytes"), { timeout: 5000 });
+
+    stop.abort();
+    expect(await done).toBe(0);
+  });
+
   it("prints a failed build's error, keeps the last stylesheet, and keeps watching", async () => {
     const { stop, done } = await watching("-c", "app/views/*.html", "-o", "app.css");
     const page = path.join(project, "app", "views", "show.html");
@@ -2107,6 +2125,7 @@ describe("bundle", () => {
       { cwd: project, files: page, output: "dist/app.css" },
     );
 
+    // build() writes no file, so it copies none, and a url() reaches the file itself.
     expect(css).toBe(
       "/*! frisket */\n*{margin:0}.unused{background:url(../src/dot.png)}@supports (display: grid){.widget{color:red}}.card{padding:0}",
     );
@@ -2200,6 +2219,70 @@ describe("bundle", () => {
     ).rejects.toThrow(
       `${src("app.css")}: @import "./fonts.css" has conditions (print), which frisket cannot write around the @import "https://fonts.example/css" in ${path.join("src", "fonts.css")}; import "./fonts.css" plainly.`,
     );
+  });
+
+  describe("the files a url() names", () => {
+    // A copy is named as its file is.
+    const copied = (name: string, _bytes: string) => name;
+    const config = async (name: string) => {
+      await writeFile(
+        path.join(project, name),
+        `export default { sources: [${JSON.stringify(src("app.css"))}], content: ["app/views/**/*.html"], output: "dist/app.css", bundle: true };\n`,
+      );
+
+      return name;
+    };
+
+    beforeEach(async () => {
+      await mkdir(path.join(project, "src", "img"));
+      await mkdir(path.join(project, "fonts"));
+      await mkdir(path.join(project, "dist"));
+      await writeFile(path.join(project, "src", "img", "dot.png"), "dot");
+      await writeFile(path.join(project, "src", "img", "gone.png"), "gone");
+      await writeFile(path.join(project, "fonts", "x.woff2"), "font");
+    });
+
+    it("copies each file a kept rule names to assets/ beside the output, named by its bytes, and leaves URLs alone", async () => {
+      await writeFile(
+        src("app.css"),
+        '.btn{background:url(./img/dot.png)}.gone{background:url(./img/gone.png)}@font-face{font-family:x;src:url("../fonts/x.woff2?v=1#iefix") format("woff2"),url(data:font/woff2;base64,AAAA)}.primary{background:url(/static/logo.png),url(https://cdn.example/x.png),url(#shape)}',
+      );
+
+      expect(await build("build", "--config", await config("assets.config.mjs"))).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(await readOutput("dist/app.css")).toBe(
+        `/*! frisket */\n.btn{background:url(./assets/${copied("dot.png", "dot")})}@font-face{font-family:x;src:url("./assets/${copied("x.woff2", "font")}?v=1#iefix") format("woff2"),url(data:font/woff2;base64,AAAA)}.primary{background:url(/static/logo.png),url(https://cdn.example/x.png),url(#shape)}`,
+      );
+      expect((await readdir(path.join(project, "dist", "assets"))).toSorted()).toEqual(
+        [copied("dot.png", "dot"), copied("x.woff2", "font")].toSorted(),
+      );
+      expect(await readFile(path.join(project, "dist", "assets", copied("dot.png", "dot")), "utf8")).toBe("dot");
+    });
+
+    it("refuses to replace a file in assets/ that holds other bytes, and writes no output", async () => {
+      const copy = path.join(project, "dist", "assets", copied("dot.png", "dot"));
+
+      await writeFile(src("app.css"), ".btn{background:url(./img/dot.png)}");
+      await mkdir(path.dirname(copy));
+      await writeFile(copy, "not a dot");
+
+      expect(await build("build", "--config", await config("clash.config.mjs"))).toBe(1);
+      expect(stderr).toEqual([
+        `frisket: cannot copy ${path.join("src", "img", "dot.png")} to ${path.join("dist", "assets", copied("dot.png", "dot"))}: a file there holds other bytes; move it, or delete it.`,
+      ]);
+      expect(await readFile(copy, "utf8")).toBe("not a dot");
+      await expect(readOutput("dist/app.css")).rejects.toThrow("ENOENT");
+    });
+
+    it("leaves a url() that names no file as written, and says so", async () => {
+      await writeFile(src("app.css"), ".btn{background:url(./img/missing.png)}");
+
+      expect(await build("build", "--config", await config("missing.config.mjs"))).toBe(0);
+      expect(await readOutput("dist/app.css")).toBe("/*! frisket */\n.btn{background:url(../src/img/missing.png)}");
+      expect(stderr).toEqual([
+        `frisket: url() names ${path.join("src", "img", "missing.png")}, which is no file, so the bundle leaves it as written.`,
+      ]);
+    });
   });
 
   it("is not true or false", async () => {
