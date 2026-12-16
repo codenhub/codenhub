@@ -75,7 +75,7 @@ Its classes are read from the CSS each run hands over, never from the Sass. So a
 
 ## Which imports it replaces
 
-- **A package's import** by its exact name: `@import "@codenhub/styles";` is replaced, `@import "@codenhub/styles/tw";` is not, unless the source lists it too. Both `@import "…"` and `@import url("…")` count, and so do webpack's `~`, as `@import "~@codenhub/styles"`, and Parcel's `npm:`, as `@import "npm:@codenhub/styles"`.
+- **A package's import** by its exact name: `@import "@codenhub/styles";` is replaced, `@import "@codenhub/styles/tw";` is not, unless the source lists it too. Both `@import "…"` and `@import url("…")` count, and so do webpack's `~`, as `@import "~@codenhub/styles"`, Parcel's `npm:`, as `@import "npm:@codenhub/styles"`, and Sass's `pkg:`, as `@import "pkg:@codenhub/styles"`.
 - **A stylesheet's import** by the file it reaches from the importing stylesheet, however it spells it. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` in `sources`, each of these is replaced:
 
   ```css
