@@ -24,11 +24,9 @@ const SPARE_BITS_MASK: Readonly<Record<number, number>> = { 2: 0b1111, 3: 0b11 }
 
 export type Base64UrlFailure = "malformed" | "too_large";
 
-/**
- * Decodes canonical unpadded base64url, the form `PublicKeyCredential.toJSON()` writes: only
- * `A-Z a-z 0-9 - _`, no `=`, and zero in the spare bits of the last character, so each byte string has
- * exactly one encoding. The length is checked against `maxBytes` before any character is read.
- */
+// Decodes canonical unpadded base64url, the form `PublicKeyCredential.toJSON()` writes: only
+// `A-Z a-z 0-9 - _`, no `=`, and zero in the spare bits of the last character, so each byte string has
+// exactly one encoding. The length is checked against `maxBytes` before any character is read.
 export function decodeBase64Url(text: unknown, maxBytes: number): Uint8Array<ArrayBuffer> | Base64UrlFailure {
   if (typeof text !== "string") {
     return "malformed";
@@ -60,7 +58,7 @@ export function decodeBase64Url(text: unknown, maxBytes: number): Uint8Array<Arr
   return mask !== undefined && (last & mask) !== 0 ? "malformed" : bytes;
 }
 
-/** Encodes bytes as unpadded base64url, the form the browser's `parse…FromJSON()` reads. */
+// Encodes bytes as unpadded base64url, the form the browser's `parse…FromJSON()` reads.
 export function encodeBase64Url(bytes: Uint8Array): string {
   let text = "";
   let index = 0;

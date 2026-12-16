@@ -10,7 +10,7 @@ export type CborFailure = "malformed" | "unsupported" | "duplicate_key" | "too_d
 
 export type CborFailed = { readonly ok: false; readonly reason: CborFailure };
 
-/** Containers that may nest inside one another. A COSE key is 1 deep and an attestation object 3. */
+// Containers that may nest inside one another. A COSE key is 1 deep and an attestation object 3.
 export const MAX_CBOR_DEPTH = 8;
 
 const UNSIGNED = 0;
@@ -169,7 +169,7 @@ class Reader {
   }
 }
 
-/** Reads the one CBOR item that starts at `start`, and where it ends, so what follows can be read next. */
+// Reads the one CBOR item that starts at `start`, and where it ends, so what follows can be read next.
 export function decodeCborItem(
   bytes: Uint8Array,
   start: number,
@@ -186,7 +186,7 @@ export function decodeCborItem(
   }
 }
 
-/** Reads `bytes` as exactly one CBOR item; bytes left after it make the input malformed. */
+// Reads `bytes` as exactly one CBOR item; bytes left after it make the input malformed.
 export function decodeCbor(bytes: Uint8Array): { readonly ok: true; readonly value: CborValue } | CborFailed {
   const result = decodeCborItem(bytes, 0);
   if (!result.ok) {

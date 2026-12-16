@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { type CborValue, decodeCbor, decodeCborItem, MAX_CBOR_DEPTH } from "./cbor";
 
-/** Bytes from hex, ignoring spaces, which only group the items for reading. */
+// Bytes from hex, ignoring spaces, which only group the items for reading.
 const hex = (text: string): Uint8Array =>
   Uint8Array.from(text.replaceAll(" ", "").match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
 
@@ -14,7 +14,7 @@ const decoded = (text: string): CborValue => {
   return result.value;
 };
 
-/** `count` nested one-element arrays around 0, so `count` containers deep. */
+// `count` nested one-element arrays around 0, so `count` containers deep.
 const nestedArrays = (count: number): string => "81".repeat(count) + "00";
 
 describe("decodeCbor: RFC 8949 Appendix A examples", () => {
