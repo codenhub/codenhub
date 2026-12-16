@@ -1717,7 +1717,7 @@ The classes one rule composes from the same stylesheet compose together, so a se
 | `.button.is-primary`       | `.btn-save.btn-save`, which weighs what `.button.is-primary` does                            |
 | `.button:not(.is-primary)` | `.btn-save:not(.btn-save)`, which matches nothing, as the original matches no primary button |
 
-Neither row is a typo. Each such rule comes once, with the last of its classes that `@compose` names. Your stylesheet's own classes compose together the same way, after the source's, even the ones a source gives too: with `.button.is-primary { color: white; }` in your stylesheet, `.btn-save.btn-save` gets Bulma's rule, then yours. A class another source gives, one under a variant, and one that itself holds `@compose` each compose alone. To put two classes under a variant, compose them into a class of their own, as `.primary-button { @compose button is-primary; }`, and compose `md:primary-button`.
+Neither row is a typo. Each such rule comes once, with whichever of its classes `@compose` names last, so `.button.is-primary` comes with `is-primary`'s rules, after `button`'s. Your stylesheet's own classes compose together the same way, after the source's, even the ones a source gives too: with `.button.is-primary { color: white; }` in your stylesheet, `.btn-save.btn-save` gets Bulma's rule, then yours. A class another source gives, one under a variant, and one that itself holds `@compose` each compose alone. To put two classes under a variant, compose them into a class of their own, as `.primary-button { @compose button is-primary; }`, and compose `md:primary-button`.
 
 Where the result differs from writing the classes in your markup, write the rule by hand, or keep the class in the markup:
 
