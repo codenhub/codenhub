@@ -59,9 +59,14 @@ async function register(modules: Modules, algorithm: Algorithm, authenticator: t
 function registersAndSignsIn(algorithm: Algorithm): Scenario {
   return async (modules) => {
     const rp = relyingParty(modules, algorithm);
-    const authenticator = modules.testing.createAuthenticator({ algorithms: [algorithm], counter: true });
+    const authenticator = modules.testing.createAuthenticator({
+      algorithms: [algorithm],
+      counter: true,
+    });
     const credential = await register(modules, algorithm, authenticator);
-    const { options, challenge } = rp.authenticationOptions({ allow: [credential] });
+    const { options, challenge } = rp.authenticationOptions({
+      allow: [credential],
+    });
     const result = await rp.verifyAuthentication(await authenticator.signIn(options), { challenge, credential });
     check(result.ok && result.value.credential.signCount === 2, `${algorithm} sign-in`, result);
   };
@@ -71,16 +76,66 @@ function registersAndSignsIn(algorithm: Algorithm): Scenario {
 function refusesAnotherKey(algorithm: Algorithm): Scenario {
   return async (modules) => {
     const rp = relyingParty(modules, algorithm);
-    const authenticator = modules.testing.createAuthenticator({ algorithms: [algorithm] });
+    const authenticator = modules.testing.createAuthenticator({
+      algorithms: [algorithm],
+    });
     const credential = await register(modules, algorithm, authenticator);
     const other = await register(modules, algorithm, modules.testing.createAuthenticator({ algorithms: [algorithm] }));
-    const { options, challenge } = rp.authenticationOptions({ allow: [credential] });
+    const { options, challenge } = rp.authenticationOptions({
+      allow: [credential],
+    });
     const result = await rp.verifyAuthentication(await authenticator.signIn(options), {
       challenge,
       credential: { ...credential, publicKey: other.publicKey },
     });
     check(!result.ok && result.error.issues[0].code === "bad_signature", `${algorithm} wrong key`, result);
   };
+}
+
+// An RSA key with an exponent the package accepts but a runtime's Web Crypto may refuse, such as 65539,
+// which workerd does not import. Untrusted key material must give a result there, never an exception.
+async function refusesOrAcceptsUnusualExponent(modules: Modules): Promise<void> {
+  const rp = relyingParty(modules, "RS256");
+  const owner = user(modules.webauthn);
+  const { options, challenge } = rp.registrationOptions({ user: owner });
+  const response = await modules.testing.createAuthenticator({ algorithms: ["RS256"] }).register(options);
+  const object = fromBase64Url(response.response.attestationObject);
+  // The COSE key's exponent, label -2 (0x21), is 65537 as a 3-byte string (0x43 01 00 01); 65539 keeps the length.
+  const at = findBytes(object, [0x21, 0x43, 0x01, 0x00, 0x01]);
+  check(at !== -1, "RS256 exponent found", at);
+  object[at + 4] = 0x03;
+  const result = await rp.verifyRegistration(
+    {
+      ...response,
+      response: {
+        ...response.response,
+        attestationObject: toBase64Url(object),
+      },
+    },
+    { challenge, userHandle: owner.id },
+  );
+  check(result.ok || result.error.issues[0].code === "invalid_key", "RS256 exponent 65539", result);
+}
+
+function findBytes(haystack: Uint8Array, needle: readonly number[]): number {
+  for (let start = 0; start + needle.length <= haystack.length; start++) {
+    if (needle.every((byte, offset) => haystack[start + offset] === byte)) {
+      return start;
+    }
+  }
+  return -1;
+}
+
+function fromBase64Url(text: string): Uint8Array {
+  const binary = atob(text.replaceAll("-", "+").replaceAll("_", "/"));
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
 }
 
 function base64url(hex: string): string {
@@ -111,7 +166,10 @@ function specVector(name: "none-es256" | "packed-rs256" | "packed-eddsa"): Scena
         },
         clientExtensionResults: {},
       },
-      { challenge: base64url(registration.challenge), userHandle: webauthn.createUserHandle() },
+      {
+        challenge: base64url(registration.challenge),
+        userHandle: webauthn.createUserHandle(),
+      },
     );
     check(registered.ok, `${name} registration`, registered);
     const { credential } = (registered as webauthn.WebAuthnOk<webauthn.Registration>).value;
@@ -127,7 +185,11 @@ function specVector(name: "none-es256" | "packed-rs256" | "packed-eddsa"): Scena
         },
         clientExtensionResults: {},
       },
-      { challenge: base64url(authentication.challenge), credential, userHandle: credential.userHandle },
+      {
+        challenge: base64url(authentication.challenge),
+        credential,
+        userHandle: credential.userHandle,
+      },
     );
     check(signedIn.ok, `${name} sign-in`, signedIn);
   };
@@ -139,6 +201,7 @@ export const scenarios: Record<string, Scenario> = {
   "spec vector none-es256": specVector("none-es256"),
   "spec vector packed-rs256": specVector("packed-rs256"),
   "spec vector packed-eddsa": specVector("packed-eddsa"),
+  "RS256 key with an exponent the runtime may refuse": refusesOrAcceptsUnusualExponent,
 };
 
 export async function runScenario(modules: Modules, name: string): Promise<string> {
