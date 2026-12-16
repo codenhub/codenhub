@@ -23,6 +23,8 @@ const DIRECTIVE = /@compose(?![\w-])/g;
 const ONE_CLASS = new RegExp(`^\\.(${IDENT.source.slice(1)})$`, "u");
 // A name up to its first `:` not escaped, which ends a variant: `md:` in `md:btn`, none in `md\:p-4`.
 const VARIANT = /^(?:\\[\s\S]|[^\\:])*:/u;
+// Each class a `@compose` names, its escapes whole, so a hex escape's space stays in it: `w-1\2f 2` is one.
+const NAME = /(?:\\[0-9a-fA-F]{1,6}\s?|\\[\s\S]|[^\s\\])+/gu;
 
 /* Each plain stylesheet's source, with its file as `compose` reads it, so the classes a rule
    composes from one file compose together, where `compose` takes one class at a time. */
@@ -86,11 +88,7 @@ export function composedNames(css: string): string[] {
     const start = index + "@compose".length;
     const end = /[;{}]|$/.exec(inert.slice(start))!.index;
 
-    return css
-      .slice(start, start + end)
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean);
+    return css.slice(start, start + end).match(NAME) ?? [];
   });
 }
 
@@ -159,7 +157,7 @@ export async function expandParts(
 
       first ??= index;
       handled.add(index);
-      names.push(...part.trim().slice("@compose".length).trim().split(/\s+/).filter(Boolean));
+      names.push(...(part.trim().slice("@compose".length).match(NAME) ?? []));
 
       return false;
     });
@@ -256,13 +254,15 @@ export async function expandParts(
 
     return rebased(fromSource, answer?.source) + rebased(fromOwn, undefined);
   };
-  /* A class's rules with `&` for it: a composed class's own, or the first source's and the
-     stylesheet's own, wrapped as its variant says when it is written under one. */
+  /* A class's rules with `&` for it, `name` as written: a composed class's own, found by the
+     class it names however it is escaped, or the first source's and the stylesheet's own,
+     wrapped as its variant says when it is written under one. */
   const rulesOf = (name: string, chain: readonly string[], at: number): Promise<string> => {
-    const own = composed.get(name);
+    const unescaped = unescapeIdent(name);
+    const own = VARIANT.test(name) ? undefined : composed.get(unescaped);
 
-    if (own !== undefined && chain.includes(name)) {
-      fail(at, `@compose forms a cycle: ${[...chain, name].join(", ")}`);
+    if (own !== undefined && chain.includes(unescaped)) {
+      fail(at, `@compose forms a cycle: ${[...chain, unescaped].join(", ")}`);
     }
 
     let rules = expanded.get(name);
@@ -272,7 +272,7 @@ export async function expandParts(
         ? underVariant(name, chain, at)
         : own === undefined
           ? givenRules(name, at)
-          : composedRules(own, [...chain, name]);
+          : composedRules(own, [...chain, unescaped]);
       expanded.set(name, rules);
     }
 
@@ -286,7 +286,7 @@ export async function expandParts(
     const own: string[] = [];
 
     for (const name of names) {
-      if (VARIANT.test(name) || composed.has(name)) {
+      if (VARIANT.test(name) || composed.has(unescapeIdent(name))) {
         continue;
       }
 
@@ -403,8 +403,9 @@ export async function expandParts(
         fail(own.at, conflictError(candidate, variant, conflict).message);
       }
 
+      // The class as its selector writes it, where a colon in its name is no variant.
       // oxlint-disable-next-line no-await-in-loop -- as above
-      const rules = await rulesOf(name, [], own.at);
+      const rules = await rulesOf(ONE_CLASS.exec(own.selector)![1]!, [], own.at);
       let copy: string;
 
       try {

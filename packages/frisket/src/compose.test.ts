@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { expandCompose } from "./compose.ts";
+import { composedNames, expandCompose } from "./compose.ts";
 import { css, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "./source.ts";
 
 // A source that composes `btn` and `primary`, each with a rule in its own layer, as a package's would.
@@ -23,6 +23,13 @@ function kit(rules: Record<string, string> = RULES): Source {
 
 const expand = (css: string, sources: readonly Source[] = [kit()]) =>
   expandCompose(css, { file: "src/app.css", sources });
+// Class names as CSS escapes them, one escape each.
+const ESCAPED = [
+  ["an escaped slash", String.raw`w-1\/2`],
+  ["an escaped colon", String.raw`md\:p-4`],
+  ["an escaped dot", String.raw`p-0\.5`],
+  ["a hex escape", String.raw`w-1\2f 2`],
+];
 
 describe("expandCompose", () => {
   it("leaves a stylesheet without @compose as it is", async () => {
@@ -47,6 +54,16 @@ describe("expandCompose", () => {
   it("reads an escaped class as the selector it is", async () => {
     await expect(expand(String.raw`.btn\:save{@compose primary}`)).resolves.toBe(
       String.raw`@layer utilities{@layer families{.btn\:save{--intent:blue}}}`,
+    );
+  });
+
+  it.each([
+    ...ESCAPED.map(([escape, name]) => [escape, name, name]),
+    ["an escape other than its selector's", String.raw`w-1\/2`, String.raw`w-1\2f 2`],
+  ])("composes a composed class of the same stylesheet named with %s", async (_, selector, named) => {
+    await expect(expand(`.${selector}{@compose primary}\n.half{@compose ${named}}`)).resolves.toBe(
+      `@layer utilities{@layer families{.${selector}{--intent:blue}}}\n` +
+        "@layer utilities{@layer families{.half{--intent:blue}}}",
     );
   });
 
@@ -80,6 +97,10 @@ describe("expandCompose", () => {
     ["@compose btn;", "src/app.css:1: @compose is only allowed in a rule at the top level"],
     [".a{@compose b}\n.b{@compose a}", "src/app.css:2: @compose forms a cycle: a, b, a"],
     [".a{@compose a}", "src/app.css:1: @compose forms a cycle: a, a"],
+    [
+      String.raw`.w-1\/2{@compose half}` + "\n" + String.raw`.half{@compose w-1\2f 2}`,
+      "src/app.css:2: @compose forms a cycle: w-1/2, half, w-1/2",
+    ],
   ])("fails on %j", async (css, message) => {
     await expect(expand(css)).rejects.toThrow(message);
   });
@@ -241,6 +262,15 @@ describe("css(file): compose", () => {
     expect(app.css(new Set(["btn-save"]))).toBe(".btn-save{padding:1rem}.btn-save{color:red}");
   });
 
+  it.each(ESCAPED)("composes a composed class of the stylesheet named with %s", async (_, name) => {
+    const vendor = css("vendor/kit.css", { text: ".p-4{padding:1rem}" });
+    const app = css("src/app.css", { text: `.${name}{@compose p-4}.half{@compose ${name}}` });
+
+    await loadStylesheets([vendor, app]);
+
+    expect(app.css(new Set(["half"]))).toBe(".half{padding:1rem}");
+  });
+
   it("rewrites the relative paths of the rules a css(file) source gives to read from the expanded stylesheet", async () => {
     const kitCss = css("vendor/kit/kit.css", {
       text: '.btn{background:url(./bg.png),url("data:image/png;base64,AA"),url(/root.png),url(https://x.test/a.png)}',
@@ -283,6 +313,22 @@ describe("a composed class under a variant", () => {
     await expect(under(".btn-save{@compose primary;margin:0}", ["hover:btn-save"])).resolves.toBe(
       "@layer utilities{@layer families{.btn-save{--intent:blue}}}.btn-save{margin:0}" +
         String.raw`@layer utilities{@layer families{.hover\:btn-save:hover{--intent:blue}}}.hover\:btn-save:hover{margin:0}`,
+    );
+  });
+
+  it.each([
+    [String.raw`w-1\/2`, "w-1/2", String.raw`w-1\/2`],
+    [String.raw`md\:p-4`, "md:p-4", String.raw`md\:p-4`],
+    [String.raw`p-0\.5`, "p-0.5", String.raw`p-0\.5`],
+    [String.raw`w-1\2f 2`, "w-1/2", String.raw`w-1\/2`],
+  ])("writes the found forms of a class named %s and of a class that composes it", async (name, plain, escaped) => {
+    await expect(
+      under(`.${name}{@compose primary}\n.half{@compose ${name}}`, [`md:${plain}`, "md:half"]),
+    ).resolves.toBe(
+      `@layer utilities{@layer families{.${name}{--intent:blue}}}\n` +
+        "@layer utilities{@layer families{.half{--intent:blue}}}" +
+        `@layer utilities{@layer families{@media (width >= 48rem){.md\\:${escaped}{--intent:blue}}}}` +
+        String.raw`@layer utilities{@layer families{@media (width >= 48rem){.md\:half{--intent:blue}}}}`,
     );
   });
 
@@ -413,6 +459,13 @@ describe("a variant inside @compose", () => {
     );
   });
 
+  it.each(ESCAPED)("writes a composed class of the same stylesheet named with %s", async (_, name) => {
+    await expect(expandWith(`.${name}{@compose primary}\n.x{@compose md:${name}}`)).resolves.toBe(
+      `@layer utilities{@layer families{.${name}{--intent:blue}}}\n` +
+        "@layer utilities{@layer families{@media (width >= 48rem){.x{--intent:blue}}}}",
+    );
+  });
+
   it("writes the classes in the order @compose names them, with and without a variant", async () => {
     await expect(expandWith(".x{@compose md:primary primary}")).resolves.toBe(
       "@layer utilities{@layer families{@media (width >= 48rem){.x{--intent:blue}}}}" +
@@ -532,6 +585,14 @@ describe("the stylesheet's own classes", () => {
 
     await expect(own(css, css)).resolves.toBe(
       ".primary{color:red}\n@layer utilities{@layer families{.x{--intent:blue}}}.x{color:red}",
+    );
+  });
+
+  it.each(ESCAPED)("composes a class named with %s as the stylesheet composes it, not as written", async (_, name) => {
+    const css = `.card{color:red}\n.${name}{@compose card}\n.half{@compose card ${name}}`;
+
+    await expect(own(css, css)).resolves.toBe(
+      `.card{color:red}\n.${name}{color:red}\n.half{color:red}.half{color:red}`,
     );
   });
 
@@ -696,5 +757,14 @@ describe("classes of one stylesheet together", () => {
     await expect(
       together(".btn-save{@compose btn primary}", [kit({ btn: "&.primary{color:red}", primary: "&{--x:1}" })]),
     ).resolves.toBe(".btn-save.primary{color:red}.btn-save{--x:1}");
+  });
+});
+
+describe("composedNames", () => {
+  it("reads each class as CSS escapes it, a hex escape's space with it", () => {
+    expect(
+      composedNames(String.raw`.x{@compose w-1\2f 2 md\:p-4
+  p-0\.5;color:red}`),
+    ).toEqual([String.raw`w-1\2f 2`, String.raw`md\:p-4`, String.raw`p-0\.5`]);
   });
 });

@@ -1454,6 +1454,26 @@ describe("frisket/vite: @compose", () => {
       }
     });
 
+    it("composes a composed class of the stylesheet whose name is escaped", async () => {
+      await writeFiles({
+        ...FILES,
+        "src/app.css":
+          String.raw`.card{padding:1rem}
+.w-1\/2{@compose card}
+.half{@compose w-1\2f 2}` + "\n",
+      });
+      const server = await serve([kit()]);
+
+      try {
+        const code = (await server.transformRequest("/src/app.css"))?.code ?? "";
+
+        expect(code).toContain(".half{padding:1rem}");
+        expect(code).not.toContain("@compose");
+      } finally {
+        await server.close();
+      }
+    });
+
     it("is one the file holds as written, not one of a file it imports", async () => {
       await writeFiles({
         ...FILES,
