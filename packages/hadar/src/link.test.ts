@@ -128,6 +128,37 @@ describe("getLinkState", () => {
     expect(getLinkState(router, "1").current).toBe(true);
   });
 
+  describe("on a page with a <base> element", () => {
+    afterEach(() => {
+      document.querySelector("base")?.remove();
+      history.replaceState(null, "", "/");
+    });
+
+    const addBase = (href: string): void => {
+      const base = document.createElement("base");
+      base.href = href;
+      document.head.append(base);
+    };
+
+    // A router reads the document's own URL before it starts, as it does on the browser's Navigation API.
+    it("resolves a relative href against the base, as the browser opens it", () => {
+      history.replaceState(null, "", "/app/users/7");
+      addBase("/app/");
+      const router = createRouter({ routes: tree(), basePath: "/app" });
+      expect(["users", "users/7"].map((href) => getLinkState(router, href))).toEqual([
+        { current: false, active: true, pending: false },
+        { current: true, active: true, pending: false },
+      ]);
+    });
+
+    it("resolves a relative href against a server render's own URL, which is not the document's", async () => {
+      addBase("/elsewhere/");
+      const router = createRouter({ routes: tree(), basePath: "/app" });
+      await router.load("https://app.test/app/users/7");
+      expect(getLinkState(router, "7")).toEqual({ current: true, active: true, pending: false });
+    });
+  });
+
   it.each(["", "#", "#main", "#/users/1", "#/users", "#?x"])(
     "marks no state on the fragment-only href %j, which moves within the page",
     async (href) => {

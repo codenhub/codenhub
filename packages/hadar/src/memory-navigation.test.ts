@@ -307,6 +307,56 @@ it.each([
   expect(navigation.currentEntry?.url).toBe(page);
 });
 
+// A link a web component renders in its shadow root, and the element a click lands on. The click reaches the
+// document retargeted to the component, and only an open root shows the link in the event's path.
+const shadowLink = (mode: ShadowRootMode, slotted: boolean): HTMLElement => {
+  const host = document.createElement("div");
+  const anchor = document.createElement("a");
+  anchor.href = "/users/3";
+  const label = document.createElement("span");
+  anchor.append(slotted ? document.createElement("slot") : label);
+  host.attachShadow({ mode }).append(anchor);
+  if (slotted) {
+    host.append(label);
+  }
+  document.body.append(host);
+  return label;
+};
+
+it.each([
+  ["inside an open shadow root", "open", false, true],
+  ["in an open shadow root around the clicked slotted content", "open", true, true],
+  ["inside a closed shadow root, which the document cannot see into", "closed", false, false],
+] as const)("follows a link %s only when the click's path shows it", (_, mode, slotted, follows) => {
+  const { urls } = followed("http://localhost/");
+  const click = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+  expect(leftToBrowser(shadowLink(mode, slotted), click)).toBe(!follows);
+  expect(urls).toEqual(follows ? ["http://localhost/users/3"] : []);
+});
+
+it("follows a link and a form inside a closed shadow root when followLinks is an element inside it", () => {
+  const view = document.createElement("div");
+  const anchor = document.createElement("a");
+  anchor.href = "/users/3";
+  const form = document.createElement("form");
+  form.action = "/save";
+  view.append(anchor, form);
+  const host = document.createElement("div");
+  host.attachShadow({ mode: "closed" }).append(view);
+  document.body.append(host);
+  const navigation = createMemoryNavigation("/", { followLinks: view });
+  const urls: string[] = [];
+  navigation.addEventListener("navigate", (event) => {
+    urls.push(event.destination.url);
+    event.intercept();
+  });
+  const click = new MouseEvent("click", { bubbles: true, cancelable: true, composed: true });
+  expect(leftToBrowser(anchor, click)).toBe(false);
+  // A submission never leaves its shadow root, so only the return value shows it was taken.
+  expect(form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }))).toBe(false);
+  expect(urls).toEqual(["http://localhost/users/3", "http://localhost/save"]);
+});
+
 it("follows a link and intercepts a navigation within its own opaque origin", () => {
   const { navigation, urls } = followed(OPAQUE_PAGE);
   const anchor = document.createElement("a");

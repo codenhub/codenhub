@@ -278,7 +278,17 @@ export interface UrlCodec {
 /** The key under which a navigation object carries its {@link UrlCodec}. */
 export const URLS: unique symbol = Symbol.for("hadar.urls");
 
-/** The codec of a navigation: its own, or one that keeps URLs as they are, resolved against `base`. */
+// The document's links resolve against its base URL, which a `<base>` element can move away from the page's own.
+// A URL that is not the document's, such as a server render's, has no `<base>` the browser could apply.
+const linkBase = (base: string): string => {
+  const document = (globalThis as { readonly document?: Document }).document;
+  return document?.URL === base ? document.baseURI : base;
+};
+
+/**
+ * The codec of a navigation: its own, or one that keeps URLs as they are, resolved against `base`, or against the
+ * document's base URL when `base` is the document's own URL.
+ */
 export const codecOf = (navigation: object | null, base: string): UrlCodec => {
   const own = (navigation as { readonly [URLS]?: UrlCodec } | null)?.[URLS];
   return (
@@ -286,7 +296,7 @@ export const codecOf = (navigation: object | null, base: string): UrlCodec => {
       toHref: (url) => url.href,
       fromHref: (href) => {
         try {
-          return new URL(href, base);
+          return new URL(href, linkBase(base));
         } catch {
           return null;
         }
