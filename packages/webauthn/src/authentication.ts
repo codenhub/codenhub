@@ -209,14 +209,15 @@ export async function verifyAuthentication(
     return fail("bad_signature", SIGNATURE_PATH);
   }
 
-  // Decision 4: a counter of zero is never checked; two non-zero counters must move forward (§6.1.1).
-  if (signCount !== 0 && credential.signCount !== 0 && signCount <= credential.signCount) {
+  // Decision 4 and §7.2 step 22: once either counter is non-zero, the new one must move forward. Synced passkeys
+  // report zero every time and are never checked; a stored counter followed by zero is a clone's sign (§6.1.1).
+  if ((signCount !== 0 || credential.signCount !== 0) && signCount <= credential.signCount) {
     return fail("counter_regressed", AUTHENTICATOR_DATA_PATH);
   }
   return ok({
     credential: {
       ...credential,
-      signCount: Math.max(signCount, credential.signCount),
+      signCount,
       backupState: flags.backupState,
       uvInitialized: credential.uvInitialized || flags.userVerified,
     },

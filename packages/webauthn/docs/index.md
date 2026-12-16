@@ -42,7 +42,7 @@ What the caller does itself:
 
 `readAuthentication` reads the credential ID and user handle the response claims, unverified, to find the stored credential record. `verifyAuthentication` then runs the checks of WebAuthn Level 3 §7.2 on the response against that record: the credential and its owner, the ceremony, challenge, origin and cross-origin use, the RP ID hash and flags, backup eligibility against the stored value, and the signature, with the algorithm recorded at registration. It returns the updated record, with its counter, backup state and `uvInitialized`, and whether the user was verified.
 
-A signature counter that does not move forward fails with `counter_regressed`, the specification's sign of a cloned authenticator, unless either counter is zero: synced passkeys keep no counter.
+A signature counter that does not move forward fails with `counter_regressed`, the specification's sign of a cloned authenticator, including a zero after a stored non-zero counter. Synced passkeys keep no counter and report zero every time, which is never refused.
 
 What the caller does itself:
 

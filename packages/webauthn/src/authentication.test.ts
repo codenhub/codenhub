@@ -236,8 +236,7 @@ describe("verifyAuthentication", () => {
     ["no counter on either side", 0, 0, 0],
     ["a first counter", 0, 5, 5],
     ["a counter moving forward", 5, 6, 6],
-    ["a counter that stopped counting", 5, 0, 5],
-  ])("accepts %s and keeps the highest", async (_, stored, signCount, kept) => {
+  ])("accepts %s and records it", async (_, stored, signCount, kept) => {
     const result = await verify({ response: { signCount }, credential: { signCount: stored } });
 
     expect(result.ok && result.value.credential.signCount).toBe(kept);
@@ -246,6 +245,7 @@ describe("verifyAuthentication", () => {
   it.each([
     ["the same counter", 5, 5],
     ["a counter going back", 5, 4],
+    ["a counter dropping to zero, as a clone that keeps none would send", 5, 0],
     ["a counter going back from the maximum", 0xff_ff_ff_ff, 1],
   ])("refuses %s", async (_, stored, signCount) => {
     expect(await verify({ response: { signCount }, credential: { signCount: stored } })).toEqual(
