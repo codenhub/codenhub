@@ -121,7 +121,7 @@ The stylesheet that holds `@compose` offers its own classes, by the rules of [A 
 - **As the route is handed it, not as compiled.** On Vite, the stylesheet's text before `vite:css` compiles it. On PostCSS, the stylesheet as `frisket`'s plugin receives it, with what earlier plugins changed, as it reads a listed stylesheet. On the command, the file as read. The compiled text holds the trimmed copies of the sources' stylesheets its imports bring in, so a class would compose from a copy whose rules depend on which classes the pages name. So:
   - A class of a file the stylesheet `@import`s is not its own. Listing that file as a `css(file)` source composes it on every route.
   - A `@compose` in a file another stylesheet imports reaches the classes of the stylesheet that imports it, the one the route is handed, not those of its own file.
-  - On Vite, a stylesheet written in Sass, Less, or Stylus offers no classes of its own: its text as written is not CSS.
+  - On Vite, a stylesheet written in Sass, Less, or Stylus offers no classes of its own: its text as written is not CSS. Listed as a `css(file)` source, it gives them as one, from the CSS the build compiles, as [CSS build → A CSS file](./css-build.md#a-css-file) records.
 - **A relative path stays right.** The copies land in the file they come from, so on PostCSS and the command a relative `url()` stays as written, and on Vite the plugin resolves it as it does a source's, since Vite has resolved the stylesheet's own paths by then.
 
 ## Classes of one stylesheet together
