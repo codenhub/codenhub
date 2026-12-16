@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CborKey, CborValue } from "../encoding/cbor";
-import { encodeCbor } from "../test-support/cbor";
+import { encodeCbor } from "../testing/cbor";
 import { importCoseKey, readCoseKey } from "./cose-key";
 
 // COSE labels (RFC 9052 §7.1, RFC 9053 §7, RFC 8230 §4) and values (the IANA COSE registries).

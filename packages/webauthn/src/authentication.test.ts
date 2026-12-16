@@ -10,7 +10,6 @@ import {
   BE,
   BS,
   DEFAULT_CREDENTIAL_ID,
-  derSignature,
   ORIGIN,
   RP_ID,
   testKey,
@@ -18,7 +17,8 @@ import {
   USER_HANDLE,
   UV,
 } from "./test-support/authenticator";
-import { encodeCbor } from "./test-support/cbor";
+import { encodeCbor } from "./testing/cbor";
+import { derSignature } from "./testing/keys";
 import type { CredentialRecord, WebAuthnAlgorithm } from "./types";
 
 const OPTIONS: RelyingPartyOptions = { id: RP_ID, name: "Example", origins: [ORIGIN] };
@@ -387,7 +387,7 @@ describe("verifyAuthentication", () => {
     ],
     [
       "an ES256 signature with a needless leading zero",
-      { response: { editSignature: (der) => derSignature(rawFromDer(der), true) } },
+      { response: { editSignature: (der) => padR(derSignature(rawFromDer(der))) } },
       failure("bad_signature", SIGNATURE),
     ],
     [
@@ -541,6 +541,11 @@ describe("verifyAuthentication", () => {
     );
   });
 });
+
+// A DER signature with a needless zero byte in front of `r`.
+function padR(der: Uint8Array): Uint8Array {
+  return Uint8Array.from([0x30, (der[1] as number) + 1, 0x02, (der[3] as number) + 1, 0, ...der.subarray(4)]);
+}
 
 // The raw `r || s` inside a DER signature the test authenticator made.
 function rawFromDer(der: Uint8Array): Uint8Array {

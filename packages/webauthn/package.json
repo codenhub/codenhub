@@ -35,13 +35,18 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js",
+      "default": "./dist/testing.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "tsdown src/index.ts --tsconfig tsconfig.src.json --format esm --dts --clean --no-fixed-extension --unbundle",
+    "build": "tsdown src/index.ts src/testing.ts --tsconfig tsconfig.src.json --format esm --dts --clean --no-fixed-extension --unbundle",
     "prepublishOnly": "pnpm build && pnpm typecheck",
     "status:npm": "npm view @codenhub/webauthn version dist-tags time --json && npm dist-tag ls @codenhub/webauthn && npm access get status @codenhub/webauthn",
     "status:pack": "npm pack --dry-run --ignore-scripts",

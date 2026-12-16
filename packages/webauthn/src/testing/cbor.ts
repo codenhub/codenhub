@@ -1,4 +1,5 @@
-// A CBOR encoder for tests: the shortest form of each head, and map keys in insertion order.
+// A CBOR encoder for the software authenticator and the tests: the shortest form of each head, and map keys
+// in insertion order.
 import type { CborValue } from "../encoding/cbor";
 
 function head(major: number, argument: number): number[] {

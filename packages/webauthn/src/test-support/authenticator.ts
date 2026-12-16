@@ -1,9 +1,10 @@
-import { decodeBase64Url, encodeBase64Url } from "../encoding/base64url";
-// A software authenticator for tests: it makes registration responses with Web Crypto keys, and lets a test
-// change any one field of an otherwise valid response.
+// The package's own test authenticator: it makes registration and sign-in responses with Web Crypto keys, and
+// lets a test change any one field of an otherwise valid response.
+import { encodeBase64Url } from "../encoding/base64url";
 import type { CborKey, CborValue } from "../encoding/cbor";
+import { encodeCbor } from "../testing/cbor";
+import { coseKey, KEY_GENERATION, sign } from "../testing/keys";
 import type { WebAuthnAlgorithm } from "../types";
-import { encodeCbor } from "./cbor";
 
 export const RP_ID = "id.example.com";
 export const ORIGIN = "https://id.example.com";
@@ -15,22 +16,11 @@ export const BS = 0x10;
 const AT = 0x40;
 const ED = 0x80;
 
-const GENERATE: Record<WebAuthnAlgorithm, EcKeyGenParams | RsaHashedKeyGenParams | Algorithm> = {
-  ES256: { name: "ECDSA", namedCurve: "P-256" },
-  EdDSA: { name: "Ed25519" },
-  Ed25519: { name: "Ed25519" },
-  RS256: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256", modulusLength: 2048, publicExponent: Uint8Array.of(1, 0, 1) },
-};
-const COSE_ALG: Record<WebAuthnAlgorithm, number> = { ES256: -7, EdDSA: -8, Ed25519: -19, RS256: -257 };
-
 export type TestKey = {
   readonly algorithm: WebAuthnAlgorithm;
   readonly cose: Uint8Array;
   readonly privateKey: CryptoKey;
 };
-
-// Web Crypto exports JWK members as canonical base64url, which always decodes.
-const fromBase64Url = (text: string | undefined): Uint8Array => decodeBase64Url(text, 1024) as Uint8Array;
 
 const keys = new Map<WebAuthnAlgorithm, Promise<TestKey>>();
 
@@ -45,32 +35,8 @@ export function testKey(algorithm: WebAuthnAlgorithm): Promise<TestKey> {
 }
 
 async function generate(algorithm: WebAuthnAlgorithm): Promise<TestKey> {
-  const pair = (await crypto.subtle.generateKey(GENERATE[algorithm], true, ["sign", "verify"])) as CryptoKeyPair;
-  const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  const alg = COSE_ALG[algorithm];
-  const entries: [CborKey, CborValue][] =
-    jwk.kty === "EC"
-      ? [
-          [1, 2],
-          [3, alg],
-          [-1, 1],
-          [-2, fromBase64Url(jwk.x)],
-          [-3, fromBase64Url(jwk.y)],
-        ]
-      : jwk.kty === "OKP"
-        ? [
-            [1, 1],
-            [3, alg],
-            [-1, 6],
-            [-2, fromBase64Url(jwk.x)],
-          ]
-        : [
-            [1, 3],
-            [3, alg],
-            [-1, fromBase64Url(jwk.n)],
-            [-2, fromBase64Url(jwk.e)],
-          ];
-  return { algorithm, cose: encodeCbor(new Map(entries)), privateKey: pair.privateKey };
+  const pair = (await crypto.subtle.generateKey(KEY_GENERATION[algorithm], true, ["sign", "verify"])) as CryptoKeyPair;
+  return { algorithm, cose: await coseKey(pair.publicKey, algorithm), privateKey: pair.privateKey };
 }
 
 export const concat = (...parts: readonly (Uint8Array | readonly number[])[]): Uint8Array<ArrayBuffer> =>
@@ -188,13 +154,6 @@ export type AuthenticationResponse = {
   authenticatorAttachment?: string;
 };
 
-const SIGN: Record<WebAuthnAlgorithm, AlgorithmIdentifier | EcdsaParams> = {
-  ES256: { name: "ECDSA", hash: "SHA-256" },
-  EdDSA: { name: "Ed25519" },
-  Ed25519: { name: "Ed25519" },
-  RS256: { name: "RSASSA-PKCS1-v1_5" },
-};
-
 export async function authenticate(input: AuthenticationInput): Promise<AuthenticationResponse> {
   const algorithm = input.algorithm ?? "ES256";
   const signCount = input.signCount ?? 0;
@@ -226,9 +185,7 @@ export async function authenticate(input: AuthenticationInput): Promise<Authenti
   );
   const signed = concat(authData, new Uint8Array(await crypto.subtle.digest("SHA-256", clientData)));
   const privateKey = input.privateKey ?? (await testKey(algorithm)).privateKey;
-  const raw = new Uint8Array(await crypto.subtle.sign(SIGN[algorithm], privateKey, signed));
-  // Web Crypto signs ECDSA as raw `r || s`; authenticators send it DER-encoded.
-  const signature = algorithm === "ES256" ? derSignature(raw) : raw;
+  const signature = await sign(privateKey, algorithm, signed);
   const id = encodeBase64Url(input.credentialId ?? DEFAULT_CREDENTIAL_ID);
   const userHandle = input.userHandle === undefined ? USER_HANDLE : input.userHandle;
   return {
@@ -244,22 +201,4 @@ export async function authenticate(input: AuthenticationInput): Promise<Authenti
     clientExtensionResults: {},
     authenticatorAttachment: "platform",
   };
-}
-
-// A raw `r || s` ECDSA signature as DER: two minimal positive integers in a sequence, or with a needless
-// leading zero on `r` when `padded` is set.
-export function derSignature(raw: Uint8Array, padded = false): Uint8Array {
-  const integer = (bytes: Uint8Array, pad = false): number[] => {
-    let start = 0;
-    while (start < bytes.length - 1 && bytes[start] === 0) {
-      start += 1;
-    }
-    const value = [...bytes.subarray(start)];
-    const minimal = (value[0] as number) >= 0x80 ? [0, ...value] : value;
-    const body = pad ? [0, ...minimal] : minimal;
-    return [0x02, body.length, ...body];
-  };
-  const half = raw.length / 2;
-  const body = [...integer(raw.subarray(0, half), padded), ...integer(raw.subarray(half))];
-  return Uint8Array.from([0x30, body.length, ...body]);
 }

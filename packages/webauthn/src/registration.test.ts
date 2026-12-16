@@ -16,7 +16,7 @@ import {
   register,
   testKey,
 } from "./test-support/authenticator";
-import { encodeCbor } from "./test-support/cbor";
+import { encodeCbor } from "./testing/cbor";
 
 const OPTIONS: RelyingPartyOptions = { id: RP_ID, name: "Example", origins: [ORIGIN] };
 const rp = createRelyingParty(OPTIONS);

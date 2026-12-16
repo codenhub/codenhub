@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { derSignature } from "../test-support/authenticator";
+import { derSignature } from "../testing/keys";
 import { rawEcdsaSignature } from "./signature";
 
 const filled = (length: number, byte: number) => new Uint8Array(length).fill(byte);
