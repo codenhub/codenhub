@@ -58,14 +58,14 @@ async function verify({ response = {}, credential = {}, userHandle, algorithm, p
   return party.verifyAuthentication(body, {
     challenge,
     credential: await record(algorithm, credential),
-    ...(userHandle !== undefined && { userHandle }),
+    userHandle: userHandle ?? null,
   });
 }
 
 async function verifyResponse(edit: (response: AuthenticationResponse) => unknown) {
   const { challenge } = rp.authenticationOptions();
   const body = await authenticate({ challenge });
-  return rp.verifyAuthentication(edit(body), { challenge, credential: await record() });
+  return rp.verifyAuthentication(edit(body), { challenge, credential: await record(), userHandle: null });
 }
 
 const failure = (code: string, path?: readonly string[], params?: Record<string, number>) => ({
@@ -227,6 +227,7 @@ describe("verifyAuthentication", () => {
     const second = await rp.verifyAuthentication(await authenticate({ challenge, signCount: 2 }), {
       challenge,
       credential: stored,
+      userHandle: null,
     });
 
     expect(second.ok && second.value.credential.signCount).toBe(2);
@@ -485,9 +486,9 @@ describe("verifyAuthentication", () => {
       },
     });
 
-    expect(await rp.verifyAuthentication(response, { challenge, credential: await record() })).toEqual(
-      failure("malformed", ["rawId"]),
-    );
+    expect(
+      await rp.verifyAuthentication(response, { challenge, credential: await record(), userHandle: null }),
+    ).toEqual(failure("malformed", ["rawId"]));
     expect(ran).toBe(false);
   });
 
@@ -528,7 +529,11 @@ describe("verifyAuthentication", () => {
     const body = await authenticate({ challenge });
 
     await expect(
-      rp.verifyAuthentication(body, { challenge, credential: edit(await record()) as CredentialRecord }),
+      rp.verifyAuthentication(body, {
+        challenge,
+        credential: edit(await record()) as CredentialRecord,
+        userHandle: null,
+      }),
     ).rejects.toThrow(TypeError);
   });
 
@@ -537,6 +542,12 @@ describe("verifyAuthentication", () => {
     ["no challenge", (_, credential) => ({ credential })],
     ["a challenge under 16 bytes", (_, credential) => ({ challenge: "AAAA", credential })],
     ["a user handle that is not base64url", (challenge, credential) => ({ challenge, credential, userHandle: "a@b" })],
+    // A known user's sign-in that forgot the user handle would accept another account's credential.
+    [
+      "no user handle, which must be null for a discoverable sign-in",
+      (challenge, credential) => ({ challenge, credential }),
+    ],
+    ["an undefined user handle", (challenge, credential) => ({ challenge, credential, userHandle: undefined })],
   ])("rejects with a TypeError for %s", async (_, expected) => {
     const { challenge } = rp.authenticationOptions();
     const body = await authenticate({ challenge });

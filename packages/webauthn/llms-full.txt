@@ -82,13 +82,13 @@ if (!claimed.ok) return;
 const stored = await findCredential(claimed.value.credentialId);
 if (stored === undefined) return;
 
-const result = await rp.verifyAuthentication(body, { challenge, credential: stored });
+const result = await rp.verifyAuthentication(body, { challenge, credential: stored, userHandle: null });
 if (!result.ok) return;
 // Store the updated record, with its new counter, and sign in the account that owns it.
 await saveCredential(result.value.credential);
 ```
 
-When the user is known before signing in, pass their credentials as `allow`, and their user handle as `userHandle` to `verifyAuthentication`, so a credential of another account is refused.
+When the user is known before signing in, pass their credentials as `allow`, and their user handle as `userHandle` to `verifyAuthentication` instead of `null`, so a credential of another account is refused.
 
 For your own tests, `createAuthenticator` in `@codenhub/webauthn/testing` registers and signs in without a browser.
 
@@ -588,7 +588,7 @@ When no record has that ID, refuse the sign-in. That happens in real life when a
 const result = await rp.verifyAuthentication(body, {
   challenge: pending.challenge,
   credential: stored,
-  userHandle: pending.userHandle, // only for a known user
+  userHandle: pending.userHandle ?? null, // null for a discoverable sign-in
 });
 if (!result.ok) {
   return new Response("Sign-in refused", { status: 400 });
@@ -611,7 +611,7 @@ Pass the record exactly as you stored it. A record that is not one `verifyRegist
 
 After a success, sign in the account whose user handle is in the returned record, never one taken from the request.
 
-**For a known user, always pass `userHandle`.** Leaving it out turns the check into a discoverable sign-in, which accepts any credential your lookup finds, including another account's. In a second-factor step, that would let someone complete account A's step with account B's security key. Pass the user handle from the session, and the sign-in fails with `credential_not_allowed` when the credential belongs to anyone else.
+`userHandle` is required, and `null` is a choice. Passing `null` makes the check a discoverable sign-in, which accepts any credential your lookup finds, including another account's, and trusts the response to name the account. For a known user that would let someone complete account A's second-factor step with account B's security key, so pass the user handle from the session, and the sign-in fails with `credential_not_allowed` when the credential belongs to anyone else. Leaving `userHandle` out throws a `TypeError`, so forgetting it fails your tests instead of your users.
 
 ## What to store afterwards
 
@@ -713,7 +713,7 @@ Everything that reads a response the browser sent returns a result instead of th
 ## The failed result
 
 ```ts
-const result = await rp.verifyAuthentication(body, { challenge, credential });
+const result = await rp.verifyAuthentication(body, { challenge, credential, userHandle: null });
 if (!result.ok) {
   const [issue] = result.error.issues;
   log.warn("passkey sign-in refused", { code: issue.code, path: issue.path });
@@ -811,7 +811,7 @@ A `TypeError` means a bug in your code or your store, not a bad response, so it 
 - `registrationOptions` with a user handle that is not one from `createUserHandle`, an empty `user.name`, a `displayName` that is not a string, or an `exclude` entry without a valid ID.
 - `authenticationOptions` with an `allow` entry without a valid ID.
 - `verifyRegistration` without a challenge from `registrationOptions` and a valid user handle.
-- `verifyAuthentication` without a challenge from `authenticationOptions`, with a `userHandle` that is not valid base64url, or with a credential record that is not as the package returned it.
+- `verifyAuthentication` without a challenge from `authenticationOptions`, without a `userHandle` (pass `null` for a discoverable sign-in), with one that is not valid base64url, or with a credential record that is not as the package returned it.
 
 Next: [Testing](docs/testing.md), checking all of this without a browser.
 
@@ -842,12 +842,13 @@ const signIn = rp.authenticationOptions();
 const signedIn = await rp.verifyAuthentication(await authenticator.signIn(signIn.options), {
   challenge: signIn.challenge,
   credential: registered.value.credential,
+  userHandle: null, // a discoverable sign-in; a known user's handle otherwise
 });
 ```
 
 `register` acts as `navigator.credentials.create()` followed by `credential.toJSON()`, and `signIn` as `navigator.credentials.get()` followed by the same. `signIn` uses the newest credential the authenticator holds for the RP ID that the options allow, so one authenticator can hold credentials for several accounts and sites.
 
-It keeps its credentials in memory, as discoverable credentials, for as long as the object lives.
+It keeps its credentials in memory for as long as the object lives.
 
 ## Options
 
@@ -860,6 +861,25 @@ By default it makes passkeys: discoverable, with the user verified, no signature
 | `counter`      | `false`                  | `true` keeps a signature counter starting at 1, as many security keys do.                     |
 | `algorithms`   | all four                 | The algorithms it can make keys for. It takes the first one the options offer.                |
 | `origin`       | `https://` and the RP ID | The origin the client data reports, such as a subdomain or `http://localhost:5173`.           |
+| `discoverable` | `true`                   | `false` makes credentials as a security key used as a second factor does: see below.          |
+
+## Security keys as a second factor
+
+With `discoverable: false`, the authenticator makes credentials that are not stored on it, as a security key used after a password does. Such a credential signs in only when the options list it in `allow`, and the response leaves out the user handle, as a browser does. A discoverable sign-in, with no `allow`, rejects with `NotAllowedError`, since the browser would find nothing to offer.
+
+```ts
+const secondFactor = createRelyingParty({ ...settings, residentKey: "discouraged", userVerification: "discouraged" });
+const key = createAuthenticator({ discoverable: false, verifiesUser: false });
+
+const signIn = secondFactor.authenticationOptions({ allow: [credential] });
+const result = await secondFactor.verifyAuthentication(await key.signIn(signIn.options), {
+  challenge: signIn.challenge,
+  credential,
+  userHandle: account.webauthnUserHandle, // the account from the password step
+});
+```
+
+The registration result's `discoverable` is `false` for its credentials.
 
 ## Testing refusals
 
@@ -867,7 +887,7 @@ A response is a plain object, so a test changes one member of it to check that y
 
 ```ts
 const response = await authenticator.signIn(signIn.options);
-const result = await rp.verifyAuthentication({ ...response, response: { ...response.response, signature: "AAAA" } }, { challenge: signIn.challenge, credential: registered.value.credential });
+const result = await rp.verifyAuthentication({ ...response, response: { ...response.response, signature: "AAAA" } }, { challenge: signIn.challenge, credential: registered.value.credential, userHandle: null });
 expect(result).toMatchObject({ ok: false, error: { issues: [{ code: "bad_signature" }] } });
 ```
 

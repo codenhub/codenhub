@@ -11,7 +11,7 @@ Everything that reads a response the browser sent returns a result instead of th
 ## The failed result
 
 ```ts
-const result = await rp.verifyAuthentication(body, { challenge, credential });
+const result = await rp.verifyAuthentication(body, { challenge, credential, userHandle: null });
 if (!result.ok) {
   const [issue] = result.error.issues;
   log.warn("passkey sign-in refused", { code: issue.code, path: issue.path });
@@ -109,6 +109,6 @@ A `TypeError` means a bug in your code or your store, not a bad response, so it 
 - `registrationOptions` with a user handle that is not one from `createUserHandle`, an empty `user.name`, a `displayName` that is not a string, or an `exclude` entry without a valid ID.
 - `authenticationOptions` with an `allow` entry without a valid ID.
 - `verifyRegistration` without a challenge from `registrationOptions` and a valid user handle.
-- `verifyAuthentication` without a challenge from `authenticationOptions`, with a `userHandle` that is not valid base64url, or with a credential record that is not as the package returned it.
+- `verifyAuthentication` without a challenge from `authenticationOptions`, without a `userHandle` (pass `null` for a discoverable sign-in), with one that is not valid base64url, or with a credential record that is not as the package returned it.
 
 Next: [Testing](testing.md), checking all of this without a browser.

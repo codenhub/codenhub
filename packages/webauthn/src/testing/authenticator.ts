@@ -27,6 +27,12 @@ export interface AuthenticatorOptions {
    * reports 0, as synced passkeys do.
    */
   readonly counter?: boolean;
+  /**
+   * Whether its credentials are discoverable, as passkeys are. Defaults to true. `false` makes credentials as a
+   * security key used as a second factor does: they sign in only when the options list them, and the response
+   * carries no user handle.
+   */
+  readonly discoverable?: boolean;
 }
 
 /** A registration response in the form `credential.toJSON()` gives it in the browser. */
@@ -44,7 +50,13 @@ export interface AuthenticationResponseJSON {
   id: string;
   rawId: string;
   type: "public-key";
-  response: { clientDataJSON: string; authenticatorData: string; signature: string; userHandle: string };
+  response: {
+    clientDataJSON: string;
+    authenticatorData: string;
+    signature: string;
+    /** Left out for a credential that is not discoverable, as the browser leaves it out. */
+    userHandle?: string;
+  };
   clientExtensionResults: Record<string, never>;
   authenticatorAttachment: "platform";
 }
@@ -56,8 +68,7 @@ type RequestOptions = Omit<RequestOptionsJSON, "allowCredentials"> &
   Partial<Pick<RequestOptionsJSON, "allowCredentials">>;
 
 /**
- * A software authenticator and the browser around it. It keeps the credentials it makes, as discoverable
- * credentials, in memory.
+ * A software authenticator and the browser around it. It keeps the credentials it makes in memory.
  */
 export interface Authenticator {
   /**
@@ -71,7 +82,7 @@ export interface Authenticator {
   /**
    * Signs in from sign-in options, as `navigator.credentials.get()` does, with the newest credential it holds
    * for the RP ID that the options allow. The options may leave out `allowCredentials`, as the browser
-   * allows, to sign in with any credential for the RP ID.
+   * allows, to sign in with any discoverable credential for the RP ID.
    *
    * @throws {DOMException} `NotAllowedError` when it holds no such credential.
    */
@@ -102,6 +113,7 @@ const AT = 0x40;
  */
 export function createAuthenticator(options: AuthenticatorOptions = {}): Authenticator {
   const algorithms = options.algorithms ?? ALL_ALGORITHMS;
+  const discoverable = options.discoverable !== false;
   const flags = UP | (options.verifiesUser === false ? 0 : UV) | (options.synced === true ? BE | BS : 0);
   const credentials: Credential[] = [];
 
@@ -168,7 +180,7 @@ export function createAuthenticator(options: AuthenticatorOptions = {}): Authent
           attestationObject: encodeBase64Url(attestationObject),
           transports: ["internal", "hybrid"],
         },
-        clientExtensionResults: creation.extensions?.credProps === true ? { credProps: { rk: true } } : {},
+        clientExtensionResults: creation.extensions?.credProps === true ? { credProps: { rk: discoverable } } : {},
         authenticatorAttachment: "platform",
       };
     },
@@ -176,7 +188,7 @@ export function createAuthenticator(options: AuthenticatorOptions = {}): Authent
     async signIn(request: RequestOptions): Promise<AuthenticationResponseJSON> {
       const allowed = new Set((request.allowCredentials ?? []).map((descriptor) => descriptor.id));
       const credential = credentials.findLast(
-        (held) => held.rpId === request.rpId && (allowed.size === 0 || allowed.has(held.id)),
+        (held) => held.rpId === request.rpId && (allowed.size === 0 ? discoverable : allowed.has(held.id)),
       );
       if (credential === undefined) {
         throw new DOMException("The authenticator holds no credential the options allow", "NotAllowedError");
@@ -192,7 +204,7 @@ export function createAuthenticator(options: AuthenticatorOptions = {}): Authent
           clientDataJSON: encodeBase64Url(client),
           authenticatorData: encodeBase64Url(authData),
           signature: encodeBase64Url(signature),
-          userHandle: credential.userHandle,
+          ...(discoverable && { userHandle: credential.userHandle }),
         },
         clientExtensionResults: {},
         authenticatorAttachment: "platform",

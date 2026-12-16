@@ -67,7 +67,11 @@ function registersAndSignsIn(algorithm: Algorithm): Scenario {
     const { options, challenge } = rp.authenticationOptions({
       allow: [credential],
     });
-    const result = await rp.verifyAuthentication(await authenticator.signIn(options), { challenge, credential });
+    const result = await rp.verifyAuthentication(await authenticator.signIn(options), {
+      challenge,
+      credential,
+      userHandle: credential.userHandle,
+    });
     check(result.ok && result.value.credential.signCount === 2, `${algorithm} sign-in`, result);
   };
 }
@@ -87,6 +91,7 @@ function refusesAnotherKey(algorithm: Algorithm): Scenario {
     const result = await rp.verifyAuthentication(await authenticator.signIn(options), {
       challenge,
       credential: { ...credential, publicKey: other.publicKey },
+      userHandle: credential.userHandle,
     });
     check(!result.ok && result.error.issues[0].code === "bad_signature", `${algorithm} wrong key`, result);
   };

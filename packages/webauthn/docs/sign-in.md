@@ -67,7 +67,7 @@ When no record has that ID, refuse the sign-in. That happens in real life when a
 const result = await rp.verifyAuthentication(body, {
   challenge: pending.challenge,
   credential: stored,
-  userHandle: pending.userHandle, // only for a known user
+  userHandle: pending.userHandle ?? null, // null for a discoverable sign-in
 });
 if (!result.ok) {
   return new Response("Sign-in refused", { status: 400 });
@@ -90,7 +90,7 @@ Pass the record exactly as you stored it. A record that is not one `verifyRegist
 
 After a success, sign in the account whose user handle is in the returned record, never one taken from the request.
 
-**For a known user, always pass `userHandle`.** Leaving it out turns the check into a discoverable sign-in, which accepts any credential your lookup finds, including another account's. In a second-factor step, that would let someone complete account A's step with account B's security key. Pass the user handle from the session, and the sign-in fails with `credential_not_allowed` when the credential belongs to anyone else.
+`userHandle` is required, and `null` is a choice. Passing `null` makes the check a discoverable sign-in, which accepts any credential your lookup finds, including another account's, and trusts the response to name the account. For a known user that would let someone complete account A's second-factor step with account B's security key, so pass the user handle from the session, and the sign-in fails with `credential_not_allowed` when the credential belongs to anyone else. Leaving `userHandle` out throws a `TypeError`, so forgetting it fails your tests instead of your users.
 
 ## What to store afterwards
 

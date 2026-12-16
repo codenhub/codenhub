@@ -79,10 +79,11 @@ export interface ExpectedAuthentication {
   readonly credential: CredentialRecord;
   /**
    * The user handle of the account signing in, when the user was known before the sign-in, as when the
-   * options allowed their credentials. Leave it out for a discoverable sign-in: the response must then carry
-   * the credential's user handle.
+   * options allowed their credentials: a credential of any other account is then refused. `null` for a
+   * discoverable sign-in, where the response must carry the credential's user handle. Required, so a known
+   * user's sign-in cannot forget it and accept another account's credential.
    */
-  readonly userHandle?: string | undefined;
+  readonly userHandle: string | null;
 }
 
 /** A verified sign-in. */
@@ -251,8 +252,12 @@ async function readExpected(expected: unknown): Promise<Expected> {
     "challenge must be the challenge authenticationOptions() returned",
   );
   const userHandle = field(expected, "userHandle");
-  if (userHandle !== undefined) {
-    requireBase64Url(userHandle, MAX_USER_HANDLE_BYTES, "userHandle must be the user handle of the account");
+  if (userHandle !== null) {
+    requireBase64Url(
+      userHandle,
+      MAX_USER_HANDLE_BYTES,
+      "userHandle must be the user handle of the account signing in, or null for a discoverable sign-in",
+    );
   }
   const { credential, key } = readRecord(field(expected, "credential"));
   const imported = await importCoseKey(key);
@@ -262,7 +267,7 @@ async function readExpected(expected: unknown): Promise<Expected> {
   return {
     challenge,
     credential,
-    userHandle: userHandle as string | undefined,
+    userHandle: userHandle === null ? undefined : (userHandle as string),
     key: imported.value,
     algorithm: key.algorithm,
   };

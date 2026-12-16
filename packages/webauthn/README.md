@@ -80,13 +80,13 @@ if (!claimed.ok) return;
 const stored = await findCredential(claimed.value.credentialId);
 if (stored === undefined) return;
 
-const result = await rp.verifyAuthentication(body, { challenge, credential: stored });
+const result = await rp.verifyAuthentication(body, { challenge, credential: stored, userHandle: null });
 if (!result.ok) return;
 // Store the updated record, with its new counter, and sign in the account that owns it.
 await saveCredential(result.value.credential);
 ```
 
-When the user is known before signing in, pass their credentials as `allow`, and their user handle as `userHandle` to `verifyAuthentication`, so a credential of another account is refused.
+When the user is known before signing in, pass their credentials as `allow`, and their user handle as `userHandle` to `verifyAuthentication` instead of `null`, so a credential of another account is refused.
 
 For your own tests, `createAuthenticator` in `@codenhub/webauthn/testing` registers and signs in without a browser.
 

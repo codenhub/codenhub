@@ -29,12 +29,13 @@ const signIn = rp.authenticationOptions();
 const signedIn = await rp.verifyAuthentication(await authenticator.signIn(signIn.options), {
   challenge: signIn.challenge,
   credential: registered.value.credential,
+  userHandle: null, // a discoverable sign-in; a known user's handle otherwise
 });
 ```
 
 `register` acts as `navigator.credentials.create()` followed by `credential.toJSON()`, and `signIn` as `navigator.credentials.get()` followed by the same. `signIn` uses the newest credential the authenticator holds for the RP ID that the options allow, so one authenticator can hold credentials for several accounts and sites.
 
-It keeps its credentials in memory, as discoverable credentials, for as long as the object lives.
+It keeps its credentials in memory for as long as the object lives.
 
 ## Options
 
@@ -47,6 +48,25 @@ By default it makes passkeys: discoverable, with the user verified, no signature
 | `counter`      | `false`                  | `true` keeps a signature counter starting at 1, as many security keys do.                     |
 | `algorithms`   | all four                 | The algorithms it can make keys for. It takes the first one the options offer.                |
 | `origin`       | `https://` and the RP ID | The origin the client data reports, such as a subdomain or `http://localhost:5173`.           |
+| `discoverable` | `true`                   | `false` makes credentials as a security key used as a second factor does: see below.          |
+
+## Security keys as a second factor
+
+With `discoverable: false`, the authenticator makes credentials that are not stored on it, as a security key used after a password does. Such a credential signs in only when the options list it in `allow`, and the response leaves out the user handle, as a browser does. A discoverable sign-in, with no `allow`, rejects with `NotAllowedError`, since the browser would find nothing to offer.
+
+```ts
+const secondFactor = createRelyingParty({ ...settings, residentKey: "discouraged", userVerification: "discouraged" });
+const key = createAuthenticator({ discoverable: false, verifiesUser: false });
+
+const signIn = secondFactor.authenticationOptions({ allow: [credential] });
+const result = await secondFactor.verifyAuthentication(await key.signIn(signIn.options), {
+  challenge: signIn.challenge,
+  credential,
+  userHandle: account.webauthnUserHandle, // the account from the password step
+});
+```
+
+The registration result's `discoverable` is `false` for its credentials.
 
 ## Testing refusals
 
@@ -54,7 +74,7 @@ A response is a plain object, so a test changes one member of it to check that y
 
 ```ts
 const response = await authenticator.signIn(signIn.options);
-const result = await rp.verifyAuthentication({ ...response, response: { ...response.response, signature: "AAAA" } }, { challenge: signIn.challenge, credential: registered.value.credential });
+const result = await rp.verifyAuthentication({ ...response, response: { ...response.response, signature: "AAAA" } }, { challenge: signIn.challenge, credential: registered.value.credential, userHandle: null });
 expect(result).toMatchObject({ ok: false, error: { issues: [{ code: "bad_signature" }] } });
 ```
 
