@@ -698,6 +698,22 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     expect(stdout).toEqual([expect.stringMatching(/app\.css \d+ bytes$/)]);
   });
 
+  it("measures what it kept after Lightning CSS minifies it, as it writes it", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    // Lightning CSS writes `#ff0000` as `red` and drops the spaces: 56 bytes as written, 38 minified.
+    await writeFile(path.join(project, "site.css"), ".primary { color: #ff0000; }\n.unused { color: gray; }\n");
+    const { minify: real } = await vi.importActual<typeof MinifyModule>("./minify.ts");
+    vi.mocked(minify).mockImplementation(real);
+
+    try {
+      expect(await build("build", "site.css", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    } finally {
+      vi.mocked(minify).mockImplementation(async (css: string) => ({ css, notice: undefined }));
+    }
+    expect(await readFile(path.join(project, "app.css"), "utf8")).toBe("/*! frisket */\n.primary{color:red}");
+    expect(stdout[1]).toBe("site.css: kept 19 of 38 bytes, 50% trimmed");
+  });
+
   it.each([[["--no-minify"]], [[]]])(
     "measures the stylesheet before the trim as it measures what it writes (%j)",
     async (flags) => {
