@@ -1457,6 +1457,25 @@ describe("--watch", () => {
     return { stop, done };
   }
 
+  it("with no content, builds again for a file the project's walk reads, and not for one .gitignore leaves out", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.join(project, "tmp"));
+    writeNow(".gitignore", "tmp/\n");
+    writeNow("site.css", ".btn{color:red}.later{color:blue}");
+    const { stop, done } = await watching("site.css", "-o", path.join("static", "app.css"));
+
+    await settled();
+    writeNow(path.join("tmp", "page.html"), '<p class="later">x</p>\n');
+    await settled();
+    expect(builds()).toBe(1);
+    writeNow(path.join("app", "views", "show.html"), '<p class="later">x</p>\n');
+    await vi.waitFor(async () => expect(await readOutput(path.join("static", "app.css"))).toContain(".later"));
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
   it("watches no folder for a ! entry, which names no file to read", async () => {
     const { stop, done } = await watching("-c", "app/views/**/*.html", "-c", "!**/*.stories.*", "-o", "app.css");
 
@@ -2106,6 +2125,72 @@ describe("build()", () => {
   });
 });
 
+describe("no content", () => {
+  beforeEach(async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+  });
+
+  it("reads the project as the plugins do: not .gitignore's files, node_modules, stylesheets, binaries, the output, or the report", async () => {
+    await writeFile(path.join(project, ".gitignore"), "tmp/\n");
+    await mkdir(path.join(project, "tmp"));
+    await writeFile(path.join(project, "tmp", "page.html"), '<p class="hidden-away">x</p>\n');
+    await mkdir(path.join(project, "node_modules", "kit"), { recursive: true });
+    await writeFile(path.join(project, "node_modules", "kit", "page.html"), '<p class="vendored">x</p>\n');
+    await writeFile(path.join(project, "app", "main.js"), 'button.classList.add("scripted");\n');
+    await writeFile(path.join(project, "app", "theme.css"), ".x{border:1px solid}\n");
+    await writeFile(path.join(project, "app", "logo.png"), "\0\0pictured");
+    await writeFile(
+      path.join(project, "site.css"),
+      ".btn{color:red}.scripted{color:blue}.hidden-away{color:green}.vendored{color:gray}.solid{color:black}.pictured{color:pink}",
+    );
+    await writeFile(
+      path.join(project, "walk.config.mjs"),
+      `export default { sources: [${JSON.stringify(path.join(project, "site.css"))}], output: "static/app.css", report: "frisket-report.json" };\n`,
+    );
+
+    expect(await build("build", "--config", "walk.config.mjs")).toBe(0);
+    // The report the first build wrote names each selector it removed, which would keep them all.
+    expect(await build("build", "--config", "walk.config.mjs")).toBe(0);
+    expect(stderr).toEqual([]);
+    expect(await readOutput("static/app.css")).toBe("/*! frisket */\n.btn{color:red}.scripted{color:blue}");
+  });
+
+  it("leaves a ! entry's files out of the project it reads", async () => {
+    await writeFile(path.join(project, "app", "views", "card.stories.html"), '<p class="storied">x</p>\n');
+    await writeFile(path.join(project, "site.css"), ".btn{color:red}.storied{color:blue}");
+
+    expect(await build("build", "site.css", "-c", "!**/*.stories.*", "-o", "static/app.css")).toBe(0);
+    expect(await readOutput("static/app.css")).toBe("/*! frisket */\n.btn{color:red}");
+  });
+
+  it("reads only the content it is given, when given some", async () => {
+    await writeFile(path.join(project, "app", "main.js"), 'button.classList.add("scripted");\n');
+    await writeFile(path.join(project, "site.css"), ".btn{color:red}.scripted{color:blue}");
+
+    expect(await build("build", "site.css", "-c", "app/views/**/*.html", "-o", "static/app.css")).toBe(0);
+    expect(await readOutput("static/app.css")).toBe("/*! frisket */\n.btn{color:red}");
+  });
+
+  // Windows grants an administrator every folder, and so does Unix its root user.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "fails naming a folder of the project it cannot read, and how to fix it",
+    async () => {
+      await mkdir(path.join(project, "locked"));
+      await writeFile(path.join(project, "site.css"), ".btn{color:red}");
+      await chmod(path.join(project, "locked"), 0o000);
+
+      try {
+        expect(await build("build", "site.css", "-o", "static/app.css")).toBe(1);
+        expect(stderr).toEqual([
+          'frisket: cannot read "locked" (EACCES); fix its permissions or add it to .gitignore.',
+        ]);
+      } finally {
+        await chmod(path.join(project, "locked"), 0o700);
+      }
+    },
+  );
+});
+
 describe("bundle", () => {
   const page = [{ path: "page.html", text: '<b class="btn card">' }];
   const src = (name: string) => path.join(project, "src", name);
@@ -2393,12 +2478,6 @@ describe("content ! entries", () => {
     expect(await readOutput()).toContain(".data-table{");
   });
 
-  it("counts no ! entry as content", async () => {
-    expect(await failureOf("build", "-c", "!**/*.stories.*", "-o", "app.css")).toBe(
-      'frisket: missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
-    );
-  });
-
   it("fails on an entry whose every file a ! entry leaves out", async () => {
     expect(
       await failureOf(
@@ -2677,12 +2756,6 @@ describe("failures", () => {
 
     return stderr[0] ?? "";
   }
-
-  it("rejects a build with no content in the config or --content", async () => {
-    expect(await failureOf("build", "-o", "app.css")).toBe(
-      'frisket: missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
-    );
-  });
 
   // A quoted variable left empty by a script would name the working directory.
   it.each(["", "  "])("takes a --content of %j as missing", async (entry) => {
@@ -3418,11 +3491,11 @@ describe("the command", () => {
   });
 
   it("fails with one frisket: line on stderr", () => {
-    const result = spawn("build", "-o", "app.css");
+    const result = spawn("build", "-c", "missing/**/*.html", "-o", "app.css");
 
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toMatch(/^frisket: missing --content;[^\n]*\n$/);
+    expect(result.stderr).toMatch(/^frisket: --content [^\n]*\n$/);
   });
 
   it("prints usage with --help", () => {

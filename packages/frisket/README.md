@@ -30,7 +30,7 @@ npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -c "templates/**
 node_modules/bootstrap/dist/css/bootstrap.css: kept 14751 of 228949 bytes, 93% trimmed
 ```
 
-`static/app.css` holds the rules whose classes, elements, ids, and attributes the templates show; link it from your layout in place of the original. To run it with no options, list them in `frisket.config.mjs` at the project root, then run `npx frisket build`:
+`static/app.css` holds the rules whose classes, elements, ids, and attributes the templates show; link it from your layout in place of the original. Leave out `-c` and it reads every file in the project instead, less what `.gitignore` excludes and `node_modules`. To run it with no options, list them in `frisket.config.mjs` at the project root, then run `npx frisket build`:
 
 ```js
 // frisket.config.mjs

@@ -12,7 +12,7 @@ Something shipped that should not have, or did not ship that should. This page s
 
 Start with [`frisket why .card`](command.md#why-a-rule-stayed-or-went), giving it the same config, stylesheets and content as your build. It shows who claimed the class and what each dropped selector lacked. If the rule never made it that far, check, in order:
 
-1. **Is the file read?** The command reads only the files `--content` and `content` name; a template folder you forgot is invisible to it. The plugins read the project root but skip what `.gitignore` excludes, `node_modules`, stylesheets, and everything outside the root. Add the file or its folder to `content`. [Finding classes](finding-classes.md#the-routes-read-different-files) lists every rule.
+1. **Is the file read?** The command reads only the files `--content` and `content` name, or the whole project when they name none; a template folder you forgot is invisible to it. The plugins read the project root but skip what `.gitignore` excludes, `node_modules`, stylesheets, and everything outside the root. Add the file or its folder to `content`. [Finding classes](finding-classes.md#the-routes-read-different-files) lists every rule.
 2. **Is the name written out whole?** A class assembled at runtime, such as `` `btn-${size}` ``, is never found, because `frisket` reads text and runs nothing. The build says so when it sees such code, as [Finding classes](finding-classes.md#names-built-at-runtime) shows, and `frisket why .btn-lg` names the file. Name the sizes in [`keep`](configuration.md#keep), as `keep: [".btn-{sm,lg}"]`, or write each full name in your files.
 3. **Is the source in `sources`?** Installing a package does nothing until the configuration lists its source.
 4. **Is it a variant `css(file)` cannot write?** `md:card` gets a rule from a plain stylesheet only when that stylesheet compiles `.md\:card` itself. [Configuration](configuration.md#what-it-does-not-do) explains why.
@@ -189,9 +189,9 @@ A class inside `@compose` takes the variants your sources list in their `variant
 
 `url() names src/img/missing.png, which is no file, so the bundle leaves it as written` is a notice, not a failure: the path is rewritten to reach the same place from the output, and nothing is copied. That's right when your server serves the path from somewhere else, as a folder Django's `collectstatic` gathers; otherwise fix the path in the stylesheet.
 
-## An error names a file the plugin cannot read
+## An error names a file frisket cannot read
 
-`cannot read "…" (EACCES); fix its permissions or add it to .gitignore.` The plugins read the whole project, so an unreadable file anywhere in it, such as a database volume or a socket a container left behind, stops the build rather than leave its classes out silently. Fix its permissions, or add it to `.gitignore` so it is not read. For a `content` file the advice is to remove it from `content`, and for an unreadable `.gitignore`, which is read before any rule applies, to remove the file.
+`cannot read "…" (EACCES); fix its permissions or add it to .gitignore.` The plugins read the whole project, and so does the command when no `content` names its files, so an unreadable file anywhere in it, such as a database volume or a socket a container left behind, stops the build rather than leave its classes out silently. Fix its permissions, or add it to `.gitignore` so it is not read. For a `content` file the advice is to remove it from `content`, and for an unreadable `.gitignore`, which is read before any rule applies, to remove the file.
 
 ## Node.js is too old
 

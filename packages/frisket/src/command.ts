@@ -1,9 +1,17 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
+import {
+  findFiles,
+  isBinary,
+  isWalked,
+  readFiles,
+  UnmatchedEntryError,
+  UnreadablePathError,
+  walkProject,
+} from "@codenhub/file-scanner";
 
 import { copyAssets } from "./assets.ts";
 import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check.ts";
@@ -14,6 +22,7 @@ import { buildCss as buildFrom, checkFiles, type ScanOptions as CoreScanOptions,
 import { NODE_HOST } from "./host.ts";
 import { minify } from "./minify.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
+import { STYLESHEET } from "./plugins/scan.ts";
 import { languagesOf } from "./readers.ts";
 import { assertReportReplaceable, collectInto, type DroppedSelector, type Report, writeReport } from "./report.ts";
 import { type Kept, keptLine } from "./savings.ts";
@@ -26,7 +35,8 @@ import {
   stylesheetOf,
 } from "./source.ts";
 import { eachSelector, parse } from "./tree.ts";
-import { folderOf, watch } from "./watch.ts";
+import { kindsOf } from "./unreferenced.ts";
+import { folderOf, isSame, watch } from "./watch.ts";
 import { explain, type FileShown, parseQuery, type Query, showsUnclaimed, type SourceOutcome } from "./why.ts";
 
 export interface CliIo {
@@ -201,16 +211,18 @@ async function watchAndBuild(
   await Promise.all(
     entries.map(({ config }, index) => {
       let bundled = firstBundled[index] ?? [];
+      const { include } = splitContent([...(config.content ?? []), ...options.content]);
+      const stylesheets = config.sources.flatMap((source) => stylesheetOf(source)?.file ?? []);
 
       return watch({
+        // With no content, the build reads the project, so the watcher does too.
         folders: [
-          ...splitContent([...(config.content ?? []), ...options.content]).include.map((entry) =>
-            folderOf(entry, io.cwd),
-          ),
-          ...config.sources.flatMap((source) => stylesheetOf(source)?.file ?? []).map((file) => path.dirname(file)),
+          ...(include.length === 0 ? [io.cwd] : include.map((entry) => folderOf(entry, io.cwd))),
+          ...stylesheets.map((file) => path.dirname(file)),
         ],
         read: () => bundled.map((file) => path.dirname(file)),
         written,
+        isSkipped: include.length === 0 ? (file) => isLeftOut(file, io.cwd, [...stylesheets, ...bundled]) : undefined,
         // Watched once, so a change asks for a restart once.
         configFile: index === 0 ? configFile : undefined,
         signal: io.signal ?? new AbortController().signal,
@@ -628,6 +640,7 @@ async function buildFile(
     cwd: io.cwd,
     output: resolved,
     given,
+    walk: walkOf(config, reportFile),
     shouldMinify: options.shouldMinify,
     isReporting: reportFile !== undefined,
     isMeasuring: true,
@@ -708,6 +721,7 @@ async function checkEntry(
     cwd: io.cwd,
     output: undefined,
     given: undefined,
+    walk: walkOf(config, config.report === undefined ? undefined : path.resolve(io.cwd, config.report.trim())),
     shouldMinify: false,
     isReporting: false,
     removed,
@@ -858,13 +872,32 @@ interface ScanOptions {
   output: string | undefined;
   /** The output as given, for messages. */
   given: string | undefined;
+  /** How the command reads the project when no entry names a file to read; `build()` reads none. */
+  walk?: Walk;
   nodeVersion: string;
+}
+
+interface Walk {
+  /** The report, resolved, which names every selector the build removed and so is never read. */
+  readonly report: string | undefined;
+  /** Whether stylesheets are read, for what they mention, as with `dropUnreferenced`. */
+  readonly isMentioning: boolean;
+}
+
+function walkOf(config: CheckedConfig, report: string | undefined): Walk {
+  return { report, isMentioning: kindsOf(config.dropUnreferenced).size > 0 };
+}
+
+function reportOf(options: CommandOptions, config: CheckedConfig, cwd: string): string | undefined {
+  const given = options.report ?? config.report?.trim();
+
+  return given === undefined ? undefined : path.resolve(cwd, given);
 }
 
 /* The shared scan's options for files on disk: the content entries, read one
    file at a time, then the files held in memory. */
 function fromDisk(options: ScanOptions): CoreScanOptions {
-  const { entries, files, cwd, output, given } = options;
+  const { entries, files, cwd, output, given, walk } = options;
 
   return {
     cwd,
@@ -872,17 +905,81 @@ function fromDisk(options: ScanOptions): CoreScanOptions {
     contents: () => {
       // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.
       const { include, exclude } = splitContent(entries);
+      const isEmpty = include.length === 0 && files.length === 0;
 
-      if ((include.length === 0 && files.length === 0) || entries.some((entry) => entry.trim() === "")) {
+      if ((isEmpty && walk === undefined) || entries.some((entry) => entry.trim() === "")) {
         throw new Error(
           'missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
         );
       }
       assertNoFolder(exclude, cwd);
 
-      return contentOf({ include, exclude }, files, cwd, output, given);
+      return isEmpty && walk !== undefined
+        ? walkedContent(cwd, exclude, [output, walk.report], walk.isMentioning)
+        : contentOf({ include, exclude }, files, cwd, output, given);
     },
   };
+}
+
+/* The project's files as the plugins read them, when no entry names any:
+   every file under the working directory but what `.gitignore` leaves out,
+   `node_modules`, `.git`, stylesheets, which are read only for what they
+   mention, binaries, a `!` entry's files, and what the build writes. */
+function* walkedContent(
+  cwd: string,
+  exclude: readonly string[],
+  written: readonly (string | undefined)[],
+  isMentioning: boolean,
+): Generator<{ file: string; text: string }, void, undefined> {
+  const root = NODE_HOST.realPath(cwd);
+  const skipped = new Set(written.flatMap((file) => (file === undefined ? [] : [NODE_HOST.realPath(file)])));
+  let file = root;
+
+  try {
+    for (file of walkProject({ root, skip: new Set() })) {
+      if (
+        skipped.has(file) ||
+        (!isMentioning && STYLESHEET.test(file)) ||
+        isExcluded(exclude, root, file) ||
+        isBinary(file)
+      ) {
+        continue;
+      }
+      for (const text of readFiles([file], { failOnUnreadable: true })) {
+        yield { file, text };
+      }
+    }
+  } catch (error) {
+    const unreadable = error instanceof UnreadablePathError ? error : undefined;
+    const cause = unreadable?.cause ?? error;
+    const { code } = cause as { code?: unknown };
+
+    throw new Error(
+      `cannot read "${path.relative(root, unreadable?.path ?? file)}"${typeof code === "string" ? ` (${code})` : ""}; fix its permissions or ${unreadable?.isIgnoreFile === true ? "remove it" : "add it to .gitignore"}.`,
+      { cause },
+    );
+  }
+}
+
+/* Whether a change to `file` starts no build when the command reads the
+   project: a file the walk leaves out, unless the build reads it as a
+   stylesheet or a file a bundle copies, or a folder, which changes as the
+   files in it do, the output's included, and whose files say so themselves. */
+function isLeftOut(file: string, cwd: string, read: readonly string[]): boolean {
+  const real = path.join(NODE_HOST.realPath(path.dirname(file)), path.basename(file));
+
+  if (statSync(real, { throwIfNoEntry: false })?.isDirectory() === true) {
+    return true;
+  }
+  if (read.some((other) => isSame(NODE_HOST.realPath(other), real))) {
+    return false;
+  }
+  try {
+    return !isWalked({ root: NODE_HOST.realPath(cwd), skip: new Set() }, real);
+  } catch {
+    // The build reports what it cannot read.
+    return false;
+  }
 }
 
 /* Answers `frisket why` for each config, under its name when the file exports a list. */
@@ -928,6 +1025,7 @@ async function explainQuery(
       cwd: io.cwd,
       output: given === undefined ? undefined : await resolvedOutput(path.resolve(io.cwd, given)),
       given,
+      walk: walkOf(config, reportOf(options, config, io.cwd)),
       nodeVersion: io.nodeVersion,
     }),
     async (file, text, seen) => {

@@ -45,7 +45,7 @@ export interface ScanOptions {
 
 /* The extensions bundlers process as CSS. A property value is a word too, and
    `border: 1px solid` would keep `.solid`. */
-const STYLESHEET = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)$/i;
+export const STYLESHEET = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)$/i;
 
 export type FileEvent = "create" | "update" | "delete";
 

@@ -143,11 +143,13 @@ Laravel's `$users->links()` renders its pagination from views in `vendor/laravel
 
 ## The routes read different files
 
-The command reads only what you name. The plugins read the whole project and let you name more.
+The command reads only what you name, or the whole project when you name nothing. The plugins read the whole project and let you name more.
 
 ### The command
 
-`frisket build` reads the files its `--content` entries and the configuration's `content` name, less those a `!` entry leaves out, and nothing else. It does not look around the folder it runs in. An entry that matches no file, or a file it cannot read, fails the build, naming it.
+`frisket build` reads the files its `--content` entries and the configuration's `content` name, less those a `!` entry leaves out, and nothing else. An entry that matches no file, or a file it cannot read, fails the build, naming it.
+
+With no entry from either place, or only `!` entries, it reads the project instead: every file under the folder it runs in, with the same files left out as [the plugins](#the-plugins) leave out, and its own output and report too. The report names every selector the build removed, so reading it would keep them all. Like the PostCSS plugin, it knows no build output but its own: ignore yours in `.gitignore`, as Django's `STATIC_ROOT`, or its classes keep their rules. A file or folder it cannot read stops the build the same way, naming it. Name any file and the command reads only what you named, so a configuration that lists its templates reads the same files it always has. `frisket why` and `frisket check` read what `build` reads.
 
 ### The plugins
 

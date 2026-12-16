@@ -8,6 +8,8 @@ export interface WatchOptions {
   read?(): readonly string[];
   /** The files the build writes, whose own changes, and their temporary files', start no build. */
   readonly written: readonly string[];
+  /** Whether a change to a file in a watched folder starts no build, as one the project's walk leaves out. */
+  isSkipped?(file: string): boolean;
   /** The config file, if any, whose change asks for a restart rather than a build. */
   readonly configFile: string | undefined;
   readonly signal: AbortSignal;
@@ -59,7 +61,7 @@ export async function watch(options: WatchOptions): Promise<void> {
   const changed = (file: string | undefined): void => {
     if (file !== undefined && configFile !== undefined && isSame(file, configFile)) {
       hasConfigChanged = true;
-    } else if (file === undefined || !isIgnored(file, written)) {
+    } else if (file === undefined || (!isIgnored(file, written) && options.isSkipped?.(file) !== true)) {
       isDirty = true;
     } else {
       return;
@@ -168,7 +170,7 @@ function isIgnored(file: string, written: readonly string[]): boolean {
   );
 }
 
-function isSame(a: string, b: string): boolean {
+export function isSame(a: string, b: string): boolean {
   const [left, right] = [path.resolve(a), path.resolve(b)];
 
   return process.platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;
