@@ -45,6 +45,11 @@ export interface CssOptions {
  *
  * With `options.text`, that text is the stylesheet, and the file is never read: it need not exist,
  * and still names the source, the imports it replaces, and where its relative paths start.
+ *
+ * A Sass, Less, or Stylus file, by its `.scss`, `.sass`, `.less`, `.styl`, or `.stylus` ending, is
+ * never read either: the Vite and PostCSS plugins trim the CSS the build compiles from it, and the
+ * command and `build()`, which compile nothing, refuse it. It takes no `text`, and a CSS module
+ * compiled from one, as `card.module.scss`, is refused.
  */
 export function css(file: string, options: CssOptions = {}): Source {
   const given = options.text;
@@ -52,11 +57,20 @@ export function css(file: string, options: CssOptions = {}): Source {
   if (given !== undefined && typeof given !== "string") {
     throw new TypeError(`css(${file}): text is not a string.`);
   }
-  // Their imports and nesting are unknown to the trim, which would otherwise read the file as CSS and keep it whole.
+  // Its source is never read as CSS, which its imports, variables, and nesting are not.
   if (PREPROCESSED.test(file)) {
-    throw new Error(
-      `css(${file}): frisket trims CSS, so it lists the compiled .css file in place of the stylesheet it compiles from.`,
-    );
+    if (/\.module\.[^.]+$/i.test(file)) {
+      throw new Error(
+        `css(${file}): frisket trims a CSS module only as a .module.css file; leave this one out of sources, and it ships whole.`,
+      );
+    }
+    if (given !== undefined) {
+      throw new Error(
+        `css(${file}): text is CSS, so it names a .css file; the CSS of a Sass, Less, or Stylus file is the one its build compiles.`,
+      );
+    }
+
+    return stylesheet(file, path.resolve(file), undefined, NODE_PATHS);
   }
 
   return stylesheet(

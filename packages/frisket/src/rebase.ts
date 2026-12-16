@@ -33,12 +33,16 @@ export function rebase(css: string, from: string, to: string, edits?: Edits): st
   return rebaseWith(css, from, to, edits, NODE_PATHS);
 }
 
-/* A replaced import that names a file, as the source of a plain stylesheet
-   does, which a project imports by a path relative to the importer: the file,
-   as the system resolves it, relative to the working directory, as the source
-   reads it. */
+/* A replaced import that names a file, as the source of a plain stylesheet,
+   or one compiled from Sass, Less, or Stylus, does, which a project imports by
+   a path relative to the importer: the file, as the system resolves it,
+   relative to the working directory, as the source reads it. */
 export function fileOf(specifier: string): string | undefined {
-  if (!/^\.{0,2}[\\/]/.test(specifier) && !path.isAbsolute(specifier) && !/\.css$/i.test(specifier)) {
+  if (
+    !/^\.{0,2}[\\/]/.test(specifier) &&
+    !path.isAbsolute(specifier) &&
+    !/\.(?:css|scss|sass|less|styl|stylus)$/i.test(specifier)
+  ) {
     return undefined;
   }
 

@@ -1,6 +1,6 @@
 ---
 title: PostCSS plugin
-description: Setup, its place before postcss-import, the import-order rules it enforces, and what it reads on each run.
+description: Setup, its place before postcss-import, a Sass, Less, or Stylus stylesheet, the import-order rules it enforces, and what it reads on each run.
 order: 5
 ---
 
@@ -53,6 +53,19 @@ export default {
 ```
 
 `frisket()` with no argument does the same anywhere. A config file that is missing fails the stylesheet, naming the files it looked for, and so does one that exports a [list of configs](configuration.md#several-stylesheets), which only the command builds. `require("frisket/postcss")` returns the plugin itself, as `postcss-load-config` and Next.js's webpack build call it, so it works whether the host imports or requires it.
+
+### A Sass, Less, or Stylus stylesheet
+
+A build that compiles Sass, Less, or Stylus runs PostCSS on the compiled CSS and names the source file as the one processed, as webpack's `postcss-loader`, Next.js, and Angular do. List that file, and the plugin trims its compiled CSS in place, as it trims a listed `.css` file:
+
+```js
+// frisket.config.mjs
+export default {
+  sources: ["./src/styles.scss"],
+};
+```
+
+Its classes are read from the CSS each run hands over, never from the Sass. It replaces no `@import`, since the preprocessor has already compiled in what the file uses. With the PostCSS API, pass the Sass file's path as `from`. [Configuration](configuration.md#a-sass-less-or-stylus-stylesheet) lists what holds on every route.
 
 ## Which imports it replaces
 

@@ -537,6 +537,60 @@ describe("frisket/postcss: a plain stylesheet", () => {
   });
 });
 
+describe("frisket/postcss: a stylesheet compiled from Sass, Less, or Stylus", () => {
+  // What postcss-loader, Next.js, or Angular hands PostCSS after Sass compiles `src/app.scss`.
+  const COMPILED = ".widget{color:red}.gadget{color:blue}";
+
+  it.each(["src/app.scss", "src/app.sass", "src/app.less", "src/app.styl"])(
+    "trims %s in place, from the CSS its preprocessor hands over",
+    async (name) => {
+      await writeFiles({ "index.html": '<p class="widget"></p>', [name]: "$tone: red\n.widget\n  color: $tone\n" });
+
+      const { css } = await run(COMPILED, { sources: [cssFile(name)] }, path.join(project, name));
+
+      expect(css).toBe(".widget{color:red}");
+    },
+  );
+
+  it("reads its classes from the CSS handed over in each run", async () => {
+    await writeFiles({ "index.html": '<p class="widget badge"></p>', "src/app.scss": "" });
+    const plugin = frisket({ sources: [cssFile("src/app.scss")] });
+    const from = path.join(project, "src", "app.scss");
+
+    expect((await postcss([plugin]).process(COMPILED, { from })).css).toBe(".widget{color:red}");
+    expect((await postcss([plugin]).process(`${COMPILED}.badge{color:teal}`, { from })).css).toBe(
+      ".widget{color:red}.badge{color:teal}",
+    );
+  });
+
+  it("replaces no import of it, which PostCSS never compiles", async () => {
+    await writeFiles({ "index.html": '<p class="widget"></p>', "src/app.scss": ".widget{color:red}" });
+    const input = `@import "./app.scss";\n.own{color:teal}`;
+
+    expect((await run(input, { sources: [cssFile("src/app.scss")] }, path.join(project, "src", "main.css"))).css).toBe(
+      input,
+    );
+  });
+
+  it("keeps, with dropUnreferenced, a custom property only its Sass source reads", async () => {
+    const tokens = ":root{--accent:teal;--unused:red}";
+
+    await writeFiles({
+      "index.html": "<p></p>",
+      "src/tokens.css": tokens,
+      "src/app.scss": ".widget { color: var(--accent); }\n",
+    });
+
+    const { css } = await run(
+      tokens,
+      { sources: [cssFile("src/tokens.css"), cssFile("src/app.scss")], dropUnreferenced: true },
+      path.join(project, "src", "tokens.css"),
+    );
+
+    expect(css).toBe(":root{--accent:teal}");
+  });
+});
+
 describe("frisket/postcss: a listed stylesheet of a package", () => {
   const BOOTSTRAP = ".btn{color:red}.card{color:blue}";
   const LISTED = "./node_modules/bootstrap/dist/css/bootstrap.css";

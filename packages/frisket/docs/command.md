@@ -344,7 +344,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 **A source**
 
 - A `css(file)` stylesheet that cannot be read fails with `cannot read ./src/widgets.css: ENOENT: …`. Fix the path. A path that starts with a package's name, as `bootstrap/dist/css/bootstrap.css`, adds `a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css"`.
-- `css(./src/app.scss): frisket trims CSS, so it lists the compiled .css file in place of the stylesheet it compiles from.` — a Sass, Less, or Stylus file in `sources`. List the `.css` file it compiles to, as [Configuration](configuration.md#a-stylesheet-of-your-own-cssfile) explains.
+- `css(./src/app.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.` — a Sass, Less, or Stylus file in `sources`, which only the plugins trim. List the `.css` file it compiles to, as [Configuration](configuration.md#a-sass-less-or-stylus-stylesheet) explains.
 - A package's source that fails while it writes its CSS is named first, as in `@acme/ui: …`. Fix the option the message names, or report it to its package.
 - A package's source that rejects its options fails earlier, while the config loads, so its message follows `cannot load frisket.config.mjs:`, as in `cannot load frisket.config.mjs: unknown aesthetic "glas"; choose from …`.
 - `@acme/ui: its CSS is undefined, not a string.` — a source returned something other than CSS text, which is a bug in that source; report it to its package.

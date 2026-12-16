@@ -150,7 +150,11 @@ export const frisket = (config?: Config): Plugin => {
         found.flatMap((imported) => {
           // Resolved once, and only when a source replaces a file.
           const target = byFile ? resolveImport(imported.request, dir) : undefined;
-          const match = replaced.find((candidate) => isImportOf(candidate, imported.request, target));
+          // A stylesheet compiled from Sass, Less, or Stylus is trimmed only as its build hands it over.
+          const match = replaced.find(
+            (candidate) =>
+              stylesheetOf(candidate.source)?.isCompiled !== true && isImportOf(candidate, imported.request, target),
+          );
 
           return match === undefined ? [] : [{ imported, match }];
         });

@@ -160,13 +160,16 @@ export class Claims {
       : NOTHING;
   }
 
-  /** Whether `file` is a `css()` source's own stylesheet. */
+  /**
+   * Whether `file` is a `css()` source's own stylesheet. A Sass, Less, or Stylus file is not: its
+   * source still shows what it mentions, before a build compiles it and after.
+   */
   isOwnFile(file: string): boolean {
     this.#ownFiles ??= new Set(
       this.sources.flatMap((source) => {
-        const own = stylesheetOf(source)?.file;
+        const own = stylesheetOf(source);
 
-        return own === undefined ? [] : [this.#realPath(own)];
+        return own === undefined || own.isCompiled ? [] : [this.#realPath(own.file)];
       }),
     );
 

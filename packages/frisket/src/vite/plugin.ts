@@ -32,6 +32,8 @@ import { createOutputFolder } from "./output.ts";
 const CHANGE_KEPT_MS = 60_000;
 // A stylesheet Vite serves as text rather than as a module that injects it, which can import nothing.
 const CSS_AS_TEXT = /[?&](?:inline|raw|url|direct|worker|sharedworker)(?:[=&]|$)/;
+// A stylesheet Vite does not compile: its source as text, its URL, or a worker.
+const NOT_COMPILED = /[?&](?:raw|url|worker|sharedworker)(?:[=&]|$)/;
 // The module of Vite's client in dev, by its file in Vite's package.
 const VITE_CLIENT = /[\\/]vite[\\/]dist[\\/]client[\\/]client\.mjs(?:\?|$)/;
 // Vite's test for a module it processes as CSS, which matches a Vue or Svelte style block by its `lang.css` query too.
@@ -96,6 +98,14 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   const modules: OwnModule[] = sources.flatMap((source) =>
     "module" in source.delivery ? [{ source, name: source.delivery.module, id: cssIdOf(source.delivery.module) }] : [],
   );
+  // Each stylesheet compiled from Sass, Less, or Stylus, by its file as the system resolves it.
+  const compiled = new Map(
+    sources.flatMap((source) => {
+      const stylesheet = stylesheetOf(source);
+
+      return stylesheet?.isCompiled === true ? [[realPathOf(stylesheet.file), source] as const] : [];
+    }),
+  );
   let imports: ReplacedImport[] = [];
   // Every import a source replaces, those the project's aliases keep among them.
   let every: ReplacedImport[] = [];
@@ -107,6 +117,8 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   const served = new Map<string, readonly ReplacedImport[]>();
   // The dev servers without HMR, as Nuxt's for server-side rendering, whose hooks no change reaches.
   const serversWithoutHmr = new Set<ViteDevServer>();
+  // The stylesheets compiled from Sass, Less, or Stylus that the build in progress trimmed.
+  let trimmedCompiled = new Set<Source>();
   // The first replaced import each of the project's aliases maps, which keeps that alias.
   let aliased: string[] = [];
   // Each own module's stylesheet asset in the build in progress.
@@ -126,6 +138,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   // `vite preview` serves a finished build, so the plugin reads and writes nothing for it.
   let isPreview = false;
   let builder: Builder | undefined;
+  let devServer: ViteDevServer | undefined;
   /* Each change still in flight: its result, the environments that called for
      it, and when it settled. Vite 6 stamps a change with the clock, so two
      reports of one file in one millisecond share a key; each environment takes
@@ -264,8 +277,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         const key = keyOf(configuredRoot, content, sources);
         const folder = path.join(cacheDir, "frisket", maps ? `${key}-maps` : key);
         const output = createOutputFolder(folder);
+        // A stylesheet compiled from Sass, Less, or Stylus is trimmed where Vite compiles it, rather than replaced.
         every = sources.flatMap((source, index) =>
-          "replaces" in source.delivery
+          "replaces" in source.delivery && !compiled.has(realPathOf(stylesheetOf(source)?.file ?? ""))
             ? source.delivery.replaces.map((specifier, entry) => ({
                 source,
                 specifier,
@@ -292,6 +306,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         if (env.command === "serve") {
           served.set(output, imports);
         }
+        trimmedCompiled = new Set();
 
         return {
           resolve: {
@@ -379,12 +394,36 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       }
 
       const code = maps ? started().withoutAnnotations(input) : input;
+      const file = id.split("?")[0]!;
+      const sass = compiled.size === 0 || NOT_COMPILED.test(id) ? undefined : compiled.get(realPathOf(file));
 
+      if (sass !== undefined) {
+        try {
+          const { trimmed, written } = await started().compiled(sass, file, code);
+
+          if (isServe) {
+            // What else the trim rewrote: another stylesheet `dropUnreferenced` judged with it, or the guard.
+            const others = { ...written, files: written.files.filter((each) => each !== file) };
+
+            if (devServer !== undefined && isWritten(others)) {
+              void reloadWritten(devServer, () => Promise.resolve(others));
+            }
+          } else {
+            trimmedCompiled.add(sass);
+          }
+
+          return {
+            code: trimmed.css,
+            map: trimmed.positions ? sourceMap(trimmed.css, file, trimmed.positions) : null,
+          };
+        } catch (error) {
+          throw pluginError(error instanceof Error ? error.message : String(error), error);
+        }
+      }
       if (!hasCompose(code)) {
         return code === input ? undefined : { code, map: null };
       }
 
-      const file = id.split("?")[0]!;
       const rebase = rebaseComposed(file, NODE_PATHS);
 
       if (isServe) {
@@ -465,6 +504,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       }
     },
     configureServer(server) {
+      devServer = server;
       // The types are the newest Vite's, which always has environments.
       environmentCount = Object.keys((server as Partial<ViteDevServer>).environments ?? {}).length || 1;
       if (server.config.server.hmr === false) {
@@ -572,7 +612,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       if (!isServe && !hasLogged) {
         hasLogged = true;
 
-        const delivered = replacing.delivered();
+        const delivered = new Set([...replacing.delivered(), ...trimmedCompiled]);
 
         for (const kept of started().kept(delivered)) {
           logger?.info(`${LABEL}: ${keptLine(kept, root.real)}`);
@@ -581,7 +621,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
           // A source the project's alias keeps an import of was warned of already.
           const kept = new Set(every.filter((replaced) => !imports.includes(replaced)).map(({ source }) => source));
 
-          for (const source of new Set(imports.map(({ source }) => source))) {
+          for (const source of new Set([...imports.map(({ source }) => source), ...compiled.values()])) {
             if (!delivered.has(source) && !kept.has(source)) {
               logger?.warn(pluginError(undeliveredLine(source, root.real)).message);
             }
@@ -683,11 +723,17 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
 
 // The warning for a source no import reached, whose stylesheet the build ships whole, or not at all.
 function undeliveredLine(source: Source, root: string): string {
-  const file = stylesheetOf(source)?.file;
+  const stylesheet = stylesheetOf(source);
 
-  return file === undefined
-    ? `no import of "${source.name}" reached the build, so none of its CSS was written.`
-    : `no import reached ${path.relative(root, file)}, so nothing was trimmed for it; import the file sources lists, as an import of another copy of it, such as a .min.css, ships whole.`;
+  if (stylesheet === undefined) {
+    return `no import of "${source.name}" reached the build, so none of its CSS was written.`;
+  }
+
+  const reached = `no import reached ${path.relative(root, stylesheet.file)}, so nothing was trimmed for it;`;
+
+  return stylesheet.isCompiled
+    ? `${reached} list the stylesheet a script or page imports, which Sass, Less, or Stylus compiles the files it uses into.`
+    : `${reached} import the file sources lists, as an import of another copy of it, such as a .min.css, ships whole.`;
 }
 
 // The config file in the working directory, as the command and the PostCSS plugin read it, for `frisket()`.

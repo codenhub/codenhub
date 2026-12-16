@@ -517,13 +517,7 @@ A package's stylesheet is listed by its path into `node_modules`, as `./node_mod
 cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …
 ```
 
-`file` is CSS. A Sass, Less, or Stylus file, by its `.scss`, `.sass`, `.less`, `.styl`, or `.stylus` ending, fails at once, since its imports, variables, and nesting would be read as CSS:
-
-```text
-css(./src/app.scss): frisket trims CSS, so it lists the compiled .css file in place of the stylesheet it compiles from.
-```
-
-List the `.css` file the preprocessor writes, or the package's compiled stylesheet. A Sass project that imports a package's CSS can keep doing so: with `css("./node_modules/bootstrap/dist/css/bootstrap.css")` listed, the [Vite plugin](docs/vite.md#how-an-import-is-replaced) replaces `@use "bootstrap/dist/css/bootstrap";` in a `.scss` file with the trimmed copy.
+A Sass, Less, or Stylus file is listed the same way, and only the plugins trim it, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) explains.
 
 A path in `sources` can be a glob, read the way [`content`](#content) reads one. It lists each stylesheet it matches, in path order, as its own `css(file)`, so `"./src/**/*.module.css"` lists every CSS module in `src`. A path that names an existing file is that file, even with `[` and `]` in its name, as `./src/[slug]/page.css`. A glob that matches nothing stops the build and names it, as an unmatched `content` entry does. `css()` itself still takes one file.
 
@@ -544,6 +538,34 @@ A stylesheet's source _replaces_ the stylesheet: wherever it would have shipped,
 - **The PostCSS plugin** trims the file in place when PostCSS processes it directly. It also replaces each `@import` that reaches the file from another stylesheet with the trimmed rules.
 
 On every route, each relative path the stylesheet names in an `@import`, a `url()`, or a CSS module's `composes: … from` is rewritten so it still reaches the same file from where the copy lands. A `url(./badge.svg)` beside `widgets.css` keeps finding `badge.svg` from `static/app.css`. A `data:` URL, a path from the root such as `/fonts/a.woff2`, and a full URL such as `https://…` are left as written.
+
+### A Sass, Less, or Stylus stylesheet
+
+The [Vite](docs/vite.md#a-sass-less-or-stylus-stylesheet) and [PostCSS](docs/postcss.md#a-sass-less-or-stylus-stylesheet) plugins trim a stylesheet your build compiles from Sass, Less, or Stylus. List the file itself, by its `.scss`, `.sass`, `.less`, `.styl`, or `.stylus` ending:
+
+```js
+export default {
+  sources: ["./src/styles.scss"],
+};
+```
+
+The plugin trims the CSS your build compiles from the file, where the build hands it over, and reads its classes from that CSS each time the file compiles. It never reads the Sass as CSS, which its imports, variables, and nesting are not.
+
+- **List the stylesheet your scripts or pages import.** A partial that another file `@use`s is compiled into that file, so listing the partial trims nothing. The Vite plugin warns of it after a build.
+- **`frisket build`, `why`, `check`, and `build()` compile nothing**, so they refuse it, naming the routes that work:
+
+  ```text
+  css(./src/styles.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.
+  ```
+
+  For the command, list the `.css` file the preprocessor writes, or the package's compiled stylesheet.
+
+- **[`@compose`](docs/composing.md) in it** composes the sources' classes and its own. No other stylesheet can compose its classes, since whether the build has compiled it yet depends on the order the build runs in.
+- **A CSS module written in Sass, Less, or Stylus, as `card.module.scss`, is refused.** Leave it out of `sources`, and it ships whole.
+- **`css(file, { text })` takes CSS**, so it refuses one of these names. Name the stylesheet held in memory by a `.css` file.
+- **With [`dropUnreferenced`](#dropunreferenced)**, the file's own text counts as mentions, as any project stylesheet's does. A custom property that another listed stylesheet declares and this one reads only by a name Sass builds, as `var(--#{$prefix}primary)`, can be dropped from that other stylesheet. Name it in `keep`.
+
+A Sass project that imports a package's CSS can keep doing so: with `css("./node_modules/bootstrap/dist/css/bootstrap.css")` listed, the [Vite plugin](docs/vite.md#how-an-import-is-replaced) replaces `@use "bootstrap/dist/css/bootstrap";` in a `.scss` file with the trimmed copy.
 
 ### CSS modules
 
@@ -1100,7 +1122,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 **A source**
 
 - A `css(file)` stylesheet that cannot be read fails with `cannot read ./src/widgets.css: ENOENT: …`. Fix the path. A path that starts with a package's name, as `bootstrap/dist/css/bootstrap.css`, adds `a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css"`.
-- `css(./src/app.scss): frisket trims CSS, so it lists the compiled .css file in place of the stylesheet it compiles from.` — a Sass, Less, or Stylus file in `sources`. List the `.css` file it compiles to, as [Configuration](docs/configuration.md#a-stylesheet-of-your-own-cssfile) explains.
+- `css(./src/app.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.` — a Sass, Less, or Stylus file in `sources`, which only the plugins trim. List the `.css` file it compiles to, as [Configuration](docs/configuration.md#a-sass-less-or-stylus-stylesheet) explains.
 - A package's source that fails while it writes its CSS is named first, as in `@acme/ui: …`. Fix the option the message names, or report it to its package.
 - A package's source that rejects its options fails earlier, while the config loads, so its message follows `cannot load frisket.config.mjs:`, as in `cannot load frisket.config.mjs: unknown aesthetic "glas"; choose from …`.
 - `@acme/ui: its CSS is undefined, not a string.` — a source returned something other than CSS text, which is a bug in that source; report it to its package.
@@ -1214,6 +1236,35 @@ An alias for a longer name, such as `@codenhub/styles-extra`, does not count. Th
 ### A Sass `pkg:` URL is not replaced
 
 Sass's own package importer resolves `@use "pkg:@codenhub/styles"` without asking Vite, so the alias never sees it and the whole stylesheet ships, without a warning. Write `@use "@codenhub/styles"` instead, which Vite resolves.
+
+## A Sass, Less, or Stylus stylesheet
+
+List the stylesheet your code imports by its own path, and keep the import:
+
+```js
+// frisket.config.mjs
+export default {
+  sources: ["./src/styles.scss"],
+};
+```
+
+```js
+// src/main.js
+import "./styles.scss";
+```
+
+Vite compiles `styles.scss` as it always does, and the plugin trims the CSS Vite compiled before the page gets it. The import is not rewritten, and nothing is written to the cache folder for it.
+
+- **Each compile is read again.** In dev, an edit to `styles.scss` or to a partial it uses shows up trimmed, and so does a class you add to a component. A build ships the trimmed CSS and logs its kept line, measured on the compiled CSS, as `frisket/vite: src/styles.scss: kept 5210 of 48900 bytes, 89% trimmed`.
+- **`?inline` is trimmed.** `?raw` and `?url` are left alone, since they hand over the Sass itself or its URL rather than CSS.
+- **The guard** in dev tests the selectors trimmed from it too, and the [report](docs/configuration.md#report) lists them.
+- **List the file a script or page imports.** A partial another stylesheet `@use`s is compiled into that stylesheet, so no import reaches it, and the build warns:
+
+  ```text
+  frisket/vite: no import reached src/scss/_buttons.scss, so nothing was trimmed for it; list the stylesheet a script or page imports, which Sass, Less, or Stylus compiles the files it uses into.
+  ```
+
+[Configuration](docs/configuration.md#a-sass-less-or-stylus-stylesheet) lists what holds on every route.
 
 ## A source's own stylesheet
 
@@ -1359,6 +1410,19 @@ export default {
 ```
 
 `frisket()` with no argument does the same anywhere. A config file that is missing fails the stylesheet, naming the files it looked for, and so does one that exports a [list of configs](docs/configuration.md#several-stylesheets), which only the command builds. `require("frisket/postcss")` returns the plugin itself, as `postcss-load-config` and Next.js's webpack build call it, so it works whether the host imports or requires it.
+
+### A Sass, Less, or Stylus stylesheet
+
+A build that compiles Sass, Less, or Stylus runs PostCSS on the compiled CSS and names the source file as the one processed, as webpack's `postcss-loader`, Next.js, and Angular do. List that file, and the plugin trims its compiled CSS in place, as it trims a listed `.css` file:
+
+```js
+// frisket.config.mjs
+export default {
+  sources: ["./src/styles.scss"],
+};
+```
+
+Its classes are read from the CSS each run hands over, never from the Sass. It replaces no `@import`, since the preprocessor has already compiled in what the file uses. With the PostCSS API, pass the Sass file's path as `from`. [Configuration](docs/configuration.md#a-sass-less-or-stylus-stylesheet) lists what holds on every route.
 
 ## Which imports it replaces
 
@@ -1834,13 +1898,31 @@ frisket/vite: no import reached node_modules/bootstrap/dist/css/bootstrap.css, s
 
 The plugin trims the file `sources` lists and nothing else. An import of `bootstrap.min.css` with `bootstrap.css` listed reaches another file, which ships whole. Import the file you list, and let Vite minify it. If nothing imports the stylesheet at all, it was never part of the build: remove it from `sources`. [The Vite plugin](docs/vite.md#when-no-import-reaches-a-listed-stylesheet) has the rest. Under PostCSS, the same import ships whole without a warning, so check which file the stylesheet imports.
 
+```text
+frisket/vite: no import reached src/scss/_buttons.scss, so nothing was trimmed for it; list the stylesheet a script or page imports, which Sass, Less, or Stylus compiles the files it uses into.
+```
+
+A Sass partial is compiled into the stylesheet that `@use`s it, and only that stylesheet reaches Vite. List the stylesheet your script or page imports, as `src/styles.scss`, in place of the partial.
+
 ## A stylesheet in sources is refused or cannot be read
 
 ```text
-css(./src/app.scss): frisket trims CSS, so it lists the compiled .css file in place of the stylesheet it compiles from.
+css(./src/app.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.
 ```
 
-`sources` lists CSS. A Sass, Less, or Stylus file is refused, since its own syntax would be read as CSS. List the `.css` file it compiles to, or the package's compiled stylesheet, as [Configuration](docs/configuration.md#a-stylesheet-of-your-own-cssfile) explains.
+The command and `build()` read a stylesheet as it is on disk, and a Sass, Less, or Stylus file is not CSS until your build compiles it. List the `.css` file it compiles to, or the package's compiled stylesheet. Or keep the file and run the [Vite](docs/vite.md#a-sass-less-or-stylus-stylesheet) or [PostCSS](docs/postcss.md#a-sass-less-or-stylus-stylesheet) plugin, which trims the CSS your build compiles from it.
+
+```text
+css(./src/card.module.scss): frisket trims a CSS module only as a .module.css file; leave this one out of sources, and it ships whole.
+```
+
+The step that compiles a CSS module written in Sass, Less, or Stylus also renames its classes, before any plugin sees them. Leave it out of `sources`.
+
+```text
+css(./src/app.scss): text is CSS, so it names a .css file; the CSS of a Sass, Less, or Stylus file is the one its build compiles.
+```
+
+`css(file, { text })` takes CSS. Name the stylesheet held in memory by a `.css` file, as `css("./src/app.css", { text })`.
 
 ```text
 cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …
@@ -1937,6 +2019,8 @@ Every page uses the running example of [the overview](docs/index.md#quick-start)
 | Eleventy                     | `frisket build`   | Eleventy 3.1.8       | [Eleventy](docs/build-tools/eleventy.md)         |
 
 A tool missing from the table still takes one of the three routes. One built on Vite takes [the Vite plugin](docs/vite.md), as Laravel does through `laravel-vite-plugin`, one whose build runs PostCSS takes [the PostCSS plugin](docs/postcss.md), and a server framework or static site generator with no bundler, such as Rails or Hugo, takes [the command](docs/command.md), whose [Linking the stylesheet](docs/command.md#linking-the-stylesheet) shows the link tag for Rails. In Laravel, `@import` the stylesheet you list with `css(file)` from `resources/css/app.css`: one that `laravel({ input })` names itself is not trimmed, and the build warns that no import reached it.
+
+A stylesheet your build compiles from Sass, Less, or Stylus takes either plugin, listed by its own path, as [the Vite plugin](docs/vite.md#a-sass-less-or-stylus-stylesheet) and [the PostCSS plugin](docs/postcss.md#a-sass-less-or-stylus-stylesheet) show. The command compiles none, so with it, list the `.css` file your build writes.
 
 ## Next
 
@@ -2340,6 +2424,8 @@ Run `npm run build`. The stylesheet under `.next/static/chunks/` holds the `.wid
 
 **Only list the stylesheets you want trimmed.** A component's CSS module stays whole unless you list it too, as `"./app/**/*.module.css"`; a listed module keeps the classes the files that import it read, as [CSS modules](docs/configuration.md#css-modules) explains.
 
+**A Sass stylesheet is listed by its own path.** With `sass` installed and the layout importing `app/globals.scss`, list `"./app/globals.scss"`, and [the PostCSS plugin](docs/postcss.md#a-sass-less-or-stylus-stylesheet) trims the CSS Next.js compiles from it, as long as Next.js names the Sass file as the one PostCSS processes. This page was tried with CSS only, so look for the rule you expect gone, as [Check it](#check-it) does.
+
 **Keep `.next` ignored.** The plugin reads every file under the project that `.gitignore` does not exclude. The template's `.gitignore` already lists `/.next/`; keep it there.
 
 ## Next
@@ -2426,6 +2512,15 @@ Run `npx webpack --mode production`. `dist/main.css` holds the `.widget` rule an
 **Add the output to `.gitignore`, or the watch never stops.** The plugin reads every file under the project that `.gitignore` does not exclude, and tells webpack it depends on each folder it read, so that a template you edit starts a build. An old bundle in `dist` that names a class keeps its rule, and each build's output starts the next one. If the output must stay out of `.gitignore`, `watchOptions: { ignored: "**/dist" }` stops the loop, though not the stale rules.
 
 **Write the [report](docs/configuration.md#report) where the watch does not look.** The plugin writes it after each stylesheet it changes, and a report under the project, outside `.gitignore`, starts the next build, which writes it again: a `report` of `frisket-report.json` or `src/frisket-report.json` rebuilt hundreds of times in half a minute. Name a folder `.gitignore` excludes, as `report: "node_modules/.cache/frisket/report.json"`.
+
+**A Sass stylesheet is listed by its own path.** Put `sass-loader` after `postcss-loader`, so that Sass compiles first, and list `"./src/styles.scss"` in `sources`. The plugin trims the CSS Sass compiles from it, as [the PostCSS plugin](docs/postcss.md#a-sass-less-or-stylus-stylesheet) explains. Tried with `sass-loader` 17.1.1 and `sass` 1.109.0:
+
+```js
+{
+  test: /\.scss$/,
+  use: [MiniCssExtractPlugin.loader, { loader: "css-loader", options: { importLoaders: 2 } }, "postcss-loader", "sass-loader"],
+}
+```
 
 **A CommonJS config works as well.** `postcss.config.js` or `.cjs` may `require("frisket/postcss")`, and the string form, `plugins: { "frisket/postcss": {} }`, loads `frisket.config.mjs` itself.
 
@@ -2680,6 +2775,8 @@ Run `npx ng build`. The stylesheet in `dist/<project>/browser/` holds the `.widg
 **A file you create is read on the next rebuild.** Angular watches the files the plugin had read when the stylesheet last ran, not their folders, so `ng serve` rebuilds when you edit one of them, but not when you create a file. Your next edit to a template brings the new file's classes in.
 
 **Only list the stylesheets you want trimmed.** A component's stylesheet, named in `styleUrl`, stays whole. List it with `css("./src/app/app.css")` to trim it too.
+
+**A Sass stylesheet is listed by its own path.** In a project made by `ng new` with Sass, list `"./src/styles.scss"`, and [the PostCSS plugin](docs/postcss.md#a-sass-less-or-stylus-stylesheet) trims the CSS Angular compiles from it, as long as Angular names the Sass file as the one PostCSS processes. This page was tried with CSS only, so look for the rule you expect gone, as [Check it](#check-it) does.
 
 **Run `ng` from the workspace root.** The plugin reads `frisket.config.mjs` and your files from the working directory. The `npm` scripts of `ng new` run there.
 
@@ -3063,6 +3160,26 @@ keep: [".btn", ".btn-{primary,secondary,outline-primary}", ".btn-{sm,lg}"],
 
 A name the library writes whole, as react-bootstrap's `"btn"` and `"card-body"`, also shows when `content` names the library's file for that component, as `"node_modules/react-bootstrap/esm/{Button,CardBody}.js"`; a wildcard enters `node_modules` only when the entry names that folder, as this one does. A name the library puts together at runtime, as `btn-primary`, never shows that way, so `keep` still names those. Name only the files of the components you use. On a page with one react-bootstrap 2.10.10 button, `"node_modules/react-bootstrap/esm/*.js"` kept 70,207 bytes of `bootstrap.css`, minified, against 9,210 with the `keep` list above, since every component's own classes count; it printed eight warnings about components the page never uses, and it still dropped `.btn-primary`.
 
+## Bootstrap's Sass
+
+A project that compiles Bootstrap from its Sass, to set its variables, lists its own stylesheet and trims it with the [Vite](docs/vite.md#a-sass-less-or-stylus-stylesheet) or [PostCSS](docs/postcss.md#a-sass-less-or-stylus-stylesheet) plugin:
+
+```js
+// frisket.config.mjs
+export default {
+  sources: ["./src/styles.scss"],
+  keep: [".show", ".showing" /* and the rest of the list above */],
+};
+```
+
+```scss
+// src/styles.scss
+$primary: #6f42c1;
+@import "bootstrap/scss/bootstrap";
+```
+
+The plugin trims the CSS your build compiles from `styles.scss`, Bootstrap's included. The list stays the same, since it names what Bootstrap's scripts add, whatever compiled the CSS. The `frisket` command compiles no Sass, so with it, list the `.css` file your build writes instead.
+
 ## Next
 
 The [Bulma](docs/frameworks/bulma.md) page does the same for a framework that ships no script. [Configuration](docs/configuration.md#keep) describes every form a `keep` entry takes.
@@ -3130,6 +3247,27 @@ On the page of the navbar, the modal, and the dropdown, with its script in `cont
 ## A theme switcher
 
 Bulma 1 follows the system's light or dark setting on its own, through `prefers-color-scheme`, which needs nothing kept. A switcher that forces one theme sets `data-theme="dark"` or the class `theme-dark` on `<html>`. When that switcher is a script `frisket` does not read, keep the one it sets, as `"[data-theme]"` or `".theme-dark"` and `".theme-light"`.
+
+## Bulma's Sass
+
+Bulma 1 ships its Sass too, to set its variables with `@use … with`. List your own stylesheet and trim it with the [Vite](docs/vite.md#a-sass-less-or-stylus-stylesheet) or [PostCSS](docs/postcss.md#a-sass-less-or-stylus-stylesheet) plugin:
+
+```js
+// frisket.config.mjs
+export default {
+  sources: ["./src/styles.scss"],
+  content: ["templates/**/*.html", "src/**/*.js"],
+};
+```
+
+```scss
+// src/styles.scss
+@use "bulma/sass" with (
+  $primary: #8a4d76
+);
+```
+
+The plugin trims the CSS your build compiles from `styles.scss`, Bulma's included, and everything above holds for it: the script in `content`, `keep`, and `dropUnreferenced`. The `frisket` command compiles no Sass, so with it, list the `.css` file your build writes instead.
 
 ## Next
 

@@ -31,6 +31,8 @@ Every page uses the running example of [the overview](../index.md#quick-start), 
 
 A tool missing from the table still takes one of the three routes. One built on Vite takes [the Vite plugin](../vite.md), as Laravel does through `laravel-vite-plugin`, one whose build runs PostCSS takes [the PostCSS plugin](../postcss.md), and a server framework or static site generator with no bundler, such as Rails or Hugo, takes [the command](../command.md), whose [Linking the stylesheet](../command.md#linking-the-stylesheet) shows the link tag for Rails. In Laravel, `@import` the stylesheet you list with `css(file)` from `resources/css/app.css`: one that `laravel({ input })` names itself is not trimmed, and the build warns that no import reached it.
 
+A stylesheet your build compiles from Sass, Less, or Stylus takes either plugin, listed by its own path, as [the Vite plugin](../vite.md#a-sass-less-or-stylus-stylesheet) and [the PostCSS plugin](../postcss.md#a-sass-less-or-stylus-stylesheet) show. The command compiles none, so with it, list the `.css` file your build writes.
+
 ## Next
 
 Open the page of your tool. When a rule is missing or one should be gone, [Troubleshooting](../troubleshooting.md) works back from the symptom.

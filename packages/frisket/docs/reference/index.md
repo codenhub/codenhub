@@ -30,6 +30,8 @@ The file is read the first time it is needed, and again after the plugins see it
 
 With `options.text`, that text is the stylesheet, and the file is never read: it need not exist, and still names the source, the imports it replaces, and where its relative paths start.
 
+A Sass, Less, or Stylus file, by its `.scss`, `.sass`, `.less`, `.styl`, or `.stylus` ending, is never read either: the Vite and PostCSS plugins trim the CSS the build compiles from it, and the command and `build()`, which compile nothing, refuse it. It takes no `text`, and a CSS module compiled from one, as `card.module.scss`, is refused.
+
 ### defineConfig
 
 ```ts

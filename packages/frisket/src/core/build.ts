@@ -185,6 +185,14 @@ export async function scanProject(
   claims: Claims;
   kinds: ReadonlySet<UnreferencedKind>;
 }> {
+  // Only a plugin is handed the CSS a build compiles from Sass, Less, or Stylus.
+  const compiled = config.sources.find((source) => stylesheetOf(source)?.isCompiled === true);
+
+  if (compiled !== undefined) {
+    throw new Error(
+      `css(${compiled.name}): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.`,
+    );
+  }
   await loadStylesheets(config.sources, onNotice);
 
   const contents = options.contents();

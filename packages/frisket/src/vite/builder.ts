@@ -44,8 +44,18 @@ export interface Written {
   modules: string[];
 }
 
-// A stylesheet a write produces: a file an import resolves to, or an own module's CSS.
-type Target = { file: string; css: string; from?: string; positions?: Positions } | { id: string; css: string };
+/** The CSS a stylesheet compiled from Sass, Less, or Stylus was trimmed to, mapped to the CSS compiled when Vite maps it. */
+export interface Trimmed {
+  css: string;
+  positions?: Positions;
+}
+
+/* A stylesheet a write produces: a file an import resolves to, an own module's
+   CSS, or the CSS a stylesheet compiled from Sass, Less, or Stylus is trimmed to. */
+type Target =
+  | { file: string; css: string; from?: string; positions?: Positions }
+  | { id: string; css: string }
+  | { compiled: Source; css: string; positions?: Positions };
 
 interface BuilderOptions {
   warn: (notice: string) => void;
@@ -92,6 +102,10 @@ export class Builder {
   readonly #warned = new Set<string>();
   // The classes under a variant no source claims that the last write found, as `md:btn-save`.
   #forms: string | undefined;
+  // Of each stylesheet compiled from Sass, Less, or Stylus: the CSS Vite last compiled, its file as Vite names it, and the CSS last trimmed.
+  readonly #compiledText = new Map<Source, string>();
+  readonly #compiledFiles = new Map<Source, string>();
+  readonly #trimmed = new Map<Source, Trimmed>();
 
   private constructor(options: BuilderOptions) {
     this.#options = options;
@@ -148,6 +162,28 @@ export class Builder {
 
       return scan.scanAll({ isStartup: false });
     });
+  }
+
+  /**
+   * The CSS Vite compiled `file`, the stylesheet of `source`, to, trimmed, and what else that
+   * rewrote: CSS that differs from the last is read again, with the classes it claims.
+   */
+  async compiled(source: Source, file: string, css: string): Promise<{ trimmed: Trimmed; written: Written }> {
+    const { claims, scan } = this.#options;
+    const written = await this.#enqueue(async () => {
+      this.#compiledFiles.set(source, file);
+      if (this.#compiledText.get(source) === css) {
+        return false;
+      }
+      await stylesheetOf(source)!.load(claims.sources, this.#options.warn, css);
+      this.#compiledText.set(source, css);
+      this.#writtenFor.delete(source);
+      claims.forget();
+
+      return scan.scanAll({ isStartup: false });
+    });
+
+    return { trimmed: this.#trimmed.get(source)!, written };
   }
 
   // What reading every file again rewrote, which finds a file created where nothing watches.
@@ -252,6 +288,15 @@ export class Builder {
             }
           : collect;
 
+        if (stylesheetOf(source)?.isCompiled === true) {
+          const positions = this.#options.maps ? stylesheetOf(source)!.positions() : undefined;
+
+          targets.push({
+            compiled: source,
+            positions,
+            css: await cssOf(source, classes, roles, undefined, onDrop, positions),
+          });
+        }
         for (const { specifier, file, from } of imports.filter((replaced) => replaced.source === source)) {
           const sheet = this.#options.maps ? stylesheetOf(source) : undefined;
           const positions = sheet?.positions();
@@ -289,7 +334,7 @@ export class Builder {
         names,
         scan.patterns(),
         kinds,
-        targets.map((target) => ("file" in target ? target.positions : undefined)),
+        targets.map((target) => ("id" in target ? undefined : target.positions)),
       );
 
       for (const [index, target] of targets.entries()) {
@@ -312,6 +357,14 @@ export class Builder {
         if (await writeIfChanged(target.file, target.css)) {
           this.#changed.files.push(target.file);
         }
+      } else if ("compiled" in target) {
+        const file = this.#compiledFiles.get(target.compiled);
+
+        // Vite compiles it again for its module to update.
+        if (file !== undefined && this.#trimmed.get(target.compiled)?.css !== target.css) {
+          this.#changed.files.push(file);
+        }
+        this.#trimmed.set(target.compiled, { css: target.css, positions: target.positions });
       } else if (this.#moduleCss.get(target.id) !== target.css) {
         this.#moduleCss.set(target.id, target.css);
         this.#changed.modules.push(target.id);
@@ -388,11 +441,13 @@ function isSame(before: ReadonlySet<string> | undefined, after: ReadonlySet<stri
   return before !== undefined && before.size === after.size && [...after].every((name) => before.has(name));
 }
 
-// Whether `file`, a path the scan names, is the stylesheet `source` reads, by the path the system resolves.
+/* Whether `file`, a path the scan names, is the stylesheet `source` reads, by
+   the path the system resolves. One compiled from Sass, Less, or Stylus reads
+   the CSS Vite compiles instead, so its file is read as any other. */
 function isStylesheetOf(source: Source, file: string): boolean {
-  const stylesheet = stylesheetOf(source)?.file;
+  const stylesheet = stylesheetOf(source);
 
-  return stylesheet !== undefined && realPathOf(stylesheet) === realPathOf(file);
+  return stylesheet !== undefined && !stylesheet.isCompiled && realPathOf(stylesheet.file) === realPathOf(file);
 }
 
 function realPathOf(file: string): string {

@@ -98,6 +98,26 @@ keep: [".btn", ".btn-{primary,secondary,outline-primary}", ".btn-{sm,lg}"],
 
 A name the library writes whole, as react-bootstrap's `"btn"` and `"card-body"`, also shows when `content` names the library's file for that component, as `"node_modules/react-bootstrap/esm/{Button,CardBody}.js"`; a wildcard enters `node_modules` only when the entry names that folder, as this one does. A name the library puts together at runtime, as `btn-primary`, never shows that way, so `keep` still names those. Name only the files of the components you use. On a page with one react-bootstrap 2.10.10 button, `"node_modules/react-bootstrap/esm/*.js"` kept 70,207 bytes of `bootstrap.css`, minified, against 9,210 with the `keep` list above, since every component's own classes count; it printed eight warnings about components the page never uses, and it still dropped `.btn-primary`.
 
+## Bootstrap's Sass
+
+A project that compiles Bootstrap from its Sass, to set its variables, lists its own stylesheet and trims it with the [Vite](../vite.md#a-sass-less-or-stylus-stylesheet) or [PostCSS](../postcss.md#a-sass-less-or-stylus-stylesheet) plugin:
+
+```js
+// frisket.config.mjs
+export default {
+  sources: ["./src/styles.scss"],
+  keep: [".show", ".showing" /* and the rest of the list above */],
+};
+```
+
+```scss
+// src/styles.scss
+$primary: #6f42c1;
+@import "bootstrap/scss/bootstrap";
+```
+
+The plugin trims the CSS your build compiles from `styles.scss`, Bootstrap's included. The list stays the same, since it names what Bootstrap's scripts add, whatever compiled the CSS. The `frisket` command compiles no Sass, so with it, list the `.css` file your build writes instead.
+
 ## Next
 
 The [Bulma](bulma.md) page does the same for a framework that ships no script. [Configuration](../configuration.md#keep) describes every form a `keep` entry takes.

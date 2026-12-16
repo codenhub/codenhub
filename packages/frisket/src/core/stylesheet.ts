@@ -123,6 +123,11 @@ export interface CheckedConfig extends Omit<Config, "sources"> {
 
 interface Stylesheet {
   readonly file: string;
+  /**
+   * Whether the file is Sass, Less, or Stylus, whose CSS only a plugin hands over, from the build
+   * that compiles it: its text is the CSS last handed over, and empty before, and its file is never read.
+   */
+  readonly isCompiled: boolean;
   /** The classes the stylesheet defines, read the first time they are needed. */
   classes(): ReadonlySet<string>;
   /** What its rules keep as a CSS module: what each class composes, and its global classes. */
@@ -183,9 +188,10 @@ export async function loadStylesheets(sources: readonly Source[], onNotice?: (no
 /**
  * The source of a plain stylesheet, `file`, as `css()` makes it: `resolved` is the file as the
  * build names it, beside the files it reads, as `paths` reads it, and `readText` reads its text,
- * the first time it is needed and again on each load.
+ * the first time it is needed and again on each load. Without `readText`, the file is compiled
+ * from Sass, Less, or Stylus, and its text is only what a load hands over.
  */
-export function stylesheet(file: string, resolved: string, readText: () => string, paths: Paths): Source {
+export function stylesheet(file: string, resolved: string, readText: (() => string) | undefined, paths: Paths): Source {
   let tree: readonly Node[] | undefined;
   // The tree without its composed classes under a variant, which only a page that names one keeps.
   let plain: readonly Node[] | undefined;
@@ -199,6 +205,8 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
   /* Each composed class under a variant that cannot be written, as `md:btn-save` under a variant
      two sources give different CSS, with the error it fails with once a page names it. */
   let refused = new Map<string, Error>();
+  // A compiled stylesheet reads again the CSS it was last handed.
+  const textOf = readText ?? (() => text);
 
   const use = (read: string, expanded: string, forms = ""): void => {
     text = read;
@@ -219,7 +227,7 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
   };
   const read = (): readonly Node[] => {
     if (tree === undefined) {
-      const read = readText();
+      const read = textOf();
 
       if (hasCompose(read)) {
         throw new Error(`${file} uses @compose, which only the frisket command and plugins expand.`);
@@ -228,6 +236,12 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
     }
 
     return tree!;
+  };
+  const rulesOf = (name: string): string | undefined => {
+    original ??= parse(tree === undefined ? textOf() : text);
+
+    // `@compose w-1\/2` and `@compose w-1/2` name the same class.
+    return rulesNaming(original, unescapeIdent(name));
   };
 
   const source: Source = {
@@ -248,16 +262,14 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
 
       return serialize(purgeWithin(read(), found, new Set()));
     },
-    compose(name) {
-      original ??= parse(tree === undefined ? readText() : text);
-
-      // `@compose w-1\/2` and `@compose w-1/2` name the same class.
-      return rulesNaming(original, unescapeIdent(name));
-    },
+    /* A compiled stylesheet composes for no other: whether the build has
+       compiled it when another expands depends on the order the build runs. */
+    compose: (name) => (readText === undefined ? undefined : rulesOf(name)),
   };
 
   stylesheets.set(source, {
     file: resolved,
+    isCompiled: readText === undefined,
     classes() {
       read();
 
@@ -282,7 +294,7 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
       return kept;
     },
     async load(sources, onNotice, given) {
-      const read = given ?? readText();
+      const read = given ?? textOf();
       const edits = new Edits();
 
       // Expansion can move the opening brace or supply the missing closing brace.
@@ -299,7 +311,11 @@ export function stylesheet(file: string, resolved: string, readText: () => strin
          cannot write fails only then. */
       const expanded = await expandParts(read, {
         file,
-        sources,
+        // A compiled stylesheet composes its own classes, as any does, though it composes for no other.
+        sources:
+          readText === undefined
+            ? sources.map((other) => (other === source ? { ...source, compose: rulesOf } : other))
+            : sources,
         edits,
         rebase: rebaseComposed(resolved, paths),
         under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)![0]),

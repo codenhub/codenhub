@@ -1792,6 +1792,10 @@ describe("build()", () => {
       await expect(buildCss({ sources: ["styles/*.scss"] }, { cwd: project, files })).rejects.toThrow(
         'sources "styles/*.scss" matches no file',
       );
+      await writeFile(path.join(project, "styles", "b.scss"), "$tone: red;\n.btn { color: $tone; }\n");
+      await expect(buildCss({ sources: ["styles/*.scss"] }, { cwd: project, files })).rejects.toThrow(
+        "css(styles/b.scss): the frisket command and build() compile no Sass, Less, or Stylus;",
+      );
     } finally {
       process.chdir(cwd);
     }
@@ -2333,6 +2337,26 @@ describe("failures", () => {
   it("names the stylesheet argument it cannot read", async () => {
     expect(await failureOf("build", "missing.css", "-c", "app/views/**/*.html", "-o", "app.css")).toMatch(
       /^frisket: cannot read \S*missing\.css: /,
+    );
+  });
+
+  it("refuses a Sass stylesheet, naming the plugins and the compiled .css file", async () => {
+    await writeFile(path.join(project, "site.scss"), "$tone: green;\n.primary { color: $tone; }\n");
+    await writeFile(path.join(project, "sass.config.mjs"), 'export default { sources: ["./site.scss"] };\n');
+
+    const message = await failureOf(
+      "build",
+      "--config",
+      "sass.config.mjs",
+      "-c",
+      "app/views/**/*.html",
+      "-o",
+      "app.css",
+    );
+
+    expect(message).toMatch(/^frisket: css\(\S*site\.scss\): /);
+    expect(message).toMatch(
+      /\): the frisket command and build\(\) compile no Sass, Less, or Stylus; list the \.css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it\.$/,
     );
   });
 

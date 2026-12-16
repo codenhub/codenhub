@@ -1,6 +1,6 @@
 ---
 title: Vite plugin
-description: Setup, how imports are replaced, a source's own stylesheet, live update, catching what a script adds, vite build --watch, and the plugin's errors.
+description: Setup, how imports are replaced, a Sass, Less, or Stylus stylesheet, a source's own stylesheet, live update, catching what a script adds, vite build --watch, and the plugin's errors.
 order: 4
 ---
 
@@ -99,6 +99,35 @@ An alias for a longer name, such as `@codenhub/styles-extra`, does not count. Th
 ### A Sass `pkg:` URL is not replaced
 
 Sass's own package importer resolves `@use "pkg:@codenhub/styles"` without asking Vite, so the alias never sees it and the whole stylesheet ships, without a warning. Write `@use "@codenhub/styles"` instead, which Vite resolves.
+
+## A Sass, Less, or Stylus stylesheet
+
+List the stylesheet your code imports by its own path, and keep the import:
+
+```js
+// frisket.config.mjs
+export default {
+  sources: ["./src/styles.scss"],
+};
+```
+
+```js
+// src/main.js
+import "./styles.scss";
+```
+
+Vite compiles `styles.scss` as it always does, and the plugin trims the CSS Vite compiled before the page gets it. The import is not rewritten, and nothing is written to the cache folder for it.
+
+- **Each compile is read again.** In dev, an edit to `styles.scss` or to a partial it uses shows up trimmed, and so does a class you add to a component. A build ships the trimmed CSS and logs its kept line, measured on the compiled CSS, as `frisket/vite: src/styles.scss: kept 5210 of 48900 bytes, 89% trimmed`.
+- **`?inline` is trimmed.** `?raw` and `?url` are left alone, since they hand over the Sass itself or its URL rather than CSS.
+- **The guard** in dev tests the selectors trimmed from it too, and the [report](configuration.md#report) lists them.
+- **List the file a script or page imports.** A partial another stylesheet `@use`s is compiled into that stylesheet, so no import reaches it, and the build warns:
+
+  ```text
+  frisket/vite: no import reached src/scss/_buttons.scss, so nothing was trimmed for it; list the stylesheet a script or page imports, which Sass, Less, or Stylus compiles the files it uses into.
+  ```
+
+[Configuration](configuration.md#a-sass-less-or-stylus-stylesheet) lists what holds on every route.
 
 ## A source's own stylesheet
 
