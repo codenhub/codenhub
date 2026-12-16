@@ -38,8 +38,11 @@ interface ComposeOptions {
   file: string;
   sources: readonly Source[];
   edits?: Edits;
-  /** The rules `source` gives, with their relative paths rewritten to read from the stylesheet expanded. */
-  rebase?: (css: string, source: Source) => string;
+  /**
+   * The rules `source` gives, with their relative paths rewritten to read from the stylesheet
+   * expanded; `source` is `undefined` for the stylesheet's own, which stay in their file.
+   */
+  rebase?: (css: string, source: Source | undefined) => string;
   /** Whether to write `candidate`, a composed class under one of the sources' variants, as `md:btn-save`. */
   under?: (candidate: string) => boolean;
   /**
@@ -49,7 +52,7 @@ interface ComposeOptions {
   refuse?: (candidate: string, message: string) => void;
   /**
    * The stylesheet as written, before a tool compiled it: its classes compose, as `css(file)` gives
-   * them, where no source composes them.
+   * them, after the rules of the first source that composes them, or alone where none does.
    */
   asWritten?: string;
 }
@@ -196,26 +199,65 @@ export async function expandParts(
   const expanded = new Map<string, Promise<string>>();
   const answers = new Map<string, Promise<Answer | undefined>>();
   const variants = variantTable(sources);
-  const asked = asWritten === undefined ? sources : [...sources, ownSource(file, asWritten)];
 
   const answerOf = (name: string): Promise<Answer | undefined> => {
     let answer = answers.get(name);
 
     if (answer === undefined) {
-      answer = fromSources(name, asked);
+      answer = fromSources(name, sources);
       answers.set(name, answer);
     }
 
     return answer;
   };
-  const rebased = (rules: string, source: Source): string => (rebase === undefined ? rules : rebase(rules, source));
-  const sourceRules = async (name: string, at: number): Promise<string> => {
-    const answer = (await answerOf(name)) ?? fail(at, `no source composes "${name}"`);
+  const rebased = (rules: string, source: Source | undefined): string =>
+    rebase === undefined ? rules : rebase(rules, source);
+  let ownNodes: readonly Node[] | undefined;
+  const ownAlone = new Map<string, string | undefined>();
+  // The rules the stylesheet as written gives `name`, as `css(file)` gives them, with each class of `together` as `&` too.
+  const ownRules = (name: string, together?: readonly string[]): string | undefined => {
+    if (asWritten === undefined) {
+      return undefined;
+    }
 
-    return rebased(answer.rules, answer.source);
+    const unescaped = unescapeIdent(name);
+    const nodes = (ownNodes ??= parse(asWritten));
+
+    if (together !== undefined) {
+      return rulesNaming(
+        nodes,
+        unescaped,
+        together.map((one) => unescapeIdent(one)),
+      );
+    }
+    if (!ownAlone.has(unescaped)) {
+      ownAlone.set(unescaped, rulesNaming(nodes, unescaped));
+    }
+
+    return ownAlone.get(unescaped);
   };
-  /* A class's rules with `&` for it: a composed class's own, or the first a
-     source gives, wrapped as its variant says when it is written under one. */
+  /* A class no rule here composes: the first source's rules for it, then the stylesheet's own, as
+     an element with the class gets both, each part with the classes of its set as `&` too. */
+  const givenRules = async (name: string, at: number, sets?: Sets): Promise<string> => {
+    const answer = await answerOf(name);
+    const own = ownRules(name);
+
+    if (answer === undefined && own === undefined) {
+      fail(at, `no source composes "${name}"`);
+    }
+
+    const set = sets?.bySource.get(name);
+    const together = set?.names.map((one) => unescapeIdent(one));
+    const fromSource =
+      set === undefined
+        ? (answer?.rules ?? "")
+        : (rulesNaming(plainFiles.get(set.source)!(), unescapeIdent(name), together) ?? "");
+    const fromOwn = sets?.own.includes(name) ? (ownRules(name, sets.own) ?? "") : (own ?? "");
+
+    return rebased(fromSource, answer?.source) + rebased(fromOwn, undefined);
+  };
+  /* A class's rules with `&` for it: a composed class's own, or the first source's and the
+     stylesheet's own, wrapped as its variant says when it is written under one. */
   const rulesOf = (name: string, chain: readonly string[], at: number): Promise<string> => {
     const own = composed.get(name);
 
@@ -229,18 +271,19 @@ export async function expandParts(
       rules = VARIANT.test(name)
         ? underVariant(name, chain, at)
         : own === undefined
-          ? sourceRules(name, at)
+          ? givenRules(name, at)
           : composedRules(own, [...chain, name]);
       expanded.set(name, rules);
     }
 
     return rules;
   };
-  /* The classes of `names` one plain stylesheet gives, by each class, where it gives two or more:
-     those written without a variant and not composed here, which the first source to compose
-     each gives, as one at a time. */
-  const setsOf = async (names: readonly string[]): Promise<Map<string, { source: Source; names: string[] }>> => {
+  /* The classes of `names` written without a variant and not composed here that one plain
+     stylesheet gives, where it gives two or more: a source's, which the first source to compose
+     each gives, and the stylesheet's own, whether or not a source gives them too. */
+  const setsOf = async (names: readonly string[]): Promise<Sets> => {
     const bySource = new Map<Source, string[]>();
+    const own: string[] = [];
 
     for (const name of names) {
       if (VARIANT.test(name) || composed.has(name)) {
@@ -255,13 +298,19 @@ export async function expandParts(
 
         bySource.set(answer.source, set.includes(name) ? set : [...set, name]);
       }
+      if (ownRules(name) !== undefined && !own.includes(name)) {
+        own.push(name);
+      }
     }
 
-    return new Map(
-      [...bySource]
-        .filter(([, set]) => set.length > 1)
-        .flatMap(([source, set]) => set.map((name) => [name, { source, names: set }] as const)),
-    );
+    return {
+      bySource: new Map(
+        [...bySource]
+          .filter(([, set]) => set.length > 1)
+          .flatMap(([source, set]) => set.map((name) => [name, { source, names: set }] as const)),
+      ),
+      own: own.length > 1 ? own : [],
+    };
   };
   // The rules of the classes `own` names, in order, each set of one plain stylesheet's composed together.
   const listRules = async (own: Composed, chain: readonly string[]): Promise<string> => {
@@ -269,16 +318,10 @@ export async function expandParts(
     let rules = "";
 
     for (const name of own.names) {
-      const set = sets.get(name);
-
-      if (set === undefined) {
-        // oxlint-disable-next-line no-await-in-loop -- in the order written, so a failure names the first class that failed
-        rules += await rulesOf(name, chain, own.at);
-      } else {
-        const together = set.names.map((one) => unescapeIdent(one));
-
-        rules += rebased(rulesNaming(plainFiles.get(set.source)!(), unescapeIdent(name), together) ?? "", set.source);
-      }
+      // oxlint-disable-next-line no-await-in-loop -- in the order written, so a failure names the first class that failed
+      rules += await (sets.bySource.has(name) || sets.own.includes(name)
+        ? givenRules(name, own.at, sets)
+        : rulesOf(name, chain, own.at));
     }
 
     return rules;
@@ -383,22 +426,10 @@ export async function expandParts(
   return { css: written, forms, composed: [...composed.keys()] };
 }
 
-/* The stylesheet as written, as the source of its own classes `css(file)` would be. It claims and
-   writes nothing, and `rebaseComposed` leaves its rules as they are, in the file they came from. */
-function ownSource(file: string, text: string): Source {
-  let nodes: readonly Node[] | undefined;
-  const read = () => (nodes ??= parse(text));
-  const source: Source = {
-    name: file,
-    delivery: { replaces: [] },
-    isClass: () => false,
-    css: () => "",
-    compose: (name) => rulesNaming(read(), unescapeIdent(name)),
-  };
-
-  markPlain(source, read);
-
-  return source;
+// The classes of a rule that compose together: each class of a source's set, by class, and the stylesheet's own set.
+interface Sets {
+  bySource: Map<string, { source: Source; names: string[] }>;
+  own: string[];
 }
 
 // A class's rules as a source gives them, before they are rebased.

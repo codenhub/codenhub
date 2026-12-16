@@ -177,11 +177,15 @@ function lineIn(text: string, expansion: Edits): (at: number) => number {
 
 /**
  * For `expandCompose`, the rules a `css()` source gives with their relative paths rewritten to read
- * from `to`, the stylesheet expanded, when it is known.
+ * from `to`, the stylesheet expanded, when it is known. The stylesheet's own, `undefined` for a
+ * source, stay as they are, in the file they came from.
  */
-export function rebaseComposed(to: string | undefined, paths: Paths): (css: string, source: Source) => string {
+export function rebaseComposed(
+  to: string | undefined,
+  paths: Paths,
+): (css: string, source: Source | undefined) => string {
   return (css, source) => {
-    const from = stylesheets.get(source)?.file;
+    const from = source === undefined ? undefined : stylesheets.get(source)?.file;
 
     return from === undefined || to === undefined ? css : rebase(css, from, to, undefined, paths);
   };
@@ -270,12 +274,8 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
        compiled it when another expands depends on the order the build runs. */
     compose: (name) => (readText === undefined ? undefined : rulesOf(name)),
   };
-  /* What a compiled stylesheet's own expansion asks in its place: its classes,
-     which compose together, as any plain stylesheet's do. */
-  const itself: Source = { ...source, compose: rulesOf };
 
   markPlain(source, originalNodes);
-  markPlain(itself, originalNodes);
 
   stylesheets.set(source, {
     file: resolved,
@@ -321,8 +321,10 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
          cannot write fails only then. */
       const expanded = await expandParts(read, {
         file,
-        // A compiled stylesheet composes its own classes, as any does, though it composes for no other.
-        sources: readText === undefined ? sources.map((other) => (other === source ? itself : other)) : sources,
+        /* Its own classes come after the other sources', as an unlisted stylesheet's do, so they
+           come once wherever the list puts it; a compiled one's too, though it composes for no other. */
+        sources: sources.filter((other) => other !== source),
+        asWritten: read,
         edits,
         rebase: rebaseComposed(resolved, paths),
         under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)![0]),

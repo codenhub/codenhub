@@ -1716,7 +1716,7 @@ The classes one rule composes from the same stylesheet compose together, so a se
 | `.button.is-primary`       | `.btn-save.btn-save`, which weighs what `.button.is-primary` does                            |
 | `.button:not(.is-primary)` | `.btn-save:not(.btn-save)`, which matches nothing, as the original matches no primary button |
 
-Each such rule comes once, with the last of its classes that `@compose` names. Your stylesheet's own classes compose together the same way. A class another source gives, one under a variant, and one that itself holds `@compose` each compose alone. To put two classes under a variant, compose them into a class of their own, as `.primary-button { @compose button is-primary; }`, and compose `md:primary-button`.
+Each such rule comes once, with the last of its classes that `@compose` names. Your stylesheet's own classes compose together the same way, after the source's, even the ones a source gives too: with `.button.is-primary { color: white; }` in your stylesheet, `.btn-save.btn-save` gets Bulma's rule, then yours. A class another source gives, one under a variant, and one that itself holds `@compose` each compose alone. To put two classes under a variant, compose them into a class of their own, as `.primary-button { @compose button is-primary; }`, and compose `md:primary-button`.
 
 Where the result differs from writing the classes in your markup, write the rule by hand, or keep the class in the markup:
 
@@ -1744,7 +1744,20 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
 
 `.panel` gets `padding: 1rem`, by the rules of [A plain stylesheet](#a-plain-stylesheet).
 
-- **Your sources come first.** A class a source composes comes from that source, even when your stylesheet defines it too. With Bootstrap listed, `.btn { --bs-btn-border-radius: 0; }` in your stylesheet stays out of a class that composes `btn`; set it beside `@compose` instead, where it overrides what was composed.
+- **Your sources' rules, then yours.** A class a source composes and your stylesheet styles too gets both, the source's rules first, as an element with the class does in your markup. With Bootstrap listed, and this in your stylesheet:
+
+  ```css
+  .btn {
+    border-radius: 0;
+  }
+
+  .btn-save {
+    @compose btn;
+  }
+  ```
+
+  `.btn-save` gets Bootstrap's `.btn` rules, then `border-radius: 0`, so it is as square as every `class="btn"` button. When two sources compose the class, the first in `sources` gives the source's part. On the command, where your stylesheet is listed too, its rules come once, after the other sources', wherever the list puts it. Under a variant, `@compose md:btn` wraps both.
+
 - **The stylesheet itself, as you wrote it.** A class of a file it `@import`s does not compose; list that file as a [`css(file)`](docs/configuration.md#a-stylesheet-of-your-own-cssfile) source, which composes on every route. A `@compose` in a file another stylesheet imports reaches the classes of the stylesheet that imports it.
 - **On Vite, a stylesheet in CSS, or one you list.** A Sass, Less, or Stylus stylesheet offers no classes of its own, since `frisket` reads it as you wrote it, unless you [list it as a source](docs/configuration.md#a-sass-less-or-stylus-stylesheet): then its classes come from the CSS Vite compiles, and compose as a listed `.css` file's do. On PostCSS, `frisket` reads the stylesheet as PostCSS hands it over, after the plugins before it, so one an earlier step compiled works, listed or not.
 

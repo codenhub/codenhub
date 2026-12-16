@@ -374,9 +374,12 @@ export const frisket = (config?: Config): Plugin => {
             }
           }
 
+          // A listed stylesheet's classes come as its own, after the other sources', not again as a source's.
+          const self = from === undefined ? undefined : listedAs(setup.replaced, from);
+
           return expandCompose(css, {
             file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
-            sources,
+            sources: self === undefined ? sources : sources.filter((source) => source !== self),
             edits,
             rebase: rebaseComposed(from, NODE_PATHS),
             under: (candidate) => shown.has(candidate),

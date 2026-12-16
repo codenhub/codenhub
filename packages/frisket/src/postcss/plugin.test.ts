@@ -1276,6 +1276,12 @@ describe("frisket/postcss: @compose", () => {
     expect(css).toBe(".card{padding:1rem}\n.panel{padding:1rem}");
   });
 
+  it("gives a class a source composes the stylesheet's own rules for it after the source's", async () => {
+    const { css } = await run(`.btn{border-radius:0}\n.btn-save{@compose btn}`, { sources: [composing()] });
+
+    expect(css).toBe(".btn{border-radius:0}\n@layer components{.btn-save{padding:1rem}}.btn-save{border-radius:0}");
+  });
+
   it("takes the stylesheet's own classes as an earlier plugin left them", async () => {
     const recolor: AcceptedPlugin = {
       postcssPlugin: "fixture-recolor",

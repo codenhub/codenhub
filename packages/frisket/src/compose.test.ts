@@ -229,13 +229,16 @@ describe("css(file): compose", () => {
     expect(app.css(new Set(["btn-save"]))).toBe(".btn-save{color:red}.btn-save{margin:0}");
   });
 
-  it("composes a class of the stylesheet that composes after a source listed earlier", async () => {
+  it.each([
+    ["after", (app: Source, vendor: Source) => [vendor, app]],
+    ["before", (app: Source, vendor: Source) => [app, vendor]],
+  ])("composes a class of the stylesheet that composes once, after a source listed %s it gives", async (_, order) => {
+    const vendor = css("vendor/kit.css", { text: ".btn{padding:1rem}" });
     const app = css("src/app.css", { text: ".btn{color:red}.btn-save{@compose btn}" });
 
-    await loadStylesheets([kit(), app]);
+    await loadStylesheets(order(app, vendor));
 
-    expect(app.css(new Set(["btn-save"]))).toContain(".btn-save{padding:1rem}");
-    expect(app.css(new Set(["btn-save"]))).not.toContain("color:red");
+    expect(app.css(new Set(["btn-save"]))).toBe(".btn-save{padding:1rem}.btn-save{color:red}");
   });
 
   it("rewrites the relative paths of the rules a css(file) source gives to read from the expanded stylesheet", async () => {
@@ -524,11 +527,45 @@ describe("the stylesheet's own classes", () => {
     await expect(own(css, css)).resolves.toBe(".card{color:red}\n.x{color:red}");
   });
 
-  it("takes a source's class before the stylesheet's own of the same name", async () => {
+  it("gives a class a source composes the source's rules, then the stylesheet's own", async () => {
     const css = ".primary{color:red}\n.x{@compose primary}";
 
     await expect(own(css, css)).resolves.toBe(
-      ".primary{color:red}\n@layer utilities{@layer families{.x{--intent:blue}}}",
+      ".primary{color:red}\n@layer utilities{@layer families{.x{--intent:blue}}}.x{color:red}",
+    );
+  });
+
+  it("takes the source's part from the first source that composes the class", async () => {
+    const css = ".btn{color:red}\n.x{@compose btn}";
+
+    await expect(own(css, css, [kit({ btn: "&{--first:1}" }), kit({ btn: "&{--second:1}" })])).resolves.toBe(
+      ".btn{color:red}\n.x{--first:1}.x{color:red}",
+    );
+  });
+
+  it("wraps both parts under a variant inside @compose", async () => {
+    const css = ".btn{border-radius:0}.x{@compose md:btn}";
+    const variants = { md: "@media (width >= 48rem){$s{$b}}" };
+
+    await expect(own(css, css, [{ ...kit({ btn: "&{padding:1rem}" }), variants }])).resolves.toBe(
+      ".btn{border-radius:0}@media (width >= 48rem){.x{padding:1rem}}@media (width >= 48rem){.x{border-radius:0}}",
+    );
+  });
+
+  it("writes both parts in a composed class's form under a variant", async () => {
+    const css = ".btn{border-radius:0}.x{@compose btn}";
+    const variants = { md: "@media (width >= 48rem){$s{$b}}" };
+
+    await expect(
+      expandCompose(css, {
+        file: "src/app.css",
+        sources: [{ ...kit({ btn: "&{padding:1rem}" }), variants }],
+        asWritten: css,
+        under: (candidate) => candidate === "md:x",
+      }),
+    ).resolves.toBe(
+      ".btn{border-radius:0}.x{padding:1rem}.x{border-radius:0}" +
+        String.raw`@media (width >= 48rem){.md\:x{padding:1rem}}@media (width >= 48rem){.md\:x{border-radius:0}}`,
     );
   });
 
@@ -629,6 +666,21 @@ describe("classes of one stylesheet together", () => {
 
     await expect(together(".a{@compose button}\n.x{@compose a is-large}", [bulma])).resolves.toBe(
       ".a{padding:0}.a.is-large{font-size:2rem}\n.x{padding:0}.x.is-large{font-size:2rem}.button.x{font-size:2rem}",
+    );
+  });
+
+  it("composes the stylesheet's own classes together after a source's, though the source gives them too", async () => {
+    const text = ".button.is-primary{color:white}\n.btn-save{@compose button is-primary}";
+
+    await expect(
+      expandCompose(text, {
+        file: "src/app.css",
+        sources: [css("vendor/bulma.css", { text: BULMA })],
+        asWritten: text,
+      }),
+    ).resolves.toBe(
+      ".button.is-primary{color:white}\n" +
+        ".btn-save{padding:1rem}.btn-save.btn-save{background:blue}.btn-save .icon{color:white}.btn-save.btn-save{color:white}",
     );
   });
 
