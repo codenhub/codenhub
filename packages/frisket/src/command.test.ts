@@ -1835,6 +1835,50 @@ describe("build()", () => {
     }
   });
 
+  it("wraps a listed stylesheet in the conditions of the import that reaches it, as a browser applies them", async () => {
+    await mkdir(path.join(project, "src"));
+    await writeFile(path.join(project, "src", "vendor.css"), "@layer a, b;.btn{color:red}.unused{color:blue}");
+    const files = [{ path: "page.html", text: '<b class="btn card">' }];
+    const built: string[] = [];
+
+    for (const imported of [
+      '"./vendor.css" layer(vendor)',
+      "url(./vendor.css) layer supports(display: grid) screen and (min-width: 40em)",
+      "'./vendor.css' print",
+      '"./vendor.css" supports((display: grid) and (gap: 1rem))',
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- one import at a time, rewriting the same file
+      await writeFile(path.join(project, "src", "app.css"), `@import ${imported};.card{padding:0}`);
+      const sources = [cssFile(path.join(project, "src", "vendor.css")), cssFile(path.join(project, "src", "app.css"))];
+
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      built.push((await buildCss({ sources }, { cwd: project, files })).css);
+    }
+
+    expect(built).toEqual([
+      "/*! frisket */\n@layer vendor{@layer a, b;.btn{color:red}}.card{padding:0}",
+      "/*! frisket */\n@media screen and (min-width: 40em){@supports (display: grid){@layer{@layer a, b;.btn{color:red}}}}.card{padding:0}",
+      "/*! frisket */\n@media print{@layer a, b;.btn{color:red}}.card{padding:0}",
+      "/*! frisket */\n@supports ((display: grid) and (gap: 1rem)){@layer a, b;.btn{color:red}}.card{padding:0}",
+    ]);
+  });
+
+  it("refuses conditions on an import of a listed stylesheet that keeps an @import, which cannot stand in a block", async () => {
+    await mkdir(path.join(project, "src"));
+    await writeFile(path.join(project, "src", "vendor.css"), '@import "./reset.css";.btn{color:red}');
+    await writeFile(path.join(project, "src", "app.css"), '@import "./vendor.css" layer(vendor);.card{padding:0}');
+    const [vendor, app] = ["vendor.css", "app.css"].map((name) => path.join(project, "src", name));
+
+    await expect(
+      buildCss(
+        { sources: [cssFile(vendor!), cssFile(app!)] },
+        { cwd: project, files: [{ path: "page.html", text: '<b class="btn card">' }] },
+      ),
+    ).rejects.toThrow(
+      `${app}: @import "./vendor.css" has conditions (layer(vendor)), which frisket cannot write around the @import "./reset.css" in ${vendor}; list that file in sources too, or import "./vendor.css" plainly.`,
+    );
+  });
+
   it("refuses an import a package's source replaces with conditions, which would nest the layers it declares", async () => {
     const [kit] = await sourcesOf("kit");
     await mkdir(path.join(project, "src"));

@@ -224,11 +224,12 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
     expect(built).toContain('@import "../src/other.css";');
   });
 
-  it("refuses an import of it with conditions, which would need its rules wrapped", async () => {
-    const app = css("src/app.css", { text: '@import "./vendor.css" layer(base);.card{padding:0}' });
+  it("is wrapped in the conditions of an import of it, as the browser applies them", async () => {
+    const app = css("src/app.css", { text: '@import "./vendor.css" layer(base) print;.card{padding:0}' });
+    const { css: built } = await build({ sources: [vendor, app] }, { files });
 
-    await expect(build({ sources: [vendor, app] }, { files })).rejects.toThrow(
-      'src/app.css: @import "./vendor.css" has conditions (layer(base)), which frisket cannot keep; import it plainly.',
+    expect(built).toBe(
+      "/*! frisket */\n@media print {\n  @layer base {\n    .btn {\n      color: red;\n    }\n  }\n}\n.card {\n  padding: 0;\n}\n",
     );
   });
 

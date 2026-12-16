@@ -376,6 +376,30 @@ describe("frisket/postcss: a plain stylesheet", () => {
     expect(css).toBe(`.widget{color:red}`);
   });
 
+  it("is wrapped in the conditions of the import that reaches it, as a browser applies them", async () => {
+    await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
+    const sources = [cssFile("src/vendor/widgets.css")];
+
+    const { css: layered } = await run(`@import "./vendor/widgets.css" layer(vendor);\n.own{}`, { sources });
+    const { css: all } = await run(
+      `@import url(./vendor/widgets.css) layer supports(display: grid) screen and (min-width: 40em);`,
+      { sources },
+    );
+
+    expect(layered).toBe(`@layer vendor{.widget{color:red}}\n.own{}`);
+    expect(all).toBe(`@media screen and (min-width: 40em){@supports (display: grid){@layer{.widget{color:red}}}}`);
+  });
+
+  it("fails naming an import with conditions around a stylesheet that keeps an @import, which cannot stand in a block", async () => {
+    await writeFiles({ "src/vendor/widgets.css": `@import "./reset.css";${WIDGETS}` });
+
+    await expect(
+      run(`@import "./vendor/widgets.css" layer(vendor);`, { sources: [cssFile("src/vendor/widgets.css")] }),
+    ).rejects.toThrow(
+      `frisket/postcss: @import "./vendor/widgets.css" has conditions (layer(vendor)), which frisket cannot write around the @import "./vendor/reset.css" it holds; import it plainly.`,
+    );
+  });
+
   it("keeps its relative paths reaching the same files from the stylesheet that imports it", async () => {
     await writeFiles({
       "index.html": `<p class="widget">Hi</p>`,

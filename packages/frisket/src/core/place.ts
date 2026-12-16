@@ -3,12 +3,14 @@
    plugins replace it: an `@import` of a listed stylesheet, or of a package
    whose source replaces it, from another listed stylesheet becomes the
    source's CSS, and it is written there alone, not again at its place in
-   `sources`. A browser ignores an `@import` after a rule, so one that would
-   land after another source's rules fails the build rather than ship a
-   stylesheet without what it imports. */
+   `sources`, wrapped in the blocks the import's conditions name, as a browser
+   applies them to the stylesheet it imports. A browser ignores an `@import`
+   after a rule, so one that would land after another source's rules fails the
+   build rather than ship a stylesheet without what it imports. */
 
 import { parse, serialize } from "../tree.ts";
 import type { Host } from "./build.ts";
+import { blocksOf } from "./conditions.ts";
 import { type Source, stylesheetOf } from "./stylesheet.ts";
 
 // An `@import` statement: what it names, by a string or a `url()`, and what follows that, such as `layer(base)`.
@@ -116,7 +118,9 @@ export function place(
   const placed = new Set<number>();
   let ruleFrom: string | undefined;
 
-  const write = (index: number): void => {
+  /* Writes the source at `index`, inside the blocks of `outer`, the nearest
+     import with conditions that reached it, where no `@import` may stand. */
+  const write = (index: number, outer?: { name: string; request: string; conditions: string }): void => {
     placed.add(index);
 
     const { name } = sources[index]!;
@@ -132,16 +136,26 @@ export function place(
         const target = targetOf(index, request);
 
         if (target !== undefined) {
-          if (conditions !== "") {
+          // A package's rules declare layers of their own, which a block would nest.
+          if (conditions !== "" && stylesheetOf(sources[target]!) === undefined) {
             throw new Error(
               `${name}: @import "${request}" has conditions (${conditions}), which frisket cannot keep; import it plainly.`,
             );
           }
           replaced ??= request;
           if (!placed.has(target)) {
-            write(target);
+            const blocks = blocksOf(conditions);
+
+            out.push(blocks.map((block) => `@${block.name}${block.params === "" ? "" : ` ${block.params}`}{`).join(""));
+            write(target, blocks.length === 0 ? outer : { name, request, conditions });
+            out.push("}".repeat(blocks.length));
           }
           continue;
+        }
+        if (outer !== undefined) {
+          throw new Error(
+            `${outer.name}: @import "${outer.request}" has conditions (${outer.conditions}), which frisket cannot write around the @import "${request}" in ${name}; list that file in sources too, or import "${outer.request}" plainly.`,
+          );
         }
         if (replaced !== undefined) {
           throw new Error(

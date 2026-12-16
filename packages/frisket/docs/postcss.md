@@ -85,6 +85,8 @@ Its classes are read from the CSS each run hands over, never from the Sass. So a
 
 - **From Sass, list the Sass file, or import plain CSS.** Sass compiles in a stylesheet it loads by `@use`, `@forward`, or an `@import` without `.css` before PostCSS runs, a Sass `pkg:` URL such as `@use "pkg:bootstrap/dist/css/bootstrap"` included, so there is no import left to replace: with only `bootstrap.css` listed, the whole stylesheet ships without a warning. List your own Sass file instead, as `css("./src/styles.scss")`, and the plugin trims everything compiled into it, Bootstrap's rules with yours, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) describes. To keep listing `bootstrap.css`, write an `@import` with `.css`, which Sass leaves as written for the plugin: `@import "bootstrap/dist/css/bootstrap.css"`, or `@import "pkg:bootstrap/dist/css/bootstrap.css"`, which reaches the file Sass's package importer would.
 
+An import of a listed stylesheet may carry conditions, and the trimmed rules land inside the blocks they name, as a browser applies them to the file it imports. `@import "./vendor/widgets.css" layer(vendor) print;` becomes `@media print { @layer vendor { … } }`: `@media` outermost, then `@supports`, then `@layer`, nested the way `postcss-import` nests them. A layer the stylesheet declares lands inside `vendor`, as `vendor.base`, which is what your browser does with the native import too.
+
 The trimmed rules keep their relative `@import` and `url()` paths reaching the same files, rewritten from the importing stylesheet's folder. That needs PostCSS to know which file it is processing, which every bundler tells it; with the PostCSS API, pass `from`.
 
 When you enable source maps in PostCSS, for example with `map: { inline: false }` in `process()`, rules and declarations from `css("./src/widgets.css")` point to their original lines and columns in `src/widgets.css`. A rule produced by `@compose` points to the rule that asked for it. PostCSS controls whether the map includes the original stylesheet. Sources that generate CSS from code have no original stylesheet to map.
@@ -125,7 +127,7 @@ This catches the import a source follows too, since it stays an `@import`. A pro
 @import "@codenhub/styles";
 ```
 
-**A replaced import with conditions.**
+**A package's import with conditions.**
 
 ```css
 @import "@codenhub/styles" layer(vendor);
@@ -135,7 +137,19 @@ This catches the import a source follows too, since it stays an `@import`. A pro
 frisket/postcss: @import "@codenhub/styles" has conditions (layer(vendor)), which frisket cannot keep; import it plainly.
 ```
 
-Wrapping the trimmed rules in `layer(vendor)` or a media query would nest the layers they declare and change the cascade, so the plugin refuses. Drop the condition. To scope a stylesheet of your own to a media query, write the `@media` inside it.
+A package's source orders its own layers, and wrapping its rules in `layer(vendor)` would nest them under yours and change which rule wins, so the plugin refuses. Drop the condition. A listed stylesheet takes its conditions, as above.
+
+**Conditions around a stylesheet that keeps an `@import`.**
+
+```css
+@import "./vendor/widgets.css" layer(vendor); /* and widgets.css starts with @import "./reset.css"; */
+```
+
+```text
+frisket/postcss: @import "./vendor/widgets.css" has conditions (layer(vendor)), which frisket cannot write around the @import "./vendor/reset.css" it holds; import it plainly.
+```
+
+An `@import` inside `@layer vendor { … }` is ignored, so the plugin refuses rather than drop `reset.css` quietly. Import it plainly, or import `reset.css` yourself, above it, with the same conditions.
 
 Each error points at the import's line, as PostCSS reports a syntax error.
 

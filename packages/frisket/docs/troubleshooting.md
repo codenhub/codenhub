@@ -173,7 +173,9 @@ A class inside `@compose` takes the variants your sources list in their `variant
 
 ## An import is ignored or refused under PostCSS
 
-`follows @import …, which frisket replaces with rules` and `has conditions (…), which frisket cannot keep` are the plugin protecting you from CSS's own rule that an `@import` after a rule is silently ignored. [PostCSS plugin](postcss.md#the-import-order-rules) shows each with its fix: move the other import above, and drop the condition.
+`follows @import …, which frisket replaces with rules` and `has conditions (…), which frisket cannot keep` are the plugin protecting you from CSS's own rule that an `@import` after a rule is silently ignored. [PostCSS plugin](postcss.md#the-import-order-rules) shows each with its fix: move the other import above, and drop the condition from a package's import.
+
+`which frisket cannot write around the @import "…"` means a listed stylesheet you import with a condition, such as `layer(vendor)`, starts with an `@import` of its own, which would land inside `@layer vendor { … }`, where browsers ignore it. On the command, list that file in `sources` too, so its rules go there instead. On PostCSS, import the stylesheet plainly, or import the file it imports yourself, above it, with the same condition.
 
 ## An error names a file the plugin cannot read
 

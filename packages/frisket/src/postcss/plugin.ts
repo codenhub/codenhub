@@ -9,6 +9,7 @@ import { Claims, cssOf, foundIn } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
 import { loadConfig } from "../config.ts";
 import { splitContent } from "../content.ts";
+import { blocksOf } from "../core/conditions.ts";
 import { realPathOf } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
@@ -46,7 +47,7 @@ interface Import {
  * classes the files under the working directory, and the files `content`
  * names, use. A stylesheet listed as `css(file)` is trimmed in place when
  * PostCSS processes that file, from the rules earlier plugins left. Each
- * `@import` a source replaces becomes the CSS the source writes for it, and a source with a stylesheet of its own has it appended to
+ * `@import` a source replaces becomes the CSS the source writes for it, a listed stylesheet's inside the blocks its conditions name, and a source with a stylesheet of its own has it appended to
  * each stylesheet that imports the import it follows. Each `@compose` in a
  * stylesheet becomes the rules of the classes it names, after every plugin's
  * `Once`, so the files `postcss-import` inlines are expanded too. It goes before
@@ -55,10 +56,11 @@ interface Import {
  * @throws Error when Node.js is older than 24, or when `config` holds a key
  *   no configuration has, or lists no sources or a `content` that is not an
  *   array of non-empty strings. The stylesheet's processing fails instead for
- *   a replaced import followed by another `@import`, one with conditions, a
- *   `content` entry that matches no file, a file the plugin cannot read, a
- *   report it cannot write, a source that fails, or a `@compose` it cannot
- *   expand.
+ *   a replaced import followed by another `@import`, one of a package's with
+ *   conditions, one with conditions around a stylesheet that keeps an
+ *   `@import`, a `content` entry that matches no file, a file the plugin
+ *   cannot read, a report it cannot write, a source that fails, or a
+ *   `@compose` it cannot expand.
  *
  * @param config - The sources to write and, optionally, `content`: what a
  *   `frisket.config.js` exports. Without it, or given an empty object, as a
@@ -172,7 +174,7 @@ export const frisket = (config?: Config): Plugin => {
       if (self === undefined && matched.length === 0 && appended.length === 0) {
         return;
       }
-      assertReplaceable(imports, new Set(matched.map(({ imported }) => imported)));
+      assertReplaceable(imports, matched);
       await oneAtATime(async () => {
         // A plain stylesheet may have changed since the run before, and with it the classes it claims.
         await loadOrFail(() => loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" })));
@@ -272,7 +274,31 @@ export const frisket = (config?: Config): Plugin => {
 
             originals.set(sheet.source!.input, { input, map });
           }
-          imported.rule.replaceWith(sheet.nodes);
+          // A listed stylesheet's rules go inside the blocks its import's conditions name, as a browser applies them.
+          const blocks = blocksOf(imported.conditions).map(({ name, params }) =>
+            postcss.atRule({
+              name,
+              params,
+              source: imported.rule.source,
+              raws: { afterName: params === "" ? "" : " ", between: "", after: "" },
+            }),
+          );
+          const kept = sheet.nodes.find((node) => node.type === "atrule" && node.name.toLowerCase() === "import");
+
+          if (blocks.length > 0 && kept !== undefined) {
+            throw imported.rule.error(
+              pluginError(
+                LABEL,
+                `@import "${imported.request}" has conditions (${imported.conditions}), which frisket cannot write around the ${kept.toString()} it holds; import it plainly.`,
+              ).message,
+              { plugin: "frisket" },
+            );
+          }
+          blocks
+            .slice(1)
+            .reduce((outer, block) => outer.append(block) && block, blocks[0])
+            ?.append(sheet.nodes);
+          imported.rule.replaceWith(blocks[0] ?? sheet.nodes);
         }
         for (const css of rest.slice(matched.length)) {
           root.append(postcss.parse(css, { from }).nodes);
@@ -519,16 +545,22 @@ async function loadOrFail(load: () => Promise<void>): Promise<void> {
 
 /* A replaced import becomes rules, and an `@import` after a rule is ignored,
    by `postcss-import` and by browsers alike, so none may follow one. A
-   condition on a replaced import would need its rules wrapped, which would
-   change the layers they declare. */
-function assertReplaceable(imports: readonly Import[], replacedImports: ReadonlySet<Import>): void {
+   condition on an import a package's source replaces would need its rules
+   wrapped, which would nest the layers the package declares. */
+function assertReplaceable(
+  imports: readonly Import[],
+  matched: readonly { imported: Import; match: Replaced }[],
+): void {
+  const replacedImports = new Set(matched.map(({ imported }) => imported));
   const first = imports.find((imported) => replacedImports.has(imported));
 
   if (first === undefined) {
     return;
   }
 
-  const conditioned = imports.find((imported) => replacedImports.has(imported) && imported.conditions !== "");
+  const conditioned = matched.find(
+    ({ imported, match }) => imported.conditions !== "" && stylesheetOf(match.source) === undefined,
+  )?.imported;
 
   if (conditioned !== undefined) {
     throw conditioned.rule.error(
