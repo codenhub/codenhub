@@ -1,8 +1,8 @@
 /**
  * What a source needs to write a package's CSS for `frisket`: the `Source`
  * type, finding classes in text, the stylesheet tree and the tree-shaker, and
- * writing a class under a variant. Experimental: it can change in a minor
- * release while the trimmer's own surface, in `frisket`, stays stable.
+ * writing a class under a variant. Experimental, and still so after 1.0: it
+ * can change in any minor release.
  *
  * @packageDocumentation
  */
