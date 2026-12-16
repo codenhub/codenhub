@@ -7,6 +7,8 @@ import { parseAst } from "rolldown/parseAst";
 import { annotatePure } from "./annotate-pure.ts";
 import { factor, type Expression } from "./factor.ts";
 import { hoistInvariants } from "./hoist-invariants.ts";
+import { manglePrivate } from "./mangle-private.ts";
+import { minifyEmbedded } from "./minify-embedded.ts";
 import { evaluate } from "./static-evaluate.ts";
 
 type Statements = ReturnType<typeof parseAst>["body"];
@@ -51,7 +53,17 @@ function dataDependencies(value: Expression, names: string[]): boolean {
 }
 
 export interface Variant {
-  kind: "pure" | "split" | "split+pure" | "factor" | "split+factor" | "evaluate" | "split+evaluate" | "hoist";
+  kind:
+    | "pure"
+    | "split"
+    | "split+pure"
+    | "factor"
+    | "split+factor"
+    | "evaluate"
+    | "split+evaluate"
+    | "mangle-private"
+    | "minify-embedded"
+    | "hoist";
   records: number;
   file: string;
   names: string[];
@@ -125,6 +137,14 @@ export async function planVariants(file: string, root: string): Promise<Variant[
         add(modules === original ? name : `split+${name}`, next, records, modules === original ? [] : split!.names);
       }
     }
+  }
+  const mangled = manglePrivate(code, statements);
+  if (mangled) {
+    add("mangle-private", new Map([[file, mangled.code]]), mangled.records, mangled.names);
+  }
+  const embedded = minifyEmbedded(code, statements);
+  if (embedded) {
+    add("minify-embedded", new Map([[file, embedded.code]]), embedded.records, embedded.names);
   }
   const hoisted = hoistInvariants(code, statements);
   if (hoisted) {
