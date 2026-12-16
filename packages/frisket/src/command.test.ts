@@ -2278,6 +2278,18 @@ describe("no sources", () => {
     );
   });
 
+  it("keeps what --keep names in the stylesheet named, given a config that lists no sources", async () => {
+    await writeFile(
+      path.join(project, "unbundled.config.mjs"),
+      'export default { content: ["app/views/**/*.html"], output: "dist/app.css" };\n',
+    );
+
+    expect(await build("build", "src/app.css", "--config", "unbundled.config.mjs", "--keep", ".unused-app")).toBe(0);
+    expect(await readOutput("dist/app.css")).toBe(
+      '/*! frisket */\n@import "../src/base.css";@import "kit";.btn{padding:0}.unused-app{margin:0}',
+    );
+  });
+
   it("fails naming the stylesheet to give and --bundle, when nothing names one and no page links one", async () => {
     await writeFile(path.join(project, "bare.config.mjs"), 'export default { output: "dist" };\n');
 
@@ -2297,6 +2309,19 @@ describe("no sources", () => {
       expect(stderr).toEqual([]);
       expect(await readOutput("dist/src/app.css")).toBe(
         "/*! frisket */\n.btn{margin:0}.primary{color:blue}.widget{color:red}.unused-widget{color:gray}.btn{padding:0}",
+      );
+    });
+
+    it("keeps what --keep names in each stylesheet a page links, given a config that lists no sources", async () => {
+      await page("layout.html", '<link rel="stylesheet" href="/src/app.css"><p class="widget">');
+      await writeFile(
+        path.join(project, "linked.config.mjs"),
+        'export default { content: ["app/views/**/*.html"], output: "dist", bundle: true };\n',
+      );
+
+      expect(await build("build", "--config", "linked.config.mjs", "--keep", ".unused-app")).toBe(0);
+      expect(await readOutput("dist/src/app.css")).toBe(
+        "/*! frisket */\n.btn{margin:0}.primary{color:blue}.widget{color:red}.unused-widget{color:gray}.btn{padding:0}.unused-app{margin:0}",
       );
     });
 

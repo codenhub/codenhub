@@ -389,7 +389,7 @@ async function configsOf(
     };
   }
 
-  const { config } = entries[0]!;
+  const config = { ...entries[0]!.config, keep: keepOf(entries[0]!.config) };
 
   if (config.sources.length === 0) {
     if (named.length === 0) {
@@ -403,9 +403,7 @@ async function configsOf(
   const added = named.filter((source) => !listed.has(NODE_HOST.realPath(stylesheetOf(source)!.file)));
 
   return {
-    entries: [
-      { config: { ...config, sources: [...config.sources, ...added], keep: keepOf(config) }, label: undefined },
-    ],
+    entries: [{ config: { ...config, sources: [...config.sources, ...added] }, label: undefined }],
     file,
     label,
   };
