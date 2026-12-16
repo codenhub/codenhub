@@ -134,7 +134,14 @@ export async function withBuilds<T>(
         throw new BuildError("Could not unpack the baseline with tar.");
       }
     };
-    await Promise.all([unpackBaseline(), copyWorking()]);
+    // Wait for both preparation tasks before cleanup if either fails.
+    const [unpackResult, copyResult] = await Promise.allSettled([unpackBaseline(), copyWorking()]);
+    if (unpackResult.status === "rejected") {
+      throw unpackResult.reason;
+    }
+    if (copyResult.status === "rejected") {
+      throw copyResult.reason;
+    }
     // Wait for both builds to finish before cleanup, including when either fails.
     const [beforeResult, afterResult] = await Promise.allSettled([build(baseline), build(working)]);
     if (beforeResult.status === "rejected") {

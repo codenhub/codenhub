@@ -55,6 +55,14 @@ it("updates declaration attribution when a source file changes on disk", async (
     expect(await attributeBytes(utf8, dir)).toEqual({
       "index.js": { bytes: 3, declarations: { beta: 3 } },
     });
+    // Out-of-range source-map columns on ASCII lines clamp to the line length.
+    const clamped = {
+      code: "abc",
+      map: { mappings: "AAAA,KAAA", sources: [file] },
+    } as unknown as OutputChunk;
+    expect(await attributeBytes(clamped, dir)).toEqual({
+      "index.js": { bytes: 3, declarations: { "(top level)": 3 } },
+    });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

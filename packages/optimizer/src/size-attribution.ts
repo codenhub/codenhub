@@ -347,8 +347,11 @@ export async function attributeBytes(
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
     const text = lines[lineIndex];
     const isAscii = Buffer.byteLength(text, "utf8") === text.length;
-    const sliceBytes = (start: number, end: number) =>
-      end <= start ? 0 : isAscii ? end - start : Buffer.byteLength(text.slice(start, end), "utf8");
+    const sliceBytes = (start: number, end: number) => {
+      const from = Math.max(0, start);
+      const to = Math.min(text.length, end);
+      return to <= from ? 0 : isAscii ? to - from : Buffer.byteLength(text.slice(from, to), "utf8");
+    };
     const lineEnd = mappings.indexOf(";", mapCursor);
     const mapEnd = lineEnd === -1 ? mappings.length : lineEnd;
     let column = 0;

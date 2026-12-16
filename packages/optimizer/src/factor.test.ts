@@ -54,3 +54,14 @@ it.each([
   const record = "{" + field + ',b:"y",c:"z"}';
   expect(factor("const data=[" + record + "," + record + "];")).toBeUndefined();
 });
+
+it("does not wrap impure const initializers in a pure IIFE when factoring their records", () => {
+  const rec = (n: string) => `{category:"validation",code:"${n}",message:"Invalid field ${n} value"}`;
+  const source = [
+    `export const x = freeze([${rec("a")}, ${rec("b")}, ${rec("c")}]);`,
+    `export const y = { side: fn(), items: [${rec("d")}, ${rec("e")}, ${rec("f")}] };`,
+  ].join("\n");
+  const result = factor(source);
+  expect(result).toBeDefined();
+  expect(result!.code).not.toContain("@__PURE__");
+});
