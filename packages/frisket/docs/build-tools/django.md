@@ -67,6 +67,8 @@ A page that extends it uses the class:
 
 Templates inside an app, as `blog/templates/`, are read only when `content` names them too, as `"blog/templates/**/*.html"`.
 
+A form Django renders, as `{{ form }}`, takes its classes from Django's own templates and code, which `content` does not name: `errorlist` on a list of errors, with `nonfield` for the errors of the whole form, and `helptext` on a field's help text. If your stylesheet styles them, add `keep: [".errorlist", ".nonfield", ".helptext"]`. [Classes a framework adds](../finding-classes.md#classes-a-framework-adds) lists others, htmx's among them.
+
 ## Check it
 
 Run `npx frisket build`. It prints the path and size of `static/app.css`, which holds the `.widget` rule and no `.gadget`. `python manage.py runserver` serves it at `/static/app.css`.

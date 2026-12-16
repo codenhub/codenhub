@@ -129,6 +129,18 @@ When the files build names from starts that overlap, as `d-` and `d-md-`, one wa
 
 A component library that builds its names inside `node_modules`, as react-bootstrap's `<Button variant="primary">` builds `btn-primary`, gets no warning, since `frisket` never reads that code; [Component libraries](frameworks/bootstrap.md#component-libraries) shows what to keep.
 
+## Classes a framework adds
+
+Some frameworks add classes from their own code, which sits in `node_modules`, an installed Python package, a gem, or a `vendor` folder, so `frisket` never sees the names and no warning says so. Name in [`keep`](configuration.md#keep) the ones your stylesheet styles:
+
+- **Angular forms** add `ng-valid`, `ng-invalid`, `ng-pending`, `ng-pristine`, `ng-dirty`, `ng-touched`, and `ng-untouched` to each control and its form, and `ng-submitted` to a submitted form: `".ng-{valid,invalid,pending,pristine,dirty,touched,untouched,submitted}"`.
+- **Vue Router's `<RouterLink>`**, and Nuxt's `<NuxtLink>`, add `router-link-active` to a link whose route is the current one or holds it, and `router-link-exact-active` to a link to the current route itself: `".router-link-{active,exact-active}"`. A link that sets `active-class` or `exact-active-class` writes its own names, which are found.
+- **Django forms** put `errorlist` on a list of errors, with `nonfield` beside it for the errors of the whole form and `nonform` for those of a formset, and `helptext` on a field's help text: `".errorlist"`, `".nonfield"`, `".nonform"`, `".helptext"`.
+- **Rails** wraps a form field that has errors in `<div class="field_with_errors">`: `".field_with_errors"`.
+- **htmx** adds `htmx-request` while a request runs, and `htmx-swapping`, `htmx-settling`, and `htmx-added` while it swaps new content in: `".htmx-{request,swapping,settling,added}"`. You write `htmx-indicator` yourself, so it is found.
+
+Laravel's `$users->links()` renders its pagination from views in `vendor/laravel/framework`, which a Laravel project's `.gitignore` leaves out, so their classes are not read. Name the view your pages use in `content`, as `"vendor/laravel/framework/src/Illuminate/Pagination/resources/views/tailwind.blade.php"` for the default, or `bootstrap-5.blade.php` in the same folder after `Paginator::useBootstrapFive()`. Or run `php artisan vendor:publish --tag=laravel-pagination`, which copies the views into `resources/views/vendor/pagination`, where they are read like your own.
+
 ## The routes read different files
 
 The command reads only what you name. The plugins read the whole project and let you name more.

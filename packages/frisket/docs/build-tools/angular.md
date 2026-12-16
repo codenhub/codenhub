@@ -60,6 +60,8 @@ Run `npx ng build`. The stylesheet in `dist/<project>/browser/` holds the `.widg
 
 **Keep `dist` and `.angular/cache` in `.gitignore`.** The plugin reads every file under the project that `.gitignore` does not exclude. The `.gitignore` of `ng new` already lists `/dist` and `/.angular/cache`; keep them there.
 
+**Name the form classes in `keep` if you style them.** Angular's forms add `ng-valid`, `ng-invalid`, `ng-touched`, and the rest to each control from Angular's own code, which the plugin does not read, so a rule such as `input.ng-invalid.ng-touched` is dropped. Add `keep: [".ng-{valid,invalid,pending,pristine,dirty,touched,untouched,submitted}"]`; [Classes a framework adds](../finding-classes.md#classes-a-framework-adds) says which element gets each.
+
 ## Next
 
 [Troubleshooting](../troubleshooting.md) starts from a rule that is missing or one that should be gone.
