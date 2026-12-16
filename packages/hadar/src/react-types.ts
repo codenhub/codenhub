@@ -100,8 +100,8 @@ export interface RouterProviderProps {
    * Announces each page change to screen readers in a polite live region. `false` turns it off; a function returns
    * the text.
    *
-   * @defaultValue reads `document.title` when it differs from the previous page's, then the first `<h1>`'s text,
-   * then the pathname
+   * @defaultValue reads `document.title` when it differs from the previous page's, then the first `<h1>`'s text, or
+   * the last one's while a modal is open, then the pathname
    */
   readonly announce?: false | ((state: RouterState) => string) | undefined;
   /** The nonce the page's Content Security Policy requires on the router's inline scripts, when rendered on a server. */

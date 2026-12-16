@@ -736,6 +736,114 @@ describe("useSearchState", () => {
     expect(navigation.historyUrls).toEqual(["https://app.test/?page=3"]);
   });
 
+  describe("when the delay runs out during a navigation", () => {
+    const phases = [
+      { phase: "its guard decides", guarded: true },
+      { phase: "its page renders", guarded: false },
+    ];
+
+    // A search box in the layout or on the home page, and a notes page whose guard or rendering waits on `gate`.
+    const searchApp = (place: "layout" | "home", guarded: boolean) => {
+      const gate = Promise.withResolvers<void>();
+      let write!: (value: string) => void;
+      const Search = (): ReactNode => {
+        const [q, setQ] = useSearchState("/", "q" as never, { debounce: 100 }) as unknown as [string, typeof write];
+        write = setQ;
+        return `search:${q} `;
+      };
+      const Notes = (): ReactNode => {
+        if (!guarded) {
+          use(gate.promise);
+        }
+        return "notes";
+      };
+      const Shell = (): ReactNode =>
+        createElement(Fragment, null, place === "layout" ? createElement(Search) : null, createElement(Outlet));
+      provide([
+        route(
+          "/",
+          { component: Shell, search: (query) => ({ q: query.get("q") ?? "", tab: query.get("tab") ?? "" }) },
+          (route) => [
+            route("/", { component: place === "home" ? Search : Home }),
+            route("/notes", { component: Notes, ...(guarded ? { guard: () => gate.promise } : {}) }),
+          ],
+        ),
+      ]);
+      return { gate, type: (value: string) => write(value) };
+    };
+
+    it.each(phases)("lets it finish while $phase, then writes over the page it showed", async ({ guarded }) => {
+      vi.useFakeTimers();
+      const app = searchApp("layout", guarded);
+      act(() => app.type("groceries"));
+      let finished!: Promise<unknown>;
+      await act(async () => {
+        finished = navigation.navigate("/notes?tab=posts").finished;
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(text()).toBe("search:groceries home");
+      await act(async () => app.gate.resolve());
+      await expect(finished).resolves.toMatchObject({ url: "https://app.test/notes?tab=posts" });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(navigation.currentEntry.url).toBe("https://app.test/notes?q=groceries&tab=posts");
+      expect(navigation.historyUrls).toEqual(["https://app.test/", "https://app.test/notes?q=groceries&tab=posts"]);
+      expect(text()).toBe("search:groceries notes");
+    });
+
+    it.each(phases)("writes nothing once it unmounts the hook while $phase", async ({ guarded }) => {
+      vi.useFakeTimers();
+      const app = searchApp("home", guarded);
+      act(() => app.type("groceries"));
+      let finished!: Promise<unknown>;
+      await act(async () => {
+        finished = navigation.navigate("/notes?tab=posts").finished;
+      });
+      const navigate = vi.spyOn(navigation, "navigate");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      await act(async () => app.gate.resolve());
+      await expect(finished).resolves.toMatchObject({ url: "https://app.test/notes?tab=posts" });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(navigate).not.toHaveBeenCalled();
+      expect(navigation.currentEntry.url).toBe("https://app.test/notes?tab=posts");
+    });
+
+    it.each(phases)("drops the write when Back starts while $phase, as it would before", async ({ guarded }) => {
+      vi.useFakeTimers();
+      const app = searchApp("layout", guarded);
+      await go("/?tab=old");
+      act(() => app.type("groceries"));
+      await act(async () => {
+        navigation.navigate("/notes?tab=posts").finished.catch(() => {});
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      let back!: Promise<unknown>;
+      await act(async () => {
+        back = navigation.back().finished;
+      });
+      await back;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(navigation.historyUrls).toEqual([
+        "https://app.test/",
+        "https://app.test/?tab=old",
+        "https://app.test/notes?tab=posts",
+      ]);
+      expect(navigation.currentEntry.url).toBe("https://app.test/?tab=old");
+      expect(text()).toBe("search: home");
+    });
+  });
+
   it("cancels an outstanding write on unmount", () => {
     vi.useFakeTimers();
     const set = setup(100);

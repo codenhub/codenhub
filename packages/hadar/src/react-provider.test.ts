@@ -10,6 +10,7 @@ import {
   Suspense,
   use,
   useContext,
+  useState,
   type ComponentType,
   type ReactNode,
 } from "react";
@@ -672,6 +673,63 @@ describe("pendingComponent", () => {
     }
   });
 
+  it.each([
+    {
+      place: "the route's",
+      route: { pendingComponent: (): ReactNode => "loading" },
+      provider: { pendingComponent: (): ReactNode => "app loading" },
+      around: "layout:",
+    },
+    { place: "the provider's", route: {}, provider: { pendingComponent: (): ReactNode => "loading" }, around: "" },
+  ])("waits $place delay and minimum for each later suspension of a page a navigation showed", async (spec) => {
+    // React hides the content a later suspension replaces rather than removing it.
+    const visible = (node: Node): string => {
+      if (node instanceof HTMLElement && (node.style.display === "none" || node.matches('[aria-live="polite"]'))) {
+        return "";
+      }
+      return node instanceof Text ? node.data : [...node.childNodes].map(visible).join("");
+    };
+    const text = (): string => visible(container);
+    const tabs = [deferred<string>(), deferred<string>()];
+    let setTab: (tab: number) => void = () => {};
+    const Tabs = (): ReactNode => {
+      const [tab, set] = useState(-1);
+      setTab = set;
+      return tab === -1 ? "start" : use((tabs[tab] as ReturnType<typeof deferred<string>>).promise);
+    };
+    const router = createRouter({
+      routes: [
+        route("/", { component: Layout }, (route) => [
+          route("/", { component: Home }),
+          route("/tabs", { component: Tabs, ...spec.route }),
+        ]),
+      ],
+    });
+    await act(async () => root.render(createElement(RouterProvider, { router, ...spec.provider })));
+    await go("/tabs");
+    expect(text()).toBe("layout:start");
+
+    // A state update of the page's own renders outside a transition, so the page suspends where it is on screen.
+    for (const [tab, result] of tabs.entries()) {
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await act(async () => setTab(tab));
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await advance(299);
+      expect(text()).toBe(spec.around);
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await advance(1);
+      expect(text()).toBe(`${spec.around}loading`);
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await act(async () => result.resolve(`tab ${tab}`));
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await advance(399);
+      expect(text()).toBe(`${spec.around}loading`);
+      // oxlint-disable-next-line no-await-in-loop -- one suspension after another
+      await advance(1);
+      expect(text()).toBe(`layout:tab ${tab}`);
+    }
+  });
+
   it("does not start timers for a route that renders immediately", () => {
     const timer = vi.spyOn(globalThis, "setTimeout");
     provide([route("/", { component: Home, pendingComponent: () => "loading" })]);
@@ -877,6 +935,42 @@ describe("announcer", () => {
     expect(announced()).toBe("/plain");
   });
 
+  it("announces the h1 of an open modal, not the first one of the page behind it", async () => {
+    const heading = (text: string): ReactNode => createElement("h1", null, text);
+    const router = createRouter({
+      routes: [
+        route("/", { component: Home }),
+        route("/notes", { component: () => createElement(Fragment, null, heading("All notes"), heading("Archived")) }),
+        route("/notes/:id", { component: () => heading("Note 1") }),
+      ],
+    });
+    const App = (): ReactNode => {
+      const { background } = useRouterState();
+      return [
+        createElement(Routes, { key: "page", view: background ?? undefined }),
+        background === null ? null : createElement(Routes, { key: "modal", skipShared: true }),
+      ];
+    };
+    render(createElement(RouterProvider, { router }, createElement(App)));
+    await go("/notes");
+    flushFrame();
+    expect(announced()).toBe("All notes");
+    let done: Promise<boolean> = Promise.resolve(true);
+    await act(async () => {
+      done = router.navigate(new URL("https://app.test/notes/1"), { background: true });
+    });
+    await done;
+    flushFrame();
+    expect(announced()).toBe("Note 1");
+    let finished: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      finished = navigation.back().finished;
+    });
+    await finished;
+    flushFrame();
+    expect(announced()).toBe("All notes");
+  });
+
   it("announces a title only when it differs from the one before", async () => {
     document.title = "Notes app";
     const Titled =
@@ -1055,6 +1149,43 @@ describe("Routes", () => {
       vi.stubGlobal("navigation", asNavigation(navigation));
       render(createElement(RouterProvider, { router: photos() }, createElement(Routes, { skipShared: true })));
       expect(text()).toBe("[/photos/1]photo /photos/1");
+    });
+
+    it.each([
+      { levels: "the layout", shell: true, notes: false, shown: "[/notes]notes:listshell caught broken" },
+      { levels: "the section", shell: false, notes: true, shown: "[/notes]notes:listnotes caught broken" },
+      { levels: "both, the closest", shell: true, notes: true, shown: "[/notes]notes:listnotes caught broken" },
+      { levels: "neither, the provider", shell: false, notes: false, shown: "app caught broken" },
+    ])("catches an error in the preview with the errorComponent of $levels it skipped", async (row) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const caught =
+        (by: string) =>
+        ({ error }: RouteErrorProps): ReactNode =>
+          `${by} caught ${(error as Error).message}`;
+      const Notes = (): ReactNode => createElement("div", null, "notes:", createElement(Outlet));
+      const router = createRouter({
+        routes: [
+          route("/", { component: Shell, ...(row.shell ? { errorComponent: caught("shell") } : {}) }, (route) => [
+            route("/", { component: Home }),
+            route(
+              "/notes",
+              { component: Notes, ...(row.notes ? { errorComponent: caught("notes") } : {}) },
+              (route) => [
+                route("/", { component: () => "list" }),
+                route("/:id/preview", {
+                  component: () => {
+                    throw new Error("broken");
+                  },
+                }),
+              ],
+            ),
+          ]),
+        ],
+      });
+      render(createElement(RouterProvider, { router, errorComponent: caught("app") }, createElement(Modal)));
+      await go("/notes");
+      await open(router, "https://app.test/notes/1/preview");
+      expect(text()).toBe(row.shown);
     });
   });
 

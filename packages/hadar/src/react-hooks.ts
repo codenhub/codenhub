@@ -13,9 +13,18 @@ import {
 import { RouterError } from "./errors";
 import { report } from "./inspect";
 import { getInternals } from "./internal";
-import { LevelContext, usePendingContext, useRouterContext, useStateContext, useViewContext } from "./react-context";
+import {
+  LevelContext,
+  type RenderedState,
+  usePendingContext,
+  useRenderedStateContext,
+  useRouterContext,
+  useStateContext,
+  useViewContext,
+} from "./react-context";
 import type { ActiveRoute } from "./react-types";
 import type {
+  AnyRouter,
   BlockedNavigation,
   Blocker,
   RegisteredRouter,
@@ -219,6 +228,35 @@ export function useBlocker(when: boolean | Blocker): BlockedNavigation | null {
   return state.blocked?.url === held ? state.blocked : null;
 }
 
+// Whether no navigation is under way: none waits on its guards, and React has committed the page the router stored.
+const isSettled = (router: AnyRouter, rendered: RenderedState): boolean => {
+  const state = router.getState();
+  return state.pending === null && rendered.get().location === state.location;
+};
+
+const nextChange = (router: AnyRouter, rendered: RenderedState): Promise<void> =>
+  new Promise((resolve) => {
+    const stops: (() => void)[] = [];
+    const done = (): void => {
+      for (const stop of stops) {
+        stop();
+      }
+      resolve();
+    };
+    stops.push(router.subscribe(done), rendered.subscribe(done));
+  });
+
+// Resolves once no navigation is under way. A navigation finishes in the microtasks after React commits its page, and a
+// navigation started before then would cancel it, so the check runs again in a later task.
+const untilSettled = async (router: AnyRouter, rendered: RenderedState): Promise<void> => {
+  while (!isSettled(router, rendered)) {
+    // oxlint-disable-next-line no-await-in-loop -- Each check needs the state the last change left.
+    await nextChange(router, rendered);
+    // oxlint-disable-next-line no-await-in-loop -- Each check needs the state the last change left.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+};
+
 type SearchStateValue<P extends string, K extends keyof RouteSearch<RegisteredRouter, P>> = RouteSearch<
   RegisteredRouter,
   P
@@ -226,8 +264,9 @@ type SearchStateValue<P extends string, K extends keyof RouteSearch<RegisteredRo
 
 /**
  * A search value of an active route as local state, such as for a search box: the setter updates the value at once
- * and writes the URL with a replace navigation after `debounce` milliseconds. While no write is pending, the value
- * follows the URL, such as after Back.
+ * and writes the URL with a replace navigation after `debounce` milliseconds, or, when a navigation is under way by
+ * then, once it is done, so the write never cancels it. While no write is pending, the value follows the URL, such as
+ * after Back.
  *
  * @param pattern - The route's full pattern.
  * @param key - The search key.
@@ -250,6 +289,7 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
 ] {
   type Value = SearchStateValue<P, K>;
   const router = useRouterContext("useSearchState()");
+  const rendered = useRenderedStateContext("useSearchState()");
   const { search, setSearch } = useRoute(pattern);
   const parsed = search[key];
   const debounce = options?.debounce ?? 0;
@@ -258,6 +298,8 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
     field: typeof field;
     value: Value;
     timer?: ReturnType<typeof setTimeout> | undefined;
+    // Set once the write starts its navigation. Until then, it waits on its timer or on a navigation under way.
+    sent?: boolean;
   };
   const [edit, setEdit] = useState<Edit | null>(null);
   // A second functional update in the same event must see the first, even before React renders it.
@@ -275,13 +317,13 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
   );
   // Back or Forward lands on another entry, which the waiting write would replace with the value typed on the one
   // left; it is dropped instead, and the value follows the entry. It is dropped once Back starts, since a write
-  // while its guards decide would cancel it.
+  // while its guards decide would cancel it, and a write waiting for a navigation that Back cancels is dropped too.
   useEffect(() => {
     const internals = getInternals(router);
     return router.subscribe((_state, committed) => {
       const kind = committed ?? internals.pendingKind();
       const waiting = pending.current;
-      if ((kind === "back" || kind === "forward") && waiting?.timer !== undefined) {
+      if ((kind === "back" || kind === "forward") && waiting && !waiting.sent) {
         clearTimeout(waiting.timer);
         pending.current = null;
         setEdit(null);
@@ -300,6 +342,15 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
       setEdit(write);
       const commit = async (): Promise<void> => {
         try {
+          // A write while a navigation is under way would cancel it. Once it is done, the write goes over the page it
+          // showed, unless the edit was replaced or dropped, or its component unmounted, meanwhile.
+          if (debounce > 0 && !isSettled(router, rendered)) {
+            await untilSettled(router, rendered);
+            if (pending.current !== write) {
+              return;
+            }
+          }
+          write.sent = true;
           // A computed property loses its key type. The setter takes the parsed type even for a custom parser.
           const update = { ...extra, [field.key]: value } as unknown as SearchValues<RegisteredRouter, P>;
           await field.setSearch(update, { replace: true });
@@ -322,7 +373,7 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
         void commit();
       }
     },
-    [field, debounce],
+    [field, debounce, router, rendered],
   );
   return [edit?.field === field ? edit.value : parsed, setValue];
 }

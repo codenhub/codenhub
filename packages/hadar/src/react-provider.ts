@@ -12,6 +12,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -119,6 +120,8 @@ const elementOf = (component: ComponentType): ReactElement => memo(elements, com
 interface PendingClock {
   delay?: Promise<void>;
   minimum?: Promise<void>;
+  // Set once the content has shown: a suspension after that is the page's own, not the navigation's.
+  shown?: boolean;
 }
 
 interface Timing extends Pick<RouterProviderProps, "pendingMs" | "pendingMinMs"> {
@@ -135,28 +138,31 @@ interface PendingProps {
   readonly children?: ReactNode;
 }
 
-function Placeholder({
-  clock,
-  timing,
-  component,
-}: {
+interface PlaceholderProps {
   readonly clock: PendingClock;
   readonly timing: Timing;
   readonly component: ComponentType;
-}): ReactNode {
+  readonly renderContent: () => void;
+}
+
+function Placeholder({ clock, timing, component, renderContent }: PlaceholderProps): ReactNode {
   const server = useSyncExternalStore(subscribeNothing, onClient, onServer);
   const { pendingMs = 300, pendingMinMs = 400, transition } = timing;
   // React discards a suspended mount on retry. Keep the delay with the transition so retries and enclosing
-  // fallbacks wait for the same timer, started by the closest route that suspended.
-  const start = transition ?? clock;
+  // fallbacks wait for the same timer, started by the closest route that suspended. Content that has shown keeps its
+  // own, since the transition's was spent on the navigation that showed it.
+  const start = transition && !clock.shown ? transition : clock;
   if (!server && (start.delay || pendingMs > 0)) {
     use((start.delay ??= wait(pendingMs)));
   }
   useLayoutEffect(() => {
-    if (pendingMinMs > 0) {
-      clock.minimum ??= wait(pendingMinMs);
+    if (pendingMinMs > 0 && !clock.minimum) {
+      clock.minimum = wait(pendingMinMs);
+      // React retries only the component that suspended, such as one whose own state changed, so the content renders
+      // again here to wait for the minimum.
+      renderContent();
     }
-  }, [clock, pendingMinMs]);
+  }, [clock, pendingMinMs, renderContent]);
   return elementOf(component);
 }
 
@@ -170,20 +176,31 @@ function Content({ clock, children }: { readonly clock: PendingClock; readonly c
   useLayoutEffect(() => {
     delete clock.delay;
     delete clock.minimum;
+    clock.shown = true;
   }, [clock]);
   return children;
 }
+
+// During a transition let the delay of a route new on screen suspend the navigation itself, keeping the previous page.
+// On the first page, and for a later suspension of content on screen, catch it here so only this slot is empty, even
+// when a parent has its own pending component. Decided as the fallback shows: the content may have shown since the
+// boundary last rendered.
+function Fallback({ isRoute, ...props }: PlaceholderProps & { readonly isRoute: boolean }): ReactNode {
+  const placeholder = createElement(Placeholder, props);
+  return isRoute && props.timing.transition && !props.clock.shown
+    ? placeholder
+    : createElement(Suspense, { fallback: null }, placeholder);
+}
+
+const increment = (count: number): number => count + 1;
 
 function PendingBoundary({ match, component, guarding, children }: PendingProps): ReactNode {
   const defaults = useContext(TimingContext);
   const { pendingMs = defaults.pendingMs, pendingMinMs = defaults.pendingMinMs } = match?.route.options ?? {};
   const [clock] = useState<PendingClock>({});
+  const [, renderContent] = useReducer(increment, 0);
   const timing = { pendingMs, pendingMinMs, transition: defaults.transition };
-  const placeholder = createElement(Placeholder, { clock, timing, component });
-  // During a transition let the delay suspend the navigation itself, keeping the previous page. On the first
-  // page catch it here so only this slot is empty, even when a parent has its own pending component.
-  const fallback =
-    match && defaults.transition ? placeholder : createElement(Suspense, { fallback: null }, placeholder);
+  const fallback = createElement(Fallback, { clock, timing, component, renderContent, isRoute: match !== undefined });
   return createElement(Suspense, { fallback }, guarding ? fallback : createElement(Content, { clock }, children));
 }
 
@@ -547,14 +564,13 @@ const VISUALLY_HIDDEN: CSSProperties = {
 };
 
 // The page's title when it differs from the last page's, since a title an app never changes names the site, not the
-// page; otherwise its first `<h1>`, then its pathname.
+// page; otherwise its first `<h1>`, or the last one while a modal is open, since the modal renders after the page
+// behind it; then its pathname.
 const pageText = (state: RouterState<AnyRouter>, lastTitle: string): string => {
   const title = document.title.trim();
-  return (
-    (title !== lastTitle && title) ||
-    document.querySelector("h1")?.textContent?.trim() ||
-    (state.location?.pathname ?? "")
-  );
+  const headings = document.querySelectorAll("h1");
+  const heading = state.background ? headings[headings.length - 1] : headings[0];
+  return (title !== lastTitle && title) || heading?.textContent?.trim() || (state.location?.pathname ?? "");
 };
 
 interface AnnouncerProps {
@@ -761,8 +777,9 @@ export function RouterProvider({
 }
 
 /**
- * Renders a route chain: the current one, or a view such as `useRouterState().background` behind a modal. Hooks
- * inside it read its chain.
+ * Renders a route chain: the current one, or a view such as `useRouterState().background` behind a modal.
+ * `useRoute`, `useMatch`, `useSearchState`, and `<Outlet>` inside it read its chain; `useRouterState` and
+ * `usePendingLocation` read the router's state.
  *
  * @throws {RouterError} `router.missing_provider` outside `RouterProvider`.
  */
@@ -774,7 +791,21 @@ export function Routes(props: RoutesProps): ReactNode {
   const chain =
     view === undefined ? (state.location === null ? null : { location: state.location, matches: state.matches }) : view;
   const first = props.skipShared && chain && state.background ? sharedLength(router, chain, state.background) : 0;
-  return createElement(ViewContext, { value: view ?? null }, renderLevel(router, chain, first));
+  let tree = renderLevel(router, chain, first);
+  // The skipped levels' boundaries are not rendered, so the closest one with an error component catches what the levels
+  // below throw, as it would in the whole chain.
+  const skipped = chain?.matches.slice(0, first) ?? [];
+  const caughtBy = skipped.findLastIndex((match) => match.route.options.errorComponent);
+  const errorComponent = skipped[caughtBy]?.route.options.errorComponent;
+  if (chain && errorComponent) {
+    const boundary = createElement(
+      RouteErrorBoundary,
+      { router, location: chain.location, fallback: errorComponent },
+      tree,
+    );
+    tree = createElement(LevelContext, { value: caughtBy }, boundary);
+  }
+  return createElement(ViewContext, { value: view ?? null }, tree);
 }
 
 // How many levels from the root `chain` shares with `background`: the same route with the same values for the params
