@@ -2,7 +2,7 @@
 title: Configuração
 description: O arquivo de configuração, os sources, content, keep, languages e output que ele lista, e css(file) para uma folha de estilos sua.
 order: 1
-source: 25cf2c3c8231af81463d7921cb32cf5760ce7c11
+source: 0f7b6fc22e81977fad62cdde2923f9c6387a48b1
 ---
 
 # Configuração
@@ -61,7 +61,7 @@ Para o comando, o arquivo também pode exportar uma lista de configurações, um
 
 ## `sources`
 
-`sources` lista as entradas, na ordem em que o CSS delas é escrito: uma folha de estilos pelo caminho dela, ou o source de um pacote. O comando e os plugins podem passar sem ela, como explica [Sem nenhum source](#sem-nenhum-source); o `build()` e o `frisket/browser` precisam de pelo menos um.
+`sources` lista as entradas, na ordem em que o CSS delas é escrito: uma folha de estilos pelo caminho dela, ou o source de um pacote. O comando e os plugins podem passar sem ela, como explica [Sem nenhum source](#sem-nenhum-source); o `build()`, o `frisket/browser` e cada configuração de uma [lista](#várias-folhas-de-estilos) precisam de pelo menos um.
 
 ```js
 import icons from "@codenhub/icons/frisket";
@@ -119,7 +119,7 @@ export default {
 
 O glob é comparado com o caminho de cada arquivo a partir da pasta da qual as entradas são lidas, então `!src/fixtures/**` deixa de fora essa pasta do projeto, e `!**/*.stories.*`, todas as stories dele. A ordem das entradas não importa, e nenhuma entrada traz de volta um arquivo que uma entrada `!` deixa de fora. `*` e `**` não casam um nome que começa com ponto, como nas outras entradas.
 
-Uma entrada `!` não nomeia nenhum arquivo a ler, então o comando ainda precisa de uma que nomeie. Uma entrada cujos arquivos uma entrada `!` deixa todos de fora falha, nomeando-a, assim como uma entrada `!` que nomeia uma pasta, já que um glob nomeia arquivos: escreva `!stories/**`, não `!stories`. Uma entrada `!` que não corresponde a nenhum arquivo não tem problema, então um mesmo arquivo de configuração serve a projetos que ainda não têm stories. Na linha de comando, coloque uma entrada `!` entre aspas simples, como em `-c '!**/*.stories.*'`, já que um Bash ou um Zsh interativo lê `!` entre aspas duplas como o histórico dele.
+Uma entrada `!` não nomeia nenhum arquivo a ler, então, só com entradas `!`, o comando lê o projeto, como os plugins, e deixa de fora os arquivos que casam com elas. Uma entrada cujos arquivos uma entrada `!` deixa todos de fora falha, nomeando-a, assim como uma entrada `!` que nomeia uma pasta, já que um glob nomeia arquivos: escreva `!stories/**`, não `!stories`. Uma entrada `!` que não corresponde a nenhum arquivo não tem problema, então um mesmo arquivo de configuração serve a projetos que ainda não têm stories. Na linha de comando, coloque uma entrada `!` entre aspas simples, como em `-c '!**/*.stories.*'`, já que um Bash ou um Zsh interativo lê `!` entre aspas duplas como o histórico dele.
 
 `content` precisa ser um array de strings, e nenhuma delas pode ser vazia; qualquer outra coisa falha, e o erro de um plugin mostra a forma certa. Um `!` sem glob depois dele, ou um segundo `!`, também falha.
 

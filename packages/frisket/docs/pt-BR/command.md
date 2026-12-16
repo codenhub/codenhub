@@ -2,7 +2,7 @@
 title: O comando
 description: Gere uma folha de estilos reduzida com o frisket build, descubra por que uma regra ficou ou saiu com o frisket why, e teste o que a redução removeu contra o seu HTML gerado com o frisket check.
 order: 3
-source: 9fe47db15808b64edc568a9c0bcc6af4a42010b7
+source: 50fedd3924e4a4ef560643a21b0be52512796c2e
 ---
 
 # O comando
@@ -163,7 +163,7 @@ Ele testa os seletores do [relatório](configuration.md#report), com o aninhamen
 A saída contém, em ordem:
 
 1. **O comentário de cabeçalho `/*! frisket */`.** Ele marca o arquivo como um que este comando escreveu, para que um build posterior possa substituí-lo e para que nenhuma rota o leia de volta em busca de classes. O `!` impede que um minificador o remova.
-2. **O CSS de cada source**, na ordem em que `sources` os lista. Um source que uma folha de estilos listada importa é escrito uma vez, onde estava esse `@import`, como os plugins o colocam: uma folha de estilos listada, reduzida, dentro dos blocos que as condições do import dela nomeiam, como `@layer vendor { … }` para `@import "./vendor.css" layer(vendor)`, e o source de um pacote do jeito que ele escreve o próprio CSS. Então um `@import "./vendor.css"` ou `@import "bootstrap"` no seu `app.css`, com ou sem o `~` do webpack ou o `npm:` do Parcel antes do nome do pacote, não carrega uma segunda cópia sem redução, e o `@import "@codenhub/styles"` não chega a um navegador que iria procurá-lo em `/@codenhub/styles` e encontrar um 404. Com [`bundle`](configuration.md#bundle), cada outro `@import` que alcança um arquivo segue o mesmo caminho, com o arquivo escrito inteiro quando `sources` não o lista, então só sobra um import de URL.
+2. **O CSS de cada source**, na ordem em que `sources` os lista. Um source que uma folha de estilos listada importa é escrito uma vez, onde estava esse `@import`, como os plugins o colocam: uma folha de estilos listada, reduzida, dentro dos blocos que as condições do import dela nomeiam, como `@layer vendor { … }` para `@import "./vendor.css" layer(vendor)`, e o source de um pacote do jeito que ele escreve o próprio CSS. Então um `@import "./vendor.css"` ou `@import "bootstrap"` no seu `app.css`, com ou sem o `~` do webpack, o `npm:` do Parcel ou o `pkg:` do Sass antes do nome do pacote, não carrega uma segunda cópia sem redução, e o `@import "@codenhub/styles"` não chega a um navegador que iria procurá-lo em `/@codenhub/styles` e encontrar um 404. Com [`bundle`](configuration.md#bundle), cada outro `@import` que alcança um arquivo segue o mesmo caminho, com o arquivo escrito inteiro quando `sources` não o lista, então só sobra um import de URL.
 
 Ele não escreve mais nada, nem uma ordem de camadas de cascata própria, então reduzir uma folha de estilos deixa as camadas dela na ordem em que ela as definiu. O source de um pacote que escreve em camadas declara a ordem delas no próprio CSS, como fazem o `@codenhub/styles` e o `@codenhub/icons`.
 
