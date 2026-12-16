@@ -1,0 +1,14 @@
+# @codenhub/webauthn
+
+> Server-side WebAuthn and passkey registration and sign-in checks on Web Crypto, for untrusted responses. The package is experimental.
+
+This version is a scaffold with no usable API. Once built, it will build the
+options a browser's `navigator.credentials.create()` and `.get()` take, check
+the responses against every step the WebAuthn specification requires, and
+return the credential record to store, on Node.js, Cloudflare Workers, Deno and
+Bun. It stores nothing: the caller keeps challenges and credentials.
+
+## Documentation
+
+- [Documentation overview](docs/index.md): Scope, stability, entrypoint, and
+  navigation.

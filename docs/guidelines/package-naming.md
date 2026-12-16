@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-18
+last_updated: 2026-12-16
 scope: How CodenHub's packages are named and titled under the Coden brand.
 ---
 
@@ -82,6 +82,7 @@ This table resolves the _displayed_ name only. Whether the npm package name and 
 | `theme`      | Neutral, system | `ThemeSystem`     |                                                                                                                                   |
 | `toaster`    | Neutral, plain  | `Toaster`         | Singular concrete noun; reads as a name unfused, same reasoning as `Kbd`. Package and folder already renamed to match.            |
 | `validation` | Neutral, kit    | `ValidationKit`   |                                                                                                                                   |
+| `webauthn`   | Neutral, kit    | `WebAuthnKit`     | Fused like `JwtKit`, keeping the capital A of the standard's name.                                                                |
 
 Plugins (`plugins/vite/add-loader`, `plugins/vite/defer-css`) are exceptions to this table: their npm names already follow their host ecosystem's own plugin-naming convention (`vite-plugin-*`), which takes precedence over the vocabulary above. Their existing `codenhub.label` values (`Vite Add Loader`, `Vite Deferred CSS`) already follow that convention and stay unchanged.
 
