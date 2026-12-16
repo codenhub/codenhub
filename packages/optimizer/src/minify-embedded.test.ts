@@ -60,4 +60,34 @@ describe("minifyEmbedded", () => {
 
     expect(minifyEmbedded(source)).toBeUndefined();
   });
+
+  it("preserves CSS descendant pseudo-selectors, custom property spaces, and JS ASI newlines", () => {
+    const cssSource = [
+      "export const STYLES = `",
+      "  /* long stylesheet comment to exceed the minimum savings threshold cleanly */",
+      "  .panel :hover { color: red; }",
+      "  .panel :not(.active) { opacity: 0.5; }",
+      "  .panel ::before { --flag:  ; content: ''; }",
+      "`;",
+    ].join("\n");
+    const cssResult = minifyEmbedded(cssSource);
+    expect(cssResult).toBeDefined();
+    expect(cssResult!.code).toContain(".panel :hover{color:red}");
+    expect(cssResult!.code).toContain(".panel :not(.active){opacity:0.5}");
+    expect(cssResult!.code).toContain(".panel ::before{--flag: ;content:''}");
+
+    const jsSource = [
+      "export const SCRIPT = `",
+      "  (() => {",
+      "    // padding comment exceeding thirty two bytes when stripped from this inline script",
+      "    const value = 1;",
+      "    return",
+      "    value;",
+      "  })();",
+      "`;",
+    ].join("\n");
+    const jsResult = minifyEmbedded(jsSource);
+    expect(jsResult).toBeDefined();
+    expect(jsResult!.code).toMatch(/return\nvalue/u);
+  });
 });

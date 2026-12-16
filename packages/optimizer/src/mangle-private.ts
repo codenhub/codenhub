@@ -97,13 +97,62 @@ export function manglePrivate(
     return undefined;
   }
 
-  // Scan the entire module for subclass bases, non-`this` property accesses, and computed string keys.
+  const localClassNames = new Set(classes.map((item) => item.name));
+  const escapedClasses = new Set<string>();
+  const instanceVars = new Map<string, string>();
+
+  // Scan the entire module for subclass bases, escaping class/instance references, non-`this` accesses, and string keys.
   for (const statement of statements) {
     walkAll(statement as unknown as AnyNode, (node, parent, parentKey) => {
       if ((node.type === "ClassDeclaration" || node.type === "ClassExpression") && node.superClass) {
         const sup = node.superClass as AnyNode;
         if (sup.type === "Identifier") {
           extended.add(sup.name as string);
+        }
+      }
+      if (node.type === "Identifier" && localClassNames.has(node.name as string)) {
+        const isDeclId =
+          ((parent?.type === "ClassDeclaration" || parent?.type === "ClassExpression") && parentKey === "id") ||
+          (parent?.type === "VariableDeclarator" &&
+            parentKey === "id" &&
+            (parent.init as AnyNode | null)?.type === "ClassExpression");
+        const isPropName =
+          (parent?.type === "MemberExpression" && parentKey === "property" && !parent.computed) ||
+          (parent?.type === "Property" && parentKey === "key" && !parent.computed && !parent.shorthand) ||
+          ((parent?.type === "MethodDefinition" || parent?.type === "PropertyDefinition") &&
+            parentKey === "key" &&
+            !parent.computed);
+        const isAllowedUse =
+          isDeclId ||
+          isPropName ||
+          (parent?.type === "NewExpression" && parentKey === "callee") ||
+          (parent?.type === "BinaryExpression" && parent.operator === "instanceof" && parentKey === "right");
+        if (!isAllowedUse) {
+          escapedClasses.add(node.name as string);
+        }
+      }
+      if (
+        node.type === "NewExpression" &&
+        (node.callee as AnyNode).type === "Identifier" &&
+        localClassNames.has((node.callee as AnyNode).name as string)
+      ) {
+        const className = (node.callee as AnyNode).name as string;
+        if (
+          parent?.type === "VariableDeclarator" &&
+          parentKey === "init" &&
+          (parent.id as AnyNode).type === "Identifier" &&
+          !exported.has((parent.id as AnyNode).name as string)
+        ) {
+          const varName = (parent.id as AnyNode).name as string;
+          const prev = instanceVars.get(varName);
+          if (prev && prev !== className) {
+            escapedClasses.add(prev);
+            escapedClasses.add(className);
+          } else {
+            instanceVars.set(varName, className);
+          }
+        } else {
+          escapedClasses.add(className);
         }
       }
       if (node.type === "MemberExpression" && !node.computed && (node.property as AnyNode).type === "Identifier") {
@@ -130,12 +179,48 @@ export function manglePrivate(
     });
   }
 
+  if (instanceVars.size > 0) {
+    for (const statement of statements) {
+      walkAll(statement as unknown as AnyNode, (node, parent, parentKey) => {
+        if (node.type !== "Identifier") {
+          return;
+        }
+        const className = instanceVars.get(node.name as string);
+        if (!className) {
+          return;
+        }
+        const isDeclId = parent?.type === "VariableDeclarator" && parentKey === "id";
+        const isPropName =
+          (parent?.type === "MemberExpression" && parentKey === "property" && !parent.computed) ||
+          (parent?.type === "Property" && parentKey === "key" && !parent.computed && !parent.shorthand) ||
+          ((parent?.type === "MethodDefinition" || parent?.type === "PropertyDefinition") &&
+            parentKey === "key" &&
+            !parent.computed);
+        const isConfinedUse =
+          isDeclId ||
+          isPropName ||
+          (parent?.type === "MemberExpression" && parentKey === "object" && !parent.computed) ||
+          (parent?.type === "UnaryExpression" && (parent.operator === "!" || parent.operator === "typeof")) ||
+          (parent?.type === "BinaryExpression" &&
+            (parent.operator === "===" ||
+              parent.operator === "!==" ||
+              parent.operator === "==" ||
+              parent.operator === "!=" ||
+              parent.operator === "instanceof")) ||
+          ((parent?.type === "IfStatement" || parent?.type === "ConditionalExpression") && parentKey === "test");
+        if (!isConfinedUse) {
+          escapedClasses.add(className);
+        }
+      });
+    }
+  }
+
   const edits: { start: number; end: number; replacement: string }[] = [];
   const mangledClasses: string[] = [];
   let totalMembers = 0;
 
   for (const { name, node } of classes) {
-    if (exported.has(name) || extended.has(name)) {
+    if (exported.has(name) || extended.has(name) || escapedClasses.has(name) || node.superClass) {
       continue;
     }
     const body = node.body as AnyNode;
@@ -143,16 +228,18 @@ export function manglePrivate(
     const declaredMethods = new Map<string, AnyNode[]>();
     const declaredFields = new Map<string, AnyNode>();
     const assignedFields = new Set<string>();
+    const existingPrivate = new Set<string>();
     const thisRefs = new Map<string, AnyNode[]>();
     const reboundProps = new Set<string>();
     let unsafe = false;
 
     for (const member of members) {
-      if (member.static || member.computed) {
+      const key = member.key as AnyNode | undefined;
+      if (key?.type === "PrivateIdentifier") {
+        existingPrivate.add(key.name as string);
         continue;
       }
-      const key = member.key as AnyNode;
-      if (key.type !== "Identifier") {
+      if (member.static || member.computed || !key || key.type !== "Identifier") {
         continue;
       }
       const propName = key.name as string;
@@ -165,13 +252,24 @@ export function manglePrivate(
       }
     }
 
-    // Walk inside class members tracking whether `this` is rebound by a nested regular function.
+    // Walk inside class members tracking whether `this` is rebound by a nested regular function, class, or static block.
     function scanClassBody(current: AnyNode, rebound: boolean, parent?: AnyNode, parentKey?: string): void {
       if (current.type === "Identifier" && current.name === "eval") {
         unsafe = true;
         return;
       }
       if (current.type === "WithStatement") {
+        unsafe = true;
+        return;
+      }
+      if (current.type === "PrivateIdentifier") {
+        existingPrivate.add(current.name as string);
+      }
+      if (
+        !rebound &&
+        current.type === "ThisExpression" &&
+        !(parent?.type === "MemberExpression" && parentKey === "object" && !parent.computed)
+      ) {
         unsafe = true;
         return;
       }
@@ -183,7 +281,7 @@ export function manglePrivate(
       ) {
         const prop = current.property as AnyNode;
         const propName = prop.name as string;
-        if (rebound) {
+        if (rebound || (parent?.type === "UnaryExpression" && parent.operator === "delete")) {
           reboundProps.add(propName);
         } else {
           const list = thisRefs.get(propName) ?? [];
@@ -197,6 +295,8 @@ export function manglePrivate(
       const nextRebound =
         rebound ||
         current.type === "FunctionDeclaration" ||
+        current.type === "ClassDeclaration" ||
+        current.type === "ClassExpression" ||
         (current.type === "FunctionExpression" && parent?.type !== "MethodDefinition");
       for (const [key, value] of Object.entries(current)) {
         if (key === "type" || key === "start" || key === "end") {
@@ -211,7 +311,7 @@ export function manglePrivate(
     }
 
     for (const member of members) {
-      scanClassBody(member, false);
+      scanClassBody(member, Boolean(member.static || member.type === "StaticBlock"));
     }
     if (unsafe) {
       continue;
@@ -223,6 +323,7 @@ export function manglePrivate(
       if (
         propName.length <= 2 ||
         RESERVED_MEMBERS.has(propName) ||
+        existingPrivate.has(propName) ||
         externalProps.has(propName) ||
         stringProps.has(propName) ||
         reboundProps.has(propName)

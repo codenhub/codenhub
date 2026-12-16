@@ -52,9 +52,26 @@ function minifyCss(input: string): string {
       i += 1;
       continue;
     }
-    if ("{}:;,>~".includes(ch)) {
+    if ("{};,>~".includes(ch)) {
+      if (ch === ";" && pendingSpace && out.endsWith(":")) {
+        // Preserve whitespace-only custom property values (e.g. `--flag: ;`).
+        const propStart = Math.max(out.lastIndexOf("{"), out.lastIndexOf(";")) + 1;
+        if (out.slice(propStart).startsWith("--")) {
+          out += " ";
+        }
+      }
       if (ch === "}" && out.endsWith(";")) {
         out = out.slice(0, -1);
+      }
+      pendingSpace = false;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === ":") {
+      // Keep leading whitespace before `:` so descendant pseudo-selectors (`.a :hover`) stay distinct.
+      if (pendingSpace && out.length > 0 && !"{}:;,>~(".includes(out[out.length - 1])) {
+        out += " ";
       }
       pendingSpace = false;
       out += ch;
@@ -93,7 +110,9 @@ function stripJsWhitespaceAndComments(input: string): string {
       continue;
     }
     if (ch === '"' || ch === "'" || ch === "`") {
-      if (pendingSpace && out.length > 0 && /[\w$)]$/u.test(out)) {
+      if (pendingNewline && out.length > 0 && !"{};,([:".includes(out[out.length - 1])) {
+        out += "\n";
+      } else if (pendingSpace && out.length > 0 && /[\w$)]$/u.test(out)) {
         out += " ";
       }
       pendingSpace = false;
@@ -137,7 +156,7 @@ function stripJsWhitespaceAndComments(input: string): string {
         (prev === "-" && ch === "-") ||
         (pendingNewline && !"{};,([".includes(prev) && !"}]);,.".includes(ch));
       if (needSep) {
-        out += pendingNewline && !(/[\w$]/u.test(prev) && /[\w$]/u.test(ch)) ? "\n" : " ";
+        out += pendingNewline ? "\n" : " ";
       }
     }
     pendingSpace = false;
@@ -177,7 +196,7 @@ function tryMinifyEmbedded(raw: string): string | undefined {
 }
 
 function formatLiteral(text: string): string {
-  if (!text.includes("`") && !text.includes("${") && !text.includes("\\")) {
+  if (!text.includes("`") && !text.includes("${") && !text.includes("\\") && !text.includes("\r")) {
     return "`" + text + "`";
   }
   return JSON.stringify(text);

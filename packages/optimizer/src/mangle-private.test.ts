@@ -66,4 +66,41 @@ describe("manglePrivate", () => {
 
     expect(manglePrivate(source)).toBeUndefined();
   });
+
+  it("skips escaping instances, subclasses, static members, nested classes, delete, and #private collisions", () => {
+    const escaping = [
+      "class Result {",
+      "  constructor(value, error) { this.value = value; this.error = error; }",
+      "  isOk() { return this.error === null; }",
+      "}",
+      "export function createResult(v) { return new Result(v, null); }",
+    ].join("\n");
+    expect(manglePrivate(escaping)).toBeUndefined();
+
+    const unsafeThis = [
+      "class Bag {",
+      "  constructor() { this.alpha = 1; this.beta = 2; }",
+      "  clone() { return { ...this }; }",
+      "}",
+      "const bag = new Bag();",
+      "export const run = () => bag.clone();",
+    ].join("\n");
+    expect(manglePrivate(unsafeThis)).toBeUndefined();
+
+    const collisionAndDelete = [
+      "class Cache {",
+      "  #state = 0;",
+      "  constructor() { this.state = 1; this.cached = 2; this.alpha = 3; this.beta = 4; }",
+      "  clear() { delete this.cached; return this.#state + this.state + this.alpha + this.beta; }",
+      "}",
+      "const cache = new Cache();",
+      "export const run = () => cache.clear();",
+    ].join("\n");
+    const result = manglePrivate(collisionAndDelete);
+    expect(result).toBeDefined();
+    expect(result!.code).toContain("delete this.cached");
+    expect(result!.code).toContain("this.state");
+    expect(result!.code).toContain("#alpha");
+    expect(result!.code).toContain("#beta");
+  });
 });

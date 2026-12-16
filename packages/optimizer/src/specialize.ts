@@ -79,6 +79,10 @@ function typeofKnown(value: Known): string | undefined {
   }
 }
 
+function isObjectProtoProp(name: string): boolean {
+  return name === "__proto__" || name in Object.prototype;
+}
+
 function bindPattern(
   pattern: AnyNode,
   value: Known,
@@ -131,7 +135,19 @@ function bindPattern(
         if (name === null) {
           return false;
         }
-        const member = value.kind === "emptyObj" ? UNDEF : (value.props.get(name) ?? UNDEF);
+        const member =
+          value.kind === "emptyObj"
+            ? isObjectProtoProp(name)
+              ? UNKNOWN
+              : UNDEF
+            : value.props.has(name)
+              ? value.props.get(name)!
+              : isObjectProtoProp(name)
+                ? UNKNOWN
+                : UNDEF;
+        if (member.kind === "unknown") {
+          return false;
+        }
         if (!bindPattern(prop.value as AnyNode, member, env, helpers, depth)) {
           return false;
         }
@@ -172,10 +188,10 @@ function evalExpr(node: AnyNode, env: Map<string, Known>, helpers: Map<string, H
       return { kind: "prim", value: text };
     }
     case "UnaryExpression": {
-      if (node.operator === "void") {
-        return UNDEF;
-      }
       const arg = evalExpr(node.argument as AnyNode, env, helpers, depth);
+      if (node.operator === "void") {
+        return arg.kind === "unknown" ? UNKNOWN : UNDEF;
+      }
       if (node.operator === "!") {
         const truth = truthiness(arg);
         return truth === undefined ? UNKNOWN : { kind: "prim", value: !truth };
@@ -265,10 +281,13 @@ function evalExpr(node: AnyNode, env: Map<string, Known>, helpers: Map<string, H
         return node.optional ? UNDEF : UNKNOWN;
       }
       if (obj.kind === "emptyObj") {
-        return UNDEF;
+        return isObjectProtoProp(propName) ? UNKNOWN : UNDEF;
       }
       if (obj.kind === "obj") {
-        return obj.props.get(propName) ?? UNDEF;
+        if (obj.props.has(propName)) {
+          return obj.props.get(propName)!;
+        }
+        return isObjectProtoProp(propName) ? UNKNOWN : UNDEF;
       }
       if (obj.kind === "arr" && propName === "length") {
         return { kind: "prim", value: obj.items.length };
@@ -297,10 +316,14 @@ function evalExpr(node: AnyNode, env: Map<string, Known>, helpers: Map<string, H
         const key = prop.key as AnyNode;
         const name =
           key.type === "Identifier" ? (key.name as string) : key.type === "Literal" ? String(key.value) : null;
-        if (name === null) {
+        if (name === null || name === "__proto__") {
           return UNKNOWN;
         }
-        props.set(name, evalExpr(prop.value as AnyNode, env, helpers, depth));
+        const value = evalExpr(prop.value as AnyNode, env, helpers, depth);
+        if (value.kind === "unknown") {
+          return UNKNOWN;
+        }
+        props.set(name, value);
       }
       return props.size === 0 ? { kind: "emptyObj", frozen: false } : { kind: "obj", props };
     }
@@ -310,7 +333,11 @@ function evalExpr(node: AnyNode, env: Map<string, Known>, helpers: Map<string, H
         if (!el || el.type === "SpreadElement") {
           return UNKNOWN;
         }
-        items.push(evalExpr(el, env, helpers, depth));
+        const value = evalExpr(el, env, helpers, depth);
+        if (value.kind === "unknown") {
+          return UNKNOWN;
+        }
+        items.push(value);
       }
       return { kind: "arr", items };
     }
@@ -324,9 +351,13 @@ function evalExpr(node: AnyNode, env: Map<string, Known>, helpers: Map<string, H
       }
       const callee = node.callee as AnyNode;
       if (callee.type === "Identifier") {
-        const helper = helpers.get(callee.name as string);
+        const helperName = callee.name as string;
+        const helper = !env.has(helperName) ? helpers.get(helperName) : undefined;
         if (helper && depth < 5) {
           const evalArgs = args.map((arg) => evalExpr(arg, env, helpers, depth));
+          if (evalArgs.some((arg) => arg.kind === "unknown")) {
+            return UNKNOWN;
+          }
           const result = evalHelper(helper, evalArgs, helpers, depth + 1);
           return result?.ok ? result.value : UNKNOWN;
         }
@@ -415,11 +446,16 @@ function evalExpr(node: AnyNode, env: Map<string, Known>, helpers: Map<string, H
           }
         }
         if (receiver.kind === "arr" && receiver.items.length === 0) {
-          if (method === "some") {
-            return { kind: "prim", value: false };
-          }
-          if (method === "find") {
-            return UNDEF;
+          const first = args[0];
+          const callable = first && (first.type === "ArrowFunctionExpression" || first.type === "FunctionExpression");
+          const restPure = args.slice(1).every((arg) => evalExpr(arg, env, helpers, depth).kind !== "unknown");
+          if (callable && restPure) {
+            if (method === "some") {
+              return { kind: "prim", value: false };
+            }
+            if (method === "find") {
+              return UNDEF;
+            }
           }
         }
       }
@@ -472,7 +508,7 @@ function evalBlock(
       case "VariableDeclaration": {
         for (const decl of stmt.declarations as AnyNode[]) {
           const val = decl.init ? evalExpr(decl.init as AnyNode, env, helpers, depth) : UNDEF;
-          if (!bindPattern(decl.id as AnyNode, val, env, helpers, depth)) {
+          if (val.kind === "unknown" || !bindPattern(decl.id as AnyNode, val, env, helpers, depth)) {
             return undefined;
           }
         }
@@ -521,11 +557,16 @@ function evalBlock(
       }
       case "ExpressionStatement": {
         const expr = stmt.expression as AnyNode;
-        if (expr.type === "CallExpression" && (expr.callee as AnyNode).type === "Identifier") {
-          const helper = helpers.get((expr.callee as AnyNode).name as string);
-          if (helper && depth < 5) {
-            const evalArgs = (expr.arguments as AnyNode[]).map((arg) => evalExpr(arg, env, helpers, depth));
-            if (evalHelper(helper, evalArgs, helpers, depth + 1)?.ok) {
+        if (expr.type === "CallExpression" && !expr.optional && (expr.callee as AnyNode).type === "Identifier") {
+          const args = expr.arguments as AnyNode[];
+          const helperName = (expr.callee as AnyNode).name as string;
+          const helper = !env.has(helperName) ? helpers.get(helperName) : undefined;
+          if (helper && depth < 5 && !args.some((arg) => arg.type === "SpreadElement")) {
+            const evalArgs = args.map((arg) => evalExpr(arg, env, helpers, depth));
+            if (
+              !evalArgs.some((arg) => arg.kind === "unknown") &&
+              evalHelper(helper, evalArgs, helpers, depth + 1)?.ok
+            ) {
               break;
             }
           }
@@ -556,25 +597,53 @@ function evalBlock(
   return { returned: false, value: UNDEF };
 }
 
-function collectUsedIdentifiers(node: AnyNode, target: Set<string>): void {
-  if (node.type === "Identifier") {
-    target.add(node.name as string);
-    return;
+function serializePrimitive(value: string | number | boolean | null): string | undefined {
+  if (typeof value === "number" && (!Number.isFinite(value) || Object.is(value, -0))) {
+    return undefined;
   }
-  for (const [key, value] of Object.entries(node)) {
-    if (key === "type" || key === "start" || key === "end") {
-      continue;
-    }
-    if (node.type === "MemberExpression" && key === "property" && !node.computed) {
-      continue;
-    }
-    if (node.type === "Property" && key === "key" && !node.computed && !node.shorthand) {
-      continue;
-    }
-    for (const item of Array.isArray(value) ? value : [value]) {
-      if (item && typeof item === "object" && typeof (item as AnyNode).type === "string") {
-        collectUsedIdentifiers(item as AnyNode, target);
+  return JSON.stringify(value);
+}
+
+function collectPatternBindingNames(pattern: AnyNode, target: Set<string>): void {
+  switch (pattern.type) {
+    case "Identifier":
+      target.add(pattern.name as string);
+      break;
+    case "AssignmentPattern":
+      collectPatternBindingNames(pattern.left as AnyNode, target);
+      break;
+    case "RestElement":
+      collectPatternBindingNames(pattern.argument as AnyNode, target);
+      break;
+    case "ArrayPattern":
+      for (const el of pattern.elements as (AnyNode | null)[]) {
+        if (el) {
+          collectPatternBindingNames(el, target);
+        }
       }
+      break;
+    case "ObjectPattern":
+      for (const prop of pattern.properties as AnyNode[]) {
+        if (prop.type === "RestElement") {
+          collectPatternBindingNames(prop.argument as AnyNode, target);
+        } else {
+          collectPatternBindingNames(prop.value as AnyNode, target);
+        }
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+function collectBlockBindingNames(statements: AnyNode[], target: Set<string>): void {
+  for (const stmt of statements) {
+    if (stmt.type === "VariableDeclaration") {
+      for (const decl of stmt.declarations as AnyNode[]) {
+        collectPatternBindingNames(decl.id as AnyNode, target);
+      }
+    } else if ((stmt.type === "FunctionDeclaration" || stmt.type === "ClassDeclaration") && stmt.id) {
+      target.add((stmt.id as AnyNode).name as string);
     }
   }
 }
@@ -585,17 +654,25 @@ function rewriteReturnExpr(
   env: Map<string, Known>,
   freshNames: Set<string>,
   helpers: Map<string, HelperFn>,
-): { text: string; simplified: boolean; usedFresh: Set<string> } {
+): { text: string; simplified: boolean; usedFresh: Set<string> } | undefined {
   let simplified = false;
+  let failed = false;
   const usedFresh = new Set<string>();
   const edits: { start: number; end: number; replacement: string }[] = [];
 
-  function walk(current: AnyNode, parent?: AnyNode, parentKey?: string): void {
-    if (current.type === "ConditionalExpression") {
+  function walk(current: AnyNode, shadowed: Set<string>, parent?: AnyNode, parentKey?: string): void {
+    if (failed) {
+      return;
+    }
+    if (shadowed.size === 0 && current.type === "ConditionalExpression") {
       const test = truthiness(evalExpr(current.test as AnyNode, env, helpers, 0));
       if (test !== undefined) {
         const branch = (test ? current.consequent : current.alternate) as AnyNode;
         const inner = rewriteReturnExpr(branch, code, env, freshNames, helpers);
+        if (!inner) {
+          failed = true;
+          return;
+        }
         for (const name of inner.usedFresh) {
           usedFresh.add(name);
         }
@@ -607,17 +684,32 @@ function rewriteReturnExpr(
     if (current.type === "Identifier") {
       if (
         (parent?.type === "MemberExpression" && parentKey === "property" && !parent.computed) ||
-        (parent?.type === "Property" && parentKey === "key" && !parent.computed && !parent.shorthand)
+        (parent?.type === "Property" && parentKey === "key" && !parent.computed && !parent.shorthand) ||
+        ((parent?.type === "MethodDefinition" || parent?.type === "PropertyDefinition") &&
+          parentKey === "key" &&
+          !parent.computed) ||
+        (parent?.type === "VariableDeclarator" && parentKey === "id") ||
+        ((parent?.type === "FunctionDeclaration" ||
+          parent?.type === "FunctionExpression" ||
+          parent?.type === "ClassDeclaration" ||
+          parent?.type === "ClassExpression") &&
+          parentKey === "id")
       ) {
         return;
       }
       const name = current.name as string;
+      if (shadowed.has(name)) {
+        return;
+      }
       if (freshNames.has(name)) {
         usedFresh.add(name);
         return;
       }
-      const known = env.get(name);
-      if (known?.kind === "undef") {
+      if (!env.has(name)) {
+        return;
+      }
+      const known = env.get(name)!;
+      if (known.kind === "undef") {
         const replacement = parent?.type === "Property" && parent.shorthand ? `${name}: void 0` : "void 0";
         const start = parent?.type === "Property" && parent.shorthand ? parent.start : current.start;
         const end = parent?.type === "Property" && parent.shorthand ? parent.end : current.end;
@@ -625,16 +717,52 @@ function rewriteReturnExpr(
         simplified = true;
         return;
       }
+      if (known.kind === "prim") {
+        const lit = serializePrimitive(known.value);
+        if (lit !== undefined) {
+          const replacement = parent?.type === "Property" && parent.shorthand ? `${name}: ${lit}` : lit;
+          const start = parent?.type === "Property" && parent.shorthand ? parent.start : current.start;
+          const end = parent?.type === "Property" && parent.shorthand ? parent.end : current.end;
+          edits.push({ start, end, replacement });
+          simplified = true;
+          return;
+        }
+      }
+      failed = true;
       return;
     }
+
+    let nextShadowed = shadowed;
     if (
       current.type === "FunctionExpression" ||
       current.type === "ArrowFunctionExpression" ||
       current.type === "FunctionDeclaration"
     ) {
-      collectUsedIdentifiers(current, usedFresh);
-      return;
+      nextShadowed = new Set(shadowed);
+      if (current.id && typeof (current.id as AnyNode).name === "string") {
+        nextShadowed.add((current.id as AnyNode).name as string);
+      }
+      for (const param of current.params as AnyNode[]) {
+        collectPatternBindingNames(param, nextShadowed);
+      }
+    } else if (current.type === "BlockStatement") {
+      nextShadowed = new Set(shadowed);
+      collectBlockBindingNames(current.body as AnyNode[], nextShadowed);
+    } else if (current.type === "CatchClause" && current.param) {
+      nextShadowed = new Set(shadowed);
+      collectPatternBindingNames(current.param as AnyNode, nextShadowed);
+    } else if (
+      (current.type === "ForStatement" || current.type === "ForInStatement" || current.type === "ForOfStatement") &&
+      ((current.init as AnyNode | undefined)?.type === "VariableDeclaration" ||
+        (current.left as AnyNode | undefined)?.type === "VariableDeclaration")
+    ) {
+      nextShadowed = new Set(shadowed);
+      const declNode = (current.init ?? current.left) as AnyNode;
+      for (const decl of declNode.declarations as AnyNode[]) {
+        collectPatternBindingNames(decl.id as AnyNode, nextShadowed);
+      }
     }
+
     for (const [key, value] of Object.entries(current)) {
       if (key === "type" || key === "start" || key === "end") {
         continue;
@@ -642,15 +770,28 @@ function rewriteReturnExpr(
       if (current.type === "Property" && key === "key" && current.shorthand) {
         continue;
       }
+      if (
+        (current.type === "VariableDeclarator" && key === "id") ||
+        ((current.type === "FunctionDeclaration" ||
+          current.type === "FunctionExpression" ||
+          current.type === "ArrowFunctionExpression") &&
+          key === "params") ||
+        (current.type === "CatchClause" && key === "param")
+      ) {
+        continue;
+      }
       for (const item of Array.isArray(value) ? value : [value]) {
         if (item && typeof item === "object" && typeof (item as AnyNode).type === "string") {
-          walk(item as AnyNode, current, key);
+          walk(item as AnyNode, nextShadowed, current, key);
         }
       }
     }
   }
 
-  walk(node);
+  walk(node, new Set());
+  if (failed) {
+    return undefined;
+  }
   edits.sort((a, b) => a.start - b.start);
   let text = "";
   let offset = node.start;
@@ -768,7 +909,7 @@ function deriveZeroArgHelper(
   }
   const freshNames = new Set(freshDecls.keys());
   const rewritten = rewriteReturnExpr(returnStmt.argument as AnyNode, code, env, freshNames, helpers);
-  if (!eliminated && !rewritten.simplified) {
+  if (!rewritten || (!eliminated && !rewritten.simplified)) {
     return undefined;
   }
   const prelude = [...freshDecls.entries()]
@@ -917,7 +1058,7 @@ function inspectEntry(code: string) {
 }
 
 /** Hide derived zero-arg helpers behind a facade so namespace imports keep exactly their original keys. */
-export async function planSpecialization(file: string, packageName = "@codenhub/validation") {
+export async function planSpecialization(file: string, packageName = "@codenhub/validation", sideEffectFree = false) {
   const code = (await readFile(file, "utf8")).replaceAll("\r\n", "\n");
   if (code.includes("import.meta")) {
     return;
@@ -951,7 +1092,10 @@ export async function planSpecialization(file: string, packageName = "@codenhub/
   const plugin: Plugin = {
     name: "static-specialize",
     resolveId(id) {
-      return id === INTERNAL ? INTERNAL : null;
+      if (id !== INTERNAL) {
+        return null;
+      }
+      return sideEffectFree ? { id: INTERNAL, moduleSideEffects: false } : INTERNAL;
     },
     load(id) {
       if (id === INTERNAL) {

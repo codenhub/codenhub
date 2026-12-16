@@ -237,7 +237,7 @@ Run `pnpm hub optimize validation --app=packages/validation/optimize/signup.mjs 
 
 ErrorKit's example loads Supabase names first and the registry on demand. Validation compares one signup schema with ten and tries specializing direct `string()` and `number()` calls. In `applications`, initial and deferred JS add up to total. Shared chunks already count toward one of those groups. Check the compressed deltas too, since separate downloads compress independently. These are size comparisons only. The browser flag runs package workloads separately.
 
-Only `.js` and `.mjs` modules outside dependencies are eligible for Validation specialization. For a TypeScript or JSX application, supply its emitted JavaScript with the Validation imports preserved.
+Only `.js` and `.mjs` modules outside dependencies are eligible for zero-argument call specialization. For a TypeScript or JSX application, supply its emitted JavaScript with the package imports preserved.
 
 An application's `duplicates` groups report repeated rendered modules across installed packages in both builds. Check the package versions and which chunks load together before investigating a shared dependency. Estimated extra bytes are already part of the measured totals. A shared implementation can have different initialization or state, so the optimizer never combines these modules automatically.
 

@@ -174,3 +174,34 @@ it("specializes zero-argument optional-options factories in any package from the
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("refuses unsound specialization for side-effecting locals, prototype lookups, and uninlinable captures", async () => {
+  const root = await mkdtemp(join(tmpdir(), "unsound-specialize-"));
+  try {
+    const lib = join(root, "lib.js");
+    await writeFile(
+      lib,
+      [
+        "function initGlobal() { globalThis.__ran = true; }",
+        "function withSideEffect(opts) {",
+        "  const _ = initGlobal();",
+        "  return { opts: opts ?? {} };",
+        "}",
+        "function withProtoLookup(opts) {",
+        "  const cfg = opts ?? {};",
+        "  if (cfg.constructor === Object) initGlobal();",
+        "  return { cfg };",
+        "}",
+        "function withCapturedObj(opts) {",
+        "  if (opts !== undefined) initGlobal();",
+        "  const box = { a: 1 };",
+        "  return { box };",
+        "}",
+        "export { withSideEffect, withProtoLookup, withCapturedObj };",
+      ].join("\n"),
+    );
+    expect(await planSpecialization(lib, "demo-lib", true)).toBeUndefined();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

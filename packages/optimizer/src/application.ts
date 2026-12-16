@@ -202,7 +202,7 @@ export async function analyzeApplication(
   }
   const rootEntry = working.entries["."];
   if (working.name && rootEntry && retained.has(resolve(rootEntry.file))) {
-    const plan = await planSpecialization(rootEntry.file, working.name);
+    const plan = await planSpecialization(rootEntry.file, working.name, rootEntry.sideEffectFree);
     if (plan) {
       const sizes = summarize(await bundleApplication(app.file, working, [plan.plugin]), cache);
       if (plan.calls.length) {
