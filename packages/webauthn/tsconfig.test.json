@@ -10,5 +10,5 @@
     "tsBuildInfoFile": "./tsconfig.test.tsbuildinfo"
   },
   "extends": "../../tsconfig.json",
-  "include": ["src/**/*", "vitest.config.ts"]
+  "include": ["src/**/*", "tests/**/*.ts", "vitest.config.ts"]
 }
