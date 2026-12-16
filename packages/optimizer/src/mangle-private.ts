@@ -1,0 +1,278 @@
+import { parseAst } from "rolldown/parseAst";
+
+type Statements = ReturnType<typeof parseAst>["body"];
+type AnyNode = { type: string; start: number; end: number; [key: string]: unknown };
+
+const RESERVED_MEMBERS = new Set([
+  "constructor",
+  "prototype",
+  "length",
+  "name",
+  "message",
+  "stack",
+  "cause",
+  "code",
+  "toString",
+  "valueOf",
+  "toJSON",
+  "then",
+  "addEventListener",
+  "removeEventListener",
+  "dispatchEvent",
+  "handleEvent",
+]);
+
+function walkAll(node: AnyNode, visit: (current: AnyNode, parent?: AnyNode, parentKey?: string) => void): void {
+  function run(current: AnyNode, parent?: AnyNode, parentKey?: string): void {
+    visit(current, parent, parentKey);
+    for (const [key, value] of Object.entries(current)) {
+      if (key === "type" || key === "start" || key === "end") {
+        continue;
+      }
+      for (const item of Array.isArray(value) ? value : [value]) {
+        if (item && typeof item === "object" && typeof (item as AnyNode).type === "string") {
+          run(item as AnyNode, current, key);
+        }
+      }
+    }
+  }
+  run(node);
+}
+
+// Convert internal-only fields and methods on unexported, unsubclassed classes to ES `#private`
+// so downstream minifiers can shorten them to single-character private names.
+export function manglePrivate(
+  code: string,
+  parsed?: Statements,
+): { code: string; names: string[]; records: number } | undefined {
+  const statements = parsed ?? parseAst(code).body;
+  const exported = new Set<string>();
+  const extended = new Set<string>();
+  const externalProps = new Set<string>();
+  const stringProps = new Set<string>();
+  const classes: { name: string; node: AnyNode }[] = [];
+
+  for (const statement of statements) {
+    if (statement.type === "ExportNamedDeclaration") {
+      for (const spec of statement.specifiers) {
+        if (spec.local.type === "Identifier") {
+          exported.add(spec.local.name);
+        }
+      }
+      if (statement.declaration) {
+        const inner = statement.declaration;
+        if ((inner.type === "ClassDeclaration" || inner.type === "FunctionDeclaration") && inner.id) {
+          exported.add(inner.id.name);
+        } else if (inner.type === "VariableDeclaration") {
+          for (const decl of inner.declarations) {
+            if (decl.id.type === "Identifier") {
+              exported.add(decl.id.name);
+            }
+          }
+        }
+      }
+      continue;
+    }
+    if (statement.type === "ExportDefaultDeclaration") {
+      const decl = statement.declaration;
+      if (decl.type === "Identifier") {
+        exported.add(decl.name);
+      } else if (decl.type === "ClassDeclaration" && decl.id) {
+        exported.add(decl.id.name);
+      }
+      continue;
+    }
+    if (statement.type === "ClassDeclaration" && statement.id) {
+      classes.push({ name: statement.id.name, node: statement as unknown as AnyNode });
+    } else if (statement.type === "VariableDeclaration") {
+      for (const decl of statement.declarations) {
+        if (decl.id.type === "Identifier" && decl.init?.type === "ClassExpression") {
+          classes.push({ name: decl.id.name, node: decl.init as unknown as AnyNode });
+        }
+      }
+    }
+  }
+
+  if (!classes.length) {
+    return undefined;
+  }
+
+  // Scan the entire module for subclass bases, non-`this` property accesses, and computed string keys.
+  for (const statement of statements) {
+    walkAll(statement as unknown as AnyNode, (node, parent, parentKey) => {
+      if ((node.type === "ClassDeclaration" || node.type === "ClassExpression") && node.superClass) {
+        const sup = node.superClass as AnyNode;
+        if (sup.type === "Identifier") {
+          extended.add(sup.name as string);
+        }
+      }
+      if (node.type === "MemberExpression" && !node.computed && (node.property as AnyNode).type === "Identifier") {
+        if ((node.object as AnyNode).type !== "ThisExpression") {
+          externalProps.add((node.property as AnyNode).name as string);
+        }
+      }
+      if (
+        node.type === "MemberExpression" &&
+        node.computed &&
+        (node.property as AnyNode).type === "Literal" &&
+        typeof (node.property as AnyNode).value === "string"
+      ) {
+        stringProps.add((node.property as AnyNode).value as string);
+      }
+      if (
+        node.type === "Literal" &&
+        typeof node.value === "string" &&
+        parent?.type === "CallExpression" &&
+        parentKey === "arguments"
+      ) {
+        stringProps.add(node.value);
+      }
+    });
+  }
+
+  const edits: { start: number; end: number; replacement: string }[] = [];
+  const mangledClasses: string[] = [];
+  let totalMembers = 0;
+
+  for (const { name, node } of classes) {
+    if (exported.has(name) || extended.has(name)) {
+      continue;
+    }
+    const body = node.body as AnyNode;
+    const members = body.body as AnyNode[];
+    const declaredMethods = new Map<string, AnyNode[]>();
+    const declaredFields = new Map<string, AnyNode>();
+    const assignedFields = new Set<string>();
+    const thisRefs = new Map<string, AnyNode[]>();
+    const reboundProps = new Set<string>();
+    let unsafe = false;
+
+    for (const member of members) {
+      if (member.static || member.computed) {
+        continue;
+      }
+      const key = member.key as AnyNode;
+      if (key.type !== "Identifier") {
+        continue;
+      }
+      const propName = key.name as string;
+      if (member.type === "MethodDefinition" && propName !== "constructor") {
+        const list = declaredMethods.get(propName) ?? [];
+        list.push(key);
+        declaredMethods.set(propName, list);
+      } else if (member.type === "PropertyDefinition") {
+        declaredFields.set(propName, key);
+      }
+    }
+
+    // Walk inside class members tracking whether `this` is rebound by a nested regular function.
+    function scanClassBody(current: AnyNode, rebound: boolean, parent?: AnyNode, parentKey?: string): void {
+      if (current.type === "Identifier" && current.name === "eval") {
+        unsafe = true;
+        return;
+      }
+      if (current.type === "WithStatement") {
+        unsafe = true;
+        return;
+      }
+      if (
+        current.type === "MemberExpression" &&
+        !current.computed &&
+        (current.object as AnyNode).type === "ThisExpression" &&
+        (current.property as AnyNode).type === "Identifier"
+      ) {
+        const prop = current.property as AnyNode;
+        const propName = prop.name as string;
+        if (rebound) {
+          reboundProps.add(propName);
+        } else {
+          const list = thisRefs.get(propName) ?? [];
+          list.push(prop);
+          thisRefs.set(propName, list);
+          if (parent?.type === "AssignmentExpression" && parentKey === "left") {
+            assignedFields.add(propName);
+          }
+        }
+      }
+      const nextRebound =
+        rebound ||
+        current.type === "FunctionDeclaration" ||
+        (current.type === "FunctionExpression" && parent?.type !== "MethodDefinition");
+      for (const [key, value] of Object.entries(current)) {
+        if (key === "type" || key === "start" || key === "end") {
+          continue;
+        }
+        for (const item of Array.isArray(value) ? value : [value]) {
+          if (item && typeof item === "object" && typeof (item as AnyNode).type === "string") {
+            scanClassBody(item as AnyNode, nextRebound, current, key);
+          }
+        }
+      }
+    }
+
+    for (const member of members) {
+      scanClassBody(member, false);
+    }
+    if (unsafe) {
+      continue;
+    }
+
+    const candidates = new Set<string>([...declaredMethods.keys(), ...declaredFields.keys(), ...assignedFields]);
+    const privateNames: string[] = [];
+    for (const propName of candidates) {
+      if (
+        propName.length <= 2 ||
+        RESERVED_MEMBERS.has(propName) ||
+        externalProps.has(propName) ||
+        stringProps.has(propName) ||
+        reboundProps.has(propName)
+      ) {
+        continue;
+      }
+      privateNames.push(propName);
+    }
+
+    if (privateNames.length < 2) {
+      continue;
+    }
+
+    const undeclaredFields: string[] = [];
+    for (const propName of privateNames) {
+      const methodKeys = declaredMethods.get(propName);
+      if (methodKeys) {
+        for (const key of methodKeys) {
+          edits.push({ start: key.start, end: key.end, replacement: `#${propName}` });
+        }
+      }
+      const fieldKey = declaredFields.get(propName);
+      if (fieldKey) {
+        edits.push({ start: fieldKey.start, end: fieldKey.end, replacement: `#${propName}` });
+      } else if (!methodKeys) {
+        undeclaredFields.push(`#${propName};`);
+      }
+      for (const ref of thisRefs.get(propName) ?? []) {
+        edits.push({ start: ref.start, end: ref.end, replacement: `#${propName}` });
+      }
+    }
+
+    if (undeclaredFields.length) {
+      edits.push({ start: body.start + 1, end: body.start + 1, replacement: `\n${undeclaredFields.join("")}\n` });
+    }
+    mangledClasses.push(name);
+    totalMembers += privateNames.length;
+  }
+
+  if (!edits.length) {
+    return undefined;
+  }
+
+  edits.sort((a, b) => a.start - b.start);
+  let output = "";
+  let offset = 0;
+  for (const { start, end, replacement } of edits) {
+    output += code.slice(offset, start) + replacement;
+    offset = end;
+  }
+  output += code.slice(offset);
+  return { code: output, names: mangledClasses, records: totalMembers };
+}
