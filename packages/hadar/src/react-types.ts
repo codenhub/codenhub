@@ -17,7 +17,9 @@ import type {
   TargetOptions,
 } from "./types";
 
-declare module "./types" {
+// Named with its extension: the build copies this name into the declarations as written, and an app compiled with
+// `"module": "nodenext"` finds no module without one (`declarations.test.ts`).
+declare module "./types.js" {
   // oxlint-disable-next-line typescript/no-unused-vars -- A merged declaration repeats the type params of the one it extends.
   interface RouteOptions<Children extends readonly AnyRoute[], Search extends object> {
     /**
@@ -260,5 +262,6 @@ export type CreatedLinkProps<Props, P extends string = RouteTarget> = P extends 
   ? ComponentOwnProps<Props> & LinkOptions<P> & { readonly to: P }
   : ComponentOwnProps<Props> & { readonly to: RouteTarget };
 
-// The props of a component given to `createLink` that the link does not set.
-type ComponentOwnProps<Props> = Omit<Props, "href" | "to" | keyof LinkOptions<string>>;
+// The props of a component given to `createLink` that the link does not set. Distributed over a union of props, since
+// `Omit` of a union keeps only the keys its members share.
+type ComponentOwnProps<Props> = Props extends unknown ? Omit<Props, "href" | "to" | keyof LinkOptions<string>> : never;
