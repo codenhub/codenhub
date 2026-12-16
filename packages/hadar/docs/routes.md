@@ -104,7 +104,7 @@ A child with the pattern `/` matches its parent's own URL: `/notes` renders `Not
 
 ### Groups
 
-Some layouts own no part of the URL: a signed-in area whose pages share a guard and a sidebar, or a marketing shell around `/about` and `/pricing`. `group(name, options, children)` is a level of the tree with a `component`, `guard`, `load`, and `preload`, and children whose patterns continue the group's parent, as if the group were not there. A children function receives `group` as its second argument:
+Some layouts own no part of the URL: a signed-in area whose pages share a guard and a sidebar, a marketing shell around `/about` and `/pricing`, or a root layout that loads what every page needs, whose home page then [reads its own data](react.md#reading-the-route) without a cast. `group(name, options, children)` is a level of the tree with a `component`, `guard`, `load`, and `preload`, and children whose patterns continue the group's parent, as if the group were not there. A children function receives `group` as its second argument:
 
 ```ts
 route("/", { component: Layout }, (route, group) => [
