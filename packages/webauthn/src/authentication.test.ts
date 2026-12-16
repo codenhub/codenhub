@@ -349,6 +349,11 @@ describe("verifyAuthentication", () => {
       failure("cross_origin", CLIENT_DATA),
     ],
     [
+      "a same-origin sign-in that names an unlisted top origin",
+      { response: { clientData: { crossOrigin: false, topOrigin: "https://evil.example" } } },
+      failure("cross_origin", CLIENT_DATA),
+    ],
+    [
       "client data without a challenge",
       { response: { clientData: { challenge: undefined } } },
       failure("malformed", CLIENT_DATA),

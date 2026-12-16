@@ -118,7 +118,9 @@ export function checkClientData(
   if (!config.origins.has(origin)) {
     return fail("wrong_origin", CLIENT_DATA_PATH);
   }
-  if (crossOrigin && (topOrigin === undefined || !config.topOrigins.has(topOrigin))) {
+  // §7.1 and §7.2 check a top origin whenever one is present, even beside crossOrigin: false, which no
+  // browser sends together.
+  if ((crossOrigin || topOrigin !== undefined) && (topOrigin === undefined || !config.topOrigins.has(topOrigin))) {
     return fail("cross_origin", CLIENT_DATA_PATH);
   }
   return bytes;

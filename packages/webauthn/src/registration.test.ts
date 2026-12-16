@@ -389,6 +389,13 @@ describe("verifyRegistration", () => {
       expect(await verify({ clientData }, party)).toEqual(failure("cross_origin", CLIENT_DATA));
     });
 
+    it("a same-origin response that names an unlisted top origin", async () => {
+      const party = createRelyingParty({ ...OPTIONS, topOrigins: ["https://shop.example"] });
+      const clientData = { crossOrigin: false, topOrigin: "https://evil.example" };
+
+      expect(await verify({ clientData }, party)).toEqual(failure("cross_origin", CLIENT_DATA));
+    });
+
     const attestationObject = (value: unknown) => (response: RegistrationResponse) => ({
       ...response,
       response: { ...response.response, attestationObject: value },

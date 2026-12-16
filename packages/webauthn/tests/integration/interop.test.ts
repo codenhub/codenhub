@@ -156,6 +156,10 @@ describe("interop with @simplewebauthn/server", () => {
       ["an origin on http:", { clientData: { origin: "http://id.example.com" } }],
       ["an origin on a subdomain", { clientData: { origin: "https://evil.id.example.com" } }],
       ["an unlisted top origin", { clientData: { crossOrigin: true, topOrigin: "https://evil.example" } }],
+      [
+        "a top origin in a same-origin response",
+        { clientData: { crossOrigin: false, topOrigin: "https://evil.example" } },
+      ],
       ["another RP ID", { rpId: "example.com" }],
       ["no user presence", { flags: UV }],
       ["no user verification", { flags: UP }],
@@ -251,17 +255,6 @@ describe("interop with @simplewebauthn/server", () => {
       expect((await party.verifyRegistration(response, { challenge: CHALLENGE, userHandle: USER_HANDLE })).ok).toBe(
         true,
       );
-      expect(await accepts(() => theirRegistration(response))).toBe(false);
-    });
-
-    it("a top origin in a same-origin response is ignored here and refused there", async () => {
-      // A browser sets topOrigin only with crossOrigin: true (WebAuthn Level 3, §5.8.1).
-      const response = await register({
-        challenge: CHALLENGE,
-        clientData: { crossOrigin: false, topOrigin: "https://evil.example" },
-      });
-
-      expect((await rp.verifyRegistration(response, { challenge: CHALLENGE, userHandle: USER_HANDLE })).ok).toBe(true);
       expect(await accepts(() => theirRegistration(response))).toBe(false);
     });
   });

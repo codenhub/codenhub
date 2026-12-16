@@ -38,7 +38,8 @@ export interface RelyingPartyOptions {
   readonly origins: readonly string[];
   /**
    * Top-level origins allowed to embed the sign-in in an iframe. A response made inside a cross-origin
-   * iframe is refused unless its top origin is listed. Defaults to none.
+   * iframe, or any response that names a top origin, is refused unless its top origin is listed. Defaults
+   * to none.
    */
   readonly topOrigins?: readonly string[];
   /** Whether to require user verification, such as a PIN or biometric. Defaults to `"required"`. */
