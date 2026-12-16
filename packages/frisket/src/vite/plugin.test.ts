@@ -2545,6 +2545,41 @@ import "./view.js";
         { sources: [kit()] },
       );
     });
+
+    it("updates in the client and in the server a stylesheet a Sass stylesheet's compile rewrites", async () => {
+      await writeFiles({
+        "index.html": PAGE(`<p>Hello</p>`),
+        "main.js": `import "./tokens.css";\nimport "./view.js";\n`,
+        "view.js": VIEW(`<p class="widget">Hi</p>`),
+        "tokens.css": ":root{--accent:teal;--unused:red}",
+        // Sass builds the name, so only the compiled CSS reads --accent.
+        "app.scss": "$name: acc;\n.widget { color: var(--#{$name}ent); }\n",
+        "entry.js": `export { default } from "./tokens.css?inline";\n`,
+      });
+      await withNuxtServers(
+        async (dev, ssr) => {
+          const stylesheet = await loadClient(dev);
+          const before = (await ssr.ssrLoadModule("/entry.js")) as { default: string };
+
+          expect(await dev.fetch(stylesheet, "text/css")).not.toContain("--accent");
+          expect(before.default).not.toContain("--accent");
+
+          const from = dev.messages.length;
+
+          // The page loads the Sass stylesheet, which the client's server compiles.
+          await dev.fetch("/app.scss");
+          await dev.waitFor((message) => updates(message, stylesheet), from, "client stylesheet update");
+
+          expect(await dev.fetch(stylesheet, "text/css")).toContain("--accent");
+          await vi.waitFor(async () => {
+            const after = (await ssr.ssrLoadModule("/entry.js")) as { default: string };
+
+            expect(after.default).toContain("--accent");
+          }, WAIT);
+        },
+        { sources: [cssFile("tokens.css"), cssFile("app.scss")], dropUnreferenced: true },
+      );
+    });
   });
 
   it("shows the terminal an error for a file it cannot write, after a file is created", async () => {

@@ -139,6 +139,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   // `vite preview` serves a finished build, so the plugin reads and writes nothing for it.
   let isPreview = false;
   let builder: Builder | undefined;
+  // The dev server with HMR, which updates the page; Nuxt's server for rendering has none.
   let devServer: ViteDevServer | undefined;
   /* Each change still in flight: its result, the environments that called for
      it, and when it settled. Vite 6 stamps a change with the clock, so two
@@ -406,8 +407,13 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
             // What else the trim rewrote: another stylesheet `dropUnreferenced` judged with it, or the guard.
             const others = { ...written, files: written.files.filter((each) => each !== file) };
 
-            if (devServer !== undefined && isWritten(others)) {
-              void reloadWritten(devServer, () => Promise.resolve(others));
+            if (isWritten(others)) {
+              for (const server of serversWithoutHmr) {
+                invalidateWritten(server, others);
+              }
+              if (devServer !== undefined) {
+                void reloadWritten(devServer, () => Promise.resolve(others));
+              }
             }
           } else {
             trimmedCompiled.add(sass);
@@ -505,11 +511,12 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       }
     },
     configureServer(server) {
-      devServer = server;
       // The types are the newest Vite's, which always has environments.
       environmentCount = Object.keys((server as Partial<ViteDevServer>).environments ?? {}).length || 1;
       if (server.config.server.hmr === false) {
         serversWithoutHmr.add(server);
+      } else {
+        devServer = server;
       }
 
       if (isGuarding) {
