@@ -90,6 +90,8 @@ await saveCredential(result.value.credential);
 
 When the user is known before signing in, pass their credentials as `allow`, and their user handle as `userHandle` to `verifyAuthentication`, so a credential of another account is refused.
 
+For your own tests, `createAuthenticator` in `@codenhub/webauthn/testing` registers and signs in without a browser.
+
 ## Documentation
 
 - [Documentation overview](docs/index.md)
@@ -155,6 +157,29 @@ What the caller does itself:
 - When the user was known before signing in, pass their user handle as `userHandle`, so a credential of another account is refused.
 - Store the updated record in place of the old one, and sign in the account whose user handle it holds.
 
+## Testing
+
+`createAuthenticator` in `@codenhub/webauthn/testing` is a software authenticator for your own tests: it registers and signs in from the options the relying party builds, as a browser with a platform authenticator would, and returns the response `credential.toJSON()` gives. It signs whatever it is asked to, so it is for tests only.
+
+```ts
+import { createAuthenticator } from "@codenhub/webauthn/testing";
+
+const authenticator = createAuthenticator();
+const registration = rp.registrationOptions({ user });
+const registered = await rp.verifyRegistration(await authenticator.register(registration.options), {
+  challenge: registration.challenge,
+  userHandle: user.id,
+});
+
+const signIn = rp.authenticationOptions();
+const response = await authenticator.signIn(signIn.options); // the newest credential it holds for the RP ID
+```
+
+By default it makes passkeys: discoverable, with the user verified, no signature counter, and not synced. `verifiesUser: false`, `synced: true` and `counter: true` change that, `algorithms` limits the keys it makes, and `origin` changes the origin it reports, which is `https://` and the RP ID otherwise. Like a browser, `register` rejects with a `DOMException` named `InvalidStateError` when the options exclude a credential it holds, and `signIn` with one named `NotAllowedError` when it holds no credential the options allow. A response is a plain object, so a test can change any member of it to check a refusal.
+
 ## Imports
 
-All public symbols are imported from `@codenhub/webauthn`; there are no public subpath exports.
+| Import                       | What it is for                                                                                                                     |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `@codenhub/webauthn`         | `createRelyingParty` and `createUserHandle`, with the options, result, issue and credential record types.                          |
+| `@codenhub/webauthn/testing` | `createAuthenticator`, a software authenticator for tests, with its options and the response types it returns. Not for production. |

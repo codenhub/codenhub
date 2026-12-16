@@ -88,6 +88,8 @@ await saveCredential(result.value.credential);
 
 When the user is known before signing in, pass their credentials as `allow`, and their user handle as `userHandle` to `verifyAuthentication`, so a credential of another account is refused.
 
+For your own tests, `createAuthenticator` in `@codenhub/webauthn/testing` registers and signs in without a browser.
+
 ## Documentation
 
 - [Documentation overview](docs/index.md)
