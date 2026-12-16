@@ -642,6 +642,16 @@ describe("frisket/postcss: a stylesheet compiled from Sass, Less, or Stylus", ()
         "@media (width >= 48rem){.btn-save{color:red}}",
       );
     });
+
+    it("composes its own classes together, for a selector that needs both", async () => {
+      const css = await compiled(
+        ".button { padding: 1rem; }\n.button.is-primary { background: blue; }\n.btn-save { @compose button is-primary; }\n",
+      );
+
+      expect((await run(css, { sources: [cssFile("src/app.scss")] }, from())).css).toBe(
+        ".btn-save{padding:1rem}.btn-save.btn-save{background:blue}",
+      );
+    });
   });
 });
 

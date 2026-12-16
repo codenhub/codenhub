@@ -263,8 +263,12 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
        compiled it when another expands depends on the order the build runs. */
     compose: (name) => (readText === undefined ? undefined : rulesOf(name)),
   };
+  /* What a compiled stylesheet's own expansion asks in its place: its classes,
+     which compose together, as any plain stylesheet's do. */
+  const itself: Source = { ...source, compose: rulesOf };
 
   markPlain(source, originalNodes);
+  markPlain(itself, originalNodes);
 
   stylesheets.set(source, {
     file: resolved,
@@ -311,10 +315,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
       const expanded = await expandParts(read, {
         file,
         // A compiled stylesheet composes its own classes, as any does, though it composes for no other.
-        sources:
-          readText === undefined
-            ? sources.map((other) => (other === source ? { ...source, compose: rulesOf } : other))
-            : sources,
+        sources: readText === undefined ? sources.map((other) => (other === source ? itself : other)) : sources,
         edits,
         rebase: rebaseComposed(resolved, paths),
         under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)![0]),

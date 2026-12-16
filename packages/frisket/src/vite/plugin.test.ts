@@ -3037,6 +3037,19 @@ describe("frisket/vite: a stylesheet compiled from Sass", { timeout: 40_000 }, (
     expect(css).not.toMatch(/widget|@compose/);
   });
 
+  it("composes its own classes together, for a selector that needs both", async () => {
+    await writeFiles({
+      ...FILES,
+      "index.html": PAGE(`<button class="btn-save">Save</button>`, "/src/main.js"),
+      "src/app.scss": `.button { padding: 1rem; }\n.button.is-primary { background: blue; }\n.btn-save { @compose button is-primary; }\n`,
+    });
+
+    const { css } = await build([cssFile("src/app.scss")]);
+
+    expect(css).toContain(".btn-save{padding:1rem}");
+    expect(css).toMatch(/\.btn-save\.btn-save\{background:(?:blue|#00f)\}/);
+  });
+
   // Its text as written is Sass, which `@compose` never reads as CSS.
   it("offers no classes of its own to compose when it is not listed", async () => {
     await writeFiles({ ...FILES, "src/app.scss": `${SASS}.btn-save { @compose widget; }\n` });
