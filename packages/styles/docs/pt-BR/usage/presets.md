@@ -2,7 +2,7 @@
 title: Predefinições
 description: Três formas de definir um visual uma única vez em vez de em cada elemento, e quando usar cada uma.
 order: 11
-source: 2ec841549ca9ab51fb9fc5e47723808629eef378
+source: db33db1cadb094c7ed25f06c8db6504fcccb8397
 ---
 
 # Predefinições
@@ -93,7 +93,7 @@ Sem Tailwind, o [frisket](https://docs.codenhub.dev/frisket/) constrói a mesma 
 }
 ```
 
-O frisket escreve as regras das quatro classes, nessa ordem, com `.btn-save` no lugar de cada uma, nas próprias camadas do pacote, então `btn-save` recebe o que o `@apply` dá a ela com Tailwind. Toda classe do pacote que o `@apply` aceita pode ser composta: cada componente, helper, classe de eixo e modificador. Os utilitários do Tailwind, como `mt-4`, não, mesmo quando o frisket os escreve para o seu markup, nem uma variante, como `md:btn`; escreva essas no seu markup. [Composing classes, do frisket,](https://docs.codenhub.dev/frisket/composing/) traz as regras e os erros.
+O frisket escreve as regras das quatro classes, nessa ordem, com `.btn-save` no lugar de cada uma, nas próprias camadas do pacote, então `btn-save` recebe o que o `@apply` dá a ela com Tailwind. Toda classe do pacote que o `@apply` aceita pode ser composta: cada componente, helper, classe de eixo e modificador. Os utilitários do Tailwind, como `mt-4`, não, mesmo quando o frisket os escreve para o seu markup, nem uma variante, como `md:btn`; escreva essas no seu markup. A sua classe também aceita ali as variantes do pacote: `class="md:btn-save"` dá o botão de salvar a partir do breakpoint `md`, e o frisket escreve essa forma só onde os seus arquivos a nomeiam. [Composing classes, do frisket,](https://docs.codenhub.dev/frisket/composing/) traz as regras e os erros.
 
 Com uma folha compilada que você vincula como está, sem etapa de build, não existe nenhum dos dois. Mantenha a receita num único lugar do outro lado: um partial de template, um componente do seu framework ou uma constante como `const saveButton = "btn primary soft sm"`.
 

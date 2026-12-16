@@ -1,7 +1,7 @@
 ---
 title: Visão geral
 description: Sistema de ícones zero-runtime para a web — classes de ícone no seu markup viram regras de máscara CSS em tempo de build.
-source: 30ff0cc220d45e22b4b3f133f6fead248481a219
+source: dde3a0e692e9a94ecc996171ff1a2786376f7e01
 ---
 
 # Ícones via CSS, sem runtime
@@ -47,7 +47,7 @@ Quatro métodos de entrega entendem as mesmas classes — CSS puro, Tailwind CSS
 | Imports de CSS | O ferramental do projeto precisa resolver imports de CSS de pacotes.               |
 | Navegadores    | Precisa suportar CSS `mask-image`, usado por todos os métodos exceto o SVG inline. |
 | Tailwind CSS   | Versão 4 ou mais recente, e apenas para os entrypoints `/tw` e `/tailwind`.        |
-| Opcional       | `frisket` ^0.6.0 para a fonte `/frisket`, `vite` >= 5.0.0 para o plugin do Vite.   |
+| Opcional       | `frisket` ^0.7.0 para a fonte `/frisket`, `vite` >= 5.0.0 para o plugin do Vite.   |
 
 ## Ordem de leitura
 

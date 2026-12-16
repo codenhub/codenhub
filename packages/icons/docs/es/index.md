@@ -1,7 +1,7 @@
 ---
 title: Introducción
 description: Sistema de iconos sin runtime para la web — las clases de icono en tu marcado se convierten en reglas de máscara CSS en tiempo de build.
-source: 30ff0cc220d45e22b4b3f133f6fead248481a219
+source: dde3a0e692e9a94ecc996171ff1a2786376f7e01
 ---
 
 # Iconos mediante CSS, sin runtime
@@ -47,7 +47,7 @@ Cuatro métodos de entrega entienden las mismas clases: CSS simple, Tailwind CSS
 | Imports CSS  | Las herramientas del proyecto deben resolver imports de CSS desde paquetes.                |
 | Navegadores  | Debe soportar `mask-image` en CSS, que usan todos los métodos salvo el SVG en línea.       |
 | Tailwind CSS | Versión 4 o posterior, y solo para los puntos de entrada `/tw` y `/tailwind`.              |
-| Opcional     | `frisket` ^0.6.0 para la fuente `/frisket`, `vite` >= 5.0.0 para el plugin de Vite.        |
+| Opcional     | `frisket` ^0.7.0 para la fuente `/frisket`, `vite` >= 5.0.0 para el plugin de Vite.        |
 
 ## Orden de lectura
 

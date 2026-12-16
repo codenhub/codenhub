@@ -278,7 +278,7 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "frisket": "^0.6.0"
+    "frisket": "^0.7.0"
   },
   "peerDependenciesMeta": {
     "frisket": {

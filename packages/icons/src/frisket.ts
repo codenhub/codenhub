@@ -65,6 +65,7 @@ export function icons(options: IconsOptions = {}): Source {
   return {
     name: PACKAGE,
     delivery: { module: "virtual:icons.css", after: PACKAGE },
+    variants: VARIANTS,
     isClass(word) {
       return pattern.test(word);
     },
