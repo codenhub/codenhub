@@ -314,7 +314,7 @@ route("/notes/:id", {
 });
 ```
 
-The `context` key of `Register` types it in every hook, and `createRouter` then requires it, unless the declared type includes `undefined`; without that key, hooks see it as `unknown`.
+The `context` key of `Register` types it in every hook, and `createRouter` then requires it, unless the declared type includes `undefined`; without that key, hooks see it as `unknown`. `CreateRouterOptions` types everything `createRouter` takes, such as for a function that builds the router for each request. A `state` key, such as `state: { saved?: string }`, types what history entries hold, as [Navigation](navigation.md#navigating-from-code) describes.
 
 ## Which route wins
 

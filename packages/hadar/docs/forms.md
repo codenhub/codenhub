@@ -57,7 +57,7 @@ What the action does next decides what the user sees:
 
 After a redirect or a returned value, a change happened, so the router forgets every `load` result it kept, for this page, the pages in the history, and the links pointed at, and loads the page's data again. A redirect's target loads fresh data too. Nothing needs `router.invalidate()` after an action.
 
-The page's deepest route with an `action` handles the submission, so a layout's action handles posts to every page below it that has none of its own. A form that posts to a URL whose routes have no action is not the router's: the browser sends it to the server as it would without a router. A form with `method="get"`, such as a search box, is a navigation like a link: its fields become the query, and the route's [search values](routes.md#search-values) read them.
+The page's deepest route with an `action` handles the submission, so a layout's action handles posts to every page below it that has none of its own. A form that posts to a URL whose routes have no action is not the router's: the browser sends it to the server as it would without a router. When the route with the action gives way after the router took the submission, such as to a guard that throws `notFound()`, and no route that wins has an action, the navigation fails with a `RouterError` whose code is `router.method_not_allowed`, where a server answers 405. A form with `method="get"`, such as a search box, is a navigation like a link: its fields become the query, and the route's [search values](routes.md#search-values) read them.
 
 ## While it sends
 

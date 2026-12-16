@@ -66,7 +66,7 @@ function Editor() {
 
 Writing `useMatch("/notes/:id/edit") ?? useMatch("/drafts/:id")` instead calls the second hook only when the first returns `null`, which breaks React's rule that a component calls the same hooks on every render.
 
-A component that renders on many routes and cannot name one, such as breadcrumbs or a page title, reads the whole state with `useRouterState()`: `location`, with the history entry's [`state`](navigation.md#navigating-from-code) as `location.state`; `matches`, the active route chain from the root route to the leaf; and `pending`, `blocked`, and `background`, covered below. Fields an app adds to its routes are on each match's `route.options`:
+A component that renders on many routes and cannot name one, such as breadcrumbs or a page title, reads the whole state, a `RouterState`, with `useRouterState()`: `location`, with the history entry's [`state`](navigation.md#navigating-from-code) as `location.state`; `matches`, the active route chain from the root route to the leaf; and `pending`, `blocked`, and `background`, covered below. Fields an app adds to its routes are on each match's `route.options`:
 
 ```tsx
 import type { AnyRoute } from "hadar";
@@ -96,6 +96,8 @@ function NoteTitle() {
   return null;
 }
 ```
+
+Before that check, a match is a `RouteMatch`, the type for a helper that takes any of them.
 
 It follows the routes on screen, so while a lazy page loads it still describes the page the user sees.
 
@@ -146,7 +148,7 @@ A write still waiting when Back or Forward moves to another entry is dropped, an
 </Link>
 ```
 
-`params` is required exactly when the pattern has a required param. `to` accepts the patterns a URL can match, so a layout whose children are all under their own path, such as `/settings` with only `/settings/profile` below it, is not a link target, and neither is a group. Search values may be strings, numbers, booleans, bigints, dates, or arrays of them (repeated keys); `undefined` and `null` are left out, and so is a value the route reads the same without, such as a default. Each one is typed as the route's `search` function returns it, so `search={{ mode: "edt" }}` is a type error when `mode` is `"edit" | "view"`. Any other `<a>` attribute passes through.
+`params` is required exactly when the pattern has a required param. `to` accepts the patterns a URL can match, so a layout whose children are all under their own path, such as `/settings` with only `/settings/profile` below it, is not a link target, and neither is a group. Search values may be strings, numbers, booleans, bigints, dates, or arrays of them (repeated keys); `undefined` and `null` are left out, and so is a value the route reads the same without, such as a default. Each one is typed as the route's `search` function returns it, so `search={{ mode: "edt" }}` is a type error when `mode` is `"edit" | "view"`. Any other `<a>` attribute passes through. `RouteTarget` is the union of the patterns `to` accepts, for a prop of your own that takes one.
 
 `params` and `search` may also be functions of the current values. `search` receives the target route's values in the current URL, so a "next page" link keeps every other filter: `search={(search) => ({ ...search, page: search.page + 1 })}`. `params` receives the params of the levels the target shares with the page on screen, and none for a target that shares nothing: on `/notes/:id/files/*`, a link to `/notes/:id/files/*` with `params={(params) => ({ ...params, "*": "next.png" })}` keeps the note's `id`.
 
@@ -213,7 +215,7 @@ function AllNotesButton() {
 }
 ```
 
-Pass your own `onClick` and `ref` in the options rather than on the anchor: they are merged, and your `onClick` runs first, so calling `event.preventDefault()` in it stops the router. A link `createLink` made merges the `onClick` and `ref` it is given the same way.
+Pass your own `onClick` and `ref` in the options rather than on the anchor: they are merged, and your `onClick` runs first, so calling `event.preventDefault()` in it stops the router. A link `createLink` made merges the `onClick` and `ref` it is given the same way. `LinkOptions<"/notes/:id">` types a pattern's options without `onClick` and `ref`, such as for a component that takes them and passes them on.
 
 ### Links kept as data
 
