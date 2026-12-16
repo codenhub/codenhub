@@ -16,7 +16,7 @@ group: "Reference"
 export declare function createMemoryNavigation(url?: string | URL, options?: MemoryNavigationOptions): MemoryNavigation;
 ```
 
-Creates an in-memory navigation, to pass as `createRouter({ navigation })` in tests, on Node, or in an embedded view. It starts with one history entry at `url`, and its `navigate()`, `reload()`, `back()`, `forward()`, `traverseTo()`, and `submit()` fire the `navigate` event the router handles. A navigation no handler intercepts is recorded in `documentLoads` instead of loading a document. While a router is started on it, a plain click on a same-origin link in the document navigates, as in a browser; a click a handler prevented, a modified click, and a link with `download` or another `target` are left alone. Unlike a browser, it lets a `navigate` listener, such as a blocker, cancel every back, forward, and `traverseTo()`: browsers let a page cancel a traversal only after a user interaction, once per interaction, so code that goes back after an async save, with no click since, is held here and goes through in a browser. For React tests, `createTestNavigation` from `hadar/testing` runs each navigation inside `act`.
+Creates an in-memory navigation, to pass as `createRouter({ navigation })` in tests, on Node, or in an embedded view. It starts with one history entry at `url`, and its `navigate()`, `reload()`, `back()`, `forward()`, `traverseTo()`, and `submit()` fire the `navigate` event the router handles. A navigation no handler intercepts is recorded in `documentLoads` instead of loading a document. While a router is started on it, a plain click on a same-origin link in the document navigates, as in a browser; a click a handler prevented, a modified click, and a link with `download` or another `target` are left alone. An embedded view passes `followLinks: rootElement`, the element it renders into, so the host page's links keep working. Unlike a browser, it lets a `navigate` listener, such as a blocker, cancel every back, forward, and `traverseTo()`: browsers let a page cancel a traversal only after a user interaction, once per interaction, so code that goes back after an async save, with no click since, is held here and goes through in a browser. For React tests, `createTestNavigation` from `hadar/testing` runs each navigation inside `act`.
 
 **Parameters**
 
@@ -557,7 +557,7 @@ The state to render; also `router.getState()`.
 readonly status: 200 | 302 | 303 | 403 | 404 | 405 | 415 | 500;
 ```
 
-200, a redirect's 302 (GET or HEAD) or 303 (other methods), 404 when nothing matches, a `notFound` route is the leaf, or a `load` threw `notFound()` synchronously; 403 for a submission from another site, before any guard or action runs, unless the handling route sets `acceptCrossSite`; 405 for a submission no route's `action` handles; 415 for a submission whose body is not form data; 500 when a load threw synchronously or the action threw.
+200, a redirect's 302 (GET or HEAD) or 303 (other methods), 404 when nothing matches, a `notFound` route is the leaf, or a `load` threw `notFound()` synchronously; 403 for a submission from another site, before any guard or action runs, unless the handling route sets `acceptCrossSite`, and the same after a guard's `notFound()` falls through to a chain whose handling route does not; 405 for a submission no route's `action` handles; 415 for a submission whose body is not form data; 500 when a load threw synchronously or the action threw.
 
 ### MemoryNavigation
 
@@ -602,7 +602,7 @@ Options of [`createMemoryNavigation`](#creatememorynavigation).
 readonly followLinks?: boolean | Element | undefined;
 ```
 
-Follows same-origin links and form submissions while something listens to `navigate`, as a browser would, so a test can click a link. An element limits it to that element.
+Follows same-origin links and form submissions while something listens to `navigate`, as a browser would, so a test can click a link. An element limits it to that element: a view embedded in another page passes the element it renders into, or every relative link of the host page navigates the view.
 
 **Default** — `true` when a `document` exists
 
@@ -811,7 +811,7 @@ Functions [`route`](#route-1) calls as a URL is entered, and its other per-route
 readonly acceptCrossSite?: boolean | undefined;
 ```
 
-Lets this route's `action` handle a submission another site sent to `router.load`, such as a sign-in provider's callback posted with OpenID Connect's `response_mode=form_post`. Without it, `router.load` answers 403 to a submission whose `Sec-Fetch-Site` header is not `same-origin` or `none`, or, without that header, whose `Origin` header differs from the request URL's origin, before any guard or action runs, so another site cannot submit a form as the user. It applies to the route whose `action` handles the submission: the deepest one of the matched chain. Such an action must check the submission itself, such as its `state` parameter.
+Lets this route's `action` handle a submission another site sent to `router.load`, such as a sign-in provider's callback posted with OpenID Connect's `response_mode=form_post`. Without it, `router.load` answers 403 to a submission whose `Sec-Fetch-Site` header is not `same-origin` or `none`, or, without that header, whose `Origin` header differs from the request URL's origin, before any guard or action runs, so another site cannot submit a form as the user. It applies to the route whose `action` handles the submission: the deepest one of the matched chain. When a guard's `notFound()` falls through to another chain, the route whose `action` would handle the submission there must set it too, or the answer is 403 before any more guards run. Such an action must check the submission itself, such as its `state` parameter.
 
 **Default** — `false`
 
@@ -1059,7 +1059,7 @@ The route tree, as given.
 block(blocker: Blocker): () => void;
 ```
 
-Holds navigations for which `blocker` returns `true` while it is registered, exposing each as `getState().blocked`. A navigation to the page on screen, same path and query, such as `reload()` or a submission to its own action, is not held, since the page stays mounted. A held form submission the router handles is sent again with its data on `proceed()`. Closing or reloading the page, or submitting a form the router does not handle, asks the browser to confirm instead. A back or forward navigation is held only when the browser lets the page cancel it, which needs a user interaction since the last time one was cancelled.
+Holds navigations for which `blocker` returns `true` while it is registered, exposing each as `getState().blocked`. A navigation to the page on screen, same path and query, such as `reload()` or a submission to its own action, is not held, since the page stays mounted, and a navigation held before it stays held. A held form submission the router handles is sent again with its data on `proceed()`. Closing or reloading the page, or submitting a form the router does not handle, asks the browser to confirm instead. A back or forward navigation is held only when the browser lets the page cancel it, which needs a user interaction since the last time one was cancelled.
 
 **Returns** — A function that removes the blocker.
 
@@ -1102,7 +1102,7 @@ invalidate(filter?: RoutePattern<Router<Routes>> | ((match: RouteMatch) => boole
 
 Forgets `load` results the router keeps, of the pages in the history and of the pages links preloaded, and loads them again on the page on screen, as `reload()` does, such as after the app changed data that several pages show; without a filter, every guard of the page runs again, and with one, only the guards of the levels it selects and those whose inputs changed. Without `filter`, every result; with a pattern, the results of the levels of that pattern, such as `"/users/:id"` or `"(auth)"`, not of the routes below it; with a function, those of the matches it returns `true` for. A result on screen that nothing invalidated and that does not depend on one that was is kept.
 
-**Returns** — What `reload()` returns; `true` at once when a filter selects nothing on screen, which then only forgets the kept results.
+**Returns** — What `reload()` returns; `true` at once when a filter selects nothing on screen, even while a navigation is entering, which then only forgets the kept results.
 
 **Throws** — `RouterError` — Rejects with `router.no_navigation` without a navigation.
 
@@ -1114,7 +1114,10 @@ load(url: string | URL, options?: LoadOptions): Promise<LoadResult<Router<Routes
 
 Matches `url`, runs its guards and its action, and starts its loads, without a navigation, such as to render on a server. Create one router per request.
 
-**Throws** — `RouterError` — `router.running` while `start()` is in effect. Rejects with what a guard threw that is not `redirect()` or `notFound()`.
+**Throws**
+
+- `RouterError` — `router.running` while `start()` is in effect. Rejects with what a guard threw that is not `redirect()` or `notFound()`.
+- `DOMException` — Rejects with an `AbortError` when the request's `signal` aborts before the promise resolves, such as when the client disconnects, whatever a guard or the action running then throws; one that ignores its `signal` delays the rejection until it returns. No one is left to answer, so a handler can tell it apart by the error's `name` or by `request.signal.aborted`, and ignore it.
 
 #### Router › match
 
@@ -1124,7 +1127,7 @@ match(path: string): readonly StateMatch<Router<Routes>>[];
 
 Matches an app-local path, such as `/users/42?tab=posts`, without navigating.
 
-**Returns** — The route chain, from the root route to the leaf, or an empty array when no route matches, typed as the state's matches.
+**Returns** — The route chain, from the root route to the leaf, or an empty array when no route matches or the browser would read the path as naming a host, such as `//localhost/users` or `/\localhost/users`, even the app's own; typed as the state's matches.
 
 #### Router › navigate
 
@@ -1154,7 +1157,7 @@ Calls the `preload` hooks of a route and its parents for a target, and starts th
 reload(): Promise<boolean>;
 ```
 
-Loads the page on screen again without adding a history entry: runs its routes' `guard` and `load` hooks again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state. Blockers are not asked, since the page stays mounted and nothing on it is lost. The browser's own reload, such as the user pressing F5, still loads the document again.
+Loads the page on screen again without adding a history entry: runs its routes' `guard` and `load` hooks again, such as after the app saved what the page shows, and keeps scroll, focus, and the entry's state. Blockers are not asked, since the page stays mounted and nothing on it is lost. The browser's own reload, such as the user pressing F5, still loads the document again. A navigation still entering, such as a form submission whose guard or action is running, is not cancelled: the page loads again once it settled.
 
 **Returns** — `true` once the page has loaded again, or `false` when it was cancelled, such as by a newer navigation.
 
@@ -1380,7 +1383,7 @@ Any router.
 export type Blocker = (destination: URL | null) => boolean;
 ```
 
-Decides whether to hold a navigation. `destination` is `null` when the page itself is being left, such as when the tab closes, where only the browser's own prompt can be shown.
+Decides whether to hold a navigation. `destination` is `null` when the page itself is being left, such as when the tab closes, where only the browser's own prompt can be shown. A blocker that throws holds the navigation, and its error is reported as an uncaught one would be.
 
 ### GroupBuilder
 

@@ -84,7 +84,7 @@ Navigations render in a transition, so a route's `pendingComponent` shows only w
 export declare function Routes(props: RoutesProps): ReactNode;
 ```
 
-Renders a route chain: the current one, or a view such as `useRouterState().background` behind a modal. Hooks inside it read its chain.
+Renders a route chain: the current one, or a view such as `useRouterState().background` behind a modal. `useRoute`, `useMatch`, `useSearchState`, and `<Outlet>` inside it read its chain; `useRouterState` and `usePendingLocation` read the router's state.
 
 **Throws** — `RouterError` — `router.missing_provider` outside `RouterProvider`.
 
@@ -234,7 +234,7 @@ export declare function useSearchState<P extends RoutePattern, K extends keyof R
 ];
 ```
 
-A search value of an active route as local state, such as for a search box: the setter updates the value at once and writes the URL with a replace navigation after `debounce` milliseconds. While no write is pending, the value follows the URL, such as after Back.
+A search value of an active route as local state, such as for a search box: the setter updates the value at once and writes the URL with a replace navigation after `debounce` milliseconds, or, when a navigation is under way by then, once it is done, so the write never cancels it. While no write is pending, the value follows the URL, such as after Back.
 
 **Parameters**
 
@@ -438,7 +438,7 @@ readonly announce?: false | ((state: RouterState) => string) | undefined;
 
 Announces each page change to screen readers in a polite live region. `false` turns it off; a function returns the text.
 
-**Default** — reads `document.title` when it differs from the previous page's, then the first `<h1>`'s text, then the pathname
+**Default** — reads `document.title` when it differs from the previous page's, then the first `<h1>`'s text, or the last one's while a modal is open, then the pathname
 
 #### RouterProviderProps › children
 
@@ -614,7 +614,7 @@ Not exported; declared in `src/react-types.ts`.
 ### ComponentOwnProps
 
 ```ts
-type ComponentOwnProps<Props> = Omit<Props, "href" | "to" | keyof LinkOptions<string>>;
+type ComponentOwnProps<Props> = Props extends unknown ? Omit<Props, "href" | "to" | keyof LinkOptions<string>> : never;
 ```
 
 Not exported; declared in `src/react-types.ts`.
