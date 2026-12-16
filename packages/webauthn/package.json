@@ -47,6 +47,7 @@
   },
   "scripts": {
     "build": "tsdown src/index.ts src/testing.ts --tsconfig tsconfig.src.json --format esm --dts --clean --no-fixed-extension --unbundle",
+    "debug": "pnpm --filter=@codenhub/webauthn-debug dev",
     "prepublishOnly": "pnpm build && pnpm typecheck",
     "status:npm": "npm view @codenhub/webauthn version dist-tags time --json && npm dist-tag ls @codenhub/webauthn && npm access get status @codenhub/webauthn",
     "status:pack": "npm pack --dry-run --ignore-scripts",
