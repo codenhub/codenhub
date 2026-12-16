@@ -495,9 +495,10 @@ export default {
 - **An import of a URL stays an `@import`**, as Google Fonts' `@import url("https://fonts.googleapis.com/…")`, and so does a path from your site's root, as `/print.css`: there's no file on disk to write in their place. A browser still ignores one that follows a rule, so the build fails if it would; put it first.
 - **An import that reaches no file fails the build**, naming the stylesheet and the import, rather than ship an `@import` that 404s.
 - **[`dropUnreferenced`](#dropunreferenced) leaves a bundled file whole**, and keeps whatever it uses in the stylesheets you listed.
-- **The files a kept rule's `url()` names come along.** Each font, icon, or image is copied to `assets/` beside the output, as `static/assets/dot.png`, and the `url()` points at the copy, `url(./assets/dot.png)`, rather than at a path into `node_modules` your server has never heard of. A rule the trim removed copies nothing.
+- **The files a kept rule's `url()` names come along.** Each font, icon, or image is copied to `assets/` beside the output, as `static/assets/dot-1a2b3c4d.png`, and the `url()` points at the copy, `url(./assets/dot-1a2b3c4d.png)`, rather than at a path into `node_modules` your server has never heard of. A rule the trim removed copies nothing.
+- **A copy is named by its bytes**: its file's name, then the first 8 hexadecimal digits of the SHA-256 of what it holds. Change the image and its copy gets a new name, so your server can tell browsers to cache `assets/` forever. Two packages' `icon.svg` get a copy each; two files with the same bytes share one.
 - **A `url()` that names no file on disk stays as written**: a `data:` URL, a URL as `https://…`, a path from your site's root, as `/static/logo.png`, or a fragment, as `#shape`. So does a relative one that reaches no file, with a line on stderr saying so, since your framework may serve that path from somewhere the build can't see.
-- **A copy never replaces a file in `assets/` that holds other bytes**, since that folder may be yours: the build fails before it writes the output, naming both. The build never deletes from `assets/` either; clear old copies as you'd clear any other build output.
+- **A copy never replaces a file in `assets/` that holds other bytes**, since that folder may be yours: the build fails before it writes the output, naming both. The build never deletes from `assets/` either, so the copies of an image's earlier versions pile up there; clear them as you'd clear any other build output.
 
 The plugins ignore `bundle`, as they ignore `output`: Vite and a PostCSS pipeline bundle on their own, assets included. [`build()`](docs/command.md#from-code-build) writes no file, so with `bundle` it copies none either, and each `url()` reaches the file itself. [`frisket/browser`](docs/command.md#in-the-browser-frisketbrowser) refuses it, since it reads no file. Anything but `true` or `false` fails naming the config file.
 
@@ -970,7 +971,7 @@ The output holds, in order:
 
 It writes nothing else, and no cascade layer order of its own, so trimming a stylesheet leaves its layers as it ordered them. A package source that writes into layers states their order in its own CSS, as `@codenhub/styles` and `@codenhub/icons` do.
 
-With [`bundle`](docs/configuration.md#bundle), it also copies each file a kept rule's `url()` names, a font or an icon, to `assets/` beside the output, and points the `url()` at the copy: `url(../node_modules/kit/icons.svg#home)` becomes `url(./assets/icons.svg#home)`. The copies go first, so one that fails leaves the last stylesheet in place. A copy never replaces a file there that holds other bytes, and a `url()` that reaches no file stays as written, with a line on stderr.
+With [`bundle`](docs/configuration.md#bundle), it also copies each file a kept rule's `url()` names, a font or an icon, to `assets/` beside the output, and points the `url()` at the copy: `url(../node_modules/kit/icons.svg#home)` becomes `url(./assets/icons-1a2b3c4d.svg#home)`, named by what the file holds, so a changed file gets a new name. The copies go first, so one that fails leaves the last stylesheet in place. A copy never replaces a file there that holds other bytes, and a `url()` that reaches no file stays as written, with a line on stderr.
 
 The command minifies the whole file with [Lightning CSS](https://lightningcss.dev) when your project has installed it:
 
@@ -1171,8 +1172,8 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `cannot read --output static/app.css to check it is a stylesheet this command wrote: …`
 - `cannot write --report app/views/show.html: it holds something other than a report frisket wrote; name another file, or delete it first.` — the report names a file a build did not write. The check runs before the build, so nothing is written.
 - `cannot write --output static/app.css: permission denied (EACCES); check that you can write to it and to its folder, or name another file.` — or, for a full disk, `free some space, or name a file on another disk.`
-- `cannot copy src/img/dot.png to static/assets/dot.png: a file there holds other bytes; move it, or delete it.` — with [`bundle`](docs/configuration.md#bundle), a file a `url()` names would land on a different file in `assets/`. See [A copy in assets/ is refused](docs/troubleshooting.md#a-copy-in-assets-is-refused). Nothing is written.
-- `cannot copy src/img/dot.png to static/assets/dot.png: permission denied (EACCES).` — the copy couldn't be written. Check that you can write to `assets/`.
+- `cannot copy src/img/dot.png to static/assets/dot-1a2b3c4d.png: a file there holds other bytes; move it, or delete it.` — with [`bundle`](docs/configuration.md#bundle), a file a `url()` names would land on a different file in `assets/`. See [A copy in assets/ is refused](docs/troubleshooting.md#a-copy-in-assets-is-refused). Nothing is written.
+- `cannot copy src/img/dot.png to static/assets/dot-1a2b3c4d.png: permission denied (EACCES).` — the copy couldn't be written. Check that you can write to `assets/`.
 
 **A source**
 
@@ -2140,7 +2141,7 @@ A class inside `@compose` takes the variants your sources list in their `variant
 
 ## A copy in assets/ is refused
 
-`cannot copy src/img/dot.png to static/assets/dot.png: a file there holds other bytes` means that with [`bundle`](docs/configuration.md#bundle) on, a file a `url()` names would be copied over a different file already in `assets/` beside the output. The command never replaces it, since it may be yours, as an image your framework serves from there, and writes nothing. Move or rename that file, or delete it if it's an old copy.
+`cannot copy src/img/dot.png to static/assets/dot-1a2b3c4d.png: a file there holds other bytes` means that with [`bundle`](docs/configuration.md#bundle) on, a file a `url()` names would be copied over a different file already in `assets/` beside the output. A copy is named by its bytes, so an old copy never clashes with a new one: the file there was written by something else, or edited after the build copied it. The command never replaces it, since it may be yours, and writes nothing. Move or rename that file, or delete it if you know it's an old copy.
 
 `url() names src/img/missing.png, which is no file, so the bundle leaves it as written` is a notice, not a failure: the path is rewritten to reach the same place from the output, and nothing is copied. That's right when your server serves the path from somewhere else, as a folder Django's `collectstatic` gathers; otherwise fix the path in the stylesheet.
 

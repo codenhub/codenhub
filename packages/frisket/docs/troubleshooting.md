@@ -185,7 +185,7 @@ A class inside `@compose` takes the variants your sources list in their `variant
 
 ## A copy in assets/ is refused
 
-`cannot copy src/img/dot.png to static/assets/dot.png: a file there holds other bytes` means that with [`bundle`](configuration.md#bundle) on, a file a `url()` names would be copied over a different file already in `assets/` beside the output. The command never replaces it, since it may be yours, as an image your framework serves from there, and writes nothing. Move or rename that file, or delete it if it's an old copy.
+`cannot copy src/img/dot.png to static/assets/dot-1a2b3c4d.png: a file there holds other bytes` means that with [`bundle`](configuration.md#bundle) on, a file a `url()` names would be copied over a different file already in `assets/` beside the output. A copy is named by its bytes, so an old copy never clashes with a new one: the file there was written by something else, or edited after the build copied it. The command never replaces it, since it may be yours, and writes nothing. Move or rename that file, or delete it if you know it's an old copy.
 
 `url() names src/img/missing.png, which is no file, so the bundle leaves it as written` is a notice, not a failure: the path is rewritten to reach the same place from the output, and nothing is copied. That's right when your server serves the path from somewhere else, as a folder Django's `collectstatic` gathers; otherwise fix the path in the stylesheet.
 

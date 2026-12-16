@@ -2,6 +2,7 @@
    beside the output, so the stylesheet reaches each where the site serves it
    rather than by a path into `node_modules`, which a deployed site does not. */
 
+import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
@@ -90,13 +91,19 @@ export async function copyAssets(
   }
 }
 
-/* The copy of `file`, named as it is, or nothing when it is no file. */
+/* The copy of `file`, named by its name and bytes, as `dot-1a2b3c4d.png`, so a
+   file that changes gets a new name a site may cache for good, or nothing when
+   it is no file. */
 function copyOf(file: string): { name: string; bytes: Buffer } | undefined {
   if (statSync(file, { throwIfNoEntry: false })?.isFile() !== true) {
     return undefined;
   }
 
-  return { name: path.basename(file), bytes: readFileSync(file) };
+  const bytes = readFileSync(file);
+  const ext = path.extname(file);
+  const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 8);
+
+  return { name: `${path.basename(file, ext)}-${hash}${ext}`, bytes };
 }
 
 /* Written beside the copy and renamed over it, so a write that fails partway

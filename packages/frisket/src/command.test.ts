@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1568,8 +1569,9 @@ describe("--watch", () => {
     expect(stderr).toEqual([]);
   });
 
-  it("builds again when a file a bundled url() names changes, and refuses to replace its copy", async () => {
+  it("builds again when a file a bundled url() names changes, under its new name", async () => {
     const dot = path.join(root, "vendor", "dot.png");
+    const named = (bytes: string) => `dot-${createHash("sha256").update(bytes).digest("hex").slice(0, 8)}.png`;
 
     await rm(path.join(project, "frisket.config.mjs"));
     await mkdir(path.dirname(dot));
@@ -1578,12 +1580,15 @@ describe("--watch", () => {
     writeNow(path.join("src", "app.css"), ".btn{background:url(../../vendor/dot.png)}\n");
     const { stop, done } = await watching("src/app.css", "-c", "app/views/**/*.html", "-o", "app.css", "--bundle");
 
-    expect(await readOutput()).toContain("url(./assets/dot.png)");
+    expect(await readOutput()).toContain(`url(./assets/${named("dot")})`);
     await writeFile(dot, "a bigger dot");
-    await vi.waitFor(() => expect(stderr.join("\n")).toContain("a file there holds other bytes"), { timeout: 5000 });
+    await vi.waitFor(async () => expect(await readOutput()).toContain(`url(./assets/${named("a bigger dot")})`), {
+      timeout: 5000,
+    });
 
     stop.abort();
     expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
   });
 
   it("prints a failed build's error, keeps the last stylesheet, and keeps watching", async () => {
@@ -2222,8 +2227,12 @@ describe("bundle", () => {
   });
 
   describe("the files a url() names", () => {
-    // A copy is named as its file is.
-    const copied = (name: string, _bytes: string) => name;
+    // A copy is named by its file's name and the first 8 hexadecimal digits of the SHA-256 of its bytes.
+    const copied = (name: string, bytes: string) => {
+      const ext = path.extname(name);
+
+      return `${path.basename(name, ext)}-${createHash("sha256").update(bytes).digest("hex").slice(0, 8)}${ext}`;
+    };
     const config = async (name: string) => {
       await writeFile(
         path.join(project, name),
@@ -2257,6 +2266,25 @@ describe("bundle", () => {
         [copied("dot.png", "dot"), copied("x.woff2", "font")].toSorted(),
       );
       expect(await readFile(path.join(project, "dist", "assets", copied("dot.png", "dot")), "utf8")).toBe("dot");
+    });
+
+    it("copies two files that share a name but not their bytes once each, and two that share their bytes once", async () => {
+      const kit = path.join(project, "node_modules", "kit");
+      await mkdir(kit, { recursive: true });
+      await writeFile(path.join(kit, "dot.png"), "another dot");
+      await writeFile(path.join(kit, "same.png"), "dot");
+      await writeFile(
+        src("app.css"),
+        ".btn{background:url(./img/dot.png)}.primary{background:url(../node_modules/kit/dot.png),url(../node_modules/kit/same.png)}",
+      );
+
+      expect(await build("build", "--config", await config("names.config.mjs"))).toBe(0);
+      expect(await readOutput("dist/app.css")).toBe(
+        `/*! frisket */\n.btn{background:url(./assets/${copied("dot.png", "dot")})}.primary{background:url(./assets/${copied("dot.png", "another dot")}),url(./assets/${copied("same.png", "dot")})}`,
+      );
+      expect((await readdir(path.join(project, "dist", "assets"))).toSorted()).toEqual(
+        [copied("dot.png", "dot"), copied("dot.png", "another dot"), copied("same.png", "dot")].toSorted(),
+      );
     });
 
     it("refuses to replace a file in assets/ that holds other bytes, and writes no output", async () => {

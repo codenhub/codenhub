@@ -146,7 +146,7 @@ The output holds, in order:
 
 It writes nothing else, and no cascade layer order of its own, so trimming a stylesheet leaves its layers as it ordered them. A package source that writes into layers states their order in its own CSS, as `@codenhub/styles` and `@codenhub/icons` do.
 
-With [`bundle`](configuration.md#bundle), it also copies each file a kept rule's `url()` names, a font or an icon, to `assets/` beside the output, and points the `url()` at the copy: `url(../node_modules/kit/icons.svg#home)` becomes `url(./assets/icons.svg#home)`. The copies go first, so one that fails leaves the last stylesheet in place. A copy never replaces a file there that holds other bytes, and a `url()` that reaches no file stays as written, with a line on stderr.
+With [`bundle`](configuration.md#bundle), it also copies each file a kept rule's `url()` names, a font or an icon, to `assets/` beside the output, and points the `url()` at the copy: `url(../node_modules/kit/icons.svg#home)` becomes `url(./assets/icons-1a2b3c4d.svg#home)`, named by what the file holds, so a changed file gets a new name. The copies go first, so one that fails leaves the last stylesheet in place. A copy never replaces a file there that holds other bytes, and a `url()` that reaches no file stays as written, with a line on stderr.
 
 The command minifies the whole file with [Lightning CSS](https://lightningcss.dev) when your project has installed it:
 
@@ -347,8 +347,8 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `cannot read --output static/app.css to check it is a stylesheet this command wrote: …`
 - `cannot write --report app/views/show.html: it holds something other than a report frisket wrote; name another file, or delete it first.` — the report names a file a build did not write. The check runs before the build, so nothing is written.
 - `cannot write --output static/app.css: permission denied (EACCES); check that you can write to it and to its folder, or name another file.` — or, for a full disk, `free some space, or name a file on another disk.`
-- `cannot copy src/img/dot.png to static/assets/dot.png: a file there holds other bytes; move it, or delete it.` — with [`bundle`](configuration.md#bundle), a file a `url()` names would land on a different file in `assets/`. See [A copy in assets/ is refused](troubleshooting.md#a-copy-in-assets-is-refused). Nothing is written.
-- `cannot copy src/img/dot.png to static/assets/dot.png: permission denied (EACCES).` — the copy couldn't be written. Check that you can write to `assets/`.
+- `cannot copy src/img/dot.png to static/assets/dot-1a2b3c4d.png: a file there holds other bytes; move it, or delete it.` — with [`bundle`](configuration.md#bundle), a file a `url()` names would land on a different file in `assets/`. See [A copy in assets/ is refused](troubleshooting.md#a-copy-in-assets-is-refused). Nothing is written.
+- `cannot copy src/img/dot.png to static/assets/dot-1a2b3c4d.png: permission denied (EACCES).` — the copy couldn't be written. Check that you can write to `assets/`.
 
 **A source**
 
