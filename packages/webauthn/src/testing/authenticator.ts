@@ -49,25 +49,33 @@ export interface AuthenticationResponseJSON {
   authenticatorAttachment: "platform";
 }
 
+// The options this package makes, with the credential lists optional, as the browser takes them.
+type CreationOptions = Omit<CreationOptionsJSON, "excludeCredentials"> &
+  Partial<Pick<CreationOptionsJSON, "excludeCredentials">>;
+type RequestOptions = Omit<RequestOptionsJSON, "allowCredentials"> &
+  Partial<Pick<RequestOptionsJSON, "allowCredentials">>;
+
 /**
  * A software authenticator and the browser around it. It keeps the credentials it makes, as discoverable
  * credentials, in memory.
  */
 export interface Authenticator {
   /**
-   * Makes a credential from registration options, as `navigator.credentials.create()` does.
+   * Makes a credential from registration options, as `navigator.credentials.create()` does. The options
+   * may leave out `excludeCredentials`, as the browser allows.
    *
    * @throws {DOMException} `InvalidStateError` when the options exclude a credential it holds, and
    *   `NotSupportedError` when they offer none of its algorithms.
    */
-  register(options: CreationOptionsJSON): Promise<RegistrationResponseJSON>;
+  register(options: CreationOptions): Promise<RegistrationResponseJSON>;
   /**
    * Signs in from sign-in options, as `navigator.credentials.get()` does, with the newest credential it holds
-   * for the RP ID that the options allow.
+   * for the RP ID that the options allow. The options may leave out `allowCredentials`, as the browser
+   * allows, to sign in with any credential for the RP ID.
    *
    * @throws {DOMException} `NotAllowedError` when it holds no such credential.
    */
-  signIn(options: RequestOptionsJSON): Promise<AuthenticationResponseJSON>;
+  signIn(options: RequestOptions): Promise<AuthenticationResponseJSON>;
 }
 
 type Credential = {
@@ -109,9 +117,9 @@ export function createAuthenticator(options: AuthenticatorOptions = {}): Authent
     );
 
   return Object.freeze({
-    async register(creation: CreationOptionsJSON): Promise<RegistrationResponseJSON> {
+    async register(creation: CreationOptions): Promise<RegistrationResponseJSON> {
       const rpId = creation.rp.id;
-      const excluded = new Set(creation.excludeCredentials.map((descriptor) => descriptor.id));
+      const excluded = new Set((creation.excludeCredentials ?? []).map((descriptor) => descriptor.id));
       if (credentials.some((held) => held.rpId === rpId && excluded.has(held.id))) {
         throw new DOMException("The authenticator already holds an excluded credential", "InvalidStateError");
       }
@@ -165,8 +173,8 @@ export function createAuthenticator(options: AuthenticatorOptions = {}): Authent
       };
     },
 
-    async signIn(request: RequestOptionsJSON): Promise<AuthenticationResponseJSON> {
-      const allowed = new Set(request.allowCredentials.map((descriptor) => descriptor.id));
+    async signIn(request: RequestOptions): Promise<AuthenticationResponseJSON> {
+      const allowed = new Set((request.allowCredentials ?? []).map((descriptor) => descriptor.id));
       const credential = credentials.findLast(
         (held) => held.rpId === request.rpId && (allowed.size === 0 || allowed.has(held.id)),
       );

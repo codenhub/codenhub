@@ -128,6 +128,15 @@ describe("createAuthenticator", () => {
     expect((await authenticator.signIn(rp.authenticationOptions().options)).id).toBe(newest.id);
   });
 
+  it("takes options that leave out the credential lists, as the browser does", async () => {
+    const authenticator = createAuthenticator();
+    const creation = { ...rp.registrationOptions({ user }).options, excludeCredentials: undefined };
+    const registration = await authenticator.register(creation);
+    const request = { ...rp.authenticationOptions().options, allowCredentials: undefined };
+
+    expect((await authenticator.signIn(request)).id).toBe(registration.id);
+  });
+
   it("refuses to register a second credential the options exclude", async () => {
     const authenticator = createAuthenticator();
     const credential = await registered(authenticator);

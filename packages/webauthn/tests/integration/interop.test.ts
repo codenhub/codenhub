@@ -120,6 +120,7 @@ describe("interop with @simplewebauthn/server", () => {
         userName: "user@example.com",
         challenge: decodeBase64Url(CHALLENGE, 64) as Uint8Array<ArrayBuffer>,
       });
+      // Cast: SimpleWebAuthn's option types are wider than this package's, such as an optional rpId.
       const registration = await authenticator.register(creation as never);
       const verified = await theirRegistration(registration);
       if (!verified.verified) {
@@ -130,11 +131,7 @@ describe("interop with @simplewebauthn/server", () => {
         rpID: RP_ID,
         challenge: decodeBase64Url(CHALLENGE, 64) as Uint8Array<ArrayBuffer>,
       });
-      // The software authenticator takes this package's options, which always list allowCredentials.
-      const signIn = await authenticator.signIn({
-        ...request,
-        allowCredentials: request.allowCredentials ?? [],
-      } as never);
+      const signIn = await authenticator.signIn(request as never);
       const { credential } = verified.registrationInfo;
       await expect(
         verifyAuthenticationResponse({
