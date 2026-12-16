@@ -41,6 +41,15 @@ Keep the template's import in the root layout. Next.js passes `globals.css` to P
 import "./globals.css";
 ```
 
+Use the class in a page:
+
+```tsx
+// app/page.tsx
+export default function Home() {
+  return <p className="widget">Hello</p>;
+}
+```
+
 ## Check it
 
 Run `npm run build`. The stylesheet under `.next/static/chunks/` holds the `.widget` rule and no `.gadget`. `next build --webpack` gives the same, with the stylesheet under `.next/static/css/`.
