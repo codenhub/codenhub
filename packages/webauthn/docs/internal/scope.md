@@ -107,7 +107,7 @@ const rp = createRelyingParty({
   id: "id.example.com",
   name: "Example",
   origins: ["https://id.example.com"],
-  // userVerification: "required", residentKey: "required", algorithms: ["EdDSA", "ES256", "RS256"], timeout: 300_000
+  // topOrigins: [], userVerification: "required", residentKey: "required", algorithms: ["EdDSA", "ES256", "RS256"]
 });
 
 // Registration
@@ -119,7 +119,7 @@ const start = rp.registrationOptions({
 // start.options → the browser's PublicKeyCredential.parseCreationOptionsFromJSON()
 // start.challenge → the caller stores it with the session, for one use
 
-const registered = await rp.verifyRegistration(body, { challenge }); // body: unknown, from credential.toJSON()
+const registered = await rp.verifyRegistration(body, { challenge, userHandle }); // body: unknown, from credential.toJSON()
 // ok    → { ok: true, value: { credential, discoverable } }  (frozen)
 // error → { ok: false, error: { issues: [{ code: "wrong_origin" }] } }
 
@@ -130,14 +130,14 @@ const signedIn = await rp.verifyAuthentication(body, { challenge, credential: st
 // ok    → { ok: true, value: { credential: updatedRecord, userVerified } }
 ```
 
-**The credential record** is the stored format, so it is a contract that outlives any one release: a plain JSON object the caller stores as it is, mirroring Level 3's credential record. `id`, `publicKey` (the COSE key) and `userHandle` as base64url, `algorithm` (the COSE number), `signCount`, `transports`, `uvInitialized`, `backupEligible`, `backupState`, `aaguid`, and `attestationFormat`. A `version` field is worth weighing, so a later release can read a record an earlier one wrote.
+**The credential record** is the stored format, so it is a contract that outlives any one release: a plain JSON object the caller stores as it is, mirroring Level 3's credential record. `id`, `publicKey` (the COSE key) and `userHandle` as base64url, `algorithm` (the COSE number), `signCount`, `transports`, `uvInitialized`, `backupEligible`, `backupState`, `aaguid`, and `attestationFormat`. It has no `version` field: a later release that changes the record can add one and read a record without it as this first version.
 
-**Candidate issue codes:** `malformed`, `too_large`, `wrong_credential_type`, `credential_id_mismatch`, `wrong_ceremony` (a `webauthn.get` client data at registration, or the reverse), `wrong_challenge`, `wrong_origin`, `cross_origin`, `wrong_rp_id`, `user_not_present`, `user_not_verified`, `invalid_flags`, `unsupported_algorithm`, `algorithm_not_offered`, `invalid_key`, `credential_not_allowed`, `wrong_user`, `backup_eligibility_changed`, `counter_regressed`, `bad_signature`.
+**Candidate issue codes:** `malformed`, `too_large`, `wrong_credential_type`, `credential_id_mismatch`, `wrong_ceremony` (a `webauthn.get` client data at registration, or the reverse), `wrong_challenge`, `wrong_origin`, `cross_origin`, `wrong_rp_id`, `user_not_present`, `user_not_verified`, `invalid_flags`, `unsupported_algorithm`, `algorithm_not_offered`, `invalid_key`, `unsupported_attestation` (an attestation format outside the IANA registry), `credential_not_allowed`, `wrong_user`, `backup_eligibility_changed`, `counter_regressed`, `bad_signature`.
 
-**Questions worth reconsidering while building:**
+**Settled while building:**
 
-- Should `verifyRegistration` and `verifyAuthentication` take the response as `unknown`, as above, so a parsed request body goes in unchecked, or only a string?
-- Should the relying party be a configured object, as above, or should each function take the RP settings, as `@simplewebauthn/server` does? The object checks the origins once and keeps every call short.
+- `verifyRegistration` and `verifyAuthentication` take the response as `unknown`, so a parsed request body goes in unchecked; a string would make every caller serialize a body they already parsed.
+- The relying party is one configured object, so its settings are checked once, at startup, and every call stays short. `@simplewebauthn/server` passes the settings to each function instead.
 
 ---
 

@@ -2,7 +2,7 @@
 
 WebAuthnKit checks WebAuthn and passkey registrations and sign-ins on the server. It builds the options the browser takes, runs every check the WebAuthn specification requires on the response the browser sends back, and returns the credential to store, on Web Crypto alone, so the same code runs on Node.js, Cloudflare Workers, Deno and Bun.
 
-> **Experimental, not implemented yet:** This version is a scaffold with no usable API. Its scope is approved and the build is tracked in [codenhub/codenhub#1090](https://github.com/codenhub/codenhub/issues/1090); its API, behavior and build output will change before a first release.
+> **Experimental, partly built:** Registration works; signing in is not built yet. The build is tracked in [codenhub/codenhub#1090](https://github.com/codenhub/codenhub/issues/1090), and the API, behavior and build output will change before a first release.
 
 ## Installation
 
@@ -12,7 +12,51 @@ pnpm add @codenhub/webauthn
 
 ## Usage
 
-Nothing is usable yet. This section will show registering a passkey and signing in with it once the API is built.
+Configure the relying party once. A mistake in the configuration, such as an origin outside the RP ID, throws a `TypeError` here rather than failing every response later.
+
+```ts
+import { createRelyingParty, createUserHandle } from "@codenhub/webauthn";
+
+const rp = createRelyingParty({
+  id: "example.com",
+  name: "Example",
+  origins: ["https://example.com"],
+});
+```
+
+Register a passkey in two requests. The first builds the options for the browser:
+
+```ts
+const userHandle = createUserHandle(); // once per account, stored on it
+const { options, challenge } = rp.registrationOptions({
+  user: { id: userHandle, name: "ada@example.com", displayName: "Ada" },
+  exclude: storedCredentials, // the user's credential records, if any
+});
+// Keep `challenge` with the session, and send `options` to the browser.
+```
+
+The browser creates the credential and sends it back:
+
+```ts
+const credential = await navigator.credentials.create({
+  publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options),
+});
+await fetch("/register", { method: "POST", body: JSON.stringify(credential.toJSON()) });
+```
+
+The second request checks the response and returns the record to store:
+
+```ts
+const result = await rp.verifyRegistration(body, { challenge, userHandle });
+if (!result.ok) {
+  // result.error.issues[0].code names the check that failed, such as "wrong_origin".
+  return;
+}
+// Refuse the registration if result.value.credential.id is already stored, then store the record.
+await saveCredential(result.value.credential);
+```
+
+Delete the challenge before checking, so it is used once.
 
 ## Documentation
 
