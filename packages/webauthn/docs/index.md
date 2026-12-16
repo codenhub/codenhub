@@ -28,6 +28,8 @@ pnpm add @codenhub/webauthn
 
 `createRelyingParty` takes the RP ID, the site's name and every origin a response may come from, and checks them once. `registrationOptions` builds the options for `PublicKeyCredential.parseCreationOptionsFromJSON()` with a fresh 32-byte challenge. The defaults are for passkeys: a discoverable credential and user verification required, no attestation, and the algorithms EdDSA, ES256 and RS256.
 
+The options are frozen, and their types say so with read-only arrays, where TypeScript's DOM types ask for mutable ones. Options read from a `fetch` response carry no type and need nothing, but code that keeps this package's type all the way to the browser, as a typed RPC client does, casts them: `parseCreationOptionsFromJSON(options as PublicKeyCredentialCreationOptionsJSON)`, and `PublicKeyCredentialRequestOptionsJSON` for sign-in. The browser only reads them.
+
 `verifyRegistration` takes the response as `credential.toJSON()` gives it, as any value, and runs the checks of WebAuthn Level 3 §7.1 on it: the credential type, the ID, the ceremony, challenge, origin and cross-origin use in the client data, the RP ID hash and flags in the authenticator data, and the public key against the algorithms offered. An attestation statement is accepted without being verified, and its format is recorded. A response that fails a check gives `{ ok: false, error: { issues } }`, naming the first check that failed and never a value from the response.
 
 What the caller does itself:
