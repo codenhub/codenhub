@@ -205,9 +205,13 @@ export async function search(
   const plans = await Promise.all(modules.map((file) => planVariants(file, entry.root)));
   for (const variant of plans.flat()) {
     const file = resolve(entry.root, variant.file);
+    const requireSaving = variant.kind !== "hoist";
     // oxlint-disable-next-line no-await-in-loop -- each variant already bundles all affected consumers in parallel.
-    const consumers = await tryVariants(entry, current, [variant], cache, true);
+    const consumers = await tryVariants(entry, current, [variant], cache, requireSaving);
     if (!consumers) {
+      continue;
+    }
+    if (!requireSaving && consumers.every((c, i) => c.size.sha256 === current.consumers[i].size.sha256)) {
       continue;
     }
     const signature = `${variant.file}\0${consumers.map((c) => c.size.sha256).join(",")}`;
@@ -231,6 +235,23 @@ export async function search(
     candidates.push(candidate);
     sources.set(candidate, variant);
   }
+  // Prune combined `split+<op>` candidates that do not improve over one of their own halves on the same file.
+  const pruned = candidates.filter((candidate) => {
+    if (!candidate.kind.startsWith("split+")) {
+      return true;
+    }
+    const baseOp = candidate.kind.slice("split+".length);
+    return !candidates.some(
+      (other) =>
+        other !== candidate &&
+        other.file === candidate.file &&
+        (other.kind === "split" || other.kind === baseOp) &&
+        other.consumers.every((c, i) => c.size.minified <= candidate.consumers[i].size.minified) &&
+        other.consumers.some((c, i) => c.size.minified < candidate.consumers[i].size.minified),
+    );
+  });
+  candidates.length = 0;
+  candidates.push(...pruned);
   // Standalone savings overlap. Rank by the largest single reduction, never their sum.
   const best = (candidate: Candidate) => Math.min(...candidate.changes.map((change) => change.delta ?? 0));
   candidates.sort((a, b) => best(a) - best(b));

@@ -53,17 +53,19 @@ it("leaves the code unchanged when a call or factory is not static data", () => 
     `const f = (a) => ({ a }); try {} catch (f) { f(1); }`,
     // A call in the temporal dead zone throws and must keep throwing.
     `export const x = f(1); const f = (a) => ({ a });`,
-    // Not a constant arrow with plain parameters and an expression body.
+    // Not a constant factory with plain parameters and a single return.
     `let f = (a) => ({ a }); export const x = f(1);`,
-    `function f(a) { return { a }; } export const x = f(1);`,
-    `const f = (a) => { return { a }; }; export const x = f(1);`,
+    `function f(a) { return { a }; } f = () => ({ a: 2 }); export const x = f(1);`,
+    `const f = (a) => { const b = a; return { b }; }; export const x = f(1);`,
     `const f = async (a) => ({ a }); export const x = f(1);`,
     `const f = (a = 1) => ({ a }); export const x = f(1);`,
     `const f = ({ a }) => ({ a }); export const x = f({ a: 1 });`,
     `const f = (...a) => ({ a }); export const x = f(1);`,
     `const f = (a, a2) => ({ a }); export const x = f(1);`,
     // Dynamic or non-literal input.
-    `const f = (a) => ({ a }); const y = 1; export const x = f(y);`,
+    `const f = (a) => ({ a }); let y = 1; export const x = f(y);`,
+    `const f = (a) => ({ a }); export const x = f(y); const y = 1;`,
+    `const Object = { freeze: (x) => x }; const f = (a) => Object.freeze({ a }); export const x = f(1);`,
     `const f = (a) => ({ a }); export const x = f(...[1]);`,
     `const f = (a) => ({ a }); export const x = f([1]);`,
     `const f = (a) => ({ a }); export const x = f(10n);`,
@@ -210,4 +212,27 @@ it("lets the bundler drop records a consumer never imports", async () => {
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+it("evaluates function declarations, block returns, Object.freeze, const primitives, and conditionals", async () => {
+  const source = [
+    'const PREFIX = "error.http.";',
+    'const CODE = "timeout";',
+    "function feedback(code, retryable) {",
+    '  return Object.freeze({ code, key: PREFIX + code, level: retryable ? "warn" : "error", same: code === CODE });',
+    "}",
+    "const wrap = (x) => { return { value: x ?? 0 }; };",
+    "export const A = feedback(CODE, true);",
+    'export const B = feedback("denied", false);',
+    "export const C = wrap(null);",
+  ].join("\n");
+
+  const result = evaluate(source);
+  expect(result).toBeDefined();
+  expect(result!.records).toBe(3);
+  expect(result!.code).toContain("/* @__PURE__ */ Object.freeze(");
+  const [before, after] = await Promise.all([load(source), load(result!.code)]);
+  expect(JSON.stringify(after)).toBe(JSON.stringify(before));
+  expect(Object.isFrozen(after.A)).toBe(true);
+  expect(Object.isFrozen(after.B)).toBe(true);
 });
