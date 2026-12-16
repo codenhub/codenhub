@@ -88,7 +88,8 @@ export async function loadConfigs(given: string | undefined, cwd: string, other:
 
   if (!Array.isArray(config)) {
     return {
-      entries: [{ config: checkConfig(config, label, SHAPE, listedStylesheets), label }],
+      // The command finds a stylesheet to trim in its arguments, and says so when there is none.
+      entries: [{ config: checkConfig(config, label, SHAPE, listedStylesheets, true), label }],
       isList: false,
       file,
       label,

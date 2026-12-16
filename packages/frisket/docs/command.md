@@ -18,6 +18,12 @@ A stylesheet named on the command line is a source too, trimmed after the config
 npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -c "templates/**/*.html" -o static/app.css
 ```
 
+With no `sources` in the configuration, or no configuration, add `--bundle` and the stylesheets of your project it imports are trimmed too, each where its import was, while a package's is written whole ([With no sources](configuration.md#with-no-sources)):
+
+```sh
+npx frisket build src/app.css --bundle -o static/app.css
+```
+
 An argument is taken for a stylesheet only when it ends in `.css`, so a `--content` glob your shell expanded still fails, as [Errors](#errors) shows.
 
 `--content` is optional too. With none, and no `content` in the configuration, the command reads every file in the folder it runs in, as the plugins do, less what `.gitignore` excludes, `node_modules`, stylesheets, binaries, and its own output and report. [Finding classes](finding-classes.md#the-command) has the rules. Name the files when the project holds pages this stylesheet never serves:
@@ -330,7 +336,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `frisket.config.mjs exports a list of configs, so --output names no one config's file; set output in each config instead.` — and the same for `--report`. A stylesheet named on the command line reads `… so extra.css belongs to no one config; list it in the sources of the config it is for.`
 - Any other message from one config of a list starts with its label, as `frisket.config.mjs, config 2: cannot read ./src/admin.css: ENOENT: …`.
 - `frisket.config.mjs: unknown key "keeps"; did you mean "keep"?` — a key the configuration does not hold, usually misspelled. Rename it. When no key is close, the message lists the keys a config holds instead, as `… unknown key "guard"; a config holds sources, content, keep, languages, dropUnreferenced, report, output, and pages.`
-- `frisket.config.mjs lists no sources; export default { sources: [...] }, as in sources: [css("./app.css")].`
+- `frisket.config.mjs lists no sources; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.` — neither the configuration nor the command line names a stylesheet. A config of a list, which takes none from the command line, reads `frisket.config.mjs, config 2 lists no sources; export default [{ sources: [...], output: "..." }, ...], as in sources: ["./app.css"].`
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
 - `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-source.md#delivery).
 - `frisket.config.mjs: content is not a list of paths or globs.`

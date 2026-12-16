@@ -19,6 +19,7 @@ import { ask, checkConfig, cssOf, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD, shownByK
 import { CONFIG_FILES, loadConfigs } from "./config.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "./content.ts";
 import { buildCss as buildFrom, checkFiles, type ScanOptions as CoreScanOptions, scanProject } from "./core/build.ts";
+import { stylesheetsReached } from "./core/place.ts";
 import { NODE_HOST } from "./host.ts";
 import { minify } from "./minify.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
@@ -60,8 +61,10 @@ const USAGE = `Usage: ${BIN} build [<stylesheet.css> ...] [--content <glob> ...]
 
 build writes one stylesheet from the sources a config file lists, and the
 stylesheets the command names, holding only the classes the project's files
-name. With a stylesheet named, the config is optional. A config file that
-exports a list of configs writes one stylesheet for each, to its own output.
+name. With a stylesheet named, the config is optional, and so are its sources:
+with none, --bundle trims each stylesheet of the project the one named imports.
+A config file that exports a list of configs writes one stylesheet for each, to
+its own output.
 
 why reads the same inputs and writes nothing. It says where the project shows
 the query, a name such as .card, table, #main, or [data-state], or a whole
@@ -76,6 +79,8 @@ Options:
                          directory, added to the config's content. Repeat for
                          more globs. Quote each glob. A glob that starts with
                          ! leaves out the files it matches, as '!**/*.test.*'.
+                         With none, every file of the project is read but what
+                         .gitignore excludes and node_modules.
   --keep <name>          A name to keep though no file shows it, added to the
                          config's keep: an element, .class, #id, [attribute],
                          or --property, with braces for several, as
@@ -166,7 +171,8 @@ async function buildAndTell(options: CommandOptions, io: CliIo): Promise<(readon
   return bundled;
 }
 
-// Builds one config, returning the files its bundle read.
+/* Builds one config, returning the files its bundle read or copied, with its
+   stylesheets, which a config that lists no sources finds anew each build. */
 async function buildEntryAndTell(options: CommandOptions, entry: Entry, io: CliIo): Promise<readonly string[]> {
   const { output, report, notices, kept, bundled } = await within(entry, () => buildFile(options, entry.config, io));
   const { size } = await fs.stat(output);
@@ -182,7 +188,7 @@ async function buildEntryAndTell(options: CommandOptions, entry: Entry, io: CliI
     io.stdout(keptLine(each, io.cwd));
   }
 
-  return bundled;
+  return [...entry.config.sources.flatMap((source) => stylesheetOf(source)?.file ?? []), ...bundled];
 }
 
 /* Builds again on each change to a file the build read, until `io.signal`
@@ -281,10 +287,23 @@ async function configsOf(
 
   const keepOf = (config: CheckedConfig) => [...(config.keep ?? []), ...options.keep];
   const bundled = (config: CheckedConfig): CheckedConfig => (options.isBundling ? { ...config, bundle: true } : config);
+  /* A config that lists no sources trims the stylesheets named, and, when it
+     bundles, each of the project's own that they import, as the plugins do. */
+  const unsourced = (config: CheckedConfig): CheckedConfig => {
+    const reached =
+      config.bundle === true
+        ? stylesheetsReached(
+            named.map((source) => stylesheetOf(source)!.file),
+            NODE_HOST,
+          ).map((file) => stylesheet(path.relative(process.cwd(), file)))
+        : [];
+
+    return { ...config, sources: [...named, ...reached] };
+  };
 
   if (!hasFile) {
     return {
-      entries: [{ config: bundled({ sources: named, keep: options.keep }), label: undefined }],
+      entries: [{ config: unsourced(bundled({ sources: [], keep: options.keep })), label: undefined }],
       file: undefined,
       label: undefined,
     };
@@ -320,6 +339,16 @@ async function configsOf(
   }
 
   const { config } = entries[0]!;
+
+  if (config.sources.length === 0) {
+    if (named.length === 0) {
+      throw new Error(
+        `${label} lists no sources; name the stylesheet to build, as in ${BIN} build src/app.css --bundle, which trims each stylesheet it imports too.`,
+      );
+    }
+
+    return { entries: [{ config: unsourced(config), label: undefined }], file, label };
+  }
   // A stylesheet the config lists already, as after the quick start's command gained a config, is trimmed once.
   const listed = new Set(config.sources.flatMap((source) => stylesheetOf(source)?.file ?? []).map(NODE_HOST.realPath));
   const added = named.filter((source) => !listed.has(NODE_HOST.realPath(stylesheetOf(source)!.file)));

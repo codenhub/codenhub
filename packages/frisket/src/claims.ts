@@ -801,13 +801,15 @@ function checkKinds(kinds: unknown, label: string): void {
 
 /**
  * Checks a configuration, making each path in `sources` the stylesheets `listed` lists for it,
- * which reads the file system where there is one.
+ * which reads the file system where there is one. `sources` may be missing or empty only when
+ * `isUnsourced` allows it, for a route that finds the stylesheets to trim itself.
  */
 export function checkConfig(
   config: unknown,
   label: string,
   shape: string,
   listed: (entry: string, label: string) => Source[],
+  isUnsourced = false,
 ): CheckedConfig {
   if (typeof config !== "object" || config === null) {
     throw new Error(`${label} is no object; ${shape}.`);
@@ -826,10 +828,12 @@ export function checkConfig(
     bundle?: unknown;
   };
 
-  if (!Array.isArray(sources) || sources.length === 0) {
+  const list = sources ?? [];
+
+  if (!Array.isArray(list) || (list.length === 0 && !isUnsourced)) {
     throw new Error(`${label} lists no sources; ${shape}, as in sources: ["./app.css"].`);
   }
-  const checked = sources.flatMap((source: unknown, index): Source[] => {
+  const checked = list.flatMap((source: unknown, index): Source[] => {
     if (typeof source === "string") {
       if (source.trim() === "") {
         throw new Error(`${label}: source ${index + 1} is an empty path; name a stylesheet, as in "./app.css".`);

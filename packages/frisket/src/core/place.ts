@@ -90,6 +90,48 @@ export function bundle(
 }
 
 /**
+ * The project's own stylesheets the imports of `files` reach, each once, in the order reached:
+ * each `.css` file an import names by its path outside `node_modules`, followed through its own
+ * imports, for a bundle that lists no sources to trim them. A package's stylesheet, named by the
+ * package or by a path into `node_modules`, is neither listed nor followed, since the bundle
+ * writes it whole, and an import that names no file, or a file that cannot be read, is left for
+ * the bundle to report.
+ */
+export function stylesheetsReached(files: readonly string[], host: Host): string[] {
+  const { paths, readFile } = host;
+  const given = files.map((file) => host.realPath(paths.resolve(file)));
+  const seen = new Set(given);
+  const reached: string[] = [];
+
+  const follow = (file: string): void => {
+    let css: string;
+
+    try {
+      css = readFile?.(file) ?? "";
+    } catch {
+      return;
+    }
+    for (const { request } of importsIn(css)) {
+      const path = pathOf(request);
+      // A package's name, which a workspace may link to a file outside `node_modules`, names no file of the project.
+      const isPath = !isUrl(path) && (/^\.{0,2}[/\\]/.test(path) || paths.isAbsolute(path));
+      const resolved = isPath ? host.resolveImport?.(path, paths.dirname(file)) : undefined;
+      const real = resolved === undefined ? undefined : host.realPath(resolved);
+
+      if (real !== undefined && !seen.has(real) && /\.css$/i.test(real) && !/[/\\]node_modules[/\\]/.test(real)) {
+        seen.add(real);
+        reached.push(real);
+        follow(real);
+      }
+    }
+  };
+
+  given.forEach(follow);
+
+  return reached;
+}
+
+/**
  * Joins each source's CSS into the stylesheet the command writes, placing each listed
  * stylesheet another listed stylesheet imports where that import was, and each file `bundled`
  * where an import reached it.

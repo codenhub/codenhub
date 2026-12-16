@@ -90,6 +90,14 @@ cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed b
 
 A path in `sources` is read from the working directory, not resolved as a package name. Write it from the project root, starting with `./node_modules/`.
 
+## A config lists no sources
+
+```text
+frisket.config.mjs lists no sources; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.
+```
+
+The command found no stylesheet to trim: the config's `sources` is missing or empty, and none was named after `build`. Name the stylesheet your layout links, and add `--bundle` to trim the stylesheets of your project it imports as well. A package's stylesheet is trimmed only once listed in `sources`, as [With no sources](configuration.md#with-no-sources) explains. `build()` and `frisket/browser` fail with `build() lists no sources` instead, since nothing names them a stylesheet: pass `sources`.
+
 ## A plugin refuses the config file
 
 `frisket()`, with no config, loads `frisket.config.js`, `.mjs`, `.ts`, or `.mts` from the folder the build runs in. It fails, naming the file:

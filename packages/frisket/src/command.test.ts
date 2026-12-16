@@ -1572,7 +1572,8 @@ describe("--watch", () => {
     await mkdir(path.join(project, "src"));
     await writeFile(path.join(kit, "package.json"), JSON.stringify({ name: "kit", style: "kit.css" }));
     await writeFile(path.join(kit, "kit.css"), ".btn{color:red}\n");
-    await writeFile(extra, ".x{color:green}\n");
+    // With no sources, extra.css is the project's own and trimmed, so it holds a class the page uses.
+    await writeFile(extra, ".btn{color:green}\n");
     writeNow(path.join("src", "app.css"), '@import "kit";\n');
     const { stop, done } = await watching("src/app.css", "-c", "app/views/**/*.html", "-o", "app.css", "--bundle");
 
@@ -1580,7 +1581,7 @@ describe("--watch", () => {
     await vi.waitFor(async () => expect(await readOutput()).toContain("color:blue"), { timeout: 5000 });
     writeNow(path.join("src", "app.css"), '@import "kit";@import "../../vendor/extra.css";\n');
     await vi.waitFor(async () => expect(await readOutput()).toContain("color:green"), { timeout: 5000 });
-    await writeFile(extra, ".x{color:purple}\n");
+    await writeFile(extra, ".btn{color:purple}\n");
     await vi.waitFor(async () => expect(await readOutput()).toContain("color:purple"), { timeout: 5000 });
 
     stop.abort();
@@ -2189,6 +2190,100 @@ describe("no content", () => {
       }
     },
   );
+});
+
+describe("no sources", () => {
+  const src = (name: string) => path.join(project, "src", name);
+  const content = ["-c", "app/views/**/*.html"];
+
+  beforeEach(async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.join(project, "src"));
+    // An output folder not made yet keeps its path as given, while the stylesheet's is resolved.
+    await mkdir(path.join(project, "dist"));
+    const kit = path.join(project, "node_modules", "kit");
+    await mkdir(kit, { recursive: true });
+    await writeFile(path.join(kit, "package.json"), JSON.stringify({ name: "kit", style: "kit.css" }));
+    await writeFile(path.join(kit, "kit.css"), ".widget{color:red}.unused-widget{color:gray}");
+    await writeFile(src("app.css"), '@import "./base.css";@import "kit";.btn{padding:0}.unused-app{margin:0}');
+    await writeFile(src("base.css"), '@import "./reset.css";.primary{color:blue}.unused-base{color:green}');
+    await writeFile(src("reset.css"), ".btn{margin:0}.unused-reset{margin:1px}");
+  });
+
+  it("with --bundle, trims each stylesheet the one named imports outside node_modules, and writes a package's whole", async () => {
+    expect(await build("build", "src/app.css", "--bundle", ...content, "-o", "dist/app.css")).toBe(0);
+    expect(stderr).toEqual([]);
+    expect(await readOutput("dist/app.css")).toBe(
+      "/*! frisket */\n.btn{margin:0}.primary{color:blue}.widget{color:red}.unused-widget{color:gray}.btn{padding:0}",
+    );
+  });
+
+  it("with bundle in a config that lists no sources, trims what the stylesheet named imports", async () => {
+    await writeFile(
+      path.join(project, "unsourced.config.mjs"),
+      'export default { content: ["app/views/**/*.html"], output: "dist/app.css", bundle: true };\n',
+    );
+
+    expect(await build("build", "src/app.css", "--config", "unsourced.config.mjs")).toBe(0);
+    expect(await readOutput("dist/app.css")).toBe(
+      "/*! frisket */\n.btn{margin:0}.primary{color:blue}.widget{color:red}.unused-widget{color:gray}.btn{padding:0}",
+    );
+  });
+
+  it("writes whole a package a workspace links into node_modules, though its file lies outside it", async () => {
+    const ui = path.join(root, "packages", "ui");
+    await mkdir(ui, { recursive: true });
+    await writeFile(path.join(ui, "package.json"), JSON.stringify({ name: "ui", style: "ui.css" }));
+    await writeFile(path.join(ui, "ui.css"), ".widget{color:red}.unused-widget{color:gray}");
+    await symlink(ui, path.join(project, "node_modules", "ui"), "junction");
+    await writeFile(src("app.css"), '@import "ui";.btn{padding:0}');
+
+    expect(await build("build", "src/app.css", "--bundle", ...content, "-o", "dist/app.css")).toBe(0);
+    expect(await readOutput("dist/app.css")).toBe(
+      "/*! frisket */\n.widget{color:red}.unused-widget{color:gray}.btn{padding:0}",
+    );
+  });
+
+  it("without bundle, trims the stylesheet named in a config that lists no sources, and keeps its imports", async () => {
+    await writeFile(
+      path.join(project, "unbundled.config.mjs"),
+      'export default { content: ["app/views/**/*.html"], output: "dist/app.css" };\n',
+    );
+
+    expect(await build("build", "src/app.css", "--config", "unbundled.config.mjs")).toBe(0);
+    expect(await readOutput("dist/app.css")).toBe(
+      '/*! frisket */\n@import "../src/base.css";@import "kit";.btn{padding:0}',
+    );
+  });
+
+  it("fails naming the stylesheet to give and --bundle, when neither the config nor the command names one", async () => {
+    await writeFile(path.join(project, "bare.config.mjs"), 'export default { output: "dist/app.css" };\n');
+
+    expect(await build("build", "--config", "bare.config.mjs", ...content)).toBe(1);
+    expect(stderr).toEqual([
+      "frisket: --config bare.config.mjs lists no sources; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.",
+    ]);
+  });
+
+  it("fails for a config of a list that lists no sources, since no stylesheet named belongs to it", async () => {
+    await writeFile(path.join(project, "listed.config.mjs"), 'export default [{ output: "dist/app.css" }];\n');
+
+    expect(await build("build", "--config", "listed.config.mjs", ...content)).toBe(1);
+    expect(stderr).toEqual([
+      expect.stringMatching(
+        /^frisket: --config listed\.config\.mjs, config 1 lists no sources; .*, as in sources: \["\.\/app\.css"\]\.$/,
+      ),
+    ]);
+  });
+
+  it.each([
+    ["no sources", {}],
+    ["an empty list of sources", { sources: [] }],
+  ])("fails from build() for a config with %s, which names no stylesheet", async (_, config) => {
+    await expect(buildCss(config as never, { files: [{ path: "page.html", text: "<b>" }] })).rejects.toThrow(
+      'build() lists no sources; build({ sources: [...] }), as in sources: ["./app.css"].',
+    );
+  });
 });
 
 describe("bundle", () => {
