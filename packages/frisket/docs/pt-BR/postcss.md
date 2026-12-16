@@ -2,7 +2,7 @@
 title: Plugin de PostCSS
 description: Configuração, o lugar dele antes do postcss-import, uma folha de estilos Sass, Less ou Stylus, as regras de ordem de import que ele impõe e o que ele lê a cada execução.
 order: 5
-source: 18d4d5ebeb7666a2bbf5a551f953f18029a912e7
+source: ebf9da668ced5bdb3f0127f885826fbef11fb0c4
 ---
 
 # Plugin de PostCSS
@@ -164,7 +164,7 @@ Cada erro aponta para a linha do import, como o PostCSS relata um erro de sintax
 
 O plugin lê todos os arquivos sob o diretório de trabalho, pelas regras de [Encontrando classes](finding-classes.md#os-plugins), e os arquivos que o `content` nomeia, cada entrada lida em relação ao diretório de trabalho. Rode o build a partir da raiz do projeto: até onde o plugin sabe, o diretório de trabalho é o projeto.
 
-A cada execução, e para cada folha de estilos que altera, ele lista de novo os arquivos do projeto, mas só lê os que mudaram desde a última leitura, pelo tamanho e pela data de modificação, e os arquivos criados desde então. Um arquivo alterado nos dois segundos antes de o plugin lê-lo é lido mais uma vez na próxima execução, já que o relógio de um sistema de arquivos pode não registrar uma segunda edição tão rápida. Quando uma folha de estilos de `css(file)` muda, o plugin lê todos os arquivos de novo, já que é a folha de estilos que decide quais palavras são classes.
+A cada execução, e para cada folha de estilos que o plugin altera, ele lista de novo os arquivos do projeto, mas só lê os que mudaram desde a última leitura, pelo tamanho e pela data de modificação, e os arquivos criados desde então. Um arquivo alterado nos dois segundos antes de o plugin lê-lo é lido mais uma vez na próxima execução, já que o relógio de um sistema de arquivos pode não registrar uma segunda edição tão rápida. Quando uma folha de estilos de `css(file)` muda, o plugin lê todos os arquivos de novo, já que é a folha de estilos que decide quais palavras são classes.
 
 Ele não tem uma pasta de saída do build para deixar de fora, como o plugin de Vite tem. Se a saída do seu build está dentro do projeto e não está no `.gitignore`, as classes dela são lidas e as regras delas mantidas. Adicione-a ao `.gitignore`.
 

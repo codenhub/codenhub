@@ -2,7 +2,7 @@
 title: Compondo classes
 description: Monte uma classe sua a partir das classes que os seus sources escrevem, com @compose, no comando e nos dois plugins.
 order: 6
-source: 2051895b4c5f51307e923ee779fb8c1d1476548d
+source: 9fc3a5bc40b65d6105c84d63df2d04a8a8db3257
 ---
 
 # Compondo classes
