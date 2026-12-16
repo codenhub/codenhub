@@ -62,7 +62,7 @@ export default {
 
 ### A Sass, Less, or Stylus stylesheet
 
-A build that compiles Sass, Less, or Stylus runs PostCSS on the compiled CSS and names the source file as the one processed, as webpack's `postcss-loader`, Next.js, and Angular do. List that file, and the plugin trims its compiled CSS in place, as it trims a listed `.css` file:
+A build that compiles Sass, Less, or Stylus runs PostCSS on the compiled CSS and names the source file as the one processed, as webpack's `postcss-loader`, Next.js, and Angular do. Turbopack, Next.js's default bundler, names it with `.css` added, as `app/globals.scss.css`, and the plugin takes that name as the Sass file's. List that file, and the plugin trims its compiled CSS in place, as it trims a listed `.css` file:
 
 ```js
 // frisket.config.mjs
