@@ -1346,6 +1346,29 @@ describe("frisket/postcss: no sources", () => {
     expect(css).toBe(".card{margin:0}.unused{margin:1px}");
   });
 
+  it("composes a class of a stylesheet of the project from its own classes", async () => {
+    const text = ".card{padding:1rem}\n.panel{@compose card}\n.unused{margin:0}";
+    await writeFiles({ "index.html": `<p class="panel">Hi</p>`, "src/app.css": text });
+
+    const { css } = await run(text, { content: [] } as unknown as Config);
+
+    // The line break before `.panel` stays where `.card` was dropped.
+    expect(css).toBe("\n.panel{padding:1rem}");
+  });
+
+  it("composes the classes of the CSS compiled from a Sass stylesheet from its own, though it is not listed", async () => {
+    await writeFiles({
+      "index.html": `<p class="btn-save">Hi</p>`,
+      "src/app.css": ".card{margin:0}",
+      "src/app.scss": "$tone: red;\n.widget { color: $tone; }\n.btn-save { @compose widget; }\n",
+    });
+    const from = path.join(project, "src", "app.scss");
+
+    const { css } = await run(compile(from, { style: "compressed" }).css, { content: [] } as unknown as Config, from);
+
+    expect(css).toBe(".widget{color:red}.btn-save{color:red}");
+  });
+
   it("leaves the CSS compiled from a Sass stylesheet whole, as only a .css file is trimmed unlisted", async () => {
     await writeFiles({
       "index.html": `<p class="card">Hi</p>`,

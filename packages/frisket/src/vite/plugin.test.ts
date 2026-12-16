@@ -3222,6 +3222,19 @@ describe("frisket/vite: no sources", () => {
     ]);
   });
 
+  it("composes a class of a stylesheet of the project from its own classes", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<div class="panel">Hi</div>`),
+      "main.js": 'import "./src/app.css";',
+      "src/app.css": ".card{padding:1rem}\n.panel{@compose card}\n.unused{margin:0}\n",
+    });
+
+    const { css } = await build([]);
+
+    expect(css).toContain(".panel{padding:1rem}");
+    expect(css).not.toMatch(/@compose|\.unused/);
+  });
+
   it("ships a Sass stylesheet whole, as only a .css file is trimmed unlisted, and says nothing was trimmed", async () => {
     const warnings: string[] = [];
 
