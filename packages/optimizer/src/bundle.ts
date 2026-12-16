@@ -32,8 +32,17 @@ const readSourceMaps: Plugin = {
   name: "codenhub-size-source-maps",
 };
 
+export interface BundleOptions {
+  stripAnnotations?: boolean;
+}
+
 /** Bundles one entry the way every measurement does, and returns the single minified chunk. */
-async function bundleMinified(input: string, peers: readonly string[], plugins: Plugin[]): Promise<OutputChunk> {
+async function bundleMinified(
+  input: string,
+  peers: readonly string[],
+  plugins: Plugin[],
+  options?: BundleOptions,
+): Promise<OutputChunk> {
   const bundle = await rolldown({
     external: (id) => isExternal(id, peers),
     input,
@@ -55,6 +64,7 @@ async function bundleMinified(input: string, peers: readonly string[], plugins: 
     // ones a build without a map produces.
     const { output } = await bundle.generate({
       codeSplitting: false,
+      ...(options?.stripAnnotations ? { comments: { annotation: false } } : {}),
       format: "esm",
       minify: true,
       sourcemap: "hidden",
@@ -74,18 +84,24 @@ export async function bundleConsumer(
   peers: readonly string[],
   names?: readonly string[],
   plugins: Plugin[] = [],
+  options?: BundleOptions,
 ): Promise<OutputChunk> {
   if (names === undefined) {
-    return bundleMinified(file, peers, [...plugins, readSourceMaps]);
+    return bundleMinified(file, peers, [...plugins, readSourceMaps], options);
   }
   const specifiers = names.map((name) => (IDENTIFIER.test(name) ? name : JSON.stringify(name))).join(", ");
-  return bundleMinified(VIRTUAL_ENTRY, peers, [
-    {
-      load: (id) => (id === VIRTUAL_ENTRY ? `export { ${specifiers} } from ${JSON.stringify(file)};` : null),
-      name: "codenhub-size-export",
-      resolveId: (id) => (id === VIRTUAL_ENTRY ? id : null),
-    },
-    ...plugins,
-    readSourceMaps,
-  ]);
+  return bundleMinified(
+    VIRTUAL_ENTRY,
+    peers,
+    [
+      {
+        load: (id) => (id === VIRTUAL_ENTRY ? `export { ${specifiers} } from ${JSON.stringify(file)};` : null),
+        name: "codenhub-size-export",
+        resolveId: (id) => (id === VIRTUAL_ENTRY ? id : null),
+      },
+      ...plugins,
+      readSourceMaps,
+    ],
+    options,
+  );
 }

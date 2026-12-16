@@ -107,4 +107,39 @@ describe("annotatePure", () => {
 
     expect(annotatePure(source)).toBeUndefined();
   });
+
+  it("annotates Symbol, Math, TypedArrays, minified booleans, and constant-string/String.raw RegExp", () => {
+    const source = [
+      'const PART = "[a-z]+";',
+      'export const SYM = Symbol("tag");',
+      'export const FOR_SYM = Symbol.for("shared.tag");',
+      "export const LIMIT = Math.floor(512 / 3);",
+      "export const BYTES = new Uint8Array([1, 2, 3]);",
+      "export const DEC = new TextDecoder('utf-8', { fatal: !0, ignoreBOM: !1 });",
+      'export const RE_TPL = new RegExp(`^${PART}$`, "u");',
+      'export const RE_RAW = new RegExp(String.raw`\\{${PART}\\}`, "gu");',
+      "export const RAND = Math.random();",
+      "export const HUGE = new Uint8Array(999999999);",
+    ].join("\n");
+
+    const result = annotatePure(source);
+    expect(result).toBeDefined();
+    expect(result!.names).toEqual(["SYM", "FOR_SYM", "LIMIT", "BYTES", "DEC", "RE_TPL", "RE_RAW"]);
+  });
+
+  it("uses imported pure bindings and functions when provided", () => {
+    const source = [
+      'import { ALGS, makeMap } from "./shared.js";',
+      'export const FILTERED = Object.freeze(ALGS.filter((x) => x !== "none"));',
+      "export const TABLE = makeMap({ a: 1 });",
+    ].join("\n");
+
+    expect(annotatePure(source)).toBeUndefined();
+    const result = annotatePure(source, undefined, {
+      bindings: new Set(["ALGS"]),
+      functions: new Set(["makeMap"]),
+    });
+    expect(result).toBeDefined();
+    expect(result!.names).toEqual(["FILTERED", "TABLE"]);
+  });
 });

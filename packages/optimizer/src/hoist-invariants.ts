@@ -95,8 +95,65 @@ function readStringValue(
   return undefined;
 }
 
-function isBooleanLiteral(node: AnyNode): boolean {
-  return node.type === "Literal" && typeof node.value === "boolean";
+function readBooleanLiteral(node: AnyNode): boolean | undefined {
+  if (node.type === "Literal" && typeof node.value === "boolean") {
+    return node.value;
+  }
+  if (
+    node.type === "UnaryExpression" &&
+    node.operator === "!" &&
+    (node.argument as AnyNode).type === "Literal" &&
+    ((node.argument as AnyNode).value === 0 || (node.argument as AnyNode).value === 1)
+  ) {
+    return (node.argument as AnyNode).value === 0;
+  }
+  return undefined;
+}
+
+function readPrimitiveLiteral(node: AnyNode): string | number | boolean | null | undefined {
+  const bool = readBooleanLiteral(node);
+  if (bool !== undefined) {
+    return bool;
+  }
+  if (node.type === "Literal") {
+    const val = node.value;
+    if (typeof val === "string" || typeof val === "number") {
+      return Number.isFinite(val) || typeof val === "string" ? val : undefined;
+    }
+    if (val === null && node.raw === "null") {
+      return null;
+    }
+  }
+  if (node.type === "UnaryExpression" && node.operator === "-" && (node.argument as AnyNode).type === "Literal") {
+    const val = (node.argument as AnyNode).value;
+    if (typeof val === "number" && Number.isFinite(val) && val !== 0) {
+      return -val;
+    }
+  }
+  return undefined;
+}
+
+function readPlainLiteralObject(node: AnyNode): Record<string, string | number | boolean | null> | undefined {
+  if (node.type !== "ObjectExpression") {
+    return undefined;
+  }
+  const out: Record<string, string | number | boolean | null> = {};
+  for (const prop of node.properties as AnyNode[]) {
+    if (prop.type !== "Property" || prop.computed || prop.kind !== "init" || prop.method) {
+      return undefined;
+    }
+    const key = prop.key as AnyNode;
+    const name = key.type === "Identifier" ? (key.name as string) : key.type === "Literal" ? String(key.value) : null;
+    if (name === null || name === "__proto__") {
+      return undefined;
+    }
+    const val = readPrimitiveLiteral(prop.value as AnyNode);
+    if (val === undefined) {
+      return undefined;
+    }
+    out[name] = val;
+  }
+  return out;
 }
 
 function readTextDecoderOptions(node: AnyNode): { fatal: boolean; ignoreBOM: boolean } | undefined {
@@ -112,13 +169,14 @@ function readTextDecoderOptions(node: AnyNode): { fatal: boolean; ignoreBOM: boo
     const key = prop.key as AnyNode;
     const value = prop.value as AnyNode;
     const name = key.type === "Identifier" ? (key.name as string) : key.type === "Literal" ? String(key.value) : null;
-    if (!isBooleanLiteral(value)) {
+    const bool = readBooleanLiteral(value);
+    if (bool === undefined) {
       return undefined;
     }
     if (name === "fatal") {
-      fatal = value.value as boolean;
+      fatal = bool;
     } else if (name === "ignoreBOM") {
-      ignoreBOM = value.value as boolean;
+      ignoreBOM = bool;
     } else {
       return undefined;
     }
@@ -168,7 +226,7 @@ function isNonStreamingDecodeCall(
     const key = prop.key as AnyNode;
     const value = prop.value as AnyNode;
     const name = key.type === "Identifier" ? (key.name as string) : key.type === "Literal" ? String(key.value) : null;
-    if (name !== "stream" || !isBooleanLiteral(value) || value.value !== false) {
+    if (name !== "stream" || readBooleanLiteral(value) !== false) {
       return false;
     }
   }
@@ -198,6 +256,54 @@ function isDirectMethodCall(
 
 const TEXT_ENCODER_METHODS = new Set(["encode", "encodeInto"]);
 const REGEXP_METHODS = new Set(["test", "exec"]);
+const STRING_REGEXP_METHODS = new Set(["match", "replace", "replaceAll", "search", "split"]);
+const SET_READ_METHODS = new Set(["has"]);
+const MAP_READ_METHODS = new Set(["get", "has"]);
+const INTL_CONSTRUCTORS: Record<string, ReadonlySet<string>> = {
+  Collator: new Set(["compare"]),
+  NumberFormat: new Set(["format", "formatToParts"]),
+  PluralRules: new Set(["select"]),
+  DateTimeFormat: new Set(["format", "formatToParts"]),
+  Segmenter: new Set(["segment"]),
+};
+
+function isStringRegExpArg(parent: AnyNode | undefined, node: AnyNode): boolean {
+  if (!parent || parent.type !== "CallExpression" || parent.optional) {
+    return false;
+  }
+  const callee = parent.callee as AnyNode;
+  if (
+    callee.type !== "MemberExpression" ||
+    callee.computed ||
+    callee.optional ||
+    (callee.property as AnyNode).type !== "Identifier" ||
+    !STRING_REGEXP_METHODS.has((callee.property as AnyNode).name as string)
+  ) {
+    return false;
+  }
+  const args = parent.arguments as AnyNode[];
+  return args.length >= 1 && args[0] === node;
+}
+
+function isReadOnlyCollectionUse(
+  parent: AnyNode | undefined,
+  grandparent: AnyNode | undefined,
+  node: AnyNode,
+  methods: ReadonlySet<string>,
+): boolean {
+  if (isDirectMethodCall(parent, grandparent, node, methods)) {
+    return true;
+  }
+  return Boolean(
+    parent &&
+    parent.type === "MemberExpression" &&
+    parent.object === node &&
+    !parent.computed &&
+    !parent.optional &&
+    (parent.property as AnyNode).type === "Identifier" &&
+    (parent.property as AnyNode).name === "size",
+  );
+}
 
 function isReadOnlyBaseUrl(parent: AnyNode | undefined, node: AnyNode, shadowed: Set<string>): boolean {
   if (!parent || parent.type !== "NewExpression") {
@@ -211,18 +317,77 @@ function isReadOnlyBaseUrl(parent: AnyNode | undefined, node: AnyNode, shadowed:
   return args.length === 2 && args[1] === node;
 }
 
-function matchHoistable(
+interface HoistSpec {
+  kind: string;
+  key: string;
+  expr: string;
+  isSafeUse: (parent: AnyNode | undefined, grandparent: AnyNode | undefined, ref: AnyNode) => boolean;
+}
+
+function parseHoistSpec(
   node: AnyNode,
-  parent: AnyNode | undefined,
-  grandparent: AnyNode | undefined,
   shadowed: Set<string>,
   localShadowed: Set<string>,
   topStrings: Map<string, string>,
-): { kind: string; key: string; expr: string } | undefined {
+): HoistSpec | undefined {
   if (node.type !== "NewExpression") {
     return undefined;
   }
+  const args = node.arguments as AnyNode[];
+  if (args.some((arg) => arg.type === "SpreadElement")) {
+    return undefined;
+  }
   const callee = node.callee as AnyNode;
+  if (
+    callee.type === "MemberExpression" &&
+    !callee.computed &&
+    !callee.optional &&
+    (callee.object as AnyNode).type === "Identifier" &&
+    (callee.object as AnyNode).name === "Intl" &&
+    !shadowed.has("Intl") &&
+    (callee.property as AnyNode).type === "Identifier"
+  ) {
+    const ctorName = (callee.property as AnyNode).name as string;
+    const methods = INTL_CONSTRUCTORS[ctorName];
+    if (!methods || args.length > 2) {
+      return undefined;
+    }
+    let locale: string | undefined;
+    if (args.length >= 1) {
+      locale = readStringValue(args[0], topStrings, localShadowed);
+      if (locale === undefined) {
+        return undefined;
+      }
+    }
+    let opts: Record<string, string | number | boolean | null> | undefined;
+    if (args.length === 2) {
+      opts = readPlainLiteralObject(args[1]);
+      if (!opts) {
+        return undefined;
+      }
+    }
+    try {
+      const Ctor = (Intl as unknown as Record<string, new (l?: string, o?: object) => unknown>)[ctorName];
+      if (typeof Ctor !== "function") {
+        return undefined;
+      }
+      void new Ctor(locale, opts);
+      const argSrc =
+        args.length === 0
+          ? ""
+          : args.length === 1
+            ? JSON.stringify(locale)
+            : `${JSON.stringify(locale)}, ${JSON.stringify(opts)}`;
+      return {
+        kind: `Intl.${ctorName}`,
+        key: `Intl.${ctorName}(${argSrc})`,
+        expr: `new Intl.${ctorName}(${argSrc})`,
+        isSafeUse: (p, gp, ref) => isDirectMethodCall(p, gp, ref, methods),
+      };
+    } catch {
+      return undefined;
+    }
+  }
   if (callee.type !== "Identifier") {
     return undefined;
   }
@@ -230,20 +395,18 @@ function matchHoistable(
   if (shadowed.has(name)) {
     return undefined;
   }
-  const args = node.arguments as AnyNode[];
-  if (args.some((arg) => arg.type === "SpreadElement")) {
-    return undefined;
-  }
   if (name === "TextEncoder") {
-    if (args.length !== 0 || !isDirectMethodCall(parent, grandparent, node, TEXT_ENCODER_METHODS)) {
+    if (args.length !== 0) {
       return undefined;
     }
-    return { kind: "TextEncoder", key: "TextEncoder()", expr: "new TextEncoder()" };
+    return {
+      kind: "TextEncoder",
+      key: "TextEncoder()",
+      expr: "new TextEncoder()",
+      isSafeUse: (p, gp, ref) => isDirectMethodCall(p, gp, ref, TEXT_ENCODER_METHODS),
+    };
   }
   if (name === "TextDecoder") {
-    if (!isNonStreamingDecodeCall(parent, grandparent, node)) {
-      return undefined;
-    }
     let encoding = "utf-8";
     let opts: { fatal: boolean; ignoreBOM: boolean } | undefined;
     if (args.length >= 1) {
@@ -280,13 +443,14 @@ function matchHoistable(
         kind: "TextDecoder",
         key: `TextDecoder(${JSON.stringify(check.encoding)},${Boolean(opts?.fatal)},${Boolean(opts?.ignoreBOM)})`,
         expr,
+        isSafeUse: (p, gp, ref) => isNonStreamingDecodeCall(p, gp, ref),
       };
     } catch {
       return undefined;
     }
   }
   if (name === "RegExp") {
-    if (args.length < 1 || args.length > 2 || !isDirectMethodCall(parent, grandparent, node, REGEXP_METHODS)) {
+    if (args.length < 1 || args.length > 2) {
       return undefined;
     }
     const pattern = readStringValue(args[0], topStrings, localShadowed);
@@ -300,13 +464,18 @@ function matchHoistable(
         flags.length > 0
           ? `new RegExp(${JSON.stringify(pattern)}, ${JSON.stringify(flags)})`
           : `new RegExp(${JSON.stringify(pattern)})`;
-      return { kind: "RegExp", key: `RegExp(${JSON.stringify(check.source)},${JSON.stringify(check.flags)})`, expr };
+      return {
+        kind: "RegExp",
+        key: `RegExp(${JSON.stringify(check.source)},${JSON.stringify(check.flags)})`,
+        expr,
+        isSafeUse: (p, gp, ref) => isDirectMethodCall(p, gp, ref, REGEXP_METHODS) || isStringRegExpArg(p, ref),
+      };
     } catch {
       return undefined;
     }
   }
   if (name === "URL") {
-    if (!isReadOnlyBaseUrl(parent, node, shadowed) || args.length !== 1) {
+    if (args.length !== 1) {
       return undefined;
     }
     const raw = readStringValue(args[0], topStrings, localShadowed);
@@ -315,10 +484,164 @@ function matchHoistable(
     }
     try {
       const check = new URL(raw);
-      return { kind: "URL", key: `URL(${JSON.stringify(check.href)})`, expr: `new URL(${JSON.stringify(raw)})` };
+      return {
+        kind: "URL",
+        key: `URL(${JSON.stringify(check.href)})`,
+        expr: `new URL(${JSON.stringify(raw)})`,
+        isSafeUse: (p, _gp, ref) => isReadOnlyBaseUrl(p, ref, shadowed),
+      };
     } catch {
       return undefined;
     }
+  }
+  if (name === "Set") {
+    if (args.length !== 1 || args[0].type !== "ArrayExpression") {
+      return undefined;
+    }
+    const elements = args[0].elements as (AnyNode | null)[];
+    const items: (string | number | boolean | null)[] = [];
+    for (const el of elements) {
+      if (!el || el.type === "SpreadElement") {
+        return undefined;
+      }
+      const val = readPrimitiveLiteral(el);
+      if (val === undefined) {
+        return undefined;
+      }
+      items.push(val);
+    }
+    const serialized = JSON.stringify(items);
+    return {
+      kind: "Set",
+      key: `Set(${serialized})`,
+      expr: `new Set(${serialized})`,
+      isSafeUse: (p, gp, ref) => isReadOnlyCollectionUse(p, gp, ref, SET_READ_METHODS),
+    };
+  }
+  if (name === "Map") {
+    if (args.length !== 1 || args[0].type !== "ArrayExpression") {
+      return undefined;
+    }
+    const elements = args[0].elements as (AnyNode | null)[];
+    const pairs: [string | number | boolean | null, string | number | boolean | null][] = [];
+    for (const el of elements) {
+      if (!el || el.type !== "ArrayExpression" || (el.elements as (AnyNode | null)[]).length !== 2) {
+        return undefined;
+      }
+      const [kNode, vNode] = el.elements as (AnyNode | null)[];
+      if (!kNode || !vNode) {
+        return undefined;
+      }
+      const k = readPrimitiveLiteral(kNode);
+      const v = readPrimitiveLiteral(vNode);
+      if (k === undefined || v === undefined) {
+        return undefined;
+      }
+      pairs.push([k, v]);
+    }
+    const serialized = JSON.stringify(pairs);
+    return {
+      kind: "Map",
+      key: `Map(${serialized})`,
+      expr: `new Map(${serialized})`,
+      isSafeUse: (p, gp, ref) => isReadOnlyCollectionUse(p, gp, ref, MAP_READ_METHODS),
+    };
+  }
+  return undefined;
+}
+
+function isConfinedLocalConst(block: AnyNode, declNode: AnyNode, varName: string, spec: HoistSpec): boolean {
+  let uses = 0;
+  let unsafe = false;
+
+  function scan(node: AnyNode, parent: AnyNode | undefined, grandparent: AnyNode | undefined, shadowed: boolean): void {
+    if (unsafe || node === declNode) {
+      return;
+    }
+    let nextShadowed = shadowed;
+    if (
+      !shadowed &&
+      (node.type === "FunctionDeclaration" ||
+        node.type === "FunctionExpression" ||
+        node.type === "ArrowFunctionExpression")
+    ) {
+      const bound = new Set<string>();
+      if (node.id && typeof (node.id as AnyNode).name === "string") {
+        bound.add((node.id as AnyNode).name as string);
+      }
+      for (const param of node.params as AnyNode[]) {
+        collectPatternNames(param, bound);
+      }
+      if ((node.body as AnyNode).type === "BlockStatement") {
+        collectVarNames(node.body as AnyNode, bound);
+      }
+      if (bound.has(varName)) {
+        nextShadowed = true;
+      }
+    } else if (!shadowed && node.type === "BlockStatement" && node !== block) {
+      const bound = new Set<string>();
+      collectDeclaredNames(node.body as AnyNode[], bound);
+      if (bound.has(varName)) {
+        nextShadowed = true;
+      }
+    }
+    if (!nextShadowed && node.type === "Identifier" && node.name === varName) {
+      const isPropKey =
+        (parent?.type === "MemberExpression" && parent.property === node && !parent.computed) ||
+        (parent?.type === "Property" && parent.key === node && !parent.computed && !parent.shorthand) ||
+        ((parent?.type === "MethodDefinition" || parent?.type === "PropertyDefinition") &&
+          parent.key === node &&
+          !parent.computed);
+      if (!isPropKey) {
+        uses += 1;
+        if (!spec.isSafeUse(parent, grandparent, node)) {
+          unsafe = true;
+          return;
+        }
+      }
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "type" || key === "start" || key === "end") {
+        continue;
+      }
+      for (const item of Array.isArray(value) ? value : [value]) {
+        if (item && typeof item === "object" && typeof (item as AnyNode).type === "string") {
+          scan(item as AnyNode, node, parent, nextShadowed);
+        }
+      }
+    }
+  }
+
+  scan(block, undefined, undefined, false);
+  return !unsafe && uses > 0;
+}
+
+function matchHoistable(
+  node: AnyNode,
+  parent: AnyNode | undefined,
+  grandparent: AnyNode | undefined,
+  enclosingBlock: AnyNode | undefined,
+  shadowed: Set<string>,
+  localShadowed: Set<string>,
+  topStrings: Map<string, string>,
+): { kind: string; key: string; expr: string } | undefined {
+  const spec = parseHoistSpec(node, shadowed, localShadowed, topStrings);
+  if (!spec) {
+    return undefined;
+  }
+  if (spec.isSafeUse(parent, grandparent, node)) {
+    return { kind: spec.kind, key: spec.key, expr: spec.expr };
+  }
+  if (
+    enclosingBlock &&
+    parent?.type === "VariableDeclarator" &&
+    parent.init === node &&
+    (parent.id as AnyNode).type === "Identifier" &&
+    grandparent?.type === "VariableDeclaration" &&
+    grandparent.kind === "const" &&
+    isConfinedLocalConst(enclosingBlock, parent, (parent.id as AnyNode).name as string, spec)
+  ) {
+    return { kind: spec.kind, key: spec.key, expr: spec.expr };
   }
   return undefined;
 }
@@ -361,6 +684,7 @@ export function hoistInvariants(
     node: AnyNode,
     parent: AnyNode | undefined,
     grandparent: AnyNode | undefined,
+    enclosingBlock: AnyNode | undefined,
     shadowed: Set<string>,
     localShadowed: Set<string>,
     inFunction: boolean,
@@ -368,6 +692,7 @@ export function hoistInvariants(
     let nextShadowed = shadowed;
     let nextLocalShadowed = localShadowed;
     let nextInFunction = inFunction;
+    let nextBlock = enclosingBlock;
     if (
       node.type === "FunctionDeclaration" ||
       node.type === "FunctionExpression" ||
@@ -394,6 +719,7 @@ export function hoistInvariants(
       nextLocalShadowed = new Set(localShadowed);
       collectDeclaredNames(node.body as AnyNode[], nextShadowed);
       collectDeclaredNames(node.body as AnyNode[], nextLocalShadowed);
+      nextBlock = node;
     } else if (node.type === "CatchClause" && node.param) {
       nextShadowed = new Set(shadowed);
       nextLocalShadowed = new Set(localShadowed);
@@ -414,7 +740,7 @@ export function hoistInvariants(
     }
 
     if (nextInFunction) {
-      const matched = matchHoistable(node, parent, grandparent, nextShadowed, nextLocalShadowed, topStrings);
+      const matched = matchHoistable(node, parent, grandparent, nextBlock, nextShadowed, nextLocalShadowed, topStrings);
       if (matched) {
         let entry = hoisted.get(matched.key);
         if (!entry) {
@@ -435,7 +761,7 @@ export function hoistInvariants(
       }
       for (const item of Array.isArray(value) ? value : [value]) {
         if (item && typeof item === "object" && typeof (item as AnyNode).type === "string") {
-          walk(item as AnyNode, node, parent, nextShadowed, nextLocalShadowed, nextInFunction);
+          walk(item as AnyNode, node, parent, nextBlock, nextShadowed, nextLocalShadowed, nextInFunction);
         }
       }
     }
@@ -451,7 +777,7 @@ export function hoistInvariants(
       continue;
     }
     leadingImports = false;
-    walk(statement as unknown as AnyNode, undefined, undefined, topShadowed, new Set(), false);
+    walk(statement as unknown as AnyNode, undefined, undefined, undefined, topShadowed, new Set(), false);
   }
 
   if (!edits.length) {

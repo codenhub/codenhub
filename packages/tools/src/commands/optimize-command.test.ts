@@ -32,6 +32,16 @@ describe("hub optimize", () => {
       exitCode: EXIT_SUCCESS,
       errors: "",
     });
+    expect(await runOptimize(["--size-only", "--app=entry.mjs"])).toEqual({
+      exitCode: EXIT_SUCCESS,
+      errors: "",
+    });
+  });
+
+  it("rejects combining --size-only with --browser", async () => {
+    const { exitCode, errors } = await runOptimize(["--size-only", "--browser"]);
+    expect(exitCode).toBe(EXIT_FAILURE);
+    expect(errors).toContain("Cannot combine --size-only with --browser.");
   });
 
   it.each([["--compile-schemas"], ["--browser=false"], ["--browse"], ["--", "extra"]])(

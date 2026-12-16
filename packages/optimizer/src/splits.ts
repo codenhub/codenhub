@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 
 import type { Plugin } from "rolldown";
 import { parseAst } from "rolldown/parseAst";
 
-import { annotatePure } from "./annotate-pure.ts";
+import { analyzePureModule, annotatePure, type ImportedPure } from "./annotate-pure.ts";
 import { factor, type Expression } from "./factor.ts";
 import { hoistInvariants } from "./hoist-invariants.ts";
 import { manglePrivate } from "./mangle-private.ts";
@@ -68,6 +68,129 @@ export interface Variant {
   file: string;
   names: string[];
   plugin: Plugin;
+  source?: string;
+  apply?: (code: string) => string | undefined;
+}
+
+function collectExportedNames(statements: Statements): Map<string, string> {
+  const exported = new Map<string, string>();
+  for (const statement of statements) {
+    if (statement.type === "ExportNamedDeclaration" && !statement.source) {
+      for (const spec of statement.specifiers) {
+        if (spec.local.type === "Identifier" && spec.exported.type === "Identifier") {
+          exported.set(spec.exported.name, spec.local.name);
+        }
+      }
+      const decl = statement.declaration;
+      if (decl?.type === "VariableDeclaration") {
+        for (const item of decl.declarations) {
+          if (item.id.type === "Identifier") {
+            exported.set(item.id.name, item.id.name);
+          }
+        }
+      } else if ((decl?.type === "FunctionDeclaration" || decl?.type === "ClassDeclaration") && decl.id) {
+        exported.set(decl.id.name, decl.id.name);
+      }
+    }
+  }
+  return exported;
+}
+
+function resolveImportedPure(
+  file: string,
+  statements: Statements,
+  pureByFile: Map<string, { bindings: Set<string>; functions: Set<string> }>,
+): ImportedPure | undefined {
+  const bindings = new Set<string>();
+  const functions = new Set<string>();
+  const dir = dirname(file);
+  for (const statement of statements) {
+    if (statement.type !== "ImportDeclaration") {
+      continue;
+    }
+    const source = statement.source.value;
+    if (typeof source !== "string" || !source.startsWith(".")) {
+      continue;
+    }
+    const target = resolve(dir, source);
+    const info = pureByFile.get(target);
+    if (!info) {
+      continue;
+    }
+    for (const spec of statement.specifiers) {
+      if (spec.type === "ImportSpecifier" && spec.imported.type === "Identifier") {
+        if (info.bindings.has(spec.imported.name)) {
+          bindings.add(spec.local.name);
+        }
+        if (info.functions.has(spec.imported.name)) {
+          functions.add(spec.local.name);
+        }
+      }
+    }
+  }
+  return bindings.size || functions.size ? { bindings, functions } : undefined;
+}
+
+export async function planModuleVariants(
+  files: readonly string[],
+  root: string,
+  sideEffectFree = true,
+): Promise<Variant[]> {
+  const eligible: { file: string; path: string; code: string; statements: Statements; exports: Map<string, string> }[] =
+    [];
+  await Promise.all(
+    files.map(async (file) => {
+      const path = relative(root, file).replaceAll("\\", "/");
+      if (path.startsWith("../") || isAbsolute(path) || path.includes("node_modules/") || !/\.m?js$/u.test(path)) {
+        return;
+      }
+      const code = await readFile(file, "utf8");
+      const statements = parseAst(code).body;
+      eligible.push({ file: resolve(file), path, code, statements, exports: collectExportedNames(statements) });
+    }),
+  );
+  eligible.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+
+  const pureByFile = new Map<string, { bindings: Set<string>; functions: Set<string> }>();
+  if (sideEffectFree) {
+    // Propagate exported pure bindings and pure functions across local modules (fixed point, max 4 rounds).
+    for (let round = 0; round < 4; round++) {
+      let changed = false;
+      for (const mod of eligible) {
+        const imported = resolveImportedPure(mod.file, mod.statements, pureByFile);
+        const analysis = analyzePureModule(mod.code, mod.statements, imported);
+        let entry = pureByFile.get(mod.file);
+        if (!entry) {
+          entry = { bindings: new Set(), functions: new Set() };
+          pureByFile.set(mod.file, entry);
+        }
+        for (const [exportedName, localName] of mod.exports) {
+          if (analysis.pureBindings.has(localName) && !entry.bindings.has(exportedName)) {
+            entry.bindings.add(exportedName);
+            changed = true;
+          }
+          if (analysis.pureFunctions.has(localName) && !entry.functions.has(exportedName)) {
+            entry.functions.add(exportedName);
+            changed = true;
+          }
+        }
+      }
+      if (!changed) {
+        break;
+      }
+    }
+  }
+
+  return eligible.flatMap((mod) =>
+    planVariantsFromParsed(
+      mod.file,
+      mod.path,
+      mod.code,
+      mod.statements,
+      sideEffectFree ? resolveImportedPure(mod.file, mod.statements, pureByFile) : undefined,
+      sideEffectFree,
+    ),
+  );
 }
 
 export async function planVariants(file: string, root: string): Promise<Variant[]> {
@@ -77,15 +200,33 @@ export async function planVariants(file: string, root: string): Promise<Variant[
   }
   const code = await readFile(file, "utf8");
   const statements = parseAst(code).body;
+  return planVariantsFromParsed(file, path, code, statements);
+}
+
+function planVariantsFromParsed(
+  file: string,
+  path: string,
+  code: string,
+  statements: Statements,
+  importedPure?: ImportedPure,
+  sideEffectFree = true,
+): Variant[] {
   const variants: Variant[] = [];
-  const split = partition(file, code, statements);
+  const split = sideEffectFree ? partition(file, code, statements) : undefined;
   const original = new Map([[file, code]]);
-  function add(kind: Variant["kind"], modules: Map<string, string>, records: number, names: string[]) {
+  function add(
+    kind: Variant["kind"],
+    modules: Map<string, string>,
+    records: number,
+    names: string[],
+    apply?: (source: string) => string | undefined,
+  ) {
     variants.push({
       kind,
       records,
       file: path,
       names,
+      ...(apply ? { source: code, apply } : {}),
       plugin: {
         name: "isolated-" + kind,
         resolveId(id) {
@@ -97,10 +238,18 @@ export async function planVariants(file: string, root: string): Promise<Variant[
       },
     });
   }
-  // Try purity annotation before splitting so a one-line `/* @__PURE__ */` wins deduplication when bytes match.
-  const pure = annotatePure(code, statements);
-  if (pure) {
-    add("pure", new Map([[file, pure.code]]), pure.records, pure.names);
+  if (sideEffectFree) {
+    // Try purity annotation before splitting so a one-line `/* @__PURE__ */` wins deduplication when bytes match.
+    const pure = annotatePure(code, statements, importedPure);
+    if (pure) {
+      add(
+        "pure",
+        new Map([[file, pure.code]]),
+        pure.records,
+        pure.names,
+        (s) => annotatePure(s, undefined, importedPure)?.code,
+      );
+    }
   }
   if (split) {
     add("split", split.modules, 0, split.names);
@@ -108,7 +257,7 @@ export async function planVariants(file: string, root: string): Promise<Variant[
     const pureNames: string[] = [];
     let pureRecords = 0;
     for (const [id, source] of split.modules) {
-      const result = annotatePure(source);
+      const result = annotatePure(source, undefined, importedPure);
       if (result) {
         pureRecords += result.records;
         pureNames.push(...result.names);
@@ -134,21 +283,39 @@ export async function planVariants(file: string, root: string): Promise<Variant[
         }
       }
       if (records) {
-        add(modules === original ? name : `split+${name}`, next, records, modules === original ? [] : split!.names);
+        add(
+          modules === original ? name : `split+${name}`,
+          next,
+          records,
+          modules === original ? [] : split!.names,
+          modules === original ? (s) => transform(s)?.code : undefined,
+        );
       }
     }
   }
   const mangled = manglePrivate(code, statements);
   if (mangled) {
-    add("mangle-private", new Map([[file, mangled.code]]), mangled.records, mangled.names);
+    add(
+      "mangle-private",
+      new Map([[file, mangled.code]]),
+      mangled.records,
+      mangled.names,
+      (s) => manglePrivate(s)?.code,
+    );
   }
   const embedded = minifyEmbedded(code, statements);
   if (embedded) {
-    add("minify-embedded", new Map([[file, embedded.code]]), embedded.records, embedded.names);
+    add(
+      "minify-embedded",
+      new Map([[file, embedded.code]]),
+      embedded.records,
+      embedded.names,
+      (s) => minifyEmbedded(s)?.code,
+    );
   }
   const hoisted = hoistInvariants(code, statements);
   if (hoisted) {
-    add("hoist", new Map([[file, hoisted.code]]), hoisted.records, hoisted.names);
+    add("hoist", new Map([[file, hoisted.code]]), hoisted.records, hoisted.names, (s) => hoistInvariants(s)?.code);
   }
   return variants;
 }

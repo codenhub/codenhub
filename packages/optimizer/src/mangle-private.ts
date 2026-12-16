@@ -48,9 +48,19 @@ export function manglePrivate(
   const statements = parsed ?? parseAst(code).body;
   const exported = new Set<string>();
   const extended = new Set<string>();
-  const externalProps = new Set<string>();
+  const subclassesOf = new Map<string, Set<string>>();
+  const classExternalProps = new Map<string, Set<string>>();
   const stringProps = new Set<string>();
   const classes: { name: string; node: AnyNode }[] = [];
+
+  function addClassExternal(className: string, propName: string): void {
+    let set = classExternalProps.get(className);
+    if (!set) {
+      set = new Set();
+      classExternalProps.set(className, set);
+    }
+    set.add(propName);
+  }
 
   for (const statement of statements) {
     if (statement.type === "ExportNamedDeclaration") {
@@ -98,16 +108,57 @@ export function manglePrivate(
   }
 
   const localClassNames = new Set(classes.map((item) => item.name));
+  const classByName = new Map(classes.map((item) => [item.name, item.node]));
   const escapedClasses = new Set<string>();
   const instanceVars = new Map<string, string>();
+  const instanceGetters = new Map<string, string>();
 
-  // Scan the entire module for subclass bases, escaping class/instance references, non-`this` accesses, and string keys.
+  function bindInstanceVar(varName: string, className: string): void {
+    if (exported.has(varName)) {
+      escapedClasses.add(className);
+      return;
+    }
+    const prev = instanceVars.get(varName);
+    if (prev && prev !== className) {
+      escapedClasses.add(prev);
+      escapedClasses.add(className);
+    } else {
+      instanceVars.set(varName, className);
+    }
+  }
+
+  function isNullOrUndef(node: AnyNode): boolean {
+    return (
+      (node.type === "Literal" && node.value === null) || (node.type === "Identifier" && node.name === "undefined")
+    );
+  }
+
+  // Scan the entire module for subclass bases, escaping class/instance references, and string keys.
   for (const statement of statements) {
     walkAll(statement as unknown as AnyNode, (node, parent, parentKey) => {
       if ((node.type === "ClassDeclaration" || node.type === "ClassExpression") && node.superClass) {
         const sup = node.superClass as AnyNode;
         if (sup.type === "Identifier") {
-          extended.add(sup.name as string);
+          const baseName = sup.name as string;
+          extended.add(baseName);
+          const childName =
+            node.id && typeof (node.id as AnyNode).name === "string"
+              ? ((node.id as AnyNode).name as string)
+              : parent?.type === "VariableDeclarator" &&
+                  parentKey === "init" &&
+                  (parent.id as AnyNode).type === "Identifier"
+                ? ((parent.id as AnyNode).name as string)
+                : undefined;
+          if (childName && localClassNames.has(childName) && !exported.has(childName)) {
+            let subs = subclassesOf.get(baseName);
+            if (!subs) {
+              subs = new Set();
+              subclassesOf.set(baseName, subs);
+            }
+            subs.add(childName);
+          } else {
+            escapedClasses.add(baseName);
+          }
         }
       }
       if (node.type === "Identifier" && localClassNames.has(node.name as string)) {
@@ -122,9 +173,12 @@ export function manglePrivate(
           ((parent?.type === "MethodDefinition" || parent?.type === "PropertyDefinition") &&
             parentKey === "key" &&
             !parent.computed);
+        const isLocalSuper =
+          (parent?.type === "ClassDeclaration" || parent?.type === "ClassExpression") && parentKey === "superClass";
         const isAllowedUse =
           isDeclId ||
           isPropName ||
+          isLocalSuper ||
           (parent?.type === "NewExpression" && parentKey === "callee") ||
           (parent?.type === "BinaryExpression" && parent.operator === "instanceof" && parentKey === "right");
         if (!isAllowedUse) {
@@ -140,24 +194,25 @@ export function manglePrivate(
         if (
           parent?.type === "VariableDeclarator" &&
           parentKey === "init" &&
-          (parent.id as AnyNode).type === "Identifier" &&
-          !exported.has((parent.id as AnyNode).name as string)
+          (parent.id as AnyNode).type === "Identifier"
         ) {
-          const varName = (parent.id as AnyNode).name as string;
-          const prev = instanceVars.get(varName);
-          if (prev && prev !== className) {
-            escapedClasses.add(prev);
-            escapedClasses.add(className);
-          } else {
-            instanceVars.set(varName, className);
-          }
+          bindInstanceVar((parent.id as AnyNode).name as string, className);
+        } else if (
+          parent?.type === "AssignmentExpression" &&
+          parentKey === "right" &&
+          (parent.operator === "=" || parent.operator === "??=") &&
+          (parent.left as AnyNode).type === "Identifier"
+        ) {
+          bindInstanceVar((parent.left as AnyNode).name as string, className);
+        } else if (
+          parent?.type === "MemberExpression" &&
+          parentKey === "object" &&
+          !parent.computed &&
+          (parent.property as AnyNode).type === "Identifier"
+        ) {
+          addClassExternal(className, (parent.property as AnyNode).name as string);
         } else {
           escapedClasses.add(className);
-        }
-      }
-      if (node.type === "MemberExpression" && !node.computed && (node.property as AnyNode).type === "Identifier") {
-        if ((node.object as AnyNode).type !== "ThisExpression") {
-          externalProps.add((node.property as AnyNode).name as string);
         }
       }
       if (
@@ -179,27 +234,57 @@ export function manglePrivate(
     });
   }
 
-  if (instanceVars.size > 0) {
-    for (const statement of statements) {
-      walkAll(statement as unknown as AnyNode, (node, parent, parentKey) => {
-        if (node.type !== "Identifier") {
-          return;
+  // Track local getter functions that return a confined instance variable (`const getCtrl = () => { ...; return ctrl; }`).
+  function walkWithFn(node: AnyNode, fnName: string | undefined, parent?: AnyNode, parentKey?: string): void {
+    let nextFn = fnName;
+    if (node.type === "FunctionDeclaration" && node.id && typeof (node.id as AnyNode).name === "string") {
+      nextFn = (node.id as AnyNode).name as string;
+    } else if (
+      (node.type === "ArrowFunctionExpression" || node.type === "FunctionExpression") &&
+      parent?.type === "VariableDeclarator" &&
+      parentKey === "init" &&
+      (parent.id as AnyNode).type === "Identifier"
+    ) {
+      nextFn = (parent.id as AnyNode).name as string;
+    } else if (node.type === "ArrowFunctionExpression" || node.type === "FunctionExpression") {
+      nextFn = undefined;
+    }
+    if (node.type === "Identifier" && instanceVars.has(node.name as string)) {
+      const varName = node.name as string;
+      const className = instanceVars.get(varName)!;
+      const isDeclId = parent?.type === "VariableDeclarator" && parentKey === "id";
+      const isPropName =
+        (parent?.type === "MemberExpression" && parentKey === "property" && !parent.computed) ||
+        (parent?.type === "Property" && parentKey === "key" && !parent.computed && !parent.shorthand) ||
+        ((parent?.type === "MethodDefinition" || parent?.type === "PropertyDefinition") &&
+          parentKey === "key" &&
+          !parent.computed);
+      if (parent?.type === "MemberExpression" && parentKey === "object" && !parent.computed) {
+        if ((parent.property as AnyNode).type === "Identifier") {
+          addClassExternal(className, (parent.property as AnyNode).name as string);
         }
-        const className = instanceVars.get(node.name as string);
-        if (!className) {
-          return;
+      } else if (
+        parent?.type === "AssignmentExpression" &&
+        parentKey === "left" &&
+        (parent.operator === "=" || parent.operator === "??=") &&
+        (isNullOrUndef(parent.right as AnyNode) ||
+          ((parent.right as AnyNode).type === "NewExpression" &&
+            ((parent.right as AnyNode).callee as AnyNode).type === "Identifier" &&
+            ((parent.right as AnyNode).callee as AnyNode).name === className))
+      ) {
+        // Confined reset or lazy initialization of the instance variable.
+      } else if (parent?.type === "ReturnStatement" && parentKey === "argument" && nextFn && !exported.has(nextFn)) {
+        const prev = instanceGetters.get(nextFn);
+        if (prev && prev !== className) {
+          escapedClasses.add(prev);
+          escapedClasses.add(className);
+        } else {
+          instanceGetters.set(nextFn, className);
         }
-        const isDeclId = parent?.type === "VariableDeclarator" && parentKey === "id";
-        const isPropName =
-          (parent?.type === "MemberExpression" && parentKey === "property" && !parent.computed) ||
-          (parent?.type === "Property" && parentKey === "key" && !parent.computed && !parent.shorthand) ||
-          ((parent?.type === "MethodDefinition" || parent?.type === "PropertyDefinition") &&
-            parentKey === "key" &&
-            !parent.computed);
+      } else {
         const isConfinedUse =
           isDeclId ||
           isPropName ||
-          (parent?.type === "MemberExpression" && parentKey === "object" && !parent.computed) ||
           (parent?.type === "UnaryExpression" && (parent.operator === "!" || parent.operator === "typeof")) ||
           (parent?.type === "BinaryExpression" &&
             (parent.operator === "===" ||
@@ -211,7 +296,90 @@ export function manglePrivate(
         if (!isConfinedUse) {
           escapedClasses.add(className);
         }
+      }
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "type" || key === "start" || key === "end") {
+        continue;
+      }
+      for (const item of Array.isArray(value) ? value : [value]) {
+        if (item && typeof item === "object" && typeof (item as AnyNode).type === "string") {
+          walkWithFn(item as AnyNode, nextFn, node, key);
+        }
+      }
+    }
+  }
+
+  if (instanceVars.size > 0) {
+    for (const statement of statements) {
+      walkWithFn(statement as unknown as AnyNode, undefined);
+    }
+  }
+
+  if (instanceGetters.size > 0) {
+    for (const statement of statements) {
+      walkAll(statement as unknown as AnyNode, (node, parent, parentKey) => {
+        if (node.type === "Identifier" && instanceGetters.has(node.name as string)) {
+          const className = instanceGetters.get(node.name as string)!;
+          const isDeclId =
+            (parent?.type === "VariableDeclarator" && parentKey === "id") ||
+            (parent?.type === "FunctionDeclaration" && parentKey === "id");
+          const isPropName =
+            (parent?.type === "MemberExpression" && parentKey === "property" && !parent.computed) ||
+            (parent?.type === "Property" && parentKey === "key" && !parent.computed && !parent.shorthand);
+          if (!isDeclId && !isPropName && !(parent?.type === "CallExpression" && parentKey === "callee")) {
+            escapedClasses.add(className);
+          }
+        } else if (
+          node.type === "CallExpression" &&
+          (node.callee as AnyNode).type === "Identifier" &&
+          instanceGetters.has((node.callee as AnyNode).name as string)
+        ) {
+          const className = instanceGetters.get((node.callee as AnyNode).name as string)!;
+          if (
+            parent?.type === "MemberExpression" &&
+            parentKey === "object" &&
+            !parent.computed &&
+            (parent.property as AnyNode).type === "Identifier"
+          ) {
+            addClassExternal(className, (parent.property as AnyNode).name as string);
+          } else {
+            escapedClasses.add(className);
+          }
+        }
       });
+    }
+  }
+
+  // Propagate subclass escapes and subclass-touched members back to unexported local base classes.
+  for (const [baseName, subs] of subclassesOf) {
+    for (const subName of subs) {
+      if (escapedClasses.has(subName) || exported.has(subName)) {
+        escapedClasses.add(baseName);
+        continue;
+      }
+      for (const prop of classExternalProps.get(subName) ?? []) {
+        addClassExternal(baseName, prop);
+      }
+      const subNode = classByName.get(subName);
+      if (subNode) {
+        walkAll(subNode.body as AnyNode, (n) => {
+          if (
+            (n.type === "MethodDefinition" || n.type === "PropertyDefinition") &&
+            !n.computed &&
+            (n.key as AnyNode)?.type === "Identifier"
+          ) {
+            addClassExternal(baseName, (n.key as AnyNode).name as string);
+          } else if (
+            n.type === "MemberExpression" &&
+            !n.computed &&
+            ((n.object as AnyNode).type === "ThisExpression" || (n.object as AnyNode).type === "Super") &&
+            (n.property as AnyNode).type === "Identifier"
+          ) {
+            addClassExternal(baseName, (n.property as AnyNode).name as string);
+          }
+        });
+      }
     }
   }
 
@@ -220,9 +388,13 @@ export function manglePrivate(
   let totalMembers = 0;
 
   for (const { name, node } of classes) {
-    if (exported.has(name) || extended.has(name) || escapedClasses.has(name) || node.superClass) {
+    if (exported.has(name) || escapedClasses.has(name) || node.superClass) {
       continue;
     }
+    if (extended.has(name) && !subclassesOf.has(name)) {
+      continue;
+    }
+    const externalProps = classExternalProps.get(name) ?? new Set<string>();
     const body = node.body as AnyNode;
     const members = body.body as AnyNode[];
     const declaredMethods = new Map<string, AnyNode[]>();
@@ -270,8 +442,21 @@ export function manglePrivate(
         current.type === "ThisExpression" &&
         !(parent?.type === "MemberExpression" && parentKey === "object" && !parent.computed)
       ) {
-        unsafe = true;
-        return;
+        if (
+          parent?.type === "VariableDeclarator" &&
+          parentKey === "init" &&
+          (parent.id as AnyNode).type === "ObjectPattern" &&
+          ((parent.id as AnyNode).properties as AnyNode[]).every(
+            (p) => p.type === "Property" && !p.computed && (p.key as AnyNode).type === "Identifier",
+          )
+        ) {
+          for (const p of (parent.id as AnyNode).properties as AnyNode[]) {
+            reboundProps.add((p.key as AnyNode).name as string);
+          }
+        } else {
+          unsafe = true;
+          return;
+        }
       }
       if (
         current.type === "MemberExpression" &&

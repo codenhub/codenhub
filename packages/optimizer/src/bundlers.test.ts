@@ -233,7 +233,7 @@ it("keeps both installs of one dependency version in Rolldown and esbuild, and o
           "modules": 3,
         },
         "gzip": undefined,
-        "minified": 1272,
+        "minified": 1256,
         "outputs": 3,
         "placement": {
           "@acme/ui-kit": "lazy",

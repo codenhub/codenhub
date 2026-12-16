@@ -117,4 +117,46 @@ describe("hoistInvariants", () => {
     expect(result!.code).toContain("return __hoisted0.decode(bytes);");
     expect(result!.code.match(/export function decode/gu)).toHaveLength(1);
   });
+
+  it("hoists RegExp passed to String methods, read-only literal Set/Map, and Intl formatters", () => {
+    const source = [
+      "export function check(text, code, key, a, b) {",
+      '  const cleaned = text.replace(new RegExp("^[0-9]+", "i"), "");',
+      '  const retryable = new Set(["EACCES", "EBUSY", "EPERM"]).has(code);',
+      '  const mapped = new Map([["a", 1], ["b", 2]]).get(key);',
+      '  const cmp = new Intl.Collator("en", { numeric: true }).compare(a, b);',
+      "  return { cleaned, retryable, mapped, cmp };",
+      "}",
+    ].join("\n");
+
+    const result = hoistInvariants(source);
+    expect(result).toBeDefined();
+    expect(result!.names).toEqual(["RegExp", "Set", "Map", "Intl.Collator"]);
+    expect(result!.records).toBe(4);
+    expect(result!.code).toContain('const __hoisted0 = /* @__PURE__ */ new RegExp("^[0-9]+", "i");');
+    expect(result!.code).toContain('const __hoisted1 = /* @__PURE__ */ new Set(["EACCES","EBUSY","EPERM"]);');
+    expect(result!.code).toContain('const __hoisted2 = /* @__PURE__ */ new Map([["a",1],["b",2]]);');
+    expect(result!.code).toContain('const __hoisted3 = /* @__PURE__ */ new Intl.Collator("en", {"numeric":true});');
+  });
+
+  it("hoists non-escaping local const bindings of read-only Set, RegExp, and TextDecoder, while refusing mutated or escaped ones", () => {
+    const source = [
+      "export function run(code, text, bytes) {",
+      '  const retryable = new Set(["EACCES", "EBUSY"]);',
+      '  const re = new RegExp("^[a-z]+$");',
+      '  const dec = new TextDecoder("utf-8", { fatal: !0 });',
+      '  const mutated = new Set(["a"]);',
+      '  mutated.add("b");',
+      '  const escaped = new Set(["x"]);',
+      "  return { ok: retryable.has(code) && re.test(text), text: dec.decode(bytes), mutated, escaped };",
+      "}",
+    ].join("\n");
+
+    const result = hoistInvariants(source);
+    expect(result).toBeDefined();
+    expect(result!.names).toEqual(["Set", "RegExp", "TextDecoder"]);
+    expect(result!.records).toBe(3);
+    expect(result!.code).toContain("const mutated = new Set");
+    expect(result!.code).toContain("const escaped = new Set");
+  });
 });
