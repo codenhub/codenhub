@@ -726,6 +726,12 @@ function checkKeys(config: object, label: string): void {
   if (unknown === undefined) {
     return;
   }
+  // The Vite plugin's own option, the likeliest key to land in the shared config by mistake.
+  if (unknown === "guard") {
+    throw new Error(
+      `${label}: unknown key "guard"; it is the Vite plugin's own option, so pass it as frisket(config, { guard: false }).`,
+    );
+  }
 
   const meant = closestKey(unknown, known);
 

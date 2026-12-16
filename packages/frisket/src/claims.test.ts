@@ -151,8 +151,14 @@ describe("a configuration's keys", () => {
   });
 
   it("fails on a key no known key is close to, naming the keys there are", () => {
+    expect(() => check({ minify: false })).toThrow(
+      'frisket.config.mjs: unknown key "minify"; a config holds sources, content, keep, languages, dropUnreferenced, report, output, and pages.',
+    );
+  });
+
+  it("fails on guard, naming the Vite plugin's argument it goes in", () => {
     expect(() => check({ guard: false })).toThrow(
-      'frisket.config.mjs: unknown key "guard"; a config holds sources, content, keep, languages, dropUnreferenced, report, output, and pages.',
+      'frisket.config.mjs: unknown key "guard"; it is the Vite plugin\'s own option, so pass it as frisket(config, { guard: false }).',
     );
   });
 
