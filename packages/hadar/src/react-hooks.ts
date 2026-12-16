@@ -264,9 +264,9 @@ type SearchStateValue<P extends string, K extends keyof RouteSearch<RegisteredRo
 
 /**
  * A search value of an active route as local state, such as for a search box: the setter updates the value at once
- * and writes the URL with a replace navigation after `debounce` milliseconds, or, when a navigation is under way by
- * then, once it is done, so the write never cancels it. While no write is pending, the value follows the URL, such as
- * after Back.
+ * and writes the URL with a replace navigation after `debounce` milliseconds. A delayed write that comes due while a
+ * navigation is under way waits until it is done, so it does not cancel it. While no write is pending, the value
+ * follows the URL, such as after Back.
  *
  * @param pattern - The route's full pattern.
  * @param key - The search key.
