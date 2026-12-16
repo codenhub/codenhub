@@ -70,3 +70,114 @@ it("compares the merge base with uncommitted files and cleans both builds on fai
     await rm(root, { recursive: true, force: true });
   }
 }, 20000);
+
+it("builds once when the package and root tsconfig match the base revision", async () => {
+  const root = await mkdtemp(join(tmpdir(), "optimize-clean-"));
+  const directory = join(root, "packages", "sample");
+  const counter = join(root, "builds.log");
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
+  try {
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");
+    await writeFile(join(root, "tsconfig.json"), "{}");
+    await writeFile(join(root, ".gitignore"), "node_modules\nbuilds.log\n");
+    await writeFile(
+      join(directory, "package.json"),
+      JSON.stringify({ name: "sample", scripts: { build: "node build.mjs" } }),
+    );
+    await writeFile(
+      join(directory, "build.mjs"),
+      `import { appendFileSync, writeFileSync } from "node:fs";
+       appendFileSync(${JSON.stringify(counter)}, "1\\n");
+       writeFileSync("output.js", "built");`,
+    );
+    git("init", "-b", "main");
+    git("add", ".");
+    git("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--no-gpg-sign", "-m", "init");
+    await mkdir(join(root, "node_modules"));
+    const pkg = (await discoverWorkspace(root)).packages.find(({ name }) => name === "sample")!;
+    await withBuilds(root, pkg, "main", 10000, async (_base, before, after) => {
+      expect(before.directory).toBe(after.directory);
+      expect(await readFile(join(after.directory, "output.js"), "utf8")).toBe("built");
+    });
+    expect((await readFile(counter, "utf8")).trim().split("\n")).toHaveLength(1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 20000);
+
+it("builds baseline and working snapshots separately when uncommitted or untracked files exist", async () => {
+  const root = await mkdtemp(join(tmpdir(), "optimize-dirty-"));
+  const directory = join(root, "packages", "sample");
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
+  try {
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");
+    await writeFile(join(root, "tsconfig.json"), "{}");
+    await writeFile(join(root, ".gitignore"), "node_modules\n");
+    await writeFile(
+      join(directory, "package.json"),
+      JSON.stringify({ name: "sample", scripts: { build: "node build.mjs" } }),
+    );
+    await writeFile(
+      join(directory, "build.mjs"),
+      'import { existsSync, readFileSync, writeFileSync } from "node:fs"; writeFileSync("output.js", readFileSync("source.js", "utf8") + (existsSync("extra.js") ? "+extra" : ""));',
+    );
+    await writeFile(join(directory, "source.js"), "base");
+    git("init", "-b", "main");
+    git("add", ".");
+    git("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--no-gpg-sign", "-m", "init");
+    await mkdir(join(root, "node_modules"));
+    const pkg = (await discoverWorkspace(root)).packages.find(({ name }) => name === "sample")!;
+    // Untracked file alone must trigger separate baseline and working builds.
+    await writeFile(join(directory, "extra.js"), "untracked");
+    await withBuilds(root, pkg, "main", 10000, async (_base, before, after) => {
+      expect(before.directory).not.toBe(after.directory);
+      expect(await readFile(join(before.directory, "output.js"), "utf8")).toBe("base");
+      expect(await readFile(join(after.directory, "output.js"), "utf8")).toBe("base+extra");
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 20000);
+
+it("builds both snapshots when only root tsconfig.json changes and cleans up after a parallel build failure", async () => {
+  const root = await mkdtemp(join(tmpdir(), "optimize-tsconfig-"));
+  const directory = join(root, "packages", "sample");
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
+  try {
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");
+    await writeFile(join(root, "tsconfig.json"), '{"compilerOptions":{"strict":false}}');
+    await writeFile(join(root, ".gitignore"), "node_modules\n");
+    await writeFile(
+      join(directory, "package.json"),
+      JSON.stringify({ name: "sample", scripts: { build: "node build.mjs" } }),
+    );
+    await writeFile(
+      join(directory, "build.mjs"),
+      'import { readFileSync, writeFileSync } from "node:fs"; const cfg = readFileSync("../../tsconfig.json", "utf8"); if (cfg.includes("fail")) process.exit(1); writeFileSync("output.js", cfg);',
+    );
+    git("init", "-b", "main");
+    git("add", ".");
+    git("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--no-gpg-sign", "-m", "init");
+    await mkdir(join(root, "node_modules"));
+    const pkg = (await discoverWorkspace(root)).packages.find(({ name }) => name === "sample")!;
+    // Editing only root tsconfig.json must trigger separate baseline and working builds.
+    await writeFile(join(root, "tsconfig.json"), '{"compilerOptions":{"strict":true}}');
+    await withBuilds(root, pkg, "main", 10000, async (_base, before, after) => {
+      expect(before.directory).not.toBe(after.directory);
+      expect(await readFile(join(before.directory, "output.js"), "utf8")).toContain("false");
+      expect(await readFile(join(after.directory, "output.js"), "utf8")).toContain("true");
+    });
+    // Failing one of the two parallel builds must reject with BuildError.
+    await writeFile(join(root, "tsconfig.json"), '{"fail":true}');
+    await expect(
+      withBuilds(root, pkg, "main", 10000, async () => {
+        throw new Error("should not reach analyze");
+      }),
+    ).rejects.toThrow(/build failed/iu);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 20000);

@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-14
+last_updated: 2026-12-15
 scope: Repository-wide developer tooling and root workspace scripts.
 ---
 
@@ -227,7 +227,7 @@ A selection that matches no package prints the object with empty `results` and `
 
 Run `pnpm hub optimize error` or `pnpm hub optimize validation --json` on trusted local code. The command runs the selected packages' build scripts and loads their optional `optimize.mjs` workloads with your permissions. Use `--dry-run` to inspect the selection without executing either. It stops before building at an argument it does not recognize, such as `--browser=false` or a misspelled flag. Packages without a build or JavaScript entry are skipped.
 
-The command needs Git, `tar` and an installed workspace. It unpacks the package and root TypeScript config from the merge base with `main` (or `--base=<ref>`) and copies their working files, including untracked files Git does not ignore, into separate temporary directories. Both builds use the current installation through linked `node_modules` directories. A comparison isolates package changes under the same dependencies. It cannot reproduce historical dependency changes or builds that need other checkout files. The temporary directories are removed after success or failure.
+The command needs Git, `tar` and an installed workspace. It unpacks the package and root TypeScript config from the merge base with `main` (or `--base=<ref>`) and copies their working files, including untracked files Git does not ignore, into separate temporary directories, building both in parallel — or once when those paths have no diff against the base. Both builds use the current installation through linked `node_modules` directories. A comparison isolates package changes under the same dependencies. It cannot reproduce historical dependency changes or builds that need other checkout files. The temporary directories are removed after success or failure. Entries larger than 1 MiB minified skip the transformation search and measure Brotli at quality 4 instead of 11.
 
 The first comparison in each entry measures the working tree against the base. Each proposed split, repeated-data factoring or combination then compares against the working tree. Read the import rows separately because consumers can share code. The command reports hypotheses for a maintainer to test in source. It never edits the package, updates `size.json` or changes the release gate.
 

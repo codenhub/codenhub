@@ -1,10 +1,11 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { brotliCompressSync, constants } from "node:zlib";
 
 import { afterEach, expect, it, vi } from "vitest";
 
-import { analyze, complementaryPairs, search, type Candidate } from "./analysis.ts";
+import { analyze, complementaryPairs, encoding, measureCode, search, type Candidate } from "./analysis.ts";
 import * as runner from "./benchmark.ts";
 import * as browser from "./browser.ts";
 import { optimize } from "./report.ts";
@@ -287,4 +288,69 @@ it("compares factoring alone and after splitting, with lazy app costs kept separ
   expect(combined.delta.deferred.minified).toBeGreaterThan(0);
   expect(combined.delta.total.minified).toBeLessThan(0);
   expect(combined.records).toBe(12);
+});
+
+it("skips no-op splits on single-export modules and keeps factored sibling exports tree-shakable", async () => {
+  const entry = await fixture();
+  const records = Array.from({ length: 6 }, (_, i) => ({
+    message: "We couldn't complete step " + i,
+    messageKey: "error.sample.step" + i,
+    source: "sample",
+  }));
+  // Single-export data module: splitting leaves nothing behind, so only `factor` should be reported.
+  await writeFile(join(entry.root, "single.js"), `export const only = ${JSON.stringify(records)};`);
+  // Sibling export module: factoring `errors` must not pull `errors` into consumers of `helper`.
+  await writeFile(
+    join(entry.root, "mixed.js"),
+    `export function helper(x) { return x + 1; }\nexport const errors = ${JSON.stringify(records)};`,
+  );
+  await writeFile(entry.file, 'export { only } from "./single.js";\nexport { helper, errors } from "./mixed.js";');
+  const analysis = await analyze({ ...entry, combinations: [] });
+  const candidates = await search({ ...entry, combinations: [] }, analysis);
+  const singleCandidates = candidates.filter((c) => c.file === "single.js");
+  expect(singleCandidates.map((c) => c.kind)).toEqual(["factor"]);
+  const mixedCandidates = candidates.filter((c) => c.file === "mixed.js");
+  expect(mixedCandidates.map((c) => c.kind)).toEqual(["factor"]);
+  const helperDelta = mixedCandidates[0].changes.find((c) => c.names.join() === "helper")?.delta;
+  expect(helperDelta).toBe(0);
+});
+
+it("caps search and Brotli quality above the large-bundle threshold while keeping smaller bundles full", async () => {
+  const limit = encoding.largeBundleBytes;
+  // Varied prefix so quality 4 and 11 differ, padded cheaply to hit the exact 1 MiB boundary.
+  let prefix = "";
+  for (let i = 0; prefix.length < 8192; i++) {
+    prefix += `k${i}:v${(i * 2654435761) >>> 0};`;
+  }
+  const atLimit = prefix + "a".repeat(limit - prefix.length);
+  const aboveLimit = atLimit + "b";
+  const q11 = brotliCompressSync(Buffer.from(aboveLimit), {
+    params: { [constants.BROTLI_PARAM_QUALITY]: encoding.brotliQuality },
+  }).length;
+  const qLarge = brotliCompressSync(Buffer.from(aboveLimit), {
+    params: { [constants.BROTLI_PARAM_QUALITY]: encoding.largeBrotliQuality },
+  }).length;
+  expect(qLarge).not.toBe(q11);
+  expect(measureCode(atLimit).brotli).toBe(
+    brotliCompressSync(Buffer.from(atLimit), { params: { [constants.BROTLI_PARAM_QUALITY]: encoding.brotliQuality } })
+      .length,
+  );
+  expect(measureCode(aboveLimit).brotli).toBe(qLarge);
+
+  const entry = await fixture();
+  const payload = "x".repeat(limit + 64);
+  await writeFile(
+    entry.file,
+    `import { freeze } from "./factory.js";
+    export const small = freeze({ text: "ok" });
+    export const huge = freeze({ data: "${payload}" });
+    const registry = new Map();
+    registry.set("small", small);
+    registry.set("huge", huge);
+    export { registry };`,
+  );
+  const project = { entries: { ".": { ...entry, combinations: [] } } };
+  const result = await optimize(project, project);
+  expect(result.entries[0].candidates).toEqual([]);
+  expect(result.entries[0].searchSkipped).toContain(String(limit));
 });

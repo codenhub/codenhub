@@ -87,8 +87,12 @@ async function trial(
   const timer =
     timeoutMs === undefined
       ? undefined
-      : setTimeout(() => {
-          void browser.close();
+      : setTimeout(async () => {
+          try {
+            await browser.close();
+          } catch {
+            // Ignore close failures when the browser already exited.
+          }
         }, timeoutMs);
   try {
     const results: Observation[] = [];

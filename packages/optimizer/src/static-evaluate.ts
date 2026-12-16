@@ -198,8 +198,11 @@ function factories(statements: ReturnType<typeof parseAst>["body"]) {
 }
 
 /** Replace calls to local constant arrow data factories with the literal each returns. */
-export function evaluate(code: string): { code: string; records: number } | undefined {
-  const statements = parseAst(code).body;
+export function evaluate(
+  code: string,
+  parsed?: ReturnType<typeof parseAst>["body"],
+): { code: string; records: number } | undefined {
+  const statements = parsed ?? parseAst(code).body;
   const known = factories(statements);
   if (!known.size) {
     return undefined;

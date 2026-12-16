@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { hash } from "./analysis.ts";
 import { diagnostics, type Memory, type Runtime } from "./diagnostics.ts";
-import { batchesFor, decide, policy, type Budget, type Pair, type Sample } from "./policy.ts";
+import { batchesFor, decide, isSample, policy, type Budget, type Pair } from "./policy.ts";
 
 export interface Fixture {
   id: string;
@@ -33,17 +33,6 @@ function runtime(): Runtime {
     cpu: cpus()[0]?.model ?? null,
     cores: availableParallelism(),
   };
-}
-
-function isSample(value: unknown): value is Sample {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const sample = value as Record<string, unknown>;
-  return (
-    ["startup", "firstUse", "perCall"].every((key) => typeof sample[key] === "number") &&
-    ["throughFirstUse", "cachedImport"].every((key) => sample[key] === undefined || typeof sample[key] === "number")
-  );
 }
 
 /** Execute trusted synthetic workloads only. Never include output, arguments or exceptions in a report. */
@@ -125,6 +114,7 @@ export async function benchmark(
           [],
           { before: probe?.matches ? probe.memory : null, after: null },
           runtime(),
+          { before: probe?.matches ? (probe.sample?.cachedImport ?? null) : null, after: null },
         ),
         outcome: "no improvement",
         reason: "Identical bytes. Fixture passed, paired timing skipped.",
@@ -158,10 +148,14 @@ export async function benchmark(
       before: original?.matches ? original.memory : null,
       after: alternative?.matches ? alternative.memory : null,
     };
+    const cachedImport = {
+      before: original?.matches ? (original.sample?.cachedImport ?? null) : null,
+      after: alternative?.matches ? (alternative.sample?.cachedImport ?? null) : null,
+    };
     return {
       ...meta,
       contract,
-      diagnostics: diagnostics(batches, [], comparison, memory, runtime()),
+      diagnostics: diagnostics(batches, [], comparison, memory, runtime(), cachedImport),
       ...decide({ ...meta, contract }),
     };
   } finally {

@@ -5,11 +5,34 @@ export type Expression = NonNullable<
   Extract<Statement, { type: "VariableDeclaration" }>["declarations"][number]["init"]
 >;
 
+type Primitive = string | number | boolean | null;
+
 interface RecordSite {
   start: number;
   end: number;
   keys: string[];
-  values: string[];
+  values: Primitive[];
+}
+
+function primitive(node: Expression): Primitive | undefined {
+  if (node.type === "Literal") {
+    const { value } = node;
+    if ("regex" in node && node.regex) {
+      return undefined;
+    }
+    if (typeof value === "string" || typeof value === "boolean") {
+      return value;
+    }
+    if (typeof value === "number") {
+      return Number.isFinite(value) && !Object.is(value, -0) ? value : undefined;
+    }
+    return value === null && node.raw === "null" ? null : undefined;
+  }
+  if (node.type === "UnaryExpression" && node.operator === "-" && node.argument.type === "Literal") {
+    const value = primitive(node.argument);
+    return typeof value === "number" && value !== 0 ? -value : undefined;
+  }
+  return undefined;
 }
 
 function prefix(values: string[]) {
@@ -38,7 +61,7 @@ function collect(node: Expression, groups: Map<string, RecordSite[]>) {
     return;
   }
   const keys: string[] = [];
-  const values: string[] = [];
+  const values: Primitive[] = [];
   for (const property of node.properties) {
     if (property.type !== "Property" || property.computed || property.kind !== "init" || property.method) {
       return;
@@ -49,8 +72,9 @@ function collect(node: Expression, groups: Map<string, RecordSite[]>) {
       return;
     }
     keys.push(name);
-    if (value.type === "Literal" && typeof value.value === "string") {
-      values.push(value.value);
+    const literal = primitive(value);
+    if (literal !== undefined) {
+      values.push(literal);
     } else {
       collect(value, groups);
     }
@@ -60,20 +84,42 @@ function collect(node: Expression, groups: Map<string, RecordSite[]>) {
   }
   // Feedback with different sources typically also has different message key prefixes.
   const source = keys.indexOf("source");
-  const key = JSON.stringify([keys, values[source]]);
+  const key = JSON.stringify([keys, source === -1 ? undefined : values[source]]);
   const group = groups.get(key) ?? [];
   group.push({ start: node.start, end: node.end, keys, values });
   groups.set(key, group);
 }
 
+// Pure literal data cannot throw or run side effects at load.
+function isPureLiteral(node: Expression): boolean {
+  if (primitive(node) !== undefined) {
+    return true;
+  }
+  if (node.type === "ArrayExpression") {
+    return node.elements.every((item) => item !== null && item.type !== "SpreadElement" && isPureLiteral(item));
+  }
+  if (node.type === "ObjectExpression") {
+    return node.properties.every(
+      (property) =>
+        property.type === "Property" &&
+        !property.computed &&
+        property.kind === "init" &&
+        !property.method &&
+        isPureLiteral(property.value),
+    );
+  }
+  return false;
+}
+
 /** One bounded alternative per module. Every call constructs a new ordinary object. */
-export function factor(code: string) {
+export function factor(code: string, statements?: Statement[]) {
   // A textual collision check is sufficient only for unescaped identifiers.
   if (code.includes("\\u")) {
     return;
   }
   const groups = new Map<string, RecordSite[]>();
-  for (const statement of parseAst(code).body) {
+  const pureInits: { start: number; end: number }[] = [];
+  for (const statement of statements ?? parseAst(code).body) {
     const variable = statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
     if (variable?.type !== "VariableDeclaration" || variable.kind !== "const") {
       continue;
@@ -85,6 +131,9 @@ export function factor(code: string) {
           collect(data, groups);
         }
       } else if (init) {
+        if (isPureLiteral(init)) {
+          pureInits.push({ start: init.start, end: init.end });
+        }
         collect(init, groups);
       }
     }
@@ -103,33 +152,60 @@ export function factor(code: string) {
     const args: string[] = [];
     const fields = group[0].keys.map((key, i) => {
       const values = group.map((site) => site.values[i]);
-      const common = prefix(values);
-      const fixed = values.every((value) => value === common);
+      const allStrings = values.every((value): value is string => typeof value === "string");
+      if (allStrings) {
+        const common = prefix(values);
+        const fixed = values.every((value) => value === common);
+        if (!fixed) {
+          args.push("v" + i);
+        }
+        return {
+          key,
+          common,
+          fixed,
+          expression: fixed ? JSON.stringify(common) : (common ? JSON.stringify(common) + "+" : "") + "v" + i,
+        };
+      }
+      const fixed = values.every((value) => value === values[0]);
       if (!fixed) {
         args.push("v" + i);
       }
       return {
         key,
-        common,
+        common: undefined as string | undefined,
         fixed,
-        expression: fixed ? JSON.stringify(common) : (common ? JSON.stringify(common) + "+" : "") + "v" + i,
+        expression: fixed ? JSON.stringify(values[0]) : "v" + i,
       };
     });
     const body = fields.map(({ key, expression }) => JSON.stringify(key) + ":" + expression);
     helpers += "\nfunction " + name + "(" + args.join() + "){return {" + body.join() + "}}";
     for (const site of group) {
-      const values = fields.flatMap(({ fixed, common }, i) =>
-        fixed ? [] : [JSON.stringify(site.values[i].slice(common.length))],
-      );
+      const values = fields.flatMap(({ fixed, common }, i) => {
+        if (fixed) {
+          return [];
+        }
+        const value = site.values[i];
+        return [JSON.stringify(common !== undefined && typeof value === "string" ? value.slice(common.length) : value)];
+      });
       edits.push({ start: site.start, end: site.end, replacement: name + "(" + values.join() + ")" });
     }
   }
   if (!edits.length) {
     return;
   }
+  // Wrap a factored pure-literal initializer once in a pure IIFE so bundlers drop it when unused
+  // and inline the IIFE without leaving per-call purity comments when kept.
+  const wrappers: { start: number; end: number; replacement: string }[] = [];
+  for (const init of pureInits) {
+    if (edits.some((edit) => edit.start >= init.start && edit.end <= init.end)) {
+      wrappers.push({ start: init.start, end: init.start, replacement: "/* @__PURE__ */ (() => (" });
+      wrappers.push({ start: init.end, end: init.end, replacement: "))()" });
+    }
+  }
+  const allEdits = [...edits, ...wrappers].sort((a, b) => a.start - b.start || a.end - b.end);
   let result = "";
   let offset = 0;
-  for (const { start, end, replacement } of edits.sort((a, b) => a.start - b.start)) {
+  for (const { start, end, replacement } of allEdits) {
     result += code.slice(offset, start) + replacement;
     offset = end;
   }

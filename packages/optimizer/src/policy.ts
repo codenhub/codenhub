@@ -23,7 +23,7 @@ export const policy = {
   pairs: 30,
   seed: 1034,
   resamples: 2000,
-  warmup: 1000,
+  warmup: 5000,
   batch: 10000,
   targetMs: 20,
   maxBatches: 100,
@@ -117,7 +117,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // A non-finite timing still counts as an unresolved timer. A value of the wrong type cannot be replayed.
-function isSample(value: unknown) {
+export function isSample(value: unknown): value is Sample {
   return (
     isRecord(value) &&
     ["startup", "firstUse", "perCall"].every((key) => typeof value[key] === "number") &&

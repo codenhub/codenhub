@@ -69,7 +69,7 @@ const buckets = ["initial", "deferred", "shared", "total"] as const;
 type Bytes = { minified: number; gzip: number; brotli: number };
 
 /** Count each fetched chunk once. Shared is a subset, orthogonal to when a chunk loads. */
-export function summarize(chunks: Chunk[]) {
+export function summarize(chunks: Chunk[], cache?: Map<string, ReturnType<typeof measureCode>>) {
   const index = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
   const local = (names: string[]) => names.filter((name) => index.has(name));
   const roots = new Set(chunks.filter((chunk) => chunk.isEntry).map((chunk) => chunk.fileName));
@@ -100,7 +100,7 @@ export function summarize(chunks: Chunk[]) {
   };
   const measured = [...uses.keys()].sort().map((name) => {
     const chunk = index.get(name)!;
-    const size = measureCode(chunk.code);
+    const size = measureCode(chunk.code, cache);
     const phase = initial.has(name) ? "initial" : "deferred";
     const shared = uses.get(name)! > 1;
     add(totals.total, size);
@@ -126,7 +126,36 @@ function delta(before: ReturnType<typeof summarize>, after: ReturnType<typeof su
   );
 }
 
-export async function analyzeApplication(app: Application, baseline: Project, working: Project) {
+function sameProject(left: Project, right: Project): boolean {
+  if (left.name !== right.name) {
+    return false;
+  }
+  const leftKeys = Object.keys(left.entries).sort();
+  const rightKeys = Object.keys(right.entries).sort();
+  if (leftKeys.length !== rightKeys.length) {
+    return false;
+  }
+  return leftKeys.every((key, i) => {
+    if (key !== rightKeys[i]) {
+      return false;
+    }
+    const a = left.entries[key];
+    const b = right.entries[key];
+    return (
+      resolve(a.file) === resolve(b.file) &&
+      resolve(a.root) === resolve(b.root) &&
+      Boolean(a.sideEffectFree) === Boolean(b.sideEffectFree) &&
+      JSON.stringify(a.peers ?? []) === JSON.stringify(b.peers ?? [])
+    );
+  });
+}
+
+export async function analyzeApplication(
+  app: Application,
+  baseline: Project,
+  working: Project,
+  cache = new Map<string, ReturnType<typeof measureCode>>(),
+) {
   const graph = new Map<string, string[]>();
   const trace: Plugin = {
     name: "trace-application-package",
@@ -137,12 +166,13 @@ export async function analyzeApplication(app: Application, baseline: Project, wo
       );
     },
   };
-  const [original, current] = await Promise.all([
-    bundleApplication(app.file, baseline),
-    bundleApplication(app.file, working, [trace]),
-  ]);
-  const before = summarize(original);
-  const after = summarize(current);
+  const identical = sameProject(baseline, working);
+  const single = identical ? await bundleApplication(app.file, working, [trace]) : undefined;
+  const [original, current] = single
+    ? [single, single]
+    : await Promise.all([bundleApplication(app.file, baseline), bundleApplication(app.file, working, [trace])]);
+  const after = summarize(current, cache);
+  const before = identical ? after : summarize(original, cache);
   const retained = new Set(current.flatMap((chunk) => chunk.moduleIds.map((id) => resolve(id))));
   const modules = new Set(Object.values(working.entries).map((entry) => resolve(entry.file)));
   for (const file of modules) {
@@ -157,11 +187,11 @@ export async function analyzeApplication(app: Application, baseline: Project, wo
       [...modules]
         .filter((file) => retained.has(file))
         .sort()
-        .map((file) => planVariants(file, entry.root, working.name)),
+        .map((file) => planVariants(file, entry.root)),
     );
     for (const { kind, records, file, names, plugin } of plans.flat()) {
       // oxlint-disable-next-line no-await-in-loop -- bound memory to one application build at a time.
-      const sizes = summarize(await bundleApplication(app.file, working, [plugin]));
+      const sizes = summarize(await bundleApplication(app.file, working, [plugin]), cache);
       if (
         sizes.chunks.length !== after.chunks.length ||
         sizes.chunks.some((chunk, i) => chunk.sha256 !== after.chunks[i].sha256)
@@ -174,9 +204,8 @@ export async function analyzeApplication(app: Application, baseline: Project, wo
   if (working.name === "@codenhub/validation" && validation && retained.has(resolve(validation.file))) {
     const plan = await planSpecialization(validation.file);
     if (plan) {
-      const sizes = summarize(await bundleApplication(app.file, working, [plan.plugin]));
+      const sizes = summarize(await bundleApplication(app.file, working, [plan.plugin]), cache);
       if (plan.calls.length) {
-        // The combined candidate reuses the plugin, which records a second set of calls.
         candidates.push({ kind: "specialize", calls: plan.calls.slice().sort(), sizes, delta: delta(after, sizes) });
       }
     }
@@ -184,12 +213,16 @@ export async function analyzeApplication(app: Application, baseline: Project, wo
   candidates.sort(
     (a, b) => a.delta.initial.minified - b.delta.initial.minified || a.delta.total.minified - b.delta.total.minified,
   );
+  const workingDuplicates = duplicates(current, working);
   return {
     id: app.id,
     baseline: before,
     working: after,
     delta: delta(before, after),
-    duplicates: { baseline: duplicates(original, baseline), working: duplicates(current, working) },
+    duplicates: {
+      baseline: identical ? workingDuplicates : duplicates(original, baseline),
+      working: workingDuplicates,
+    },
     candidates,
   };
 }

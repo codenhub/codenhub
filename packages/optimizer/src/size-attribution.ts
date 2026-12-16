@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, isAbsolute, join, relative } from "node:path";
@@ -27,6 +28,10 @@ export const UNATTRIBUTED = "(unattributed)";
 export const TOP_LEVEL = "(top level)";
 
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const BASE64_VALUES = new Int8Array(128).fill(-1);
+for (let i = 0; i < BASE64.length; i++) {
+  BASE64_VALUES[BASE64.charCodeAt(i)] = i;
+}
 // The package under the last `node_modules` segment, so a nested copy, including one directly
 // inside its parent's `node_modules`, belongs to itself and not to its parent.
 const DEPENDENCY = /\/node_modules\/((?:@[^/]+\/)?[^/]+)\/(?!(?:.*\/)?node_modules\/)/u;
@@ -41,22 +46,22 @@ const LANGUAGES: Record<string, "js" | "jsx" | "ts" | "tsx"> = {
   ".tsx": "tsx",
 };
 
-function decodeVlq(segment: string): number[] {
-  const values: number[] = [];
+function decodeVlq(segment: string, start: number, end: number, out: number[]): number {
+  let count = 0;
   let shift = 0;
   let value = 0;
-  for (const character of segment) {
-    const digit = BASE64.indexOf(character);
+  for (let i = start; i < end; i++) {
+    const digit = BASE64_VALUES[segment.charCodeAt(i)];
     value += (digit & 31) << shift;
     if ((digit & 32) === 0) {
-      values.push((value & 1) === 1 ? -(value >>> 1) : value >>> 1);
+      out[count++] = (value & 1) === 1 ? -(value >>> 1) : value >>> 1;
       shift = 0;
       value = 0;
     } else {
       shift += 5;
     }
   }
-  return values;
+  return count;
 }
 
 /** One source a chunk's map names: what it is called in `size.json`, and where to read it. */
@@ -143,11 +148,7 @@ function nameOf(node: Node | null | undefined, text: string): string | undefined
  * Type-only declarations are listed too; they have no output, so no bytes ever
  * reach them.
  */
-function listDeclarations(text: string, path: string): Declaration[] | undefined {
-  const lang = LANGUAGES[extname(path)];
-  if (lang === undefined) {
-    return undefined;
-  }
+function listDeclarations(text: string, path: string, lang: "js" | "jsx" | "ts" | "tsx"): Declaration[] | undefined {
   let body: Node[];
   try {
     body = parseAst(text, { lang }, path).body as unknown as Node[];
@@ -251,11 +252,19 @@ class DeclarationIndex {
   }
 }
 
+// Bounded content-hash cache so repeated attribution across exports parses each source once.
+const MAX_INDEX_CACHE = 256;
+const declarationIndexes = new Map<string, DeclarationIndex | undefined>();
+
 async function indexDeclarations(
   source: Source,
   content: string | null | undefined,
 ): Promise<DeclarationIndex | undefined> {
   if (source.path === undefined) {
+    return undefined;
+  }
+  const lang = LANGUAGES[extname(source.path)];
+  if (lang === undefined) {
     return undefined;
   }
   let text = content ?? undefined;
@@ -266,8 +275,17 @@ async function indexDeclarations(
       return undefined;
     }
   }
-  const declarations = listDeclarations(text, source.path);
-  return declarations === undefined ? undefined : new DeclarationIndex(text, declarations);
+  const key = `${lang}\0${createHash("sha256").update(text).digest("hex")}`;
+  if (declarationIndexes.has(key)) {
+    return declarationIndexes.get(key);
+  }
+  const declarations = listDeclarations(text, source.path, lang);
+  const index = declarations === undefined ? undefined : new DeclarationIndex(text, declarations);
+  if (declarationIndexes.size >= MAX_INDEX_CACHE) {
+    declarationIndexes.delete(declarationIndexes.keys().next().value!);
+  }
+  declarationIndexes.set(key, index);
+  return index;
 }
 
 function sortByBytes<T>(entries: [string, T][], bytesOf: (value: T) => number): [string, T][] {
@@ -300,13 +318,18 @@ export async function attributeBytes(
     sources.map((source, index) => indexDeclarations(source, map?.sourcesContent?.[index])),
   );
   const files = new Map<string, { bytes: number; declarations?: Map<string, number> }>();
-  const add = (sourceIndex: number | undefined, text: string, line = 0, column = 0): void => {
-    const bytes = Buffer.byteLength(text, "utf8");
+  const addBytes = (sourceIndex: number | undefined, bytes: number, line = 0, column = 0): void => {
+    if (bytes <= 0) {
+      return;
+    }
     const source = sourceIndex === undefined ? undefined : sources[sourceIndex];
     const key = source?.key ?? UNATTRIBUTED;
     const index = sourceIndex === undefined ? undefined : indexes[sourceIndex];
-    const file = files.get(key) ?? { bytes: 0, declarations: index === undefined ? undefined : new Map() };
-    files.set(key, file);
+    let file = files.get(key);
+    if (file === undefined) {
+      file = { bytes: 0, declarations: index === undefined ? undefined : new Map() };
+      files.set(key, file);
+    }
     file.bytes += bytes;
     if (file.declarations !== undefined && index !== undefined) {
       const name = index.find(line, column);
@@ -315,37 +338,67 @@ export async function attributeBytes(
   };
 
   const lines = chunk.code.split("\n");
-  const mappings = map?.mappings.split(";") ?? [];
+  const mappings = map?.mappings ?? "";
   // Source index, original line, and original column carry across lines; the
   // generated column restarts on each.
   let [sourceIndex, originalLine, originalColumn] = [0, 0, 0];
-  lines.forEach((text, lineIndex) => {
-    const segments: { column: number; line: number; originalColumn: number; source?: number }[] = [];
+  let mapCursor = 0;
+  const vlq = [0, 0, 0, 0, 0];
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const text = lines[lineIndex];
+    const isAscii = Buffer.byteLength(text, "utf8") === text.length;
+    const sliceBytes = (start: number, end: number) => {
+      const from = Math.max(0, start);
+      const to = Math.min(text.length, end);
+      return to <= from ? 0 : isAscii ? to - from : Buffer.byteLength(text.slice(from, to), "utf8");
+    };
+    const lineEnd = mappings.indexOf(";", mapCursor);
+    const mapEnd = lineEnd === -1 ? mappings.length : lineEnd;
     let column = 0;
-    for (const segment of mappings[lineIndex]?.split(",") ?? []) {
-      if (segment === "") {
-        continue;
+    let hasPrev = false;
+    let prevColumn = 0;
+    let prevSource: number | undefined;
+    let prevLine = 0;
+    let prevOriginalColumn = 0;
+    let segStart = mapCursor;
+    while (segStart < mapEnd) {
+      const comma = mappings.indexOf(",", segStart);
+      const segEnd = comma === -1 || comma > mapEnd ? mapEnd : comma;
+      if (segEnd > segStart) {
+        const count = decodeVlq(mappings, segStart, segEnd, vlq);
+        column += count > 0 ? vlq[0] : 0;
+        if (!hasPrev) {
+          addBytes(undefined, sliceBytes(0, column));
+          hasPrev = true;
+        } else {
+          addBytes(prevSource, sliceBytes(prevColumn, column), prevLine, prevOriginalColumn);
+        }
+        prevColumn = column;
+        if (count >= 2) {
+          sourceIndex += vlq[1];
+          originalLine += count >= 3 ? vlq[2] : 0;
+          originalColumn += count >= 4 ? vlq[3] : 0;
+          prevSource = sourceIndex;
+          prevLine = originalLine;
+          prevOriginalColumn = originalColumn;
+        } else {
+          prevSource = undefined;
+          prevLine = 0;
+          prevOriginalColumn = 0;
+        }
       }
-      const [columnDelta = 0, sourceDelta, lineDelta = 0, originalColumnDelta = 0] = decodeVlq(segment);
-      column += columnDelta;
-      if (sourceDelta === undefined) {
-        segments.push({ column, line: 0, originalColumn: 0 });
-        continue;
-      }
-      sourceIndex += sourceDelta;
-      originalLine += lineDelta;
-      originalColumn += originalColumnDelta;
-      segments.push({ column, line: originalLine, originalColumn, source: sourceIndex });
+      segStart = segEnd + 1;
     }
-    add(undefined, text.slice(0, segments[0]?.column ?? text.length));
-    segments.forEach((segment, index) => {
-      const end = segments[index + 1]?.column ?? text.length;
-      add(segment.source, text.slice(segment.column, end), segment.line, segment.originalColumn);
-    });
+    if (!hasPrev) {
+      addBytes(undefined, sliceBytes(0, text.length));
+    } else {
+      addBytes(prevSource, sliceBytes(prevColumn, text.length), prevLine, prevOriginalColumn);
+    }
     if (lineIndex < lines.length - 1) {
-      add(undefined, "\n");
+      addBytes(undefined, 1);
     }
-  });
+    mapCursor = lineEnd === -1 ? mappings.length : lineEnd + 1;
+  }
 
   return Object.fromEntries(
     sortByBytes([...files], ({ bytes }) => bytes).map(([key, { bytes, declarations }]) => [

@@ -102,6 +102,9 @@ function render(context: CommandContext, report: Awaited<ReturnType<typeof optim
         reporter.info(`  ${size.names.join(" + ")}  ${size.minified} B (last adds ${size.marginal} B)`);
       }
     }
+    if (entry.searchSkipped) {
+      reporter.info(`  ${entry.searchSkipped}`);
+    }
     for (const candidate of entry.candidates) {
       reporter.info(
         `  Try ${candidate.kind}${candidate.declarations.length ? " " + candidate.declarations.join(", ") : ""}${candidate.records ? " (" + candidate.records + " records)" : ""} in ${candidate.path.join(" -> ")} (${candidate.outcome})`,
