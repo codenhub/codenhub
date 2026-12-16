@@ -78,7 +78,7 @@ Where the result differs from writing the classes in your markup, write the rule
   ```
 
 - **A class you composed in the same stylesheet**, in any order: `.btn-danger { @compose btn-save destructive; }` takes `.btn-save`'s rules and its declarations. A class composed in another stylesheet cannot be composed, since each stylesheet is expanded on its own.
-- **No variant inside `@compose`.** `@compose md:btn` fails. Write the variant in your markup instead, as the next section shows.
+- **A class under a variant**, as `@compose btn md:primary`: the rules `md:primary` gets in your markup, from the same [`variants`](writing-a-source.md#variants-optional) table, with `.btn-save` in place of the class. A class composed in the same stylesheet takes one too. An escaped colon is part of the class, so `@compose md\:p-4` composes Tailwind's `md:p-4` with no variant. Each class takes one variant: `md:hover:btn` fails. To stack two, compose the inner one into a class of its own, as `.btn-hover { @compose hover:btn; }`, and compose that under the outer one, as `@compose md:btn-hover`. A variant two sources give different CSS, or a rule the variant cannot wrap, fails at the `@compose` that names it, as [Under a variant](#under-a-variant) describes for your markup.
 
 ## Under a variant
 
@@ -112,7 +112,10 @@ Each names the stylesheet and the line, after the route's own prefix, as `friske
 
 - `no source composes "btn"` — no source in the configuration offers that class. Check the spelling, and that the package's source is listed and composes classes.
 - `@compose is only allowed in a rule whose selector is one class, not ".toolbar .btn-save"`, and `@compose is only allowed in a rule at the top level of the stylesheet whose selector is one class` for one inside `@media` or another rule.
-- `@compose names no class`, and `@compose takes no variant, as in "md:btn"`.
+- `@compose names no class`.
+- `no source gives the variant "sm" in "sm:primary"` — no listed source has `sm` in its `variants` table. Check the spelling, and that the source that lists it is in the configuration.
+- `@compose takes one variant per class, not "md:hover:btn"` — compose `hover:btn` into a class of its own and compose that under `md`, as [What a rule may hold](#what-a-rule-may-hold) shows.
+- `md:spin cannot be written from @keyframes spin, which holds no rules.`, and `md:primary cannot be written: kit-a and kit-b give the variant "md" different CSS.` — the variant cannot wrap the class's rules, or two sources disagree on it, as [Under a variant](#under-a-variant) describes. Compose the class without the variant, or write that rule by hand.
 - `.btn-save is composed twice in this stylesheet` — merge the two rules.
 - `@compose forms a cycle: btn-save, btn-danger, btn-save` — each class composes the next; remove one of the links.
 

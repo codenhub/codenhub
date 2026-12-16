@@ -67,7 +67,6 @@ describe("expandCompose", () => {
   it.each([
     [".x{@compose}", "src/app.css:1: @compose names no class"],
     [".x{@compose nope}", 'src/app.css:1: no source composes "nope"'],
-    [".x{@compose md:btn}", 'src/app.css:1: @compose takes no variant, as in "md:btn"'],
     [
       "a{}\n\n.a .x{@compose btn}",
       'src/app.css:3: @compose is only allowed in a rule whose selector is one class, not ".a .x"',
@@ -373,6 +372,135 @@ describe("a composed class under a variant", () => {
     expect(app.css(new Set(["lg:btn-save"]))).toContain(String.raw`.lg\:btn-save`);
     expect(() => app.css(new Set(["md:btn-save"]))).toThrow(
       'md:btn-save cannot be written: fixture-kit and other-kit give the variant "md" different CSS.',
+    );
+  });
+});
+
+describe("a variant inside @compose", () => {
+  const VARIANTS = { md: "@media (width >= 48rem){$s{$b}}", hover: "@media (hover:hover){$s:hover{$b}}" };
+  const withVariants = (variants: Record<string, string> = VARIANTS, name = "fixture-kit"): Source => ({
+    ...kit(),
+    name,
+    variants,
+  });
+  const expandWith = (css: string, sources: readonly Source[] = [withVariants()]) =>
+    expandCompose(css, { file: "src/app.css", sources });
+
+  it("writes the class's rules as the variant wraps them, in the layer each was in", async () => {
+    await expect(expandWith(".x{@compose md:primary}")).resolves.toBe(
+      "@layer utilities{@layer families{@media (width >= 48rem){.x{--intent:blue}}}}",
+    );
+  });
+
+  it("adds what the variant adds to the selector after the composed class", async () => {
+    await expect(expandWith(".x{@compose hover:btn}")).resolves.toBe(
+      "@layer utilities{@media (hover:hover){.x:hover{padding:1rem}}" +
+        "@media (hover:hover){.x:disabled:hover,.x.disabled:hover{opacity:.5}}" +
+        "@media (hover:hover){:where(.x:not(.btn,.primary)):hover{color:gray}}" +
+        '@media (hover:hover){.x[data-x="&"]:hover{content:"&"}}}',
+    );
+  });
+
+  it("writes the classes in the order @compose names them, with and without a variant", async () => {
+    await expect(expandWith(".x{@compose md:primary primary}")).resolves.toBe(
+      "@layer utilities{@layer families{@media (width >= 48rem){.x{--intent:blue}}}}" +
+        "@layer utilities{@layer families{.x{--intent:blue}}}",
+    );
+  });
+
+  it("wraps a composed class of the same stylesheet, its own declarations included", async () => {
+    await expect(expandWith(".a{@compose primary;margin:0}\n.b{@compose md:a}")).resolves.toBe(
+      "@layer utilities{@layer families{.a{--intent:blue}}}.a{margin:0}\n" +
+        "@layer utilities{@layer families{@media (width >= 48rem){.b{--intent:blue}}}}@media (width >= 48rem){.b{margin:0}}",
+    );
+  });
+
+  it("stacks two variants through a class composed under the inner one", async () => {
+    await expect(expandWith(".h{@compose hover:primary}\n.x{@compose md:h}")).resolves.toContain(
+      "@layer utilities{@layer families{@media (hover:hover){@media (width >= 48rem){.x:hover{--intent:blue}}}}}",
+    );
+  });
+
+  it("reads an escaped colon as part of the class, not the end of a variant", async () => {
+    const tailwind = css("vendor/tailwind.css", { text: String.raw`@media (width >= 48rem){.md\:p-4{padding:1rem}}` });
+
+    await expect(expandWith(String.raw`.x{@compose md\:p-4}`, [tailwind])).resolves.toBe(
+      "@media (width >= 48rem){.x{padding:1rem}}",
+    );
+    await expect(expandWith(String.raw`.x{@compose md:md\:p-4}`, [tailwind, withVariants()])).resolves.toBe(
+      "@media (width >= 48rem){@media (width >= 48rem){.x{padding:1rem}}}",
+    );
+  });
+
+  it("reaches a cycle through a variant", async () => {
+    await expect(expandWith(".a{@compose md:a}")).rejects.toThrow("src/app.css:1: @compose forms a cycle: a, a");
+  });
+
+  it.each([
+    ["a{}\n.x{@compose sm:primary}", 'src/app.css:2: no source gives the variant "sm" in "sm:primary"'],
+    [".x{@compose md:hover:primary}", 'src/app.css:1: @compose takes one variant per class, not "md:hover:primary"'],
+    [".x{@compose md:nope}", 'src/app.css:1: no source composes "nope"'],
+  ])("fails on %j", async (css, message) => {
+    await expect(expandWith(css)).rejects.toThrow(message);
+  });
+
+  it("fails on a variant no source gives when no source gives any", async () => {
+    await expect(expandWith(".x{@compose md:primary}", [kit()])).rejects.toThrow(
+      'src/app.css:1: no source gives the variant "md" in "md:primary"',
+    );
+  });
+
+  it("fails on a variant two sources give different CSS only where it is used, naming both", async () => {
+    const sources = [withVariants(), withVariants({ md: "@media (width >= 40rem){$s{$b}}" }, "other-kit")];
+
+    await expect(expandWith(".x{@compose md:primary}", sources)).rejects.toThrow(
+      'src/app.css:1: md:primary cannot be written: fixture-kit and other-kit give the variant "md" different CSS.',
+    );
+    await expect(expandWith(".x{@compose hover:primary}", sources)).resolves.toContain(".x:hover");
+  });
+
+  it("fails on a rule the variant cannot wrap, naming the line and the class", async () => {
+    const spinning = { ...withVariants(), compose: () => "&{rotate:0}@keyframes spin{to{rotate:1turn}}" };
+    const scoped = { ...withVariants(), compose: () => "@scope (&){.icon{margin:0}}" };
+
+    await expect(expandWith("a{}\n.x{@compose md:spin}", [spinning])).rejects.toThrow(
+      "src/app.css:2: md:spin cannot be written from @keyframes spin, which holds no rules.",
+    );
+    await expect(expandWith(".x{@compose md:btn}", [scoped])).rejects.toThrow(
+      "src/app.css:1: md:btn cannot be written from the selector .icon, which does not name .btn.",
+    );
+    await expect(expandWith(String.raw`.x{@compose md:w-1\/2}`, [scoped])).rejects.toThrow(
+      String.raw`src/app.css:1: md:w-1\/2 cannot be written from the selector .icon, which does not name .w-1\/2.`,
+    );
+  });
+
+  it("fails on such a rule even where a form a page names would only be refused", async () => {
+    const spinning = { ...withVariants(), compose: () => "&{rotate:0}@keyframes spin{to{rotate:1turn}}" };
+
+    await expect(
+      expandCompose(".x{@compose md:spin}", { file: "src/app.css", sources: [spinning], refuse: () => {} }),
+    ).rejects.toThrow("src/app.css:1: md:spin cannot be written from @keyframes spin");
+  });
+
+  it("writes a composed class that takes a variant under another a page names", async () => {
+    const css = await expandCompose(".x{@compose hover:primary}", {
+      file: "src/app.css",
+      sources: [withVariants()],
+      under: (candidate) => candidate === "md:x",
+    });
+
+    expect(css).toContain(
+      String.raw`@layer utilities{@layer families{@media (hover:hover){@media (width >= 48rem){.md\:x:hover{--intent:blue}}}}}`,
+    );
+  });
+
+  it("composes a plain stylesheet's class under a variant", async () => {
+    const kitCss = css("vendor/kit.css", { text: ".btn{padding:1rem}.btn:focus{outline:0}" });
+
+    await expect(
+      expandCompose(".btn-save{@compose md:btn}", { file: "src/app.css", sources: [kitCss, withVariants()] }),
+    ).resolves.toBe(
+      "@media (width >= 48rem){.btn-save{padding:1rem}}@media (width >= 48rem){.btn-save:focus{outline:0}}",
     );
   });
 });

@@ -158,6 +158,15 @@ A [keep comment](configuration.md#keeping-a-rule-from-its-stylesheet) start and 
 
 The build continues, and the notice reaches you as for [a block never closed](#a-block-is-never-closed): on stderr from the command, in `notices` from `build()`, as a Vite warning, or in PostCSS's `result.warnings()`.
 
+## `@compose` refuses a variant
+
+```text
+frisket/vite: src/app.css:4: no source gives the variant "sm" in "sm:primary"
+frisket/vite: src/app.css:4: @compose takes one variant per class, not "md:hover:btn"
+```
+
+A class inside `@compose` takes the variants your sources list in their `variants` table, one per class. For the first, check the spelling, and that the source that lists `sm` is in `sources`: a [`css(file)`](configuration.md#a-stylesheet-of-your-own-cssfile) stylesheet lists none. For the second, compose `hover:btn` into a class of its own and compose that one under `md`. [Composing classes](composing.md#errors) lists every `@compose` error.
+
 ## The command will not write the output
 
 `holds something this command did not write` means the file at `--output` does not start with the head `frisket build` or `chs build` writes, and is not empty. The command will not replace a file it cannot tell is a build, so a mistyped path never wipes a template. If it is an old build, such as `chi build`'s output, which has no head, delete or move it once.

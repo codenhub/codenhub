@@ -16,11 +16,13 @@ import {
   unescapeIdent,
 } from "./tree.ts";
 import { conflictError, variantTable } from "./variants.ts";
-import { writeCandidate } from "./write.ts";
+import { writeCandidate, writeComposedUnder } from "./write.ts";
 
 const DIRECTIVE = /@compose(?![\w-])/g;
 // One class and nothing else, its name escaped or not, as `.btn-save` or `.btn\:save`.
 const ONE_CLASS = new RegExp(`^\\.(${IDENT.source.slice(1)})$`, "u");
+// A name up to its first `:` not escaped, which ends a variant: `md:` in `md:btn`, none in `md\:p-4`.
+const VARIANT = /^(?:\\[\s\S]|[^\\:])*:/u;
 
 interface ComposeOptions {
   /** Named in messages, as the project wrote it. */
@@ -80,9 +82,11 @@ export function composedNames(css: string): string[] {
  * class `under` takes, under its variant. A stylesheet without one comes back as it is.
  *
  * @throws Error naming `file` and the line for a `@compose` outside a top-level
- *   rule whose selector is one class, one that names no class, a variant, or a
- *   class no source composes, a class composed twice, or a cycle, and for a
- *   composed class under a variant two sources give different CSS.
+ *   rule whose selector is one class, one that names no class or a class no
+ *   source composes, a class composed twice, or a cycle; for a class under a
+ *   variant no source gives, two sources give different CSS, or more than one
+ *   variant, or whose rules the variant cannot wrap; and for a composed class
+ *   under a variant two sources give different CSS.
  */
 export async function expandCompose(css: string, options: ComposeOptions): Promise<string> {
   const { css: rules, forms } = await expandParts(css, options);
@@ -157,12 +161,6 @@ export async function expandParts(
       fail(first, "@compose names no class");
     }
 
-    const variant = names.find((candidate) => candidate.includes(":"));
-
-    if (variant !== undefined) {
-      fail(first, `@compose takes no variant, as in "${variant}"`);
-    }
-
     const unescaped = unescapeIdent(name!);
 
     if (composed.has(unescaped)) {
@@ -182,8 +180,10 @@ export async function expandParts(
   }
 
   const expanded = new Map<string, Promise<string>>();
+  const variants = variantTable(sources);
 
-  // A class's rules with `&` for it: a composed class's own, or the first a source gives.
+  /* A class's rules with `&` for it: a composed class's own, or the first a
+     source gives, wrapped as its variant says when it is written under one. */
   const rulesOf = (name: string, chain: readonly string[], at: number): Promise<string> => {
     const own = composed.get(name);
 
@@ -194,14 +194,42 @@ export async function expandParts(
     let rules = expanded.get(name);
 
     if (rules === undefined) {
-      rules =
-        own === undefined
+      rules = VARIANT.test(name)
+        ? underVariant(name, chain, at)
+        : own === undefined
           ? fromSources(name, sources, rebase, () => fail(at, `no source composes "${name}"`))
           : composedRules(own, [...chain, name]);
       expanded.set(name, rules);
     }
 
     return rules;
+  };
+  // One variant per class, as `writeCandidate` and a page's forms take, so `md:hover:btn` fails.
+  const underVariant = async (name: string, chain: readonly string[], at: number): Promise<string> => {
+    const colon = VARIANT.exec(name)![0].length - 1;
+    const variant = name.slice(0, colon);
+    const plain = name.slice(colon + 1);
+
+    if (VARIANT.test(plain)) {
+      fail(at, `@compose takes one variant per class, not "${name}"`);
+    }
+    if (!Object.hasOwn(variants.table, variant)) {
+      fail(at, `no source gives the variant "${variant}" in "${name}"`);
+    }
+
+    const conflict = variants.conflicts.get(variant);
+
+    if (conflict !== undefined) {
+      fail(at, conflictError(name, variant, conflict).message);
+    }
+
+    const rules = await rulesOf(plain, chain, at);
+
+    try {
+      return writeComposedUnder(name, rules, variants.table);
+    } catch (error) {
+      return fail(at, error instanceof Error ? error.message : String(error));
+    }
   };
   const composedRules = async (own: Composed, chain: readonly string[]): Promise<string> => {
     let rules = "";
@@ -247,10 +275,9 @@ export async function expandParts(
   }
 
   // After every rule of the stylesheet, by the order of the variants, so `lg:` comes after `md:`.
-  const variants = under === undefined ? undefined : variantTable(sources);
   let forms = "";
 
-  for (const variant of Object.keys(variants?.table ?? {})) {
+  for (const variant of under === undefined ? [] : Object.keys(variants.table)) {
     for (const [name, own] of composed) {
       const candidate = `${variant}:${name}`;
 
@@ -258,7 +285,7 @@ export async function expandParts(
         continue;
       }
 
-      const conflict = variants!.conflicts.get(variant);
+      const conflict = variants.conflicts.get(variant);
 
       if (conflict !== undefined) {
         fail(own.at, conflictError(candidate, variant, conflict).message);
@@ -269,7 +296,7 @@ export async function expandParts(
       let copy: string;
 
       try {
-        copy = writeCandidate(candidate, withSubject(rules, classSelector(name)), variants!.table);
+        copy = writeCandidate(candidate, withSubject(rules, classSelector(name)), variants.table);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
 

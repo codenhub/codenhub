@@ -76,11 +76,34 @@ export function writeCandidate(candidate: string, css: string, variants: Readonl
     throw new RangeError(`${candidate} has a variant that is not one of ${Object.keys(variants).join(", ")}.`);
   }
 
+  const from = classSelector(candidate.slice(colon + 1));
+
   return writeUnder(parse(css), {
     candidate,
-    from: classSelector(candidate.slice(colon + 1)),
+    from,
     to: classSelector(candidate),
     template: variants[variant]!,
+    named: from,
+  });
+}
+
+/**
+ * `css`, a class's rules written with `&` for it, as `@compose` takes them for `candidate`, such as
+ * `md:btn`: each rule wrapped as the variant before the first `:` says, with `&` still for the
+ * class, so the class that composes them takes its place.
+ *
+ * @throws {RangeError} As {@link writeCandidate} does, on a selector that does not name `&`.
+ */
+export function writeComposedUnder(candidate: string, css: string, variants: Readonly<Record<string, string>>): string {
+  const colon = candidate.indexOf(":");
+
+  return writeUnder(parse(css), {
+    candidate,
+    from: "&",
+    to: "&",
+    template: variants[candidate.slice(0, colon)]!,
+    // As the stylesheet writes it, already escaped.
+    named: `.${candidate.slice(colon + 1)}`,
   });
 }
 
@@ -89,6 +112,8 @@ interface Under {
   readonly from: string;
   readonly to: string;
   readonly template: string;
+  // The class a selector must name, as a message names it.
+  readonly named: string;
 }
 
 // A character that continues a class name: past the class, the name is a longer one's.
@@ -191,7 +216,7 @@ function withSuffix(selector: string, suffix: string): string {
 }
 
 // The selector with each occurrence of the plain class that is a whole class, not the start of a longer one, renamed.
-function renameClass(selector: string, { candidate, from, to }: Under): string {
+function renameClass(selector: string, { candidate, from, to, named }: Under): string {
   let renamed = "";
   let index = 0;
 
@@ -211,7 +236,7 @@ function renameClass(selector: string, { candidate, from, to }: Under): string {
   });
 
   if (index === 0) {
-    throw new RangeError(`${candidate} cannot be written from the selector ${selector}, which does not name ${from}.`);
+    throw new RangeError(`${candidate} cannot be written from the selector ${selector}, which does not name ${named}.`);
   }
 
   return renamed + selector.slice(index);
