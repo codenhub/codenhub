@@ -1774,7 +1774,7 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
   }
   ```
 
-- **A class you composed in the same stylesheet**, in any order: `.btn-danger { @compose btn-save destructive; }` takes `.btn-save`'s rules and its declarations. A class composed in another stylesheet cannot be composed, since each stylesheet is expanded on its own.
+- **A class you composed in the same stylesheet**, in any order: `.btn-danger { @compose btn-save destructive; }` takes every rule `.btn-save` has, as `class="btn-save"` would: what its `@compose` gives and its declarations, where its rule stands, and its other rules, as `.btn-save:hover` or one inside `@media`, in your stylesheet's order. A class composed in another stylesheet cannot be composed, since each stylesheet is expanded on its own.
 - **A class under a variant**, as `@compose btn md:primary`: the rules `md:primary` gets in your markup, from the same [`variants`](docs/writing-a-source.md#variants-optional) table, with `.btn-save` in place of the class. A class composed in the same stylesheet takes one too. An escaped colon is part of the class, so `@compose md\:p-4` composes Tailwind's `md:p-4` with no variant. Each class takes one variant: `md:hover:btn` fails. To stack two, compose the inner one into a class of its own, as `.btn-hover { @compose hover:btn; }`, and compose that under the outer one, as `@compose md:btn-hover`. A variant two sources give different CSS, or a rule the variant cannot wrap, fails at the `@compose` that names it, as [Under a variant](#under-a-variant) describes for your markup.
 
 ## Under a variant
