@@ -64,7 +64,7 @@ function Editor() {
 }
 ```
 
-Writing `useMatch("/notes/:id/edit") ?? useMatch("/drafts/:id")` instead calls the second hook only when the first returns `null`, which breaks React's rule that a component calls the same hooks on every render.
+Writing `useMatch("/notes/:id/edit") ?? useMatch("/drafts/:id")` instead calls the second hook only when the first returns `null`, which breaks React's rule that a component calls the same hooks on every render. It reads better, right up to the first navigation between the two.
 
 A component that renders on many routes and cannot name one, such as breadcrumbs or a page title, reads the whole state, a `RouterState`, with `useRouterState()`: `location`, with the history entry's [`state`](navigation.md#navigating-from-code) as `location.state`; `matches`, the active route chain from the root route to the leaf; and `pending`, `blocked`, and `background`, covered below. Fields an app adds to its routes are on each match's `route.options`:
 
@@ -357,7 +357,7 @@ route("/settings/:section?", { ...lazyRoute(() => import("./settings")) });
 
 When the import fails after a deploy, it reloads the page to load the new build, as [Loading ahead](routes.md#loading-ahead) describes. When it fails otherwise, such as while the browser is offline, the error reaches the route's [`errorComponent`](#when-a-page-fails), and its `retry()`, or a later visit to the page, imports the module again.
 
-A `React.lazy` component also works as a route's `component`, such as `component: lazy(() => import("./settings"))`, but its code starts loading only when the page renders, and once its import has failed it stays failed: `retry()` and later visits show the same error until the page is loaded again.
+A `React.lazy` component also works as a route's `component`, such as `component: lazy(() => import("./settings"))`, but its code starts loading only when the page renders, and once its import has failed it stays failed: `retry()` and later visits show the same error until the page is loaded again. It holds a grudge.
 
 ## Scroll, focus, and announcements
 

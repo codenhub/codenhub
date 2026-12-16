@@ -176,7 +176,7 @@ In the browser, the router adopts the server's state the first time it starts: n
 
 ## Status codes and `settled`
 
-The status a response sends must be known before its first byte, and a streamed page starts before its loads finish. A `load` that throws `notFound()` after a `fetch`, as most do, is too late for `status`: the page shows the route's error component, but the response said 200.
+The status a response sends must be known before its first byte, and a streamed page starts before its loads finish. A `load` that throws `notFound()` after a `fetch`, as most do, is too late for `status`: the page shows the route's error component, but the response said 200, and a search engine believes the status, so it indexes the error page as content.
 
 `result.settled` resolves to the status once every load has settled: 404 when one threw `notFound()`, 500 when another failed, or `status` otherwise. When the client disconnects first, or a newer `router.load` replaces the render, it resolves at once to the status known then, without waiting for loads nobody will read. To send an accurate status, wait for it before answering, at the cost of streaming:
 
@@ -194,7 +194,7 @@ The browser's router starts with what each `load` returned on the server, so it 
 - **A plain value**, returned without a promise, is sent with the page's state. `undefined` is sent as is.
 - **A value that cannot be written as text**, such as a function, a `bigint`, or an object that refers to itself, is not sent: the browser runs that `load` again for the first page, along with the loads that read it as `parent`.
 
-Results are written as JSON by default, which turns a `Date` into a string and a `Map` into `{}`. Give `createRouter` a `serialize` option, with the same functions on the server and in the browser, to send richer values, such as with devalue:
+Results are written as JSON by default, which turns a `Date` into a string and a `Map` into `{}`; JSON has never heard of either. Give `createRouter` a `serialize` option, with the same functions on the server and in the browser, to send richer values, such as with devalue:
 
 ```ts
 import { parse, stringify } from "devalue";

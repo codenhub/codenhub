@@ -77,7 +77,7 @@ A submission to another page is held by a [blocker](navigation.md#unsaved-change
 
 ## Without JavaScript
 
-A page [rendered on a server](server.md) shows the form before any script runs, and a user on a slow connection, or with scripts blocked, can press Save before the app loads. The browser then posts the form to the server. Pass the request to `router.load`, and the same action handles it:
+A page [rendered on a server](server.md) shows the form before any script runs, and a user on a slow connection, or with scripts blocked, can press Save before the app loads. Someone always does. The browser then posts the form to the server. Pass the request to `router.load`, and the same action handles it:
 
 ```ts
 const router = createRouter({ routes, context: { api } });

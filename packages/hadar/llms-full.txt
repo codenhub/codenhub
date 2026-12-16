@@ -586,7 +586,7 @@ function Editor() {
 }
 ```
 
-Writing `useMatch("/notes/:id/edit") ?? useMatch("/drafts/:id")` instead calls the second hook only when the first returns `null`, which breaks React's rule that a component calls the same hooks on every render.
+Writing `useMatch("/notes/:id/edit") ?? useMatch("/drafts/:id")` instead calls the second hook only when the first returns `null`, which breaks React's rule that a component calls the same hooks on every render. It reads better, right up to the first navigation between the two.
 
 A component that renders on many routes and cannot name one, such as breadcrumbs or a page title, reads the whole state, a `RouterState`, with `useRouterState()`: `location`, with the history entry's [`state`](docs/navigation.md#navigating-from-code) as `location.state`; `matches`, the active route chain from the root route to the leaf; and `pending`, `blocked`, and `background`, covered below. Fields an app adds to its routes are on each match's `route.options`:
 
@@ -879,7 +879,7 @@ route("/settings/:section?", { ...lazyRoute(() => import("./settings")) });
 
 When the import fails after a deploy, it reloads the page to load the new build, as [Loading ahead](docs/routes.md#loading-ahead) describes. When it fails otherwise, such as while the browser is offline, the error reaches the route's [`errorComponent`](#when-a-page-fails), and its `retry()`, or a later visit to the page, imports the module again.
 
-A `React.lazy` component also works as a route's `component`, such as `component: lazy(() => import("./settings"))`, but its code starts loading only when the page renders, and once its import has failed it stays failed: `retry()` and later visits show the same error until the page is loaded again.
+A `React.lazy` component also works as a route's `component`, such as `component: lazy(() => import("./settings"))`, but its code starts loading only when the page renders, and once its import has failed it stays failed: `retry()` and later visits show the same error until the page is loaded again. It holds a grudge.
 
 ## Scroll, focus, and announcements
 
@@ -1098,7 +1098,7 @@ if (returnTo.origin === location.origin) {
 
 To leave for another site on purpose, call `location.assign(url)`; a guard or an action uses [`redirect(url, { external: true })`](docs/routes.md#guards-and-redirects).
 
-Patterns stay the way to navigate inside the app, since a typo in a pattern is a type error and a typo in a URL is not.
+Patterns stay the way to navigate inside the app, since a typo in a pattern is a type error and a typo in a URL is not. One shows up in your editor, the other in a support ticket.
 
 A navigation to the URL already on screen replaces its history entry, as a link to it does, so Back does not land on the same page twice.
 
@@ -1187,7 +1187,7 @@ useBlocker((destination) => isDirty && !/^\/notes\/42(\/|$)/.test(destination?.p
 
 A link to another site or outside the base path is held too, with its URL as the destination. A form the router handles, one posting to a route with an [`action`](docs/forms.md), is held like a link, and `proceed()` sends it again with the data the user typed. The destination is `null` when the browser is leaving the page without telling the router where to: the tab closing, the reload button, an address typed in, or a form the router does not handle. A page being left that way cannot show its own dialog, so while a blocker returns `true` for `null`, the browser shows its own "Leave site?" prompt. The router listens for that only while a blocker is registered, so pages without one stay eligible for the browser's back-forward cache.
 
-A navigation to the page on screen, with the same path and query, is never held, since the page stays mounted and nothing typed is lost: `router.reload()`, `router.invalidate()`, a form posting to the page's own action, such as the editor's Save, and a link to the URL already open. A change of fragment alone is never held either. When a guard redirects such a navigation to another page, such as the editor's Save to the login page once the session expired, blockers are asked about the redirect, since it leaves the page. So `useBlocker(isDirty)` lets the editor save and load its data again while `isDirty` is still `true`, and holds the navigation that follows if the app navigates before clearing it. Clear it before navigating away after a save, and keep in mind that React state changes only on the next render: `setIsDirty(false)` followed by `navigate()` in the same handler still sees `true` and holds the navigation. Navigate in an effect once the new value has rendered, or wrap the update in React's `flushSync`:
+A navigation to the page on screen, with the same path and query, is never held, since the page stays mounted and nothing typed is lost: `router.reload()`, `router.invalidate()`, a form posting to the page's own action, such as the editor's Save, and a link to the URL already open. A change of fragment alone is never held either. When a guard redirects such a navigation to another page, such as the editor's Save to the login page once the session expired, blockers are asked about the redirect, since it leaves the page. So `useBlocker(isDirty)` lets the editor save and load its data again while `isDirty` is still `true`, and holds the navigation that follows if the app navigates before clearing it. Clear it before navigating away after a save, and keep in mind that React state changes only on the next render: `setIsDirty(false)` followed by `navigate()` in the same handler still sees `true` and holds the navigation, and the editor asks whether to discard the changes it just saved. Navigate in an effect once the new value has rendered, or wrap the update in React's `flushSync`:
 
 ```tsx
 import { flushSync } from "react-dom";
@@ -1330,7 +1330,7 @@ A submission to another page is held by a [blocker](docs/navigation.md#unsaved-c
 
 ## Without JavaScript
 
-A page [rendered on a server](docs/server.md) shows the form before any script runs, and a user on a slow connection, or with scripts blocked, can press Save before the app loads. The browser then posts the form to the server. Pass the request to `router.load`, and the same action handles it:
+A page [rendered on a server](docs/server.md) shows the form before any script runs, and a user on a slow connection, or with scripts blocked, can press Save before the app loads. Someone always does. The browser then posts the form to the server. Pass the request to `router.load`, and the same action handles it:
 
 ```ts
 const router = createRouter({ routes, context: { api } });
@@ -1550,7 +1550,7 @@ In the browser, the router adopts the server's state the first time it starts: n
 
 ## Status codes and `settled`
 
-The status a response sends must be known before its first byte, and a streamed page starts before its loads finish. A `load` that throws `notFound()` after a `fetch`, as most do, is too late for `status`: the page shows the route's error component, but the response said 200.
+The status a response sends must be known before its first byte, and a streamed page starts before its loads finish. A `load` that throws `notFound()` after a `fetch`, as most do, is too late for `status`: the page shows the route's error component, but the response said 200, and a search engine believes the status, so it indexes the error page as content.
 
 `result.settled` resolves to the status once every load has settled: 404 when one threw `notFound()`, 500 when another failed, or `status` otherwise. When the client disconnects first, or a newer `router.load` replaces the render, it resolves at once to the status known then, without waiting for loads nobody will read. To send an accurate status, wait for it before answering, at the cost of streaming:
 
@@ -1568,7 +1568,7 @@ The browser's router starts with what each `load` returned on the server, so it 
 - **A plain value**, returned without a promise, is sent with the page's state. `undefined` is sent as is.
 - **A value that cannot be written as text**, such as a function, a `bigint`, or an object that refers to itself, is not sent: the browser runs that `load` again for the first page, along with the loads that read it as `parent`.
 
-Results are written as JSON by default, which turns a `Date` into a string and a `Map` into `{}`. Give `createRouter` a `serialize` option, with the same functions on the server and in the browser, to send richer values, such as with devalue:
+Results are written as JSON by default, which turns a `Date` into a string and a `Map` into `{}`; JSON has never heard of either. Give `createRouter` a `serialize` option, with the same functions on the server and in the browser, to send richer values, such as with devalue:
 
 ```ts
 import { parse, stringify } from "devalue";
@@ -1651,7 +1651,7 @@ Next, [Devtools](docs/devtools.md) shows what the router is doing while you buil
 
 ## Mounting the panel
 
-`mountDevtools(router)` adds the panel to the page and returns a function that removes it. Load it only in development, so production builds leave it out:
+`mountDevtools(router)` adds the panel to the page and returns a function that removes it. Load it only in development, so production builds leave it out and nobody else meets the router's inner monologue:
 
 ```ts
 if (import.meta.env.DEV) {

@@ -10,7 +10,7 @@ order: 6
 
 ## Mounting the panel
 
-`mountDevtools(router)` adds the panel to the page and returns a function that removes it. Load it only in development, so production builds leave it out:
+`mountDevtools(router)` adds the panel to the page and returns a function that removes it. Load it only in development, so production builds leave it out and nobody else meets the router's inner monologue:
 
 ```ts
 if (import.meta.env.DEV) {
