@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-13
+last_updated: 2026-12-16
 scope: "How `frisket` decides which rules of a stylesheet a project needs: what it reads from the project's files, how it judges a selector against that, what it assumes it cannot see, and the `keep` and `languages` options."
 ---
 
@@ -108,7 +108,7 @@ With `dropUnreferenced: true`, a custom property, `@property`, `@keyframes`, or 
 - **CSS that stays reads too, until nothing changes.** `.btn { color: var(--brand) }` keeps `--brand`, and `--brand: var(--blue-600)` then keeps `--blue-600`. A declaration of a dropped keyframes or property reads nothing.
 - **Project stylesheets are read for this alone.** The plugins read every stylesheet the walk finds, and the command every `content` file, for custom properties and words, never for classes, since `border: 1px solid` would keep `.solid`. The stylesheet a `css(file)` source reads is skipped, so its own declarations keep nothing of theirs.
 - **Every source is judged together**, so a token `@codenhub/styles` declares and `@codenhub/icons` reads stays.
-- **`keep`** keeps one by name, as `"--brand"`, and a pattern keeps each custom property, keyframes name, and font family it matches.
+- **`keep`** keeps one by name, as `"--brand"`, and a pattern keeps each custom property, keyframes name, and font family it matches. A plain word, as `"spin"`, is the word a file would mention as well as an element, so it keeps the keyframes and the font family of that name, as when a CMS's inline style sets `animation: spin 1s`. A class or an id does not, as `".spin"`: it keeps rules, and a kept rule keeps the keyframes and fonts it reads already, so its name would only keep one that shares it and that nothing uses. Rejected: **an entry of its own**, as `"@keyframes spin"`, a sixth form to parse and document for what the word already says in a file.
 
 An emptied rule goes with its last declaration; an emptied `@layer` block stays where it first stands, as for the rules above.
 
