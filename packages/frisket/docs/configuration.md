@@ -482,11 +482,12 @@ Within the module:
 
 The Vite plugin's trimmed copy keeps the `.module.css` ending, so Vite still rewrites its class names and the importer gets the same object. [`frisket why`](command.md#why-a-rule-stayed-or-went) names the files that import a module and read the class.
 
+The source follows edits: it reads the stylesheet the first time it is asked about a class. The Vite plugin reads it again when it changes, and the PostCSS plugin on every run, so an edit to the stylesheet itself reaches the trimmed copy like an edit to a template. The command reads it on every run.
+
 ### What it does not do
 
 - **It writes no variant.** A class under a variant is claimed only when the stylesheet itself compiles it: `md:card` is found when the stylesheet holds a `.md\:card` rule, and never invented from `.card`. A selector does not say which class a rule belongs to, so renaming a class inside it would give the variant rules the plain class never had.
 - **The plugins do not minify it.** They write the kept rules as the stylesheet wrote them, comments and spacing included, for your bundler to minify. The command minifies its whole output when the project has installed `lightningcss`, as [What it writes](command.md#what-it-writes) explains.
-- **It follows edits.** The source reads the stylesheet the first time it is asked about a class. The Vite plugin reads it again when it changes, and the PostCSS plugin on every run, so an edit to the stylesheet itself reaches the trimmed copy like an edit to a template. The command reads it on every run.
 
 ## Next
 

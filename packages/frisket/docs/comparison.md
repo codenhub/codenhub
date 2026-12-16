@@ -8,7 +8,7 @@ order: 11
 
 PurgeCSS is the trimmer most projects already run, so it is the one to measure `frisket` against. This page runs both on the same stylesheets and the same files, and lists what each kept, what each dropped, and how long each took. A comparison written by one of the two sides deserves a raised eyebrow, so every input and command is at the [end of the page](#inputs), and you can run it again with the versions you have.
 
-Measured with `frisket` at the version these pages ship with, PurgeCSS 9.1.0 through its own command, Bootstrap 5.3.9, and Bulma 1.0.4, on Node.js 26.13.1 and Windows 11. Neither output is minified, so the sizes compare the rules each kept.
+Measured with `frisket` at the version these pages ship with, PurgeCSS 9.1.0 through its own command, Bootstrap 5.3.9, and Bulma 1.0.4, on Node.js 26.13.1 and Windows 11. Outside [What each breaks](#what-each-breaks), neither output is minified, so the sizes compare the rules each kept.
 
 ## How each decides
 

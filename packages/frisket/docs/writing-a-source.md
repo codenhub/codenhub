@@ -120,7 +120,7 @@ Export the function from its own entry point, such as `@acme/badges/frisket`, so
 ```json
 {
   "exports": { "./frisket": "./dist/frisket.js" },
-  "peerDependencies": { "frisket": "^0.6.0" },
+  "peerDependencies": { "frisket": "^0.8.0" },
   "peerDependenciesMeta": { "frisket": { "optional": true } }
 }
 ```
