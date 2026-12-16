@@ -61,7 +61,7 @@ export default {
 npx frisket build
 ```
 
-Qualquer folha de estilos funciona do mesmo jeito, a sua inclusive; o Bootstrap só deixa os números maiores. Com Vite ou PostCSS, passe a mesma configuração para [o plugin de Vite](vite.md) ou para [o plugin de PostCSS](../postcss.md) (em inglês), que leem todos os arquivos do projeto e trocam o import da folha de estilos pela cópia reduzida dela, e [Ferramentas de build](build-tools/index.md) traz a configuração para cada um.
+Qualquer folha de estilos funciona do mesmo jeito, a sua inclusive; o Bootstrap só deixa os números maiores. Com Vite ou PostCSS, passe a mesma configuração para [o plugin de Vite](vite.md) ou para [o plugin de PostCSS](postcss.md), que leem todos os arquivos do projeto e trocam o import da folha de estilos pela cópia reduzida dela, e [Ferramentas de build](build-tools/index.md) traz a configuração para cada um.
 
 ## Requisitos
 
@@ -81,8 +81,8 @@ Leia nesta ordem na primeira vez e depois pule de uma para outra, como todo mund
 2. [Encontrando classes](finding-classes.md): como o `frisket` lê cada arquivo pela linguagem dele, quais palavras contam e quais arquivos cada rota lê e ignora.
 3. [O comando](command.md): o `frisket build`, cada opção, o que ele escreve e quando ele se recusa a escrever.
 4. [Plugin de Vite](vite.md): configuração, como os imports são substituídos, a folha de estilos do próprio source, atualização ao vivo e `vite build --watch`.
-5. [Plugin de PostCSS](../postcss.md) (em inglês): configuração, o lugar dele antes do `postcss-import` e as regras de ordem de import que ele impõe.
-6. [Compondo classes](../composing.md) (em inglês): `@compose`, para uma classe sua montada a partir das classes que os seus sources escrevem.
+5. [Plugin de PostCSS](postcss.md): configuração, o lugar dele antes do `postcss-import` e as regras de ordem de import que ele impõe.
+6. [Compondo classes](composing.md): `@compose`, para uma classe sua montada a partir das classes que os seus sources escrevem.
 7. [Escrevendo um source](writing-a-source.md): a interface `Source` e os helpers, para um autor cujo pacote participa de um build.
 8. [Solução de problemas](troubleshooting.md): uma regra que falta, uma regra que deveria ter sumido e cada mensagem de erro com a correção dela.
 

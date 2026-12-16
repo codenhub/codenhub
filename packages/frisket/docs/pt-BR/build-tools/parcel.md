@@ -7,7 +7,7 @@ source: 58266a59e954c1b074d3ee1d9160448e1ab08021
 
 # Parcel
 
-O Parcel roda o PostCSS quando o projeto tem uma configuração de PostCSS, então o `frisket` entra nele como [o plugin de PostCSS](../../postcss.md) (em inglês). O Parcel prefere uma configuração em JSON, que nomeia o plugin, e o plugin então carrega o seu `frisket.config.mjs` por conta própria. Testado com o Parcel 2.16.4, no template `vanilla` do `create-parcel`, gerando uma página HTML.
+O Parcel roda o PostCSS quando o projeto tem uma configuração de PostCSS, então o `frisket` entra nele como [o plugin de PostCSS](../postcss.md). O Parcel prefere uma configuração em JSON, que nomeia o plugin, e o plugin então carrega o seu `frisket.config.mjs` por conta própria. Testado com o Parcel 2.16.4, no template `vanilla` do `create-parcel`, gerando uma página HTML.
 
 ## Configuração
 

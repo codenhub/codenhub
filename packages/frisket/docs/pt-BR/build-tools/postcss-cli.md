@@ -7,7 +7,7 @@ source: c12c424b4cef9a106fcf1fdeecc4431596d2b1a1
 
 # postcss-cli
 
-O `postcss-cli` roda o PostCSS pela linha de comando, para um projeto que tem uma folha de estilos para gerar e nenhum bundler. Ele lê o `postcss.config.mjs`, então o `frisket` entra nele como [o plugin de PostCSS](../../postcss.md) (em inglês). Testado com o `postcss-cli` 12.0.0 e o `postcss-import` 17.0.1.
+O `postcss-cli` roda o PostCSS pela linha de comando, para um projeto que tem uma folha de estilos para gerar e nenhum bundler. Ele lê o `postcss.config.mjs`, então o `frisket` entra nele como [o plugin de PostCSS](../postcss.md). Testado com o `postcss-cli` 12.0.0 e o `postcss-import` 17.0.1.
 
 [O comando](../command.md), `frisket build`, faz o mesmo trabalho sem PostCSS nenhum. Prefira o `postcss-cli` quando a folha de estilos tiver outros plugins de PostCSS para rodar.
 

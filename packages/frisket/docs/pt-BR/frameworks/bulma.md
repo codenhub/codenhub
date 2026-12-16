@@ -69,7 +69,7 @@ O Bulma 1 segue sozinho a configuração clara ou escura do sistema, por meio de
 
 ## O Sass do Bulma
 
-O Bulma 1 também vem com o Sass dele, para você definir as variáveis dele com `@use … with`. Liste a sua própria folha de estilos e reduza-a com o plugin de [Vite](../vite.md#uma-folha-de-estilos-sass-less-ou-stylus) ou de [PostCSS](../../postcss.md#a-sass-less-or-stylus-stylesheet) (em inglês):
+O Bulma 1 também vem com o Sass dele, para você definir as variáveis dele com `@use … with`. Liste a sua própria folha de estilos e reduza-a com o plugin de [Vite](../vite.md#uma-folha-de-estilos-sass-less-ou-stylus) ou de [PostCSS](../postcss.md#uma-folha-de-estilos-sass-less-ou-stylus):
 
 ```js
 // frisket.config.mjs

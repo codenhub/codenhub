@@ -53,11 +53,11 @@ O comando se recusa a sobrescrever um arquivo que ele não escreveu, e todas as 
 - [Configuração](docs/pt-BR/configuration.md): o arquivo de configuração, `sources`, `content`, `keep` e `css(file)`.
 - [Encontrando classes](docs/pt-BR/finding-classes.md): como cada arquivo é lido pela linguagem dele e quais arquivos cada rota lê.
 - [O comando](docs/pt-BR/command.md): o `frisket build`, as opções e os erros dele, com o `build()` a partir de código e o `frisket/browser` numa página web.
-- [Plugin de Vite](docs/pt-BR/vite.md) e [plugin de PostCSS](docs/postcss.md) (em inglês): configuração, regras de import e atualização ao vivo.
+- [Plugin de Vite](docs/pt-BR/vite.md) e [plugin de PostCSS](docs/pt-BR/postcss.md): configuração, regras de import e atualização ao vivo.
 - [Ferramentas de build](docs/pt-BR/build-tools/index.md): a configuração para Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, Angular, `postcss-cli`, Django e Eleventy.
 - [Frameworks CSS](docs/pt-BR/frameworks/index.md): a lista de `keep` para o Bootstrap e o Bulma, cujos scripts adicionam classes que nenhum template nomeia.
 - [Comparado ao PurgeCSS](docs/pt-BR/comparison.md): o que cada um mantém e descarta nas mesmas folhas de estilos, quanto tempo cada um leva e onde o PurgeCSS é a melhor escolha.
-- [Compondo classes](docs/composing.md) (em inglês): `@compose`, para uma classe sua montada a partir das classes dos seus sources.
+- [Compondo classes](docs/pt-BR/composing.md): `@compose`, para uma classe sua montada a partir das classes dos seus sources.
 - [Escrevendo um source](docs/pt-BR/writing-a-source.md): a interface `Source` e os helpers, para autores de pacotes.
 - [Solução de problemas](docs/pt-BR/troubleshooting.md): uma regra que falta, uma regra que deveria ter sumido e cada mensagem de erro.
 - [Referência da API](docs/reference/index.md) (em inglês): cada export de `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss` e `frisket/browser`.

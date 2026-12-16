@@ -7,7 +7,7 @@ source: 8752197d7287b93436f171f05e59f284c3140ab9
 
 # Solução de problemas
 
-Saiu no build algo que não devia, ou ficou de fora algo que devia. Esta página parte do sintoma e volta até a causa, já que o sintoma é o que você tem em mãos. A página de cada rota lista as mensagens de erro dela por completo: [o comando](command.md#erros), [o plugin de Vite](vite.md#erros) e [o plugin de PostCSS](../postcss.md#errors) (em inglês).
+Saiu no build algo que não devia, ou ficou de fora algo que devia. Esta página parte do sintoma e volta até a causa, já que o sintoma é o que você tem em mãos. A página de cada rota lista as mensagens de erro dela por completo: [o comando](command.md#erros), [o plugin de Vite](vite.md#erros) e [o plugin de PostCSS](postcss.md#erros).
 
 ## Uma classe não tem regra
 
@@ -49,7 +49,7 @@ O `frisket` mantém uma regra sempre que não consegue provar que ela não é us
 - **Uma cópia da folha de estilos de um pacote é lida.** Uma cópia que o source não reconhece, como uma que você editou, nomeia cada classe que contém. Deixe essa pasta fora do `--content`, ou deixe-a de fora com uma entrada `!`, como `"!vendor/**"`.
 - **A regra não precisa de nada que o `frisket` confira.** `body`, `:root`, `[open]`, `@font-face`, `@keyframes` e `@property` sempre ficam, já que toda página tem um body e uma raiz, e o próprio navegador define o `open`.
 - **Uma classe dentro de `:not()` ou `:where()`.** O `.card:not(.flush)` só precisa de `card`. Uma regra só é descartada quando falta uma classe que ela exige.
-- **O import não acerta o source.** Importe um pacote pelo nome que o source dele substitui, como `@codenhub/styles`. Um caminho para dentro da pasta `dist/` dele não acerta. No PostCSS, o Sass compila para dentro o que um `@use` carrega antes de o plugin rodar, então liste o seu próprio arquivo Sass, ou escreva ali um `@import` de CSS puro com `.css`, como explica [o plugin de PostCSS](../postcss.md#which-imports-it-replaces) (em inglês). Para `css(file)`, confira se o import chega a esse mesmo arquivo. Se o PostCSS processa o arquivo diretamente, passe o caminho dele como `from` para o plugin conseguir reconhecê-lo.
+- **O import não acerta o source.** Importe um pacote pelo nome que o source dele substitui, como `@codenhub/styles`. Um caminho para dentro da pasta `dist/` dele não acerta. No PostCSS, o Sass compila para dentro o que um `@use` carrega antes de o plugin rodar, então liste o seu próprio arquivo Sass, ou escreva ali um `@import` de CSS puro com `.css`, como explica [o plugin de PostCSS](postcss.md#quais-imports-ele-substitui). Para `css(file)`, confira se o import chega a esse mesmo arquivo. Se o PostCSS processa o arquivo diretamente, passe o caminho dele como `from` para o plugin conseguir reconhecê-lo.
 
 ## Uma folha de estilos listada vai inteira no Vite
 
@@ -85,7 +85,7 @@ O PostCSS nunca fica sabendo que um build terminou, então ele só diz `the proj
 css(./src/app.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.
 ```
 
-O comando e o `build()` leem uma folha de estilos como ela está no disco, e um arquivo Sass, Less ou Stylus só vira CSS quando o seu build o compila. Liste o arquivo `.css` em que ele é compilado, ou a folha de estilos compilada do pacote. Ou mantenha o arquivo e rode o plugin de [Vite](vite.md#uma-folha-de-estilos-sass-less-ou-stylus) ou de [PostCSS](../postcss.md#a-sass-less-or-stylus-stylesheet) (em inglês), que reduz o CSS que o seu build compila a partir dele.
+O comando e o `build()` leem uma folha de estilos como ela está no disco, e um arquivo Sass, Less ou Stylus só vira CSS quando o seu build o compila. Liste o arquivo `.css` em que ele é compilado, ou a folha de estilos compilada do pacote. Ou mantenha o arquivo e rode o plugin de [Vite](vite.md#uma-folha-de-estilos-sass-less-ou-stylus) ou de [PostCSS](postcss.md#uma-folha-de-estilos-sass-less-ou-stylus), que reduz o CSS que o seu build compila a partir dele.
 
 ```text
 css(./src/card.module.scss): frisket trims a CSS module only as a .module.css file; leave this one out of sources, and it ships whole.
@@ -202,7 +202,7 @@ frisket/vite: src/app.css:4: no source gives the variant "sm" in "sm:primary"
 frisket/vite: src/app.css:4: @compose takes one variant per class, not "md:hover:btn"
 ```
 
-Uma classe dentro de `@compose` aceita as variantes que os seus sources listam na tabela `variants` deles, uma por classe. Para o primeiro, confira a grafia, e se o source que lista `sm` está em `sources`: uma folha de estilos de [`css(file)`](configuration.md#uma-folha-de-estilos-sua-cssfile) não lista nenhuma. Para o segundo, componha `hover:btn` numa classe própria e componha essa sob `md`. [Composing classes](../composing.md#errors) (em inglês) lista todos os erros de `@compose`.
+Uma classe dentro de `@compose` aceita as variantes que os seus sources listam na tabela `variants` deles, uma por classe. Para o primeiro, confira a grafia, e se o source que lista `sm` está em `sources`: uma folha de estilos de [`css(file)`](configuration.md#uma-folha-de-estilos-sua-cssfile) não lista nenhuma. Para o segundo, componha `hover:btn` numa classe própria e componha essa sob `md`. [Compondo classes](composing.md#erros) lista todos os erros de `@compose`.
 
 ## O comando não escreve a saída
 
@@ -210,7 +210,7 @@ Uma classe dentro de `@compose` aceita as variantes que os seus sources listam n
 
 ## Um import é ignorado ou recusado no PostCSS
 
-`follows @import …, which frisket replaces with rules` e `has conditions (…), which frisket cannot keep` são o plugin protegendo você da regra do próprio CSS de que um `@import` depois de uma regra é ignorado em silêncio. [Plugin de PostCSS](../postcss.md#the-import-order-rules) (em inglês) mostra cada um com a correção: mova o outro import para cima, e tire a condição do import de um pacote.
+`follows @import …, which frisket replaces with rules` e `has conditions (…), which frisket cannot keep` são o plugin protegendo você da regra do próprio CSS de que um `@import` depois de uma regra é ignorado em silêncio. [Plugin de PostCSS](postcss.md#as-regras-de-ordem-de-import) mostra cada um com a correção: mova o outro import para cima, e tire a condição do import de um pacote.
 
 `which frisket cannot write around the @import "…"` quer dizer que uma folha de estilos listada que você importa com uma condição, como `layer(vendor)`, começa com um `@import` próprio, que cairia dentro de `@layer vendor { … }`, onde os navegadores o ignoram. No comando, liste esse arquivo em `sources` também, para que as regras dele vão para lá no lugar. No PostCSS, importe a folha de estilos sem condição, ou importe você mesmo o arquivo que ela importa, acima dela, com a mesma condição.
 

@@ -7,7 +7,7 @@ source: d8b0602acfb69189ea3cba6ee30c5852e8dca14c
 
 # Rspack
 
-O Rspack aceita o `postcss-loader` do webpack, então o `frisket` entra nele como [o plugin de PostCSS](../../postcss.md) (em inglês), com o suporte nativo a CSS do Rspack no lugar do `css-loader`. Testado com o Rspack 2.3.7 e o `postcss-loader` 8.2.2, no template `vanilla` do `create-rspack`, com `rspack build`, `rspack build --watch` e `rspack dev`. Para um projeto criado com o Rsbuild, que encapsula o Rspack, veja [Rsbuild](rsbuild.md) em vez desta página.
+O Rspack aceita o `postcss-loader` do webpack, então o `frisket` entra nele como [o plugin de PostCSS](../postcss.md), com o suporte nativo a CSS do Rspack no lugar do `css-loader`. Testado com o Rspack 2.3.7 e o `postcss-loader` 8.2.2, no template `vanilla` do `create-rspack`, com `rspack build`, `rspack build --watch` e `rspack dev`. Para um projeto criado com o Rsbuild, que encapsula o Rspack, veja [Rsbuild](rsbuild.md) em vez desta página.
 
 ## Configuração
 

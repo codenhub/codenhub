@@ -7,7 +7,7 @@ source: 95a9fb1aaf5e0807311b5eee5a845e39fc0e79a2
 
 # Angular
 
-O application builder do Angular roda o PostCSS quando o projeto tem uma configuração de PostCSS, então o `frisket` entra nele como [o plugin de PostCSS](../../postcss.md) (em inglês). O Angular só lê essa configuração como JSON, que nomeia o plugin, e o plugin então carrega o seu `frisket.config.mjs` por conta própria. Testado com o Angular 22.3.1, num projeto criado com `ng new` com CSS e sem renderização no servidor.
+O application builder do Angular roda o PostCSS quando o projeto tem uma configuração de PostCSS, então o `frisket` entra nele como [o plugin de PostCSS](../postcss.md). O Angular só lê essa configuração como JSON, que nomeia o plugin, e o plugin então carrega o seu `frisket.config.mjs` por conta própria. Testado com o Angular 22.3.1, num projeto criado com `ng new` com CSS e sem renderização no servidor.
 
 ## Configuração
 
@@ -57,7 +57,7 @@ O `npx ng serve` também reduz, e uma classe que você adiciona a um template ga
 
 **Liste só as folhas de estilos que você quer reduzir.** A folha de estilos de um componente, nomeada em `styleUrl`, fica inteira. Liste-a com `css("./src/app/app.css")` para reduzi-la também.
 
-**Uma folha de estilos Sass é listada pelo próprio caminho.** Num projeto criado com `ng new` com Sass, liste `"./src/styles.scss"`, e [o plugin de PostCSS](../../postcss.md#a-sass-less-or-stylus-stylesheet) (em inglês) reduz o CSS que o Angular compila a partir dela, desde que o Angular nomeie o arquivo Sass como o que o PostCSS processa. Testado com o Angular 22.3.1 e o `sass` 1.108.2 que ele instala, num projeto criado com `ng new` com SCSS, com `ng build` e `ng serve`.
+**Uma folha de estilos Sass é listada pelo próprio caminho.** Num projeto criado com `ng new` com Sass, liste `"./src/styles.scss"`, e [o plugin de PostCSS](../postcss.md#uma-folha-de-estilos-sass-less-ou-stylus) reduz o CSS que o Angular compila a partir dela, desde que o Angular nomeie o arquivo Sass como o que o PostCSS processa. Testado com o Angular 22.3.1 e o `sass` 1.108.2 que ele instala, num projeto criado com `ng new` com SCSS, com `ng build` e `ng serve`.
 
 **Rode o `ng` a partir da raiz do workspace.** O plugin lê o `frisket.config.mjs` e os seus arquivos a partir do diretório de trabalho. Os scripts `npm` do `ng new` rodam lá.
 

@@ -7,7 +7,7 @@ source: 3fe18a4e2f1d1bb6f543fd8b4e9ad4a2479d12ba
 
 # webpack
 
-O webpack roda o PostCSS pelo `postcss-loader`, então o `frisket` entra nele como [o plugin de PostCSS](../../postcss.md) (em inglês), sem nenhum plugin de webpack próprio. Testado com o webpack 5.113.0, o `postcss-loader` 8.2.2, o `css-loader` 7.1.5 e o `mini-css-extract-plugin` 2.10.2.
+O webpack roda o PostCSS pelo `postcss-loader`, então o `frisket` entra nele como [o plugin de PostCSS](../postcss.md), sem nenhum plugin de webpack próprio. Testado com o webpack 5.113.0, o `postcss-loader` 8.2.2, o `css-loader` 7.1.5 e o `mini-css-extract-plugin` 2.10.2.
 
 ## Configuração
 
@@ -84,7 +84,7 @@ O `npx webpack --watch` faz o build de novo quando um arquivo que nomeia uma cla
 
 **Escreva o [relatório](../configuration.md#report) onde o watch não olha.** O plugin o escreve depois de cada folha de estilos que ele altera, e um relatório dentro do projeto que o `.gitignore` não exclui dispara o build seguinte, que o escreve de novo: um `report` de `frisket-report.json` ou de `src/frisket-report.json` refez o build centenas de vezes em meio minuto. Nomeie uma pasta que o `.gitignore` exclui, como `report: "node_modules/.cache/frisket/report.json"`.
 
-**Uma folha de estilos Sass é listada pelo próprio caminho.** Coloque o `sass-loader` depois do `postcss-loader`, para que o Sass compile primeiro, e liste `"./src/styles.scss"` nos `sources`. O plugin reduz o CSS que o Sass compila a partir dela, como explica [o plugin de PostCSS](../../postcss.md#a-sass-less-or-stylus-stylesheet) (em inglês). Testado com o `sass-loader` 17.1.1 e o `sass` 1.109.0:
+**Uma folha de estilos Sass é listada pelo próprio caminho.** Coloque o `sass-loader` depois do `postcss-loader`, para que o Sass compile primeiro, e liste `"./src/styles.scss"` nos `sources`. O plugin reduz o CSS que o Sass compila a partir dela, como explica [o plugin de PostCSS](../postcss.md#uma-folha-de-estilos-sass-less-ou-stylus). Testado com o `sass-loader` 17.1.1 e o `sass` 1.109.0:
 
 ```js
 {
