@@ -229,6 +229,15 @@ describe("css(file): compose", () => {
     expect(app.css(new Set(["btn-save"]))).toBe(".btn-save{color:red}.btn-save{margin:0}");
   });
 
+  it("composes a class of the stylesheet that composes after a source listed earlier", async () => {
+    const app = css("src/app.css", { text: ".btn{color:red}.btn-save{@compose btn}" });
+
+    await loadStylesheets([kit(), app]);
+
+    expect(app.css(new Set(["btn-save"]))).toContain(".btn-save{padding:1rem}");
+    expect(app.css(new Set(["btn-save"]))).not.toContain("color:red");
+  });
+
   it("rewrites the relative paths of the rules a css(file) source gives to read from the expanded stylesheet", async () => {
     const kitCss = css("vendor/kit/kit.css", {
       text: '.btn{background:url(./bg.png),url("data:image/png;base64,AA"),url(/root.png),url(https://x.test/a.png)}',
@@ -501,6 +510,48 @@ describe("a variant inside @compose", () => {
       expandCompose(".btn-save{@compose md:btn}", { file: "src/app.css", sources: [kitCss, withVariants()] }),
     ).resolves.toBe(
       "@media (width >= 48rem){.btn-save{padding:1rem}}@media (width >= 48rem){.btn-save:focus{outline:0}}",
+    );
+  });
+});
+
+describe("the stylesheet's own classes", () => {
+  const own = (css: string, asWritten: string, sources: readonly Source[] = [kit()]) =>
+    expandCompose(css, { file: "src/app.css", sources, asWritten });
+
+  it("composes a class of the stylesheet as written that no source composes", async () => {
+    const css = ".card{color:red}\n.x{@compose card}";
+
+    await expect(own(css, css)).resolves.toBe(".card{color:red}\n.x{color:red}");
+  });
+
+  it("takes a source's class before the stylesheet's own of the same name", async () => {
+    const css = ".primary{color:red}\n.x{@compose primary}";
+
+    await expect(own(css, css)).resolves.toBe(
+      ".primary{color:red}\n@layer utilities{@layer families{.x{--intent:blue}}}",
+    );
+  });
+
+  it("reads them from the stylesheet as written, not from the text it expands", async () => {
+    await expect(own(".card{color:blue}\n.x{@compose card}", ".x{@compose card}")).rejects.toThrow(
+      'src/app.css:2: no source composes "card"',
+    );
+  });
+
+  it("writes one under a variant", async () => {
+    const css = ".card{padding:1rem}.x{@compose md:card}";
+
+    await expect(own(css, css, [{ ...kit(), variants: { md: "@media (width >= 48rem){$s{$b}}" } }])).resolves.toBe(
+      ".card{padding:1rem}@media (width >= 48rem){.x{padding:1rem}}",
+    );
+  });
+
+  it("takes a class composed in the same stylesheet from its rule alone", async () => {
+    const css = ".a{@compose primary}\n.a:hover{color:red}\n.x{@compose a}";
+
+    await expect(own(css, css)).resolves.toBe(
+      "@layer utilities{@layer families{.a{--intent:blue}}}\n.a:hover{color:red}\n" +
+        "@layer utilities{@layer families{.x{--intent:blue}}}",
     );
   });
 });

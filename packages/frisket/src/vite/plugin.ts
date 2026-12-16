@@ -38,6 +38,8 @@ const NOT_COMPILED = /[?&](?:raw|url|worker|sharedworker)(?:[=&]|$)/;
 const VITE_CLIENT = /[\\/]vite[\\/]dist[\\/]client[\\/]client\.mjs(?:\?|$)/;
 // Vite's test for a module it processes as CSS, which matches a Vue or Svelte style block by its `lang.css` query too.
 const CSS_REQUEST = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/;
+// A stylesheet written in CSS, whose text as written `@compose` reads its own classes from.
+const PLAIN_CSS = /\.(?:css|pcss|postcss)(?:$|\?)/;
 
 // The module graph each Vite has: one per environment on Vite 6 and newer, one for both on Vite 5.
 interface ModuleGraphOf<Module> {
@@ -155,6 +157,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   let hasBuilt = false;
   // Each stylesheet the dev server expanded a `@compose` in, which a change to a source expands again.
   const composing = new Set<string>();
+  /* Each plain stylesheet's text as written, before Vite compiled it and
+     inlined what it imports, by its id, for the classes no source composes. */
+  const textAsWritten = new Map<string, string>();
   // Whether this build logged what it kept, once however many environments it builds.
   let hasLogged = false;
 
@@ -455,6 +460,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
           edits,
           rebase: (rules, source) => resolveUrls(rebase(rules, source), path.dirname(file), assetUrl),
           under: (candidate) => shown.has(candidate),
+          asWritten: textAsWritten.get(id),
         });
 
         return {
@@ -712,6 +718,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
     async transform(code, id) {
       if (isPreview || !CSS_REQUEST.test(id) || id.startsWith("\0") || replacing.isWritten(id)) {
         return undefined;
+      }
+      if (PLAIN_CSS.test(id)) {
+        textAsWritten.set(id, code);
       }
 
       const file = id.split("?")[0]!;

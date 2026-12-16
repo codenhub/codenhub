@@ -38,6 +38,11 @@ interface ComposeOptions {
    * message naming the file and line, and left out, rather than failing the stylesheet.
    */
   refuse?: (candidate: string, message: string) => void;
+  /**
+   * The stylesheet as written, before a tool compiled it: its classes compose, as `css(file)` gives
+   * them, where no source composes them.
+   */
+  asWritten?: string;
 }
 
 /** A stylesheet expanded: its rules, then the composed classes written under a variant, and the classes it composes. */
@@ -97,7 +102,7 @@ export async function expandCompose(css: string, options: ComposeOptions): Promi
 /** As {@link expandCompose}, with the composed classes under a variant apart, and the classes composed. */
 export async function expandParts(
   css: string,
-  { file, sources, edits, rebase, under, refuse }: ComposeOptions,
+  { file, sources, edits, rebase, under, refuse, asWritten }: ComposeOptions,
 ): Promise<Expanded> {
   const inert = blankInert(css);
   const directives = [...inert.matchAll(DIRECTIVE)].map((match) => match.index);
@@ -181,6 +186,7 @@ export async function expandParts(
 
   const expanded = new Map<string, Promise<string>>();
   const variants = variantTable(sources);
+  const asked = asWritten === undefined ? sources : [...sources, ownSource(file, asWritten)];
 
   /* A class's rules with `&` for it: a composed class's own, or the first a
      source gives, wrapped as its variant says when it is written under one. */
@@ -197,7 +203,7 @@ export async function expandParts(
       rules = VARIANT.test(name)
         ? underVariant(name, chain, at)
         : own === undefined
-          ? fromSources(name, sources, rebase, () => fail(at, `no source composes "${name}"`))
+          ? fromSources(name, asked, rebase, () => fail(at, `no source composes "${name}"`))
           : composedRules(own, [...chain, name]);
       expanded.set(name, rules);
     }
@@ -312,6 +318,20 @@ export async function expandParts(
   }
 
   return { css: written, forms, composed: [...composed.keys()] };
+}
+
+/* The stylesheet as written, as the source of its own classes `css(file)` would be. It claims and
+   writes nothing, and `rebaseComposed` leaves its rules as they are, in the file they came from. */
+function ownSource(file: string, text: string): Source {
+  let nodes: readonly Node[] | undefined;
+
+  return {
+    name: file,
+    delivery: { replaces: [] },
+    isClass: () => false,
+    css: () => "",
+    compose: (name) => rulesNaming((nodes ??= parse(text)), unescapeIdent(name)),
+  };
 }
 
 async function fromSources(

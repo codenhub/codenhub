@@ -1194,6 +1194,44 @@ describe("frisket/postcss: @compose", () => {
     expect(css).toBe("@layer components{.btn-save{padding:1rem}}");
   });
 
+  it("composes a class of the stylesheet itself that no source composes", async () => {
+    const { css } = await run(`.card{padding:1rem}\n.panel{@compose card}`, { sources: [kit()] });
+
+    expect(css).toBe(".card{padding:1rem}\n.panel{padding:1rem}");
+  });
+
+  it("takes the stylesheet's own classes as an earlier plugin left them", async () => {
+    const recolor: AcceptedPlugin = {
+      postcssPlugin: "fixture-recolor",
+      Once(root) {
+        root.walkDecls((decl) => {
+          decl.value = "green";
+        });
+      },
+    };
+    const { css } = await postcss([recolor, frisket({ sources: [kit()] })]).process(
+      ".card{color:red}\n.panel{@compose card}",
+      { from: path.join(project, "src", "app.css") },
+    );
+
+    expect(css).toBe(".card{color:green}\n.panel{color:green}");
+  });
+
+  it("takes the stylesheet's own classes as it was handed over, not from what a later plugin inlined", async () => {
+    const inline: AcceptedPlugin = {
+      postcssPlugin: "fixture-inline",
+      Once(root, { postcss }) {
+        root.prepend(postcss.parse(`.card{padding:1rem}`).nodes);
+      },
+    };
+
+    await expect(
+      postcss([frisket({ sources: [kit()] }), inline]).process(".panel{@compose card}", {
+        from: path.join(project, "src", "app.css"),
+      }),
+    ).rejects.toThrow('no source composes "card"');
+  });
+
   it("fails naming the plugin, the stylesheet, and the line", async () => {
     await expect(run(`a{}\n.x{@compose nope}`, { sources: [composing()] })).rejects.toThrow(
       `frisket/postcss: ${path.join("src", "app.css")}:2: no source composes "nope"`,

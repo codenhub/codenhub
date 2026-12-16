@@ -1568,7 +1568,7 @@ A design system's classes are meant to be combined: a save button is `btn primar
 
 `frisket` replaces the rule with the rules of `btn`, `primary`, `soft`, and `sm`, in that order, with `.btn-save` wherever they had their own class. The page gets the same styles as `class="btn primary soft sm"`, and every rule stays in the `@layer` its source put it in, so `.btn-save` weighs what the four classes weigh together.
 
-The classes come from your sources: a source that offers them gives `frisket` their rules, as [Writing a source](docs/writing-a-source.md#composename-optional) describes. A `css(file)` source offers the classes of its stylesheet, as [A plain stylesheet](#a-plain-stylesheet) describes. Check a package's own documentation for whether its source composes.
+The classes come from your sources: a source that offers them gives `frisket` their rules, as [Writing a source](docs/writing-a-source.md#composename-optional) describes. A `css(file)` source offers the classes of its stylesheet, as [A plain stylesheet](#a-plain-stylesheet) describes, and your stylesheet offers its own, as [Your stylesheet's own classes](#your-stylesheets-own-classes) describes. Check a package's own documentation for whether its source composes.
 
 ## A plain stylesheet
 
@@ -1609,6 +1609,27 @@ Where the result differs from writing the classes in your markup, write the rule
 - **An `:is()` that loses its most specific selector.** `:is(.btn, #nav a)` weighs an id; its copy `:is(.btn-save)` weighs a class.
 - **A class a nested rule names.** `.btn { & + .btn { } }` becomes `.btn-save + .btn`: two saved buttons in a row do not match it.
 - **A rule in an unnamed `@layer { }`.** Its copy lands in a new layer of its own, after every layer declared so far.
+
+## Your stylesheet's own classes
+
+A class your stylesheet defines composes in that stylesheet, on every route, with nothing to list:
+
+```css
+/* src/app.css */
+.card {
+  padding: 1rem;
+}
+
+.panel {
+  @compose card;
+}
+```
+
+`.panel` gets `padding: 1rem`, by the rules of [A plain stylesheet](#a-plain-stylesheet).
+
+- **Your sources come first.** A class a source composes comes from that source, even when your stylesheet defines it too. With Bootstrap listed, `.btn { --bs-btn-border-radius: 0; }` in your stylesheet stays out of a class that composes `btn`; set it beside `@compose` instead, where it overrides what was composed.
+- **The stylesheet itself, as you wrote it.** A class of a file it `@import`s does not compose; list that file as a [`css(file)`](docs/configuration.md#a-stylesheet-of-your-own-cssfile) source, which composes on every route. A `@compose` in a file another stylesheet imports reaches the classes of the stylesheet that imports it.
+- **On Vite, a stylesheet in CSS.** A Sass, Less, or Stylus stylesheet offers no classes of its own, since `frisket` reads it as you wrote it. On PostCSS, `frisket` reads the stylesheet as PostCSS hands it over, after the plugins before it, so one an earlier step compiled works.
 
 ## What a rule may hold
 
@@ -1655,7 +1676,7 @@ On the command, a composed class no file names is trimmed with the rest of the s
 
 Each names the stylesheet and the line, after the route's own prefix, as `frisket/vite: src/app.css:4: …`:
 
-- `no source composes "btn"` — no source in the configuration offers that class. Check the spelling, and that the package's source is listed and composes classes.
+- `no source composes "btn"` — no source in the configuration offers that class, and your stylesheet does not define it. Check the spelling, that the package's source is listed and composes classes, and that the class is not in a file your stylesheet imports.
 - `@compose is only allowed in a rule whose selector is one class, not ".toolbar .btn-save"`, and `@compose is only allowed in a rule at the top level of the stylesheet whose selector is one class` for one inside `@media` or another rule.
 - `@compose names no class`.
 - `no source gives the variant "sm" in "sm:primary"` — no listed source has `sm` in its `variants` table. Check the spelling, and that the source that lists it is in the configuration.

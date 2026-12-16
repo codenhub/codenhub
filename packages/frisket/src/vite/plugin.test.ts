@@ -1396,6 +1396,48 @@ describe("frisket/vite: @compose", () => {
     }
   });
 
+  describe("a class of the stylesheet itself", () => {
+    const FILES = {
+      "index.html": PAGE(`<div class="panel"></div>`, "/src/main.js"),
+      "src/main.js": `import "./app.css";\n`,
+      "src/app.css": ".card{padding:1rem;background:url(./bg.png)}\n.panel{@compose card}\n",
+      "src/bg.png": "png",
+    };
+
+    it("composes where no source does, its relative url() emitted", async () => {
+      await writeFiles(FILES);
+
+      const { css } = await build([kit()], { build: { assetsInlineLimit: 0 } });
+
+      // The minifier joins the copy to the rule it copies, as `.card,.panel{…}`.
+      expect(css).toMatch(/\.panel\{[^}]*url\("?\/assets\/bg-[\w-]+\.png"?\)/);
+      expect(css).not.toContain("./bg.png");
+    });
+
+    it("composes in dev", async () => {
+      await writeFiles(FILES);
+      const server = await serve([kit()]);
+
+      try {
+        const code = (await server.transformRequest("/src/app.css"))?.code ?? "";
+
+        expect(code).toContain(".panel{padding:1rem;background:url(/src/bg.png)}");
+      } finally {
+        await server.close();
+      }
+    });
+
+    it("is one the file holds as written, not one of a file it imports", async () => {
+      await writeFiles({
+        ...FILES,
+        "src/app.css": `@import "./card.css";\n.panel{@compose card}\n`,
+        "src/card.css": ".card{padding:1rem}\n",
+      });
+
+      await expect(build([kit()])).rejects.toThrow('no source composes "card"');
+    });
+  });
+
   it("fails naming the stylesheet and the line", async () => {
     await writeFiles({
       "index.html": PAGE("", "/src/main.js"),

@@ -103,6 +103,9 @@ export const frisket = (config?: Config): Plugin => {
   const warned = new Set<string>();
   // The stylesheets whose run loaded the sources' stylesheets, a listed one with the text PostCSS handed over.
   const loaded = new WeakSet<Root>();
+  /* Each stylesheet as PostCSS hands it over, with what earlier plugins
+     changed, before this one replaces an import, for the classes no source composes. */
+  const handedOver = new WeakMap<Root, string>();
   /* One run at a time: a run loads the sources' stylesheets, the one it
      processes with the text PostCSS hands over, and clears the claims every
      run reads, then awaits the scan, so a bundler running two stylesheets at
@@ -140,6 +143,8 @@ export const frisket = (config?: Config): Plugin => {
   return {
     postcssPlugin: "frisket",
     async Once(root, { postcss, result }) {
+      handedOver.set(root, root.toString());
+
       const setup = await ready();
       const { sources, kinds, report, claims, replaced, own } = setup;
       const from = root.source?.input.file;
@@ -340,6 +345,7 @@ export const frisket = (config?: Config): Plugin => {
             edits,
             rebase: rebaseComposed(from, NODE_PATHS),
             under: (candidate) => shown.has(candidate),
+            asWritten: handedOver.get(root),
           });
         });
       } catch (error) {
