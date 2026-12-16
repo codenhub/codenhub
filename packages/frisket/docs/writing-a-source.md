@@ -96,6 +96,8 @@ With `.hot-deal { @compose badge-hot; }` in a project's stylesheet, the project 
 
 It is called once for each class a stylesheet composes, each time the stylesheet is built. Leave it out, and a project's `@compose` of your classes fails, naming the class.
 
+Each class is asked for alone, even when one rule composes several of yours, so give each class rules that name it alone. A rule that needs two of your classes on one element, as `.badge.hot`, reaches a project that composes both as `&.hot` for one and `.badge&` for the other, which an element with the composing class alone does not match. A [`css(file)`](composing.md#a-plain-stylesheet) stylesheet's classes are different: `frisket` reads the whole file, so the classes one rule composes from it compose together.
+
 ### `variants` (optional)
 
 The variants a project's composed class takes, as `md:btn-save`: each variant's CSS by name, with `$s` for the selector and `$b` for the body, the table `writeCandidate` takes in [Layers and variants](#layers-and-variants). Give it when your classes take variants, so a class composed from them takes the same ones:

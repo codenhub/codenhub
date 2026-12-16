@@ -555,3 +555,94 @@ describe("the stylesheet's own classes", () => {
     );
   });
 });
+
+describe("classes of one stylesheet together", () => {
+  const BULMA = ".button{padding:1rem}.button.is-primary{background:blue}.is-primary .icon{color:white}";
+  const together = (rule: string, sources: readonly Source[] = [css("vendor/bulma.css", { text: BULMA })]) =>
+    expandCompose(rule, { file: "src/app.css", sources });
+
+  it("writes a selector that needs two of them once, with & for each, with the last it names", async () => {
+    await expect(together(".btn-save{@compose button is-primary}")).resolves.toBe(
+      ".btn-save{padding:1rem}.btn-save.btn-save{background:blue}.btn-save .icon{color:white}",
+    );
+    await expect(together(".btn-save{@compose is-primary button}")).resolves.toBe(
+      ".btn-save .icon{color:white}.btn-save{padding:1rem}.btn-save.btn-save{background:blue}",
+    );
+  });
+
+  it("writes each of them as & inside :not() too", async () => {
+    const bulma = css("vendor/bulma.css", { text: ".button:not(.is-primary){border:0}.is-primary{color:red}" });
+
+    await expect(together(".btn-save{@compose button is-primary}", [bulma])).resolves.toBe(
+      ".btn-save:not(.btn-save){border:0}.btn-save{color:red}",
+    );
+  });
+
+  it("judges a selector list selector by selector", async () => {
+    const bulma = css("vendor/bulma.css", { text: ".button, .is-primary{margin:0}" });
+
+    await expect(together(".btn-save{@compose button is-primary}", [bulma])).resolves.toBe(
+      ".btn-save{margin:0}.btn-save{margin:0}",
+    );
+  });
+
+  it("brings a rule inside an @scope root that names one of them with the last its selector names", async () => {
+    const bulma = css("vendor/bulma.css", { text: "@scope (.button){.is-primary .icon{color:white}.icon{margin:0}}" });
+
+    await expect(together(".btn-save{@compose button is-primary}", [bulma])).resolves.toBe(
+      "@scope (.btn-save){.icon{margin:0}}@scope (.btn-save){.btn-save .icon{color:white}}",
+    );
+  });
+
+  it("leaves out a class another source answers", async () => {
+    const bulma = css("vendor/bulma.css", { text: ".button{padding:0}.button.primary{color:red}" });
+
+    await expect(together(".btn-save{@compose button primary}", [kit(), bulma])).resolves.toBe(
+      ".btn-save{padding:0}.btn-save.primary{color:red}@layer utilities{@layer families{.btn-save{--intent:blue}}}",
+    );
+  });
+
+  it("leaves out a class under a variant", async () => {
+    const variants: Source = { ...kit({}), variants: { md: "@media (width >= 48rem){$s{$b}}" } };
+
+    await expect(
+      together(".btn-save{@compose button md:is-primary}", [css("vendor/bulma.css", { text: BULMA }), variants]),
+    ).resolves.toBe(
+      ".btn-save{padding:1rem}.btn-save.is-primary{background:blue}" +
+        "@media (width >= 48rem){.button.btn-save{background:blue}}@media (width >= 48rem){.btn-save .icon{color:white}}",
+    );
+  });
+
+  it("composes them together in a class of its own, which a variant then wraps", async () => {
+    const variants: Source = { ...kit({}), variants: { md: "@media (width >= 48rem){$s{$b}}" } };
+
+    await expect(
+      together(".primary-button{@compose button is-primary}\n.x{@compose md:primary-button}", [
+        css("vendor/bulma.css", { text: BULMA }),
+        variants,
+      ]),
+    ).resolves.toContain("@media (width >= 48rem){.x.x{background:blue}}");
+  });
+
+  it("leaves out a class composed in the same stylesheet", async () => {
+    const bulma = css("vendor/bulma.css", { text: ".button{padding:0}.button.is-large{font-size:2rem}" });
+
+    await expect(together(".a{@compose button}\n.x{@compose a is-large}", [bulma])).resolves.toBe(
+      ".a{padding:0}.a.is-large{font-size:2rem}\n.x{padding:0}.x.is-large{font-size:2rem}.button.x{font-size:2rem}",
+    );
+  });
+
+  it("composes the stylesheet's own classes together", async () => {
+    const text = ".card{padding:0}.card.flat{border:0}\n.x{@compose card flat}";
+
+    await expect(expandCompose(text, { file: "src/app.css", sources: [], asWritten: text })).resolves.toBe(
+      ".card{padding:0}.card.flat{border:0}\n.x{padding:0}.x.x{border:0}",
+    );
+  });
+
+  it("asks a package source for one class at a time", async () => {
+    await expect(
+      together(".btn-save{@compose btn primary}", [kit({ btn: "&.primary{color:red}", primary: "&{--x:1}" })]),
+    ).resolves.toBe(".btn-save.primary{color:red}.btn-save{--x:1}");
+  });
+});

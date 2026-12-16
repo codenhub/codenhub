@@ -1,4 +1,4 @@
-import { expandParts, hasCompose, rulesNaming } from "../compose.ts";
+import { expandParts, hasCompose, markPlain, rulesNaming } from "../compose.ts";
 import { type ModuleRules, moduleRulesOf } from "../modules.ts";
 import { Edits, Positions } from "../positions.ts";
 import type { LanguageName, Reader } from "../readers.ts";
@@ -237,12 +237,9 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
 
     return tree!;
   };
-  const rulesOf = (name: string): string | undefined => {
-    original ??= parse(tree === undefined ? textOf() : text);
-
-    // `@compose w-1\/2` and `@compose w-1/2` name the same class.
-    return rulesNaming(original, unescapeIdent(name));
-  };
+  const originalNodes = (): readonly Node[] => (original ??= parse(tree === undefined ? textOf() : text));
+  // `@compose w-1\/2` and `@compose w-1/2` name the same class.
+  const rulesOf = (name: string): string | undefined => rulesNaming(originalNodes(), unescapeIdent(name));
 
   const source: Source = {
     name: file,
@@ -266,6 +263,8 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
        compiled it when another expands depends on the order the build runs. */
     compose: (name) => (readText === undefined ? undefined : rulesOf(name)),
   };
+
+  markPlain(source, originalNodes);
 
   stylesheets.set(source, {
     file: resolved,

@@ -56,9 +56,18 @@ A stylesheet does not say which of its rules belong to which class, so `css(file
 
 The whole stylesheet is read, so a class no page names composes too. A relative `url()` in a composed rule still reaches its file: `url(./bg.png)` in `vendor/kit/kit.css` is rewritten to reach `vendor/kit/bg.png` from your stylesheet. On Vite, which has resolved your stylesheet's own paths by the time `@compose` is expanded, the plugin resolves it instead: the dev server serves the file from where it is, and a build emits it as an asset, as Vite does with your own images. What a composed rule reads, a custom property, keyframes, or a font, stays under [`dropUnreferenced`](configuration.md#dropunreferenced).
 
+The classes one rule composes from the same stylesheet compose together, so a selector that needs two of them on one element works as it does in your markup. With Bulma listed, `.btn-save { @compose button is-primary; }` gets:
+
+| In `bulma.css`             | In your stylesheet                                                                           |
+| -------------------------- | -------------------------------------------------------------------------------------------- |
+| `.button.is-primary`       | `.btn-save.btn-save`, which weighs what `.button.is-primary` does                            |
+| `.button:not(.is-primary)` | `.btn-save:not(.btn-save)`, which matches nothing, as the original matches no primary button |
+
+Each such rule comes once, with the last of its classes that `@compose` names. Your stylesheet's own classes compose together the same way. A class another source gives, one under a variant, and one that itself holds `@compose` each compose alone. To put two classes under a variant, compose them into a class of their own, as `.primary-button { @compose button is-primary; }`, and compose `md:primary-button`.
+
 Where the result differs from writing the classes in your markup, write the rule by hand, or keep the class in the markup:
 
-- **A selector that needs two of the classes on one element.** `.btn-outline.btn-primary` becomes `.btn-outline.btn-save` and `.btn-save.btn-primary`, and an element with `btn-save` alone matches neither.
+- **A selector that needs two classes composed one at a time.** `.big-save { @compose btn-save is-small; }`, where `btn-save` composes `button`, turns `.button.is-small` into `.button.big-save`, and an element with `big-save` alone does not match it. Name both classes in one rule.
 - **A selector that names the class twice.** `.btn + .btn` becomes `.btn-save + .btn-save`: a saved button after a plain `.btn` does not match it.
 - **Two classes that set the same property.** The class `@compose` names last wins, while in markup the rule later in the stylesheet wins. Name the classes in the order the stylesheet defines them.
 - **An `:is()` that loses its most specific selector.** `:is(.btn, #nav a)` weighs an id; its copy `:is(.btn-save)` weighs a class.

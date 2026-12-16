@@ -1194,6 +1194,16 @@ describe("frisket/postcss: @compose", () => {
     expect(css).toBe("@layer components{.btn-save{padding:1rem}}");
   });
 
+  it("composes the classes of a listed stylesheet together, for a selector that needs both", async () => {
+    await writeFiles({ "src/vendor/bulma.css": ".button{padding:1rem}.button.is-primary{background:blue}" });
+
+    const { css } = await run(`.btn-save{@compose button is-primary}`, {
+      sources: [cssFile("src/vendor/bulma.css")],
+    });
+
+    expect(css).toBe(".btn-save{padding:1rem}.btn-save.btn-save{background:blue}");
+  });
+
   it("composes a class of the stylesheet itself that no source composes", async () => {
     const { css } = await run(`.card{padding:1rem}\n.panel{@compose card}`, { sources: [kit()] });
 

@@ -739,38 +739,43 @@ export function classesOf(nodes: readonly Node[], names = new Set<string>()): Se
   return names;
 }
 
-/**
- * `list`, a selector list, as `@compose` copies it for the class `name`: every `.name` written as
- * `&`, inside `:not()` too, and, of the list and of each `:is()`, `:where()`, and `:has()`, only
- * the selectors that name it outside `:not()`, when one does. `isNamed` says whether one does:
- * never for an `isNegated` list, read as inside `:not()`. An `isWhole` list keeps every selector
- * of its own, as a rule inside an `@scope` whose root names the class, or another pseudo-class's
- * argument, as `:not()`'s.
- */
-export function nestClass(
-  list: string,
-  name: string,
-  isNegated = false,
-  isWhole = false,
-): { text: string; isNamed: boolean } {
-  const selectors = splitTop(list, ",").map((selector) => nestInSelector(selector, name, isNegated));
-  const named = selectors.filter((selector) => selector.isNamed);
-
-  return named.length === 0 || isWhole
-    ? { text: selectors.map(({ text }) => text).join(","), isNamed: named.length > 0 }
-    : { text: named.map(({ text }) => text.trim()).join(","), isNamed: true };
+/** A selector as `@compose` copies it, and the classes it is copied for that it names outside `:not()`. */
+export interface Nested {
+  text: string;
+  named: Set<string>;
 }
 
 /**
- * An `@scope` rule's prelude, as `@compose` copies it for the class `name`: its root as
- * {@link nestClass} copies a list, and its limit, after `to`, as one inside `:not()`. `isNamed`
- * says whether the root names the class.
+ * Each selector of `list` as `@compose` copies it for the classes `names`: each of them written as
+ * `&`, inside `:not()` too, and, of each `:is()`, `:where()`, and `:has()`, only the selectors that
+ * name one outside `:not()`, when one does. An `isNegated` list, read as inside `:not()`, names none.
  */
-export function nestScope(prelude: string, name: string): { text: string; isNamed: boolean } {
+export function nestSelectors(list: string, names: ReadonlySet<string>, isNegated = false): Nested[] {
+  return splitTop(list, ",").map((selector) => nestInSelector(selector, names, isNegated));
+}
+
+/* `list` as `nestSelectors` copies each selector, only those that name one of `names` when one does,
+   unless it is `isWhole`, as another pseudo-class's argument, as `:not()`'s. */
+function nestClass(list: string, names: ReadonlySet<string>, isNegated: boolean, isWhole = false): Nested {
+  const selectors = nestSelectors(list, names, isNegated);
+  const kept = selectors.filter((selector) => selector.named.size > 0);
+  const named = new Set(kept.flatMap((selector) => [...selector.named]));
+
+  return kept.length === 0 || isWhole
+    ? { text: selectors.map(({ text }) => text).join(","), named }
+    : { text: kept.map(({ text }) => text.trim()).join(","), named };
+}
+
+/**
+ * An `@scope` rule's prelude, as `@compose` copies it for the classes `names`: its root as
+ * {@link nestSelectors} copies a list, and its limit, after `to`, as one inside `:not()`. `named`
+ * says which the root names.
+ */
+export function nestScope(prelude: string, names: ReadonlySet<string>): Nested {
   let text = "";
   // What precedes, comments blanked, so `to /* limit */ (` still reads as `to (`.
   let bare = "";
-  let isNamed = false;
+  const named = new Set<string>();
 
   for (let i = 0; i < prelude.length; i++) {
     const next = skipInert(prelude, i);
@@ -781,9 +786,9 @@ export function nestScope(prelude: string, name: string): { text: string; isName
       i = next - 1;
     } else if (prelude[i] === "(") {
       const close = findTop(prelude, i + 1, prelude.length, ")");
-      const nested = nestClass(prelude.slice(i + 1, close), name, /\bto\s*$/i.test(bare));
+      const nested = nestClass(prelude.slice(i + 1, close), names, /\bto\s*$/i.test(bare));
 
-      isNamed ||= nested.isNamed;
+      nested.named.forEach((name) => named.add(name));
       text += `(${nested.text}${prelude.slice(close, close + 1)}`;
       bare += "()";
       i = close;
@@ -793,13 +798,13 @@ export function nestScope(prelude: string, name: string): { text: string; isName
     }
   }
 
-  return { text, isNamed };
+  return { text, named };
 }
 
-// One complex selector as `nestClass` copies it, and whether it names the class outside `:not()`.
-function nestInSelector(selector: string, name: string, isNegated: boolean): { text: string; isNamed: boolean } {
+// One complex selector as `nestSelectors` copies it.
+function nestInSelector(selector: string, names: ReadonlySet<string>, isNegated: boolean): Nested {
   let text = "";
-  let isNamed = false;
+  const named = new Set<string>();
 
   for (let i = 0; i < selector.length; i++) {
     const next = skipInert(selector, i);
@@ -822,10 +827,13 @@ function nestInSelector(selector: string, name: string, isNegated: boolean): { t
       i = close;
     } else if (char === ".") {
       const raw = IDENT.exec(selector.slice(i + 1))?.[0] ?? "";
-      const isClass = raw !== "" && unescapeIdent(raw) === name;
+      const name = unescapeIdent(raw);
+      const isClass = raw !== "" && names.has(name);
 
       text += isClass ? "&" : `.${raw}`;
-      isNamed ||= isClass && !isNegated;
+      if (isClass && !isNegated) {
+        named.add(name);
+      }
       i += raw.length;
     } else if (char === ":" && /^::?[\w-]+\(/.test(selector.slice(i))) {
       const pseudo = /^::?([\w-]+)\(/.exec(selector.slice(i))!;
@@ -837,10 +845,10 @@ function nestInSelector(selector: string, name: string, isNegated: boolean): { t
       const of = NOT_SELECTOR.test(kind) ? /\sof\s/i.exec(argument) : undefined;
       const from = of === undefined ? 0 : of === null ? argument.length : of.index + of[0].length;
       const nested = ANY_OF.has(kind)
-        ? nestClass(argument, name, isNegated)
-        : nestClass(argument.slice(from), name, isNegated || kind === "not", true);
+        ? nestClass(argument, names, isNegated)
+        : nestClass(argument.slice(from), names, isNegated || kind === "not", true);
 
-      isNamed ||= nested.isNamed;
+      nested.named.forEach((name) => named.add(name));
       text += `${selector.slice(i, open)}${argument.slice(0, from)}${nested.text}${selector.slice(close, close + 1)}`;
       i = close;
     } else {
@@ -848,7 +856,7 @@ function nestInSelector(selector: string, name: string, isNegated: boolean): { t
     }
   }
 
-  return { text, isNamed };
+  return { text, named };
 }
 
 /** A name a selector reads, in its role: element and attribute names in lowercase, as HTML matches them. */

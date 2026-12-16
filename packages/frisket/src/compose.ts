@@ -7,8 +7,8 @@ import type { Edits } from "./positions.ts";
 import {
   classSelector,
   IDENT,
-  nestClass,
   nestScope,
+  nestSelectors,
   type Node,
   parse,
   serialize,
@@ -23,6 +23,15 @@ const DIRECTIVE = /@compose(?![\w-])/g;
 const ONE_CLASS = new RegExp(`^\\.(${IDENT.source.slice(1)})$`, "u");
 // A name up to its first `:` not escaped, which ends a variant: `md:` in `md:btn`, none in `md\:p-4`.
 const VARIANT = /^(?:\\[\s\S]|[^\\:])*:/u;
+
+/* Each plain stylesheet's source, with its file as `compose` reads it, so the classes a rule
+   composes from one file compose together, where `compose` takes one class at a time. */
+const plainFiles = new WeakMap<Source, () => readonly Node[]>();
+
+/** Marks `source` as a plain stylesheet whose `compose` gives `rulesNaming` of `nodes()`, its file. */
+export function markPlain(source: Source, nodes: () => readonly Node[]): void {
+  plainFiles.set(source, nodes);
+}
 
 interface ComposeOptions {
   /** Named in messages, as the project wrote it. */
@@ -185,9 +194,26 @@ export async function expandParts(
   }
 
   const expanded = new Map<string, Promise<string>>();
+  const answers = new Map<string, Promise<Answer | undefined>>();
   const variants = variantTable(sources);
   const asked = asWritten === undefined ? sources : [...sources, ownSource(file, asWritten)];
 
+  const answerOf = (name: string): Promise<Answer | undefined> => {
+    let answer = answers.get(name);
+
+    if (answer === undefined) {
+      answer = fromSources(name, asked);
+      answers.set(name, answer);
+    }
+
+    return answer;
+  };
+  const rebased = (rules: string, source: Source): string => (rebase === undefined ? rules : rebase(rules, source));
+  const sourceRules = async (name: string, at: number): Promise<string> => {
+    const answer = (await answerOf(name)) ?? fail(at, `no source composes "${name}"`);
+
+    return rebased(answer.rules, answer.source);
+  };
   /* A class's rules with `&` for it: a composed class's own, or the first a
      source gives, wrapped as its variant says when it is written under one. */
   const rulesOf = (name: string, chain: readonly string[], at: number): Promise<string> => {
@@ -203,9 +229,56 @@ export async function expandParts(
       rules = VARIANT.test(name)
         ? underVariant(name, chain, at)
         : own === undefined
-          ? fromSources(name, asked, rebase, () => fail(at, `no source composes "${name}"`))
+          ? sourceRules(name, at)
           : composedRules(own, [...chain, name]);
       expanded.set(name, rules);
+    }
+
+    return rules;
+  };
+  /* The classes of `names` one plain stylesheet gives, by each class, where it gives two or more:
+     those written without a variant and not composed here, which the first source to compose
+     each gives, as one at a time. */
+  const setsOf = async (names: readonly string[]): Promise<Map<string, { source: Source; names: string[] }>> => {
+    const bySource = new Map<Source, string[]>();
+
+    for (const name of names) {
+      if (VARIANT.test(name) || composed.has(name)) {
+        continue;
+      }
+
+      // oxlint-disable-next-line no-await-in-loop -- in the order written, as each class is composed
+      const answer = await answerOf(name);
+
+      if (answer !== undefined && plainFiles.has(answer.source)) {
+        const set = bySource.get(answer.source) ?? [];
+
+        bySource.set(answer.source, set.includes(name) ? set : [...set, name]);
+      }
+    }
+
+    return new Map(
+      [...bySource]
+        .filter(([, set]) => set.length > 1)
+        .flatMap(([source, set]) => set.map((name) => [name, { source, names: set }] as const)),
+    );
+  };
+  // The rules of the classes `own` names, in order, each set of one plain stylesheet's composed together.
+  const listRules = async (own: Composed, chain: readonly string[]): Promise<string> => {
+    const sets = await setsOf(own.names);
+    let rules = "";
+
+    for (const name of own.names) {
+      const set = sets.get(name);
+
+      if (set === undefined) {
+        // oxlint-disable-next-line no-await-in-loop -- in the order written, so a failure names the first class that failed
+        rules += await rulesOf(name, chain, own.at);
+      } else {
+        const together = set.names.map((one) => unescapeIdent(one));
+
+        rules += rebased(rulesNaming(plainFiles.get(set.source)!(), unescapeIdent(name), together) ?? "", set.source);
+      }
     }
 
     return rules;
@@ -238,12 +311,7 @@ export async function expandParts(
     }
   };
   const composedRules = async (own: Composed, chain: readonly string[]): Promise<string> => {
-    let rules = "";
-
-    for (const name of own.names) {
-      // oxlint-disable-next-line no-await-in-loop -- in the order written, so a failure names the first class that failed
-      rules += await rulesOf(name, chain, own.at);
-    }
+    const rules = await listRules(own, chain);
 
     return own.rest.trim() === "" ? rules : `${rules}&{${own.rest}}`;
   };
@@ -264,13 +332,8 @@ export async function expandParts(
 
     const prelude = (node as { prelude: string }).prelude;
     const whitespace = /^\s*/.exec(prelude)![0];
-    let rules = "";
-
-    for (const name of own.names) {
-      // oxlint-disable-next-line no-await-in-loop -- as above
-      rules += await rulesOf(name, [unescapeIdent(ONE_CLASS.exec(own.selector)![1]!)], own.at);
-    }
-
+    // oxlint-disable-next-line no-await-in-loop -- in the stylesheet's order, so a failure names the first rule that failed
+    const rules = await listRules(own, [unescapeIdent(ONE_CLASS.exec(own.selector)![1]!)]);
     const before = written.length;
 
     written += `${whitespace}${withSubject(rules, own.selector)}`;
@@ -324,22 +387,28 @@ export async function expandParts(
    writes nothing, and `rebaseComposed` leaves its rules as they are, in the file they came from. */
 function ownSource(file: string, text: string): Source {
   let nodes: readonly Node[] | undefined;
-
-  return {
+  const read = () => (nodes ??= parse(text));
+  const source: Source = {
     name: file,
     delivery: { replaces: [] },
     isClass: () => false,
     css: () => "",
-    compose: (name) => rulesNaming((nodes ??= parse(text)), unescapeIdent(name)),
+    compose: (name) => rulesNaming(read(), unescapeIdent(name)),
   };
+
+  markPlain(source, read);
+
+  return source;
 }
 
-async function fromSources(
-  name: string,
-  sources: readonly Source[],
-  rebase: ComposeOptions["rebase"],
-  none: () => never,
-): Promise<string> {
+// A class's rules as a source gives them, before they are rebased.
+interface Answer {
+  source: Source;
+  rules: string;
+}
+
+// The first source in `sources` that composes `name`, with its rules, or `undefined` when none does.
+async function fromSources(name: string, sources: readonly Source[]): Promise<Answer | undefined> {
   for (const source of sources) {
     if (source.compose === undefined) {
       continue;
@@ -349,7 +418,7 @@ async function fromSources(
     const rules: unknown = await askAsync(source, () => source.compose!(name));
 
     if (typeof rules === "string") {
-      return rebase === undefined ? rules : rebase(rules, source);
+      return { source, rules };
     }
     if (rules !== undefined) {
       throw new Error(
@@ -358,28 +427,45 @@ async function fromSources(
     }
   }
 
-  return none();
+  return undefined;
 }
 
 /**
  * What `css(file)` gives `@compose` for the class `name` from `nodes`, its file: each rule whose
  * selector names `.name` outside `:not()`, or that an `@scope` whose root names it holds, with `&`
  * for every `.name`, inside the same at-rules, in the file's order. `undefined` when none does.
+ *
+ * With `together`, the classes a rule composes from the file, `name` among them, every one of them
+ * is `&`, and a selector comes with the last of them it names outside `:not()`, so it comes once.
  */
-export function rulesNaming(nodes: readonly Node[], name: string): string | undefined {
-  const copy = serialize(copiedFor(nodes, name, false));
+export function rulesNaming(
+  nodes: readonly Node[],
+  name: string,
+  together: readonly string[] = [name],
+): string | undefined {
+  const copy = serialize(copiedFor(nodes, name, together, new Set()));
 
   return copy === "" ? undefined : copy;
 }
 
-function copiedFor(nodes: readonly Node[], name: string, isScoped: boolean): Node[] {
+// `scoped` holds the classes of `together` that the roots of the `@scope` rules around `nodes` name.
+function copiedFor(
+  nodes: readonly Node[],
+  name: string,
+  together: readonly string[],
+  scoped: ReadonlySet<string>,
+): Node[] {
+  const names = new Set(together);
+  // Whether a selector that names `named` comes with `name`, the last class it and its `@scope` roots name.
+  const isOwn = (named: ReadonlySet<string>) => together.findLast((one) => named.has(one) || scoped.has(one)) === name;
+
   return nodes.flatMap((node): Node[] => {
     if (node.kind === "group") {
       // A `&` in an `@scope` root is the outer scoping root, as in a rule's selector.
       const scope = /^\s*@scope(?![\w-])/i.test(node.prelude)
-        ? nestScope(replaceAmpersand(node.prelude, ":scope"), name)
+        ? nestScope(replaceAmpersand(node.prelude, ":scope"), names)
         : undefined;
-      const children = copiedFor(node.children, name, isScoped || scope?.isNamed === true);
+      const children = copiedFor(node.children, name, together, new Set([...scoped, ...(scope?.named ?? [])]));
 
       return children.length === 0 ? [] : [{ ...node, prelude: scope?.text ?? node.prelude, children }];
     }
@@ -387,16 +473,24 @@ function copiedFor(nodes: readonly Node[], name: string, isScoped: boolean): Nod
     if (
       node.kind !== "block" ||
       !node.isRule ||
-      (!isScoped && !node.prelude.includes(name) && !node.prelude.includes("\\")) ||
+      (!scoped.has(name) && !node.prelude.includes(name) && !node.prelude.includes("\\")) ||
       hasCompose(node.body)
     ) {
       return [];
     }
 
     // A `&` of the file's own, outside any rule, is the scoping root, which `:scope` names without the class's `&`.
-    const copy = nestClass(replaceAmpersand(node.prelude, ":scope"), name, false, isScoped);
+    const selectors = nestSelectors(replaceAmpersand(node.prelude, ":scope"), names);
+    const kept = selectors.filter((selector) => isOwn(selector.named));
 
-    return copy.isNamed || isScoped ? [{ ...node, prelude: copy.text }] : [];
+    if (kept.length === 0) {
+      return [];
+    }
+
+    // Inside an `@scope` whose root names one of them, a list kept whole stays as written.
+    return kept.length === selectors.length && scoped.size > 0
+      ? [{ ...node, prelude: selectors.map(({ text }) => text).join(",") }]
+      : [{ ...node, prelude: kept.map(({ text }) => text.trim()).join(",") }];
   });
 }
 
