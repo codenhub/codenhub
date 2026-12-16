@@ -66,7 +66,7 @@ Run `npm run build`. The stylesheet under `.output/public/_nuxt/`, named `entry.
 
 ```js
 export default {
-  sources: [css("./app/assets/widgets.css")],
+  sources: ["./app/assets/widgets.css"],
   content: ["../shared/**/*.ts"],
 };
 ```

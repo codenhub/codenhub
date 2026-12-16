@@ -76,7 +76,7 @@ With no `sources`, the plugins trim the stylesheets of your project an import re
 - **It sits in `public/`,** which Vite copies as it is, without an import. Move it beside your scripts and import it, as `import "./app.css";`.
 - **It is Sass, Less, or Stylus.** With no `sources`, only a `.css` file is trimmed. List your stylesheet, as `sources: [css("./src/app.scss")]`, and the plugin trims the CSS it compiles to, as [A Sass, Less, or Stylus stylesheet](configuration.md#a-sass-less-or-stylus-stylesheet) describes.
 
-PostCSS never learns that a build ended, so it says `the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.` only when the folder it runs in holds no `.css` file outside `node_modules` and `.gitignore`. Run the build from the project root, or list the stylesheet.
+PostCSS never learns that a build ended, so it says `the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.` only when the folder it runs in holds no `.css` file, leaving out `node_modules` and what `.gitignore` excludes. Run the build from the project root, or list the stylesheet.
 
 ## A stylesheet in sources is refused or cannot be read
 

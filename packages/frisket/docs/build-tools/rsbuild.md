@@ -10,7 +10,7 @@ Rsbuild runs PostCSS on every stylesheet and reads `postcss.config.mjs` on its o
 
 ## Setup
 
-Install `frisket`:
+Install `frisket` and `postcss`:
 
 ```sh
 npm install -D frisket postcss

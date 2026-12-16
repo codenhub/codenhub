@@ -9,7 +9,7 @@ order: 9
 
 Your build tool already runs Vite, runs PostCSS, or runs neither. That decides how `frisket` joins it, and the pages here show the setup for each tool, down to the file names it reads. Each one was tried on a fresh project made with the tool's own starter: a production build kept the rule of a class a page uses and dropped one no file names, and a build without `frisket` shipped both, so the test meant something.
 
-Every page uses the running example of [the overview](../index.md#quick-start), a stylesheet of your own holding `.widget` and `.gadget`, and a page that shows only `widget`. The stylesheet is `widgets.css` in most examples, `app/globals.css` in Next.js, and `src/styles.css` in Angular.
+Every page uses the same example: a stylesheet of your own holding `.widget` and `.gadget`, and a page that shows only `widget`. The stylesheet is `widgets.css` in most examples, `app/globals.css` in Next.js, and `src/styles.css` in Angular.
 
 | Tool                         | Route             | Tried with           | Page                            |
 | ---------------------------- | ----------------- | -------------------- | ------------------------------- |

@@ -44,7 +44,7 @@ export default {
 
 With the list, and with the script in `content` instead, the burger, the modal, and the dropdown each showed the computed styles of the untrimmed `bulma.css`; without either, each stayed closed. `bulma.css` is 763,923 bytes; the trimmed copy for that page, not minified, was 153,457 bytes without the list and 154,766 bytes with it.
 
-Other state classes, such as `.is-loading` on a button that waits for a request, are added by scripts of your own too. They follow the same rule: listed in `content`, they need nothing; served from elsewhere, they go in `keep`.
+Other state classes, such as `.is-loading` on a button that waits for a request, are added by scripts of your own too. They follow the same rule: with the script that adds one listed in `content`, the class needs nothing; with that script served from elsewhere, the class goes in `keep`.
 
 ## Its custom properties
 

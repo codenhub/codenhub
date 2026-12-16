@@ -2091,7 +2091,7 @@ With no `sources`, the plugins trim the stylesheets of your project an import re
 - **It sits in `public/`,** which Vite copies as it is, without an import. Move it beside your scripts and import it, as `import "./app.css";`.
 - **It is Sass, Less, or Stylus.** With no `sources`, only a `.css` file is trimmed. List your stylesheet, as `sources: [css("./src/app.scss")]`, and the plugin trims the CSS it compiles to, as [A Sass, Less, or Stylus stylesheet](docs/configuration.md#a-sass-less-or-stylus-stylesheet) describes.
 
-PostCSS never learns that a build ended, so it says `the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.` only when the folder it runs in holds no `.css` file outside `node_modules` and `.gitignore`. Run the build from the project root, or list the stylesheet.
+PostCSS never learns that a build ended, so it says `the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.` only when the folder it runs in holds no `.css` file, leaving out `node_modules` and what `.gitignore` excludes. Run the build from the project root, or list the stylesheet.
 
 ## A stylesheet in sources is refused or cannot be read
 
@@ -2258,7 +2258,7 @@ Write a [report](docs/configuration.md#report), as `frisket build --report frisk
 
 Your build tool already runs Vite, runs PostCSS, or runs neither. That decides how `frisket` joins it, and the pages here show the setup for each tool, down to the file names it reads. Each one was tried on a fresh project made with the tool's own starter: a production build kept the rule of a class a page uses and dropped one no file names, and a build without `frisket` shipped both, so the test meant something.
 
-Every page uses the running example of [the overview](docs/index.md#quick-start), a stylesheet of your own holding `.widget` and `.gadget`, and a page that shows only `widget`. The stylesheet is `widgets.css` in most examples, `app/globals.css` in Next.js, and `src/styles.css` in Angular.
+Every page uses the same example: a stylesheet of your own holding `.widget` and `.gadget`, and a page that shows only `widget`. The stylesheet is `widgets.css` in most examples, `app/globals.css` in Next.js, and `src/styles.css` in Angular.
 
 | Tool                         | Route             | Tried with           | Page                            |
 | ---------------------------- | ----------------- | -------------------- | ------------------------------- |
@@ -2499,7 +2499,7 @@ Run `npm run build`. The stylesheet under `.output/public/_nuxt/`, named `entry.
 
 ```js
 export default {
-  sources: [css("./app/assets/widgets.css")],
+  sources: ["./app/assets/widgets.css"],
   content: ["../shared/**/*.ts"],
 };
 ```
@@ -2737,7 +2737,7 @@ export default {
 };
 ```
 
-Put `postcss-loader` last in the rule for CSS, so it runs first, and keep the build output out of the watcher. Yes, last, so that it runs first; webpack has its reasons. The `.cjs` extension keeps this config CommonJS in a project whose `package.json` sets `"type": "module"`, and webpack finds it on its own.
+Put `postcss-loader` last in the rule for CSS, so it runs first, and keep the build output out of the watcher, as [What to know](#what-to-know) shows. Yes, last, so that it runs first; webpack has its reasons. The `.cjs` extension keeps this config CommonJS in a project whose `package.json` sets `"type": "module"`, and webpack finds it on its own.
 
 Replace your project's webpack config with this file. Delete a `webpack.config.js` if your project has one, such as the one `create-webpack-app` generates: webpack loads `webpack.config.js` before `webpack.config.cjs`, so this file would be ignored and the stylesheet would ship whole.
 
@@ -2780,7 +2780,7 @@ Run `npx webpack --mode production`. `dist/main.css` holds the `.widget` rule an
 
 **Add the output to `.gitignore`, or the watch never stops.** The plugin reads every file under the project that `.gitignore` does not exclude, and tells webpack it depends on each folder it read, so that a template you edit starts a build. An old bundle in `dist` that names a class keeps its rule, and each build's output starts the next one. If the output must stay out of `.gitignore`, `watchOptions: { ignored: "**/dist" }` stops the loop, though not the stale rules.
 
-**Write the [report](docs/configuration.md#report) where the watch does not look.** The plugin writes it after each stylesheet it changes, and a report under the project, outside `.gitignore`, starts the next build, which writes it again: a `report` of `frisket-report.json` or `src/frisket-report.json` rebuilt hundreds of times in half a minute. Name a folder `.gitignore` excludes, as `report: "node_modules/.cache/frisket/report.json"`.
+**Write the [report](docs/configuration.md#report) where the watch does not look.** The plugin writes it after each stylesheet it changes, and a report under the project that `.gitignore` does not exclude starts the next build, which writes it again: a `report` of `frisket-report.json` or `src/frisket-report.json` rebuilt hundreds of times in half a minute. Name a folder `.gitignore` excludes, as `report: "node_modules/.cache/frisket/report.json"`.
 
 **A Sass stylesheet is listed by its own path.** Put `sass-loader` after `postcss-loader`, so that Sass compiles first, and list `"./src/styles.scss"` in `sources`. The plugin trims the CSS Sass compiles from it, as [the PostCSS plugin](docs/postcss.md#a-sass-less-or-stylus-stylesheet) explains. Tried with `sass-loader` 17.1.1 and `sass` 1.109.0:
 
@@ -2873,7 +2873,7 @@ Rsbuild runs PostCSS on every stylesheet and reads `postcss.config.mjs` on its o
 
 ## Setup
 
-Install `frisket`:
+Install `frisket` and `postcss`:
 
 ```sh
 npm install -D frisket postcss
@@ -3379,7 +3379,7 @@ export default {
 
 With a plugin, `sources` names the file your code imports, and only that one. Bootstrap ships its stylesheet both as `bootstrap.css` and as the minified `bootstrap.min.css`. List `bootstrap.css` and import `bootstrap.min.css`, and the plugin leaves that import alone, so the whole minified file ships; the [Vite plugin](docs/vite.md#when-no-import-reaches-a-listed-stylesheet) also warns that no import reached `bootstrap.css`. Import the file you list, as `import "bootstrap/dist/css/bootstrap.css"`, and let your bundler minify it.
 
-The list is the same on every route: the command, as here, the [Vite plugin](docs/vite.md), and the [PostCSS plugin](docs/postcss.md). Each entry keeps only the rules that it alone was missing, so `.show` keeps `.dropdown-menu.show` on a page with a dropdown, and nothing of the carousel on a page without one.
+The list is the same on every route: the command, as here, the [Vite plugin](docs/vite.md), and the [PostCSS plugin](docs/postcss.md). An entry keeps a rule only when the page already uses everything else the rule needs, so `.show` keeps `.dropdown-menu.show` on a page with a dropdown, and nothing of the carousel on a page without one.
 
 ## What each entry keeps working
 
@@ -3495,7 +3495,7 @@ export default {
 
 With the list, and with the script in `content` instead, the burger, the modal, and the dropdown each showed the computed styles of the untrimmed `bulma.css`; without either, each stayed closed. `bulma.css` is 763,923 bytes; the trimmed copy for that page, not minified, was 153,457 bytes without the list and 154,766 bytes with it.
 
-Other state classes, such as `.is-loading` on a button that waits for a request, are added by scripts of your own too. They follow the same rule: listed in `content`, they need nothing; served from elsewhere, they go in `keep`.
+Other state classes, such as `.is-loading` on a button that waits for a request, are added by scripts of your own too. They follow the same rule: with the script that adds one listed in `content`, the class needs nothing; with that script served from elsewhere, the class goes in `keep`.
 
 ## Its custom properties
 
