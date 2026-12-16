@@ -177,6 +177,12 @@ A class inside `@compose` takes the variants your sources list in their `variant
 
 `which frisket cannot write around the @import "…"` means a listed stylesheet you import with a condition, such as `layer(vendor)`, starts with an `@import` of its own, which would land inside `@layer vendor { … }`, where browsers ignore it. On the command, list that file in `sources` too, so its rules go there instead. On PostCSS, import the stylesheet plainly, or import the file it imports yourself, above it, with the same condition.
 
+## A bundle stops at an import
+
+`names no file frisket can find to bundle` means that with [`bundle`](configuration.md#bundle) on, an `@import` reaches nothing on disk, and the command won't write a stylesheet whose import would 404. Check the path, which is relative to the stylesheet that holds the import, or install the package it names. An import of a URL, as `https://…`, or of a path from your site's root, as `/print.css`, is never looked for, so it isn't the one failing.
+
+`would follow the rules of src/base.css in the output … import src/fonts.css before src/base.css` means a file the bundle writes in holds an `@import` of a URL, and the files imported before it bring their rules first, so the browser would skip it. Import the file that holds it first, or move the URL's `@import` to the top of your first stylesheet. With a condition on the outer import, as `@import "./fonts.css" print`, the URL's import would land inside `@media print { … }`, where browsers ignore it too: import that file plainly.
+
 ## An error names a file the plugin cannot read
 
 `cannot read "…" (EACCES); fix its permissions or add it to .gitignore.` The plugins read the whole project, so an unreadable file anywhere in it, such as a database volume or a socket a container left behind, stops the build rather than leave its classes out silently. Fix its permissions, or add it to `.gitignore` so it is not read. For a `content` file the advice is to remove it from `content`, and for an unreadable `.gitignore`, which is read before any rule applies, to remove the file.

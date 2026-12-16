@@ -109,6 +109,13 @@ export interface Config {
    */
   readonly output?: string;
   /**
+   * Whether `frisket build` writes each file an `@import` it keeps reaches, a stylesheet or a
+   * package's, in the import's place, so the output imports nothing. A file `sources` does not
+   * list is written whole. `--bundle` turns it on too. The plugins ignore it, since Vite and a
+   * PostCSS pipeline bundle on their own. Defaults to `false`.
+   */
+  readonly bundle?: boolean;
+  /**
    * The built pages `frisket check` reads for this config, as paths or globs relative to the folder
    * it runs in, in the place of `--pages`, which then reads for each config that names none. In a
    * list of configs, each config's pages are the ones that load its stylesheet. Everything else ignores it.

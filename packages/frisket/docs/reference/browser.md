@@ -128,6 +128,10 @@ export interface Config extends Omit<RootConfig, "sources"> {
 
 What `build()` takes: the root's configuration, with each source given whole, since the browser reads no file.
 
+#### Config › bundle
+
+Inherited from [`Config`](index.md#config--bundle).
+
 #### Config › content
 
 Inherited from [`Config`](index.md#config--content).

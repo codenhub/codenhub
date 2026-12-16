@@ -293,6 +293,41 @@ npx frisket build
 
 The plugins write no file of their own, so they ignore `output`, and one config file serves every route. `output` must be a path: anything else, an empty string, or `-` fails naming the config file.
 
+## `bundle`
+
+`bundle: true` makes `frisket build` follow every `@import` its output would keep and write what it reaches in the import's place, a stylesheet of your own or a package's, so the page links one file and the browser has nothing left to go fetch. The command's `--bundle` turns it on too. It is off by default, since a project that hands the output to another tool would rather that tool did the bundling.
+
+```css
+/* src/app.css */
+@import "./base.css";
+@import "normalize.css" layer(reset);
+
+.card {
+  padding: 1rem;
+}
+```
+
+```js
+export default {
+  sources: ["./src/app.css"],
+  content: ["templates/**/*.html"],
+  output: "static/app.css",
+  bundle: true,
+};
+```
+
+`static/app.css` then holds `base.css`, then `normalize.css` inside `@layer reset { … }`, then what `app.css` kept of its own rules.
+
+- **It trims only what `sources` lists.** `app.css` is trimmed, as always. `base.css` and `normalize.css` are written whole, since you never asked `frisket` to trim them; list one in `sources` and it is trimmed right where its import was. Their relative paths are rewritten to reach the same files from the output, as a listed stylesheet's are.
+- **A file is resolved as the [PostCSS plugin](postcss.md) resolves it.** A path is relative to the stylesheet that imports it, and a package's name is looked up in `node_modules`, by its `exports` with the `style` condition, then its `style` field.
+- **An import's conditions wrap what it brings in**, as the browser would apply them: `layer(reset)` as `@layer reset { … }`, a media query as `@media`, `supports(…)` as `@supports`.
+- **A file two imports reach goes in once**, at the first.
+- **An import of a URL stays an `@import`**, as Google Fonts' `@import url("https://fonts.googleapis.com/…")`, and so does a path from your site's root, as `/print.css`: there's no file on disk to write in their place. A browser still ignores one that follows a rule, so the build fails if it would; put it first.
+- **An import that reaches no file fails the build**, naming the stylesheet and the import, rather than ship an `@import` that 404s.
+- **[`dropUnreferenced`](#dropunreferenced) leaves a bundled file whole**, and keeps whatever it uses in the stylesheets you listed.
+
+The plugins ignore `bundle`, as they ignore `output`: Vite and a PostCSS pipeline bundle on their own. [`frisket/browser`](command.md#in-the-browser-frisketbrowser) refuses it, since it reads no file. Anything but `true` or `false` fails naming the config file.
+
 ## `pages`
 
 `pages` lists the built HTML that [`frisket check`](command.md#checking-the-built-pages) reads, as paths or globs relative to the folder it runs in, so the command needs no `--pages`. `--pages` reads only for a config that names no `pages`. Everything but `check` ignores it. It must be a list of strings, not empty, since an empty one would check no page, and each entry must match a file.

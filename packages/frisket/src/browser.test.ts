@@ -127,6 +127,16 @@ describe("frisket/browser", () => {
     );
   });
 
+  it("refuses a config that bundles, which reads the files the stylesheets import", async () => {
+    await expect(
+      build({ sources: [css("a.css", { text: ".a{}" })], bundle: true }, { files: [page("")] }),
+    ).rejects.toThrow(
+      new TypeError(
+        "build(): bundle in the config reads the files the stylesheets import, which the browser cannot; list each as a source, as css(file, { text }).",
+      ),
+    );
+  });
+
   it("refuses a string in sources, which names a file to read", async () => {
     // @ts-expect-error -- the type refuses it too, for a caller that checks types
     await expect(build({ sources: ["app.css"] }, { files: [page("")] })).rejects.toThrow(

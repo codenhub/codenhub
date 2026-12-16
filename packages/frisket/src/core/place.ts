@@ -6,7 +6,9 @@
    `sources`, wrapped in the blocks the import's conditions name, as a browser
    applies them to the stylesheet it imports. A browser ignores an `@import`
    after a rule, so one that would land after another source's rules fails the
-   build rather than ship a stylesheet without what it imports. */
+   build rather than ship a stylesheet without what it imports. With `bundle`,
+   every other `@import` the output keeps that names a file is written in its
+   place the same way, the file whole. */
 
 import { parse, serialize } from "../tree.ts";
 import type { Host } from "./build.ts";
@@ -19,22 +21,202 @@ const IMPORT = /^\s*@import\s*(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])(.*?)\3)\s*(.
 const BEFORE_RULES = /^\s*(?:\/\*|@(?:charset|layer|namespace|import)\b|$)/i;
 const SCHEME = /^[a-z][\d+.a-z-]*:/i;
 
+/** A file a bundle writes whole: one an `@import` reached that no source lists. */
+export interface Bundled {
+  /** The file as messages name it. */
+  readonly name: string;
+  /** The file, as the system resolves it. */
+  readonly file: string;
+  /** Its CSS as read, whose imports name files as written. */
+  readonly css: string;
+  /** Its CSS as the output writes it, its paths rewritten. */
+  readonly written: string;
+}
+
+/**
+ * Every file a bundle writes that no source lists: each one an `@import` the output keeps reaches,
+ * from a listed stylesheet or from another such file, in the order they are reached. An import of
+ * a URL, as `https://…`, or from the site's root, as `/print.css`, names no file and stays an
+ * `@import`, and a package's source writes its own CSS, imports included, as it comes.
+ *
+ * @param trimmed - Each source's CSS before its paths were rewritten, whose imports name files as written.
+ * @param read - The file's CSS, as read and as the output writes it.
+ */
+export function bundle(
+  sources: readonly Source[],
+  trimmed: readonly string[],
+  host: Host,
+  read: (file: string) => Bundled,
+): Bundled[] {
+  const graph = graphOf(sources, host);
+  const found: Bundled[] = [];
+
+  const follow = (index: number, css: string, name: string): void => {
+    const file = graph.files[index];
+
+    if (file === undefined) {
+      return;
+    }
+    for (const { request } of importsIn(css)) {
+      const path = pathOf(request);
+
+      if (!isUrl(path) && graph.targetOf(index, request) === undefined) {
+        const resolved = host.resolveImport?.(path, host.paths.dirname(host.paths.resolve(file)));
+
+        if (resolved === undefined) {
+          throw new Error(
+            `${name}: @import "${request}" names no file frisket can find to bundle; fix the path, or install the package it names.`,
+          );
+        }
+
+        const real = host.realPath(resolved);
+
+        // The file itself, which a browser would not import either.
+        if (!graph.listed.has(real)) {
+          const unit = read(real);
+
+          found.push(unit);
+          follow(graph.add(real), unit.css, unit.name);
+        }
+      }
+    }
+  };
+
+  for (const [index, source] of sources.entries()) {
+    follow(index, trimmed[index]!, source.name);
+  }
+
+  return found;
+}
+
 /**
  * Joins each source's CSS into the stylesheet the command writes, placing each listed
- * stylesheet another listed stylesheet imports where that import was.
+ * stylesheet another listed stylesheet imports where that import was, and each file `bundled`
+ * where an import reached it.
  *
  * @param sources - The configuration's sources, in order.
  * @param written - Each source's CSS as the output writes it, its paths rewritten.
  * @param trimmed - Each source's CSS before its paths were rewritten, whose imports name files as written.
+ * @param bundled - The files {@link bundle} found, none when the build does not bundle.
  */
 export function place(
   sources: readonly Source[],
   written: readonly string[],
   trimmed: readonly string[],
   host: Host,
+  bundled: readonly Bundled[] = [],
 ): string {
+  const graph = graphOf(sources, host);
+
+  for (const { file } of bundled) {
+    graph.add(host.realPath(file));
+  }
+
+  // Each stylesheet the output writes, the sources first, then the files a bundle reached.
+  const names = [...sources.map((source) => source.name), ...bundled.map((unit) => unit.name)];
+  const outputs = [...written, ...bundled.map((unit) => unit.written)];
+  const imports = [...trimmed, ...bundled.map((unit) => unit.css)].map(importsIn);
+  const imported = new Set<number>();
+
+  for (const [index, each] of imports.entries()) {
+    for (const { request } of each) {
+      const target = graph.targetOf(index, request);
+
+      if (target !== undefined) {
+        imported.add(target);
+      }
+    }
+  }
+
+  const out: string[] = [];
+  const placed = new Set<number>();
+  let ruleFrom: number | undefined;
+
+  /* Writes the stylesheet at `index`, inside the blocks of `outer`, the nearest
+     import with conditions that reached it, where no `@import` may stand. */
+  const write = (index: number, outer?: { name: string; request: string; conditions: string }): void => {
+    placed.add(index);
+
+    const name = names[index]!;
+    let nth = 0;
+    let replaced: string | undefined;
+
+    for (const node of parse(outputs[index]!)) {
+      const text = serialize([node]);
+
+      if (node.kind === "statement" && /^\s*@import\b/i.test(node.text)) {
+        const { request, conditions } = imports[index]![nth++] ?? { request: "", conditions: "" };
+        const target = graph.targetOf(index, request);
+
+        if (target !== undefined) {
+          // A package's rules declare layers of their own, which a block would nest.
+          if (conditions !== "" && graph.files[target] === undefined) {
+            throw new Error(
+              `${name}: @import "${request}" has conditions (${conditions}), which frisket cannot keep; import it plainly.`,
+            );
+          }
+          replaced ??= request;
+          if (!placed.has(target)) {
+            const blocks = blocksOf(conditions);
+
+            out.push(blocks.map((block) => `@${block.name}${block.params === "" ? "" : ` ${block.params}`}{`).join(""));
+            write(target, blocks.length === 0 ? outer : { name, request, conditions });
+            out.push("}".repeat(blocks.length));
+          }
+          continue;
+        }
+        if (outer !== undefined) {
+          const fix = isUrl(pathOf(request)) ? "" : "list that file in sources too, or ";
+
+          throw new Error(
+            `${outer.name}: @import "${outer.request}" has conditions (${outer.conditions}), which frisket cannot write around the @import "${request}" in ${name}; ${fix}import "${outer.request}" plainly.`,
+          );
+        }
+        if (replaced !== undefined) {
+          throw new Error(
+            `${name}: @import "${request}" follows @import "${replaced}", which frisket replaces with rules, and an @import after a rule is ignored; move it above @import "${replaced}".`,
+          );
+        }
+        if (ruleFrom !== undefined && ruleFrom !== index) {
+          const before = names[ruleFrom]!;
+          const fix =
+            index < sources.length && ruleFrom < sources.length
+              ? `list ${name} before ${before} in sources`
+              : `import ${name} before ${before}`;
+
+          throw new Error(
+            `${name}: @import "${request}" would follow the rules of ${before} in the output, where browsers ignore it; ${fix}.`,
+          );
+        }
+      } else if (node.kind !== "statement" || !BEFORE_RULES.test(node.text)) {
+        ruleFrom ??= index;
+      }
+      out.push(text);
+    }
+  };
+
+  for (const index of names.keys()) {
+    if (!imported.has(index) && !placed.has(index)) {
+      write(index);
+    }
+  }
+  // Stylesheets that only import each other, which no other source reaches.
+  for (const index of names.keys()) {
+    if (!placed.has(index)) {
+      write(index);
+    }
+  }
+
+  return out.join("");
+}
+
+/* The stylesheets an import can reach, by index: each source, then each file
+   `add` adds, and the source or file an import from one reaches, if any. */
+function graphOf(sources: readonly Source[], host: Host) {
   const { paths } = host;
-  // Each file a source replaces, as the system resolves it, and each package name.
+  // The file each stylesheet was read from, which its imports start from; none for a package's source.
+  const files: (string | undefined)[] = sources.map((source) => stylesheetOf(source)?.file);
+  // Each file a source replaces, or a bundle reached, as the system resolves it, and each package name.
   const listed = new Map<string, number>();
   const named = new Map<string, number>();
 
@@ -56,135 +238,67 @@ export function place(
     }
   }
 
-  // The source an import from the stylesheet at `index` reaches, if any.
-  const targetOf = (index: number, request: string): number | undefined => {
-    const sheet = stylesheetOf(sources[index]!);
+  return {
+    files,
+    listed,
+    /** Adds a file a bundle reached, as the system resolves it, and returns its index. */
+    add(file: string): number {
+      files.push(file);
+      listed.set(file, files.length - 1);
 
-    if (sheet === undefined || request === "" || SCHEME.test(request)) {
-      return undefined;
-    }
+      return files.length - 1;
+    },
+    /** The stylesheet an import from the one at `index` reaches, if any. */
+    targetOf(index: number, request: string): number | undefined {
+      const file = files[index];
 
-    const dir = paths.dirname(paths.resolve(sheet.file));
-    const path = request.replace(/[?#][\s\S]*$/, "");
-    const beside = host.realPath(paths.resolve(dir, path));
-    const found =
-      listed.get(beside) ??
-      (/\.[^/\\]+$/.test(path) ? undefined : listed.get(host.realPath(`${paths.resolve(dir, path)}.css`)));
-
-    if (found !== undefined || /^\.{0,2}[/\\]/.test(path) || paths.isAbsolute(path)) {
-      return found === index ? undefined : found;
-    }
-
-    // A package by its exact name, without the `~` webpack writes before it.
-    const byName = named.get(/^~[^/\\]/.test(request) ? request.slice(1) : request);
-
-    if (byName !== undefined) {
-      return byName;
-    }
-
-    const resolved = host.resolveImport?.(request, dir);
-    const target = resolved === undefined ? undefined : listed.get(host.realPath(resolved));
-
-    return target === index ? undefined : target;
-  };
-
-  // The imports each stylesheet writes, as written and as the output has them, in order.
-  const importsOf = (index: number) => {
-    const read = (css: string) =>
-      parse(css)
-        .filter((node) => node.kind === "statement" && /^\s*@import\b/i.test(node.text))
-        .map((node) => IMPORT.exec((node as { text: string }).text));
-    const asWritten = read(trimmed[index]!);
-
-    return asWritten.map((match) => ({
-      request: match === null ? "" : (match[2] ?? match[4] ?? ""),
-      conditions: match?.[5] ?? "",
-    }));
-  };
-
-  const imported = new Set<number>();
-
-  for (const index of sources.keys()) {
-    for (const { request } of importsOf(index)) {
-      const target = targetOf(index, request);
-
-      if (target !== undefined) {
-        imported.add(target);
+      if (file === undefined || request === "" || SCHEME.test(request)) {
+        return undefined;
       }
-    }
-  }
 
-  const out: string[] = [];
-  const placed = new Set<number>();
-  let ruleFrom: string | undefined;
+      const dir = paths.dirname(paths.resolve(file));
+      const path = pathOf(request);
+      const beside = host.realPath(paths.resolve(dir, path));
+      const found =
+        listed.get(beside) ??
+        (/\.[^/\\]+$/.test(path) ? undefined : listed.get(host.realPath(`${paths.resolve(dir, path)}.css`)));
 
-  /* Writes the source at `index`, inside the blocks of `outer`, the nearest
-     import with conditions that reached it, where no `@import` may stand. */
-  const write = (index: number, outer?: { name: string; request: string; conditions: string }): void => {
-    placed.add(index);
-
-    const { name } = sources[index]!;
-    const imports = importsOf(index);
-    let nth = 0;
-    let replaced: string | undefined;
-
-    for (const node of parse(written[index]!)) {
-      const text = serialize([node]);
-
-      if (node.kind === "statement" && /^\s*@import\b/i.test(node.text)) {
-        const { request, conditions } = imports[nth++] ?? { request: "", conditions: "" };
-        const target = targetOf(index, request);
-
-        if (target !== undefined) {
-          // A package's rules declare layers of their own, which a block would nest.
-          if (conditions !== "" && stylesheetOf(sources[target]!) === undefined) {
-            throw new Error(
-              `${name}: @import "${request}" has conditions (${conditions}), which frisket cannot keep; import it plainly.`,
-            );
-          }
-          replaced ??= request;
-          if (!placed.has(target)) {
-            const blocks = blocksOf(conditions);
-
-            out.push(blocks.map((block) => `@${block.name}${block.params === "" ? "" : ` ${block.params}`}{`).join(""));
-            write(target, blocks.length === 0 ? outer : { name, request, conditions });
-            out.push("}".repeat(blocks.length));
-          }
-          continue;
-        }
-        if (outer !== undefined) {
-          throw new Error(
-            `${outer.name}: @import "${outer.request}" has conditions (${outer.conditions}), which frisket cannot write around the @import "${request}" in ${name}; list that file in sources too, or import "${outer.request}" plainly.`,
-          );
-        }
-        if (replaced !== undefined) {
-          throw new Error(
-            `${name}: @import "${request}" follows @import "${replaced}", which frisket replaces with rules, and an @import after a rule is ignored; move it above @import "${replaced}".`,
-          );
-        }
-        if (ruleFrom !== undefined && ruleFrom !== name) {
-          throw new Error(
-            `${name}: @import "${request}" would follow the rules of ${ruleFrom} in the output, where browsers ignore it; list ${name} before ${ruleFrom} in sources.`,
-          );
-        }
-      } else if (node.kind !== "statement" || !BEFORE_RULES.test(node.text)) {
-        ruleFrom ??= name;
+      if (found !== undefined || /^\.{0,2}[/\\]/.test(path) || paths.isAbsolute(path)) {
+        return found === index ? undefined : found;
       }
-      out.push(text);
-    }
+
+      // A package by its exact name, without the `~` webpack writes before it.
+      const byName = named.get(/^~[^/\\]/.test(request) ? request.slice(1) : request);
+
+      if (byName !== undefined) {
+        return byName;
+      }
+
+      const resolved = host.resolveImport?.(request, dir);
+      const target = resolved === undefined ? undefined : listed.get(host.realPath(resolved));
+
+      return target === index ? undefined : target;
+    },
   };
+}
 
-  for (const index of sources.keys()) {
-    if (!imported.has(index) && !placed.has(index)) {
-      write(index);
-    }
-  }
-  // Stylesheets that only import each other, which no other source reaches.
-  for (const index of sources.keys()) {
-    if (!placed.has(index)) {
-      write(index);
-    }
-  }
+// The imports a stylesheet writes, in order: what each names, as written, and its conditions.
+function importsIn(css: string): { request: string; conditions: string }[] {
+  return parse(css)
+    .filter((node) => node.kind === "statement" && /^\s*@import\b/i.test(node.text))
+    .map((node) => {
+      const match = IMPORT.exec((node as { text: string }).text);
 
-  return out.join("");
+      return { request: match === null ? "" : (match[2] ?? match[4] ?? ""), conditions: match?.[5] ?? "" };
+    });
+}
+
+// What an import names, without a query or a fragment.
+function pathOf(request: string): string {
+  return request.replace(/[?#][\s\S]*$/, "");
+}
+
+// A URL, as `https://…`, or a path from the site's root, which names no file to bundle.
+function isUrl(path: string): boolean {
+  return path === "" || SCHEME.test(path) || /^[/\\]/.test(path);
 }

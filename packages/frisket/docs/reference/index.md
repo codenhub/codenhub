@@ -176,11 +176,20 @@ export interface Config {
     readonly dropUnreferenced?: boolean | readonly UnreferencedKind[];
     readonly report?: string;
     readonly output?: string;
+    readonly bundle?: boolean;
     readonly pages?: readonly string[];
 }
 ```
 
 What a configuration file exports, and the plugins take. A key it does not declare fails the build, naming the key.
+
+#### Config › bundle
+
+```ts
+readonly bundle?: boolean;
+```
+
+Whether `frisket build` writes each file an `@import` it keeps reaches, a stylesheet or a package's, in the import's place, so the output imports nothing. A file `sources` does not list is written whole. `--bundle` turns it on too. The plugins ignore it, since Vite and a PostCSS pipeline bundle on their own. Defaults to `false`.
 
 #### Config › content
 

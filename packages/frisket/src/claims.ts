@@ -814,7 +814,7 @@ export function checkConfig(
   }
   checkKeys(config, label);
 
-  const { sources, content, output, pages, keep, languages, dropUnreferenced, report } = config as {
+  const { sources, content, output, pages, keep, languages, dropUnreferenced, report, bundle } = config as {
     sources?: unknown;
     content?: unknown;
     output?: unknown;
@@ -823,6 +823,7 @@ export function checkConfig(
     languages?: unknown;
     dropUnreferenced?: unknown;
     report?: unknown;
+    bundle?: unknown;
   };
 
   if (!Array.isArray(sources) || sources.length === 0) {
@@ -901,6 +902,11 @@ export function checkConfig(
   }
   if (dropUnreferenced !== undefined && typeof dropUnreferenced !== "boolean") {
     checkKinds(dropUnreferenced, label);
+  }
+  if (bundle !== undefined && typeof bundle !== "boolean") {
+    throw new Error(
+      `${label}: bundle is not true or false; write bundle: true to write each stylesheet an @import reaches in its place.`,
+    );
   }
   // `-` would name a file `-`, as `--output -` would, so it is refused the same way.
   if (output !== undefined && (typeof output !== "string" || output.trim() === "" || output.trim() === "-")) {

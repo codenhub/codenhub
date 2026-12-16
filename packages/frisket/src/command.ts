@@ -79,6 +79,8 @@ Options:
   --report <file>        Also write what was removed, and why, as JSON, in
                          place of the config's report. Not with a list of
                          configs.
+  --bundle               Write each file an @import reaches in its place, as
+                         bundle: true in the config does, for every config.
   --config <file>        Config file to read. Defaults to the first of
                          ${CONFIG_FILES.join(", ")}
                          in the current directory.
@@ -106,6 +108,8 @@ interface CommandOptions {
   keep: string[];
   shouldMinify: boolean;
   isWatching: boolean;
+  /** `--bundle`, which turns on each config's `bundle`. */
+  isBundling: boolean;
 }
 
 export async function run(argv: readonly string[], io: CliIo): Promise<number> {
@@ -123,9 +127,10 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
         io.stdout(line);
       }
     } else {
-      await buildAndTell(parsed, io);
+      const bundled = await buildAndTell(parsed, io);
+
       if (parsed.isWatching) {
-        await watchAndBuild(parsed, io);
+        await watchAndBuild(parsed, io, bundled);
       }
     }
 
@@ -137,17 +142,22 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   }
 }
 
-async function buildAndTell(options: CommandOptions, io: CliIo): Promise<void> {
+// Builds each config, returning the files each one's bundle read.
+async function buildAndTell(options: CommandOptions, io: CliIo): Promise<(readonly string[])[]> {
   const { entries } = await configsOf(options, io);
+  const bundled: (readonly string[])[] = [];
 
   for (const entry of entries) {
     // oxlint-disable-next-line no-await-in-loop -- one config at a time, so its lines stay together and a failure stops the rest
-    await buildEntryAndTell(options, entry, io);
+    bundled.push(await buildEntryAndTell(options, entry, io));
   }
+
+  return bundled;
 }
 
-async function buildEntryAndTell(options: CommandOptions, entry: Entry, io: CliIo): Promise<void> {
-  const { output, report, notices, kept } = await within(entry, () => buildFile(options, entry.config, io));
+// Builds one config, returning the files its bundle read.
+async function buildEntryAndTell(options: CommandOptions, entry: Entry, io: CliIo): Promise<readonly string[]> {
+  const { output, report, notices, kept, bundled } = await within(entry, () => buildFile(options, entry.config, io));
   const { size } = await fs.stat(output);
 
   for (const notice of notices) {
@@ -160,13 +170,20 @@ async function buildEntryAndTell(options: CommandOptions, entry: Entry, io: CliI
   for (const each of kept) {
     io.stdout(keptLine(each, io.cwd));
   }
+
+  return bundled;
 }
 
 /* Builds again on each change to a file the build read, until `io.signal`
    aborts. The config was loaded by the first build, and Node.js keeps it, so
    a change to it asks for a restart. Each config of a list builds again only
-   for a change in a folder it reads, one build at a time. */
-async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> {
+   for a change in a folder it reads, one build at a time, the folders of the
+   files its last bundle read included. */
+async function watchAndBuild(
+  options: CommandOptions,
+  io: CliIo,
+  firstBundled: readonly (readonly string[])[],
+): Promise<void> {
   const { entries, file: configFile, label } = await configsOf(options, io);
   // Every config's output and report, so that one config's write starts no build of another.
   const written = entries.flatMap(({ config }) => {
@@ -181,14 +198,17 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
 
   io.stdout("watching for changes; press Ctrl+C to stop.");
   await Promise.all(
-    entries.map(({ config }, index) =>
-      watch({
+    entries.map(({ config }, index) => {
+      let bundled = firstBundled[index] ?? [];
+
+      return watch({
         folders: [
           ...splitContent([...(config.content ?? []), ...options.content]).include.map((entry) =>
             folderOf(entry, io.cwd),
           ),
           ...config.sources.flatMap((source) => stylesheetOf(source)?.file ?? []).map((file) => path.dirname(file)),
         ],
+        read: () => bundled.map((file) => path.dirname(file)),
         written,
         // Watched once, so a change asks for a restart once.
         configFile: index === 0 ? configFile : undefined,
@@ -197,14 +217,14 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
           (building = building.then(async () => {
             try {
               // The config again, as the first build read it, with its stylesheets read afresh.
-              await buildEntryAndTell(options, (await configsOf(options, io)).entries[index]!, io);
+              bundled = await buildEntryAndTell(options, (await configsOf(options, io)).entries[index]!, io);
             } catch (error) {
               io.stderr(`${BIN}: ${error instanceof Error ? error.message : String(error)}`);
             }
           })),
         configChanged: () => io.stderr(`${BIN}: ${label!} changed; restart the command to use it.`),
-      }),
-    ),
+      });
+    }),
   );
 }
 
@@ -247,17 +267,20 @@ async function configsOf(
     CONFIG_FILES.some((name) => existsSync(path.join(io.cwd, name)));
 
   const keepOf = (config: CheckedConfig) => [...(config.keep ?? []), ...options.keep];
+  const bundled = (config: CheckedConfig): CheckedConfig => (options.isBundling ? { ...config, bundle: true } : config);
 
   if (!hasFile) {
     return {
-      entries: [{ config: { sources: named, keep: options.keep }, label: undefined }],
+      entries: [{ config: bundled({ sources: named, keep: options.keep }), label: undefined }],
       file: undefined,
       label: undefined,
     };
   }
 
   const other = `name it with --config, or name a stylesheet, as in ${BIN} build app.css`;
-  const { entries, isList, file, label } = await loadConfigs(options.config, io.cwd, other);
+  const loaded = await loadConfigs(options.config, io.cwd, other);
+  const { isList, file, label } = loaded;
+  const entries = loaded.entries.map((entry) => ({ ...entry, config: bundled(entry.config) }));
 
   if (isList) {
     const list = `${label} exports a list of configs, so`;
@@ -383,6 +406,7 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
       content: values.content ?? [],
       config: values.config,
       keep,
+      isBundling: values.bundle === true,
     };
   }
   if (count("pages") > 0) {
@@ -418,6 +442,7 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
     keep,
     shouldMinify: !values["no-minify"],
     isWatching: values.watch === true,
+    isBundling: values.bundle === true,
   };
 }
 
@@ -433,6 +458,7 @@ const OPTIONS = {
   output: { type: "string", short: "o" },
   config: { type: "string" },
   report: { type: "string" },
+  bundle: { type: "boolean" },
   "no-minify": { type: "boolean" },
   watch: { type: "boolean" },
   help: { type: "boolean" },
@@ -571,6 +597,7 @@ async function buildFile(
   report: { file: string; summary: string } | undefined;
   notices: readonly string[];
   kept: readonly Kept[];
+  bundled: readonly string[];
 }> {
   assertNodeVersion(io.nodeVersion);
 
@@ -593,7 +620,7 @@ async function buildFile(
     await reportOrFail(reportGiven!, () => assertReportReplaceable(reportFile));
   }
 
-  const { css, report, notices, kept } = await buildCss(config, {
+  const { css, report, notices, kept, bundled } = await buildCss(config, {
     entries,
     files: [],
     cwd: io.cwd,
@@ -607,7 +634,7 @@ async function buildFile(
 
   await writeOutput(css, output, given);
   if (reportFile === undefined || report === undefined) {
-    return { output, report: undefined, notices, kept };
+    return { output, report: undefined, notices, kept, bundled };
   }
   await reportOrFail(reportGiven!, () => writeReport(reportFile, report));
 
@@ -616,6 +643,7 @@ async function buildFile(
     report: { file: reportFile, summary: report.summary },
     notices,
     kept,
+    bundled,
   };
 }
 
@@ -798,6 +826,8 @@ async function buildCss(
   notices: readonly string[];
   /** How much of each plain stylesheet the trim kept. */
   kept: readonly Kept[];
+  /** Each file the bundle read. */
+  bundled: readonly string[];
 }> {
   assertNodeVersion(options.nodeVersion);
 
