@@ -6,7 +6,7 @@ order: 1
 
 # Declare routes
 
-Routes are a tree of `route()` calls passed to `createRouter`. Each one has a pattern, options, and, for a layout, its children after the options. The options are a `component` to render, with an `errorComponent` and a `pendingComponent` (from `hadar/react`); a `search` function or schema and a `params` parser; the `guard`, `preload`, `load`, and `action` hooks; and `notFound`, `staleTime`, and `acceptCrossSite`, which lets an action take a [form another site posts](forms.md#submissions-from-other-sites). The notes app grows into this:
+Routes are a tree of `route()` calls passed to `createRouter`: each has a pattern, options, and, for a layout, its children after the options. This page shows how to match URLs and read their params and search values, share a layout between pages, keep people out of a page with a guard, answer a URL that leads nowhere, and load a page's data before it renders. The notes app grows into this:
 
 ```ts
 import { createRouter, route } from "hadar";
@@ -36,6 +36,8 @@ export const router = createRouter({
   ],
 });
 ```
+
+The options that render, `component`, `errorComponent`, and `pendingComponent`, come from `hadar/react`, as [React](react.md) shows, and `action` and `acceptCrossSite` handle [forms](forms.md), including one [another site posts](forms.md#submissions-from-other-sites). The others have their sections below.
 
 ## Patterns
 
@@ -104,7 +106,7 @@ A child with the pattern `/` matches its parent's own URL: `/notes` renders `Not
 
 ### Groups
 
-Some layouts own no part of the URL: a signed-in area whose pages share a guard and a sidebar, or a marketing shell around `/about` and `/pricing`. `group(name, options, children)` is a level of the tree with a `component`, `guard`, `load`, and `preload`, and children whose patterns continue the group's parent, as if the group were not there. A children function receives `group` as its second argument:
+Some layouts own no part of the URL: a signed-in area whose pages share a guard and a sidebar, a marketing shell around `/about` and `/pricing`, or a root layout that loads what every page needs, whose home page then [reads its own data](react.md#reading-the-route) without a cast. `group(name, options, children)` is a level of the tree with a `component`, `guard`, `load`, and `preload`, and children whose patterns continue the group's parent, as if the group were not there. A children function receives `group` as its second argument:
 
 ```ts
 route("/", { component: Layout }, (route, group) => [
@@ -201,6 +203,25 @@ To send the user to another site on purpose, such as back to an OAuth client aft
 
 A guard is a convenience for the user, not access control. Anyone can change the code running in their browser, so the server must still refuse data the user may not see.
 
+### What a guard fetched
+
+A guard cannot hand the page what it fetched: what it returns is ignored. Two habits cover what that would be for. The session lives in an auth client passed as [`context`](#giving-hooks-the-apps-services), which keeps it, so the guard and the page's `load` ask the same client and the server is asked once:
+
+```ts
+route("/account", {
+  guard: async ({ context }) => {
+    if ((await context.auth.getSession()) === null) {
+      throw redirect("/login");
+    }
+  },
+  load: ({ context }) => context.auth.getSession(),
+});
+```
+
+The router does not watch the client, so call `router.invalidate()` after the user signs in or out.
+
+A record the page shows and that may be gone, such as a note, is fetched in `load`, which throws [`notFound()`](#pages-that-do-not-exist) when it is missing, rather than checked in a guard and fetched again in `load`. The page shows its error component instead of the catch-all, and a server that waits for [`settled`](server.md#status-codes-and-settled) still answers 404, with one request instead of two.
+
 ## Pages that do not exist
 
 Two things mean "not found", and the router handles both.
@@ -223,7 +244,7 @@ route("/notes/:id", {
 });
 ```
 
-From a `guard`, the URL falls through to the next route that matches it, such as the `/*` catch-all, as if this route's pattern had not matched; when nothing else does, the page has no routes, and `RouterProvider` renders nothing. From a `load` or an `action`, it reaches the route's [`errorComponent`](react.md#when-a-page-fails) as a `NotFound` error, which `isNotFound(error)` tells apart from a failure. Either way, a server rendering the page answers 404.
+From a `guard`, the URL falls through to the next route that matches it, such as the `/*` catch-all, as if this route's pattern had not matched; when nothing else does, the page has no routes, and `RouterProvider` renders nothing. From a `load` or an `action`, it reaches the route's [`errorComponent`](react.md#when-a-page-fails) as a `NotFound` error, which `isNotFound(error)` tells apart from a failure. `NotFound` is exported only as a type, for annotations, so `isNotFound` is the check. Either way, a server rendering the page answers 404.
 
 ## Loading ahead
 
@@ -314,7 +335,7 @@ route("/notes/:id", {
 });
 ```
 
-The `context` key of `Register` types it in every hook, and `createRouter` then requires it, unless the declared type includes `undefined`; without that key, hooks see it as `unknown`.
+The `context` key of `Register` types it in every hook, and `createRouter` then requires it, unless the declared type includes `undefined`; without that key, hooks see it as `unknown`. `CreateRouterOptions` types everything `createRouter` takes, such as for a function that builds the router for each request. A `state` key, such as `state: { saved?: string }`, types what history entries hold, as [Navigation](navigation.md#navigating-from-code) describes.
 
 ## Which route wins
 

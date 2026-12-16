@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 
 import type { Plugin } from "rolldown";
 import { parseAst } from "rolldown/parseAst";
@@ -16,12 +16,15 @@ type Known =
   | { kind: "obj"; props: Map<string, Known> }
   | { kind: "arr"; items: Known[] }
   | { kind: "objProto" }
+  // An argument read from a top-level `const` binding of the same module, forwarded by name.
+  | { kind: "ref"; name: string }
   | { kind: "unknown" };
 
 const UNDEF: Known = { kind: "undef" };
 const UNKNOWN: Known = { kind: "unknown" };
 const OBJ_PROTO: Known = { kind: "objProto" };
 const INTERNAL = "\0optimizer-specialize";
+const INTERNAL_PREFIX = "\0optimizer-specialize:";
 
 interface HelperFn {
   params: AnyNode[];
@@ -45,7 +48,7 @@ function truthiness(value: Known): boolean | undefined {
 }
 
 function strictEqual(left: Known, right: Known): boolean | undefined {
-  if (left.kind === "unknown" || right.kind === "unknown") {
+  if (left.kind === "unknown" || right.kind === "unknown" || left.kind === "ref" || right.kind === "ref") {
     return undefined;
   }
   if (left.kind === "undef" && right.kind === "undef") {
@@ -95,6 +98,10 @@ function bindPattern(
       env.set(pattern.name as string, value);
       return true;
     case "AssignmentPattern": {
+      // A forwarded binding may hold undefined at run time, which would select the default.
+      if (value.kind === "ref") {
+        return false;
+      }
       const resolved = value.kind === "undef" ? evalExpr(pattern.right as AnyNode, env, helpers, depth) : value;
       return bindPattern(pattern.left as AnyNode, resolved, env, helpers, depth);
     }
@@ -235,7 +242,7 @@ function evalExpr(node: AnyNode, env: Map<string, Known>, helpers: Map<string, H
         if (left.kind === "undef" || (left.kind === "prim" && left.value === null)) {
           return evalExpr(node.right as AnyNode, env, helpers, depth);
         }
-        return left.kind === "unknown" ? UNKNOWN : left;
+        return left.kind === "unknown" || left.kind === "ref" ? UNKNOWN : left;
       }
       const truth = truthiness(left);
       if (truth === undefined) {
@@ -373,6 +380,9 @@ function evalExpr(node: AnyNode, env: Map<string, Known>, helpers: Map<string, H
         if (objNode.type === "Identifier" && objNode.name === "Object" && !env.has("Object")) {
           if (method === "freeze" && args.length === 1) {
             const target = evalExpr(args[0], env, helpers, depth);
+            if (target.kind === "ref") {
+              return UNKNOWN;
+            }
             return target.kind === "emptyObj" ? { kind: "emptyObj", frozen: true } : target;
           }
           if (method === "keys" && args.length === 1) {
@@ -414,7 +424,7 @@ function evalExpr(node: AnyNode, env: Map<string, Known>, helpers: Map<string, H
           args.length === 1
         ) {
           const target = evalExpr(args[0], env, helpers, depth);
-          if (target.kind !== "unknown") {
+          if (target.kind !== "unknown" && target.kind !== "ref") {
             return { kind: "prim", value: target.kind === "arr" };
           }
         }
@@ -426,7 +436,7 @@ function evalExpr(node: AnyNode, env: Map<string, Known>, helpers: Map<string, H
           args.length === 1
         ) {
           const target = evalExpr(args[0], env, helpers, depth);
-          if (target.kind !== "unknown") {
+          if (target.kind !== "unknown" && target.kind !== "ref") {
             return {
               kind: "prim",
               value: target.kind === "prim" && typeof target.value === "number" && Number.isNaN(target.value),
@@ -664,6 +674,24 @@ function rewriteReturnExpr(
     if (failed) {
       return;
     }
+    // Substituting a value or a forwarded name into a write target would assign something else.
+    const written =
+      current.type === "AssignmentExpression"
+        ? (current.left as AnyNode)
+        : current.type === "UpdateExpression"
+          ? (current.argument as AnyNode)
+          : (current.type === "ForInStatement" || current.type === "ForOfStatement") &&
+              (current.left as AnyNode).type !== "VariableDeclaration"
+            ? (current.left as AnyNode)
+            : undefined;
+    if (written && written.type !== "MemberExpression") {
+      const targets = new Set<string>();
+      collectPatternBindingNames(written, targets);
+      if ([...targets].some((target) => !shadowed.has(target) && (env.has(target) || freshNames.has(target)))) {
+        failed = true;
+        return;
+      }
+    }
     if (shadowed.size === 0 && current.type === "ConditionalExpression") {
       const test = truthiness(evalExpr(current.test as AnyNode, env, helpers, 0));
       if (test !== undefined) {
@@ -727,6 +755,16 @@ function rewriteReturnExpr(
           simplified = true;
           return;
         }
+      }
+      if (known.kind === "ref") {
+        const replacement = parent?.type === "Property" && parent.shorthand ? `${name}: ${known.name}` : known.name;
+        const start = parent?.type === "Property" && parent.shorthand ? parent.start : current.start;
+        const end = parent?.type === "Property" && parent.shorthand ? parent.end : current.end;
+        edits.push({ start, end, replacement });
+        if (known.name !== name) {
+          simplified = true;
+        }
+        return;
       }
       failed = true;
       return;
@@ -806,31 +844,129 @@ function rewriteReturnExpr(
   return { text, simplified, usedFresh };
 }
 
+function collectRefs(value: Known, target: Set<string>): void {
+  if (value.kind === "ref") {
+    target.add(value.name);
+  } else if (value.kind === "obj") {
+    for (const item of value.props.values()) {
+      collectRefs(item, target);
+    }
+  } else if (value.kind === "arr") {
+    for (const item of value.items) {
+      collectRefs(item, target);
+    }
+  }
+}
+
+function mentions(node: unknown, names: ReadonlySet<string>): boolean {
+  if (!node || typeof node !== "object") {
+    return false;
+  }
+  if (Array.isArray(node)) {
+    return node.some((item) => mentions(item, names));
+  }
+  const current = node as AnyNode;
+  if (current.type === "Identifier" && names.has(current.name as string)) {
+    return true;
+  }
+  return Object.entries(current).some(([key, value]) => key !== "type" && mentions(value, names));
+}
+
 function deriveZeroArgHelper(
   name: string,
   fn: HelperFn,
   code: string,
   helpers: Map<string, HelperFn>,
+  consts: ReadonlySet<string>,
+  initialEnv?: Map<string, Known>,
+  depth = 0,
 ): string | undefined {
   if (fn.body.type !== "BlockStatement") {
     return undefined;
   }
-  const env = new Map<string, Known>();
-  if (fn.params.length === 1 && fn.params[0].type === "RestElement") {
-    if (!bindPattern(fn.params[0].argument as AnyNode, { kind: "arr", items: [] }, env, helpers, 0)) {
-      return undefined;
-    }
-  } else {
-    for (const param of fn.params) {
-      if (!bindPattern(param, UNDEF, env, helpers, 0)) {
+  const env = initialEnv ? new Map(initialEnv) : new Map<string, Known>();
+  if (!initialEnv) {
+    if (fn.params.length === 1 && fn.params[0].type === "RestElement") {
+      if (!bindPattern(fn.params[0].argument as AnyNode, { kind: "arr", items: [] }, env, helpers, 0)) {
         return undefined;
+      }
+    } else {
+      for (const param of fn.params) {
+        if (!bindPattern(param, UNDEF, env, helpers, 0)) {
+          return undefined;
+        }
+      }
+    }
+  }
+
+  const stmts = fn.body.body as AnyNode[];
+  // Inline `return target(...args)` so the target's body folds with the known arguments.
+  if (depth < 3 && stmts.length === 1 && stmts[0].type === "ReturnStatement" && stmts[0].argument) {
+    const arg = stmts[0].argument as AnyNode;
+    if (arg.type === "CallExpression" && !arg.optional && (arg.callee as AnyNode).type === "Identifier") {
+      const targetName = (arg.callee as AnyNode).name as string;
+      const target = !env.has(targetName) ? helpers.get(targetName) : undefined;
+      const callArgs = arg.arguments as AnyNode[];
+      if (target && !callArgs.some((a) => a.type === "SpreadElement")) {
+        const evaluated: Known[] = [];
+        // The derived helper takes no arguments, and a forwarded name must still mean the same binding inside it.
+        const reserved = new Set(["arguments"]);
+        let ok = true;
+        for (const callArg of callArgs) {
+          const val = evalExpr(callArg, env, helpers, 0);
+          if (val.kind !== "unknown") {
+            evaluated.push(val);
+            collectRefs(val, reserved);
+          } else if (
+            callArg.type === "Identifier" &&
+            !env.has(callArg.name as string) &&
+            consts.has(callArg.name as string)
+          ) {
+            evaluated.push({ kind: "ref", name: callArg.name as string });
+            reserved.add(callArg.name as string);
+          } else {
+            ok = false;
+            break;
+          }
+        }
+        if (ok && !mentions([target.params, target.body], reserved)) {
+          const targetEnv = new Map<string, Known>();
+          let bound = true;
+          for (let i = 0; i < target.params.length; i++) {
+            const param = target.params[i];
+            if (param.type === "RestElement") {
+              bound = bindPattern(
+                param.argument as AnyNode,
+                { kind: "arr", items: evaluated.slice(i) },
+                targetEnv,
+                helpers,
+                0,
+              );
+              break;
+            }
+            const value = i < evaluated.length ? evaluated[i] : UNDEF;
+            if (!bindPattern(param, value, targetEnv, helpers, 0)) {
+              bound = false;
+              break;
+            }
+          }
+          if (bound) {
+            const derived = deriveZeroArgHelper(name, target, code, helpers, consts, targetEnv, depth + 1);
+            if (derived) {
+              return derived;
+            }
+          }
+        }
       }
     }
   }
 
   const freshDecls = new Map<string, string>();
+  const keptDecls: { name: string; expr: string }[] = [];
+  const keptNames = new Set<string>();
+  const keptUsedFresh = new Set<string>();
+  let keptSimplified = false;
   let eliminated = false;
-  const stmts = fn.body.body as AnyNode[];
   let returnStmt: AnyNode | undefined;
 
   for (const stmt of stmts) {
@@ -839,6 +975,28 @@ function deriveZeroArgHelper(
         const init = decl.init as AnyNode | null;
         const val = init ? evalExpr(init, env, helpers, 0) : UNDEF;
         if (val.kind === "unknown") {
+          if (stmt.kind === "const" && (decl.id as AnyNode).type === "Identifier" && init && eliminated) {
+            const localName = (decl.id as AnyNode).name as string;
+            const currentFresh = new Set([...freshDecls.keys(), ...keptNames]);
+            const rewrittenInit = rewriteReturnExpr(init, code, env, currentFresh, helpers);
+            if (rewrittenInit) {
+              keptDecls.push({ name: localName, expr: rewrittenInit.text });
+              keptNames.add(localName);
+              // Opaque, not deleted, so the local still shadows a same-named helper.
+              env.set(localName, UNKNOWN);
+              for (const used of rewrittenInit.usedFresh) {
+                keptUsedFresh.add(used);
+                // Unknown code may mutate a fresh object it received, so stop folding reads of it.
+                if (freshDecls.has(used)) {
+                  env.set(used, UNKNOWN);
+                }
+              }
+              if (rewrittenInit.simplified) {
+                keptSimplified = true;
+              }
+              continue;
+            }
+          }
           return undefined;
         }
         if (init?.type === "CallExpression") {
@@ -907,23 +1065,27 @@ function deriveZeroArgHelper(
   if (!returnStmt) {
     return undefined;
   }
-  const freshNames = new Set(freshDecls.keys());
+  const freshNames = new Set([...freshDecls.keys(), ...keptNames]);
   const rewritten = rewriteReturnExpr(returnStmt.argument as AnyNode, code, env, freshNames, helpers);
-  if (!rewritten || (!eliminated && !rewritten.simplified)) {
+  if (!rewritten || (!eliminated && !rewritten.simplified && !keptSimplified)) {
     return undefined;
   }
-  const prelude = [...freshDecls.entries()]
-    .filter(([k]) => rewritten.usedFresh.has(k))
-    .map(([k, expr]) => `const ${k} = ${expr};`)
-    .join(" ");
+  const usedFresh = new Set([...rewritten.usedFresh, ...keptUsedFresh]);
+  const preludeParts = [
+    ...[...freshDecls.entries()].filter(([k]) => usedFresh.has(k)).map(([k, expr]) => `const ${k} = ${expr};`),
+    ...keptDecls.map(({ name: k, expr }) => `const ${k} = ${expr};`),
+  ];
+  const prelude = preludeParts.join(" ");
   return `export function __specialize_${name}(){${prelude ? `${prelude} ` : ""}return ${rewritten.text};}`;
 }
+
+export type SpecializedTarget = string | { internalId: string; helperName: string };
 
 /** Only visit top-level expressions with no intervening scope that could shadow the import. */
 export function specializeCalls(
   code: string,
   packageName = "@codenhub/validation",
-  names: ReadonlyMap<string, string> = new Map([
+  names: ReadonlyMap<string, SpecializedTarget> = new Map([
     ["string", "__emptyString"],
     ["number", "__emptyNumber"],
   ]),
@@ -959,7 +1121,8 @@ export function specializeCalls(
       if (!node.optional && node.arguments.length === 0 && node.callee.type === "Identifier") {
         const factory = imports.get(node.callee.name);
         if (factory) {
-          let replacement = bindings.get(factory) ?? names.get(factory)!;
+          const target = names.get(factory)!;
+          let replacement = bindings.get(factory) ?? (typeof target === "string" ? target : target.helperName);
           while (code.includes(replacement)) {
             replacement += "_";
           }
@@ -1001,7 +1164,18 @@ export function specializeCalls(
   if (!edits.length) {
     return;
   }
-  const bindingsList = [...bindings].map(([factory, local]) => names.get(factory) + " as " + local);
+  const byModule = new Map<string, string[]>();
+  for (const [factory, local] of bindings) {
+    const target = names.get(factory)!;
+    const internalId = typeof target === "string" ? INTERNAL : target.internalId;
+    const helperName = typeof target === "string" ? target : target.helperName;
+    const list = byModule.get(internalId) ?? [];
+    list.push(helperName + " as " + local);
+    byModule.set(internalId, list);
+  }
+  const importLines = [...byModule.entries()].map(
+    ([internalId, specifiers]) => "\nimport {" + specifiers.join() + "} from " + JSON.stringify(internalId) + ";",
+  );
   let text = "";
   let offset = 0;
   for (const { start, end, replacement } of edits) {
@@ -1009,101 +1183,302 @@ export function specializeCalls(
     offset = end;
   }
   return {
-    code: text + code.slice(offset) + "\nimport {" + bindingsList.join() + "} from " + JSON.stringify(INTERNAL) + ";",
+    code: text + code.slice(offset) + importLines.join(""),
     calls: edits.map((edit) => edit.factory),
   };
 }
 
-function inspectEntry(code: string) {
-  const body = parseAst(code).body;
-  const exposed: string[] = [];
-  const helpers = new Map<string, HelperFn>();
-  for (const statement of body) {
-    if (statement.type === "ExportNamedDeclaration" && !statement.source && !statement.declaration) {
-      for (const { local, exported } of statement.specifiers) {
-        if (exported.type !== "Identifier" || local.type !== "Identifier" || local.name !== exported.name) {
-          return;
+interface ModuleInfo {
+  file: string;
+  code: string;
+  helpers: Map<string, HelperFn>;
+  consts: Set<string>;
+  localExports: Map<string, string>;
+  reexports: Map<string, { source: string; imported: string }>;
+  starReexports: string[];
+  allExportNames: string[];
+  hasDefault: boolean;
+}
+
+function collectFunctionHelper(decl: AnyNode, helpers: Map<string, HelperFn>): void {
+  if (decl.type === "FunctionDeclaration" && decl.id && !decl.async && !decl.generator) {
+    helpers.set((decl.id as AnyNode).name as string, {
+      params: decl.params as AnyNode[],
+      body: decl.body as AnyNode,
+    });
+  } else if (decl.type === "VariableDeclaration" && decl.kind === "const") {
+    for (const item of decl.declarations as AnyNode[]) {
+      if ((item.id as AnyNode).type === "Identifier" && item.init) {
+        const init = item.init as AnyNode;
+        if (
+          (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") &&
+          !init.async &&
+          !init.generator
+        ) {
+          helpers.set((item.id as AnyNode).name as string, {
+            params: init.params as AnyNode[],
+            body: init.body as AnyNode,
+          });
         }
-        exposed.push(exported.name);
       }
-      continue;
     }
-    if (statement.type.startsWith("Export") || statement.type === "ImportDeclaration") {
-      return;
-    }
-    if (statement.type === "FunctionDeclaration" && statement.id && !statement.async && !statement.generator) {
-      helpers.set(statement.id.name, {
-        params: statement.params as unknown as AnyNode[],
-        body: statement.body as unknown as AnyNode,
-      });
-    } else if (statement.type === "VariableDeclaration" && statement.kind === "const") {
-      for (const decl of statement.declarations) {
-        if (decl.id.type === "Identifier" && decl.init) {
-          const init = decl.init as unknown as AnyNode;
-          if (
-            (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") &&
-            !init.async &&
-            !init.generator
-          ) {
-            helpers.set(decl.id.name, {
-              params: init.params as AnyNode[],
-              body: init.body as AnyNode,
-            });
+  }
+}
+
+async function inspectModule(file: string): Promise<ModuleInfo | undefined> {
+  let raw: string;
+  try {
+    raw = await readFile(file, "utf8");
+  } catch {
+    return undefined;
+  }
+  const code = raw.replaceAll("\r\n", "\n");
+  if (code.includes("import.meta")) {
+    return undefined;
+  }
+  let body: Statements;
+  try {
+    body = parseAst(code).body;
+  } catch {
+    return undefined;
+  }
+  const helpers = new Map<string, HelperFn>();
+  const imports = new Map<string, { source: string; imported: string }>();
+  const localExports = new Map<string, string>();
+  const reexports = new Map<string, { source: string; imported: string }>();
+  const starReexports: string[] = [];
+  const allExportNames = new Set<string>();
+  const consts = new Set<string>();
+  let hasDefault = false;
+
+  for (const statement of body) {
+    if (statement.type === "ImportDeclaration") {
+      const source = statement.source.value;
+      if (typeof source === "string" && source.startsWith(".")) {
+        for (const spec of statement.specifiers) {
+          if (spec.type === "ImportSpecifier" && spec.imported.type === "Identifier") {
+            imports.set(spec.local.name, { source, imported: spec.imported.name });
           }
         }
       }
+      continue;
+    }
+    if (statement.type === "ExportAllDeclaration") {
+      const source = statement.source.value;
+      if (typeof source !== "string") {
+        return undefined;
+      }
+      if (statement.exported) {
+        // `export * as name` is one named export, which the facade forwards from the copy.
+        if (statement.exported.type !== "Identifier") {
+          return undefined;
+        }
+        allExportNames.add(statement.exported.name);
+      } else {
+        starReexports.push(source);
+      }
+      continue;
+    }
+    if (statement.type === "ExportDefaultDeclaration") {
+      hasDefault = true;
+      continue;
+    }
+    if (statement.type === "ExportNamedDeclaration") {
+      // The facade lists every name the module exports, so one it cannot spell would drop an export.
+      if (statement.specifiers.some(({ exported }) => exported.type !== "Identifier")) {
+        return undefined;
+      }
+      if (statement.source) {
+        const source = statement.source.value;
+        for (const { local, exported } of statement.specifiers) {
+          if (exported.type !== "Identifier") {
+            continue;
+          }
+          allExportNames.add(exported.name);
+          if (typeof source === "string" && source.startsWith(".") && local.type === "Identifier") {
+            reexports.set(exported.name, { source, imported: local.name });
+          }
+        }
+      } else if (statement.declaration) {
+        const decl = statement.declaration as unknown as AnyNode;
+        collectFunctionHelper(decl, helpers);
+        if ((decl.type === "FunctionDeclaration" || decl.type === "ClassDeclaration") && decl.id) {
+          const name = (decl.id as AnyNode).name as string;
+          localExports.set(name, name);
+          allExportNames.add(name);
+        } else if (decl.type === "VariableDeclaration") {
+          const declared = new Set<string>();
+          for (const item of decl.declarations as AnyNode[]) {
+            collectPatternBindingNames(item.id as AnyNode, declared);
+          }
+          for (const name of declared) {
+            localExports.set(name, name);
+            allExportNames.add(name);
+            if (decl.kind === "const") {
+              consts.add(name);
+            }
+          }
+        }
+      } else {
+        for (const { local, exported } of statement.specifiers) {
+          if (exported.type !== "Identifier" || local.type !== "Identifier") {
+            continue;
+          }
+          allExportNames.add(exported.name);
+          const imported = imports.get(local.name);
+          if (imported) {
+            reexports.set(exported.name, imported);
+          } else {
+            localExports.set(exported.name, local.name);
+          }
+        }
+      }
+      continue;
+    }
+    collectFunctionHelper(statement as unknown as AnyNode, helpers);
+    if (statement.type === "VariableDeclaration" && statement.kind === "const") {
+      for (const item of statement.declarations) {
+        collectPatternBindingNames(item.id as unknown as AnyNode, consts);
+      }
     }
   }
-  return exposed.length ? { exposed, helpers } : undefined;
+  return {
+    file,
+    code,
+    helpers,
+    consts,
+    localExports,
+    reexports,
+    starReexports,
+    allExportNames: [...allExportNames],
+    hasDefault,
+  };
 }
 
-/** Hide derived zero-arg helpers behind a facade so namespace imports keep exactly their original keys. */
+/** Hide derived zero-arg helpers behind facades so namespace imports keep exactly their original keys. */
 export async function planSpecialization(file: string, packageName = "@codenhub/validation", sideEffectFree = false) {
-  const code = (await readFile(file, "utf8")).replaceAll("\r\n", "\n");
-  if (code.includes("import.meta")) {
+  const entryPath = resolve(file);
+  const modules = new Map<string, ModuleInfo | undefined>();
+  const pending = new Map<string, Promise<ModuleInfo | undefined>>();
+  function loadModule(abs: string): Promise<ModuleInfo | undefined> {
+    let loading = pending.get(abs);
+    if (!loading) {
+      loading = (async () => {
+        const mod = await inspectModule(abs);
+        modules.set(abs, mod);
+        return mod;
+      })();
+      pending.set(abs, loading);
+    }
+    return loading;
+  }
+  async function resolveExports(
+    target: string,
+    visited = new Set<string>(),
+  ): Promise<Map<string, { file: string; localName: string }>> {
+    const abs = resolve(target);
+    if (visited.has(abs)) {
+      return new Map();
+    }
+    visited.add(abs);
+    const mod = await loadModule(abs);
+    if (!mod) {
+      return new Map();
+    }
+    const result = new Map<string, { file: string; localName: string }>();
+    for (const [exported, localName] of mod.localExports) {
+      result.set(exported, { file: abs, localName });
+    }
+    const named = [...mod.reexports];
+    const stars = mod.starReexports.filter((source) => source.startsWith("."));
+    const [namedExports, starExports] = await Promise.all([
+      Promise.all(named.map(([, { source }]) => resolveExports(resolve(dirname(abs), source), new Set(visited)))),
+      Promise.all(stars.map((source) => resolveExports(resolve(dirname(abs), source), new Set(visited)))),
+    ]);
+    for (const [i, [exported, { imported }]] of named.entries()) {
+      const found = namedExports[i].get(imported);
+      if (found) {
+        result.set(exported, found);
+      }
+    }
+    for (const subExports of starExports) {
+      for (const [exported, targetInfo] of subExports) {
+        if (!result.has(exported)) {
+          result.set(exported, targetInfo);
+        }
+      }
+    }
+    return result;
+  }
+
+  const exportsMap = await resolveExports(entryPath);
+  if (!exportsMap.size) {
     return;
   }
-  const entry = inspectEntry(code);
-  if (!entry) {
-    return;
-  }
-  const specialized = new Map<string, string>();
-  const helperDefs: string[] = [];
-  for (const name of entry.exposed) {
-    const fn = entry.helpers.get(name);
+  const specialized = new Map<string, { internalId: string; helperName: string }>();
+  const helpersByModule = new Map<string, string[]>();
+  for (const [exportedName, { file: defFile, localName }] of exportsMap) {
+    const mod = modules.get(defFile);
+    if (!mod) {
+      continue;
+    }
+    const fn = mod.helpers.get(localName);
     if (!fn) {
       continue;
     }
-    const helperName = `__specialize_${name}`;
-    if (code.includes(helperName)) {
+    const helperName = `__specialize_${exportedName}`;
+    if (mod.code.includes(helperName)) {
       continue;
     }
-    const derived = deriveZeroArgHelper(name, fn, code, entry.helpers);
+    const derived = deriveZeroArgHelper(exportedName, fn, mod.code, mod.helpers, mod.consts);
     if (derived) {
-      specialized.set(name, helperName);
-      helperDefs.push(derived);
+      const internalId = INTERNAL_PREFIX + defFile;
+      specialized.set(exportedName, { internalId, helperName });
+      const list = helpersByModule.get(defFile) ?? [];
+      list.push(derived);
+      helpersByModule.set(defFile, list);
     }
   }
   if (!specialized.size) {
     return;
   }
-  const helperCode = "\n" + helperDefs.join("\n");
+  const internalCodes = new Map<string, string>();
+  const facades = new Map<string, string>();
+  for (const [defFile, defs] of helpersByModule) {
+    const mod = modules.get(defFile)!;
+    const internalId = INTERNAL_PREFIX + defFile;
+    internalCodes.set(internalId, mod.code + "\n" + defs.join("\n"));
+    const facadeParts: string[] = [];
+    if (mod.allExportNames.length) {
+      facadeParts.push("export {" + mod.allExportNames.join() + "} from " + JSON.stringify(internalId) + ";");
+    }
+    if (mod.hasDefault) {
+      facadeParts.push("export {default} from " + JSON.stringify(internalId) + ";");
+    }
+    for (const src of mod.starReexports) {
+      facadeParts.push("export * from " + JSON.stringify(src) + ";");
+    }
+    facades.set(defFile, facadeParts.join("\n"));
+  }
   const calls: string[] = [];
   const plugin: Plugin = {
     name: "static-specialize",
-    resolveId(id) {
-      if (id !== INTERNAL) {
-        return null;
+    async resolveId(id, importer) {
+      if (id.startsWith(INTERNAL_PREFIX)) {
+        return sideEffectFree ? { id, moduleSideEffects: false } : id;
       }
-      return sideEffectFree ? { id: INTERNAL, moduleSideEffects: false } : INTERNAL;
+      if (importer?.startsWith(INTERNAL_PREFIX)) {
+        const realImporter = importer.slice(INTERNAL_PREFIX.length);
+        return this.resolve(id, realImporter, { skipSelf: true });
+      }
+      return null;
     },
     load(id) {
-      if (id === INTERNAL) {
-        return code + helperCode;
+      if (internalCodes.has(id)) {
+        return internalCodes.get(id)!;
       }
-      return resolve(id) === resolve(file)
-        ? "export {" + entry.exposed.join() + "} from " + JSON.stringify(INTERNAL) + ";"
-        : null;
+      const facade = facades.get(resolve(id));
+      return facade ?? null;
     },
     transform(source, id) {
       if (id.startsWith("\0") || !/\.m?js$/u.test(id) || id.replaceAll("\\", "/").includes("/node_modules/")) {

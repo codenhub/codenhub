@@ -91,7 +91,7 @@ it("keeps real Validation results, metadata and fresh identities across speciali
     const app = { file: main, id: "signup" };
     const analysis = await analyzeApplication(app, project, project);
     const leaves = analysis.candidates.find((candidate) => candidate.kind === "specialize")!;
-    expect(leaves.calls).toEqual(["number", "string"]);
+    expect(leaves.calls).toEqual(["email", "number", "string"]);
     await writeFile(
       main,
       (await readFile(example, "utf8")) +
@@ -100,7 +100,7 @@ it("keeps real Validation results, metadata and fresh identities across speciali
     );
     const [original] = await bundleApplication(main, project);
     const [candidate] = await bundleApplication(main, project, [plan.plugin]);
-    expect(plan.calls.sort()).toEqual(["number", "number", "string", "string", "string"]);
+    expect(plan.calls.sort()).toEqual(["email", "number", "number", "string", "string", "string"]);
     expect(candidate.code.length).toBeLessThan(original.code.length);
     const load = (code: string) =>
       import(/* @vite-ignore */ "data:text/javascript;base64," + Buffer.from(code).toString("base64"));
@@ -201,6 +201,158 @@ it("refuses unsound specialization for side-effecting locals, prototype lookups,
       ].join("\n"),
     );
     expect(await planSpecialization(lib, "demo-lib", true)).toBeUndefined();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+const loadModule = (code: string) =>
+  import(/* @vite-ignore */ "data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+
+it("specializes zero-argument factories defined behind multi-file barrel entries", async () => {
+  const root = await mkdtemp(join(tmpdir(), "multifile-specialize-"));
+  try {
+    await writeFile(
+      join(root, "check.js"),
+      [
+        "export function heavyCheck(opts) {",
+        '  if (opts.mode !== "fast") throw new Error("heavy validation payload ".repeat(12));',
+        "}",
+      ].join("\n"),
+    );
+    await writeFile(
+      join(root, "widget.js"),
+      [
+        'import { heavyCheck } from "./check.js";',
+        'export * as checks from "./check.js";',
+        "function buildWidget(opts, tag) {",
+        "  if (opts !== undefined) {",
+        "    heavyCheck(opts);",
+        "  }",
+        '  const label = tag + ":" + (opts === undefined ? "fast" : opts.mode);',
+        "  return { label };",
+        "}",
+        "const DEFAULT_TAG = 'w';",
+        "export function createWidget(options) {",
+        "  return buildWidget(options, DEFAULT_TAG);",
+        "}",
+      ].join("\n"),
+    );
+    const entry = join(root, "index.js");
+    await writeFile(
+      entry,
+      'import { createWidget } from "./widget.js";\nexport { createWidget };\nexport * from "./widget.js";\n',
+    );
+    const appFile = join(root, "app.mjs");
+    await writeFile(appFile, 'import { createWidget } from "demo-multi";\nexport const w = createWidget();\n');
+    const project = { name: "demo-multi", entries: { ".": { root, file: entry, sideEffectFree: true } } };
+    const analysis = await analyzeApplication({ id: "multi", file: appFile }, project, project);
+    const spec = analysis.candidates.find((c) => c.kind === "specialize");
+    expect(spec).toBeDefined();
+    expect(spec!.calls).toEqual(["createWidget"]);
+    expect(spec!.delta.initial.minified).toBeLessThan(0);
+
+    // A namespace import keeps the original export beside the derived helper, with the same keys.
+    await writeFile(
+      appFile,
+      [
+        'import * as api from "demo-multi";',
+        'import { createWidget } from "demo-multi";',
+        "export const keys = Object.keys(api), checkKeys = Object.keys(api.checks), w = createWidget();",
+      ].join("\n"),
+    );
+    const plan = (await planSpecialization(entry, "demo-multi", true))!;
+    const [original] = await bundleApplication(appFile, project);
+    const [candidate] = await bundleApplication(appFile, project, [plan.plugin]);
+    expect(plan.calls).toEqual(["createWidget"]);
+    const before = await loadModule(original.code);
+    const after = await loadModule(candidate.code);
+    expect(after.keys).toEqual(["checks", "createWidget"]);
+    expect(after.keys).toEqual(before.keys);
+    expect(after.checkKeys).toEqual(before.checkKeys);
+    expect(after.w).toEqual({ label: "w:fast" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("keeps zero-argument results when a derivation meets forwarded names, escapes and writes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hazard-specialize-"));
+  try {
+    const lib = join(root, "lib.js");
+    await writeFile(
+      lib,
+      [
+        'function check(opts) { if (opts.bad) throw new Error("bad options ".repeat(12)); }',
+        "const TAG = 't';",
+        "const UNSET = undefined;",
+        "const NOTHING = null;",
+        "const LABEL = 'outer';",
+        "function withDefault(opts, tag = 'd') { if (opts !== undefined) check(opts); return { tag }; }",
+        "export function defaults(o) { return withDefault(o, UNSET); }",
+        "function nullish(opts, tag) { if (opts !== undefined) check(opts); const t = tag ?? 'fallback'; return { t }; }",
+        "export function coalesce(o) { return nullish(o, NOTHING); }",
+        "function shadow(opts, label) {",
+        "  if (opts !== undefined) check(opts);",
+        "  return { f: () => { const LABEL = 'inner'; return label + LABEL; } };",
+        "}",
+        "export function shadowed(o) { return shadow(o, LABEL); }",
+        "function counts(opts, tag) { if (opts !== undefined) check(opts); return { n: arguments.length, tag }; }",
+        "export function argc(o) { return counts(o, TAG); }",
+        "function writes(opts, tag) { if (opts !== undefined) check(opts); return { f: () => { tag = tag + '!'; return tag; } }; }",
+        "export function writer(o) { return writes(o, TAG); }",
+        "function fill(target) { target.filled = true; return 1; }",
+        "export function escape(opts) {",
+        "  if (opts !== undefined) check(opts);",
+        "  const box = {};",
+        "  const n = fill(box);",
+        "  return { filled: box.filled === true ? 'yes' : 'no', n };",
+        "}",
+        "function helperFn() { return 'module'; }",
+        "function makeLocal() { return () => 'local'; }",
+        "export function localShadow(opts) {",
+        "  if (opts !== undefined) check(opts);",
+        "  const helperFn = makeLocal();",
+        "  const v = helperFn() === 'module' ? 'module' : 'local';",
+        "  return { v };",
+        "}",
+        "function plain(opts, tag) { if (opts !== undefined) check(opts); return { tag }; }",
+        "export function safe(o) { return plain(o, TAG); }",
+        "let current = 'a';",
+        "function bump() { current = 'b'; return 1; }",
+        "function snapshot(opts, value) { if (opts !== undefined) check(opts); const n = bump(); return { value, n }; }",
+        "export function live(o) { return snapshot(o, current); }",
+      ].join("\n"),
+    );
+    const appFile = join(root, "app.mjs");
+    await writeFile(
+      appFile,
+      [
+        'import { defaults, coalesce, shadowed, argc, writer, escape, localShadow, safe, live } from "demo-hazard";',
+        "export const results = [defaults(), coalesce(), shadowed().f(), argc(), escape(), localShadow(), safe(), live()];",
+        "export const written = (() => { try { return writer().f(); } catch (error) { return error.name; } })();",
+      ].join("\n"),
+    );
+    const project = { name: "demo-hazard", entries: { ".": { root, file: lib, sideEffectFree: true } } };
+    const plan = (await planSpecialization(lib, "demo-hazard", true))!;
+    const [original] = await bundleApplication(appFile, project);
+    const [candidate] = await bundleApplication(appFile, project, [plan.plugin]);
+    expect(plan.calls).toContain("safe");
+    const before = await loadModule(original.code);
+    const after = await loadModule(candidate.code);
+    expect(before.results).toEqual([
+      { tag: "d" },
+      { t: "fallback" },
+      "outerinner",
+      { n: 2, tag: "t" },
+      { filled: "yes", n: 1 },
+      { v: "local" },
+      { tag: "t" },
+      { value: "a", n: 1 },
+    ]);
+    expect(before.written).toBe("t!");
+    expect(after.results).toEqual(before.results);
+    expect(after.written).toBe(before.written);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

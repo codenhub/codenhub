@@ -10,7 +10,7 @@ This page covers what happens around a navigation: starting one from code, loadi
 
 ## Navigating from code
 
-`router.navigate(pattern, options)`, which [`useNavigate()`](react.md#navigating-from-code) returns in React, takes the same pattern, `params`, `search`, and `hash` as `<Link>`, plus `replace`, `state`, and `background`. `params` and `search` may be functions of the current values, as in `search: (search) => ({ ...search, page: 2 })`:
+`router.navigate(pattern, options)`, which [`useNavigate()`](react.md#navigating-from-code) returns in React, takes the same pattern, `params`, `search`, and `hash` as `<Link>`, plus `replace`, `state`, and `background`, which `NavigateOptions<typeof router, "/notes/:id">` types, such as for a helper that passes them on. `params` and `search` may be functions of the current values, as in `search: (search) => ({ ...search, page: 2 })`:
 
 ```ts
 const isDone = await router.navigate("/notes/:id", { params: { id: "42" }, replace: true });
@@ -18,7 +18,7 @@ const isDone = await router.navigate("/notes/:id", { params: { id: "42" }, repla
 
 It resolves to `true` once the navigation finishes, after the new page has rendered, and to `false` when the navigation did not happen: a blocker held it, or a newer navigation replaced it. It rejects with a `RouterError` for a mistake in the call: `router.invalid_target` when the URL cannot be built, such as an empty required param or a search value that is an object, and `router.no_navigation` where there is no history to navigate, such as on a server. It also rejects with a `subscribe` listener's own error when that listener throws or rejects while the new page renders. A navigation the router leaves to the browser, to a URL no route matches, does not settle while the browser loads the new document. When the server answers with a download or a `204 No Content`, the page stays as it was, `pending` stays `null`, and the promise resolves to `false` once the next navigation starts, in every browser and in the History API fallback.
 
-`state` is stored with the new history entry, and the page reads it back as `location.state`, from `router.getState()` or [`useRouterState()`](react.md#reading-the-route), such as a "note saved" message that should not live in the URL. It stays with its entry, so Back to that entry shows it again, and a navigation to the same URL with new state shows the new state. The browser copies it into the history entry, so it must be something [`structuredClone`](https://developer.mozilla.org/en-US/docs/Web/API/Window/structuredClone) accepts. It is `undefined` in a location that is not a history entry's, such as one `router.match()` or a server built. `background` opens the page as a [modal](react.md#modals) over the current one.
+`state` is stored with the new history entry, and the page reads it back as `location.state`, from `router.getState()` or [`useRouterState()`](react.md#reading-the-route), such as a "note saved" message that should not live in the URL. Its type is the `state` key of [`Register`](routes.md#giving-hooks-the-apps-services), which links, `navigate`, and `location.state` share and `RegisteredState` names, or `unknown` without that key. The router never checks the value, and an entry saved before a deploy may hold an older shape, so read it as you would stored data. It stays with its entry, so Back to that entry shows it again, and a navigation to the same URL with new state shows the new state. The browser copies it into the history entry, so it must be something [`structuredClone`](https://developer.mozilla.org/en-US/docs/Web/API/Window/structuredClone) accepts. It is `undefined` in a location that is not a history entry's, such as one `router.match()` or a server built. `background` opens the page as a [modal](react.md#modals) over the current one.
 
 To send someone back to a URL the app stored, such as the page they were on before signing in, give `router.navigate` a `URL` instead of a pattern, with the same `replace`, `state`, and `background` options. The router handles it like a link to that URL, and leaves it to the browser, which loads it from the server, when no route matches. Resolve the stored value against the page first: a crafted link could point anywhere, and a prefix check is not enough, since browsers read `/\evil.example` as another host. A `URL` on another origin rejects with `router.invalid_target`, so check the origin first and fall back to a page of your own:
 
@@ -34,7 +34,7 @@ if (returnTo.origin === location.origin) {
 
 To leave for another site on purpose, call `location.assign(url)`; a guard or an action uses [`redirect(url, { external: true })`](routes.md#guards-and-redirects).
 
-Patterns stay the way to navigate inside the app, since a typo in a pattern is a type error and a typo in a URL is not.
+Patterns stay the way to navigate inside the app, since a typo in a pattern is a type error and a typo in a URL is not. One shows up in your editor, the other in a support ticket.
 
 A navigation to the URL already on screen replaces its history entry, as a link to it does, so Back does not land on the same page twice.
 
@@ -113,9 +113,9 @@ function NoteEditor() {
 }
 ```
 
-`proceed()` runs the navigation again past every blocker; `cancel()` drops it. Either way, `blocked` goes back to `null`. Each `useBlocker` returns only the navigations its own `when` held, so two forms on one page each show their dialog only when they are the one with unsaved changes. Without React, `router.block(blocker)` registers a blocker, returns a function that removes it, and the held navigation is `router.getState().blocked`.
+The held navigation, a `BlockedNavigation`, has the destination as `url`; `proceed()` runs the navigation again past every blocker, and `cancel()` drops it. Either way, `blocked` goes back to `null`. Each `useBlocker` returns only the navigations its own `when` held, so two forms on one page each show their dialog only when they are the one with unsaved changes. Without React, `router.block(blocker)` registers a blocker, returns a function that removes it, and the held navigation is `router.getState().blocked`.
 
-Instead of a boolean, `when` can be a function of the destination `URL`, deciding per navigation, such as letting the editor's own tabs through:
+Instead of a boolean, `when` can be a function of the destination `URL`, a `Blocker` as `router.block` takes, deciding per navigation, such as letting the editor's own tabs through:
 
 ```ts
 useBlocker((destination) => isDirty && !/^\/notes\/42(\/|$)/.test(destination?.pathname ?? ""));
@@ -123,7 +123,7 @@ useBlocker((destination) => isDirty && !/^\/notes\/42(\/|$)/.test(destination?.p
 
 A link to another site or outside the base path is held too, with its URL as the destination. A form the router handles, one posting to a route with an [`action`](forms.md), is held like a link, and `proceed()` sends it again with the data the user typed. The destination is `null` when the browser is leaving the page without telling the router where to: the tab closing, the reload button, an address typed in, or a form the router does not handle. A page being left that way cannot show its own dialog, so while a blocker returns `true` for `null`, the browser shows its own "Leave site?" prompt. The router listens for that only while a blocker is registered, so pages without one stay eligible for the browser's back-forward cache.
 
-A navigation to the page on screen, with the same path and query, is never held, since the page stays mounted and nothing typed is lost: `router.reload()`, `router.invalidate()`, a form posting to the page's own action, such as the editor's Save, and a link to the URL already open. A change of fragment alone is never held either. When a guard redirects such a navigation to another page, such as the editor's Save to the login page once the session expired, blockers are asked about the redirect, since it leaves the page. So `useBlocker(isDirty)` lets the editor save and load its data again while `isDirty` is still `true`, and holds the navigation that follows if the app navigates before clearing it. Clear it before navigating away after a save, and keep in mind that React state changes only on the next render: `setIsDirty(false)` followed by `navigate()` in the same handler still sees `true` and holds the navigation. Navigate in an effect once the new value has rendered, or wrap the update in React's `flushSync`:
+A navigation to the page on screen, with the same path and query, is never held, since the page stays mounted and nothing typed is lost: `router.reload()`, `router.invalidate()`, a form posting to the page's own action, such as the editor's Save, and a link to the URL already open. A change of fragment alone is never held either. When a guard redirects such a navigation to another page, such as the editor's Save to the login page once the session expired, blockers are asked about the redirect, since it leaves the page. So `useBlocker(isDirty)` lets the editor save and load its data again while `isDirty` is still `true`, and holds the navigation that follows if the app navigates before clearing it. Clear it before navigating away after a save, and keep in mind that React state changes only on the next render: `setIsDirty(false)` followed by `navigate()` in the same handler still sees `true` and holds the navigation, and the editor asks whether to discard the changes it just saved. Navigate in an effect once the new value has rendered, or wrap the update in React's `flushSync`:
 
 ```tsx
 import { flushSync } from "react-dom";
@@ -145,7 +145,7 @@ Safari differs from Chrome, Edge, and Firefox in two ways, both checked with Saf
 
 ## Without React
 
-The core runs without React: `router.start()` begins handling navigations and returns a function that stops; `router.subscribe(listener)` calls the listener after every state change; and `router.getState()` returns the current location, the active route chain, and the pending, held, and background navigations:
+The core runs without React: `router.start()` begins handling navigations and returns a function that stops; `router.subscribe(listener)` calls the listener after every state change; and `router.getState()` returns a `RouterState`: the current location, the active route chain, and the pending, held, and background navigations:
 
 ```ts
 const unsubscribe = router.subscribe(async (state) => {
@@ -187,6 +187,6 @@ router.start();
 await router.navigate("/notes/:id", { params: { id: "7" } });
 ```
 
-A navigation no route intercepts would load a document in a browser; the memory navigation records its URL in `navigation.documentLoads` instead. `navigation.submit(url, formData)` submits a form as a browser would. Entry state is copied with `structuredClone`, as a browser copies it: a `navigate()` or `reload()` with state it cannot clone, such as a function, rejects with a `DataCloneError` before any `navigate` event, and each `getState()` returns a fresh copy, so changing what it returned leaves the entry as it was. React tests use `createTestNavigation` from `hadar/testing`, as [React](react.md#testing-components) shows.
+A navigation no route intercepts would load a document in a browser; the memory navigation records its URL in `navigation.documentLoads` instead. `navigation.submit(url, formData)` submits a form as a browser would. Entry state is copied with `structuredClone`, as a browser copies it: a `navigate()` or `reload()` with state it cannot clone, such as a function, rejects with a `DataCloneError` before any `navigate` event, and each `getState()` returns a fresh copy, so changing what it returned leaves the entry as it was. The `navigation` option of `createRouter` takes any `RouterNavigation`, the part of the Navigation API the router uses, which the browser's `navigation`, this one, and `createHistoryNavigation()` all provide. React tests use `createTestNavigation` from `hadar/testing`, as [React](react.md#testing-components) shows.
 
 Next, [Forms](forms.md) handles form submissions with route actions.

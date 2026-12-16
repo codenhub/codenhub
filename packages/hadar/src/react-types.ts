@@ -11,6 +11,7 @@ import type {
   RouterLocation,
   RouterState,
   RouteSearch,
+  RouteTarget,
   RouteView,
   SearchUpdate,
   TargetOptions,
@@ -227,11 +228,37 @@ export interface LinkHandlers {
 
 type AnchorProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">;
 
-/** Props of `Link`: a route, its params and search values, how the link behaves, and the attributes of an `<a>`. */
-export type LinkProps<P extends string> = AnchorProps &
+/**
+ * Props of `Link`: a route, its params and search values, how the link behaves, and the attributes of an `<a>`.
+ * For several patterns, such as `LinkProps<"/notes" | "/notes/:id">` typing a list of links kept as data, each
+ * entry is checked against the route its `to` names. Without a pattern, it covers every route of the app, which
+ * costs TypeScript more than in proportion to the number of routes when such props are spread into a link.
+ */
+export type LinkProps<P extends string = RouteTarget> =
+  // Any string rather than a route's pattern, here and in `Link`: TypeScript builds the props of a type parameter's
+  // constraint each time it types a link's attributes, which for a pattern would be every route's. Distributed over
+  // the patterns, so a union of them is one set of props per route rather than one for all. A string that names no
+  // route gets only `to`, which reports it, besides an `<a>`'s attributes.
+  P extends RouteTarget ? LinkPropsOf<P> : AnchorProps & { readonly to: RouteTarget };
+
+type LinkPropsOf<P extends string> = AnchorProps &
   LinkOptions<P> & {
     /** The route's full pattern, such as `"/users/:id"`. */
     readonly to: P;
     /** Merged with the ref that attaches preloading. */
     readonly ref?: Ref<HTMLAnchorElement> | undefined;
   };
+
+/** What a component given to `createLink` must accept: the anchor props `useLinkProps` returns. */
+export type LinkComponentProps = LinkHandlers & { readonly href?: string | undefined };
+
+/**
+ * Props of a link `createLink` made: its component's own, without the ones the link sets, and a link's, typed per
+ * route as {@link LinkProps} are.
+ */
+export type CreatedLinkProps<Props, P extends string = RouteTarget> = P extends RouteTarget
+  ? ComponentOwnProps<Props> & LinkOptions<P> & { readonly to: P }
+  : ComponentOwnProps<Props> & { readonly to: RouteTarget };
+
+// The props of a component given to `createLink` that the link does not set.
+type ComponentOwnProps<Props> = Omit<Props, "href" | "to" | keyof LinkOptions<string>>;

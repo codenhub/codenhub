@@ -6,11 +6,11 @@ import ts from "typescript";
 import { afterAll, describe, expect, it } from "vitest";
 
 // An app of sections of 11 routes each, with search values at two levels, registered, and using every typed
-// entry point once: `href` with params and search values, a search function, the hooks, `Link`, the state's
-// matches, and `router.match`. With `groups`, each section puts its last six routes in a group, which takes the
-// place of one of them, so the app has as many levels as without. A `rich` app, as real ones are, also parses its
-// first param with `params`, loads data in each section and group, loads in each child from its `parent`, and
-// reads the data it loaded.
+// entry point once: `href` with params and search values, a search function, the hooks, `Link`, a link made with
+// `createLink`, links kept as data for the routes they name, the state's matches, and `router.match`. With
+// `groups`, each section puts its last six routes in a group, which takes the place of one of them, so the app has
+// as many levels as without. A `rich` app, as real ones are, also parses its first param with `params`, loads data
+// in each section and group, loads in each child from its `parent`, and reads the data it loaded.
 interface Shape {
   readonly sections: number;
   readonly groups: boolean;
@@ -54,8 +54,9 @@ ${inner.join("\n")}
   };
   // A parsed param is a number, which a link then takes.
   const id = rich ? "1" : `"1"`;
-  return `import { createRouter, route } from ${JSON.stringify(router)};
-import { Link, useMatch, useNavigate, useRoute, useRouterState } from ${JSON.stringify(react)};
+  return `import type { ComponentProps } from "react";
+import { createRouter, route } from ${JSON.stringify(router)};
+import { createLink, Link, type LinkProps, useMatch, useNavigate, useRoute, useRouterState } from ${JSON.stringify(react)};
 
 export const router = createRouter({
   routes: [
@@ -76,6 +77,13 @@ export const leaf = ${rich ? "await " : ""}router.match("/section2/item").at(-1)
 
 router.subscribe((state) => state.matches.find((match) => match.pattern === "/section3/:a3/:b3?")?.search);
 
+const ButtonLink = createLink((props: ComponentProps<"a"> & { readonly variant: "solid" | "plain" }) => <a {...props} />);
+
+const menu: readonly LinkProps<"/section6/:id2/edit" | "/section2/item">[] = [
+  { to: "/section6/:id2/edit", params: { id2: ${id} } },
+  { to: "/section2/item", search: { page: 2 } },
+];
+
 export const Page = () => {
   for (const match of useRouterState().matches) {
     if (match.pattern === "/section9/:id1") {
@@ -91,6 +99,8 @@ export const Page = () => {
     <>
       <Link to="/section1/item" search={{ sort: "asc" }} />
       <Link to="/section17/:id6" params={{ id6: ${id} }} search={(current) => ({ ...current, page: 3 })} />
+      <ButtonLink to="/section8/:id1" params={{ id1: ${id} }} variant="solid" />
+      {menu.map((link) => <Link key={link.to} {...link} />)}
     </>
   );
 };
@@ -131,10 +141,12 @@ const instantiations = (name: string, shape: Shape): number => {
 
 describe("type-checking cost", () => {
   it("stays about linear in the number of routes, for an app of 1,100", { timeout: 60_000 }, () => {
-    // 830,596 with TypeScript 6.0.3, 796,130 before matches typed `data` and `action` and `navigate` took one
-    // signature, 758,621 before the state's matches were typed, and 695,329 before groups and
-    // `parent`. Finding a route's search values by filtering every route, as 0.1.0 did, took 7.8 million, and grows
-    // with the square of the number of routes.
+    // 857,055 with TypeScript 6.0.3. About 80,000 of them come once, from spreading the links kept as data into
+    // `Link`, when TypeScript works out how `LinkProps` varies with its pattern across every route. Without the links
+    // made with `createLink` and kept as data, the app took 761,983, and 831,105 before `Link` typed its props per
+    // route; 796,130 before matches typed `data` and `action` and `navigate` took one signature, 758,621 before the
+    // state's matches were typed, and 695,329 before groups and `parent`. Finding a route's search values by
+    // filtering every route, as 0.1.0 did, took 7.8 million, and grows with the square of the number of routes.
     expect(instantiations("large", { sections: 100, groups: false })).toBeLessThan(1_000_000);
   });
 
@@ -142,10 +154,11 @@ describe("type-checking cost", () => {
     "stays within 1.2 times the cost before groups, for an app of about 200 routes in groups",
     { timeout: 60_000 },
     () => {
-      // 215,435 with TypeScript 6.0.3, 208,748 before matches typed `data` and `action` and `navigate` took one
-      // signature, 198,337 before the state's matches were typed (168,538 without the groups).
-      // Before groups and `parent`, the same app with a pathless layout, `route("/", { children })`, in place of each
-      // group took 189,325.
+      // 222,011 with TypeScript 6.0.3. Without the links made with `createLink` and kept as data, the app took
+      // 196,108, and 215,944 before `Link` typed its props per route; 208,748 before matches typed `data` and
+      // `action` and `navigate` took one signature, and 198,337 before the state's matches were typed (168,538
+      // without the groups). Before groups and `parent`, the same app without those links and with a pathless
+      // layout, `route("/", { children })`, in place of each group took 189,325.
       expect(instantiations("groups", { sections: 18, groups: true })).toBeLessThanOrEqual(Math.round(189_325 * 1.2));
     },
   );
@@ -154,9 +167,10 @@ describe("type-checking cost", () => {
     "stays under 1.2 million for an app of about 600 routes that parses params, loads from parents, and uses groups",
     { timeout: 60_000 },
     () => {
-      // 1,144,219 with TypeScript 6.0.3, and 1,120,624 before matches typed `data` and `action` and `navigate` took
-      // one signature: about twice the 546,373 of the same app without params parsers and loads, which the fixtures
-      // above measure. Their shape alone understated a real app's cost.
+      // 1,166,963 with TypeScript 6.0.3. Without the links made with `createLink` and kept as data, the app took
+      // 1,029,864, 1,144,728 before `Link` typed its props per route, and 1,120,624 before matches typed `data` and
+      // `action` and `navigate` took one signature: about twice the 546,373 of the same app without params parsers
+      // and loads, which the fixtures above measure. Their shape alone understated a real app's cost.
       expect(instantiations("rich", { sections: 55, groups: true, rich: true })).toBeLessThan(1_200_000);
     },
   );

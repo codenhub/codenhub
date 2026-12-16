@@ -605,9 +605,11 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
       inspector.emit({ type: "action-start", navigation: run.id, pattern: level.pattern, level: level.id });
     }
     throwIfAborted(signal);
+    // In the browser a newer navigation must not cancel a save the server may already have; the run still ends.
+    const actionSignal = request === undefined ? new AbortController().signal : signal;
     let outcome: SlotOutcome | Redirect;
     try {
-      const context = Object.assign(contextOf(location, found, index, signal), { formData, request });
+      const context = Object.assign(contextOf(location, found, index, actionSignal), { formData, request });
       outcome = { ok: true, value: await action(context) };
     } catch (error) {
       outcome = error instanceof Redirect ? error : { ok: false, error };

@@ -6,7 +6,7 @@ It is named after Hadar, one of the two Pointers: the star that, lined up with A
 
 > [!WARNING]
 >
-> This package is experimental. Its API and behavior may change before a stable release.
+> This package is experimental. No project ships with it yet: React apps rendered in the browser and on the server, desktop webviews without the Navigation API, and servers rendering HTML strings with `enhanceLinks` are covered by tests, not by use, so a minor release may still change its API and behavior. The [changelog](docs/changelog/index.md) lists every change.
 
 ## Installation
 
@@ -80,12 +80,13 @@ Links are plain `<a href>` elements: the router takes over clicks through the br
 - [Server rendering](docs/server.md): rendering on a server with React or as HTML strings, status codes, and handing data to the browser.
 - [Devtools](docs/devtools.md): a panel showing the router's state, guards, kept data, and a log of what it did.
 - [Reference](docs/reference/index.md): every export.
+- [Changelog](docs/changelog/index.md): what changed in each release.
 
 ## Requirements
 
 - In a browser, the Navigation API (Chrome or Edge 105, Firefox 147, Safari 26.2, or later) is used when present; elsewhere, such as in older Safari or a desktop app's webview, the router loads its History API fallback by itself. Either needs Chrome or Edge 98, Firefox 104, Safari 15.4, or later.
 - React 19 or later for `hadar/react`. React is an optional peer dependency; the core needs no framework.
-- On a server, a runtime with `URL`, `Request`, and `AbortController`, such as Node, Deno, Bun, or a Worker. Every entry is safe to import there.
+- On a server, Node.js 26 or newer, or another runtime with `URL`, `Request`, and `AbortController`, such as Deno, Bun, or a Worker. Every entry is safe to import there.
 
 ## Notes
 

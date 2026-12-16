@@ -2908,6 +2908,29 @@ describe("pending navigation", () => {
     expect(navigation.currentEntry.url).toBe("https://app.test/save");
   });
 
+  it.each([
+    { name: "a navigation elsewhere", interrupt: (navigation: FakeNavigation) => navigation.navigate("/other") },
+    {
+      name: "a second submission",
+      interrupt: (navigation: FakeNavigation) => navigation.submit("/save", new FormData()),
+    },
+  ])("keeps an action's signal unaborted when $name takes its place", async ({ interrupt }) => {
+    const saving = Promise.withResolvers<void>();
+    const signals: AbortSignal[] = [];
+    const action = vi.fn(({ signal }: { signal: AbortSignal }) => {
+      signals.push(signal);
+      return saving.promise;
+    });
+    const { navigation, start } = setup({ routes: [route("/"), route("/other"), route("/save", { action })] });
+    start();
+    const submission = navigation.submit("/save", new FormData());
+    const interrupting = interrupt(navigation);
+    await expect(submission.finished).rejects.toMatchObject({ name: "AbortError" });
+    expect(signals[0]?.aborted).toBe(false);
+    saving.resolve();
+    await interrupting.finished;
+  });
+
   it("moves pending directly to the redirect target", async () => {
     const { states, navigation, start } = setup({
       routes: [
