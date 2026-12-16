@@ -1467,9 +1467,13 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   };
   // A reload would abort the navigation under way, and with it the form a submission is sending, so it waits. With
   // nothing under way it starts at once, so a navigation right after it supersedes it.
-  const afterEntering = async (reloading: () => Promise<boolean>): Promise<boolean> => {
+  const afterEntering = async (navigation: RouterNavigation, reloading: () => Promise<boolean>): Promise<boolean> => {
     if (entering) {
       await untilSettled();
+      // Stopped meanwhile, nothing would intercept the reload, so the browser would load the document again.
+      if (attached !== navigation) {
+        return false;
+      }
     }
     return reloading();
   };
@@ -1620,14 +1624,14 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     },
 
     reload() {
-      return operate((navigation) => afterEntering(() => reload(navigation, "refresh")));
+      return operate((navigation) => afterEntering(navigation, () => reload(navigation, "refresh")));
     },
 
     invalidate(filter?: string | ((match: RouteMatch) => boolean)) {
       return operate(async (navigation) => {
         if (filter === undefined) {
           loads.invalidate(null, held());
-          return afterEntering(() => reload(navigation, "invalidate"));
+          return afterEntering(navigation, () => reload(navigation, "invalidate"));
         }
         const isSelected = typeof filter === "string" ? (match: RouteMatch) => match.pattern === filter : filter;
         // The filter is asked once per match on screen, for both its guard and its result.
@@ -1649,7 +1653,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
         if (!isStale && guards.size === 0) {
           return true;
         }
-        return afterEntering(() => send((info) => navigation.reload({ info }), { mode: "invalidate", guards }));
+        return afterEntering(navigation, () =>
+          send((info) => navigation.reload({ info }), { mode: "invalidate", guards }),
+        );
       });
     },
 

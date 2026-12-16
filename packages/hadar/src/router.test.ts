@@ -3492,6 +3492,30 @@ describe("form actions", () => {
     (["guard", "action"] as const).map((phase) => [name, phase, call, guards, order] as const),
   );
 
+  it.each(calls.filter(([, , , order]) => order === waits))(
+    "drops %s waiting for a submission when the router stops meanwhile, which nothing would intercept",
+    async (_, call) => {
+      const context = saving("action");
+      await vi.waitFor(() => expect(context.load).toHaveBeenCalledOnce());
+      const submitted = Promise.allSettled([context.submit()]);
+      await vi.waitFor(() => expect(context.action).toHaveBeenCalledOnce());
+      const reload = vi.spyOn(context.navigation, "reload");
+      // A reload left to the browser loads the document again and never settles here, so the test waits for either.
+      let result: boolean | undefined;
+      void (async () => {
+        result = await call(context.router);
+      })();
+      for (const stop of stops.splice(0)) {
+        stop();
+      }
+      context.gate.resolve();
+      await submitted;
+      await vi.waitFor(() => expect(result !== undefined || reload.mock.calls.length > 0).toBe(true));
+      expect(reload).not.toHaveBeenCalled();
+      expect(result).toBe(false);
+    },
+  );
+
   it.each(duringSave)(
     "lets a submission finish when %s is called during its %s",
     async (_, phase, call, guards, order) => {
