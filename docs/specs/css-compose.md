@@ -94,7 +94,7 @@ export default defineConfig({ sources: [css("node_modules/bootstrap/dist/css/boo
 
 Where this differs from writing the classes in the markup, and the stylesheet must be written another way for now:
 
-- **A selector that needs two of the composed classes on one element.** `.btn-outline.btn-primary` gives `&.btn-primary` for `btn-outline` and `.btn-outline&` for `btn-primary`, and an element with `btn-save` alone matches neither. Add the class to the markup, or write the rule by hand.
+- **A selector that needs two classes not composed together.** `.button.is-small` composes as one selector only when one rule composes both, as [Classes of one stylesheet together](#classes-of-one-stylesheet-together) settles. `.big-save { @compose btn-save is-small; }`, where `btn-save` composes `button`, gives `.button&` for `is-small`, and an element with `big-save` alone does not match it. Name both classes in the rule, or write the rule by hand.
 - **A selector that names the class twice,** as `.btn + .btn`, gives `& + &`: two saved buttons in a row match it, a saved button beside a plain `.btn` does not.
 - **A rule that names the class only inside `:not()`**, as above.
 - **Two classes that set the same property.** The copies come class by class, in the order `@compose` names them, so the class named last wins a tie, while in markup the rule later in the stylesheet wins whatever the order of `class`. With `.btn-primary { color: white }` before `.btn-link { color: blue }` in the file, `class="btn-link btn-primary"` is blue and `@compose btn-link btn-primary` is white. Name the classes in the order the stylesheet defines them.
@@ -123,6 +123,24 @@ The stylesheet that holds `@compose` offers its own classes, by the rules of [A 
   - A `@compose` in a file another stylesheet imports reaches the classes of the stylesheet that imports it, the one the route is handed, not those of its own file.
   - On Vite, a stylesheet written in Sass, Less, or Stylus offers no classes of its own: its text as written is not CSS.
 - **A relative path stays right.** The copies land in the file they come from, so on PostCSS and the command a relative `url()` stays as written, and on Vite the plugin resolves it as it does a source's, since Vite has resolved the stylesheet's own paths by then.
+
+## Classes of one stylesheet together
+
+```css
+/* src/app.css, with css("node_modules/bulma/css/bulma.css") in the configuration */
+.btn-save {
+  @compose button is-primary;
+}
+```
+
+Bulma colors a primary button with `.button.is-primary`, a selector that needs both classes on one element. The classes a rule composes from one plain stylesheet, a `css(file)` source or [the stylesheet's own](#the-stylesheets-own-classes), compose together, so an element with `btn-save` gets what `class="button is-primary"` gets, `.button.is-primary` included. One at a time, `button` gave `&.is-primary` and `is-primary` gave `.button&`, and an element with `btn-save` alone matched neither.
+
+- **Each class of the set is `&`, wherever the copy names it.** `.button.is-primary` gives `&&`, so `.btn-save.btn-save` weighs what `.button.is-primary` weighs, as every copy weighs what its rule does. Inside `:not()` too: `.button:not(.is-primary)` gives `&:not(&)`, which no element matches, as an element with both classes matches neither; one at a time it gave `&:not(.is-primary)`, which styled the saved button as a button that is not primary. Rejected: one `&` for the classes of a compound, as `.btn-save`, which weighs less than the rule it copies and loses to rules that `.button.is-primary` beats.
+- **A selector comes once, with the last class of the set it names outside `:not()`,** in the order the rule names them, since it applies only once the element has every class it names. `.button.is-primary` comes with `is-primary`, after `button`'s copies. A selector list is still judged selector by selector, so `.button, .is-primary` gives `&` with each.
+- **Only the classes the rule names without a variant, that one plain stylesheet gives.** Each class is still asked of the sources in order, and the set is the classes the same `css(file)` source answers, or the stylesheet's own. A class composed in the same stylesheet comes from its own rule, and one under a variant alone. A project composes a set under a variant through a class of its own: `.primary-button { @compose button is-primary; }`, then `@compose md:primary-button`. Rejected: a set of the classes under the same variant, as `@compose md:button md:is-primary`, which that class already covers.
+- **The order does not change.** Each class's copies come where they did, class by class, so [two classes that set the same property](#a-plain-stylesheet) still tie by the order the rule names them. Rejected: one copy of the set in the file's order, which settles that tie as markup does, but changes what every rule that composes two classes of one file gets today, whether or not a selector needs both.
+
+A package source's classes compose one at a time. `compose(name)` takes one class, so a set needs the whole list: a change to the method every source implements, or a second one. No package needs it: the only one that composes, `@codenhub/styles`, gives each class the rules Tailwind's `@apply` gives, which name that class alone, and [its build](../../packages/styles/docs/internal/compose.md) fails on any other. Rejected for now: a second, optional method that takes the list, which [Not in the first version](#not-in-the-first-version) keeps for a package that writes such a rule.
 
 ## A composed class under a variant
 
@@ -162,7 +180,7 @@ A class inside `@compose` may carry a variant, as Tailwind's `@apply` takes one:
 
 ## Not in the first version
 
-- **A plain stylesheet's selectors that need two composed classes**, as `.btn-outline.btn-primary`. `compose(name)` is asked one class at a time; matching them needs the whole list, a change to the method.
+- **A package source's classes composed together**, through an optional method that takes the classes a rule composes, for a package that writes a rule that needs two of its classes, as [Classes of one stylesheet together](#classes-of-one-stylesheet-together) does for a plain stylesheet.
 - **A class both the stylesheet and a source define, composed as both**, as markup gives it. Today the source's rules come alone, as [The stylesheet's own classes](#the-stylesheets-own-classes) records.
 - **Trimming a composed class on the plugins.** On Vite and PostCSS a composed class is written whether or not a page names it, as every rule of the project's own stylesheet is today. Tailwind writes an `@utility` only when it is used, so the same page costs more bytes on this route. Trimming it means invalidating the stylesheet whenever the scan first finds one of its classes.
 
@@ -187,6 +205,7 @@ The maintainer decided on 2026-12-16:
 
 - **A class inside `@compose` can carry a variant**, as [A variant inside `@compose`](#a-variant-inside-compose) settles, from the same table as a composed class's forms. The 2026-12-15 decision left it for later without rejecting it.
 - **The stylesheet that composes offers its own classes** on every route, as [The stylesheet's own classes](#the-stylesheets-own-classes) settles. The first version left them to the command, where the configuration lists the stylesheet.
+- **The classes a rule composes from one plain stylesheet compose together**, as [Classes of one stylesheet together](#classes-of-one-stylesheet-together) settles; a package source's still compose one at a time. The first version left a selector that needs two of them as a change to `compose`; the set is built from the file `css(file)` already reads, so the method does not change.
 
 ## Releases
 
@@ -196,4 +215,4 @@ The maintainer decided on 2026-12-16:
 - **`frisket` 0.6.0** adds `compose` to `css(file)`. A `@compose` that failed with `no source composes` can now succeed. A configuration that lists a `css(file)` before a package source, with a class both define, gets the stylesheet's rules where it got the package's, which the changelog says.
 - **`frisket` 0.7.0** adds `variants` to the source and writes a composed class under a variant. A page whose markup already holds such a word, as `md:btn-save`, gets a rule it did not have, which the changelog says.
 - **`@codenhub/styles` and `@codenhub/icons`** give `VARIANTS` as their `variants`, in the minor releases that raise their `frisket` peer to that release.
-- **`frisket` 0.8.0** takes a variant inside `@compose`, and the classes of the stylesheet that composes on every route. A stylesheet that failed with `@compose takes no variant`, or with `no source composes` for a class it defines, now builds; what a stylesheet that built before gets does not change.
+- **`frisket` 0.8.0** takes a variant inside `@compose`, the classes of the stylesheet that composes on every route, and the classes of one plain stylesheet together. A stylesheet that failed with `@compose takes no variant`, or with `no source composes` for a class it defines, now builds. A rule that composes two classes of one plain stylesheet gets a selector that names both once, as `&&`, where it got a copy per class that the composing class alone never matched, and a copy whose `:not()` names one of them no longer matches, as in markup, which the changelog says. Nothing else a stylesheet that built before gets changes.
