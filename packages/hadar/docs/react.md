@@ -43,7 +43,7 @@ function Note() {
 
 It also returns `data`, what the route's [`load`](routes.md#loading-data) returned, such as a promise to read with `use()`; `action`, what its [`action`](forms.md) returned for the form just submitted; and [`setSearch`](#updating-search-values). It says nothing about the rest of the URL: the path and fragment are on `useRouterState().location`, described below. A [group](routes.md#groups) is read by its name in parentheses, such as `useRoute("(account)").data`.
 
-A layout and its `/` child share a pattern: with `/notes/:id` rendering `NoteLayout`, and `/` and `/edit` below it, the page at `/notes/42` is the `/` child, whose full pattern is `/notes/:id` too. `useRoute("/notes/:id").data` reads the level of that pattern that has a `load` hook, so a layout's data reads the same from the layout, its index page, and anything they render, and its type is the layout's `load` result, not `undefined`. When both levels have a `load`, each reads its own: the layout and what it renders around the outlet get the layout's data, and the index page and what it renders get the page's. A component outside both, such as one rendered beside the routes, gets the page's. The type is then either result, so cast it to the one the component reads, such as `useRoute("/notes/:id").data as Promise<Note>`.
+A layout and its `/` child share a pattern: with `/notes/:id` rendering `NoteLayout`, and `/` and `/edit` below it, the page at `/notes/42` is the `/` child, whose full pattern is `/notes/:id` too. `useRoute("/notes/:id").data` reads the level of that pattern that has a `load` hook, so a layout's data reads the same from the layout, its index page, and anything they render, and its type is the layout's `load` result, not `undefined`. When both levels have a `load`, each reads its own: the layout and what it renders around the outlet get the layout's data, and the index page and what it renders get the page's. A component outside both, such as one rendered beside the routes, gets the page's. The type is then either result, so cast it to the one the component reads, such as `useRoute("/notes/:id").data as Promise<Note>`. A root layout that loads what every page needs, such as the session, needs no cast as a [group](routes.md#groups) at the top of the routes: with `group("app", { component: Layout, load: loadSession }, (route) => [route("/", { component: Home, load: loadFeed })])`, `useRoute("(app)").data` is the session and `useRoute("/").data` the feed.
 
 `useRoute` throws `router.inactive_route` when its route is not active. That means the hook sits in a component the route does not render, which is a bug better found early. When the component legitimately renders on other routes, such as a sidebar that highlights the open note, use `useMatch`, which returns `null` instead:
 
@@ -64,9 +64,9 @@ function Editor() {
 }
 ```
 
-Writing `useMatch("/notes/:id/edit") ?? useMatch("/drafts/:id")` instead calls the second hook only when the first returns `null`, which breaks React's rule that a component calls the same hooks on every render.
+Writing `useMatch("/notes/:id/edit") ?? useMatch("/drafts/:id")` instead calls the second hook only when the first returns `null`, which breaks React's rule that a component calls the same hooks on every render. It reads better, right up to the first navigation between the two.
 
-A component that renders on many routes and cannot name one, such as breadcrumbs or a page title, reads the whole state with `useRouterState()`: `location`, with the history entry's [`state`](navigation.md#navigating-from-code) as `location.state`; `matches`, the active route chain from the root route to the leaf; and `pending`, `blocked`, and `background`, covered below. Fields an app adds to its routes are on each match's `route.options`:
+A component that renders on many routes and cannot name one, such as breadcrumbs or a page title, reads the whole state, a `RouterState`, with `useRouterState()`: `location`, with the history entry's [`state`](navigation.md#navigating-from-code) as `location.state`; `matches`, the active route chain from the root route to the leaf; and `pending`, `blocked`, and `background`, covered below. Fields an app adds to its routes are on each match's `route.options`:
 
 ```tsx
 import type { AnyRoute } from "hadar";
@@ -96,6 +96,8 @@ function NoteTitle() {
   return null;
 }
 ```
+
+Before that check, a match is a `RouteMatch`, the type for a helper that takes any of them.
 
 It follows the routes on screen, so while a lazy page loads it still describes the page the user sees.
 
@@ -146,7 +148,7 @@ A write still waiting when Back or Forward moves to another entry is dropped, an
 </Link>
 ```
 
-`params` is required exactly when the pattern has a required param. `to` accepts the patterns a URL can match, so a layout whose children are all under their own path, such as `/settings` with only `/settings/profile` below it, is not a link target, and neither is a group. Search values may be strings, numbers, booleans, bigints, dates, or arrays of them (repeated keys); `undefined` and `null` are left out, and so is a value the route reads the same without, such as a default. Each one is typed as the route's `search` function returns it, so `search={{ mode: "edt" }}` is a type error when `mode` is `"edit" | "view"`. Any other `<a>` attribute passes through.
+`params` is required exactly when the pattern has a required param. `to` accepts the patterns a URL can match, so a layout whose children are all under their own path, such as `/settings` with only `/settings/profile` below it, is not a link target, and neither is a group. Search values may be strings, numbers, booleans, bigints, dates, or arrays of them (repeated keys); `undefined` and `null` are left out, and so is a value the route reads the same without, such as a default. Each one is typed as the route's `search` function returns it, so `search={{ mode: "edt" }}` is a type error when `mode` is `"edit" | "view"`. Any other `<a>` attribute passes through. `RouteTarget` is the union of the patterns `to` accepts, for a prop of your own that takes one.
 
 `params` and `search` may also be functions of the current values. `search` receives the target route's values in the current URL, so a "next page" link keeps every other filter: `search={(search) => ({ ...search, page: search.page + 1 })}`. `params` receives the params of the levels the target shares with the page on screen, and none for a target that shares nothing: on `/notes/:id/files/*`, a link to `/notes/:id/files/*` with `params={(params) => ({ ...params, "*": "next.png" })}` keeps the note's `id`.
 
@@ -185,7 +187,23 @@ Building the `href` throws `router.invalid_target` while rendering when a param 
 
 ### Your own link component
 
-A design system's button that navigates should stay an `<a>`. `useLinkProps(to, options)` takes what `<Link>` takes and returns the props to spread on your own anchor: `href`, `onClick`, `ref`, and the state attributes:
+A design system's button that navigates should stay an `<a>`. `createLink(Button)` makes a link component from a component that renders one: the link takes `to`, `params`, `search`, and the other props of `<Link>`, typed the same way, besides the button's own props, and the button receives `href`, `onClick`, `ref`, and the state attributes to put on its anchor:
+
+```tsx
+const ButtonLink = createLink(Button);
+
+function NoteActions({ note }: { note: Note }) {
+  return (
+    <ButtonLink to="/notes/:id" params={{ id: note.id }} variant="primary">
+      Open
+    </ButtonLink>
+  );
+}
+```
+
+Call `createLink` once, outside any component, since React mounts a component again when its identity changes. The component can render more than the anchor's content, such as an icon before its children, which is how to give every link of a menu the same markup.
+
+For a single anchor, `useLinkProps(to, options)` takes what `<Link>` takes and returns the props to spread on it:
 
 ```tsx
 function AllNotesButton() {
@@ -197,7 +215,33 @@ function AllNotesButton() {
 }
 ```
 
-Pass your own `onClick` and `ref` in the options rather than on the anchor: they are merged, and your `onClick` runs first, so calling `event.preventDefault()` in it stops the router.
+Pass your own `onClick` and `ref` in the options rather than on the anchor: they are merged, and your `onClick` runs first, so calling `event.preventDefault()` in it stops the router. A link `createLink` made merges the `onClick` and `ref` it is given the same way. `LinkOptions<"/notes/:id">` types a pattern's options without `onClick` and `ref`, such as for a component that takes them and passes them on.
+
+### Links kept as data
+
+A sidebar often keeps its links in an array. Type it with `LinkProps` and the patterns it holds, and each entry is checked against the route its `to` names, as a `<Link>` is:
+
+```tsx
+const sidebar: readonly LinkProps<"/notes" | "/notes/:id" | "/settings">[] = [
+  { to: "/notes", children: "All notes" },
+  { to: "/notes/:id", params: { id: "groceries" }, children: "Groceries" },
+  { to: "/settings", children: "Settings" },
+];
+
+function Sidebar() {
+  return (
+    <nav>
+      {sidebar.map((link) => (
+        <Link key={link.to} {...link} />
+      ))}
+    </nav>
+  );
+}
+```
+
+The same entries go to a link `createLink` made, as in `<ButtonLink key={link.to} {...link} variant="ghost" />`.
+
+`LinkProps` without a pattern covers every route, which saves naming them, but spreading entries typed that way into a link makes TypeScript compare them route by route, and that cost grows faster than the number of routes: with TypeScript 6.0, one such list made type-checking about 2 seconds longer in an app of 220 routes and about 7 at 550, and TypeScript crashed at 1,100. Name the patterns in an app past a hundred or so routes, and add props to links with `createLink` rather than with a component that takes `LinkProps` and passes them on to `<Link>`, which costs the same.
 
 ## Navigating from code
 
@@ -313,7 +357,7 @@ route("/settings/:section?", { ...lazyRoute(() => import("./settings")) });
 
 When the import fails after a deploy, it reloads the page to load the new build, as [Loading ahead](routes.md#loading-ahead) describes. When it fails otherwise, such as while the browser is offline, the error reaches the route's [`errorComponent`](#when-a-page-fails), and its `retry()`, or a later visit to the page, imports the module again.
 
-A `React.lazy` component also works as a route's `component`, such as `component: lazy(() => import("./settings"))`, but its code starts loading only when the page renders, and once its import has failed it stays failed: `retry()` and later visits show the same error until the page is loaded again.
+A `React.lazy` component also works as a route's `component`, such as `component: lazy(() => import("./settings"))`, but its code starts loading only when the page renders, and once its import has failed it stays failed: `retry()` and later visits show the same error until the page is loaded again. It holds a grudge.
 
 ## Scroll, focus, and announcements
 

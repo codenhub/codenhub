@@ -171,26 +171,6 @@ route("/oauth/consent", {
 
 ## Classes
 
-### NotFound
-
-```ts
-export declare class NotFound extends Error
-```
-
-Thrown by [`notFound`](#notfound): the URL names nothing.
-
-#### NotFound › constructor
-
-```ts
-constructor();
-```
-
-#### NotFound › name
-
-```ts
-readonly name = "NotFound";
-```
-
 ### RouterError
 
 ```ts
@@ -228,6 +208,7 @@ Stable failure category.
 export interface ActionContext<Pattern extends string = string, Search extends object = object, Params extends object = EmptyObject> extends HookContext<Pattern, Search, Params> {
     readonly formData: FormData;
     readonly request: Request | undefined;
+    readonly signal: AbortSignal;
 }
 ```
 
@@ -267,7 +248,11 @@ Inherited from [`HookContext`](#hookcontext--search).
 
 #### ActionContext › signal
 
-Inherited from [`HookContext`](#hookcontext--signal).
+```ts
+readonly signal: AbortSignal;
+```
+
+Never aborted in the browser: a save keeps going when the user navigates or submits again, since the server may already have it, and once it finishes the page on screen loads again. For `router.load`, aborted when the request's signal aborts, such as when the client disconnects, or when a newer `router.load` replaces it.
 
 ### BlockedNavigation
 
@@ -620,6 +605,20 @@ readonly followLinks?: boolean | Element | undefined;
 Follows same-origin links and form submissions while something listens to `navigate`, as a browser would, so a test can click a link. An element limits it to that element.
 
 **Default** — `true` when a `document` exists
+
+### NotFound
+
+```ts
+export declare class NotFound extends Error
+```
+
+Thrown by [`notFound`](#notfound): the URL names nothing. Exported as a type only: check for it with [`isNotFound`](#isnotfound).
+
+#### NotFound › name
+
+```ts
+readonly name = "NotFound";
+```
 
 ### ParentRoute
 

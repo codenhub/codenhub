@@ -25,7 +25,7 @@ export async function handle(request: Request): Promise<Response> {
 }
 ```
 
-`router.load(url, { request })` matches the URL, asks its guards, runs its [`action`](forms.md) for a form submission, and starts its loads. It resolves once the guards and the action have answered, without waiting for the loads, to:
+`router.load(url, { request })` matches the URL, asks its guards, runs its [`action`](forms.md) for a form submission, and starts its loads. It resolves once the guards and the action have answered, without waiting for the loads, to a `LoadResult`:
 
 - `status`: 200, or 404 when no route matches (including after every guard that could take the URL threw `notFound()`), the leaf route has [`notFound: true`](routes.md#pages-that-do-not-exist), or a `load` threw `notFound()` right away; 302 for a guard's redirect (303 after a form submission); and 403, 405, 415, or 500 for a submission, as [Forms](forms.md#without-javascript) lists, 403 being for one [another site sent](forms.md#submissions-from-other-sites), answered before any guard runs. A `load` that throws right away also gives 500, and so does a `search` function that throws, or 404 for one that throws `notFound()`.
 - `redirect`: the target of a redirect, including the `basePath`, or `null`. Send it as the `Location` header. It is a path with its query and fragment, such as `/account/sessions?tab=all`, also for `redirect(new URL(...))` on the app's origin, so a server behind a proxy never sends the address it listens on. Only a [`redirect(url, { external: true })`](routes.md#guards-and-redirects) to another site gives an absolute URL.
@@ -176,7 +176,7 @@ In the browser, the router adopts the server's state the first time it starts: n
 
 ## Status codes and `settled`
 
-The status a response sends must be known before its first byte, and a streamed page starts before its loads finish. A `load` that throws `notFound()` after a `fetch`, as most do, is too late for `status`: the page shows the route's error component, but the response said 200.
+The status a response sends must be known before its first byte, and a streamed page starts before its loads finish. A `load` that throws `notFound()` after a `fetch`, as most do, is too late for `status`: the page shows the route's error component, but the response said 200, and a search engine believes the status, so it indexes the error page as content.
 
 `result.settled` resolves to the status once every load has settled: 404 when one threw `notFound()`, 500 when another failed, or `status` otherwise. When the client disconnects first, or a newer `router.load` replaces the render, it resolves at once to the status known then, without waiting for loads nobody will read. To send an accurate status, wait for it before answering, at the cost of streaming:
 
@@ -194,7 +194,7 @@ The browser's router starts with what each `load` returned on the server, so it 
 - **A plain value**, returned without a promise, is sent with the page's state. `undefined` is sent as is.
 - **A value that cannot be written as text**, such as a function, a `bigint`, or an object that refers to itself, is not sent: the browser runs that `load` again for the first page, along with the loads that read it as `parent`.
 
-Results are written as JSON by default, which turns a `Date` into a string and a `Map` into `{}`. Give `createRouter` a `serialize` option, with the same functions on the server and in the browser, to send richer values, such as with devalue:
+Results are written as JSON by default, which turns a `Date` into a string and a `Map` into `{}`; JSON has never heard of either. Give `createRouter` a `serialize` option, with the same functions on the server and in the browser, to send richer values, such as with devalue:
 
 ```ts
 import { parse, stringify } from "devalue";
@@ -204,7 +204,7 @@ const router = createRouter({ routes, serialize: { stringify, parse } });
 
 The default writer refuses a value with a promise inside it, which JSON would turn into `{}`, and the browser loads it again; a custom one is trusted with whatever it accepts.
 
-A `load` that fails on the server reaches the browser without its message, since a message can hold what the server knows and the user may not: the route's `errorComponent` receives an `Error` that says only that the page failed to load, on the server too, so the HTML never holds the message either. A `notFound()` arrives as `NotFound`, and a `RouterError` keeps its code.
+A `load` that fails on the server reaches the browser without its message, since a message can hold what the server knows and the user may not: the route's `errorComponent` receives an `Error` that says only that the page failed to load, on the server too, so the HTML never holds the message either. A `notFound()` arrives as a `NotFound`, which `isNotFound` recognizes, and a `RouterError` keeps its code.
 
 Everything a `load` returns is written into the page, where anyone who can see the page can read it. Return what the page shows, never a token or a record with fields the user may not see.
 

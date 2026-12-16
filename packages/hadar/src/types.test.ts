@@ -10,6 +10,7 @@ import type {
   HookContext,
   LoadResult,
   NavigateOptions,
+  NotFound,
   RegisteredState,
   RouteBuilderFor,
   RouterLocation,
@@ -22,6 +23,7 @@ import type { StandardResult } from "./index";
 import type { TargetArgs } from "./index";
 // @ts-expect-error -- Internal.
 import type { PathParamsInput as InternalPathParamsInput } from "./index";
+import * as entry from "./index";
 import type { PathParams, PathParamsInput } from "./pattern";
 import { group } from "./route";
 import { createRouter, redirect, route } from "./router";
@@ -578,6 +580,13 @@ describe("groups", () => {
 });
 
 describe("contract", () => {
+  it("exports `NotFound` as a type only, leaving `isNotFound` as the check", () => {
+    expect(Object.keys(entry)).not.toContain("NotFound");
+    // @ts-expect-error -- A type only, so `new NotFound()` and `instanceof NotFound` do not compile.
+    expect(entry.NotFound).toBeUndefined();
+    expectTypeOf(entry.isNotFound).guards.toEqualTypeOf<NotFound>();
+  });
+
   it("rejects `children` given as a list", () => {
     const rejected = (): void => {
       // @ts-expect-error -- `children` is a function of `route`.
@@ -971,6 +980,83 @@ export default function Archive() {
 }
 `;
 
+// Links typed as data, a wrapper that forwards to `Link`, and links made from an app's own anchor component.
+const linkComponents = (router: string, react: string): string => `import type { ComponentProps } from "react";
+import { createRouter, route } from ${JSON.stringify(router)};
+import { createLink, Link, type LinkProps } from ${JSON.stringify(react)};
+
+export const router = createRouter({
+  routes: [
+    route("/", {}, (route) => [
+      route("/notes", { search: (q) => ({ page: Number(q.get("page") ?? "1") }) }, (route) => [
+        route("/"),
+        route("/:id", { search: (q) => ({ tab: q.get("tab") === "history" ? ("history" as const) : ("body" as const) }) }),
+      ]),
+    ]),
+  ],
+});
+
+declare module ${JSON.stringify(router)} {
+  interface Register {
+    router: typeof router;
+  }
+}
+
+// A list of links, each checked against the route its \`to\` names.
+const sidebar: readonly LinkProps[] = [
+  { to: "/notes", search: { page: 2 }, children: "Notes" },
+  { to: "/notes/:id", params: { id: 1 }, search: { tab: "history" }, children: "History" },
+];
+// @ts-expect-error -- \`id\` is required.
+const missing: LinkProps = { to: "/notes/:id" };
+// @ts-expect-error -- Not a search value of this route.
+const wrong: LinkProps = { to: "/notes/:id", params: { id: 1 }, search: { tab: "draft" } };
+void [missing, wrong];
+
+// A wrapper typed with every route's props forwards them, and its callers are checked per route.
+function MenuLink({ icon, ...link }: LinkProps & { readonly icon?: string }) {
+  return <li>{icon}<Link {...link} className="menu" /></li>;
+}
+
+// An app's own component that renders the anchor.
+const Button = (props: ComponentProps<"a"> & { readonly variant: "primary" | "ghost" }) => <a {...props} />;
+const ButtonLink = createLink(Button);
+// Links kept as data go to a link \`createLink\` made as they go to \`Link\`.
+const toolbar: readonly LinkProps[] = [{ to: "/notes/:id", params: { id: 2 }, children: "Open" }];
+declare const anyPath: string;
+
+export const Nav = () => (
+  <>
+    {sidebar.map((link) => <Link key={link.to} {...link} />)}
+    <MenuLink to="/notes/:id" params={{ id: 1 }} search={(current) => ({ tab: current.tab })} icon="*" />
+    {/* @ts-expect-error -- \`id\` is required. */}
+    <MenuLink to="/notes/:id" />
+    <ButtonLink to="/notes" search={(current) => ({ page: current.page + 1 })} variant="primary" />
+    <ButtonLink to="/notes/:id" params={{ id: 1 }} variant="ghost" onClick={(event) => event.currentTarget.focus()} />
+    {/* @ts-expect-error -- \`id\` is required. */}
+    <ButtonLink to="/notes/:id" variant="ghost" />
+    {/* @ts-expect-error -- The component's own \`variant\` is required. */}
+    <ButtonLink to="/notes" />
+    {/* @ts-expect-error -- The link sets \`href\`. */}
+    <ButtonLink to="/notes" variant="ghost" href="/elsewhere" />
+    {toolbar.map((link) => <ButtonLink key={link.to} {...link} variant="ghost" />)}
+    {/* @ts-expect-error -- Not a route of this router. */}
+    <Link to="/nowhere" />
+    {/* @ts-expect-error -- Not a route of this router. */}
+    <ButtonLink to="/nowhere" variant="ghost" />
+    {/* @ts-expect-error -- Any string may name no route. */}
+    <Link to={anyPath} />
+    {/* @ts-expect-error -- Any string may name no route. */}
+    <ButtonLink to={anyPath} variant="ghost" />
+  </>
+);
+
+// @ts-expect-error -- A button's \`ref\` and \`onClick\` are not an anchor's.
+createLink((props: ComponentProps<"button">) => <button {...props} />);
+// @ts-expect-error -- A component that takes no \`href\`, \`onClick\`, or \`ref\` cannot render a link.
+createLink((props: { readonly label: string }) => <span>{props.label}</span>);
+`;
+
 // Type-checks `files` in a program of their own, rooted at the first, and returns each file's errors.
 const check = (files: Record<string, string>): Record<string, string[]> => {
   for (const [name, text] of Object.entries(files)) {
@@ -1038,6 +1124,14 @@ describe("registered router", () => {
   it("requires options for a target that may have params, even one typed as every route", { timeout: 60_000 }, () => {
     expect(check({ "params.tsx": paramTargets(source("./index"), source("./react")) })["params.tsx"]).toEqual([]);
   });
+
+  it(
+    "types links given as data, wrappers that forward to `Link`, and links made with `createLink`",
+    { timeout: 60_000 },
+    () => {
+      expect(check({ "links.tsx": linkComponents(source("./index"), source("./react")) })["links.tsx"]).toEqual([]);
+    },
+  );
 
   it("narrows the state's matches by pattern", { timeout: 60_000 }, () => {
     expect(check({ "matches.tsx": matches(source("./index"), source("./react")) })["matches.tsx"]).toEqual([]);

@@ -12,7 +12,7 @@ export { getLinkState, linkAttributes, preloadInViewport, preloadOnIntent, type 
 export { createMemoryNavigation, type MemoryNavigation, type MemoryNavigationOptions } from "./memory-navigation";
 export type { PathParams } from "./pattern";
 export { createRouter } from "./router";
-export { group, isNotFound, NotFound, notFound, redirect, route, type Redirect } from "./route";
+export { group, isNotFound, notFound, redirect, route, type NotFound, type Redirect } from "./route";
 export type {
   ActionContext,
   AnyRoute,

@@ -107,7 +107,7 @@ export function redirect(to: string | URL, ...args: readonly unknown[]): Redirec
   return new Redirect(to, args[0] as TargetInput | undefined);
 }
 
-/** Thrown by {@link notFound}: the URL names nothing. */
+/** Thrown by {@link notFound}: the URL names nothing. Exported as a type only: check for it with {@link isNotFound}. */
 export class NotFound extends Error {
   override readonly name = "NotFound";
 

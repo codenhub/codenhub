@@ -47,7 +47,7 @@ function EditNote() {
 }
 ```
 
-The form has no `action` attribute, so it posts to the page's own URL, `/notes/42/edit`, whose route has the action. The router intercepts the submission, asks the page's guards again, and calls the action with the form's data as `formData`, along with the same `params`, `search`, `location`, `context`, and `signal` a guard receives. Any element works as long as it submits a form, so a `<button formAction="/notes/42/delete" formMethod="post">` inside the same form posts to another route's action.
+The form has no `action` attribute, so it posts to the page's own URL, `/notes/42/edit`, whose route has the action. The router intercepts the submission, asks the page's guards again, and calls the action with the form's data as `formData`, along with the same `params`, `search`, `location`, and `context` a guard receives, and a `signal`. In the browser that signal never aborts: a save keeps going when the user navigates away or submits again, since the server may already have it, and the page on screen loads again once it finishes. On a server it aborts when the client disconnects. Any element works as long as it submits a form, so a `<button formAction="/notes/42/delete" formMethod="post">` inside the same form posts to another route's action.
 
 What the action does next decides what the user sees:
 
@@ -57,7 +57,7 @@ What the action does next decides what the user sees:
 
 After a redirect or a returned value, a change happened, so the router forgets every `load` result it kept, for this page, the pages in the history, and the links pointed at, and loads the page's data again. A redirect's target loads fresh data too. Nothing needs `router.invalidate()` after an action.
 
-The page's deepest route with an `action` handles the submission, so a layout's action handles posts to every page below it that has none of its own. A form that posts to a URL whose routes have no action is not the router's: the browser sends it to the server as it would without a router. A form with `method="get"`, such as a search box, is a navigation like a link: its fields become the query, and the route's [search values](routes.md#search-values) read them.
+The page's deepest route with an `action` handles the submission, so a layout's action handles posts to every page below it that has none of its own. A form that posts to a URL whose routes have no action is not the router's: the browser sends it to the server as it would without a router. When the route with the action gives way after the router took the submission, such as to a guard that throws `notFound()`, and no route that wins has an action, the navigation fails with a `RouterError` whose code is `router.method_not_allowed`, where a server answers 405. A form with `method="get"`, such as a search box, is a navigation like a link: its fields become the query, and the route's [search values](routes.md#search-values) read them.
 
 ## While it sends
 
@@ -77,7 +77,7 @@ A submission to another page is held by a [blocker](navigation.md#unsaved-change
 
 ## Without JavaScript
 
-A page [rendered on a server](server.md) shows the form before any script runs, and a user on a slow connection, or with scripts blocked, can press Save before the app loads. The browser then posts the form to the server. Pass the request to `router.load`, and the same action handles it:
+A page [rendered on a server](server.md) shows the form before any script runs, and a user on a slow connection, or with scripts blocked, can press Save before the app loads. Someone always does. The browser then posts the form to the server. Pass the request to `router.load`, and the same action handles it:
 
 ```ts
 const router = createRouter({ routes, context: { api } });

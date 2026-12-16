@@ -433,6 +433,31 @@ describe("a client that disconnects", () => {
     settles.resolve("late");
   });
 
+  it("aborts an action's signal when the client disconnects while it runs", async () => {
+    const disconnect = new AbortController();
+    const started = Promise.withResolvers<AbortSignal>();
+    const saving = Promise.withResolvers<void>();
+    const router = createRouter({
+      routes: [
+        route("/notes", {
+          action: ({ signal }) => {
+            started.resolve(signal);
+            return saving.promise;
+          },
+        }),
+      ],
+    });
+    const body = new URLSearchParams({ title: "Groceries" });
+    const request = new Request("https://app.test/notes", { method: "POST", body, signal: disconnect.signal });
+    const loading = router.load(request.url, { request });
+    const signal = await started.promise;
+    expect(signal.aborted).toBe(false);
+    disconnect.abort();
+    expect(signal.aborted).toBe(true);
+    saving.resolve();
+    await loading.catch(() => {});
+  });
+
   it("ends loadScripts at once when the client had already disconnected", async () => {
     const { router, disconnect } = await disconnected([route("/", { load: never })], "https://app.test/");
     disconnect.abort();

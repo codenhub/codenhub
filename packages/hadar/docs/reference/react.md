@@ -10,6 +10,28 @@ order: 1
 
 ## Functions
 
+### createLink
+
+```ts
+export declare function createLink<Props extends LinkComponentProps>(component: ComponentType<Props>): <P extends string>(props: CreatedLinkProps<Props, P>) => ReactNode;
+```
+
+Makes a link component from an app's own component that renders an `<a>`, such as a design system's button. The component receives what `useLinkProps` returns, `href`, `ref`, `onClick`, and the `aria-current`, `data-active`, and `data-pending` marks, along with the rest of its own props, and puts them on its anchor. The link takes `to` and the options `Link` takes, typed per route as `Link`'s are, besides the component's own props, and throws as `Link` does. Call it once, outside any component, since React remounts a component whose identity changes.
+
+**Parameters**
+
+- `component` — Renders the anchor. Its props must accept an anchor's `href`, `ref`, and `onClick`.
+
+**Returns** — A component typed like `Link`, with the component's own props in place of an `<a>`'s attributes.
+
+**Example**
+
+```tsx
+const ButtonLink = createLink(Button);
+
+<ButtonLink to="/notes/:id" params={{ id: 1 }} variant="primary">Open</ButtonLink>;
+```
+
 ### lazyRoute
 
 ```ts
@@ -29,7 +51,7 @@ route("/settings", { ...lazyRoute(() => import("./settings")) });
 ### Link
 
 ```ts
-export declare function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode;
+export declare function Link<P extends string>(props: LinkProps<P>): ReactNode;
 ```
 
 An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new tab or copied works as a plain one. Sets `aria-current="page"` while its pathname is the current one, and `data-active` while the current page is that pathname or lies below it, such as to highlight a menu section. By default, resting the mouse on it for 50 ms, touching it, or focusing it preloads the routes it leads to, once per href.
@@ -572,15 +594,12 @@ Where a link goes and how it behaves, as `Link` and `useLinkProps` take it.
 ### LinkProps
 
 ```ts
-export type LinkProps<P extends string> = AnchorProps & LinkOptions<P> & {
-    /** The route's full pattern, such as `"/users/:id"`. */
-    readonly to: P;
-    /** Merged with the ref that attaches preloading. */
-    readonly ref?: Ref<HTMLAnchorElement> | undefined;
+export type LinkProps<P extends string = RouteTarget> = P extends RouteTarget ? LinkPropsOf<P> : AnchorProps & {
+    readonly to: RouteTarget;
 };
 ```
 
-Props of `Link`: a route, its params and search values, how the link behaves, and the attributes of an `<a>`.
+Props of `Link`: a route, its params and search values, how the link behaves, and the attributes of an `<a>`. For several patterns, such as `LinkProps<"/notes" | "/notes/:id">` typing a list of links kept as data, each entry is checked against the route its `to` names. Without a pattern, it covers every route of the app, which costs TypeScript more than in proportion to the number of routes when such props are spread into a link.
 
 ## Internal types
 
@@ -589,6 +608,28 @@ Props of `Link`: a route, its params and search values, how the link behaves, an
 ```ts
 type AnchorProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">;
 ```
+
+Not exported; declared in `src/react-types.ts`.
+
+### ComponentOwnProps
+
+```ts
+type ComponentOwnProps<Props> = Omit<Props, "href" | "to" | keyof LinkOptions<string>>;
+```
+
+Not exported; declared in `src/react-types.ts`.
+
+### CreatedLinkProps
+
+```ts
+type CreatedLinkProps<Props, P extends string = RouteTarget> = P extends RouteTarget ? ComponentOwnProps<Props> & LinkOptions<P> & {
+    readonly to: P;
+} : ComponentOwnProps<Props> & {
+    readonly to: RouteTarget;
+};
+```
+
+Props of a link `createLink` made: its component's own, without the ones the link sets, and a link's, typed per route as [`LinkProps`](#linkprops) are.
 
 Not exported; declared in `src/react-types.ts`.
 
@@ -602,6 +643,18 @@ Whether building a path for the pattern needs at least one param.
 
 Not exported; declared in `src/pattern.ts`.
 
+### LinkComponentProps
+
+```ts
+type LinkComponentProps = LinkHandlers & {
+    readonly href?: string | undefined;
+};
+```
+
+What a component given to `createLink` must accept: the anchor props `useLinkProps` returns.
+
+Not exported; declared in `src/react-types.ts`.
+
 ### LinkHandlers
 
 ```ts
@@ -614,6 +667,19 @@ interface LinkHandlers {
 ```
 
 The handlers `useLinkProps` takes besides the link's options, which run before its own.
+
+Not exported; declared in `src/react-types.ts`.
+
+### LinkPropsOf
+
+```ts
+type LinkPropsOf<P extends string> = AnchorProps & LinkOptions<P> & {
+    /** The route's full pattern, such as `"/users/:id"`. */
+    readonly to: P;
+    /** Merged with the ref that attaches preloading. */
+    readonly ref?: Ref<HTMLAnchorElement> | undefined;
+};
+```
 
 Not exported; declared in `src/react-types.ts`.
 

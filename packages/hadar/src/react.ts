@@ -15,7 +15,7 @@ export {
   useSearchState,
 } from "./react-hooks";
 export { lazyRoute } from "./react-lazy";
-export { Link, useLinkProps } from "./react-link";
+export { createLink, Link, useLinkProps } from "./react-link";
 export { Outlet, RouterProvider, Routes } from "./react-provider";
 export { useScrollRestoration } from "./react-scroll";
 export type {

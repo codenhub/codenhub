@@ -10,7 +10,7 @@ order: 6
 
 ## Mounting the panel
 
-`mountDevtools(router)` adds the panel to the page and returns a function that removes it. Load it only in development, so production builds leave it out:
+`mountDevtools(router)` adds the panel to the page and returns a function that removes it. Load it only in development, so production builds leave it out and nobody else meets the router's inner monologue:
 
 ```ts
 if (import.meta.env.DEV) {
@@ -36,7 +36,7 @@ The State section shows the live location, query included, since it is the page 
 
 ## Your own tools
 
-The panel is built on `router.inspect(listener)`, which calls the listener with every event the log shows, starting with a `snapshot` of the state, the kept results, and the guards, and returns a function that stops it. Each event is a plain object with its `type`, its `time` as `performance.now()` gives it, and the id of the `navigation` it belongs to:
+The panel is built on `router.inspect(listener)`, which calls the listener with every event the log shows, starting with a `snapshot` of the state, the kept results, and the guards, and returns a function that stops it. Each event, an `InspectEvent`, is a plain object with its `type`, its `time` as `performance.now()` gives it, and the id of the `navigation` it belongs to:
 
 ```ts
 const stop = router.inspect((event) => {

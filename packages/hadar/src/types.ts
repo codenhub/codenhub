@@ -286,6 +286,12 @@ export interface ActionContext<
   readonly formData: FormData;
   /** The server request, for `router.load`; `undefined` in the browser. */
   readonly request: Request | undefined;
+  /**
+   * Never aborted in the browser: a save keeps going when the user navigates or submits again, since the server
+   * may already have it, and once it finishes the page on screen loads again. For `router.load`, aborted when the
+   * request's signal aborts, such as when the client disconnects, or when a newer `router.load` replaces it.
+   */
+  readonly signal: AbortSignal;
 }
 
 // Params with the values a route's `params` parsed in place of the strings of the URL.
