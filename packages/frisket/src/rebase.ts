@@ -27,10 +27,16 @@ export const NODE_PATHS: Paths = {
  * each relative path an `@import`, a `url()`, or a `composes` names is rewritten to reach the
  * same file. A stylesheet written elsewhere than the one it trims keeps its
  * fonts, images, and imports; a package it imports stays as written, and its source map
- * comment goes.
+ * comment goes. `reach` names the file an `@import` of a file reaches instead.
  */
-export function rebase(css: string, from: string, to: string, edits?: Edits): string {
-  return rebaseWith(css, from, to, edits, NODE_PATHS);
+export function rebase(
+  css: string,
+  from: string,
+  to: string,
+  edits?: Edits,
+  reach?: (file: string) => string | undefined,
+): string {
+  return rebaseWith(css, from, to, edits, NODE_PATHS, reach);
 }
 
 /* A replaced import that names a file, as the source of a plain stylesheet,

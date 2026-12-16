@@ -19,19 +19,25 @@ const DOTTED = /^\.{1,2}[/\\]/;
  * same file. A stylesheet written elsewhere than the one it trims keeps its
  * fonts, images, and imports; a package it imports stays as written, and its source map comment
  * goes, since the map no longer matches. `paths` reads the paths, as `node:path` or `posix`.
+ * `reach` names the file an `@import` of a file reaches instead, as another stylesheet's trimmed copy.
  */
-export function rebase(css: string, from: string, to: string, edits: Edits | undefined, paths: Paths): string {
-  const move = (reference: string): string | undefined => {
+export function rebase(
+  css: string,
+  from: string,
+  to: string,
+  edits: Edits | undefined,
+  paths: Paths,
+  reach?: (file: string) => string | undefined,
+): string {
+  const move = (reference: string, isImport: boolean): string | undefined => {
     if (reference === "" || NOT_RELATIVE.test(reference)) {
       return undefined;
     }
 
     // A query or fragment, as `?v=1` or `#icon`, is no part of the path, and stays as written.
     const suffix = /[?#][\s\S]*$/.exec(reference)?.[0] ?? "";
-    const relative = paths.relative(
-      paths.dirname(to),
-      paths.resolve(paths.dirname(from), reference.slice(0, reference.length - suffix.length)),
-    );
+    const file = paths.resolve(paths.dirname(from), reference.slice(0, reference.length - suffix.length));
+    const relative = paths.relative(paths.dirname(to), (isImport ? reach?.(file) : undefined) ?? file);
 
     // Another drive, which no relative path reaches.
     if (paths.isAbsolute(relative)) {
@@ -73,7 +79,7 @@ export function rebase(css: string, from: string, to: string, edits: Edits | und
           return match;
         }
 
-        const moved = move(specifier);
+        const moved = move(specifier, imported !== undefined);
 
         return moved === undefined
           ? match
@@ -85,11 +91,13 @@ export function rebase(css: string, from: string, to: string, edits: Edits | und
 
         // Workaround for codenhub/codenhub#1053: the example below names no quoted specifier, which `hub check` reads as an import.
         // An `@import` by `url()` names a package as its quoted form does, as for a path into `bootstrap`.
-        if (/@import\s*$/.test(css.slice(Math.max(0, offset - 16), offset)) && isPackage(reference, from, paths)) {
+        const isImport = /@import\s*$/.test(css.slice(Math.max(0, offset - 16), offset));
+
+        if (isImport && isPackage(reference, from, paths)) {
           return match;
         }
 
-        const moved = move(reference);
+        const moved = move(reference, isImport);
 
         if (moved === undefined) {
           return match;

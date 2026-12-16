@@ -8,7 +8,7 @@ import type { RemovedSelector } from "../check.ts";
 import { type Claims, cssOf, foundIn } from "../claims.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import type { Positions } from "../positions.ts";
-import { rebase } from "../rebase.ts";
+import { fileOf, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, writeReport } from "../report.ts";
 import type { Kept } from "../savings.ts";
 import { loadStylesheets, type Source, stylesheetOf } from "../source.ts";
@@ -106,6 +106,8 @@ export class Builder {
   readonly #compiledText = new Map<Source, string>();
   readonly #compiledFiles = new Map<Source, string>();
   readonly #trimmed = new Map<Source, Trimmed>();
+  // The listed sources each source's copies import, which reach the page wherever that source does.
+  readonly #imported = new Map<Source, Set<Source>>();
 
   private constructor(options: BuilderOptions) {
     this.#options = options;
@@ -204,6 +206,20 @@ export class Builder {
     return this.#options.scan.files();
   }
 
+  /** `sources`, and every listed source their copies import, at any depth. */
+  withImported(sources: Iterable<Source>): Set<Source> {
+    const reached = new Set(sources);
+
+    // A set's loop visits what is added to it during the loop.
+    for (const source of reached) {
+      for (const imported of this.#imported.get(source) ?? []) {
+        reached.add(imported);
+      }
+    }
+
+    return reached;
+  }
+
   // The classes the project's files show, the composed ones under a variant among them.
   classes(): Set<string> {
     return this.#options.scan.classes();
@@ -263,6 +279,22 @@ export class Builder {
 
     const roles = foundIn(names, scan.patterns(), scan.inside());
     const isStale = (source: Source): boolean => !isSame(this.#writtenFor.get(source), found.get(source)!);
+    /* A copy's import of another listed stylesheet names that one's copy in the same folder,
+       since Vite inlines a CSS file's imports from disk, past every plugin. */
+    const reach =
+      (source: Source, copy: string) =>
+      (file: string): string | undefined => {
+        const real = fileOf(file);
+        const reached = imports.find(
+          (each) => each.from !== undefined && each.from === real && path.dirname(each.file) === path.dirname(copy),
+        );
+
+        if (reached !== undefined) {
+          this.#imported.get(source)?.add(reached.source);
+        }
+
+        return reached?.file;
+      };
     /* With `dropUnreferenced`, what one source declares another may read, so every
        source is written again when one is. */
     const stale = claims.isMentioning
@@ -275,6 +307,7 @@ export class Builder {
     const results = await Promise.allSettled(
       stale.map(async (source) => {
         this.#writtenFor.delete(source);
+        this.#imported.set(source, new Set());
 
         const classes = found.get(source)!;
         const targets: Target[] = [];
@@ -307,7 +340,7 @@ export class Builder {
             file,
             from: sheet?.file,
             positions,
-            css: from === undefined ? css : rebase(css, from, file, positions?.pass()),
+            css: from === undefined ? css : rebase(css, from, file, positions?.pass(), reach(source, file)),
           });
         }
         for (const { id } of modules.filter((own) => own.source === source)) {
@@ -383,7 +416,10 @@ export class Builder {
         // The stylesheet before the trim, its paths rewritten as the first copy's are, as the command measures it.
         const replaced = imports.find((each) => each.source === source);
         const untrimmed = sheet.untrimmed();
-        const before = replaced?.from === undefined ? untrimmed : rebase(untrimmed, replaced.from, replaced.file);
+        const before =
+          replaced?.from === undefined
+            ? untrimmed
+            : rebase(untrimmed, replaced.from, replaced.file, undefined, reach(source, replaced.file));
 
         this.#kept.set(source, {
           file: sheet.file,

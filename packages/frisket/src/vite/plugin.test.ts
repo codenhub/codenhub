@@ -533,6 +533,33 @@ describe("frisket/vite: a plain stylesheet", () => {
     expect(hasRuleFor(css, "gadget")).toBe(false);
   });
 
+  it("is trimmed where another listed stylesheet imports it", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget card">Hi</p>`, "/src/main.js"),
+      "src/main.js": `import "./app.css";\n`,
+      "src/app.css": `@import "./vendor/widgets.css";.card{margin:0}.unused{margin:1px}`,
+      "src/vendor/widgets.css": WIDGETS,
+    });
+
+    const infos: string[] = [];
+    const warnings: string[] = [];
+    const logger = collectingLogger(warnings);
+    const { css } = await build([cssFile("src/vendor/widgets.css"), cssFile("src/app.css")], {
+      customLogger: { ...logger, info: (message) => infos.push(message) },
+    });
+
+    expect(hasRuleFor(css, "widget")).toBe(true);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+    expect(hasRuleFor(css, "card")).toBe(true);
+    expect(hasRuleFor(css, "unused")).toBe(false);
+    // It reached the page through app.css's copy, which imports its copy.
+    expect(warnings).toEqual([]);
+    expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([
+      `frisket/vite: ${path.join("src", "vendor", "widgets.css")}: kept 18 of 37 bytes, 51% trimmed`,
+      `frisket/vite: ${path.join("src", "app.css")}: kept 58 of 77 bytes, 24% trimmed`,
+    ]);
+  });
+
   it("hands PostCSS the trimmed copy of a JavaScript import, so frisket/postcss does not scan again", async () => {
     await writeFiles({
       "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
@@ -1888,6 +1915,38 @@ import "./view.js";
     );
   });
 
+  it("updates a plain stylesheet's trimmed copy when another listed stylesheet it imports changes", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "./app.css";\nimport "./view.js";\n`,
+      "view.js": VIEW(`<p class="widget card badge">Hi</p>`),
+      "app.css": `@import "./vendor/widgets.css";.card{margin:0}`,
+      "vendor/widgets.css": ".widget{color:red}.gadget{color:blue}",
+    });
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+        const before = await dev.fetch(stylesheet, "text/css");
+
+        expect(hasRuleFor(before, "gadget")).toBe(false);
+        expect(hasRuleFor(before, "badge")).toBe(false);
+
+        const from = dev.messages.length;
+
+        await writeFiles({ "vendor/widgets.css": ".widget{color:green}.gadget{color:blue}.badge{color:teal}" });
+        await dev.waitFor((message) => updates(message, stylesheet), from);
+
+        const css = await dev.fetch(stylesheet, "text/css");
+
+        expect(hasRuleFor(css, "badge")).toBe(true);
+        expect(css).toContain("color:green");
+        expect(hasRuleFor(css, "gadget")).toBe(false);
+        expect(hasRuleFor(css, "card")).toBe(true);
+      },
+      { sources: [cssFile("vendor/widgets.css"), cssFile("app.css")] },
+    );
+  });
+
   it("expands a plain stylesheet again when a stylesheet it composes from changes", async () => {
     await writeFiles({
       "index.html": PAGE(`<p>Hello</p>`),
@@ -2579,6 +2638,18 @@ import "./view.js";
       await withNuxtServers(expectRuleInBoth, { sources: [] });
     });
 
+    it("updates in the client and in the server a stylesheet of the project that another one imports", async () => {
+      await writeFiles({
+        "index.html": PAGE(`<p>Hello</p>`),
+        "main.js": `import "./src/app.css";\nimport "./view.js";\n`,
+        "view.js": VIEW(`<p>Hi</p>`),
+        "src/app.css": `@import "./kit.css";.card{margin:0}`,
+        "src/kit.css": KIT,
+        "entry.js": `export { default } from "./src/app.css?inline";\n`,
+      });
+      await withNuxtServers(expectRuleInBoth, { sources: [] });
+    });
+
     it("updates the client's stylesheet for a file created, though the server without HMR reports it first", async () => {
       await writeFiles(SCRIPT_PAGE);
       await withNuxtServers(
@@ -3213,6 +3284,21 @@ describe("frisket/vite: no sources", () => {
     expect(hasRuleFor(css, "unused-app")).toBe(false);
     expect(hasRuleFor(css, "gadget")).toBe(true);
     expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([]);
+  });
+
+  it("trims each stylesheet of the project another one imports, at every depth", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="card primary btn">Hi</p>`),
+      "main.js": 'import "./src/app.css";',
+      "src/app.css": '@import "./base.css";.card{margin:0}.unused-app{margin:1px}',
+      "src/base.css": '@import "./reset.css";.primary{color:blue}.unused-base{color:green}',
+      "src/reset.css": ".btn{margin:0}.unused-reset{margin:1px}",
+    });
+
+    const { css } = await build([]);
+
+    expect(["card", "primary", "btn"].filter((name) => !hasRuleFor(css, name))).toEqual([]);
+    expect(css).not.toMatch(/\.unused-/);
   });
 
   it("says in one line that a build no import of the project's stylesheets reached trimmed nothing", async () => {

@@ -637,7 +637,8 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       if (!isServe && !hasLogged) {
         hasLogged = true;
 
-        const delivered = new Set([...replacing.delivered(), ...trimmedCompiled]);
+        // A listed stylesheet another one's copy imports is delivered with it, past every hook.
+        const delivered = started().withImported([...replacing.delivered(), ...trimmedCompiled]);
 
         for (const kept of started().kept(delivered)) {
           logger?.info(`${LABEL}: ${keptLine(kept, root.real)}`);
