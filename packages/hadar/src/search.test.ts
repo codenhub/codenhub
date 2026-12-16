@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createRouter, route } from "./router";
 import type { StandardSchema } from "./types";
 
-type Issue = { readonly message: string; readonly path?: readonly PropertyKey[] };
+type Issue = { readonly message: string; readonly path?: readonly (PropertyKey | { readonly key: PropertyKey })[] };
 
 // A Standard Schema built from a function returning the value or issues.
 const schema = <T>(
@@ -39,5 +39,82 @@ describe("search schemas reporting an issue that names no key", () => {
     );
     const [match] = createRouter({ routes: [route("/item", { search: required })] }).match("/item?x=1");
     expect(() => match?.search).toThrow(expect.objectContaining({ code: "router.invalid_search" }));
+  });
+});
+
+describe("search schemas reporting one rejected key per run", () => {
+  type Check = (key: string, value: unknown) => string | null;
+
+  // Reports only the first rejected key of the query, with a keyed path, as Valibot does. Every input it is called
+  // with is recorded.
+  const firstIssue = (check: Check) => {
+    const inputs: Record<string, unknown>[] = [];
+    const search = schema((input) => {
+      inputs.push(input);
+      for (const [key, value] of Object.entries(input)) {
+        const message = check(key, value);
+        if (message !== null) {
+          return { issues: [{ message, path: [{ key }] }] };
+        }
+      }
+      return { value: { page: typeof input.page === "string" ? input.page : "1" } };
+    });
+    return { search, inputs };
+  };
+
+  // As `v.strictObject({ page: v.optional(v.string(), "1") })`: an unknown key is an issue on that key.
+  const strictPage: Check = (key, value) =>
+    key !== "page" ? `Invalid key: ${key}` : typeof value === "string" ? null : "Invalid type";
+  // As a record of digit strings run with `abortEarly`: the first bad value is the only issue.
+  const digitsOnly: Check = (key, value) =>
+    typeof value === "string" && /^\d+$/.test(value) ? null : `Invalid value of ${key}`;
+
+  const members = [
+    { name: "an unknown key", check: strictPage, good: "page=2", bad: (index: number) => `k${index}=` },
+    { name: "a bad value", check: digitsOnly, good: "page=2", bad: (index: number) => `k${index}=x` },
+  ];
+
+  const read = (check: Check, query: string) => {
+    const { search, inputs } = firstIssue(check);
+    const [match] = createRouter({ routes: [route("/s", { search })] }).match(`/s?${query}`);
+    return { value: match?.search, inputs };
+  };
+
+  const badKeys = (bad: (index: number) => string, count: number): string[] =>
+    Array.from({ length: count }, (_, index) => bad(index));
+
+  it.each(members)(
+    "validates a query with thousands of keys rejected for $name 9 times, the last an empty query",
+    ({ check, good, bad }) => {
+      const { value, inputs } = read(check, [good, ...badKeys(bad, 5000)].join("&"));
+      expect(value).toEqual({ page: "1" });
+      expect(inputs).toHaveLength(9);
+      expect(inputs.at(-1)).toEqual({});
+    },
+  );
+
+  it.each(members)("keeps the good values of a query with two keys rejected for $name", ({ check, good, bad }) => {
+    const { value } = read(check, [bad(0), good, bad(1)].join("&"));
+    expect(value).toEqual({ page: "2" });
+  });
+
+  // Each rejected key given once is validated as itself, then as a list of one, before it is left out; the run
+  // after the last one passes. So three take 7 runs and four would take 9, past the 8 allowed.
+  it.each(
+    members.flatMap((member) => [
+      { ...member, keys: "three keys", query: [member.good, ...badKeys(member.bad, 3)], runs: 7, page: "2" },
+      {
+        ...member,
+        keys: "three keys and a repeated one",
+        query: [member.good, ...badKeys(member.bad, 3), "r=x", "r=y"],
+        runs: 8,
+        page: "2",
+      },
+      { ...member, keys: "four keys", query: [member.good, ...badKeys(member.bad, 4)], runs: 9, page: "1" },
+    ]),
+  )("reads page $page for $keys rejected for $name, in $runs runs", ({ check, query, runs, page }) => {
+    const { value, inputs } = read(check, query.join("&"));
+    expect(value).toEqual({ page });
+    expect(inputs).toHaveLength(runs);
   });
 });

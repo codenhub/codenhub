@@ -395,8 +395,9 @@ export interface RouteHooks<
    * 403 to a submission whose `Sec-Fetch-Site` header is not `same-origin` or `none`, or, without that header,
    * whose `Origin` header differs from the request URL's origin, before any guard or action runs, so another
    * site cannot submit a form as the user. It applies to the route whose `action` handles the submission: the
-   * deepest one of the matched chain. Such an action must check the submission itself, such as its `state`
-   * parameter.
+   * deepest one of the matched chain. When a guard's `notFound()` falls through to another chain, the route whose
+   * `action` would handle the submission there must set it too, or the answer is 403 before any more guards run.
+   * Such an action must check the submission itself, such as its `state` parameter.
    *
    * @defaultValue `false`
    */
@@ -960,7 +961,8 @@ export interface LoadResult<R extends AnyRouter = RegisteredRouter> {
   /**
    * 200, a redirect's 302 (GET or HEAD) or 303 (other methods), 404 when nothing matches, a `notFound` route is the
    * leaf, or a `load` threw `notFound()` synchronously; 403 for a submission from another site, before any guard or
-   * action runs, unless the handling route sets `acceptCrossSite`; 405 for a submission no route's `action`
+   * action runs, unless the handling route sets `acceptCrossSite`, and the same after a guard's `notFound()` falls
+   * through to a chain whose handling route does not; 405 for a submission no route's `action`
    * handles; 415 for a submission whose body is not form data; 500 when a load threw synchronously or the action
    * threw.
    */
@@ -1105,6 +1107,10 @@ export interface Router<Routes extends readonly AnyRoute[] = readonly AnyRoute[]
    *
    * @throws {RouterError} `router.running` while `start()` is in effect. Rejects with what a guard threw that is
    *   not `redirect()` or `notFound()`.
+   * @throws {DOMException} Rejects with an `AbortError` when the request's `signal` aborts before the promise
+   *   resolves, such as when the client disconnects, whatever a guard or the action running then throws; one that
+   *   ignores its `signal` delays the rejection until it returns. No one is left to answer, so a handler can tell
+   *   it apart by the error's `name` or by `request.signal.aborted`, and ignore it.
    */
   load(url: string | URL, options?: LoadOptions): Promise<LoadResult<Router<Routes>>>;
 

@@ -547,14 +547,17 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     return index === -1 ? found.levels.length : index;
   };
 
-  const select = async (
+  // `refuse` is asked about each branch a guard's `notFound()` falls through to, before any of its guards run; what
+  // it returns other than `undefined` ends the selection.
+  const select = async <Refusal = never>(
     location: RouterLocation,
     initial: BranchMatch,
     book: GuardBook | null,
     force: GuardReason | null,
     run: Run,
     forced?: ReadonlySet<number>,
-  ): Promise<Selection | Redirect> => {
+    refuse?: (found: BranchMatch) => Refusal | undefined,
+  ): Promise<Selection | Redirect | Refusal> => {
     let found = initial;
     let passed: GuardBook | null = null;
     const skip = new Set<number>();
@@ -586,10 +589,15 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
           };
         case "redirect":
           return outcome.redirect;
-        case "notFound":
+        case "notFound": {
           passed = outcome.passed;
           skip.add(outcome.levelId);
           found = table.match(location.pathname, skip) ?? emptyBranch;
+          const refusal = refuse?.(found);
+          if (refusal !== undefined) {
+            return refusal;
+          }
+        }
       }
     }
   };
@@ -1485,14 +1493,15 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
     },
     location: (url) => toLocation(url),
     match: (location) => (location && table.match(location.pathname)) ?? emptyBranch,
-    async select(location, run) {
+    async select(location, run, admits) {
       const found = location && table.match(location.pathname);
       if (!location || !found || !hasGuard(found.levels)) {
         return selection(found ?? emptyBranch);
       }
-      const selected = await select(location, found, null, "first", run);
+      const refuse = admits && ((next: BranchMatch) => (admits(next) ? undefined : null));
+      const selected = await select(location, found, null, "first", run, undefined, refuse);
       // `router.load` rejects with a guard's error rather than rendering it.
-      if (!(selected instanceof Redirect) && selected.failed) {
+      if (selected !== null && !(selected instanceof Redirect) && selected.failed) {
         throw selected.failed.error;
       }
       return selected;
