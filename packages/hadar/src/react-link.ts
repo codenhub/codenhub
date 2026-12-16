@@ -6,6 +6,8 @@ import {
   useMemo,
   useRef,
   useSyncExternalStore,
+  type ComponentType,
+  type ElementType,
   type MouseEvent,
   type ReactNode,
   type Ref,
@@ -23,7 +25,14 @@ import {
   type LinkState,
 } from "./link";
 import { PageContext, useRenderedStateContext, useRouterContext } from "./react-context";
-import type { LinkAnchorProps, LinkHandlers, LinkOptions, LinkProps } from "./react-types";
+import type {
+  CreatedLinkProps,
+  LinkAnchorProps,
+  LinkComponentProps,
+  LinkHandlers,
+  LinkOptions,
+  LinkProps,
+} from "./react-types";
 import type { AnyRouter, RouterState, RouteTarget, TargetArgs } from "./types";
 
 interface HrefInput {
@@ -131,7 +140,11 @@ export function useLinkProps<P extends RouteTarget>(
   to: P,
   ...args: TargetArgs<LinkOptions<P> & LinkHandlers, P>
 ): LinkAnchorProps {
-  const options = args[0] as (LinkOptions<string> & LinkHandlers) | undefined;
+  return useAnchorProps(to, args[0] as (LinkOptions<string> & LinkHandlers) | undefined);
+}
+
+// What `useLinkProps` returns, for a pattern its caller already checked.
+const useAnchorProps = (to: string, options: (LinkOptions<string> & LinkHandlers) | undefined): LinkAnchorProps => {
   const {
     params,
     search,
@@ -214,7 +227,7 @@ export function useLinkProps<P extends RouteTarget>(
       }
     },
   };
-}
+};
 
 /**
  * An `<a>` to a route. The router intercepts the click as it does for any link, so a link opened in a new
@@ -225,9 +238,38 @@ export function useLinkProps<P extends RouteTarget>(
  * @throws {RouterError} `router.invalid_target` when the href cannot be built, and `router.missing_provider`
  *   outside `RouterProvider`.
  */
-export function Link<P extends RouteTarget>(props: LinkProps<P>): ReactNode {
-  const { to, params, search, hash, replace, state, background, preload, matchSearch, onClick, ref, ...anchor } = props;
-  const options = { params, search, hash, replace, state, background, preload, matchSearch, onClick, ref };
-  const link = useLinkProps(to, ...([options] as TargetArgs<LinkOptions<P> & LinkHandlers, P>));
-  return createElement("a", { ...anchor, ...link });
+export function Link<P extends string>(props: LinkProps<P>): ReactNode {
+  return useLinkElement("a", props);
 }
+
+/**
+ * Makes a link component from an app's own component that renders an `<a>`, such as a design system's button. The
+ * component receives what `useLinkProps` returns, `href`, `ref`, `onClick`, and the `aria-current`, `data-active`,
+ * and `data-pending` marks, along with the rest of its own props, and puts them on its anchor. The link takes `to`
+ * and the options `Link` takes, typed per route as `Link`'s are, besides the component's own props, and throws as
+ * `Link` does. Call it once, outside any component, since React remounts a component whose identity changes.
+ *
+ * @example
+ * ```tsx
+ * const ButtonLink = createLink(Button);
+ *
+ * <ButtonLink to="/notes/:id" params={{ id: 1 }} variant="primary">Open</ButtonLink>;
+ * ```
+ *
+ * @param component - Renders the anchor. Its props must accept an anchor's `href`, `ref`, and `onClick`.
+ * @returns A component typed like `Link`, with the component's own props in place of an `<a>`'s attributes.
+ */
+export function createLink<Props extends LinkComponentProps>(
+  component: ComponentType<Props>,
+): <P extends string>(props: CreatedLinkProps<Props, P>) => ReactNode {
+  return (props) => useLinkElement(component, props);
+}
+
+// Renders `component` with the anchor props of the link `props` describe, and the rest of `props` as its own.
+const useLinkElement = (component: ElementType, props: unknown): ReactNode => {
+  const { to, params, search, hash, replace, state, background, preload, matchSearch, onClick, ref, ...own } =
+    props as LinkOptions<string> & LinkHandlers & { readonly to: string };
+  const options = { params, search, hash, replace, state, background, preload, matchSearch, onClick, ref };
+  const link = useAnchorProps(to, options);
+  return createElement(component, { ...own, ...link });
+};

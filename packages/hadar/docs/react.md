@@ -185,7 +185,23 @@ Building the `href` throws `router.invalid_target` while rendering when a param 
 
 ### Your own link component
 
-A design system's button that navigates should stay an `<a>`. `useLinkProps(to, options)` takes what `<Link>` takes and returns the props to spread on your own anchor: `href`, `onClick`, `ref`, and the state attributes:
+A design system's button that navigates should stay an `<a>`. `createLink(Button)` makes a link component from a component that renders one: the link takes `to`, `params`, `search`, and the other props of `<Link>`, typed the same way, besides the button's own props, and the button receives `href`, `onClick`, `ref`, and the state attributes to put on its anchor:
+
+```tsx
+const ButtonLink = createLink(Button);
+
+function NoteActions({ note }: { note: Note }) {
+  return (
+    <ButtonLink to="/notes/:id" params={{ id: note.id }} variant="primary">
+      Open
+    </ButtonLink>
+  );
+}
+```
+
+Call `createLink` once, outside any component, since React mounts a component again when its identity changes. The component can render more than the anchor's content, such as an icon before its children, which is how to give every link of a menu the same markup.
+
+For a single anchor, `useLinkProps(to, options)` takes what `<Link>` takes and returns the props to spread on it:
 
 ```tsx
 function AllNotesButton() {
@@ -197,7 +213,33 @@ function AllNotesButton() {
 }
 ```
 
-Pass your own `onClick` and `ref` in the options rather than on the anchor: they are merged, and your `onClick` runs first, so calling `event.preventDefault()` in it stops the router.
+Pass your own `onClick` and `ref` in the options rather than on the anchor: they are merged, and your `onClick` runs first, so calling `event.preventDefault()` in it stops the router. A link `createLink` made merges the `onClick` and `ref` it is given the same way.
+
+### Links kept as data
+
+A sidebar often keeps its links in an array. Type it with `LinkProps` and the patterns it holds, and each entry is checked against the route its `to` names, as a `<Link>` is:
+
+```tsx
+const sidebar: readonly LinkProps<"/notes" | "/notes/:id" | "/settings">[] = [
+  { to: "/notes", children: "All notes" },
+  { to: "/notes/:id", params: { id: "groceries" }, children: "Groceries" },
+  { to: "/settings", children: "Settings" },
+];
+
+function Sidebar() {
+  return (
+    <nav>
+      {sidebar.map((link) => (
+        <Link key={link.to} {...link} />
+      ))}
+    </nav>
+  );
+}
+```
+
+The same entries go to a link `createLink` made, as in `<ButtonLink key={link.to} {...link} variant="ghost" />`.
+
+`LinkProps` without a pattern covers every route, which saves naming them, but spreading entries typed that way into a link makes TypeScript compare them route by route, and that cost grows faster than the number of routes: with TypeScript 6.0, one such list made type-checking about 2 seconds longer in an app of 220 routes and about 7 at 550, and TypeScript crashed at 1,100. Name the patterns in an app past a hundred or so routes, and add props to links with `createLink` rather than with a component that takes `LinkProps` and passes them on to `<Link>`, which costs the same.
 
 ## Navigating from code
 

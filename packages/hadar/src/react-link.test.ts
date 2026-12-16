@@ -1,11 +1,21 @@
 // @vitest-environment jsdom
-import { act, createElement, createRef, Fragment, Profiler, use, type ComponentType, type ReactNode } from "react";
+import {
+  act,
+  createElement,
+  createRef,
+  Fragment,
+  Profiler,
+  use,
+  type ComponentProps,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { URLS } from "./internal";
 import { asNavigation, FakeNavigation } from "./memory-navigation";
-import { Link, Outlet, RouterProvider, useLinkProps, useRoute, useRouterState } from "./react";
+import { createLink, Link, Outlet, RouterProvider, useLinkProps, useRoute, useRouterState } from "./react";
 import { createRouter, route } from "./router";
 import type { AnyRoute, AnyRouter } from "./types";
 
@@ -715,5 +725,67 @@ describe("Link", () => {
     await act(async () => {});
     expect(router.getState().location?.pathname).toBe("/modal");
     expect(router.getState().background?.location).toEqual(before);
+  });
+
+  describe("made with createLink", () => {
+    const received: Record<string, unknown>[] = [];
+    const Button = ({ variant, ...anchor }: ComponentProps<"a"> & { readonly variant: string }): ReactNode => {
+      received.push({ variant, ...anchor });
+      return createElement("a", { ...anchor, className: `button ${variant}` });
+    };
+    const ButtonLink = createLink(Button) as ComponentType<Record<string, unknown>>;
+    const linkOptions = ["to", "params", "search", "hash", "replace", "state", "background", "preload", "matchSearch"];
+
+    beforeEach(() => {
+      received.length = 0;
+    });
+
+    it("renders the component with the link's href and marks and its own props, never the link's options", () => {
+      const Page = (): ReactNode => [
+        createElement(ButtonLink, { key: "home", to: "/", variant: "ghost" }, "home"),
+        createElement(
+          ButtonLink,
+          {
+            key: "user",
+            to: "/users/:id",
+            params: { id: "2" },
+            search: { tab: "posts" },
+            replace: true,
+            variant: "primary",
+          },
+          "user",
+        ),
+      ];
+      provide([route("/", { component: Page }), route("/users/:id", { search: (q) => ({ tab: q.get("tab") ?? "" }) })]);
+      const [home, user] = container.querySelectorAll("a");
+      expect(home?.getAttribute("aria-current")).toBe("page");
+      expect(home?.hasAttribute("data-active")).toBe(true);
+      expect(home?.className).toBe("button ghost");
+      expect(user?.getAttribute("href")).toBe("/users/2?tab=posts");
+      expect(user?.hasAttribute("aria-current")).toBe(false);
+      expect(user?.className).toBe("button primary");
+      expect(user?.textContent).toBe("user");
+      const props = received.findLast((candidate) => candidate.variant === "primary");
+      expect(props).toMatchObject({ href: "/users/2?tab=posts", children: "user" });
+      for (const option of linkOptions) {
+        expect(props).not.toHaveProperty(option);
+      }
+    });
+
+    it("runs its own click handler before the router's, merges its ref, and preloads like Link", () => {
+      const onClick = vi.fn();
+      const ref = createRef<HTMLAnchorElement>();
+      const Page = (): ReactNode =>
+        createElement(ButtonLink, { to: "/form", replace: true, onClick, ref, variant: "primary" }, "form");
+      const router = provide([route("/", { component: Page }), route("/form")]);
+      const preload = vi.spyOn(router, "preload");
+      const navigate = vi.spyOn(navigation, "navigate");
+      expect(ref.current?.getAttribute("href")).toBe("/form");
+      ref.current?.focus();
+      expect(preload).toHaveBeenCalledOnce();
+      expect(click()).toBe(true);
+      expect(onClick).toHaveBeenCalledOnce();
+      expect(navigate).toHaveBeenCalledWith("/form", expect.objectContaining({ history: "replace" }));
+    });
   });
 });
