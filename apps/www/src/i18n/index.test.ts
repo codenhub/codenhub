@@ -60,3 +60,28 @@ describe("localeStaticPaths", () => {
     expect(routing.localize("/packages/", "en")).toBe("/packages/");
   });
 });
+
+describe("routing", () => {
+  // Every page is a directory, and Cloudflare answers `/pt-BR` with a redirect
+  // to `/pt-BR/`, so a link, an alternate, or a sitemap entry without the
+  // slash points search engines and visitors at a redirect.
+  it("keeps the trailing slash on a locale's home page", () => {
+    expect(routing.localize("/", "pt-BR")).toBe("/pt-BR/");
+    expect(routing.localize("/", "en")).toBe("/");
+    expect(routing.localizeAll("/").map(({ pathname }) => pathname)).toEqual(["/", "/pt-BR/", "/es/"]);
+  });
+
+  it("leaves every other path as the package localizes it", () => {
+    expect(routing.localize("/packages/", "es")).toBe("/es/packages/");
+    expect(routing.localizeAll("/packages/").map(({ pathname }) => pathname)).toEqual([
+      "/packages/",
+      "/pt-BR/packages/",
+      "/es/packages/",
+    ]);
+  });
+
+  it("parses a locale's home page with or without the slash", () => {
+    expect(routing.parse("/pt-BR/")?.pathname).toBe("/");
+    expect(routing.parse("/pt-BR")?.pathname).toBe("/");
+  });
+});

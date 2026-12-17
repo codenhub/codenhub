@@ -21,7 +21,14 @@ export const defaultLocale: Locale = DEFAULT_LOCALE;
 
 const dictionaries: Record<Locale, Dictionary> = { en, "pt-BR": ptBR, es };
 
-export const routing = createLocaleRouting({ locales, defaultLocale, localePrefix: "except-default" });
+// Every page is a directory, which Cloudflare serves at `/pt-BR/` and reaches
+// from `/pt-BR` only by a redirect, so every built path ends with a slash.
+export const routing = createLocaleRouting({
+  locales,
+  defaultLocale,
+  localePrefix: "except-default",
+  trailingSlash: "always",
+});
 
 const createTranslator = async (locale: Locale) => {
   const i18n = createI18n({
