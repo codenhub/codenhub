@@ -96,4 +96,48 @@ describe("rebase", () => {
 
     expect(rebase(css, from, to)).toBe(css);
   });
+
+  it("rewrites each string an image-set() lists as an image, as a url() is rewritten", () => {
+    expect(
+      rebase(
+        `.a{background-image:image-set("./s1.png" 1x,'s2.png' 2x,url(s3.png) 3x,"s4.avif" type("image/avif"))}` +
+          `.b{background-image:-webkit-image-set("s1.png?v=1#a" 1x,"/s2.png" 2x,"data:image/png;base64,AA==" 3x,"#s" 4x,"https://cdn.example/s.png" 5x)}`,
+        from,
+        to,
+      ),
+    ).toBe(
+      `.a{background-image:image-set("../../src/vendor/s1.png" 1x,"../../src/vendor/s2.png" 2x,url(../../src/vendor/s3.png) 3x,"../../src/vendor/s4.avif" type("image/avif"))}` +
+        `.b{background-image:-webkit-image-set("../../src/vendor/s1.png?v=1#a" 1x,"/s2.png" 2x,"data:image/png;base64,AA==" 3x,"#s" 4x,"https://cdn.example/s.png" 5x)}`,
+    );
+  });
+
+  it("leaves a string outside an image-set() alone, and an image-set( a string or a comment holds", () => {
+    const css = `.a:before{content:"s1.png" "image-set(" "s2.png"}/* image-set( */.b:before{content:"s3.png"}.c{background:no-image-set("s4.png")}`;
+
+    expect(rebase(css, from, to)).toBe(css);
+  });
+
+  it("leaves what a comment names alone, and reads past a quote inside one", () => {
+    expect(
+      rebase(
+        `/* don't: .x{background:url(./gone.png)} */.a{background:url(a.png)}.b{background:url('b.png')}`,
+        from,
+        to,
+      ),
+    ).toBe(
+      `/* don't: .x{background:url(./gone.png)} */.a{background:url(../../src/vendor/a.png)}.b{background:url("../../src/vendor/b.png")}`,
+    );
+  });
+
+  it("reads image-set( repeated without a closing parenthesis in linear time", () => {
+    const open = "image-set(".repeat(100_000);
+    const start = performance.now();
+    const closed = rebase(`.a{background:${open}"a.png"}`, from, to);
+    const unclosed = rebase(`.a{background:${open}`, from, to);
+
+    expect(performance.now() - start).toBeLessThan(1000);
+    // The end alone, so a failure does not print a megabyte.
+    expect(closed.slice(closed.lastIndexOf("("))).toBe(`("../../src/vendor/a.png"}`);
+    expect(unclosed.length).toBe(`.a{background:${open}`.length);
+  }, 10_000);
 });

@@ -33,9 +33,9 @@ import {
   buildCss as buildFrom,
   checkFiles,
   COMPILES_NOTHING,
+  type CopyAssets,
   type ScanOptions as CoreScanOptions,
   scanProject,
-  type Stylesheet,
 } from "./core/build.ts";
 import { stylesheetsReached } from "./core/place.ts";
 import { NODE_HOST } from "./host.ts";
@@ -793,18 +793,13 @@ async function buildFile(
     shouldMinify: options.shouldMinify,
     isReporting: reportFile !== undefined,
     isMeasuring: true,
+    // The copies go first, so one that fails leaves the last stylesheet in place.
+    copyAssets: (css, stylesheets) => copyAssets(css, resolved, io.cwd, stylesheets),
     nodeVersion: io.nodeVersion,
   });
-  // The copies go first, so one that fails leaves the last stylesheet in place.
-  const assets =
-    config.bundle === true
-      ? await copyAssets(built.css, resolved, io.cwd, built.stylesheets)
-      : { css: built.css, files: [], notices: [] };
-  const { report, kept } = built;
-  const notices = [...built.notices, ...assets.notices];
-  const bundled = [...built.bundled, ...assets.files];
+  const { report, kept, notices, bundled } = built;
 
-  await writeOutput(assets.css, output, given);
+  await writeOutput(built.css, output, given);
   if (reportFile === undefined || report === undefined) {
     return { output, report: undefined, notices, kept, bundled };
   }
@@ -994,6 +989,8 @@ async function buildCss(
     removed?: RemovedSelector[];
     /** Whether to measure how much of each plain stylesheet the trim kept. */
     isMeasuring?: boolean;
+    /** With `bundle`, copies the files the stylesheet names, before it is minified. */
+    copyAssets?: CopyAssets;
   },
 ): Promise<{
   css: string;
@@ -1001,10 +998,8 @@ async function buildCss(
   notices: readonly string[];
   /** How much of each plain stylesheet the trim kept. */
   kept: readonly Kept[];
-  /** Each file the bundle read. */
+  /** Each file the bundle read, then each file it copied. */
   bundled: readonly string[];
-  /** Each stylesheet file the output writes, with its CSS as that file names paths, none without `bundle`. */
-  stylesheets: readonly Stylesheet[];
 }> {
   assertNodeVersion(options.nodeVersion);
 
@@ -1012,6 +1007,7 @@ async function buildCss(
     ...fromDisk(options),
     output: options.output,
     minify: options.shouldMinify ? minify : undefined,
+    copyAssets: options.copyAssets,
     isReporting: options.isReporting,
     removed: options.removed,
     isMeasuring: options.isMeasuring,

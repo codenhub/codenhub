@@ -15,8 +15,8 @@ import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { NODE_PATHS } from "./rebase.ts";
 
 /**
- * Copies each file a relative `url()` in `css`, written to `output`, names to `assets/` beside
- * `output`, and returns `css` with each such `url()` pointing at its copy, with each file copied and
+ * Copies each file a relative `url()` or `image-set()` string in `css`, written to `output`, names to
+ * `assets/` beside `output`, and returns `css` with each pointing at its copy, with each file copied and
  * a notice for each `url()` that names no file, which stays as written. A copy never replaces a file
  * that holds other bytes, and a stylesheet of `stylesheets` in a package names no file outside that
  * package; either fails before anything is copied, so the output is not written either.
@@ -122,14 +122,14 @@ function assertInPackage({ name, file, css }: Stylesheet, folder: string, nameOf
   if (owner === undefined) {
     return;
   }
-  moveUrls(css, (reference) => {
+  moveUrls(css, (reference, written) => {
     const beside = path.resolve(path.dirname(file), reference);
     // The output keeps as written a `url()` no relative path reaches, as on another drive, and the copy reads it from there.
     const copied = path.isAbsolute(path.relative(folder, beside)) ? path.resolve(folder, reference) : beside;
 
     if (isFile(copied) && !isInside(owner, realPathOf(copied), NODE_PATHS)) {
       throw new Error(
-        `${name}: url(${reference}) names a file outside its package ${nameOf(owner)}; a package's stylesheet reaches only its own files.`,
+        `${name}: ${written} names a file outside its package ${nameOf(owner)}; a package's stylesheet reaches only its own files.`,
       );
     }
 

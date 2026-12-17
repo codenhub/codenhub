@@ -2,7 +2,7 @@
 title: Configuração
 description: O arquivo de configuração, os sources, content, keep, languages e output que ele lista, e css(file) para uma folha de estilos sua.
 order: 1
-source: 1aa389bcf8adbe8ff76d9232b77b0b51e7061b27
+source: 39970e8aa814372f25f85ece99eddddbb29964ac
 ---
 
 # Configuração
@@ -335,7 +335,7 @@ export default {
 - **Um import de uma URL continua sendo um `@import`**, como o `@import url("https://fonts.googleapis.com/…")` do Google Fonts, e o mesmo vale para um caminho a partir da raiz do seu site, como `/print.css`: não há arquivo em disco para escrever no lugar deles. Um navegador ainda ignora um que venha depois de uma regra, então o build falha se isso fosse acontecer; coloque-o primeiro.
 - **Um import que não alcança nenhum arquivo faz o build falhar**, nomeando a folha de estilos e o import, em vez de entregar um `@import` que dá 404.
 - **O [`dropUnreferenced`](#dropunreferenced) deixa inteiro um arquivo incluído no bundle**, e mantém o que quer que ele use nas folhas de estilos que você listou.
-- **Os arquivos que o `url()` de uma regra mantida nomeia vão junto.** Cada fonte, ícone ou imagem é copiado para `assets/` ao lado da saída, como `static/assets/dot-1a2b3c4d.png`, e o `url()` aponta para a cópia, `url(./assets/dot-1a2b3c4d.png)`, em vez de para um caminho dentro do `node_modules` de que o seu servidor nunca ouviu falar. Uma regra que a redução removeu não copia nada.
+- **Os arquivos que uma regra mantida nomeia num `url()` ou num `image-set()` vão junto.** Cada fonte, ícone ou imagem é copiado para `assets/` ao lado da saída, como `static/assets/dot-1a2b3c4d.png`, e o caminho aponta para a cópia, `url(./assets/dot-1a2b3c4d.png)`, em vez de para um caminho dentro do `node_modules` de que o seu servidor nunca ouviu falar. Uma regra que a redução removeu não copia nada, e um comentário também não.
 - **Uma cópia recebe o nome pelos bytes dela**: o nome do arquivo dela, depois os 8 primeiros dígitos hexadecimais do SHA-256 do que ela contém. Mude a imagem e a cópia dela ganha um nome novo, então o seu servidor pode dizer aos navegadores para guardar `assets/` em cache para sempre. O `icon.svg` de dois pacotes ganha uma cópia cada; dois arquivos com os mesmos bytes compartilham uma.
 - **Um `url()` que não nomeia nenhum arquivo em disco fica como foi escrito**: uma URL `data:`, uma URL como `https://…`, um caminho a partir da raiz do seu site, como `/static/logo.png`, ou um fragmento, como `#shape`. O mesmo vale para um relativo que não alcança nenhum arquivo, com uma linha no stderr avisando, já que o seu framework pode servir esse caminho de algum lugar que o build não enxerga.
 - **Uma cópia nunca substitui um arquivo em `assets/` que contenha outros bytes**, já que essa pasta pode ser sua: o build falha antes de escrever a saída, nomeando os dois. O build também nunca apaga nada de `assets/`, então as cópias das versões anteriores de uma imagem se acumulam ali; limpe-as como você limparia qualquer outra saída de build.
@@ -426,7 +426,7 @@ O source de uma folha de estilos _substitui_ a folha de estilos: onde quer que e
 - **O plugin de Vite** resolve cada import do arquivo, vindo de JavaScript ou de CSS, para a cópia reduzida. Um import é identificado pelo arquivo que ele alcança, então `./vendor/widgets.css` a partir de uma pasta e `../vendor/widgets.css` a partir de outra recebem os dois a cópia, enquanto um arquivo diferente que por acaso se chame `widgets.css` fica como está.
 - **O plugin de PostCSS** reduz o arquivo no lugar quando o PostCSS o processa diretamente. Ele também substitui cada `@import` que alcança o arquivo a partir de outra folha de estilos pelas regras reduzidas.
 
-Em todas as rotas, cada caminho relativo que a folha de estilos nomeia num `@import`, num `url()` ou no `composes: … from` de um CSS module é reescrito para continuar alcançando o mesmo arquivo a partir de onde a cópia cai. Um `url(./badge.svg)` ao lado de `widgets.css` continua encontrando `badge.svg` a partir de `static/app.css`. Uma URL `data:`, um caminho a partir da raiz como `/fonts/a.woff2` e uma URL completa como `https://…` ficam como foram escritos.
+Em todas as rotas, cada caminho relativo que a folha de estilos nomeia num `@import`, num `url()`, numa string que um `image-set()` lista, como em `image-set("./a.png" 1x)`, ou no `composes: … from` de um CSS module é reescrito para continuar alcançando o mesmo arquivo a partir de onde a cópia cai. Um `url(./badge.svg)` ao lado de `widgets.css` continua encontrando `badge.svg` a partir de `static/app.css`. Uma URL `data:`, um caminho a partir da raiz como `/fonts/a.woff2`, uma URL completa como `https://…` e um caminho dentro de um comentário ficam como foram escritos.
 
 ### Uma folha de estilos Sass, Less ou Stylus
 

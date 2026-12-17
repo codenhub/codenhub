@@ -469,6 +469,20 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.css"))})
     );
   });
 
+  it("rewrites the paths an image-set() lists as strings, as it rewrites a url()", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.join(project, "css"));
+    await writeFile(
+      path.join(project, "css", "app.css"),
+      '.btn{background-image:image-set("./s1.png" 1x,"./s2.png" 2x)}.primary{background-image:-webkit-image-set("./s1.png" 1x,"./s2.png" 2x),url(./s1.png)}',
+    );
+
+    expect(await build("build", "css/app.css", "-c", "app/views/**/*.html", "-o", "static/app.css")).toBe(0);
+    expect(await readOutput("static/app.css")).toBe(
+      '/*! frisket */\n.btn{background-image:image-set("../css/s1.png" 1x,"../css/s2.png" 2x)}.primary{background-image:-webkit-image-set("../css/s1.png" 1x,"../css/s2.png" 2x),url(../css/s1.png)}',
+    );
+  });
+
   it("expands each @compose in a plain stylesheet, and trims a composed class no file names", async () => {
     await writeFile(
       path.join(project, "app.src.css"),
@@ -2933,6 +2947,48 @@ describe("bundle", () => {
       await expect(readOutput("dist/app.css")).rejects.toThrow("ENOENT");
     });
 
+    it("copies each file an image-set() names, by a url() or a string, though Lightning CSS writes a url() there as a string", async () => {
+      await writeFile(path.join(project, "src", "img", "dot2x.png"), "dot2x");
+      await writeFile(path.join(project, "src", "img", "dot3x.png"), "dot3x");
+      await writeFile(
+        src("app.css"),
+        '.btn{background-image:image-set(url(./img/dot.png) 1x,"./img/dot2x.png" 2x)}.primary{background-image:-webkit-image-set("./img/dot3x.png" 1x)}',
+      );
+      const { minify: real } = await vi.importActual<typeof MinifyModule>("./minify.ts");
+      vi.mocked(minify).mockImplementation(real);
+
+      try {
+        expect(await build("build", "--config", await config("image-set.config.mjs"))).toBe(0);
+      } finally {
+        vi.mocked(minify).mockImplementation(async (css: string) => ({ css, notice: undefined }));
+      }
+      expect(stderr).toEqual([]);
+
+      const written = await readOutput("dist/app.css");
+
+      for (const name of [copied("dot.png", "dot"), copied("dot2x.png", "dot2x"), copied("dot3x.png", "dot3x")]) {
+        expect(written).toContain(`./assets/${name}`);
+      }
+      expect(written).not.toContain("img/");
+      expect((await readdir(path.join(project, "dist", "assets"))).toSorted()).toEqual(
+        [copied("dot.png", "dot"), copied("dot2x.png", "dot2x"), copied("dot3x.png", "dot3x")].toSorted(),
+      );
+    });
+
+    it("copies no file a comment names, and leaves the comment as written", async () => {
+      await writeFile(
+        src("app.css"),
+        "/*! .old{background:url(./img/gone.png)} */.btn{background:url(./img/dot.png)}/* don't: .x{background:url('./img/missing.png')} */",
+      );
+
+      expect(await build("build", "--config", await config("comment.config.mjs"))).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(await readOutput("dist/app.css")).toBe(
+        `/*! frisket */\n/*! .old{background:url(./img/gone.png)} */.btn{background:url(./assets/${copied("dot.png", "dot")})}/* don't: .x{background:url('./img/missing.png')} */`,
+      );
+      expect(await readdir(path.join(project, "dist", "assets"))).toEqual([copied("dot.png", "dot")]);
+    });
+
     it("leaves a url() that names no file as written, and says so", async () => {
       await writeFile(src("app.css"), ".btn{background:url(./img/missing.png)}");
 
@@ -2982,6 +3038,16 @@ describe("bundle", () => {
       expect(await outcome()).toEqual(
         failure(
           `${inPackage("evil", "evil.css")}: url(../../.env) names a file outside its package ${inPackage("evil")}; ${OUTSIDE}`,
+        ),
+      );
+    });
+
+    it("fails on a string an image-set() lists that names a file outside its package, as on a url()", async () => {
+      await writeFile(path.join(evil(), "evil.css"), '.x{background:image-set("../../.env" 1x)}');
+
+      expect(await outcome()).toEqual(
+        failure(
+          `${inPackage("evil", "evil.css")}: "../../.env" names a file outside its package ${inPackage("evil")}; ${OUTSIDE}`,
         ),
       );
     });

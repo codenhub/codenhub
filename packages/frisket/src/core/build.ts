@@ -56,6 +56,15 @@ export type OnFile = (file: string, text: string, shown: Shown) => void | Promis
 export type Minify = (css: string) => Promise<{ css: string; notice: string | undefined }>;
 
 /**
+ * Copies each file the bundle's `css` names, given the stylesheet files it was built from, and returns
+ * `css` naming the copies, with each file copied and the notices to report.
+ */
+export type CopyAssets = (
+  css: string,
+  stylesheets: readonly Stylesheet[],
+) => Promise<{ css: string; files: readonly string[]; notices: readonly string[] }>;
+
+/**
  * Builds the stylesheet: the head comment, then each source's CSS in the configuration's order, a
  * listed stylesheet another imports written where that import was, and with `bundle` each file
  * another import reaches written there whole,
@@ -67,6 +76,8 @@ export async function buildCss(
     /** The output, resolved, which a plain stylesheet's relative paths are rewritten to reach from. */
     output: string | undefined;
     minify: Minify | undefined;
+    /** With `bundle`, copies the files the stylesheet names, before `minify`, which may write a `url()` as a string. */
+    copyAssets?: CopyAssets;
     /** Whether to note what is removed, for the report. */
     isReporting: boolean;
     /** Where to note each selector removed, with nesting resolved, for `check`. */
@@ -80,13 +91,8 @@ export async function buildCss(
   notices: readonly string[];
   /** How much of each plain stylesheet the trim kept, when `isMeasuring`, or nothing. */
   kept: readonly Kept[];
-  /** Each file the bundle read, as the system resolves it, none without `bundle`. */
+  /** Each file the bundle read, as the system resolves it, then each file it copied, none without `bundle`. */
   bundled: readonly string[];
-  /**
-   * Each stylesheet file the output writes, a plain stylesheet trimmed and each file the bundle
-   * read, with its CSS as that file names paths, none without `bundle`.
-   */
-  stylesheets: readonly Stylesheet[];
 }> {
   const { output, host } = options;
   const notices: string[] = [];
@@ -147,13 +153,18 @@ export async function buildCss(
     ? dropUnreferenced(written, read, keep.patterns, kinds)
     : { sheets: written, dropped: [] };
   const body = place(config.sources, unreferenced.sheets, trimmed, host, bundled);
+  const copied =
+    config.bundle === true && options.copyAssets !== undefined
+      ? await options.copyAssets(body, stylesheets)
+      : { css: body, files: [], notices: [] };
   const layOut = async (css: string): Promise<{ css: string; notice: string | undefined }> =>
     options.minify === undefined ? { css: format(parse(css)), notice: undefined } : options.minify(css);
-  const minified = await layOut(body);
+  const minified = await layOut(copied.css);
 
   if (minified.notice !== undefined) {
     notices.push(minified.notice);
   }
+  notices.push(...copied.notices);
 
   /* Both sizes are the stylesheet as the output writes it, its paths
      rewritten and laid out or minified, before the trim and after. */
@@ -181,8 +192,7 @@ export async function buildCss(
     report: options.isReporting ? reportOf(selectors, unreferenced.dropped) : undefined,
     notices,
     kept,
-    bundled: bundled.map(({ file }) => file),
-    stylesheets,
+    bundled: [...bundled.map(({ file }) => file), ...copied.files],
   };
 }
 

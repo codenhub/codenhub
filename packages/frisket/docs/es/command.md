@@ -2,7 +2,7 @@
 title: El comando
 description: Genera una hoja de estilos recortada con frisket build, averigua con frisket why por qué una regla se quedó o se fue, y prueba con frisket check lo que eliminó el recorte contra tu HTML generado.
 order: 3
-source: 205dd0cdec689b75351fda36bfed130b54317b1d
+source: ab7659aa24054a1f7bcbbc4274b59a540709fc8e
 ---
 
 # El comando
@@ -167,7 +167,7 @@ La salida contiene, en orden:
 
 No escribe nada más, ni un orden de capas de cascada propio, así que recortar una hoja de estilos deja sus capas tal como las ordenó. Un source de paquete que escribe en capas declara su orden en su propio CSS, como hacen `@codenhub/styles` y `@codenhub/icons`.
 
-Con [`bundle`](./configuration.md#bundle), también copia cada archivo que nombra el `url()` de una regla conservada, una fuente o un icono, a `assets/` junto a la salida, y apunta el `url()` a la copia: `url(../node_modules/kit/icons.svg#home)` pasa a ser `url(./assets/icons-1a2b3c4d.svg#home)`, con un nombre según lo que contiene el archivo, así que un archivo que cambia recibe un nombre nuevo. Las copias van primero, así que una que falla deja en su sitio la última hoja de estilos. Una copia nunca reemplaza un archivo de allí que contiene otros bytes, y un `url()` que no llega a ningún archivo se queda como está escrito, con una línea en stderr.
+Con [`bundle`](./configuration.md#bundle), también copia cada archivo que una regla conservada nombra en un `url()` o un `image-set()`, una fuente o un icono, a `assets/` junto a la salida, y apunta la ruta a la copia: `url(../node_modules/kit/icons.svg#home)` pasa a ser `url(./assets/icons-1a2b3c4d.svg#home)`, con un nombre según lo que contiene el archivo, así que un archivo que cambia recibe un nombre nuevo. Las copias van primero, así que una que falla deja en su sitio la última hoja de estilos. Una copia nunca reemplaza un archivo de allí que contiene otros bytes, y un `url()` que no llega a ningún archivo se queda como está escrito, con una línea en stderr. Una ruta dentro de un comentario no se copia ni se reescribe.
 
 La hoja de estilos de un paquete, una que está en `node_modules`, solo puede nombrar en un `@import` o un `url()` archivos de su propio paquete, un `@import` de un paquete por su nombre solo llega a un archivo de ese paquete, y el bundle solo importa archivos `.css`. Cualquier otra cosa hace fallar el build antes de que escriba nada, y el error nombra la hoja de estilos y el `@import` o el `url()`.
 
