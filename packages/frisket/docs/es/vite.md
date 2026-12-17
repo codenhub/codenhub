@@ -2,7 +2,7 @@
 title: Plugin de Vite
 description: Configuración, cómo se reemplazan los imports, una hoja de estilos Sass, Less o Stylus, la hoja de estilos propia de un source, la actualización en vivo, cómo captar lo que añade un script, vite build --watch y los errores del plugin.
 order: 4
-source: 732ba980d5a6c03d55093c103a16e5a23bf13981
+source: 78cf9452f84e8d9c4f23e99a3e14d1f89b01ed13
 ---
 
 # Plugin de Vite
@@ -182,7 +182,7 @@ Añade lo que nombra a [`keep`](./configuration.md#keep) y la regla vuelve, en d
 
 - **Cubre lo que el recorte elimina de una hoja de estilos de `css(file)`.** Un source de paquete que genera su CSS, como `@codenhub/styles`, solo escribe una regla para una clase que encuentra, así que no elimina nada de lo que informar.
 - **Informa y no cambia nada.** La regla sigue eliminada hasta que `keep` la nombra, así que la página en desarrollo se ve como la página que publica un build.
-- **Cada selector se informa una vez** mientras el servidor se ejecuta, desde la primera página que coincide con él; una página cargada después ya no lo prueba. Un selector que el navegador no puede probar se informa como coincidencia, con el motivo, en lugar de omitirse.
+- **Cada selector se informa una vez** mientras el servidor se ejecuta, desde la primera página que coincide con él; una página cargada después ya no lo prueba. Cuando un plugin sirve a dos servidores, como en Nuxt, esto vale para ambos. Un selector que el navegador no puede probar se informa como coincidencia, con el motivo, en lugar de omitirse.
 - **Prueba la página cuando se carga y cada vez que se añade un elemento o cambia un atributo**, así que también capta el HTML que pone en la página un componente de `node_modules` o un CMS.
 - **Solo ve lo que tú haces.** Un menú que nadie abre en una sesión nunca se prueba; [`frisket check`](./command.md#comprobar-las-páginas-generadas) sobre las páginas generadas y las páginas de [Frameworks de CSS](./frameworks/index.md) cubren el resto.
 - **Un build no publica nada de esto**, y `vite preview` tampoco. En desarrollo añade un módulo, que contiene los selectores eliminados: unos 2.7 MB para todo Bootstrap, servidos desde tu máquina.

@@ -3041,6 +3041,76 @@ describe("frisket/vite: the guard", { timeout: 40_000 }, () => {
     );
   });
 
+  describe("with a second server, as Nuxt runs one without HMR", () => {
+    const REPORT = { source: "widgets.css", selector: ".menu.show", page: "/docs" };
+
+    // A server without HMR beside `dev`, with the plugins given, as Nuxt creates the server's after the client's.
+    async function withSecondServer(plugins: Plugin[], use: (second: ViteDevServer) => Promise<void>): Promise<void> {
+      const second = await vite.createServer({
+        root: project,
+        configFile: false,
+        logLevel: "silent",
+        appType: "custom",
+        cacheDir: "node_modules/.cache/vite/server",
+        server: { middlewareMode: true, hmr: false },
+        optimizeDeps: { noDiscovery: true },
+        plugins,
+      });
+
+      try {
+        await use(second);
+      } finally {
+        await second.close();
+      }
+    }
+
+    // What a page of `server` tests, as its guard module serves it now.
+    async function guardOf(server: ViteDevServer): Promise<string> {
+      return (await server.transformRequest("virtual:frisket-guard"))?.code ?? "";
+    }
+
+    it("tests in no page of either server a selector a page of one reported, when they share the plugin", async () => {
+      await writeFiles(FILES);
+
+      const plugins = frisket(CONFIG);
+
+      await withDevServer(
+        async (dev) => {
+          await withSecondServer(plugins, async (second) => {
+            await dev.load("/main.js");
+            await dev.fetch(GUARD);
+            dev.send("frisket:match", REPORT);
+            await vi.waitFor(async () => expect(await dev.fetch(GUARD)).not.toContain('"selector":".menu.show"'), WAIT);
+
+            expect(await dev.fetch(GUARD)).toContain('"selector":".gadget"');
+            expect(await guardOf(second)).not.toContain('"selector":".menu.show"');
+            expect(await guardOf(second)).toContain('"selector":".gadget"');
+          });
+        },
+        CONFIG,
+        { cacheDir: "node_modules/.cache/vite/client", plugins },
+      );
+    });
+
+    it("still tests a selector a page of another plugin's server reported", async () => {
+      await writeFiles(FILES);
+      await withDevServer(
+        async (dev) => {
+          await withSecondServer(frisket(CONFIG), async (second) => {
+            await dev.load("/main.js");
+            await dev.fetch(GUARD);
+            dev.send("frisket:match", REPORT);
+            await vi.waitFor(async () => expect(await dev.fetch(GUARD)).not.toContain('"selector":".menu.show"'), WAIT);
+
+            expect(await guardOf(second)).toContain('"selector":".menu.show"');
+          });
+        },
+        CONFIG,
+        { cacheDir: "node_modules/.cache/vite/client" },
+      );
+    });
+  });
+
   // Vite 8 prints the page's own warning, the same line, instead.
   it.skipIf(viteMajor < 8)("prints nothing of its own when Vite prints the page's warnings", async () => {
     await writeFiles(FILES);

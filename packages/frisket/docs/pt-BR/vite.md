@@ -2,7 +2,7 @@
 title: Plugin de Vite
 description: Configuração, como os imports são substituídos, uma folha de estilos Sass, Less ou Stylus, a folha de estilos do próprio source, atualização ao vivo, como pegar o que um script adiciona, vite build --watch e os erros do plugin.
 order: 4
-source: 732ba980d5a6c03d55093c103a16e5a23bf13981
+source: 78cf9452f84e8d9c4f23e99a3e14d1f89b01ed13
 ---
 
 # Plugin de Vite
@@ -182,7 +182,7 @@ Adicione o que ele nomeia ao [`keep`](configuration.md#keep) e a regra volta, em
 
 - **Ele cobre o que a redução remove de uma folha de estilos de `css(file)`.** O source de um pacote que gera o próprio CSS, como o `@codenhub/styles`, só escreve uma regra para uma classe que encontra, então não remove nada para relatar.
 - **Ele relata e não muda nada.** A regra continua descartada até o `keep` nomeá-la, então a página em dev fica igual à página que um build entrega.
-- **Cada seletor é relatado uma vez** enquanto o servidor roda, a partir da primeira página que casa com ele; uma página carregada depois disso não o testa mais. Um seletor que o navegador não consegue testar é relatado como casamento, com o motivo, em vez de ser pulado.
+- **Cada seletor é relatado uma vez** enquanto o servidor roda, a partir da primeira página que casa com ele; uma página carregada depois disso não o testa mais. Quando um plugin serve dois servidores, como no Nuxt, isso vale para os dois. Um seletor que o navegador não consegue testar é relatado como casamento, com o motivo, em vez de ser pulado.
 - **Ele testa a página quando ela carrega e sempre que um elemento é adicionado ou um atributo muda**, então também pega o HTML que um componente em `node_modules` ou um CMS coloca na página.
 - **Ele só vê o que você faz.** Um menu que ninguém abre numa sessão nunca é testado; o [`frisket check`](command.md#conferindo-as-páginas-geradas) nas páginas geradas e as páginas de [Frameworks CSS](frameworks/index.md) cobrem o resto.
 - **Um build não entrega nada disso**, e o `vite preview` também não. Em dev ele adiciona um módulo, com os seletores removidos: cerca de 2,7 MB para o Bootstrap inteiro, servido da sua máquina.

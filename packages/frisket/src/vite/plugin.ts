@@ -140,8 +140,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   let isServe = false;
   // Whether this build is only for the server, whose imports of a stylesheet another build may make instead.
   let isSsrBuild = false;
-  // What the dev server's pages have reported, so a page loaded later tests only the rest.
-  let guardLog = new GuardLog();
+  /* What the pages of every dev server this plugin serves have reported, so a page loaded later,
+     from either, tests only the rest: Nuxt passes one plugin to two servers. */
+  const guardLog = new GuardLog();
   let maps = false;
   let logger: Logger | undefined;
   // `vite preview` serves a finished build, so the plugin reads and writes nothing for it.
@@ -551,15 +552,12 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       }
 
       if (isGuarding) {
-        guardLog = new GuardLog();
-
-        const log = guardLog;
         // Vite 8 can print the page's warnings itself, the guard's among them; it does when it detects an AI agent.
         const { forwardConsole } = server.config.server as { forwardConsole?: { logLevels?: readonly string[] } };
         const isForwarded = forwardConsole?.logLevels?.includes("warn") === true;
 
         server.ws.on(GUARD_EVENT, (data: unknown) => {
-          const line = log.lineFor(data, started().guardEntries());
+          const line = guardLog.lineFor(data, started().guardEntries());
 
           if (line === undefined) {
             return;
