@@ -55,7 +55,7 @@ declare module "hadar" {
 createRoot(document.querySelector("#root")!).render(<RouterProvider router={router} />);
 ```
 
-`RouterProvider` starts the router, renders the layout, and renders the matching page where the layout puts `<Outlet />`. A route's children, the argument after its options, are a function that receives `route`, typed for that parent, so each child knows its parent's params and data. The `/*` route catches every path the others do not match, and `notFound: true` tells a server rendering the page to answer 404. Without it, a URL no route matches is left to the server. The `Register` declaration is what makes `<Link to="/nots">` a type error. Declare it once, next to the router.
+`RouterProvider` starts the router, renders the layout, and renders the matching page where the layout puts `<Outlet />`. A route's children, the argument after its options, are a function that receives `route`, typed for that parent, so each child knows its parent's params and data. The `/*` route catches every path the others do not match when the page loads, and `notFound: true` tells a server rendering the page to answer 404. A link to such a path is still left to the server, which may serve it, as [Pages that do not exist](routes.md#pages-that-do-not-exist) explains. The `Register` declaration is what makes `<Link to="/nots">` a type error. Declare it once, next to the router.
 
 ## Requirements
 

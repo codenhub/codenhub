@@ -93,6 +93,14 @@ export declare function isNotFound(error: unknown): error is NotFound;
 
 Whether `error` is what [`notFound`](#notfound) throws, such as in an error component.
 
+### isRedirect
+
+```ts
+export declare function isRedirect(error: unknown): error is Redirect;
+```
+
+Whether `error` is what [`redirect`](#redirect) builds, such as in a wrapper that reports a hook's errors and rethrows them, so a redirect to the sign-in page is not reported as a failure.
+
 ### linkAttributes
 
 ```ts
@@ -698,7 +706,7 @@ Where it goes.
 export declare class Redirect extends Error
 ```
 
-Where a route's `guard` sends the user, as [`redirect`](#redirect) describes it.
+Where a route's `guard` or `action` sends the user, as [`redirect`](#redirect) describes it. Exported as a type only: check for it with [`isRedirect`](#isredirect).
 
 #### Redirect › external
 
