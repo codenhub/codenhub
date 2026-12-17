@@ -208,7 +208,7 @@ Rejected: **no watch mode**, which the packages it replaced held until a consume
 
 #### `build()`
 
-`build(config, options)`, exported from the root, is the command's build without the command line or the write, for a script or another tool's plugin. It takes the command's options (`content`, `cwd`, `output`, `minify`), and `files`, each a `{ path, text }` held in memory and read beside `content` by the language its path names, and returns an object rather than the stylesheet alone:
+`build(config, options)`, exported from the root, is the command's build without the command line or the write, for a script or another tool's plugin. It takes the command's options (`content`, `cwd`, `output`, `minify`), and `files`, each a `{ path, text }` held in memory and read beside `content` by the language its path names, and returns an object rather than the stylesheet alone. It reads the configuration as the command does: without an `output` option it takes the configuration's `output`, so each `url()` reaches its file from where a script that writes `css` to `config.output` puts it, and it resolves a string in `sources` against `cwd`, as it resolves `content`. Up to 0.7 it ignored the configuration's `output` and read string `sources` from the process's working directory, so such a script shipped broken image paths, and `cwd` reached `content` alone. `frisket/browser`'s `build()` takes the configuration's `output` the same way. The object holds:
 
 - `css`: the stylesheet, as the command would write it.
 - `report`: what the build removed and why, in the shape of the [report](./css-trim.md#the-report) file, whether or not the configuration names `report`, which `build()` does not write.
