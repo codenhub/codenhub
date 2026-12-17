@@ -399,7 +399,7 @@ How a rule is judged:
 
 The source follows edits: it reads the stylesheet the first time it is asked about a class. The Vite plugin reads it again when it changes, and the PostCSS plugin on every run, so an edit to the stylesheet itself reaches the trimmed copy like an edit to a template. The command reads it on every run.
 
-A package's stylesheet is listed by its path into `node_modules`, as `./node_modules/bootstrap/dist/css/bootstrap.css`. `file` is a path, not a package name, so `bootstrap/dist/css/bootstrap.css` names a `bootstrap` folder in the project, and fails with a hint when there is none:
+A package's stylesheet is listed by its path into `node_modules`, as `./node_modules/bootstrap/dist/css/bootstrap.css`. `file` is a path, not a package name, so `bootstrap/dist/css/bootstrap.css` names a `bootstrap` folder in the project, and fails when there is none, with a hint when `node_modules` holds that file:
 
 ```text
 cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …

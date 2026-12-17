@@ -2,7 +2,7 @@
 title: O comando
 description: Gere uma folha de estilos reduzida com o frisket build, descubra por que uma regra ficou ou saiu com o frisket why, e teste o que a redução removeu contra o seu HTML gerado com o frisket check.
 order: 3
-source: 47c34d8071fa26a670b410375addfab99372071a
+source: defbf7e30479f38e2742d69297ba776dcd2a569f
 ---
 
 # O comando
@@ -378,7 +378,7 @@ Toda falha imprime uma linha na saída de erro padrão, começando com `frisket:
 
 **Um source**
 
-- Uma folha de estilos `css(file)` que não pode ser lida falha com `cannot read ./src/widgets.css: ENOENT: …`. Corrija o caminho. Um caminho que começa com o nome de um pacote, como `bootstrap/dist/css/bootstrap.css`, acrescenta `a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css"`.
+- Uma folha de estilos `css(file)` que não pode ser lida falha com `cannot read ./src/widgets.css: ENOENT: …`. Corrija o caminho. Um caminho que começa com o nome de um pacote, como `bootstrap/dist/css/bootstrap.css`, acrescenta, quando o `node_modules` contém esse arquivo, `a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css"`.
 - `css(./src/app.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.` — um arquivo Sass, Less ou Stylus em `sources`, que só os plugins reduzem. Liste o arquivo `.css` para o qual ele compila, como explica [Configuração](configuration.md#uma-folha-de-estilos-sass-less-ou-stylus).
 - O source de um pacote que falha enquanto escreve o CSS dele é nomeado primeiro, como em `@acme/ui: …`. Corrija a opção que a mensagem nomeia, ou reporte ao pacote dele.
 - O source de um pacote que rejeita as próprias opções falha antes, enquanto a configuração carrega, então a mensagem dele vem depois de `cannot load frisket.config.mjs:`, como em `cannot load frisket.config.mjs: unknown aesthetic "glas"; choose from …`.

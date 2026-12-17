@@ -105,11 +105,11 @@ function checkedBy(source: Source, check: () => unknown): Source {
 }
 
 /* The failure for `file`, a path in `sources`, that cannot be read, which
-   names the path to list for a package's stylesheet named by its package. */
+   names the path to list when a package under node_modules holds it. */
 function cannotRead(file: string, error: unknown): Error {
   const reason = error instanceof Error ? error.message : String(error);
   const hint =
-    isBare(file) && !existsSync(path.resolve(file))
+    isBare(file) && !existsSync(path.resolve(file)) && existsSync(path.resolve("node_modules", file))
       ? `; a package's stylesheet is listed by its path, as "./node_modules/${file}"`
       : "";
 

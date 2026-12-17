@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -120,9 +120,35 @@ describe("css", () => {
     expect(() => css(missing).isClass("card")).toThrow(`cannot read ${missing}`);
   });
 
-  it("points a package's name at its path under node_modules", () => {
-    expect(() => css("no-such-package/dist/x.css").isClass("card")).toThrow(
-      'cannot read no-such-package/dist/x.css; a package\'s stylesheet is listed by its path, as "./node_modules/no-such-package/dist/x.css"',
+  describe("a path that names no file, from the folder it is read from", () => {
+    // Reads `file` from `folder`, as a project's command does from its root.
+    function readFrom(file: string): () => boolean {
+      return () => {
+        const cwd = process.cwd();
+
+        process.chdir(folder);
+        try {
+          return css(file).isClass("card");
+        } finally {
+          process.chdir(cwd);
+        }
+      };
+    }
+
+    it("points it at its path under node_modules, when a package there holds it", async () => {
+      await mkdir(path.join(folder, "node_modules", "kit"), { recursive: true });
+      await writeFile(path.join(folder, "node_modules", "kit", "kit.css"), ".card{x:1}");
+
+      expect(readFrom("kit/kit.css")).toThrow(
+        'cannot read kit/kit.css; a package\'s stylesheet is listed by its path, as "./node_modules/kit/kit.css": ',
+      );
+    });
+
+    it.each(["src/app.css", "no-such-package/dist/x.css"])(
+      "gives %s no hint, when no package under node_modules holds it",
+      (missing) => {
+        expect(readFrom(missing)).toThrow(new RegExp(`^cannot read ${missing.replaceAll(/[./]/g, "\\$&")}: `));
+      },
     );
   });
 

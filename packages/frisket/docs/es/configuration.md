@@ -2,7 +2,7 @@
 title: Configuración
 description: El archivo de configuración, los sources, content, keep, languages y output que enumera, y css(file) para una hoja de estilos propia.
 order: 1
-source: 0f7b6fc22e81977fad62cdde2923f9c6387a48b1
+source: 9c335a4c3b9fa268a9f88ca995fee410454e5c5b
 ---
 
 # Configuración
@@ -400,7 +400,7 @@ Cómo se juzga una regla:
 
 El source sigue las ediciones: lee la hoja de estilos la primera vez que se le pregunta por una clase. El plugin de Vite la vuelve a leer cuando cambia, y el plugin de PostCSS en cada ejecución, así que una edición de la propia hoja de estilos llega a la copia recortada como una edición de una plantilla. El comando la lee en cada ejecución.
 
-La hoja de estilos de un paquete se enumera por su ruta dentro de `node_modules`, como `./node_modules/bootstrap/dist/css/bootstrap.css`. `file` es una ruta, no un nombre de paquete, así que `bootstrap/dist/css/bootstrap.css` nombra una carpeta `bootstrap` del proyecto, y falla con una pista cuando no existe:
+La hoja de estilos de un paquete se enumera por su ruta dentro de `node_modules`, como `./node_modules/bootstrap/dist/css/bootstrap.css`. `file` es una ruta, no un nombre de paquete, así que `bootstrap/dist/css/bootstrap.css` nombra una carpeta `bootstrap` del proyecto, y falla cuando no existe, con una pista cuando `node_modules` contiene ese archivo:
 
 ```text
 cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …

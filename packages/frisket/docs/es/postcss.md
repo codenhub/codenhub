@@ -2,7 +2,7 @@
 title: Plugin de PostCSS
 description: Configuración, su lugar antes de postcss-import, una hoja de estilos Sass, Less o Stylus, las reglas de orden de los imports que impone y lo que lee en cada ejecución.
 order: 5
-source: de1e285bf7514ba5c08b5c76e09901f6f19b6f2d
+source: 285f044b5908fbfd08b2a852cd23030a061cdce8
 ---
 
 # Plugin de PostCSS
@@ -186,7 +186,7 @@ Los demás detienen el procesamiento de la hoja de estilos:
 - sin `config`, un archivo de configuración que no pasa una de las comprobaciones de arriba, nombrado por el archivo, como `frisket/postcss: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?`;
 - sin `config`, un archivo de configuración que exporta una lista, como `frisket/postcss: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ sources: [...] }).`;
 - los dos errores de orden de los imports de arriba;
-- una hoja de estilos de `css(file)` que no se puede leer, como `frisket/postcss: cannot read ./app/global.scss: ENOENT: …`. El plugin comprueba cada archivo de la lista en su primera ejecución, también uno Sass, Less o Stylus, así que una errata en `sources` detiene el build aunque ninguna hoja de estilos importe el archivo, como en las demás vías. Después de un fallo lo vuelve a comprobar en la siguiente ejecución, así que crear el archivo no requiere reiniciar. `css(file, { text })` no lee ningún archivo, así que no se comprueba. Una ruta que empieza por un nombre en lugar de `./`, `../` o `/` añade una pista, como `frisket/postcss: cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …`, ya que un nombre de paquete en `css()` se lee como una carpeta del proyecto;
+- una hoja de estilos de `css(file)` que no se puede leer, como `frisket/postcss: cannot read ./app/global.scss: ENOENT: …`. El plugin comprueba cada archivo de la lista en su primera ejecución, también uno Sass, Less o Stylus, así que una errata en `sources` detiene el build aunque ninguna hoja de estilos importe el archivo, como en las demás vías. Después de un fallo lo vuelve a comprobar en la siguiente ejecución, así que crear el archivo no requiere reiniciar. `css(file, { text })` no lee ningún archivo, así que no se comprueba. Una ruta que empieza por un nombre en lugar de `./`, `../` o `/` añade una pista cuando `node_modules` contiene ese archivo, como `frisket/postcss: cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …`, ya que un nombre de paquete en `css()` se lee como una carpeta del proyecto;
 - `frisket/postcss: cannot write the report /home/me/app/dist/frisket.json: …`, seguido del motivo, cuando `report` nombra un archivo que no puede escribir;
 - `frisket/postcss: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the working directory.`, o una causa más probable, como en [Solución de problemas](./troubleshooting.md#una-entrada-de-content-no-coincide-con-ningún-archivo);
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;

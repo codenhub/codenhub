@@ -2,7 +2,7 @@
 title: El comando
 description: Genera una hoja de estilos recortada con frisket build, averigua con frisket why por qué una regla se quedó o se fue, y prueba con frisket check lo que eliminó el recorte contra tu HTML generado.
 order: 3
-source: 47c34d8071fa26a670b410375addfab99372071a
+source: defbf7e30479f38e2742d69297ba776dcd2a569f
 ---
 
 # El comando
@@ -378,7 +378,7 @@ Cada fallo imprime una línea en la salida de error estándar, que empieza por `
 
 **Un source**
 
-- Una hoja de estilos de `css(file)` que no se puede leer falla con `cannot read ./src/widgets.css: ENOENT: …`. Corrige la ruta. Una ruta que empieza por el nombre de un paquete, como `bootstrap/dist/css/bootstrap.css`, añade `a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css"`.
+- Una hoja de estilos de `css(file)` que no se puede leer falla con `cannot read ./src/widgets.css: ENOENT: …`. Corrige la ruta. Una ruta que empieza por el nombre de un paquete, como `bootstrap/dist/css/bootstrap.css`, añade, cuando `node_modules` contiene ese archivo, `a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css"`.
 - `css(./src/app.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.` — un archivo Sass, Less o Stylus en `sources`, que solo recortan los plugins. Enumera el archivo `.css` al que se compila, como explica [Configuración](./configuration.md#una-hoja-de-estilos-sass-less-o-stylus).
 - El source de un paquete que falla mientras escribe su CSS aparece nombrado primero, como en `@acme/ui: …`. Corrige la opción que nombra el mensaje, o infórmalo a su paquete.
 - El source de un paquete que rechaza sus opciones falla antes, mientras se carga la configuración, así que su mensaje sigue a `cannot load frisket.config.mjs:`, como en `cannot load frisket.config.mjs: unknown aesthetic "glas"; choose from …`.
