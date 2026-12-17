@@ -2,7 +2,7 @@
 title: Solución de problemas
 description: Una regla que falta, una regla que debería haberse ido, una entrada de content que no coincide con nada, y dónde se explica cada error.
 order: 8
-source: c03484d40f0b3f55dbc78aa08eb5e7192083ed88
+source: c425c45b81bededcc4b1e6d0c628c9da954191b9
 ---
 
 # Solución de problemas
@@ -183,6 +183,16 @@ frisket: src/widgets.css:4: a block opened here is never closed; frisket closed 
 Busca la `{` de apertura en la línea 4 de `src/widgets.css`. Añade la `}` correspondiente donde debería terminar el bloque. Si el bloque es una consulta `@media`, por ejemplo, puede que las reglas que lo siguen ahora solo se apliquen cuando la consulta coincide.
 
 El build continúa. Por cada bloque abierto en una [hoja de estilos de `css(file)`](./configuration.md#una-hoja-de-estilos-propia-cssfile), el comando imprime un aviso en stderr y [`build()`](./command.md#desde-código-build) lo devuelve en `notices`. Vite registra una advertencia y PostCSS lo incluye en `result.warnings()`. La línea se refiere al archivo original, aunque la regla se recorte.
+
+## Una hoja de estilos anida demasiados niveles
+
+```text
+frisket: src/widgets.css:1002: nests more than 1000 levels deep
+```
+
+frisket lee una hoja de estilos de hasta 1000 niveles de profundidad. Cada bloque cuenta un nivel, sea una regla, una at-rule como `@media` o una regla anidada en otra. Los selectores anidados unos en los paréntesis de otros, como en `:is(:not(.a))`, cuentan aparte, hasta 1000 en un mismo selector. Una hoja de estilos escrita por una persona queda muy por debajo de ambos límites, así que busca en la línea 1002 de `src/widgets.css` lo que una herramienta generó ahí, como una regla anidada en sí misma una y otra vez, o muchos bloques abiertos y nunca cerrados.
+
+El build se detiene y no escribe nada. Los plugins de Vite y PostCSS fallan con el mismo mensaje, tras `frisket/vite:` o `frisket/postcss:`. Cuando el source de un paquete escribe CSS que anida demasiados niveles, el mensaje nombra el source en lugar de un archivo, como en `@acme/ui:1: nests more than 1000 levels deep`; infórmalo al paquete.
 
 ## A un comentario keep le falta el inicio o el final
 

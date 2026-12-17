@@ -2578,6 +2578,15 @@ describe("bundle", () => {
     }
   });
 
+  it("fails on a stylesheet it bundles that nests more than a thousand levels deep, naming it", async () => {
+    await writeFile(src("app.css"), '@import "./deep.css";.card{padding:0}');
+    await writeFile(src("deep.css"), `${".b{\n".repeat(1002)}color:red${"}".repeat(1002)}`);
+
+    await expect(
+      buildCss({ sources: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
+    ).rejects.toThrow(`${path.join("src", "deep.css")}:1002: nests more than 1000 levels deep`);
+  });
+
   it("fails on an import of a URL that would follow the rules of a stylesheet it bundles", async () => {
     await writeFile(src("app.css"), '@import "./base.css";@import "./fonts.css";.card{padding:0}');
     await writeFile(src("base.css"), ".b{color:red}");
@@ -3592,6 +3601,17 @@ export default {
 
     expect(await failureOf("build", "--config", config, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
       "frisket: odd: its CSS is undefined, not a string.",
+    );
+  });
+
+  it("names the source whose CSS nests more than a thousand levels deep", async () => {
+    const config = await writeConfig(
+      "deep.config.mjs",
+      'fixture("deep", ["btn"], "components", { css: () => ".btn{".repeat(1002) + "color:red" + "}".repeat(1002) })',
+    );
+
+    expect(await failureOf("build", "--config", config, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      "frisket: deep:1: nests more than 1000 levels deep",
     );
   });
 

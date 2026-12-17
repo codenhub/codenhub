@@ -2,7 +2,7 @@
 title: Solução de problemas
 description: Uma regra que falta, uma regra que deveria ter saído, uma entrada de content que não casa com nada, e onde cada erro é explicado.
 order: 8
-source: c03484d40f0b3f55dbc78aa08eb5e7192083ed88
+source: c425c45b81bededcc4b1e6d0c628c9da954191b9
 ---
 
 # Solução de problemas
@@ -183,6 +183,16 @@ frisket: src/widgets.css:4: a block opened here is never closed; frisket closed 
 Procure o `{` de abertura na linha 4 de `src/widgets.css`. Adicione o `}` correspondente onde o bloco deveria terminar. Se o bloco for uma query `@media`, por exemplo, as regras que vêm depois dele podem agora só se aplicar quando a query casa.
 
 O build continua. Para cada bloco aberto numa [folha de estilos de `css(file)`](configuration.md#uma-folha-de-estilos-sua-cssfile), o comando imprime um aviso no stderr e o [`build()`](command.md#a-partir-de-código-build) o devolve em `notices`. O Vite registra um aviso e o PostCSS o inclui em `result.warnings()`. A linha se refere ao arquivo original, mesmo que a regra seja removida.
+
+## Uma folha de estilos aninha níveis demais
+
+```text
+frisket: src/widgets.css:1002: nests more than 1000 levels deep
+```
+
+O frisket lê uma folha de estilos de até 1.000 níveis de profundidade. Cada bloco conta um nível, seja uma regra, uma at-rule como `@media` ou uma regra aninhada em outra. Os seletores aninhados uns nos parênteses dos outros, como em `:is(:not(.a))`, contam à parte, até 1.000 num mesmo seletor. Uma folha de estilos escrita por uma pessoa fica muito abaixo dos dois limites, então procure na linha 1002 de `src/widgets.css` o que uma ferramenta gerou ali, como uma regra aninhada nela mesma várias vezes, ou muitos blocos abertos e nunca fechados.
+
+O build para e não escreve nada. Os plugins de Vite e PostCSS falham com a mesma mensagem, depois de `frisket/vite:` ou `frisket/postcss:`. Quando o source de um pacote escreve CSS que aninha níveis demais, a mensagem nomeia o source no lugar de um arquivo, como em `@acme/ui:1: nests more than 1000 levels deep`; reporte ao pacote.
 
 ## Um comentário de keep não tem início ou fim
 

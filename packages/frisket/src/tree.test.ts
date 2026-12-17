@@ -633,3 +633,42 @@ describe("rules nested a thousand deep", () => {
     expect(performance.now() - start).toBeLessThan(5000);
   }, 20_000);
 });
+
+describe("a stylesheet nested more than a thousand levels deep", () => {
+  it.each([
+    ["rules", `${".a{\n".repeat(3000)}color:red${"}".repeat(3000)}`, 1002],
+    ["at-rules", `${"@media screen{\n".repeat(3000)}.a{color:red}${"}".repeat(3000)}`, 1002],
+    ["rules never closed", ".a{\n".repeat(10_000), 1002],
+    ["selectors in :is()", `${":is(\n".repeat(2000)}.a${")".repeat(2000)}{color:red}`, 1001],
+    ["selectors in :not()", `${".a:not(\n".repeat(4000)}.b${")".repeat(4000)}{color:red}`, 1001],
+  ])("fails to parse %s, naming the line past the limit", (_, css, line) => {
+    expect(() => parse(css)).toThrow(`line ${line}: nests more than 1000 levels deep`);
+  });
+
+  it.each([
+    ["rules", `${".a{".repeat(1001)}color:red${"}".repeat(1001)}`],
+    ["at-rules", `${"@media screen{".repeat(1000)}.a{color:red}${"}".repeat(1000)}`],
+    ["selectors in :is()", `${":is(".repeat(1000)}.a${")".repeat(1000)}{color:red}`],
+  ])("trims %s nested a thousand levels deep", (_, css) => {
+    expect(purged(css, "a")).toBe(css);
+  });
+
+  it("counts the parentheses of a selector apart from the rules it is nested in", () => {
+    const css = `${".a{".repeat(1000)}${":is(".repeat(1000)}&${")".repeat(1000)}{color:red}${"}".repeat(1000)}`;
+
+    expect(purged(css, "a")).toBe(css);
+  });
+
+  it("reads a custom property's braces as no block", () => {
+    const css = `${".a{".repeat(1001)}--x:{{}};${"}".repeat(1001)}`;
+
+    expect(purged(css, "a")).toBe(css);
+  });
+
+  it("refuses canMatch a selector nested deeper", () => {
+    expect(canMatch(`${":is(".repeat(1000)}.a${")".repeat(1000)}`, new Set(["a"]))).toBe(true);
+    expect(() => canMatch(`${":is(".repeat(1001)}.a${")".repeat(1001)}`, new Set(["a"]))).toThrow(
+      "line 1: nests more than 1000 levels deep",
+    );
+  });
+});

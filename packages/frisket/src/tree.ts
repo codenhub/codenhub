@@ -25,6 +25,24 @@ export type Node =
   | { kind: "block"; prelude: string; body: string; isRule: boolean };
 
 const GROUPS = new Set(["@media", "@supports", "@layer", "@container", "@scope", "@starting-style"]);
+/** How many levels a stylesheet nests: blocks, rules and at-rules alike, and on their own the selectors in one another's parentheses. */
+export const MAX_DEPTH = 1000;
+
+/** A stylesheet that nests more than {@link MAX_DEPTH} levels deep, with the line where it passes the limit. */
+export class NestingError extends Error {
+  readonly line: number;
+
+  constructor(line: number) {
+    super(`line ${line}: nests more than ${MAX_DEPTH} levels deep`);
+    this.line = line;
+  }
+
+  /** The error naming `file`, as other stylesheet errors do: `app.css:1002: …`. */
+  in(file: string): Error {
+    return new Error(`${file}:${this.line}: nests more than ${MAX_DEPTH} levels deep`, { cause: this });
+  }
+}
+
 export const IDENT = /^(?:\\[0-9a-fA-F]{1,6}\s?|\\.|[\w-]|\P{ASCII})+/u;
 /** The classes a project uses: anything that answers whether a class name is one of them. */
 export interface ClassSet {
@@ -201,6 +219,66 @@ export function unclosedBlockLines(css: string): number[] {
   });
 }
 
+/* Where `css` from `start` to `end` first nests more than MAX_DEPTH levels
+   deep, or none: the `{` of a block inside more than MAX_DEPTH others, or the
+   bracket of a prelude, as a selector, that opens one more than MAX_DEPTH deep
+   in the same prelude. It reads brackets as `findTop` does, so a prelude is
+   what `parse` reads as one, and a custom property's braces open no block. */
+function tooDeepAt(css: string, start: number, end: number): number | undefined {
+  let blocks = 0;
+  // The brackets open since the last block opened, and where the prelude they stand in started.
+  let brackets = 0;
+  let from = start;
+  // A bracket past the limit, which fails once its prelude opens a block.
+  let past: number | undefined;
+
+  for (let i = start; i < end; i++) {
+    const next = skipInert(css, i);
+
+    if (next !== i) {
+      i = next - 1;
+      continue;
+    }
+
+    const char = css[i]!;
+
+    if (char === "\\") {
+      i++;
+    } else if (
+      char === "(" ||
+      char === "[" ||
+      (char === "{" && (brackets > 0 || CUSTOM_PROPERTY.test(css.slice(from, Math.min(from + 256, i)))))
+    ) {
+      brackets++;
+      if (brackets > MAX_DEPTH) {
+        past ??= i;
+      }
+    } else if (brackets > 0 && (char === ")" || char === "]" || char === "}")) {
+      brackets--;
+    } else if (char === "{") {
+      if (past !== undefined) {
+        return past;
+      }
+      if (blocks > MAX_DEPTH) {
+        return i;
+      }
+      blocks++;
+      from = i + 1;
+    } else if (brackets === 0 && (char === "}" || char === ";")) {
+      blocks -= char === "}" && blocks > 0 ? 1 : 0;
+      past = undefined;
+      from = i + 1;
+    }
+  }
+
+  return undefined;
+}
+
+// The line of `css` that `index` falls on, counted as `unclosedBlockLines` counts it.
+function lineAt(css: string, index: number): number {
+  return css.slice(0, index).split(/\r\n?|\n|\f/).length;
+}
+
 /** Splits `text` at each `separator` outside brackets, strings, and comments, as a selector list at its commas. */
 export function splitTop(text: string, separator: string): string[] {
   const parts: string[] = [];
@@ -218,7 +296,9 @@ export function splitTop(text: string, separator: string): string[] {
 
 /**
  * Reads a stylesheet into a tree, a nested rule kept in its parent's body as
- * text. {@link serialize} writes it back to the same bytes.
+ * text. {@link serialize} writes it back to the same bytes. A stylesheet that
+ * nests more than 1,000 levels deep fails, naming the line where it passes the
+ * limit.
  *
  * @param css - The stylesheet.
  * @param start - Where to start reading, `0` by default.
@@ -226,6 +306,25 @@ export function splitTop(text: string, separator: string): string[] {
  * @returns The stylesheet's top-level nodes, in order.
  */
 export function parse(css: string, start = 0, end = css.length): Node[] {
+  const at = tooDeepAt(css, start, end);
+
+  if (at !== undefined) {
+    throw new NestingError(lineAt(css, at));
+  }
+
+  return parseBetween(css, start, end);
+}
+
+/** {@link parse} of the stylesheet `file`, which a {@link NestingError} it fails with then names, as in `app.css:1002: …`. */
+export function parseFile(file: string, css: string): Node[] {
+  try {
+    return parse(css);
+  } catch (error) {
+    throw error instanceof NestingError ? error.in(file) : error;
+  }
+}
+
+function parseBetween(css: string, start: number, end: number): Node[] {
   const nodes: Node[] = [];
   let index = start;
 
@@ -263,7 +362,7 @@ export function parse(css: string, start = 0, end = css.length): Node[] {
     const atRule = /^\s*(@[\w-]+)/.exec(prelude)?.[1];
 
     if (atRule !== undefined && GROUPS.has(atRule)) {
-      nodes.push({ kind: "group", prelude, children: parse(css, open + 1, close) });
+      nodes.push({ kind: "group", prelude, children: parseBetween(css, open + 1, close) });
     } else {
       nodes.push({ kind: "block", prelude, body: css.slice(open + 1, close), isRule: atRule === undefined });
     }
@@ -415,9 +514,17 @@ export function unescapeIdent(raw: string): string {
  * Says whether a selector can match in markup whose classes are all in `used`.
  * Every class the selector requires has to be there. A class inside `:not()` is
  * never required, and of the selectors inside `:is()`, `:where()`, and `:has()`
- * one is enough. `onClass`, when given, is told every class name it reads.
+ * one is enough. `onClass`, when given, is told every class name it reads. A
+ * selector inside more than 1,000 parentheses fails, as {@link parse} does.
  */
 export function canMatch(selector: string, used: ClassSet, onClass?: (name: string) => void): boolean {
+  // The selector as the prelude of a rule, whose block is where a prelude too deep fails.
+  const at = tooDeepAt(`${selector}{`, 0, selector.length + 1);
+
+  if (at !== undefined) {
+    throw new NestingError(lineAt(selector, at));
+  }
+
   return matches(selector, byClasses(used), onClass);
 }
 

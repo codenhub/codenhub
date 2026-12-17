@@ -10,7 +10,7 @@
    every other `@import` the output keeps that names a file is written in its
    place the same way, the file whole. */
 
-import { parse, serialize } from "../tree.ts";
+import { parseFile, serialize } from "../tree.ts";
 import type { Host } from "./build.ts";
 import { blocksOf } from "./conditions.ts";
 import type { Paths } from "./paths.ts";
@@ -69,7 +69,7 @@ export function bundle(
     if (file === undefined) {
       return;
     }
-    for (const { request } of importsIn(css)) {
+    for (const { request } of importsIn(css, name)) {
       const path = pathOf(request);
 
       if (!isUrl(path) && graph.targetOf(index, request) === undefined) {
@@ -128,8 +128,8 @@ export function bundle(
  * each `.css` file an import names by its path outside `node_modules`, followed through its own
  * imports, for a bundle that lists no sources to trim them. A package's stylesheet, named by the
  * package or by a path into `node_modules`, is neither listed nor followed, since the bundle
- * writes it whole, and an import that names no file, or a file that cannot be read, is left for
- * the bundle to report.
+ * writes it whole, and an import that names no file, or a file that cannot be read or nests too
+ * deep, is left for the bundle to report.
  */
 export function stylesheetsReached(files: readonly string[], host: Host): string[] {
   const { paths, readFile } = host;
@@ -138,14 +138,14 @@ export function stylesheetsReached(files: readonly string[], host: Host): string
   const reached: string[] = [];
 
   const follow = (file: string): void => {
-    let css: string;
+    let imports: { request: string }[];
 
     try {
-      css = readFile?.(file) ?? "";
+      imports = importsIn(readFile?.(file) ?? "", file);
     } catch {
       return;
     }
-    for (const { request } of importsIn(css)) {
+    for (const { request } of imports) {
       const path = pathOf(request);
       // A package's name, which a workspace may link to a file outside `node_modules`, names no file of the project.
       const isPath = !isUrl(path) && (/^\.{0,2}[/\\]/.test(path) || paths.isAbsolute(path));
@@ -191,7 +191,7 @@ export function place(
   // Each stylesheet the output writes, the sources first, then the files a bundle reached.
   const names = [...sources.map((source) => source.name), ...bundled.map((unit) => unit.name)];
   const outputs = [...written, ...bundled.map((unit) => unit.written)];
-  const imports = [...trimmed, ...bundled.map((unit) => unit.css)].map(importsIn);
+  const imports = [...trimmed, ...bundled.map((unit) => unit.css)].map((css, index) => importsIn(css, names[index]!));
   const imported = new Set<number>();
 
   for (const [index, each] of imports.entries()) {
@@ -217,7 +217,7 @@ export function place(
     let nth = 0;
     let replaced: string | undefined;
 
-    for (const node of parse(outputs[index]!)) {
+    for (const node of parseFile(name, outputs[index]!)) {
       const text = serialize([node]);
 
       if (node.kind === "statement" && /^\s*@import\b/i.test(node.text)) {
@@ -385,9 +385,9 @@ export function isInside(folder: string, file: string, paths: Paths): boolean {
   return !paths.isAbsolute(relative) && !/^\.\.(?:[/\\]|$)/.test(relative);
 }
 
-// The imports a stylesheet writes, in order: what each names, as written, and its conditions.
-function importsIn(css: string): { request: string; conditions: string }[] {
-  return parse(css)
+// The imports the stylesheet `name` writes, in order: what each names, as written, and its conditions.
+function importsIn(css: string, name: string): { request: string; conditions: string }[] {
+  return parseFile(name, css)
     .filter((node) => node.kind === "statement" && /^\s*@import\b/i.test(node.text))
     .map((node) => {
       const text = (node as { text: string }).text.trim();

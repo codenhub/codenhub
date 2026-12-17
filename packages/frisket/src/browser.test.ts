@@ -321,3 +321,26 @@ describe("an @import after another source's rules", () => {
     expect(built).toContain('@import "./other.css";');
   });
 });
+
+describe("a stylesheet nested more than a thousand levels deep", () => {
+  const files = [page('<b class="a b">')];
+  const trim = (text: string) => build({ sources: [css("app.css", { text })] }, { files });
+
+  it.each([
+    ["rules", `${".a{\n".repeat(3000)}color:red${"}".repeat(3000)}`, 1002],
+    ["at-rules", `${"@media screen{\n".repeat(3000)}.a{color:red}${"}".repeat(3000)}`, 1002],
+    ["rules never closed", ".a{\n".repeat(10_000), 1002],
+    ["selectors in :is()", `${":is(\n".repeat(2000)}.a${")".repeat(2000)}{color:red}`, 1001],
+    ["selectors in :not()", `${".a:not(\n".repeat(4000)}.b${")".repeat(4000)}{color:red}`, 1001],
+  ])("fails for %s, naming the file and the line past the limit", async (_, text, line) => {
+    await expect(trim(text)).rejects.toThrow(`app.css:${line}: nests more than 1000 levels deep`);
+  });
+
+  it.each([
+    ["rules", `${".a{".repeat(1001)}color:red${"}".repeat(1001)}`],
+    ["at-rules", `${"@media screen{".repeat(1000)}.a{color:red}${"}".repeat(1000)}`],
+    ["selectors in :is()", `${":is(".repeat(1000)}.a${")".repeat(1000)}{color:red}`],
+  ])("builds %s nested a thousand levels deep", async (_, text) => {
+    expect((await trim(text)).css).toContain("color: red;");
+  });
+});

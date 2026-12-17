@@ -8,7 +8,7 @@ import {
   type Inside,
   type Node,
   type OnDrop,
-  parse,
+  parseFile,
   purgeWithin,
   serialize,
   unclosedBlockLines,
@@ -221,8 +221,8 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
   const use = (read: string, expanded: string, forms = ""): void => {
     text = read;
     original = undefined;
-    plain = parse(expanded);
-    tree = forms === "" ? plain : [...plain, ...parse(forms)];
+    plain = parseFile(file, expanded);
+    tree = forms === "" ? plain : [...plain, ...parseFile(file, forms)];
     classes = classesOf(tree);
     rules = undefined;
   };
@@ -247,7 +247,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
 
     return tree!;
   };
-  const originalNodes = (): readonly Node[] => (original ??= parse(tree === undefined ? textOf() : text));
+  const originalNodes = (): readonly Node[] => (original ??= parseFile(file, tree === undefined ? textOf() : text));
   // `name` is the class, as `w-1/2`, which `.w-1\/2` and `.w-1\2f 2` both name.
   const rulesOf = (name: string): string | undefined => rulesNaming(originalNodes(), name);
 
@@ -311,7 +311,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
         onNotice?.(`${file}:${line}: a block opened here is never closed; frisket closed it at the end of the file.`);
       }
       // Read before expanding, so a `@compose` of this file composes the file's own classes.
-      original = parse(read);
+      original = parseFile(file, read);
       const variants = variantTable(sources);
       const unwritable = new Map<string, Error>();
 

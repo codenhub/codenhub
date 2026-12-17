@@ -16,7 +16,7 @@ order: 1
 export declare function canMatch(selector: string, used: ClassSet, onClass?: (name: string) => void): boolean;
 ```
 
-Says whether a selector can match in markup whose classes are all in `used`. Every class the selector requires has to be there. A class inside `:not()` is never required, and of the selectors inside `:is()`, `:where()`, and `:has()` one is enough. `onClass`, when given, is told every class name it reads.
+Says whether a selector can match in markup whose classes are all in `used`. Every class the selector requires has to be there. A class inside `:not()` is never required, and of the selectors inside `:is()`, `:where()`, and `:has()` one is enough. `onClass`, when given, is told every class name it reads. A selector inside more than 1,000 parentheses fails, as [`parse`](#parse) does.
 
 ### classesOf
 
@@ -66,7 +66,7 @@ Returns `children` with each rule of `written`, in the order of their keys, befo
 export declare function parse(css: string, start?: number, end?: number): Node[];
 ```
 
-Reads a stylesheet into a tree, a nested rule kept in its parent's body as text. [`serialize`](#serialize) writes it back to the same bytes.
+Reads a stylesheet into a tree, a nested rule kept in its parent's body as text. [`serialize`](#serialize) writes it back to the same bytes. A stylesheet that nests more than 1,000 levels deep fails, naming the line where it passes the limit.
 
 **Parameters**
 

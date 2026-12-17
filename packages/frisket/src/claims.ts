@@ -10,7 +10,7 @@ import {
   type Inside,
   missingFinder,
   type OnDrop,
-  parse,
+  parseFile,
   serialize,
   trimFound,
   unescapeIdent,
@@ -680,7 +680,7 @@ export async function cssOf(
     throw new Error(`${source.name}: its CSS is ${css === null ? "null" : typeof css}, not a string.`);
   }
 
-  return serialize(trimFound(parse(css), found, onDrop, positions?.pass(), stylesheet !== undefined));
+  return serialize(trimFound(parseFile(source.name, css), found, onDrop, positions?.pass(), stylesheet !== undefined));
 }
 
 function failureOf(source: Source, error: unknown): Error {

@@ -420,6 +420,18 @@ describe("frisket/vite: a plain stylesheet", () => {
     );
   });
 
+  it("fails on a stylesheet nested more than a thousand levels deep, naming it and the line", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";',
+      "src/widgets.css": `${".widget{\n".repeat(1002)}color:red${"}".repeat(1002)}`,
+    });
+
+    await expect(build([cssFile("src/widgets.css")])).rejects.toThrow(
+      "src/widgets.css:1002: nests more than 1000 levels deep",
+    );
+  });
+
   it("logs once, after a build, how much of the stylesheet it kept", async () => {
     const infos: string[] = [];
     const logger = vite.createLogger("silent");
