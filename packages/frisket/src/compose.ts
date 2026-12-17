@@ -200,12 +200,14 @@ export async function expandParts(
   const answers = new Map<string, Promise<Answer | undefined>>();
   const variants = variantTable(sources);
 
+  // A source's answer for the class `name` names, however it is escaped.
   const answerOf = (name: string): Promise<Answer | undefined> => {
-    let answer = answers.get(name);
+    const unescaped = unescapeIdent(name);
+    let answer = answers.get(unescaped);
 
     if (answer === undefined) {
-      answer = fromSources(name, sources);
-      answers.set(name, answer);
+      answer = fromSources(unescaped, sources);
+      answers.set(unescaped, answer);
     }
 
     return answer;

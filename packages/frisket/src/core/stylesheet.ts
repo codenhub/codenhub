@@ -12,7 +12,6 @@ import {
   purgeWithin,
   serialize,
   unclosedBlockLines,
-  unescapeIdent,
 } from "../tree.ts";
 import type { UnreferencedKind } from "../unreferenced.ts";
 import { conflictError, formOf, variantTable } from "../variants.ts";
@@ -249,8 +248,8 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
     return tree!;
   };
   const originalNodes = (): readonly Node[] => (original ??= parse(tree === undefined ? textOf() : text));
-  // `@compose w-1\/2` and `@compose w-1/2` name the same class.
-  const rulesOf = (name: string): string | undefined => rulesNaming(originalNodes(), unescapeIdent(name));
+  // `name` is the class, as `w-1/2`, which `.w-1\/2` and `.w-1\2f 2` both name.
+  const rulesOf = (name: string): string | undefined => rulesNaming(originalNodes(), name);
 
   const source: Source = {
     name: file,

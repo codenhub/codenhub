@@ -67,6 +67,36 @@ describe("expandCompose", () => {
     );
   });
 
+  describe.each([
+    [String.raw`w-1\/2`, "w-1/2"],
+    [String.raw`w-1\2f 2`, "w-1/2"],
+    [String.raw`md\:p-4`, "md:p-4"],
+    [String.raw`p-0\.5`, "p-0.5"],
+    [String.raw`a\\b`, String.raw`a\b`],
+  ])("a class named %s", (written, name) => {
+    it(`asks a package source for ${name}`, async () => {
+      const asked: string[] = [];
+      const source: Source = {
+        ...kit(),
+        isClass: (word) => word === name,
+        compose: (word) => {
+          asked.push(word);
+
+          return word === name ? "&{width:50%}" : undefined;
+        },
+      };
+
+      await expect(expand(`.half{@compose ${written}}`, [source])).resolves.toBe(".half{width:50%}");
+      expect(asked).toEqual([name]);
+    });
+
+    it("composes it from a css(file) source", async () => {
+      const kitCss = css("vendor/kit.css", { text: `.${written}{width:50%}` });
+
+      await expect(expand(`.half{@compose ${written}}`, [kitCss])).resolves.toBe(".half{width:50%}");
+    });
+  });
+
   it("asks the sources in order and takes the first answer", async () => {
     const first: Source = { ...kit({ primary: "&{--first:1}" }), name: "first" };
 
@@ -166,8 +196,9 @@ describe("css(file): compose", () => {
     );
   });
 
-  it("matches a class @compose names escaped, as it is written in a selector", () => {
-    expect(compose(String.raw`.w-1\/2{width:50%}`, String.raw`w-1\/2`)).toBe("&{width:50%}");
+  it("matches a class by its name, whatever escape its selector writes", () => {
+    expect(compose(String.raw`.w-1\/2{width:50%}`, "w-1/2")).toBe("&{width:50%}");
+    expect(compose(String.raw`.a\\b{color:red}`, String.raw`a\b`)).toBe("&{color:red}");
   });
 
   it.each([
