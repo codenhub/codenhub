@@ -82,6 +82,42 @@ describe("frisket/vite: the guard's line in the terminal", () => {
     expect(line).not.toMatch(/[\u0000-\u001f]/);
     expect(line).toContain(`badselector${"x".repeat(289)}…; add to keep: [".show"]`);
   });
+
+  describe("an entry a listed stylesheet wrote", () => {
+    const entryOf = (selector: string, source: string, missing: string[]): GuardEntry => ({
+      selector,
+      source,
+      missing,
+      test: ".x",
+      keys: [],
+    });
+    const lineOf = (entry: GuardEntry) =>
+      new GuardLog().lineFor({ source: entry.source, selector: entry.selector, page: "/docs" }, [entry]);
+
+    it("prints its selector and stylesheet without their control characters", () => {
+      const line = lineOf(entryOf(".x\u001b]0;x\u0007.y\u009b", "kit\u001b[2J.css", [".show"]));
+
+      expect(line).toBe('.x]0;x.y (kit[2J.css) matched an element at /docs; add to keep: [".show"]');
+      // oxlint-disable-next-line no-control-regex -- control characters are what it checks for
+      expect(line).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
+    });
+
+    it("cuts a selector longer than 300 characters", () => {
+      expect(lineOf(entryOf(`.a${"b".repeat(400)}`, "kit.css", [".show"]))).toBe(
+        `.a${"b".repeat(298)}… (kit.css) matched an element at /docs; add to keep: [".show"]`,
+      );
+    });
+
+    it("writes a missing name's C1 control character as its JSON escape", () => {
+      const line = lineOf(entryOf(".a\u009bb", "kit.css", [".a\u009bb"]))!;
+      const keep = line.slice(line.indexOf("; add to keep: ") + "; add to keep: ".length);
+
+      expect(keep).toBe(String.raw`[".a\u009bb"]`);
+      expect(JSON.parse(keep)).toStrictEqual([".a\u009bb"]);
+      // oxlint-disable-next-line no-control-regex -- control characters are what it checks for
+      expect(line).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
+    });
+  });
 });
 
 // A page of elements a test builds, which matches a selector by its last class only.

@@ -14,6 +14,9 @@ export const GUARD_EVENT = "frisket:match";
 // A page's path is echoed to the terminal, so a longer one is cut.
 const MAX_PAGE = 300;
 const MAX_REASON = 300;
+// As is a selector and its stylesheet's name, which a package's stylesheet writes.
+const MAX_SELECTOR = 300;
+const MAX_SOURCE = 300;
 
 /**
  * The entries the page tests: each removed selector once per source, as the page can test it, and
@@ -66,7 +69,7 @@ export function guardModuleOf(entries: readonly GuardEntry[]): string {
 /**
  * The line for a page's report, or none when it names no entry the guard sent or one already
  * reported. The page is any script the dev server serves to, so only the entry's own text reaches
- * the terminal, beside the page's path, cut and stripped of control characters.
+ * the terminal, beside the page's path, each cut and stripped of control characters.
  */
 export class GuardLog {
   readonly #reported = new Set<string>();
@@ -85,8 +88,13 @@ export class GuardLog {
     }
     this.#reported.add(keyOfEntry(entry));
 
-    const where = `${entry.selector} (${entry.source})`;
-    const keep = `; add to keep: ${JSON.stringify(entry.missing)}`;
+    const where = `${clean(entry.selector, MAX_SELECTOR)} (${clean(entry.source, MAX_SOURCE)})`;
+    // JSON escapes the C0 controls but writes U+007F–U+009F as they are, which a terminal reads as one.
+    const missing = JSON.stringify(entry.missing).replaceAll(
+      /[\u007f-\u009f]/g,
+      (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+    );
+    const keep = `; add to keep: ${missing}`;
     const at = typeof page === "string" ? ` at ${clean(page, MAX_PAGE)}` : "";
 
     return typeof reason === "string"
