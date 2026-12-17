@@ -943,7 +943,18 @@ export function namesIn(selector: string, isReadingAll = false): SelectorName[] 
  * them and as the report lists them.
  */
 export function missingFrom(selector: string, classes: ClassSet, found: Found): string[] {
-  return missingIn(selector, { ...byFound(found), ...byClasses(classes, found.inside) });
+  return missingFinder(classes, found)(selector);
+}
+
+/**
+ * {@link missingFrom} for each selector it is given, judging a selector once for all of them,
+ * so a nested rule's parent, which every selector nested in it repeats, is not judged again for
+ * each rule it holds.
+ */
+export function missingFinder(classes: ClassSet, found: Found): (selector: string) => string[] {
+  const judge = { ...byFound(found), ...byClasses(classes, found.inside) };
+
+  return (selector) => missingIn(selector, judge);
 }
 
 /**

@@ -8,7 +8,7 @@ import { type LanguageTable, languagesOf, readWith } from "./readers.ts";
 import {
   type Found,
   type Inside,
-  missingFrom,
+  missingFinder,
   type OnDrop,
   parse,
   serialize,
@@ -667,8 +667,9 @@ export async function cssOf(
   const stylesheet = stylesheetOf(source);
   /* The class pass lists every name a selector it drops lacks, its elements,
      ids, and attributes too, which the pass after it would never see. */
+  const missing = missingFinder(classes, found);
   const onClassDrop: OnDrop | undefined =
-    onDrop && ((selector, _, resolved) => onDrop(selector, missingFrom(resolved, classes, found), resolved));
+    onDrop && ((selector, _, resolved) => onDrop(selector, missing(resolved), resolved));
   const css = await askAsync(source, () =>
     stylesheet === undefined
       ? source.css(classes, entry)

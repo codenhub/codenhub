@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { build, css } from "./browser.ts";
 import { checkConfig, shownByKeep } from "./claims.ts";
 
 describe("a plain word in keep", () => {
@@ -176,4 +177,23 @@ describe("a configuration's keys", () => {
       }),
     ).not.toThrow();
   });
+});
+
+describe("the report of a stylesheet's rules nested a thousand deep", () => {
+  it("lists each rule it drops within five seconds", async () => {
+    const text = `${".x{".repeat(1000)}color:red;${".l{color:red}".repeat(500)}${"}".repeat(1000)}`;
+    const start = performance.now();
+    const { css: trimmed, report } = await build(
+      { sources: [css("nested.css", { text })] },
+      { files: [{ path: "views/page.html", text: '<b class="y">' }] },
+    );
+
+    expect(performance.now() - start).toBeLessThan(5000);
+    expect(trimmed).toBe("/*! frisket */\n");
+    expect(report.summary).toBe("Dropped 1500 selectors.");
+    expect(report.selectors).toEqual([
+      ...Array.from({ length: 500 }, () => ({ source: "nested.css", selector: ".l", missing: [".x", ".l"] })),
+      ...Array.from({ length: 1000 }, () => ({ source: "nested.css", selector: ".x", missing: [".x"] })),
+    ]);
+  }, 20_000);
 });
