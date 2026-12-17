@@ -31,6 +31,8 @@ A compound selector that requires something and also excludes it, as `.btn:not(.
 
 A nested rule is judged on its own, with its parent's selector in place of `&`, and in front of it when the rule has no `&`: `.card { .title { … } }` is judged as `.card .title`. The parent keeps its own declarations while its selector can match, and loses each nested rule that cannot. A nested `@media` or `@supports` is judged by the rules inside it. A class only a nested selector names is claimed like any other. A parent that keeps a nested rule keeps its whole selector list, since `&` takes the highest specificity in it: dropping `#unused.foo` from `.title, #unused.foo { & .label { … } }` would let a less specific rule win. An escaped `\&`, as in the class `.a\&b`, is part of a name. The output keeps the nesting as written.
 
+A stylesheet nested more than 1,000 levels deep fails, naming the file and the line where it passes the limit. The limit counts blocks, rules and at-rules alike, and on its own the selectors nested in one another's parentheses, as `:is(:not(.a))`. No stylesheet a person or a tool writes comes near it, and past a few thousand levels the trim otherwise crashed with a stack overflow that named no file. Rejected: **any depth**, which needs the parser and the selector matching rewritten without recursion, for stylesheets nobody writes. The readers of [What a file shows](#what-a-file-shows) take no limit: a file of any depth is read, as their promise never to fail requires.
+
 Rejected: **flattening nesting first**, with Lightning CSS or code of our own. Lightning CSS would be the package's first runtime dependency, and a native one. Either way, the copy would no longer look like the stylesheet the author wrote.
 
 ### At-rules
