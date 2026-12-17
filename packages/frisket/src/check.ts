@@ -373,16 +373,23 @@ export function matchPages(
   const tests = removed.flatMap((selector) => {
     const testable = forMatching(selector.selector);
 
-    return testable === undefined ? [] : [{ selector, test: peers.compile(testable), pages: [] as string[] }];
+    return testable === undefined
+      ? []
+      : [{ selector, test: peers.compile(testable), needs: needsOf(testable), pages: [] as string[] }];
   });
   let pageCount = 0;
 
   for (const { file, text } of pages) {
     const page = peers.parse(text);
+    const held = namesOn(page);
 
     pageCount += 1;
     for (const entry of tests) {
-      if (typeof entry.test === "function" && entry.test(page)) {
+      if (
+        typeof entry.test === "function" &&
+        entry.needs.some((names) => names.every((name) => held.has(name))) &&
+        entry.test(page)
+      ) {
         entry.pages.push(file);
       }
     }
@@ -398,4 +405,105 @@ export function matchPages(
     }),
     pageCount,
   };
+}
+
+/* A class or id name, and an escape in one, as `css-what`, which `css-select`
+   reads a selector with, reads them, so each name is the one it tests. */
+const NAME = /(?:\\(?:[\da-f]{1,6}\s?|.)|[\w\u00B0-\uFFFF-])+/y;
+const NAME_START = /[\w\u00B0-\uFFFF\\-]/;
+const ESCAPE = /\\([\da-f]{1,6}\s?|(\s)|.)/gi;
+
+/* For each selector of the list `selector`, the classes, as `.card`, and ids,
+   as `#main`, the page must hold for it to match: each it names outside
+   `:not()`, and outside an `:is()`, `:where()`, or `:has()` that lists
+   alternatives. A page that lacks one cannot match that selector. */
+function needsOf(selector: string): string[][] {
+  return splitTop(selector, ",").map((one) => {
+    const names: string[] = [];
+    const texts = [one];
+
+    for (let text = texts.pop(); text !== undefined; text = texts.pop()) {
+      let index = 0;
+
+      while (index < text.length) {
+        const char = text[index]!;
+
+        if ((char === "." || char === "#") && NAME_START.test(text[index + 1] ?? "")) {
+          NAME.lastIndex = index + 1;
+
+          const name = NAME.exec(text);
+
+          if (name === null) {
+            index += 1;
+            continue;
+          }
+          names.push(`${char}${unescapeName(name[0])}`);
+          index = NAME.lastIndex;
+        } else if (char === ":") {
+          const nameStart = index + (text[index + 1] === ":" ? 2 : 1);
+          let end = nameStart;
+
+          while (end < text.length && (text[end] === "\\" || IDENT_CHAR.test(text[end]!))) {
+            end = endOf(text, end);
+          }
+
+          const name = text.slice(nameStart, end).toLowerCase();
+
+          if (text[end] === "(") {
+            const close = endOf(text, end);
+            const argument = text.slice(end + 1, close - 1);
+
+            if ((LISTS.has(name) || name === "has") && splitTop(argument, ",").length === 1) {
+              texts.push(argument);
+            }
+            end = close;
+          }
+          index = end;
+        } else {
+          index = endOf(text, index);
+        }
+      }
+    }
+
+    return names;
+  });
+}
+
+function unescapeName(name: string): string {
+  return name.replace(ESCAPE, (_, escaped: string, space: string | undefined) => {
+    const code = Number.parseInt(escaped, 16);
+
+    if (Number.isNaN(code) || space !== undefined) {
+      return escaped;
+    }
+
+    return code === 0 || code > 0x10_ff_ff ? "\uFFFD" : String.fromCodePoint(code);
+  });
+}
+
+/* The classes, as `.card`, and ids, as `#main`, of every element on the page,
+   a class attribute split at any whitespace, as `css-select` splits it. */
+function namesOn(page: Document): Set<string> {
+  const names = new Set<string>();
+  const nodes: Node[] = [page];
+
+  for (let node = nodes.pop(); node !== undefined; node = nodes.pop()) {
+    if ("attribs" in node) {
+      const { class: classes, id } = node.attribs;
+
+      for (const name of classes?.split(/\s+/) ?? []) {
+        names.add(`.${name}`);
+      }
+      if (id !== undefined) {
+        names.add(`#${id}`);
+      }
+    }
+    if ("children" in node) {
+      for (const child of node.children) {
+        nodes.push(child);
+      }
+    }
+  }
+
+  return names;
 }
