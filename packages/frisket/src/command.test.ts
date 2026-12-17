@@ -2476,6 +2476,15 @@ describe("no sources", () => {
       );
     });
 
+    it("reads -o static/ as the folder the stylesheets a page links are written into", async () => {
+      await page("layout.html", '<link rel="stylesheet" href="/src/print.css">');
+      await writeFile(path.join(project, "src", "print.css"), ".btn{color:black}.unused-print{color:gray}");
+
+      expect(await build("build", ...content, "-o", "static/")).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(await readOutput("static/src/print.css")).toBe("/*! frisket */\n.btn{color:black}");
+    });
+
     it("keeps what --keep names in each stylesheet a page links, given a config that lists no sources", async () => {
       await page("layout.html", '<link rel="stylesheet" href="/src/app.css"><p class="widget">');
       await writeFile(
@@ -3779,6 +3788,28 @@ export default {
     expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
       "frisket: --output app.css is a folder, not a file; name a stylesheet to write.",
     );
+  });
+
+  it.each(["static/", "static\\"])(
+    "refuses an --output of %j, which names a folder, and writes nothing",
+    async (output) => {
+      expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", output)).toBe(
+        `frisket: --output ${output} is a folder, not a file; name a stylesheet to write.`,
+      );
+      expect((await readdir(project)).filter((name) => name.startsWith("static"))).toEqual([]);
+    },
+  );
+
+  it("refuses a config's output that ends in /, which names a folder, and writes nothing", async () => {
+    await writeFile(
+      path.join(project, "folder.config.mjs"),
+      'import { fixture } from "./fixtures.mjs";\nexport default { sources: [fixture("styles", ["btn"], "components")], output: "dist/" };\n',
+    );
+
+    expect(await failureOf("build", "--config", "folder.config.mjs", "-c", "app/views/**/*.html")).toBe(
+      "frisket: --output dist/ is a folder, not a file; name a stylesheet to write.",
+    );
+    expect((await readdir(project)).filter((name) => name.startsWith("dist"))).toEqual([]);
   });
 
   it.skipIf(process.platform === "win32")("refuses an --output that is a pipe, and leaves it", async () => {

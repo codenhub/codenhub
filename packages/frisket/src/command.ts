@@ -745,6 +745,10 @@ async function buildFile(
   if (given === undefined) {
     throw new Error(MISSING_OUTPUT);
   }
+  // `path.resolve` drops a trailing separator, and would write a file named after the folder.
+  if (/[/\\]$/.test(given)) {
+    throw new Error(notAFile(given, "a folder"));
+  }
 
   const output = path.resolve(io.cwd, given);
   const reportGiven = options.report ?? config.report?.trim();
@@ -1373,7 +1377,7 @@ async function assertReplaceable(
     const stats = await fs.stat(output);
 
     if (!stats.isFile()) {
-      throw new NotAFileError(`--output ${given} is ${kindOf(stats)}, not a file; name a stylesheet to write.`);
+      throw new NotAFileError(notAFile(given, kindOf(stats)));
     }
     if (stats.size === 0) {
       return;
@@ -1413,6 +1417,10 @@ async function assertReplaceable(
 }
 
 class NotAFileError extends Error {}
+
+function notAFile(given: string, kind: string): string {
+  return `--output ${given} is ${kind}, not a file; name a stylesheet to write.`;
+}
 
 function kindOf(stats: { isDirectory(): boolean; isFIFO(): boolean; isSocket(): boolean }): string {
   if (stats.isDirectory()) {

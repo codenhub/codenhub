@@ -2,7 +2,7 @@
 title: O comando
 description: Gere uma folha de estilos reduzida com o frisket build, descubra por que uma regra ficou ou saiu com o frisket why, e teste o que a redução removeu contra o seu HTML gerado com o frisket check.
 order: 3
-source: 42485c4bae7aa3a95423a11e627cb309b6cb625b
+source: 1676c3521bccf2d8a9364a641433832b95dad34a
 ---
 
 # O comando
@@ -368,7 +368,7 @@ Toda falha imprime uma linha na saída de erro padrão, começando com `frisket:
 **A saída**
 
 - `--output static/app.css holds something this command did not write; move it or name another file.` — veja [Quando ele se recusa a sobrescrever](#quando-ele-se-recusa-a-sobrescrever).
-- `--output static is a folder, not a file; name a stylesheet to write.` — ou um pipe, um socket ou um dispositivo.
+- `--output static is a folder, not a file; name a stylesheet to write.` — ou um pipe, um socket ou um dispositivo. Um valor que termina em `/` ou `\`, como `-o static/`, nomeia uma pasta mesmo que ela ainda não exista. Quando você nomeia uma folha de estilos, ou a configuração lista uma, `-o` nomeia o arquivo a escrever.
 - `--output templates/home.html is also a --content file; name a stylesheet to write.`
 - `cannot read --output static/app.css to check it is a stylesheet this command wrote: …`
 - `cannot write --report app/views/show.html: it holds something other than a report frisket wrote; name another file, or delete it first.` — o relatório nomeia um arquivo que um build não escreveu. A conferência roda antes do build, então nada é escrito.
