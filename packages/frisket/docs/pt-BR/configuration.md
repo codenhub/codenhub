@@ -2,7 +2,7 @@
 title: Configuração
 description: O arquivo de configuração, os sources, content, keep, languages e output que ele lista, e css(file) para uma folha de estilos sua.
 order: 1
-source: 39970e8aa814372f25f85ece99eddddbb29964ac
+source: d43501ad22e068ceffaae711e5bd47b0a520757c
 ---
 
 # Configuração
@@ -84,7 +84,7 @@ Uma palavra que dois sources reivindicam como classe vai para os dois, então ca
 Com `sources` ausente ou vazio, as folhas de estilos do seu próprio projeto são reduzidas, e as dos pacotes ficam como estão.
 
 - **O comando** reduz cada folha de estilos nomeada na linha de comando dele, como em `frisket build src/app.css`, e mantém os imports delas. Com [`bundle`](#bundle), ele também reduz cada arquivo `.css` que esses imports alcançam por um caminho, como `./base.css`, fora do `node_modules`, bem onde estava o import dele, e a cada build, então o `--watch` pega um import novo. A folha de estilos de um pacote, importada pelo nome dele, como `bootstrap`, é escrita inteira, mesmo quando um workspace a vincula a partir de outra pasta. Também sem nenhuma folha de estilos nomeada, ele faz o build de cada folha de estilos do projeto que as suas páginas vinculam, na pasta que `-o` nomeia, como mostra [O comando](command.md), e falha, nomeando a folha de estilos a passar e o `--bundle`, quando nenhuma página vincula uma.
-- **Os plugins** listam cada arquivo `.css` do projeto quando iniciam, sob a raiz do Vite, ou sob o diretório de trabalho no caso do PostCSS, e reduzem cada um que um import alcança, ou que o PostCSS processa, bem onde ele estava. Uma folha de estilos Sass, Less ou Stylus não está entre eles, já que só arquivos `.css` são listados por você: ela vai inteira até você listá-la em `sources`, como mostra [Uma folha de estilos Sass, Less ou Stylus](#uma-folha-de-estilos-sass-less-ou-stylus). Um arquivo `.css` que nada alcança fica como está, sem aviso. Uma folha de estilos que você adiciona enquanto o servidor de desenvolvimento roda vai inteira até você reiniciá-lo. Quando o build não reduziu nenhuma, o plugin diz isso numa linha, como mostra [Solução de problemas](troubleshooting.md#um-build-diz-que-nada-foi-reduzido).
+- **Os plugins** listam cada arquivo `.css` do projeto quando iniciam, sob a raiz do Vite, ou sob o diretório de trabalho no caso do PostCSS, e reduzem cada um que um import alcança, ou que o PostCSS processa, bem onde ele estava. O plugin do Vite deixa de fora dessa lista a saída do build e a pasta de cache do Vite, então nunca lista uma folha de estilos que um build escreveu. Uma folha de estilos Sass, Less ou Stylus não está entre eles, já que só arquivos `.css` são listados por você: ela vai inteira até você listá-la em `sources`, como mostra [Uma folha de estilos Sass, Less ou Stylus](#uma-folha-de-estilos-sass-less-ou-stylus). Um arquivo `.css` que nada alcança fica como está, sem aviso. Uma folha de estilos que você adiciona enquanto o servidor de desenvolvimento roda vai inteira até você reiniciá-lo. Quando o build não reduziu nenhuma, o plugin diz isso numa linha, como mostra [Solução de problemas](troubleshooting.md#um-build-diz-que-nada-foi-reduzido).
 
 A folha de estilos de um pacote só é reduzida depois que você a lista. As classes dela muitas vezes são escritas pelos próprios scripts do pacote dentro do `node_modules`, que nenhuma rota lê, como as de um seletor de datas, então reduzi-la sem você pedir quebraria os widgets dele no primeiro build.
 

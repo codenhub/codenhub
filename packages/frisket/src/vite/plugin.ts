@@ -275,17 +275,26 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
 
         const configuredRoot = path.resolve(config.root ?? process.cwd());
 
-        if (isUnsourced) {
-          sources = projectStylesheets(LABEL, realPathOrSelf(configuredRoot));
-          claims = claimsOf(sources);
-        }
-
         // Vite 5 and 6 call this hook without a context, and keep the older rule.
         cacheDir = findCacheDir(
           configuredRoot,
           config.cacheDir,
           (this as Partial<typeof this> | undefined)?.meta?.viteVersion,
         );
+
+        if (isUnsourced) {
+          // As the scan, it leaves out each output folder and the cache, so a build never lists what one wrote.
+          const outDirs = [config.build, ...Object.values(config.environments ?? {}).map(({ build }) => build)].map(
+            (build) => path.resolve(configuredRoot, build?.outDir ?? config.build?.outDir ?? "dist"),
+          );
+
+          sources = projectStylesheets(
+            LABEL,
+            realPathOrSelf(configuredRoot),
+            [...outDirs, cacheDir].map(realPathOrSelf),
+          );
+          claims = claimsOf(sources);
+        }
 
         // Only a dev server with CSS maps enabled may serve the original file's full text.
         const dev = config.dev?.sourcemap;

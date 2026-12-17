@@ -3375,6 +3375,33 @@ describe("frisket/vite: no sources", () => {
     expect(css).not.toMatch(/\.unused-/);
   });
 
+  it("lists none of the stylesheets a build wrote, so a second build writes the copies of the first", async () => {
+    const cache = path.join(project, "node_modules", ".vite", "frisket");
+    // Each folder of the plugin's cache, with the copies in it.
+    const copies = async (): Promise<[string, string[]][]> =>
+      Promise.all(
+        (await readdir(cache)).map(async (folder): Promise<[string, string[]]> => [
+          folder,
+          (await readdir(path.join(cache, folder), { recursive: true })).toSorted(),
+        ]),
+      );
+
+    // No `.gitignore` leaves the output out.
+    await writeFiles({
+      "index.html": PAGE(`<p class="card">Hi</p>`),
+      "main.js": 'import "./src/app.css";',
+      "src/app.css": ".card{margin:0}.unused-app{margin:1px}",
+    });
+    await build([]);
+
+    const first = await copies();
+
+    await build([]);
+
+    expect(first).toHaveLength(1);
+    expect(await copies()).toEqual(first);
+  });
+
   it("says in one line that a build no import of the project's stylesheets reached trimmed nothing", async () => {
     const warnings: string[] = [];
 

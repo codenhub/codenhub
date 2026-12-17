@@ -66,10 +66,7 @@ export class ProjectScan {
 
   constructor(options: ScanOptions) {
     this.#options = options;
-    // The root itself is always read, even when an output folder is the root.
-    this.#skip = new Set(
-      options.skip.map((folder) => path.resolve(folder)).filter((folder) => folder !== options.root),
-    );
+    this.#skip = skipped(options.root, options.skip);
     this.#content = splitContent(options.content);
   }
 
@@ -537,13 +534,18 @@ export function claimedBy(sources: readonly Source[]): string {
 
 /**
  * The stylesheets a configuration with no sources trims: each `.css` file the walk of the project
- * finds, outside `node_modules` and what `.gitignore` excludes, as `css(file)`, so each one an
- * import reaches is trimmed as a listed one is.
+ * finds, outside `node_modules`, what `.gitignore` excludes, and the folders in `skip`, as a build's
+ * output, as `css(file)`, so each one an import reaches is trimmed as a listed one is.
  */
-export function projectStylesheets(label: string, root: string): Source[] {
-  return [...walk(label, { root, skip: new Set() })]
+export function projectStylesheets(label: string, root: string, skip: readonly string[] = []): Source[] {
+  return [...walk(label, { root, skip: skipped(root, skip) })]
     .filter((file) => /\.css$/i.test(file))
     .map((file) => css(path.relative(process.cwd(), file)));
+}
+
+// The folders a walk of `root` leaves out. The root itself is always read, even when an output folder is the root.
+function skipped(root: string, folders: readonly string[]): ReadonlySet<string> {
+  return new Set(folders.map((folder) => path.resolve(folder)).filter((folder) => folder !== root));
 }
 
 /* The walk's failures, in the plugin's words: a `.gitignore` is read before

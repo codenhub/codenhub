@@ -2,7 +2,7 @@
 title: Configuración
 description: El archivo de configuración, los sources, content, keep, languages y output que enumera, y css(file) para una hoja de estilos propia.
 order: 1
-source: 39970e8aa814372f25f85ece99eddddbb29964ac
+source: d43501ad22e068ceffaae711e5bd47b0a520757c
 ---
 
 # Configuración
@@ -84,7 +84,7 @@ Una palabra que dos sources reclaman como clase va a los dos, así que cada uno 
 Con `sources` ausente o vacío, se recortan las hojas de estilos propias de tu proyecto, y las de los paquetes se dejan como están.
 
 - **El comando** recorta cada hoja de estilos nombrada en su línea de comandos, como en `frisket build src/app.css`, y conserva sus imports. Con [`bundle`](#bundle), también recorta cada archivo `.css` al que esos imports llegan por una ruta, como `./base.css`, fuera de `node_modules`, justo donde estaba su import, y en cada build, así que `--watch` detecta un import nuevo. La hoja de estilos de un paquete, importada por su nombre, como `bootstrap`, se escribe entera, aunque un workspace la enlace desde otra carpeta. Si tampoco se nombra ninguna hoja de estilos, genera cada hoja de estilos del proyecto que enlazan tus páginas, en la carpeta que nombra `-o`, como muestra [El comando](./command.md), y cuando ninguna página enlaza una, falla nombrando la hoja de estilos que hay que indicar y `--bundle`.
-- **Los plugins** enumeran cada archivo `.css` del proyecto cuando arrancan, bajo la raíz de Vite, o bajo el directorio de trabajo en PostCSS, y recortan cada uno al que llega un import, o que PostCSS procesa, justo donde estaba. Una hoja de estilos Sass, Less o Stylus no es uno de ellos, ya que solo se enumeran por ti los archivos `.css`: se publica entera hasta que la enumeras en `sources`, como muestra [Una hoja de estilos Sass, Less o Stylus](#una-hoja-de-estilos-sass-less-o-stylus). Un archivo `.css` al que nada llega se deja como está, sin ninguna advertencia. Una hoja de estilos que añades mientras corre el servidor de desarrollo se publica entera hasta que lo vuelves a arrancar. Cuando el build no recortó ninguna, el plugin lo dice en una línea, como muestra [Solución de problemas](./troubleshooting.md#un-build-dice-que-no-se-recortó-nada).
+- **Los plugins** enumeran cada archivo `.css` del proyecto cuando arrancan, bajo la raíz de Vite, o bajo el directorio de trabajo en PostCSS, y recortan cada uno al que llega un import, o que PostCSS procesa, justo donde estaba. El plugin de Vite deja fuera de esa lista la salida del build y la carpeta de caché de Vite, así que nunca enumera una hoja de estilos que escribió un build. Una hoja de estilos Sass, Less o Stylus no es uno de ellos, ya que solo se enumeran por ti los archivos `.css`: se publica entera hasta que la enumeras en `sources`, como muestra [Una hoja de estilos Sass, Less o Stylus](#una-hoja-de-estilos-sass-less-o-stylus). Un archivo `.css` al que nada llega se deja como está, sin ninguna advertencia. Una hoja de estilos que añades mientras corre el servidor de desarrollo se publica entera hasta que lo vuelves a arrancar. Cuando el build no recortó ninguna, el plugin lo dice en una línea, como muestra [Solución de problemas](./troubleshooting.md#un-build-dice-que-no-se-recortó-nada).
 
 La hoja de estilos de un paquete se recorta solo cuando la enumeras. Sus clases suelen escribirlas sus propios scripts dentro de `node_modules`, que ninguna vía lee, como pasa con las de un selector de fechas, así que recortarla sin que lo pidas rompería sus widgets en el primer build.
 
