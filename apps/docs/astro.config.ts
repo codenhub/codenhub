@@ -4,13 +4,13 @@ import { fileURLToPath } from "node:url";
 import lucide from "@codenhub/icons/data/lucide";
 import simpleIcons from "@codenhub/icons/data/simple-icons";
 import { viteIcons } from "@codenhub/icons/vite";
+import { createLocaleNotFoundIntegration } from "@codenhub/site/locale-not-found";
 import { TRANSLATION_LOCALES } from "@codenhub/tools/documentation";
 import { snapshotPackagesRoot } from "@codenhub/tools/release";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
 
 import { createDocumentationIntegration } from "./src/lib/documentation-integration";
-import { createLocaleNotFoundIntegration } from "./src/lib/locale-not-found-integration";
 import { markdownProcessor, shikiConfig } from "./src/lib/markdown/processor";
 import { createPublishedDocsSnapshotIntegration } from "./src/lib/published-docs-snapshot-integration";
 import { siteConfig } from "./src/site-config";
