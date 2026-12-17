@@ -39,7 +39,10 @@ export function isGroup(route: AnyRoute): route is Group {
   return GROUP in route;
 }
 
-/** Where a route's `guard` sends the user, as {@link redirect} describes it. */
+/**
+ * Where a route's `guard` or `action` sends the user, as {@link redirect} describes it. Exported as a type only:
+ * check for it with {@link isRedirect}.
+ */
 export class Redirect extends Error {
   override readonly name = "Redirect";
   /** The pattern of the target route, or a URL of the page's origin. */
@@ -125,6 +128,14 @@ export class NotFound extends Error {
  */
 export function notFound(): never {
   throw new NotFound();
+}
+
+/**
+ * Whether `error` is what {@link redirect} builds, such as in a wrapper that reports a hook's errors and rethrows
+ * them, so a redirect to the sign-in page is not reported as a failure.
+ */
+export function isRedirect(error: unknown): error is Redirect {
+  return error instanceof Redirect;
 }
 
 /** Whether `error` is what {@link notFound} throws, such as in an error component. */

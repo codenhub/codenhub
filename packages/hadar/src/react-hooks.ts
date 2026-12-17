@@ -128,9 +128,16 @@ const useActiveRoute = <P extends string>(pattern: P, caller: string): ActiveRou
  * @throws Whatever the route's search function throws.
  */
 export function useRoute<P extends RoutePattern>(pattern: P): ActiveRoute<P> {
+  const router = useRouterContext("useRoute()");
   const active = useActiveRoute(pattern, "useRoute()");
   if (!active) {
-    throw new RouterError("router.inactive_route", `useRoute("${pattern}") was called while that route is not active.`);
+    // A route declared inside a parent is read by its full pattern, so the parent's prefix is the likely slip.
+    throw new RouterError(
+      "router.inactive_route",
+      getInternals(router).table.levelsOf(pattern).length === 0
+        ? `useRoute("${pattern}") names no route. A pattern is the route's full path, its parents' included, such as "/notes/:id" for a "/:id" declared inside "/notes", or a group's name, such as "(auth)".`
+        : `useRoute("${pattern}") was called while that route is not active.`,
+    );
   }
   return active;
 }
