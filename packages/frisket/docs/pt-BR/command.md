@@ -2,7 +2,7 @@
 title: O comando
 description: Gere uma folha de estilos reduzida com o frisket build, descubra por que uma regra ficou ou saiu com o frisket why, e teste o que a redução removeu contra o seu HTML gerado com o frisket check.
 order: 3
-source: ab7659aa24054a1f7bcbbc4274b59a540709fc8e
+source: 1679982c6ea3a54800e0149eb0e6f5eb95b5e1f8
 ---
 
 # O comando
@@ -295,7 +295,7 @@ const { css: trimmed } = await build({ sources: [css("widgets.css", { text: ".ca
 // trimmed contém .card{padding:1rem} depois do comentário de cabeçalho.
 ```
 
-O `build()` não escreve arquivo, então nunca recusa um: conferir o que ele sobrescreve fica a cargo do script. Com [`bundle`](configuration.md#bundle), ele também não copia arquivo de `url()` nenhum, e cada `url()` alcança o próprio arquivo a partir de `output`. Ele falha como o comando falha, lançando o erro que o comando imprime, numa entrada de `content` que não corresponde a nenhum arquivo ou num arquivo que ele não consegue ler.
+O `build()` não escreve arquivo, então nunca recusa um: conferir o que ele sobrescreve fica a cargo do script. Com [`bundle`](configuration.md#bundle), ele também não copia arquivo de `url()` nenhum, e cada `url()` alcança o próprio arquivo a partir de `output`. Ele falha como o comando falha, lançando o erro que o comando imprime, numa entrada de `content` que não corresponde a nenhum arquivo ou num arquivo que ele não consegue ler. Um `output` que termina em `/` ou `\`, passado ou na configuração, nomeia uma pasta, como `-o static/` no comando, então ele lança `build(): output static/ is a folder, not a file; name the stylesheet's file, as static/app.css.`
 
 ### No navegador: `frisket/browser`
 
@@ -307,7 +307,7 @@ import { build, css } from "frisket/browser";
 const { css: trimmed, report } = await build({ sources: [css("widgets.css", { text: stylesheet })] }, { files: [{ path: "page.html", text: markup }] });
 ```
 
-- **Ele só recebe texto.** `files` é obrigatório, e `content` não é uma opção; `css(file)` precisa do `text` dele. Uma configuração cujo `content` nomeia arquivos, uma com `bundle: true` ou um source passado como nome de arquivo falha, já que não há arquivo para ler. Cada caminho ainda nomeia o arquivo dele em todas as mensagens, e o `output` ainda reescreve os caminhos relativos de uma folha de estilos, lidos como caminhos POSIX, como `dist/app.css`.
+- **Ele só recebe texto.** `files` é obrigatório, e `content` não é uma opção; `css(file)` precisa do `text` dele. Uma configuração cujo `content` nomeia arquivos, uma com `bundle: true` ou um source passado como nome de arquivo falha, já que não há arquivo para ler. Cada caminho ainda nomeia o arquivo dele em todas as mensagens, e o `output` ainda reescreve os caminhos relativos de uma folha de estilos, lidos como caminhos POSIX, como `dist/app.css`. Um `output` que termina em `/` ou `\` lança um erro, como no `build()`.
 - **Ele não minifica.** A folha de estilos sai como `minify: false` a organiza, com uma declaração por linha, e `minify` não é uma opção: um minificador acrescentaria megabytes à página, e um playground mostra o que foi mantido, que fica mais legível sem minificação.
 - **Um source roda no navegador quando o código dele roda.** O source de um pacote que lê os próprios arquivos com Node.js falha ali com o erro dele.
 - **Ele devolve o que o `build()` devolve**: `css`, `report` e `notices`.

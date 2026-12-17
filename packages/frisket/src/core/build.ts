@@ -231,6 +231,19 @@ function bundleOf(
   );
 }
 
+/* `build()`'s output, given or configured, refused as the command refuses it when it ends in `/`
+   or `\`: that names a folder, and resolving it drops the separator, so every `url()` would be
+   rewritten to reach its file from a file named after the folder. */
+export function checkOutput(given: string | undefined): string | undefined {
+  if (given !== undefined && /[/\\]$/.test(given)) {
+    throw new TypeError(
+      `build(): output ${given} is a folder, not a file; name the stylesheet's file, as ${given}app.css.`,
+    );
+  }
+
+  return given;
+}
+
 /* Checked here, so a mistake reads as one rather than as a file read wrongly. */
 export function checkFiles(files: unknown): readonly { path: string; text: string }[] {
   if (!Array.isArray(files)) {

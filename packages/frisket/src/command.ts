@@ -32,6 +32,7 @@ import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from ".
 import {
   buildCss as buildFrom,
   checkFiles,
+  checkOutput,
   COMPILES_NOTHING,
   type Content,
   type CopyAssets,
@@ -812,7 +813,7 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
     checkContent(options.content, "build()");
   }
 
-  const given = options.output ?? checked.output?.trim();
+  const given = checkOutput(options.output ?? checked.output?.trim());
   const output = given === undefined ? undefined : path.resolve(cwd, given);
 
   const { css, report, notices } = await buildCss(checked, {

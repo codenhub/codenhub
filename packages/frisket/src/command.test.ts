@@ -2137,6 +2137,23 @@ describe("build()", () => {
       expect(css).toBe("/*! frisket */\n.btn{background:url(./src/img.png)}");
     });
 
+    it.each(["static/", "static\\"])(
+      "refuses an output of %j, given or in the configuration, which names a folder",
+      async (output) => {
+        const sources = [cssFile(path.join(project, "src", "app.css"))];
+        const refused = new TypeError(
+          `build(): output ${output} is a folder, not a file; name the stylesheet's file, as ${output}app.css.`,
+        );
+
+        await expect(buildCss({ sources, output }, { cwd: project, content: ["app/views/**/*.html"] })).rejects.toThrow(
+          refused,
+        );
+        await expect(buildCss({ sources }, { cwd: project, content: ["app/views/**/*.html"], output })).rejects.toThrow(
+          refused,
+        );
+      },
+    );
+
     it.each(["src/app.css", "./src/app.css", "src/*.css"])(
       "reads %s in sources from cwd, as it reads content",
       async (entry) => {

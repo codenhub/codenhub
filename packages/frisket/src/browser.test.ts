@@ -83,6 +83,20 @@ describe("frisket/browser", () => {
     expect(own).toContain("url(./src/vendor/img/a.png)");
   });
 
+  it.each(["dist/", "dist\\"])(
+    "refuses an output of %j, given or in the config, which names a folder",
+    async (output) => {
+      const sources = [css("src/vendor/widgets.css", { text: ".a{background:url(img/a.png)}" })];
+      const files = [page('<b class="a">')];
+      const refused = new TypeError(
+        `build(): output ${output} is a folder, not a file; name the stylesheet's file, as ${output}app.css.`,
+      );
+
+      await expect(build({ sources, output }, { files })).rejects.toThrow(refused);
+      await expect(build({ sources }, { files, output })).rejects.toThrow(refused);
+    },
+  );
+
   it("reads a file by the language its path names, and with the config's readers", async () => {
     const { css: trimmed } = await build(
       {

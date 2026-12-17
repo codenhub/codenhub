@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 import { checkConfig, checkOptions } from "./claims.ts";
-import { buildCss, checkFiles, type Host } from "./core/build.ts";
+import { buildCss, checkFiles, checkOutput, type Host } from "./core/build.ts";
 import { posix } from "./core/paths.ts";
 import type { Report } from "./core/report.ts";
 import { type Config as RootConfig, type Source, stylesheet } from "./core/stylesheet.ts";
@@ -126,7 +126,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Buil
     throw new TypeError(`build(): files lists no file; ${LIST_FILES}`);
   }
 
-  const given = output ?? checked.output?.trim();
+  const given = checkOutput(output ?? checked.output?.trim());
   const { css, report, notices } = await buildCss(checked, {
     cwd: ".",
     contents: () => contents,
