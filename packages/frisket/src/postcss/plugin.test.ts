@@ -568,6 +568,27 @@ describe("frisket/postcss: a plain stylesheet", () => {
     expect(css).toBe(`:root{--unused:red}.widget{color:red}`);
   });
 
+  it("keeps, with dropUnreferenced, what a listed stylesheet processed in another run reads", async () => {
+    const tokens =
+      ":root{--accent:teal;--unused:red}@keyframes pulse{to{opacity:0}}@keyframes gone{to{opacity:1}}" +
+      '@font-face{font-family:"Brand Sans";src:url(./brand.woff2)}@font-face{font-family:Lost;src:url(./lost.woff2)}';
+    const app = '.page{color:var(--accent);animation:pulse 1s;font-family:"Brand Sans"}';
+
+    await writeFiles({ "index.html": '<p class="page">Hi</p>', "src/tokens.css": tokens, "src/app.css": app });
+    const processor = postcss([
+      frisket({ sources: [cssFile("src/tokens.css"), cssFile("src/app.css")], dropUnreferenced: true }),
+    ]);
+
+    // Each in a run of its own, as a bundler processes two stylesheets a script imports.
+    const own = await processor.process(tokens, { from: path.join(project, "src", "tokens.css") });
+    const reader = await processor.process(app, { from: path.join(project, "src", "app.css") });
+
+    expect(own.css).toBe(
+      ':root{--accent:teal}@keyframes pulse{to{opacity:0}}@font-face{font-family:"Brand Sans";src:url(./brand.woff2)}',
+    );
+    expect(reader.css).toBe(app);
+  });
+
   it("rejects a dropUnreferenced that lists an unknown kind", async () => {
     await expect(
       run(`.own{color:teal}`, { sources: [kit()], dropUnreferenced: ["variables"] as never }),
@@ -1285,7 +1306,8 @@ describe("frisket/postcss: @compose", () => {
       "public/widgets.css": widgets,
     });
 
-    const { css } = await run(`@import "../vendor/kit/kit.css";`, {
+    // The listed stylesheet is written in the same run, so only the copy could keep what its dropped rule reads.
+    const { css } = await run(`@import "../vendor/kit/kit.css";@import "./widgets.css";`, {
       sources: [cssFile("vendor/kit/kit.css"), cssFile("src/widgets.css")],
       content: ["index.html", "public/widgets.css"],
       dropUnreferenced: true,
@@ -1426,6 +1448,25 @@ describe("frisket/postcss: no sources", () => {
     );
 
     expect(css).toBe(".card{margin:0}.unused{margin:1px}");
+  });
+
+  it("keeps, with dropUnreferenced, the custom property only a CSS module of the project reads", async () => {
+    const globals = ":root{--accent:teal;--unused:red}";
+
+    await writeFiles({
+      "src/page.tsx":
+        'import styles from "./page.module.css";\nexport const Page = () => <h1 className={styles.title} />;',
+      "src/page.module.css": ".title{color:var(--accent)}",
+      "src/globals.css": globals,
+    });
+
+    const { css } = await run(
+      globals,
+      { content: [], dropUnreferenced: true } as unknown as Config,
+      path.join(project, "src", "globals.css"),
+    );
+
+    expect(css).toBe(":root{--accent:teal}");
   });
 
   it("composes a class of a stylesheet of the project from its own classes", async () => {

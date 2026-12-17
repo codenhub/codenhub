@@ -18,7 +18,7 @@ import { Edits, type Positions } from "../positions.ts";
 import { fileOf, NODE_PATHS, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, type Report, writeReport } from "../report.ts";
 import { assertReadable, type Config, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
-import { dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
+import { dropUnreferenced, mentionsIn, type UnreferencedKind } from "../unreferenced.ts";
 import { variantTable } from "../variants.ts";
 import { resolveImport, withoutPrefix } from "./resolve.ts";
 
@@ -274,11 +274,16 @@ export const frisket = (config?: Config): Plugin => {
           written.push(await cssOf(source, classes.get(source)!, found, undefined, onDropOf(source)));
         }
 
-        // Judged together, so a custom property one source declares and another reads stays.
+        /* Judged together, so a custom property one source declares and another reads stays,
+           with what each listed stylesheet this run does not write mentions. */
+        const writtenHere = new Set([self, ...matched.map(({ match }) => match.source)]);
         const { sheets, dropped } = claims.isMentioning
           ? dropUnreferenced(
               written,
-              scan.names(),
+              withMentionsOf(
+                sources.filter((source) => !writtenHere.has(source)),
+                scan.names(),
+              ),
               scan.patterns(),
               kinds,
               self === undefined ? positions : [ownMap, ...positions],
@@ -460,6 +465,22 @@ function location(map: Positions, at: number, end = false) {
 
   // PostCSS counts lines and columns from one, and only the end offset is exclusive.
   return { line: line + 1, column: column + 1, offset: end ? offset + 1 : offset };
+}
+
+/* `names`, with what each plain stylesheet among `sources` mentions, as this
+   run read it, for `dropUnreferenced`: a bundler processes a listed stylesheet
+   in a run of its own, so what it reads stays. A compiled one's own file is
+   read by the scan already. */
+function withMentionsOf(sources: readonly Source[], names: Set<string>): Set<string> {
+  for (const source of sources) {
+    const sheet = stylesheetOf(source);
+
+    if (sheet !== undefined && !sheet.isCompiled) {
+      mentionsIn(sheet.composes() ? sheet.untrimmed() : sheet.positions().text, names);
+    }
+  }
+
+  return names;
 }
 
 /* What decides which words the sources claim, beyond their code: each `css()`
