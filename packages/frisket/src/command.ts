@@ -16,7 +16,7 @@ import {
 
 import { copyAssets } from "./assets.ts";
 import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check.ts";
-import { ask, checkConfig, cssOf, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD, shownByKeep } from "./claims.ts";
+import { ask, checkConfig, checkContent, cssOf, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD, shownByKeep } from "./claims.ts";
 import { CONFIG_FILES, loadConfigs } from "./config.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "./content.ts";
 import {
@@ -667,6 +667,11 @@ export interface BuildResult {
  */
 export async function build(config: Config, options: BuildOptions = {}): Promise<BuildResult> {
   const checked = checkConfig(config, "build()", "build({ sources: [...] })", listedStylesheets);
+
+  if (options.content !== undefined) {
+    checkContent(options.content, "build()");
+  }
+
   const cwd = options.cwd ?? process.cwd();
   const output = options.output === undefined ? undefined : path.resolve(cwd, options.output);
 

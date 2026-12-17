@@ -824,6 +824,17 @@ function checkKinds(kinds: unknown, label: string): void {
   });
 }
 
+/* A `content` list: paths or globs, none empty, since an empty one, as a
+   quoted variable left unset, would name the working directory. */
+export function checkContent(content: unknown, label: string): void {
+  if (!(Array.isArray(content) && content.every((entry) => typeof entry === "string"))) {
+    throw new Error(`${label}: content is not a list of paths or globs.`);
+  }
+  if (content.some((entry) => entry.trim() === "")) {
+    throw new Error(`${label}: content holds an empty entry; remove it or name a path or glob.`);
+  }
+}
+
 /**
  * Checks a configuration, making each path in `sources` the stylesheets `listed` lists for it,
  * which reads the file system where there is one. `sources` may be missing or empty only when
@@ -904,8 +915,8 @@ export function checkConfig(
 
     return [source as Source];
   });
-  if (content !== undefined && !(Array.isArray(content) && content.every((entry) => typeof entry === "string"))) {
-    throw new Error(`${label}: content is not a list of paths or globs.`);
+  if (content !== undefined) {
+    checkContent(content, label);
   }
   if (pages !== undefined && !(Array.isArray(pages) && pages.every((entry) => typeof entry === "string"))) {
     throw new Error(`${label}: pages is not a list of paths or globs.`);

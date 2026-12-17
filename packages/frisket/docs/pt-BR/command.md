@@ -2,7 +2,7 @@
 title: O comando
 description: Gere uma folha de estilos reduzida com o frisket build, descubra por que uma regra ficou ou saiu com o frisket why, e teste o que a redução removeu contra o seu HTML gerado com o frisket check.
 order: 3
-source: 4fb54c0606d261e39af1ba41394a4a32bfd8fbae
+source: 47c34d8071fa26a670b410375addfab99372071a
 ---
 
 # O comando
@@ -352,14 +352,14 @@ Toda falha imprime uma linha na saída de erro padrão, começando com `frisket:
 - `the stylesheets the project's pages link need a folder to be written to; name it, as in frisket build -o dist.` e `--report names one file, and the project's pages link 2 stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle.` — as folhas de estilos que as suas páginas vinculam são escritas cada uma no próprio arquivo, então `-o` nomeia uma pasta, e um relatório, que nomeia um arquivo, precisa de uma única folha de estilos. Uma configuração de uma lista, que não recebe nenhuma da linha de comando, dá `frisket.config.mjs, config 2 lists no sources; export default [{ sources: [...], output: "..." }, ...], as in sources: ["./app.css"].`
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — normalmente a função de source de um pacote listada sem ser chamada, como `styles` onde se queria `styles()`.
 - `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — um source escrito sem [`delivery`](writing-a-source.md#delivery).
-- `frisket.config.mjs: content is not a list of paths or globs.`
+- `frisket.config.mjs: content is not a list of paths or globs.` e `frisket.config.mjs: content holds an empty entry; remove it or name a path or glob.`
 - `frisket.config.mjs: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …` — uma entrada é um seletor inteiro, ou um atributo com valor. Escreva cada nome separadamente, como `"table"` ou `"[data-theme]"`.
 - `frisket.config.mjs: output is not a file to write; name a stylesheet, as in output: "static/app.css".` — `output` não é uma string, está vazio ou é `-`.
 - `frisket.config.mjs: bundle is not true or false; …` — como em `bundle: "yes"`. Escreva `bundle: true`.
 
 **Os arquivos**
 
-- `missing --content; name the files to read, …, or list them as content in the config.` — uma entrada está vazia, como quando `-c "$TEMPLATES"` expande uma variável não definida, ou, a partir do [`build()`](#a-partir-de-código-build), nem `content` nem `files` nomeiam um arquivo.
+- `missing --content; name the files to read, …, or list them as content in the config.` — uma entrada de `--content` está vazia, como quando `-c "$TEMPLATES"` expande uma variável não definida, ou, a partir do [`build()`](#a-partir-de-código-build), nem `content` nem `files` nomeiam um arquivo.
 - `cannot read "data/db" (EACCES); fix its permissions or add it to .gitignore.` — sem `content`, o comando lê o projeto inteiro, e um arquivo ou uma pasta dele não pode ser lido, como o volume de banco de dados que um container deixou para trás. Para um `.gitignore` ilegível, o conselho é removê-lo.
 - `--content "templates/**/*.htm" matches no file in /home/me/site; check the path, or run from the project root.` — e, quando ele consegue dizer, uma causa mais provável no lugar: a entrada é uma pasta (nomeie os arquivos dentro dela, como em `"templates/**/*"`), um curinga que só casaria dentro do `node_modules` (nomeie essa pasta na entrada), ou um `[` num nome de arquivo, que um glob lê como início de um conjunto (escreva `[[]` no lugar dele).
 - `--content "static/**/*" matches only --output static/app.css, which is never read for classes; name the files to read.`

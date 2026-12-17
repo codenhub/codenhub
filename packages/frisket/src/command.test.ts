@@ -2202,6 +2202,16 @@ describe("build()", () => {
     ).rejects.toThrow(/missing\/\*\*\/\*\.html/);
   });
 
+  it.each([
+    ["the configuration's content", ["app/views/**/*.html", ""], undefined],
+    ["its own content", undefined, [""]],
+    ["its own content, beside a file", undefined, ["app/views/**/*.html", "  "]],
+  ])("fails on an empty entry in %s, naming content", async (_, content, given) => {
+    await expect(
+      buildCss({ sources: await sourcesOf("api"), content }, { cwd: project, content: given }),
+    ).rejects.toThrow(new Error("build(): content holds an empty entry; remove it or name a path or glob."));
+  });
+
   it("checks the configuration it is given", async () => {
     await expect(buildCss({} as never, { cwd: project, content: ["app/views/**/*.html"] })).rejects.toThrow(
       /^build\(\)/,
@@ -3587,6 +3597,11 @@ describe("failures", () => {
       "an unknown key",
       'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keeps: [".show"] };',
       '--config an-unknown-key.mjs: unknown key "keeps"; did you mean "keep"?',
+    ],
+    [
+      "an empty content entry",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], content: ["app/views/**/*.html", ""] };',
+      "--config an-empty-content-entry.mjs: content holds an empty entry; remove it or name a path or glob.",
     ],
     [
       "a keep entry that is neither a name nor a pattern",

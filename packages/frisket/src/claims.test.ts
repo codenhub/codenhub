@@ -201,6 +201,16 @@ describe("a configuration's keys", () => {
   });
 });
 
+describe("a configuration's content", () => {
+  const source = { name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" };
+
+  it.each([[["index.html", ""]], [["  "]]])("fails on %j, which holds an empty entry", (content) => {
+    expect(() =>
+      checkConfig({ sources: [source], content }, "frisket.config.mjs", "export default { sources: [...] }", () => []),
+    ).toThrow("frisket.config.mjs: content holds an empty entry; remove it or name a path or glob.");
+  });
+});
+
 describe("the report of a stylesheet's rules nested a thousand deep", () => {
   it("lists each rule it drops within five seconds", async () => {
     const text = `${".x{".repeat(1000)}color:red;${".l{color:red}".repeat(500)}${"}".repeat(1000)}`;
