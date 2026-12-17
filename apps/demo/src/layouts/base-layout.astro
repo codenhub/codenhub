@@ -7,11 +7,13 @@ import "../styles/global.css";
 interface Props {
   description?: string;
   title?: string;
+  /** Keeps the page out of search results, as the not-found page must be. */
+  noindex?: boolean;
 }
 
-const { description, title } = Astro.props;
+const { description, title, noindex } = Astro.props;
 ---
 
-<ShellLayout description={description} siteConfig={siteConfig} title={title}>
+<ShellLayout description={description} noindex={noindex} siteConfig={siteConfig} title={title}>
   <slot />
 </ShellLayout>
