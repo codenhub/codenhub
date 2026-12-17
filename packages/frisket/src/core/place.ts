@@ -63,7 +63,7 @@ export function bundle(
   const graph = graphOf(sources, host);
   const found: Bundled[] = [];
 
-  const follow = (index: number, css: string, name: string): void => {
+  const follow = function* (index: number, css: string, name: string): Walk {
     const file = graph.files[index];
 
     if (file === undefined) {
@@ -110,14 +110,14 @@ export function bundle(
           const unit = read(real);
 
           found.push(unit);
-          follow(graph.add(real), unit.css, unit.name);
+          yield follow(graph.add(real), unit.css, unit.name);
         }
       }
     }
   };
 
   for (const [index, source] of sources.entries()) {
-    follow(index, trimmed[index]!, source.name);
+    walk(follow(index, trimmed[index]!, source.name));
   }
 
   return found;
@@ -137,7 +137,7 @@ export function stylesheetsReached(files: readonly string[], host: Host): string
   const seen = new Set(given);
   const reached: string[] = [];
 
-  const follow = (file: string): void => {
+  const follow = function* (file: string): Walk {
     let imports: { request: string }[];
 
     try {
@@ -155,12 +155,14 @@ export function stylesheetsReached(files: readonly string[], host: Host): string
       if (real !== undefined && !seen.has(real) && /\.css$/i.test(real) && !/[/\\]node_modules[/\\]/.test(real)) {
         seen.add(real);
         reached.push(real);
-        follow(real);
+        yield follow(real);
       }
     }
   };
 
-  given.forEach(follow);
+  for (const file of given) {
+    walk(follow(file));
+  }
 
   return reached;
 }
@@ -210,7 +212,7 @@ export function place(
 
   /* Writes the stylesheet at `index`, inside the blocks of `outer`, the nearest
      import with conditions that reached it, where no `@import` may stand. */
-  const write = (index: number, outer?: { name: string; request: string; conditions: string }): void => {
+  const write = function* (index: number, outer?: { name: string; request: string; conditions: string }): Walk {
     placed.add(index);
 
     const name = names[index]!;
@@ -236,7 +238,7 @@ export function place(
             const blocks = blocksOf(conditions);
 
             out.push(blocks.map((block) => `@${block.name}${block.params === "" ? "" : ` ${block.params}`}{`).join(""));
-            write(target, blocks.length === 0 ? outer : { name, request, conditions });
+            yield write(target, blocks.length === 0 ? outer : { name, request, conditions });
             out.push("}".repeat(blocks.length));
           }
           continue;
@@ -273,17 +275,38 @@ export function place(
 
   for (const index of names.keys()) {
     if (!imported.has(index) && !placed.has(index)) {
-      write(index);
+      walk(write(index));
     }
   }
   // Stylesheets that only import each other, which no other source reaches.
   for (const index of names.keys()) {
     if (!placed.has(index)) {
-      write(index);
+      walk(write(index));
     }
   }
 
   return out.join("");
+}
+
+/* A walk through the stylesheets an import reaches, which yields the walk
+   through each stylesheet it reaches. */
+interface Walk extends Generator<Walk, void, undefined> {}
+
+/* Takes `start`, and each walk it yields to its end before the walk that
+   yielded it goes on, as calls would, however long a chain of imports is,
+   without deepening the call stack. */
+function walk(start: Walk): void {
+  const walks = [start];
+
+  while (walks.length > 0) {
+    const step = walks.at(-1)!.next();
+
+    if (step.done) {
+      walks.pop();
+    } else {
+      walks.push(step.value);
+    }
+  }
 }
 
 /* The stylesheets an import can reach, by index: each source, then each file

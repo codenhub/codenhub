@@ -49,6 +49,16 @@ describe("forMatching", () => {
   ])("keeps %s able to match, as %s", (selector, expected) => {
     expect(forMatching(selector)).toBe(expected);
   });
+
+  it.each([
+    ["selector lists", ":is(", ".a:hover", ".a"],
+    ["negations", ".a:not(", ".b:hover", ".b"],
+    ["relative selectors", ":has(> ", ".a:hover", ".a"],
+  ])("reads %s nested a thousand deep", (_, open, inner, expected) => {
+    expect(forMatching(`${open.repeat(1000)}${inner}${")".repeat(1000)}`)).toBe(
+      `${open.repeat(1000)}${expected}${")".repeat(1000)}`,
+    );
+  });
 });
 
 describe("matchPages", () => {

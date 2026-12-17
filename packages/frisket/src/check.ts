@@ -59,22 +59,51 @@ const IDENT_CHAR = /[\w-]|\P{ASCII}/u;
  * then never match.
  */
 export function forMatching(selector: string): string | undefined {
-  return list(selector, false, { isStripped: false });
+  // The lists being read, innermost last, each waiting for the one after it.
+  const lists = [list(selector, false, { isStripped: false })];
+  let read: string | undefined;
+
+  for (;;) {
+    const step = lists.at(-1)!.next(read);
+
+    if (!step.done) {
+      lists.push(list(...step.value));
+      read = undefined;
+    } else if (lists.length === 1) {
+      return step.value;
+    } else {
+      lists.pop();
+      read = step.value;
+    }
+  }
 }
 
 interface State {
   isStripped: boolean;
 }
 
+/* Reads a selector, yielding each selector list inside it, with how to read
+   it, to be read as {@link list} reads it, which comes back as the value of
+   the `yield`, so a selector nested deep reads without deepening the call stack. */
+type Reads<T> = Generator<[text: string, isNegated: boolean, state: State], T, string | undefined>;
+
 // A selector list, without the selectors that cannot match; undefined when none can.
-function list(text: string, isNegated: boolean, state: State): string | undefined {
-  const kept = splitTop(text, ",").flatMap((selector) => complex(selector.trim(), isNegated, state) ?? []);
+function* list(text: string, isNegated: boolean, state: State): Reads<string | undefined> {
+  const kept: string[] = [];
+
+  for (const selector of splitTop(text, ",")) {
+    const one = yield* complex(selector.trim(), isNegated, state);
+
+    if (one !== undefined) {
+      kept.push(one);
+    }
+  }
 
   return kept.length === 0 ? undefined : kept.join(", ");
 }
 
 // A complex selector, or a relative one as `:has()` takes; undefined when one of its compounds cannot match.
-function complex(text: string, isNegated: boolean, state: State): string | undefined {
+function* complex(text: string, isNegated: boolean, state: State): Reads<string | undefined> {
   let out = "";
   let index = 0;
 
@@ -91,7 +120,7 @@ function complex(text: string, isNegated: boolean, state: State): string | undef
       index = endOf(text, index);
     }
 
-    const kept = compound(text.slice(start, index), isNegated, state);
+    const kept = yield* compound(text.slice(start, index), isNegated, state);
 
     if (kept === undefined) {
       return undefined;
@@ -103,7 +132,7 @@ function complex(text: string, isNegated: boolean, state: State): string | undef
 }
 
 // A compound selector, with what cannot be tested left out; `*` when nothing is left, undefined when it cannot match.
-function compound(text: string, isNegated: boolean, state: State): string | undefined {
+function* compound(text: string, isNegated: boolean, state: State): Reads<string | undefined> {
   let out = "";
   let index = 0;
 
@@ -137,7 +166,7 @@ function compound(text: string, isNegated: boolean, state: State): string | unde
     }
 
     const isPseudoElement = isElement || LEGACY_ELEMENTS.has(name);
-    const kept = isPseudoElement ? "" : pseudoClass(name, argument, isNegated, state);
+    const kept = isPseudoElement ? "" : yield* pseudoClass(name, argument, isNegated, state);
 
     if (isPseudoElement) {
       state.isStripped = true;
@@ -153,7 +182,12 @@ function compound(text: string, isNegated: boolean, state: State): string | unde
 }
 
 // The pseudo-class as written or rewritten, "" when it always holds, undefined when it never does.
-function pseudoClass(name: string, argument: string | undefined, isNegated: boolean, state: State): string | undefined {
+function* pseudoClass(
+  name: string,
+  argument: string | undefined,
+  isNegated: boolean,
+  state: State,
+): Reads<string | undefined> {
   const untestable = (): string | undefined => {
     state.isStripped = true;
 
@@ -161,7 +195,7 @@ function pseudoClass(name: string, argument: string | undefined, isNegated: bool
   };
 
   if (argument !== undefined && (name === "not" || LISTS.has(name) || name === "has")) {
-    const inner = list(argument, name === "not" ? !isNegated : isNegated, state);
+    const inner = yield [argument, name === "not" ? !isNegated : isNegated, state];
 
     if (name === "not") {
       // `:not()` of selectors none of which can match holds for every element.
@@ -183,7 +217,7 @@ function pseudoClass(name: string, argument: string | undefined, isNegated: bool
     const inner: State = { isStripped: false };
     const selector = argument.slice(of.index + of[0].length);
 
-    list(selector, isNegated, inner);
+    yield [selector, isNegated, inner];
     // A state among the counted siblings shifts which index each one has, either way.
     if (inner.isStripped) {
       return untestable();
@@ -215,6 +249,38 @@ function splitTop(text: string, separator: string): string[] {
 
 // The index past the escape, string, or bracketed group that starts at `index`, or past the one character there.
 function endOf(text: string, index: number): number {
+  if (text[index] !== "(" && text[index] !== "[") {
+    return endOfToken(text, index);
+  }
+
+  // `close` closes the innermost bracket open, and `outer` what closes each one around it, the nearest last.
+  let close = text[index] === "(" ? ")" : "]";
+  const outer: string[] = [];
+  let at = index + 1;
+
+  while (at < text.length) {
+    const char = text[at];
+
+    if (char === close) {
+      if (outer.length === 0) {
+        return at + 1;
+      }
+      close = outer.pop()!;
+      at += 1;
+    } else if (char === "(" || char === "[") {
+      outer.push(close);
+      close = char === "(" ? ")" : "]";
+      at += 1;
+    } else {
+      at = endOfToken(text, at);
+    }
+  }
+
+  return text.length;
+}
+
+// The index past the escape or string that starts at `index`, or past the one character there.
+function endOfToken(text: string, index: number): number {
   const char = text[index];
 
   if (char === "\\") {
@@ -227,16 +293,6 @@ function endOf(text: string, index: number): number {
 
     while (at < text.length && text[at] !== char) {
       at += text[at] === "\\" ? 2 : 1;
-    }
-
-    return Math.min(text.length, at + 1);
-  }
-  if (char === "(" || char === "[") {
-    const close = char === "(" ? ")" : "]";
-    let at = index + 1;
-
-    while (at < text.length && text[at] !== close) {
-      at = endOf(text, at);
     }
 
     return Math.min(text.length, at + 1);

@@ -2471,6 +2471,50 @@ describe("no sources", () => {
   });
 });
 
+describe("a chain of 5000 stylesheets, each importing the next", () => {
+  const files = Array.from({ length: 5000 }, (_, index) => path.join("chain", `s${index}.css`));
+  const classes = files.map((_, index) => `c${index}`);
+  const content = ["-c", path.join("chain", "page.html")];
+  // The last stylesheet's rule comes first, since each one's import comes before its rule.
+  const rules = classes.map((name, index) => `.${name}{z-index:${index}}`).reverse();
+  const expected = `/*! frisket */\n${rules.join("")}`;
+
+  beforeEach(async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.join(project, "chain"));
+    await writeFile(path.join(project, "chain", "page.html"), `<b class="${classes.join(" ")}">`);
+    await Promise.all(
+      files.map((file, index) =>
+        writeFile(
+          path.join(project, file),
+          `${index + 1 < files.length ? `@import "./s${index + 1}.css";` : ""}.c${index}{z-index:${index}}`,
+        ),
+      ),
+    );
+  }, 60_000);
+
+  it("builds with --bundle from the first one", async () => {
+    expect(await build("build", files[0]!, "--bundle", ...content, "-o", "app.css")).toBe(0);
+    expect(stderr).toEqual([]);
+    expect(await readOutput()).toBe(expected);
+  }, 60_000);
+
+  it("builds with every one named and no --bundle", async () => {
+    expect(await build("build", ...files, ...content, "-o", "app.css")).toBe(0);
+    expect(stderr).toEqual([]);
+    expect(await readOutput()).toBe(expected);
+  }, 60_000);
+
+  it("builds with build() bundling from the first one", async () => {
+    const { css } = await buildCss(
+      { sources: [cssFile(path.join(project, files[0]!))], bundle: true },
+      { cwd: project, files: [{ path: "page.html", text: `<b class="${classes.join(" ")}">` }] },
+    );
+
+    expect(css).toBe(expected);
+  }, 60_000);
+});
+
 describe("bundle", () => {
   const page = [{ path: "page.html", text: '<b class="btn card">' }];
   const src = (name: string) => path.join(project, "src", name);
