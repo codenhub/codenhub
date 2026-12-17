@@ -1,6 +1,6 @@
 {
   "name": "hadar",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
   "description": "Typed router built on the Navigation API, with React bindings: nested layouts, typed params and search, and navigation blocking.",
   "keywords": [
