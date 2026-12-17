@@ -2,7 +2,7 @@
 title: O comando
 description: Gere uma folha de estilos reduzida com o frisket build, descubra por que uma regra ficou ou saiu com o frisket why, e teste o que a redução removeu contra o seu HTML gerado com o frisket check.
 order: 3
-source: bddeabe2303590a78813ec33e2d39366c8ddff55
+source: 61a832a237a9c770aab9345762183f23ec3eef5e
 ---
 
 # O comando
@@ -31,7 +31,7 @@ Também sem nenhuma folha de estilos nomeada, o comando procura nas suas página
 npx frisket build --bundle -o dist
 ```
 
-Com um `index.html` vinculando `css/site.css`, isso escreve `dist/css/site.css`. Uma página é um arquivo que o comando lê como markup: HTML, os [templates](finding-classes.md#templates-html), Vue, Svelte e Astro. Um `href` que começa com `/` é lido a partir da pasta em que o comando roda, e a query dele, como `?v=3`, é descartada. Um com esquema, como `https:`, ou com código de template, como o `{% static 'app.css' %}` do Django, não nomeia nenhum arquivo, então nomeie essa folha de estilos no lugar. A folha de estilos de um pacote é deixada de lado, como sem sources, assim como uma que esteja dentro da pasta de saída. Quando nenhuma página vincula uma, o comando para e pede a folha de estilos em vez de chutar.
+Com um `index.html` vinculando `css/site.css`, isso escreve `dist/css/site.css`. Uma página é um arquivo que o comando lê como markup: HTML, os [templates](finding-classes.md#templates-html), Vue, Svelte e Astro. Um `href` que começa com `/` é lido a partir da pasta em que o comando roda, e a query dele, como `?v=3`, é descartada. Um com esquema, como `https:`, ou com código de template, como o `{% static 'app.css' %}` do Django, não nomeia nenhum arquivo, então nomeie essa folha de estilos no lugar. A folha de estilos de um pacote é deixada de lado, como sem sources, assim como uma que esteja dentro da pasta de saída. Quando nenhuma página vincula uma, o comando para e pede a folha de estilos em vez de chutar, e quando todas as que elas vinculam estão dentro da pasta de saída, ele para e diz isso.
 
 Um argumento só é tomado por folha de estilos quando termina em `.css`, então um glob de `--content` que o seu shell expandiu continua falhando, como mostra [Erros](#erros).
 
@@ -350,6 +350,7 @@ Toda falha imprime uma linha na saída de erro padrão, começando com `frisket:
 - `frisket.config.mjs: unknown key "keeps"; did you mean "keep"?` — uma chave que a configuração não tem, normalmente digitada errado. Renomeie-a. Quando nenhuma chave é parecida, a mensagem lista as chaves que uma configuração tem, como `… unknown key "minify"; a config holds sources, content, keep, languages, dropUnreferenced, report, output, bundle, and pages.`
 - `frisket.config.mjs lists no sources, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.` — nada nomeia uma folha de estilos: nem a configuração, nem a linha de comando, nem o link de uma página. Sem configuração, ela começa com `no stylesheet is named`.
 - `the stylesheets the project's pages link need a folder to be written to; name it, as in frisket build -o dist.` e `--report names one file, and the project's pages link 2 stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle.` — as folhas de estilos que as suas páginas vinculam são escritas cada uma no próprio arquivo, então `-o` nomeia uma pasta, e um relatório, que nomeia um arquivo, precisa de uma única folha de estilos. Uma configuração de uma lista, que não recebe nenhuma da linha de comando, dá `frisket.config.mjs, config 2 lists no sources; export default [{ sources: [...], output: "..." }, ...], as in sources: ["./app.css"].`
+- `the project's pages link css/app.css, which lies inside the output folder css; name another folder with -o.` — todas as folhas de estilos que as suas páginas vinculam estão dentro da pasta que o `-o` nomeia, e escrever uma ali substituiria o arquivo que ele lê. Passe uma pasta que não guarde nenhuma delas, como `-o dist`.
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — normalmente a função de source de um pacote listada sem ser chamada, como `styles` onde se queria `styles()`.
 - `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — um source escrito sem [`delivery`](writing-a-source.md#delivery).
 - `frisket.config.mjs: content is not a list of paths or globs.` e `frisket.config.mjs: content holds an empty entry; remove it or name a path or glob.`

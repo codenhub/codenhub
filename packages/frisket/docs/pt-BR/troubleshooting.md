@@ -2,7 +2,7 @@
 title: Solução de problemas
 description: Uma regra que falta, uma regra que deveria ter saído, uma entrada de content que não casa com nada, e onde cada erro é explicado.
 order: 8
-source: c425c45b81bededcc4b1e6d0c628c9da954191b9
+source: 69aca1c2060fd422dfc86fff4d2f2f45380f745b
 ---
 
 # Solução de problemas
@@ -126,6 +126,12 @@ Sem folha de estilos nomeada e sem `sources`, o comando faz o build de cada folh
 ```
 
 Um relatório cobre uma folha de estilos, e as suas páginas vinculam várias. Passe depois de `build` a folha de estilos do relatório, ou dê a cada uma a própria configuração, com o próprio `report`, numa [lista de configurações](configuration.md#várias-folhas-de-estilos).
+
+```text
+the project's pages link css/app.css, which lies inside the output folder css; name another folder with -o.
+```
+
+O comando escreve cada folha de estilos que as suas páginas vinculam dentro da pasta de saída, no caminho dela no projeto, então ignora uma folha de estilos que já está dentro dessa pasta: escrevê-la substituiria o arquivo que ele lê. Aqui todas as folhas de estilos que as suas páginas vinculam estão dentro da pasta de saída, como `css/app.css` com `-o css` ou `-o .`. Passe uma pasta que não guarde nenhuma delas, como `-o dist`.
 
 ## Um plugin recusa o arquivo de configuração
 

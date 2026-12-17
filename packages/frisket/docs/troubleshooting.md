@@ -126,6 +126,12 @@ With no stylesheet named and no `sources`, the command builds each stylesheet yo
 
 A report covers one stylesheet, and your pages link several. Name the stylesheet to report on after `build`, or give each its own config, with its own `report`, in [a list of configs](configuration.md#several-stylesheets).
 
+```text
+the project's pages link css/app.css, which lies inside the output folder css; name another folder with -o.
+```
+
+The command writes each stylesheet your pages link under the output folder, at its path in the project, so it passes over a stylesheet that already lies inside that folder: writing it would replace the file it reads. Here every stylesheet your pages link lies inside the output folder, as `css/app.css` does with `-o css` or `-o .`. Name a folder that holds none of them, as `-o dist`.
+
 ## A plugin refuses the config file
 
 `frisket()`, with no config, loads `frisket.config.js`, `.mjs`, `.ts`, or `.mts` from the folder the build runs in. It fails, naming the file:

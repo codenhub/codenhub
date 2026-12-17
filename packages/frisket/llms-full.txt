@@ -867,7 +867,7 @@ With no stylesheet named either, the command looks in your pages: each `<link re
 npx frisket build --bundle -o dist
 ```
 
-With `index.html` linking `css/site.css`, that writes `dist/css/site.css`. A page is a file the command reads as markup: HTML, the [templates](docs/finding-classes.md#html-templates), Vue, Svelte, and Astro. An `href` that starts with `/` is read from the folder the command runs in, and its query, as `?v=3`, is dropped. One with a scheme, as `https:`, or with template code, as Django's `{% static 'app.css' %}`, names no file, so name that stylesheet instead. A package's stylesheet is passed over, as with no sources, and so is one inside the output folder. When no page links one, the command stops and asks for the stylesheet rather than guess.
+With `index.html` linking `css/site.css`, that writes `dist/css/site.css`. A page is a file the command reads as markup: HTML, the [templates](docs/finding-classes.md#html-templates), Vue, Svelte, and Astro. An `href` that starts with `/` is read from the folder the command runs in, and its query, as `?v=3`, is dropped. One with a scheme, as `https:`, or with template code, as Django's `{% static 'app.css' %}`, names no file, so name that stylesheet instead. A package's stylesheet is passed over, as with no sources, and so is one inside the output folder. When no page links one, the command stops and asks for the stylesheet rather than guess, and when every one they link lies inside the output folder, it stops and says so.
 
 An argument is taken for a stylesheet only when it ends in `.css`, so a `--content` glob your shell expanded still fails, as [Errors](#errors) shows.
 
@@ -1186,6 +1186,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `frisket.config.mjs: unknown key "keeps"; did you mean "keep"?` — a key the configuration does not hold, usually misspelled. Rename it. When no key is close, the message lists the keys a config holds instead, as `… unknown key "minify"; a config holds sources, content, keep, languages, dropUnreferenced, report, output, bundle, and pages.`
 - `frisket.config.mjs lists no sources, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.` — nothing names a stylesheet: not the configuration, the command line, or a page's link. With no configuration, it starts `no stylesheet is named`.
 - `the stylesheets the project's pages link need a folder to be written to; name it, as in frisket build -o dist.` and `--report names one file, and the project's pages link 2 stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle.` — the stylesheets your pages link are written each to its own file, so `-o` names a folder, and a report, which names one file, needs one stylesheet. A config of a list, which takes none from the command line, reads `frisket.config.mjs, config 2 lists no sources; export default [{ sources: [...], output: "..." }, ...], as in sources: ["./app.css"].`
+- `the project's pages link css/app.css, which lies inside the output folder css; name another folder with -o.` — every stylesheet your pages link lies inside the folder `-o` names, and writing one there would replace the file it reads. Name a folder that holds none of them, as `-o dist`.
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
 - `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-source.md#delivery).
 - `frisket.config.mjs: content is not a list of paths or globs.` and `frisket.config.mjs: content holds an empty entry; remove it or name a path or glob.`
@@ -2145,6 +2146,12 @@ With no stylesheet named and no `sources`, the command builds each stylesheet yo
 ```
 
 A report covers one stylesheet, and your pages link several. Name the stylesheet to report on after `build`, or give each its own config, with its own `report`, in [a list of configs](docs/configuration.md#several-stylesheets).
+
+```text
+the project's pages link css/app.css, which lies inside the output folder css; name another folder with -o.
+```
+
+The command writes each stylesheet your pages link under the output folder, at its path in the project, so it passes over a stylesheet that already lies inside that folder: writing it would replace the file it reads. Here every stylesheet your pages link lies inside the output folder, as `css/app.css` does with `-o css` or `-o .`. Name a folder that holds none of them, as `-o dist`.
 
 ## A plugin refuses the config file
 

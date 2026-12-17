@@ -2533,6 +2533,35 @@ describe("no sources", () => {
       ]);
     });
 
+    it.each(["css", ".", "./"])(
+      "fails naming the output folder %j when every stylesheet a page links lies inside it",
+      async (folder) => {
+        await mkdir(path.join(project, "css"));
+        await writeFile(path.join(project, "css", "app.css"), ".btn{padding:0}");
+        await page("layout.html", '<link rel="stylesheet" href="/css/app.css">');
+
+        expect(await build("build", ...content, "-o", folder)).toBe(1);
+        expect(stderr).toEqual([
+          `frisket: the project's pages link css/app.css, which lies inside the output folder ${folder}; name another folder with -o.`,
+        ]);
+      },
+    );
+
+    it("builds each stylesheet a page links outside the output folder, and leaves those inside it", async () => {
+      await mkdir(path.join(project, "css"));
+      await writeFile(path.join(project, "css", "app.css"), ".btn{padding:0}");
+      await writeFile(path.join(project, "src", "print.css"), ".btn{color:black}.unused-print{color:gray}");
+      await page(
+        "layout.html",
+        '<link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/src/print.css">',
+      );
+
+      expect(await build("build", ...content, "-o", "css")).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(await readOutput("css/src/print.css")).toBe("/*! frisket */\n.btn{color:black}");
+      expect(await readOutput("css/app.css")).toBe(".btn{padding:0}");
+    });
+
     it("fails naming -o when no folder is given", async () => {
       await page("layout.html", '<link rel="stylesheet" href="/src/app.css">');
 

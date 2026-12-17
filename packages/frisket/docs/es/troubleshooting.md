@@ -2,7 +2,7 @@
 title: Solución de problemas
 description: Una regla que falta, una regla que debería haberse ido, una entrada de content que no coincide con nada, y dónde se explica cada error.
 order: 8
-source: c425c45b81bededcc4b1e6d0c628c9da954191b9
+source: 69aca1c2060fd422dfc86fff4d2f2f45380f745b
 ---
 
 # Solución de problemas
@@ -126,6 +126,12 @@ Sin ninguna hoja de estilos nombrada y sin `sources`, el comando genera cada hoj
 ```
 
 Un informe cubre una hoja de estilos, y tus páginas enlazan varias. Nombra después de `build` la hoja de estilos sobre la que informar, o da a cada una su propia configuración, con su propio `report`, en [una lista de configuraciones](./configuration.md#varias-hojas-de-estilos).
+
+```text
+the project's pages link css/app.css, which lies inside the output folder css; name another folder with -o.
+```
+
+El comando escribe cada hoja de estilos que enlazan tus páginas dentro de la carpeta de salida, en su ruta del proyecto, así que pasa por alto una hoja de estilos que ya está dentro de esa carpeta: escribirla reemplazaría el archivo que lee. Aquí todas las hojas de estilos que enlazan tus páginas están dentro de la carpeta de salida, como `css/app.css` con `-o css` o `-o .`. Nombra una carpeta que no contenga ninguna, como `-o dist`.
 
 ## Un plugin rechaza el archivo de configuración
 

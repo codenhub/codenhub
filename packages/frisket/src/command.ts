@@ -341,8 +341,13 @@ async function configsOf(
      on its own into the folder the output names, at its path in the project. */
   const linked = (config: CheckedConfig, label: string | undefined): Entry[] => {
     const folder = options.output ?? config.output?.trim();
-    const found = stylesheetsLinked(config, options, io, folder);
+    const { found, inside } = stylesheetsLinked(config, options, io, folder);
 
+    if (found.length === 0 && inside !== undefined) {
+      throw new Error(
+        `the project's pages link ${inside}, which lies inside the output folder ${folder!}; name another folder with -o.`,
+      );
+    }
     if (found.length === 0) {
       throw new Error(
         `${label === undefined ? "no stylesheet is named" : `${label} lists no sources`}, and no page of the project links one of its stylesheets; name the stylesheet to build, as in ${BIN} build src/app.css --bundle, which trims each stylesheet it imports too.`,
@@ -1066,17 +1071,20 @@ function fromDisk(options: ScanOptions): CoreScanOptions {
 /* The stylesheets the project's pages link, when nothing names one, each by
    its path from the working directory, in order: each `<link rel="stylesheet">`
    of a file the build reads as markup whose href names a .css file inside the
-   working directory, outside node_modules and the output folder. */
+   working directory, outside node_modules and the output folder. With them,
+   the first one passed over for lying inside the output folder, with `/`
+   between its folders. */
 function stylesheetsLinked(
   config: CheckedConfig,
   options: CommandOptions,
   io: CliIo,
   folder: string | undefined,
-): string[] {
+): { found: string[]; inside: string | undefined } {
   const languages = languagesOf(config.languages ?? {}, "the config");
   const root = NODE_HOST.realPath(io.cwd);
   const written = folder === undefined ? undefined : NODE_HOST.realPath(path.resolve(io.cwd, folder));
   const found = new Set<string>();
+  let inside: string | undefined;
   const { contents } = fromDisk({
     entries: [...(config.content ?? []), ...options.content],
     files: [],
@@ -1098,18 +1106,19 @@ function stylesheetsLinked(
         const file = NODE_HOST.realPath(named);
         const relative = path.relative(root, file);
 
-        if (
-          isInside(root, file) &&
-          !relative.split(path.sep).includes("node_modules") &&
-          (written === undefined || (file !== written && !isInside(written, file)))
-        ) {
+        if (!isInside(root, file) || relative.split(path.sep).includes("node_modules")) {
+          continue;
+        }
+        if (written === undefined || (file !== written && !isInside(written, file))) {
           found.add(relative);
+        } else {
+          inside ??= relative.split(path.sep).join("/");
         }
       }
     }
   }
 
-  return [...found].toSorted();
+  return { found: [...found].toSorted(), inside };
 }
 
 // Whether `file` is a file, and not a folder or a path that reaches nothing.
