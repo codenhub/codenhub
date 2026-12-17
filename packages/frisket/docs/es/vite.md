@@ -2,7 +2,7 @@
 title: Plugin de Vite
 description: Configuración, cómo se reemplazan los imports, una hoja de estilos Sass, Less o Stylus, la hoja de estilos propia de un source, la actualización en vivo, cómo captar lo que añade un script, vite build --watch y los errores del plugin.
 order: 4
-source: 672e756f63063f3d209645b0bea964135bb5c689
+source: e8c9c1832b6acb02d04ae4a03c77771086442085
 ---
 
 # Plugin de Vite
@@ -162,7 +162,7 @@ El servidor de desarrollo sigue cada archivo que leyó el plugin, sin recargar a
 - **Un archivo fuera de la raíz** que nombra `content` también se sigue, igual que un archivo nuevo creado en una carpeta desde la que lee una entrada de `content`, salvo bajo `node_modules`, que el watcher de Vite deja fuera.
 - **Una hoja de estilos que no se puede escribir** muestra su error en la página y en la terminal, y se escribe en el siguiente cambio.
 
-Un source de `css(file)` vuelve a leer su hoja de estilos cuando cambia, y entonces el plugin vuelve a leer el proyecto, ya que la hoja de estilos decide qué palabras son clases. Una edición en ella aparece en vivo, como una edición en los archivos que nombran sus clases.
+Un source de `css(file)` vuelve a leer su hoja de estilos cuando cambia. Cuando la edición cambia las clases que la hoja de estilos define, el plugin vuelve a leer el proyecto, ya que ellas deciden qué palabras son clases; una edición que las deja como estaban, como un color nuevo, no vuelve a leer ningún otro archivo. Una edición en ella aparece en vivo, como una edición en los archivos que nombran sus clases.
 
 El plugin [avisa de un bloque sin cerrar](./troubleshooting.md#un-bloque-nunca-se-cierra) a través del logger de Vite cuando lee una hoja de estilos de `css(file)`, también cuando la editas.
 

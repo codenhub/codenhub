@@ -1947,6 +1947,50 @@ import "./view.js";
     );
   });
 
+  it("reads no file again for a change to a plain stylesheet that leaves its classes, and every file for one that adds a class", async () => {
+    const view = VIEW(`<p class="widget badge">Hi</p>`);
+    // The texts the plugin read, as a source that tells a copy of its files is handed each one, past the watcher's probes.
+    const read: string[] = [];
+    const counting: Source = {
+      ...kit(),
+      isCopy: (text) => {
+        read.push(text);
+        return false;
+      },
+    };
+    const readSince = (): string[] => read.filter((text) => !/^\d+\n$/.test(text));
+
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "./vendor/widgets.css";\nimport "./view.js";\n`,
+      "view.js": view,
+      "vendor/widgets.css": ".widget{color:red}.gadget{color:blue}",
+    });
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+        const change = async (text: string): Promise<string> => {
+          const from = dev.messages.length;
+
+          read.length = 0;
+          await writeFiles({ "vendor/widgets.css": text });
+          await dev.waitFor((message) => updates(message, stylesheet), from);
+
+          return dev.fetch(stylesheet, "text/css");
+        };
+
+        expect(await change(".widget{color:green}.gadget{color:blue}")).toContain(".widget{color:green}");
+        expect(readSince()).toEqual([]);
+
+        const css = await change(".widget{color:green}.gadget{color:blue}.badge{color:teal}");
+
+        expect(hasRuleFor(css, "badge")).toBe(true);
+        expect(readSince()).toContain(view);
+      },
+      { sources: [counting, cssFile("vendor/widgets.css")] },
+    );
+  });
+
   it("updates a plain stylesheet's trimmed copy when another listed stylesheet it imports changes", async () => {
     await writeFiles({
       "index.html": PAGE(`<p>Hello</p>`),

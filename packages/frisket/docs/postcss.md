@@ -163,7 +163,7 @@ Each error points at the import's line, as PostCSS reports a syntax error.
 
 The plugin reads every file under the working directory, by the rules in [Finding classes](finding-classes.md#the-plugins), and the files `content` names, each entry read relative to the working directory. Run your build from the project root: the working directory is the project as far as the plugin knows.
 
-On every run, and for every stylesheet the plugin changes, it lists the project's files again, but reads only the ones that changed since it last read them, by their size and modification time, and the files created since. A file changed in the two seconds before the plugin read it is read once more on the next run, since a filesystem's clock may not show a second edit that quick. When a `css(file)` stylesheet changes, the plugin reads every file again, since the stylesheet decides which words are classes.
+On every run, and for every stylesheet the plugin changes, it lists the project's files again, but reads only the ones that changed since it last read them, by their size and modification time, and the files created since. A file changed in the two seconds before the plugin read it is read once more on the next run, since a filesystem's clock may not show a second edit that quick. When a `css(file)` stylesheet changes the classes it defines, the plugin reads every file again, since they decide which words are classes; a change that leaves them as they were, as a new color, reads no file again.
 
 It has no build output folder to leave out, as Vite's plugin does. If your build output is under the project and not in `.gitignore`, its classes are read and their rules kept. Add it to `.gitignore`.
 

@@ -24,7 +24,7 @@ import { blocksOf } from "../core/conditions.ts";
 import { realPathOf } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
-import { globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
+import { claimedBy, globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
 import { Edits, type Positions } from "../positions.ts";
 import { fileOf, NODE_PATHS, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, type Report, writeReport } from "../report.ts";
@@ -673,12 +673,6 @@ function withMentionsOf(sources: readonly Source[], names: Set<string>): Set<str
   }
 
   return names;
-}
-
-/* What decides which words the sources claim, beyond their code: each `css()`
-   stylesheet's text, as loaded for this run. */
-function claimedBy(sources: readonly Source[]): string {
-  return JSON.stringify(sources.map((source) => stylesheetOf(source)?.positions().text ?? null));
 }
 
 // The config file's setup, failing as the plugin does.

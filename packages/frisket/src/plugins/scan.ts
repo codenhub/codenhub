@@ -16,11 +16,11 @@ import {
 } from "@codenhub/file-scanner";
 
 import { addBuilt, type Built } from "../built.ts";
-import { type Claims, type ModuleUses, NOTHING, type Shown } from "../claims.ts";
+import { ask, type Claims, type ModuleUses, NOTHING, type Shown } from "../claims.ts";
 import { composedNames, expandCompose, hasCompose } from "../compose.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "../content.ts";
 import { addReads } from "../modules.ts";
-import { css, type Source } from "../source.ts";
+import { css, type Source, stylesheetOf } from "../source.ts";
 import type { Inside } from "../tree.ts";
 import { cannotRead, pluginError } from "./errors.ts";
 
@@ -519,6 +519,19 @@ function readWalked(label: string, file: string): string | undefined {
 
     throw unreadable(label, file, error);
   }
+}
+
+/* What decides which words the sources claim, beyond their code: the classes each `css()`
+   stylesheet takes for its own, as last loaded. A change to its text that leaves them as they
+   were, as a new color, changes what no file shows. */
+export function claimedBy(sources: readonly Source[]): string {
+  return JSON.stringify(
+    sources.map((source) => {
+      const stylesheet = stylesheetOf(source);
+
+      return stylesheet === undefined ? null : [...ask(source, () => stylesheet.claimed())].toSorted();
+    }),
+  );
 }
 
 /**

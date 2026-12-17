@@ -1357,6 +1357,29 @@ describe("frisket/postcss: a run after another", () => {
     expect((await postcss([plugin]).process(input, { from })).css).toBe(`.widget{color:red}.badge{color:teal}`);
   });
 
+  it("reads no file again for a stylesheet edit that leaves its classes, and every file for one that adds a class", async () => {
+    const page = `<p class="widget badge">Hi</p>`;
+
+    await writeFiles({ "index.html": page, "src/vendor/widgets.css": ".widget{color:red}" });
+
+    const from = path.join(project, "src", "app.css");
+    const plugin = frisket({ sources: [counting(), cssFile("src/vendor/widgets.css")] });
+    const input = `@import "./vendor/widgets.css";`;
+    const runAfter = async (text: string): Promise<string> => {
+      await writeFiles({ "src/vendor/widgets.css": text });
+      read = [];
+
+      return (await postcss([plugin]).process(input, { from })).css;
+    };
+
+    await postcss([plugin]).process(input, { from });
+
+    expect(await runAfter(".widget{color:teal}")).toBe(".widget{color:teal}");
+    expect(read).toEqual([]);
+    expect(await runAfter(".widget{color:teal}.badge{color:gray}")).toBe(".widget{color:teal}.badge{color:gray}");
+    expect(read).toEqual([page]);
+  });
+
   it("reads again a file changed close to the scan that read it, whose edit its time may not show", async () => {
     vi.useRealTimers();
     await writeFiles({ "a.html": `<b class="btn"></b>` });

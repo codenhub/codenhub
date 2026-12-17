@@ -2,7 +2,7 @@
 title: Plugin de PostCSS
 description: Configuración, su lugar antes de postcss-import, una hoja de estilos Sass, Less o Stylus, las reglas de orden de los imports que impone y lo que lee en cada ejecución.
 order: 5
-source: 285f044b5908fbfd08b2a852cd23030a061cdce8
+source: 8d1e7e8764e35f334b7f5e1aa209fcdc083fab37
 ---
 
 # Plugin de PostCSS
@@ -164,7 +164,7 @@ Cada error apunta a la línea del import, igual que PostCSS informa de un error 
 
 El plugin lee cada archivo bajo el directorio de trabajo, según las reglas de [Cómo se encuentran las clases](./finding-classes.md#los-plugins), y los archivos que nombra `content`, cada entrada leída de forma relativa al directorio de trabajo. Ejecuta tu build desde la raíz del proyecto: para el plugin, el proyecto es el directorio de trabajo.
 
-En cada ejecución, y por cada hoja de estilos que el plugin modifica, vuelve a enumerar los archivos del proyecto, pero solo lee los que cambiaron desde la última vez que los leyó, por su tamaño y su fecha de modificación, y los archivos creados desde entonces. Un archivo cambiado en los dos segundos anteriores a que el plugin lo leyera se vuelve a leer en la siguiente ejecución, ya que el reloj de un sistema de archivos puede no reflejar una segunda edición tan rápida. Cuando cambia una hoja de estilos de `css(file)`, el plugin vuelve a leer todos los archivos, ya que la hoja de estilos decide qué palabras son clases.
+En cada ejecución, y por cada hoja de estilos que el plugin modifica, vuelve a enumerar los archivos del proyecto, pero solo lee los que cambiaron desde la última vez que los leyó, por su tamaño y su fecha de modificación, y los archivos creados desde entonces. Un archivo cambiado en los dos segundos anteriores a que el plugin lo leyera se vuelve a leer en la siguiente ejecución, ya que el reloj de un sistema de archivos puede no reflejar una segunda edición tan rápida. Cuando una hoja de estilos de `css(file)` cambia las clases que define, el plugin vuelve a leer todos los archivos, ya que ellas deciden qué palabras son clases; un cambio que las deja como estaban, como un color nuevo, no vuelve a leer ningún archivo.
 
 No tiene una carpeta de salida del build que dejar fuera, como sí la tiene el plugin de Vite. Si la salida de tu build está dentro del proyecto y no en `.gitignore`, sus clases se leen y sus reglas se conservan. Añádela a `.gitignore`.
 

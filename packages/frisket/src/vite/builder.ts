@@ -6,7 +6,7 @@ import { waitUntilWritten } from "@codenhub/file-scanner";
 import { builtNotices } from "../built.ts";
 import type { RemovedSelector } from "../check.ts";
 import { type Claims, cssOf, foundIn } from "../claims.ts";
-import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
+import { claimedBy, type FileEvent, type ProjectScan } from "../plugins/scan.ts";
 import type { Positions } from "../positions.ts";
 import { fileOf, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, writeReport } from "../report.ts";
@@ -108,6 +108,8 @@ export class Builder {
   readonly #trimmed = new Map<Source, Trimmed>();
   // The listed sources each source's copies import, which reach the page wherever that source does.
   readonly #imported = new Map<Source, Set<Source>>();
+  // What the sources claimed when every file was last read, which decides the classes read from each.
+  #claimed: string | undefined;
 
   private constructor(options: BuilderOptions) {
     this.#options = options;
@@ -130,6 +132,7 @@ export class Builder {
     const builder = new Builder(options);
 
     await loadStylesheets(options.claims.sources, options.warn);
+    builder.#claimed = claimedBy(options.claims.sources);
     await options.scan.scanAll({ isStartup: true });
     await builder.#write();
 
@@ -162,7 +165,7 @@ export class Builder {
       }
       claims.forget();
 
-      return scan.scanAll({ isStartup: false });
+      return this.#readIfClaimsChanged();
     });
   }
 
@@ -171,7 +174,7 @@ export class Builder {
    * rewrote: CSS that differs from the last is read again, with the classes it claims.
    */
   async compiled(source: Source, file: string, css: string): Promise<{ trimmed: Trimmed; written: Written }> {
-    const { claims, scan } = this.#options;
+    const { claims } = this.#options;
     const written = await this.#enqueue(async () => {
       this.#compiledFiles.set(source, file);
       if (this.#compiledText.get(source) === css) {
@@ -182,10 +185,27 @@ export class Builder {
       this.#writtenFor.delete(source);
       claims.forget();
 
-      return scan.scanAll({ isStartup: false });
+      return this.#readIfClaimsChanged();
     });
 
     return { trimmed: this.#trimmed.get(source)!, written };
+  }
+
+  /* Whether reading every file again changed the classes or names, when what
+     the sources claim changed since the last read; a stylesheet edit that
+     leaves the classes it claims, as a new color, reads no file. */
+  async #readIfClaimsChanged(): Promise<boolean> {
+    const claimed = claimedBy(this.#options.claims.sources);
+
+    if (claimed === this.#claimed) {
+      return false;
+    }
+
+    const isChanged = await this.#options.scan.scanAll({ isStartup: false });
+
+    this.#claimed = claimed;
+
+    return isChanged;
   }
 
   // What reading every file again rewrote, which finds a file created where nothing watches.

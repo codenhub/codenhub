@@ -136,6 +136,11 @@ interface Stylesheet {
   readonly isCompiled: boolean;
   /** The classes the stylesheet defines, read the first time they are needed. */
   classes(): ReadonlySet<string>;
+  /**
+   * The words its source takes for its classes: those it defines, and each composed class under a
+   * variant it cannot write. A change to its text that leaves them as they were changes no file's classes.
+   */
+  claimed(): ReadonlySet<string>;
   /** What its rules keep as a CSS module: what each class composes, and its global classes. */
   module(): ModuleRules;
   /**
@@ -292,6 +297,11 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
       read();
 
       return classes;
+    },
+    claimed() {
+      read();
+
+      return new Set([...classes, ...refused.keys()]);
     },
     module() {
       rules ??= moduleRulesOf(read());
