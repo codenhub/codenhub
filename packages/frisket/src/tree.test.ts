@@ -4,6 +4,8 @@ import {
   canMatch,
   classesOf,
   classSelector,
+  eachKeepComment,
+  eachSelector,
   format,
   namesIn,
   parse,
@@ -170,6 +172,21 @@ describe("purge", () => {
 
       expect(purged(css, "card", "body", "title")).toBe(css);
       expect(purged(css, "card", "title")).toBe("");
+    });
+
+    it("drops a rule nested three deep whose class is not used, and keeps the rules around it", () => {
+      expect(purged(".x{color:red;.y{color:red;.z{color:red;.gone{color:blue}}}}", "x", "y", "z")).toBe(
+        ".x{color:red;.y{color:red;.z{color:red;}}}",
+      );
+    });
+
+    it("drops a rule nested three deep that excludes what it requires, and keeps one that matches without it", () => {
+      expect(purged(".card{.x{.y{color:red;&.card:not(.card){color:blue}}}}", "card", "x", "y")).toBe(
+        ".card{.x{.y{color:red;}}}",
+      );
+      expect(purged(".card{.x{.y{color:red;&:not(.card){color:blue}}}}", "card", "x", "y")).toBe(
+        ".card{.x{.y{color:red;&:not(.card){color:blue}}}}",
+      );
     });
 
     it("judges the rules inside a nested media block, and drops the block once it is empty", () => {
@@ -550,4 +567,69 @@ describe("namesIn", () => {
       { role: "element", name: "i" },
     ]);
   });
+});
+
+describe("rules nested a thousand deep", () => {
+  const nested = (inner: string) => `${".a{".repeat(1000)}${inner}${"}".repeat(1000)}`;
+  const resolved = `${":is(".repeat(1000)}.a${") .a".repeat(999)}) .gone`;
+
+  it("trims them within five seconds", () => {
+    const css = nested("color:red;.gone{color:blue}");
+    const start = performance.now();
+
+    expect(purged(css, "a")).toBe(nested("color:red;"));
+    expect(performance.now() - start).toBeLessThan(5000);
+  }, 20_000);
+
+  it("reports the rule nested in them within five seconds", () => {
+    const seen: [string, readonly string[], string][] = [];
+    const start = performance.now();
+
+    expect(
+      serialize(
+        purgeReporting(parse(nested(".gone{color:red}")), new Set(["a"]), (selector, missing, full) =>
+          seen.push([selector, missing, full]),
+        ),
+      ),
+    ).toBe("");
+    expect(seen).toEqual([[".gone", [".gone"], resolved]]);
+    expect(performance.now() - start).toBeLessThan(5000);
+  }, 20_000);
+
+  it("reports each of them within five seconds when none is used", () => {
+    const seen: [string, readonly string[]][] = [];
+    const start = performance.now();
+
+    expect(
+      serialize(
+        purgeReporting(parse(nested("color:red")), new Set(), (selector, missing) => seen.push([selector, missing])),
+      ),
+    ).toBe("");
+    expect(seen).toEqual(Array.from({ length: 1000 }, () => [".a", [".a"]]));
+    expect(performance.now() - start).toBeLessThan(5000);
+  }, 20_000);
+
+  it("keeps the rule a keep comment marks in them within five seconds", () => {
+    const css = nested("/* frisket keep */.gone{color:red}");
+    const kept: [string, string, string, number][] = [];
+    const start = performance.now();
+
+    expect(serialize(purgeWithin(parse(css), new Set(["a"]), new Set()))).toBe(css);
+    eachKeepComment(parse(css), {
+      kept: (selector, full, comment, at) => kept.push([selector, full, comment, at]),
+      unmatched: () => undefined,
+    });
+    expect(kept).toEqual([[".gone", resolved, "/* frisket keep */", 3000]]);
+    expect(performance.now() - start).toBeLessThan(5000);
+  }, 20_000);
+
+  it("resolves each selector in them within five seconds", () => {
+    const seen: string[] = [];
+    const start = performance.now();
+
+    eachSelector(parse(nested(".gone{color:red}")), (_, full) => seen.push(full));
+    expect(seen).toHaveLength(1001);
+    expect(seen.at(-1)).toBe(resolved);
+    expect(performance.now() - start).toBeLessThan(5000);
+  }, 20_000);
 });

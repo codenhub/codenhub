@@ -76,6 +76,8 @@ interface Judge {
   // For a judge that records what is missing: forgets what was recorded since `at`, once an `:is()` matched without it.
   readonly forgetSince?: (at: number) => void;
   readonly recorded?: () => number;
+  // For a judge that records: judges `selector` by `judgeIt` the first time, and each time after records what that recorded.
+  readonly recall?: (selector: string, judgeIt: () => boolean) => boolean;
 }
 
 const byClasses = (used: ClassSet, inside?: Inside): Judge => ({ class: (name) => used.has(name), inside });
@@ -124,7 +126,12 @@ function skipInert(css: string, index: number): number {
    starts there. CSS reads it as one token to its `)`, so a brace inside, as in an
    inline SVG, opens no block. A quoted one is a function holding a string. */
 function endOfUnquotedUrl(css: string, index: number): number {
-  if (!/^url\(\s*[^\s"')]/i.test(css.slice(index, index + 64)) || /[\w\\-]/.test(css[index - 1] ?? "")) {
+  // Every character a scan passes comes here, so the first is read before anything is sliced.
+  if (
+    (css[index] !== "u" && css[index] !== "U") ||
+    !/^url\(\s*[^\s"')]/i.test(css.slice(index, index + 64)) ||
+    /[\w\\-]/.test(css[index - 1] ?? "")
+  ) {
     return index;
   }
   for (let i = index + 4; i < css.length; i++) {
@@ -414,10 +421,47 @@ export function canMatch(selector: string, used: ClassSet, onClass?: (name: stri
   return matches(selector, byClasses(used), onClass);
 }
 
+/* What `matches` answered a judge that records nothing, for each selector it
+   judged without `onClass` or `isThorough`, so a nested rule's parent, which
+   every selector nested in it repeats inside `:is()`, is judged once rather
+   than once for each level below it. */
+const answers = new WeakMap<Judge, Map<string, boolean>>();
+
 /* `isThorough` judges every name even once one is missing, so a judge that
    records sees them all. A judge that records keeps none of the names of a
    selector that can never match, since no name it lacks would make it match. */
 function matches(selector: string, judge: Judge, onClass?: (name: string) => void, isThorough = false): boolean {
+  if (onClass === undefined && isThorough && judge.recall !== undefined) {
+    return judge.recall(selector, () => judged(selector, judge, undefined, true));
+  }
+  if (onClass !== undefined || isThorough || judge.recorded !== undefined) {
+    return judged(selector, judge, onClass, isThorough);
+  }
+
+  const known = answers.get(judge);
+  const answer = known?.get(selector);
+
+  if (answer !== undefined) {
+    return answer;
+  }
+
+  const isMatch = judged(selector, judge, undefined, false);
+
+  if (known === undefined) {
+    answers.set(judge, new Map([[selector, isMatch]]));
+  } else {
+    known.set(selector, isMatch);
+  }
+
+  return isMatch;
+}
+
+function judged(
+  selector: string,
+  judge: Judge,
+  onClass: ((name: string) => void) | undefined,
+  isThorough: boolean,
+): boolean {
   const at = judge.recorded?.();
   const isMatch = matchesNames(selector, judge, onClass, isThorough);
 
@@ -497,12 +541,17 @@ function matchesNames(
         const branches = splitTop(argument, ",");
 
         if (ANY_OF.has(pseudo[1]!)) {
-          // Every branch is read even after one matches, so `onClass` sees them all.
+          /* Every branch is read even after one matches, so `onClass` sees them
+             all, in a loop rather than `map()`, so each level of a deeply nested
+             parent takes fewer frames of the stack. */
           const at = judge.recorded?.();
-          const results = branches.map((branch) => matches(branch, judge, onClass, isThorough));
+          let isAnyMatch = false;
 
-          isMatch &&= results.includes(true);
-          if (results.includes(true) && at !== undefined) {
+          for (const branch of branches) {
+            isAnyMatch = matches(branch, judge, onClass, isThorough) || isAnyMatch;
+          }
+          isMatch &&= isAnyMatch;
+          if (isAnyMatch && at !== undefined) {
             judge.forgetSince?.(at);
           }
         } else if (onClass !== undefined) {
@@ -1151,6 +1200,16 @@ export function purgeWithin(
  */
 export type OnDrop = (selector: string, missing: readonly string[], resolved: string) => void;
 
+// What judging a selector recorded: whether it matched, and the names it lacks, once each.
+interface Recalled {
+  readonly isMatch: boolean;
+  readonly names: readonly string[];
+}
+
+/* What `missingIn` recorded for each judge's selectors, so a parent that the
+   selectors nested in it repeat is judged once for all the rules it holds. */
+const recalled = new WeakMap<Judge, Map<string, Recalled>>();
+
 // The names in `selector` that `judge` does not find, as a selector writes them.
 function missingIn(selector: string, judge: Judge): string[] {
   const missing: string[] = [];
@@ -1165,20 +1224,77 @@ function missingIn(selector: string, judge: Judge): string[] {
 
       return isFound;
     };
+  const known = recalled.get(judge) ?? new Map<string, Recalled>();
   const recording: Judge = {
     inside: judge.inside,
     recorded: () => missing.length,
     forgetSince: (at) => missing.splice(at),
+    recall(branch, judgeIt) {
+      /* A selector `judge` matched lacks nothing: each name it judges was
+         found, and what one branch of an `:is()` lacks another one has. */
+      if (answers.get(judge)?.get(branch) === true) {
+        return true;
+      }
+
+      const answer = known.get(branch);
+
+      if (answer !== undefined) {
+        for (const name of answer.names) {
+          missing.push(name);
+        }
+
+        return answer.isMatch;
+      }
+
+      const at = missing.length;
+      const isMatch = judgeIt();
+
+      known.set(branch, { isMatch, names: [...new Set(missing.slice(at))] });
+
+      return isMatch;
+    },
     ...(judge.class && { class: noting("class", classSelector) }),
     ...(judge.element && { element: noting("element", (name) => name) }),
     ...(judge.id && { id: noting("id", (name) => `#${name}`) }),
     ...(judge.attribute && { attribute: noting("attribute", (name) => `[${name}]`) }),
   };
 
+  recalled.set(judge, known);
+  /* The selectors in parentheses are judged first, innermost first, so judging
+     a nested rule's parent, which holds its own parent inside `:is()`, finds
+     that one judged and does not descend a level for each rule around it. */
+  for (const inner of known.has(selector) ? [] : innermostFirst(selector)) {
+    matches(inner, recording, undefined, true);
+    missing.length = 0;
+  }
   // Every name is judged, so the ones a selector inside `:is()` lacks are seen too.
   matches(selector, recording, undefined, true);
 
   return [...new Set(missing)];
+}
+
+// The selectors of each parenthesized argument in `selector`, those inside an argument before it.
+function innermostFirst(selector: string): string[] {
+  const opens: number[] = [];
+  const inner: string[] = [];
+
+  for (let i = 0; i < selector.length; i++) {
+    const next = skipInert(selector, i);
+
+    if (next !== i) {
+      i = next - 1;
+    } else if (selector[i] === "\\") {
+      i++;
+    } else if (selector[i] === "(") {
+      opens.push(i + 1);
+    } else if (selector[i] === ")" && opens.length > 0) {
+      for (const branch of splitTop(selector.slice(opens.pop(), i), ",")) {
+        inner.push(branch);
+      }
+    }
+  }
+
+  return inner;
 }
 
 // `parent` is the selector of the style rule the nodes are nested in, as `:is(…)`, and none at the top level.
