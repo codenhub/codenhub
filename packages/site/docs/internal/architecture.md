@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-05
+last_updated: 2026-12-17
 scope: "@codenhub/site: what it provides to the three deploy surfaces and the contract each host must satisfy."
 ---
 
@@ -12,7 +12,7 @@ scope: "@codenhub/site: what it provides to the three deploy surfaces and the co
 
 Through `exports`, as source:
 
-- `./layouts/base-layout.astro` — the `<html>` document: head, inline theme bootstrap, skip link, `<SiteHeader>`, page `<slot />`, `<SiteFooter>`, and the theme-switch + footer-year script.
+- `./layouts/base-layout.astro` — the `<html>` document: head, inline theme bootstrap, the head metadata every page shares (canonical address, `noindex` on request, `color-scheme`, favicon, Open Graph and Twitter tags, and JSON-LD naming the site), skip link, `<SiteHeader>`, page `<slot />`, `<SiteFooter>`, and the theme-switch + footer-year script.
 - `./components/site-header.astro`, `./components/site-footer.astro`, `./components/theme-toggle.astro` — used by the layout; exported so an app can compose them directly if it needs to.
 - `./components/status-badge.astro` — the deprecated/experimental package badge; `compact` draws the icon alone, with the label as its accessible name and native tooltip, for space-tight places such as the index cards. Used by `apps/www` on its package list and pages, and by `apps/docs` in its package navigation; not used by `packages/*/demo`, since a package demo never lists other packages.
 - `./package-grid` — `initPackageGrid()`, the search-filter and name-sort behavior for a package grid. Wired by `apps/www`'s package list, the only index since `apps/docs` and `apps/demo` redirect their root to it.
@@ -27,7 +27,8 @@ Through `exports`, as source:
 - `./copy-feedback` — `createCopyController()`, the clipboard write and feedback behind every copy button: the `data-copy-state` (`copied`/`failed`), label, and status announcement, their 2000 ms reset to the button's own resting `aria-label` and `title`, and the rule that only the latest click on a given button shows its result. Each app owns its button markup, icons, and click wiring; `apps/docs` uses it for code blocks, `apps/www` for its copy buttons.
 - `./remark-alerts` — `remarkAlerts`, the remark plugin that renders a GitHub-style alert blockquote, such as `> [!NOTE]` on a line of its own (also `TIP`, `IMPORTANT`, `WARNING`, and `CAUTION`), as `<aside class="markdown-alert alert {intent}">` with a `.markdown-alert-title` and `.markdown-alert-icon`. It also accepts the alert's text on the marker's line, as in `> [!WARNING] Experimental.`, which GitHub shows as a plain quote: some published READMEs use that form ([#395](https://github.com/codenhub/codenhub/issues/395)), and the sites render the published copies. `apps/docs` registers it for its pages and `apps/www` for package READMEs; each styles that markup in its own stylesheet.
 - `./site-config` — the `SiteConfig` type each app fills in.
-- `./seo` — `buildRobotsTxt(baseUrl)` and `buildSitemapXml(baseUrl, routePaths)`.
+- `./seo` — `buildRobotsTxt(baseUrl)`, `buildSitemapXml(baseUrl, routes)`, whose routes may carry their `hreflang` alternates, and `buildSecurityTxt(options)` for `/.well-known/security.txt`.
+- `./locale-not-found` — the Astro integration that moves each locale's not-found page from `<locale>/404/index.html` to `<locale>/404.html`, where Cloudflare looks for it. Used by `apps/www` and `apps/docs`.
 - The chrome stylesheet is not here: it is `@codenhub/style-system/site.css`, with the other styles the CodenHub sites share. Each host imports it itself.
 
 There is no build step and no `dist/`. The package is private, so the lifecycle spec's published-package rules do not apply.
