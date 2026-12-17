@@ -1,0 +1,20 @@
+# Every response. The policy forbids framing, plugins, and a changed base URL,
+# but does not restrict scripts or styles yet: the shared theme bootstrap and
+# some package demos run inline scripts and set style attributes, and the
+# styles demo loads a font from Google Fonts. Restricting them waits until each
+# of those moves to a file.
+/*
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+
+# Files named after their content, by Astro for the shell and by Vite for each
+# demo, never change at the same address, so browsers keep them for a year.
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/:slug/assets/*
+  Cache-Control: public, max-age=31536000, immutable
