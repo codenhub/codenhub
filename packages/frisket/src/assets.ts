@@ -7,24 +7,36 @@ import { readFileSync, statSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
 
+import type { Stylesheet } from "./core/build.ts";
+import { isInside, packageOf } from "./core/place.ts";
 import { moveUrls } from "./core/rebase.ts";
 import { realPathOf } from "./host.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
+import { NODE_PATHS } from "./rebase.ts";
 
 /**
- * Copies each file a relative `url()` in `css`, written to `output`, names to `assets/` beside
- * `output`, and returns `css` with each such `url()` pointing at its copy, with each file copied and
+ * Copies each file a relative `url()` or `image-set()` string in `css`, written to `output`, names to
+ * `assets/` beside `output`, and returns `css` with each pointing at its copy, with each file copied and
  * a notice for each `url()` that names no file, which stays as written. A copy never replaces a file
- * that holds other bytes, which fails before anything is copied, so the output is not written either.
+ * that holds other bytes, and a stylesheet of `stylesheets` in a package names no file outside that
+ * package; either fails before anything is copied, so the output is not written either.
+ *
+ * @param stylesheets - The stylesheet files `css` was built from, with their CSS as each names paths.
  */
 export async function copyAssets(
   css: string,
   output: string,
   cwd: string,
+  stylesheets: readonly Stylesheet[],
 ): Promise<{ css: string; files: readonly string[]; notices: readonly string[] }> {
   const folder = path.dirname(output);
   const root = realPathOf(cwd);
-  const nameOf = (file: string) => path.relative(root, file);
+  const nameOf = (file: string) => path.relative(root, file).replaceAll("\\", "/");
+
+  for (const stylesheet of stylesheets) {
+    // As the stylesheet's own name and the bundle's @import failures name a package.
+    assertInPackage(stylesheet, folder, (file) => path.relative(root, file));
+  }
   // Each file a `url()` names, with the name of its copy, or nothing when it is no file.
   const copies = new Map<string, { name: string; bytes: Buffer } | undefined>();
   const notices: string[] = [];
@@ -50,7 +62,7 @@ export async function copyAssets(
 
   for (const file of files) {
     const { name, bytes } = copies.get(file)!;
-    const target = path.join(folder, "assets", name);
+    const target = path.join(assetsFolderOf(output), name);
     // oxlint-disable-next-line no-await-in-loop -- each target is looked at before any is written
     const there = toWrite.get(target)?.bytes ?? (await readOrNothing(target, file));
 
@@ -91,11 +103,101 @@ export async function copyAssets(
   }
 }
 
+/** The folder beside `output` the bundle copies files into. */
+export function assetsFolderOf(output: string): string {
+  return path.join(path.dirname(output), "assets");
+}
+
+/** Whether `name` is a copy's, as `dot-1a2b3c4d.png`, or the temporary file a copy is written through. */
+export function isCopyName(name: string): boolean {
+  return /-[\da-f]{8}(?:\.[^.]+)?(?:\.[\da-f]{16}\.tmp)?$/.test(name);
+}
+
+/* Fails on a `url()` in a stylesheet in a package that names a file outside
+   it, as the system resolves both, so a package cannot have the bundle copy
+   another file of the project where the site serves it. A rule `@compose`
+   copied out of a package's stylesheet is judged from that stylesheet, where
+   the stylesheet it was copied into names the same file. */
+function assertInPackage(
+  { name, file, css, composed = [] }: Stylesheet,
+  folder: string,
+  nameOf: (file: string) => string,
+): void {
+  const owner = packageOf(realPathOf(file), NODE_PATHS);
+  // Each file the stylesheet's `url()`s name, as the system resolves it, read once a composed rule needs it.
+  let named: Set<string> | undefined;
+
+  if (owner !== undefined) {
+    moveUrls(css, (reference, written) => {
+      const copied = copiedFile(file, reference, folder);
+
+      if (isFile(copied) && !isInside(owner, realPathOf(copied), NODE_PATHS)) {
+        throw new Error(`${name}: ${written} names a file outside its package ${nameOf(owner)}; ${OUTSIDE}`);
+      }
+
+      return undefined;
+    });
+  }
+  for (const { className, from, css: rules } of composed) {
+    const giver = packageOf(realPathOf(from.file), NODE_PATHS);
+
+    if (giver === undefined) {
+      continue;
+    }
+    moveUrls(rules, (reference, written) => {
+      const copied = copiedFile(from.file, reference, folder);
+
+      if (isFile(copied) && !isInside(giver, realPathOf(copied), NODE_PATHS)) {
+        named ??= filesNamed(file, css, folder);
+        if (named.has(realPathOf(copied))) {
+          throw new Error(
+            `${name}: @compose ${className} from ${from.name}: ${written} names a file outside its package ${nameOf(giver)}; ${OUTSIDE}`,
+          );
+        }
+      }
+
+      return undefined;
+    });
+  }
+}
+
+const OUTSIDE = "a package's stylesheet reaches only its own files.";
+
+/* The file the copy reads for `reference`, a `url()` of `file`: the one beside
+   `file`, or, where no relative path reaches it, as on another drive, the one
+   beside the output, since the output keeps the `url()` as written. */
+function copiedFile(file: string, reference: string, folder: string): string {
+  const beside = path.resolve(path.dirname(file), reference);
+
+  return path.isAbsolute(path.relative(folder, beside)) ? path.resolve(folder, reference) : beside;
+}
+
+// Each file a `url()` of `css`, in `file`, names, as the system resolves it.
+function filesNamed(file: string, css: string, folder: string): Set<string> {
+  const named = new Set<string>();
+
+  moveUrls(css, (reference) => {
+    const copied = copiedFile(file, reference, folder);
+
+    if (isFile(copied)) {
+      named.add(realPathOf(copied));
+    }
+
+    return undefined;
+  });
+
+  return named;
+}
+
+function isFile(file: string): boolean {
+  return statSync(file, { throwIfNoEntry: false })?.isFile() === true;
+}
+
 /* The copy of `file`, named by its name and bytes, as `dot-1a2b3c4d.png`, so a
    file that changes gets a new name a site may cache for good, or nothing when
    it is no file. */
 function copyOf(file: string): { name: string; bytes: Buffer } | undefined {
-  if (statSync(file, { throwIfNoEntry: false })?.isFile() !== true) {
+  if (!isFile(file)) {
     return undefined;
   }
 

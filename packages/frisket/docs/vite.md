@@ -161,7 +161,7 @@ The dev server follows every file the plugin read, with no reload by hand:
 - **A file outside the root** that `content` names is followed too, as is a new file created in a folder a `content` entry reads from, except under `node_modules`, which Vite's watcher leaves out.
 - **A stylesheet that cannot be written** shows its error on the page and in the terminal, and is written on the next change.
 
-A `css(file)` source reads its stylesheet again when it changes, and the plugin then reads the project again, since the stylesheet decides which words are classes. An edit to it shows up live, as an edit to the files that name its classes does.
+A `css(file)` source reads its stylesheet again when it changes. When the edit changes the classes the stylesheet defines, the plugin reads the project again, since they decide which words are classes; an edit that leaves them as they were, as a new color, reads no other file. An edit to it shows up live, as an edit to the files that name its classes does.
 
 The plugin [warns about an unclosed block](troubleshooting.md#a-block-is-never-closed) through Vite's logger when it reads a `css(file)` stylesheet, including when you edit it.
 
@@ -181,7 +181,7 @@ Add what it names to [`keep`](configuration.md#keep) and the rule comes back, in
 
 - **It covers what the trim removes from a `css(file)` stylesheet.** A package source that generates its CSS, such as `@codenhub/styles`, writes a rule only for a class it finds, so it removes nothing to report.
 - **It reports and changes nothing.** The rule stays dropped until `keep` names it, so the page in dev looks like the page a build ships.
-- **Each selector is reported once** while the server runs, from the first page that matches it; a page loaded after that no longer tests it. A selector the browser cannot test is reported as a match, with the reason, rather than skipped.
+- **Each selector is reported once** while the server runs, from the first page that matches it; a page loaded after that no longer tests it. When one plugin serves two servers, as in Nuxt, that holds across both. A selector the browser cannot test is reported as a match, with the reason, rather than skipped.
 - **It tests the page when it loads and whenever an element is added or an attribute changes**, so it also catches HTML a component in `node_modules` or a CMS puts on the page.
 - **It sees only what you do.** A menu no one opens in a session is never tested; [`frisket check`](command.md#checking-the-built-pages) on the built pages and the [CSS frameworks](frameworks/index.md) pages cover the rest.
 - **A build ships none of it**, and neither does `vite preview`. In dev it adds one module, holding the removed selectors: about 2.7 MB for all of Bootstrap, served from your machine.
@@ -193,7 +193,7 @@ When Vite forwards the page's console to the terminal, as Vite 8 does when it de
 
 ### `vite build --watch`
 
-A watching build follows every file the plugin read, so changing or deleting one rebuilds with the new classes, even a file no module imports, such as a template. A file created under the root while the build runs is read at the next rebuild, but creating it does not start one: save any file the build follows, or restart.
+A watching build follows every file the plugin read, so changing or deleting one rebuilds with the new classes, even a file no module imports, such as a template. A file created under the root while the build runs is read at the next rebuild, but creating it does not start one: save any file the build follows, or restart. Each rebuild reads again only a file created, or one whose size or times changed, since the build before. One change starts one rebuild: the plugin adds the folder it writes its copies to, inside Vite's cache folder, to `build.watch.exclude`, since it writes them before the build that reads them.
 
 ### `vite preview`
 
@@ -224,6 +224,8 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 - `frisket/vite: cannot write to "/home/me/app/node_modules/.vite/frisket/…": permission denied (EACCES); fix that, or set cacheDir to a folder you can write to.`
 - `frisket/vite: a file changed before the plugin read the project; restart Vite.` — a change arrived before startup finished. Restart.
 - `frisket/vite: src/app.css:4: no source composes "btn"` — a `@compose` the plugin cannot expand. [Composing classes](composing.md#errors) lists each message.
+- `frisket/vite: src/app.css:1002: nests more than 1000 levels deep` — a stylesheet nested past 1,000 levels, or a selector past 1,000 parentheses. See [A stylesheet nests too deep](troubleshooting.md#a-stylesheet-nests-too-deep).
+- `frisket/vite: src/app.css:18: a nested selector, with its parents written in, passes 1,000,000 characters` — selector lists nested in one another multiply the length of the selectors under them. See [A nested selector is too long](troubleshooting.md#a-nested-selector-is-too-long).
 
 A source that fails is named in the message, as described in [The command](command.md#errors).
 

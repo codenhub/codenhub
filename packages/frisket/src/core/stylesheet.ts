@@ -6,13 +6,13 @@ import {
   classesOf,
   eachKeepComment,
   type Inside,
+  locate,
   type Node,
   type OnDrop,
-  parse,
+  parseFile,
   purgeWithin,
   serialize,
   unclosedBlockLines,
-  unescapeIdent,
 } from "../tree.ts";
 import type { UnreferencedKind } from "../unreferenced.ts";
 import { conflictError, formOf, variantTable } from "../variants.ts";
@@ -137,6 +137,11 @@ interface Stylesheet {
   readonly isCompiled: boolean;
   /** The classes the stylesheet defines, read the first time they are needed. */
   classes(): ReadonlySet<string>;
+  /**
+   * The words its source takes for its classes: those it defines, and each composed class under a
+   * variant it cannot write. A change to its text that leaves them as they were changes no file's classes.
+   */
+  claimed(): ReadonlySet<string>;
   /** What its rules keep as a CSS module: what each class composes, and its global classes. */
   module(): ModuleRules;
   /**
@@ -146,6 +151,10 @@ interface Stylesheet {
   load(sources: readonly Source[], onNotice?: (notice: string) => void, text?: string): Promise<void>;
   /** Whether the file, as last read, holds `@compose`, so its expansion reads other sources. */
   composes(): boolean;
+  /** The sources whose rules the last load's `@compose` copied. */
+  composedFrom(): ReadonlySet<Source>;
+  /** The rules the last load's `@compose` copied from other sources, as each source names paths. */
+  composed(): readonly ComposedRules[];
   /**
    * The source's CSS for `found`, with everything inside each of `inside`'s names, telling
    * `onDrop`, when given, each selector it removes, for the report, and `edits` what it changed.
@@ -158,6 +167,13 @@ interface Stylesheet {
   untrimmed(): string;
   /** Each selector a `frisket keep` comment keeps, as written and as it matches, with the comment and its line. */
   keptByComment(): { selector: string; resolved: string; comment: string; line: number }[];
+}
+
+/** Rules a `@compose` copied: the class it composes, the source that gave them, and the rules as that source names paths. */
+export interface ComposedRules {
+  readonly name: string;
+  readonly source: Source;
+  readonly css: string;
 }
 
 // Each `css()` source's stylesheet, and how to have it read the file again; the command and the plugins use it.
@@ -178,13 +194,19 @@ function lineIn(text: string, expansion: Edits): (at: number) => number {
 /**
  * For `expandCompose`, the rules a `css()` source gives with their relative paths rewritten to read
  * from `to`, the stylesheet expanded, when it is known. The stylesheet's own, `undefined` for a
- * source, stay as they are, in the file they came from.
+ * source, stay as they are, in the file they came from. Each source that gives rules is added to
+ * `givers`, when given.
  */
 export function rebaseComposed(
   to: string | undefined,
   paths: Paths,
+  givers?: Set<Source>,
 ): (css: string, source: Source | undefined) => string {
   return (css, source) => {
+    if (source !== undefined) {
+      givers?.add(source);
+    }
+
     const from = source === undefined ? undefined : stylesheets.get(source)?.file;
 
     return from === undefined || to === undefined ? css : rebase(css, from, to, undefined, paths);
@@ -216,14 +238,16 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
   /* Each composed class under a variant that cannot be written, as `md:btn-save` under a variant
      two sources give different CSS, with the error it fails with once a page names it. */
   let refused = new Map<string, Error>();
+  let givers: ReadonlySet<Source> = new Set();
+  let composed: readonly ComposedRules[] = [];
   // A compiled stylesheet reads again the CSS it was last handed.
   const textOf = readText ?? (() => text);
 
   const use = (read: string, expanded: string, forms = ""): void => {
     text = read;
     original = undefined;
-    plain = parse(expanded);
-    tree = forms === "" ? plain : [...plain, ...parse(forms)];
+    plain = parseFile(file, expanded);
+    tree = forms === "" ? plain : [...plain, ...parseFile(file, forms)];
     classes = classesOf(tree);
     rules = undefined;
   };
@@ -248,9 +272,11 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
 
     return tree!;
   };
-  const originalNodes = (): readonly Node[] => (original ??= parse(tree === undefined ? textOf() : text));
-  // `@compose w-1\/2` and `@compose w-1/2` name the same class.
-  const rulesOf = (name: string): string | undefined => rulesNaming(originalNodes(), unescapeIdent(name));
+  // A walk over the tree, where a nested selector too long fails naming the file and the line as written.
+  const walk = <T>(over: () => T): T => locate(over, (at) => lineIn(text, expansion)(at), file);
+  const originalNodes = (): readonly Node[] => (original ??= parseFile(file, tree === undefined ? textOf() : text));
+  // `name` is the class, as `w-1/2`, which `.w-1\/2` and `.w-1\2f 2` both name.
+  const rulesOf = (name: string): string | undefined => rulesNaming(originalNodes(), name);
 
   const source: Source = {
     name: file,
@@ -268,7 +294,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
     css(found) {
       assertWritable(found);
 
-      return serialize(purgeWithin(read(), found, new Set()));
+      return serialize(walk(() => purgeWithin(read(), found, new Set())));
     },
     /* A compiled stylesheet composes for no other: whether the build has
        compiled it when another expands depends on the order the build runs. */
@@ -285,6 +311,11 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
 
       return classes;
     },
+    claimed() {
+      read();
+
+      return new Set([...classes, ...refused.keys()]);
+    },
     module() {
       rules ??= moduleRulesOf(read());
 
@@ -292,14 +323,18 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
     },
     positions: () => new Positions(text, expansion),
     composes: () => hasCompose(text),
+    composedFrom: () => givers,
+    composed: () => composed,
     keptByComment() {
       const kept: ReturnType<Stylesheet["keptByComment"]> = [];
       const lineOf = lineIn(text, expansion);
 
-      eachKeepComment(read(), {
-        kept: (selector, resolved, comment, at) => kept.push({ selector, resolved, comment, line: lineOf(at) }),
-        unmatched() {},
-      });
+      walk(() =>
+        eachKeepComment(read(), {
+          kept: (selector, resolved, comment, at) => kept.push({ selector, resolved, comment, line: lineOf(at) }),
+          unmatched() {},
+        }),
+      );
 
       return kept;
     },
@@ -312,9 +347,12 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
         onNotice?.(`${file}:${line}: a block opened here is never closed; frisket closed it at the end of the file.`);
       }
       // Read before expanding, so a `@compose` of this file composes the file's own classes.
-      original = parse(read);
+      original = parseFile(file, read);
       const variants = variantTable(sources);
       const unwritable = new Map<string, Error>();
+      const composedFrom = new Set<Source>();
+      const copied: ComposedRules[] = [];
+      const toHere = rebaseComposed(resolved, paths, composedFrom);
 
       /* Every composed class under every variant, which the trim keeps only
          where a page names it, as it does the file's other classes. One it
@@ -326,7 +364,13 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
         sources: sources.filter((other) => other !== source),
         asWritten: read,
         edits,
-        rebase: rebaseComposed(resolved, paths),
+        rebase(css, giver, name) {
+          if (giver !== undefined) {
+            copied.push({ name, source: giver, css });
+          }
+
+          return toHere(css, giver);
+        },
         under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)![0]),
         refuse: (candidate, message) => unwritable.set(candidate, new Error(message)),
       });
@@ -338,15 +382,19 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
       }
       use(read, expanded.css, expanded.forms);
       refused = unwritable;
+      givers = composedFrom;
+      composed = copied;
       expansion = edits;
 
       const lineOf = lineIn(text, expansion);
       const unmatched: { comment: string; line: number }[] = [];
 
-      eachKeepComment(tree!, {
-        kept() {},
-        unmatched: (comment, at) => unmatched.push({ comment, line: lineOf(at) }),
-      });
+      walk(() =>
+        eachKeepComment(tree!, {
+          kept() {},
+          unmatched: (comment, at) => unmatched.push({ comment, line: lineOf(at) }),
+        }),
+      );
       for (const { comment, line } of unmatched.toSorted((a, b) => a.line - b.line)) {
         onNotice?.(
           comment.includes("start")
@@ -358,7 +406,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
     cssFor(found, inside, onDrop, edits) {
       assertWritable(found);
 
-      return serialize(purgeWithin(read(), found, inside ?? new Set(), onDrop, edits));
+      return serialize(walk(() => purgeWithin(read(), found, inside ?? new Set(), onDrop, edits)));
     },
     // Without the composed classes under a variant, which no copy of the file holds.
     bytes() {

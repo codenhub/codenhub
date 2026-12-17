@@ -16,7 +16,11 @@ order: 4
 export declare function build(config: Config, options: BuildOptions): Promise<BuildResult>;
 ```
 
-Builds the stylesheet the root's `build()` builds with `minify: false`, from `files` alone: the head comment `/*! frisket */`, then each source's CSS in the configuration's order, a listed stylesheet another imports written where that import was, with what it removed. Each path names its file in messages, and is read as a POSIX path.
+Builds the stylesheet the root's `build()` builds with `minify: false`, from `files` alone: the head comment `/*! frisket */`, then each source's CSS in the configuration's order, a listed stylesheet another imports written where that import was, with what it removed. Each path names its file in messages, and is read as a POSIX path. Without `options.output`, it takes the configuration's `output`, as the root's `build()` does.
+
+It runs on the thread that calls it, and bounds neither the size of what it reads nor the time it takes, so a page that builds what its visitors paste, such as a playground, calls it in a Web Worker and terminates the worker when a build takes too long, rather than freeze the tab.
+
+An option it does not take fails, naming the option it likely meant, as `build(): unknown option "Files"; did you mean "files"?`.
 
 ### css
 
@@ -24,7 +28,7 @@ Builds the stylesheet the root's `build()` builds with `minify: false`, from `fi
 export declare function css(file: string, options: CssOptions): Source;
 ```
 
-The source of a plain stylesheet, `file`, with its `text`: as the root's `css()` with `text`. The path names the source in messages, and where its relative paths start.
+The source of a plain stylesheet, `file`, with its `text`: as the root's `css()` with `text`. The path names the source in messages, and where its relative paths start. An option it does not take fails, naming the option it likely meant, as `css(): unknown option "txt"; did you mean "text"?`.
 
 ## Interfaces
 
@@ -80,7 +84,7 @@ The files to read for classes, each by the language its `path` names. At least o
 readonly output?: string;
 ```
 
-Where the stylesheet will be written, as a POSIX path. A plain stylesheet's relative `@import` and `url()` paths are rewritten to reach their files from it. Without it, those paths stay as each stylesheet wrote them. `build()` writes no file.
+Where the stylesheet will be written, as a POSIX path. A plain stylesheet's relative `@import` and `url()` paths are rewritten to reach their files from it. Without it, the configuration's `output` is taken, and without either, those paths stay as each stylesheet wrote them. `build()` writes no file.
 
 ### BuildResult
 

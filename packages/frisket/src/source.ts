@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { findFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
+import { checkOptions } from "./claims.ts";
 import { type Config, type Source, stylesheet } from "./core/stylesheet.ts";
 import { NODE_PATHS } from "./rebase.ts";
 
@@ -31,6 +32,9 @@ export interface CssOptions {
   readonly text?: string;
 }
 
+// Every option `css()` takes, typed by `CssOptions`, so one added there and not here fails to compile.
+const CSS_OPTIONS: Readonly<Record<keyof CssOptions, true>> = { text: true };
+
 /**
  * The source of a plain stylesheet, `file`, relative to the working directory. It claims the
  * classes the stylesheet defines and writes the rules that can match those found, with every rule
@@ -50,8 +54,13 @@ export interface CssOptions {
  * never read either: the Vite and PostCSS plugins trim the CSS the build compiles from it, and the
  * command and `build()`, which compile nothing, refuse it. It takes no `text`, and a CSS module
  * compiled from one, as `card.module.scss`, is refused.
+ *
+ * An option it does not take fails, naming the option it likely meant, as
+ * `css(): unknown option "txt"; did you mean "text"?`.
  */
 export function css(file: string, options: CssOptions = {}): Source {
+  checkOptions(options, CSS_OPTIONS, "css()");
+
   const given = options.text;
 
   if (given !== undefined && typeof given !== "string") {
@@ -93,7 +102,7 @@ export function css(file: string, options: CssOptions = {}): Source {
   return checkedBy(stylesheet(file, path.resolve(file), read, NODE_PATHS), read);
 }
 
-const PREPROCESSED = /\.(?:scss|sass|less|styl|stylus)$/i;
+export const PREPROCESSED = /\.(?:scss|sass|less|styl|stylus)$/i;
 
 // How each `css()` source fails when its file cannot be read: every one but `css(file, { text })`, which reads none.
 const checks = new WeakMap<Source, () => unknown>();
@@ -105,11 +114,11 @@ function checkedBy(source: Source, check: () => unknown): Source {
 }
 
 /* The failure for `file`, a path in `sources`, that cannot be read, which
-   names the path to list for a package's stylesheet named by its package. */
+   names the path to list when a package under node_modules holds it. */
 function cannotRead(file: string, error: unknown): Error {
   const reason = error instanceof Error ? error.message : String(error);
   const hint =
-    isBare(file) && !existsSync(path.resolve(file))
+    isBare(file) && !existsSync(path.resolve(file)) && existsSync(path.resolve("node_modules", file))
       ? `; a package's stylesheet is listed by its path, as "./node_modules/${file}"`
       : "";
 
@@ -135,18 +144,32 @@ function isBare(file: string): boolean {
 // `(` starts every extglob, as `@codenhub/file-scanner` reads them.
 const GLOB_CHARACTERS = /[*?[\]{}(]/;
 
-/* The stylesheets a path in `sources` lists: the file it names, or, when it
-   names none and holds a glob, each file the glob matches, in path order. A
-   glob that matches nothing fails, as a `content` entry does. */
-export function listedStylesheets(entry: string, label: string): Source[] {
-  if (existsSync(path.resolve(entry)) || !GLOB_CHARACTERS.test(entry)) {
-    return [css(entry)];
+/* The stylesheets a path in `sources`, read from `cwd`, lists: the file it
+   names, or, when it names none and holds a glob, each file the glob matches,
+   in path order. A glob that matches nothing fails, as a `content` entry does.
+   Each is named by its path from the working directory, as `css()` reads it. */
+export function listedStylesheets(entry: string, label: string, cwd = process.cwd()): Source[] {
+  const base = path.resolve(cwd);
+
+  if (existsSync(path.resolve(base, entry)) || !GLOB_CHARACTERS.test(entry)) {
+    return [
+      css(
+        base === process.cwd() || path.isAbsolute(entry)
+          ? entry
+          : path.relative(process.cwd(), path.resolve(base, entry)).replaceAll("\\", "/"),
+      ),
+    ];
   }
 
   let files: string[];
 
   try {
-    files = findFiles([entry], { failOnUnmatched: true, failOnUnreadable: true, skipNodeModules: true });
+    files = findFiles([entry], {
+      cwd: base,
+      failOnUnmatched: true,
+      failOnUnreadable: true,
+      skipNodeModules: true,
+    });
   } catch (error) {
     throw error instanceof UnmatchedEntryError ? new Error(`${label}: sources ${error.message}`) : error;
   }

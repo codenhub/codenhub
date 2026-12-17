@@ -10,10 +10,10 @@ export interface Kept {
   readonly after: number;
 }
 
-/** The line for one stylesheet, naming it relative to `from`, the folder the build runs in. */
+/** The line for one stylesheet, naming it relative to `from`, the folder the build runs in, with `/` on every system. */
 export function keptLine({ file, before, after }: Kept, from: string): string {
   // Down, so a stylesheet that kept a rule never reads as 100% trimmed, and never below none.
   const trimmed = before === 0 ? 0 : Math.max(0, Math.floor((1 - after / before) * 100));
 
-  return `${path.relative(from, file)}: kept ${after} of ${before} bytes, ${trimmed}% trimmed`;
+  return `${path.relative(from, file).replaceAll("\\", "/")}: kept ${after} of ${before} bytes, ${trimmed}% trimmed`;
 }

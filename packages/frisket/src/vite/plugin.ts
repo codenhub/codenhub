@@ -10,7 +10,6 @@ import { expandCompose, hasCompose } from "../compose.ts";
 import { loadConfigSync } from "../config.ts";
 import { splitContent } from "../content.ts";
 import { realPathOf } from "../host.ts";
-import { isModuleFile } from "../modules.ts";
 import { readOptions } from "../plugins/options.ts";
 import { type FileEvent, globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
 import { Edits, Positions } from "../positions.ts";
@@ -140,8 +139,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   let isServe = false;
   // Whether this build is only for the server, whose imports of a stylesheet another build may make instead.
   let isSsrBuild = false;
-  // What the dev server's pages have reported, so a page loaded later tests only the rest.
-  let guardLog = new GuardLog();
+  /* What the pages of every dev server this plugin serves have reported, so a page loaded later,
+     from either, tests only the rest: Nuxt passes one plugin to two servers. */
+  const guardLog = new GuardLog();
   let maps = false;
   let logger: Logger | undefined;
   // `vite preview` serves a finished build, so the plugin reads and writes nothing for it.
@@ -275,17 +275,26 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
 
         const configuredRoot = path.resolve(config.root ?? process.cwd());
 
-        if (isUnsourced) {
-          sources = projectStylesheets(LABEL, realPathOrSelf(configuredRoot));
-          claims = claimsOf(sources);
-        }
-
         // Vite 5 and 6 call this hook without a context, and keep the older rule.
         cacheDir = findCacheDir(
           configuredRoot,
           config.cacheDir,
           (this as Partial<typeof this> | undefined)?.meta?.viteVersion,
         );
+
+        if (isUnsourced) {
+          // As the scan, it leaves out each output folder and the cache, so a build never lists what one wrote.
+          const outDirs = [config.build, ...Object.values(config.environments ?? {}).map(({ build }) => build)].map(
+            (build) => path.resolve(configuredRoot, build?.outDir ?? config.build?.outDir ?? "dist"),
+          );
+
+          sources = projectStylesheets(
+            LABEL,
+            realPathOrSelf(configuredRoot),
+            [...outDirs, cacheDir].map(realPathOrSelf),
+          );
+          claims = claimsOf(sources);
+        }
 
         // Only a dev server with CSS maps enabled may serve the original file's full text.
         const dev = config.dev?.sourcemap;
@@ -301,7 +310,8 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
             ? source.delivery.replaces.map((specifier, entry) => ({
                 source,
                 specifier,
-                file: path.join(output, `${index}-${entry}-${fileNameOf(specifier)}`),
+                // In a folder of its own, since two stylesheets may share a name.
+                file: path.join(output, `${index}-${entry}`, fileNameOf(specifier)),
                 from: fileOf(specifier),
               }))
             : [],
@@ -330,6 +340,11 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
           resolve: {
             alias: aliasesOf(imports),
           },
+          /* A build in watch mode leaves the copies unwatched: each is written before the build
+             that reads it, and Vite 8's watcher, which sees the cache folder, would start another
+             build that writes nothing new. */
+          ...(env.command === "build" &&
+            config.build?.watch && { build: { watch: { exclude: [filesInside(output)] } } }),
         };
       },
     },
@@ -537,15 +552,12 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       }
 
       if (isGuarding) {
-        guardLog = new GuardLog();
-
-        const log = guardLog;
         // Vite 8 can print the page's warnings itself, the guard's among them; it does when it detects an AI agent.
         const { forwardConsole } = server.config.server as { forwardConsole?: { logLevels?: readonly string[] } };
         const isForwarded = forwardConsole?.logLevels?.includes("warn") === true;
 
         server.ws.on(GUARD_EVENT, (data: unknown) => {
-          const line = log.lineFor(data, started().guardEntries());
+          const line = guardLog.lineFor(data, started().guardEntries());
 
           if (line === undefined) {
             return;
@@ -613,8 +625,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       },
     },
     /* A build in watch mode watches every file read, so changing one rebuilds,
-       and each rebuild reads the project again, so a file created since counts
-       too. The dev server watches the root already. */
+       and each rebuild walks the project again, so a file created since counts
+       too, reading only a file whose stamp changed. The dev server watches the
+       root already. */
     async buildStart() {
       if (!isServe && this.meta.watchMode) {
         if (hasBuilt) {
@@ -678,8 +691,8 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
     /* Rollup keeps the module it transformed before when the module's own text
        is the same, and a stylesheet that imports a replaced one holds the
        text it inlined. Vite has its watcher ignore the cache folder, so it never
-       learns that file changed. Vite 8 does not call the hook, and its
-       watcher sees the change. */
+       learns that file changed. Vite 8 does not call the hook, and transforms
+       every module again at each rebuild. */
     shouldTransformCachedModule({ id }) {
       return rewritten.forBuild && CSS_REQUEST.test(id) ? true : undefined;
     },
@@ -998,6 +1011,16 @@ function escapeRegExp(text: string): string {
   return text.replaceAll(/[.*+?^${}()|[\]\\/]/g, String.raw`\$&`);
 }
 
+/* Every file inside `folder`, on Windows by a path written with either
+   separator in any case, as Vite names a module and a watcher a file. */
+function filesInside(folder: string): RegExp {
+  const isWindows = process.platform === "win32";
+  const separator = isWindows ? String.raw`[\\/]` : "/";
+  const segments = folder.split(isWindows ? /[\\/]/ : "/").map(escapeRegExp);
+
+  return new RegExp(`^${segments.join(separator)}${separator}`, isWindows ? "i" : "");
+}
+
 function toPosix(file: string): string {
   return file.split(path.sep).join("/");
 }
@@ -1020,12 +1043,16 @@ function aliasesOf(imports: readonly ReplacedImport[]): Alias[] {
   );
 }
 
-/* A file name that keeps what an import names readable, as `0-1-_codenhub_styles_native.css`,
-   and a CSS module's `.module.css` ending, so Vite still reads the copy as a module. */
+/* The copy's file name: the last part of what an import names, as `app.css` for `./src/app.css`
+   and `native.css` for `@codenhub/styles/native`, so Vite names the file it emits from it as it
+   would the original's, with a CSS module's `.module.css` ending, so Vite still reads it as a module. */
 function fileNameOf(specifier: string): string {
-  const slug = specifier.replaceAll(/[^\w.-]+/g, "_").slice(-60);
+  const name = path.posix
+    .basename(specifier.replaceAll("\\", "/"))
+    .replaceAll(/[^\w.-]+/g, "_")
+    .slice(-60);
 
-  return isModuleFile(slug) ? slug : `${slug}.css`;
+  return /\.css$/i.test(name) ? name : `${name}.css`;
 }
 
 /* The id an own module is served as: its name, with `.css` added when it has

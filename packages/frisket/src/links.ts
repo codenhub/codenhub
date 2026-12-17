@@ -4,12 +4,30 @@ import path from "node:path";
    `stylesheet`, as written. Template code is read as text, so a path it
    prints names no file and is passed over. */
 export function stylesheetHrefs(text: string): string[] {
-  return [...text.matchAll(/<link\b([^>]*)>/gi)].flatMap(([, tag]) => {
+  const tags: string[] = [];
+  const start = /<link\b/gi;
+
+  for (let match = start.exec(text); match !== null; match = start.exec(text)) {
+    const end = text.indexOf(">", start.lastIndex);
+
+    if (end === -1) {
+      // No `>` follows, so no tag after this one ends either.
+      break;
+    }
+    tags.push(text.slice(start.lastIndex, end));
+    start.lastIndex = end + 1;
+  }
+
+  return tags.flatMap((tag) => {
     const attributes = new Map<string, string>();
 
-    for (const [, name, ...values] of tag!.matchAll(/([^\s"'=<>/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g)) {
+    /* A name is read to the end of its run with or without a value, so a long
+       run that no `=` follows is read once; one without a value sets nothing. */
+    for (const [, name, ...values] of tag.matchAll(
+      /([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g,
+    )) {
       // The first of two attributes of one name wins, as in HTML.
-      if (!attributes.has(name!.toLowerCase())) {
+      if (values.some((value) => value !== undefined) && !attributes.has(name!.toLowerCase())) {
         attributes.set(name!.toLowerCase(), values.find((value) => value !== undefined) ?? "");
       }
     }

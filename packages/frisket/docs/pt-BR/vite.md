@@ -2,7 +2,7 @@
 title: Plugin de Vite
 description: Configuração, como os imports são substituídos, uma folha de estilos Sass, Less ou Stylus, a folha de estilos do próprio source, atualização ao vivo, como pegar o que um script adiciona, vite build --watch e os erros do plugin.
 order: 4
-source: 26f22c30401ed2f4508c5ae1ef269e5b17d19b5c
+source: acef1c54a996c6677fd7c7ecc14d1269b36b8031
 ---
 
 # Plugin de Vite
@@ -162,7 +162,7 @@ O servidor de desenvolvimento acompanha cada arquivo que o plugin leu, sem você
 - **Um arquivo fora da raiz** que o `content` nomeia também é acompanhado, assim como um arquivo novo criado numa pasta de onde uma entrada de `content` lê, exceto sob `node_modules`, que o watcher do Vite deixa de fora.
 - **Uma folha de estilos que não pode ser escrita** mostra o erro dela na página e no terminal, e é escrita na próxima mudança.
 
-Um source `css(file)` lê a folha de estilos dele de novo quando ela muda, e o plugin então lê o projeto de novo, já que é a folha de estilos que decide quais palavras são classes. Uma edição nela aparece ao vivo, como aparece uma edição nos arquivos que nomeiam as classes dela.
+Um source `css(file)` lê a folha de estilos dele de novo quando ela muda. Quando a edição muda as classes que a folha de estilos define, o plugin lê o projeto de novo, já que são elas que decidem quais palavras são classes; uma edição que as deixa como estavam, como uma cor nova, não lê nenhum outro arquivo de novo. Uma edição nela aparece ao vivo, como aparece uma edição nos arquivos que nomeiam as classes dela.
 
 O plugin [avisa sobre um bloco não fechado](troubleshooting.md#um-bloco-nunca-é-fechado) pelo logger do Vite quando lê uma folha de estilos de `css(file)`, inclusive quando você a edita.
 
@@ -182,7 +182,7 @@ Adicione o que ele nomeia ao [`keep`](configuration.md#keep) e a regra volta, em
 
 - **Ele cobre o que a redução remove de uma folha de estilos de `css(file)`.** O source de um pacote que gera o próprio CSS, como o `@codenhub/styles`, só escreve uma regra para uma classe que encontra, então não remove nada para relatar.
 - **Ele relata e não muda nada.** A regra continua descartada até o `keep` nomeá-la, então a página em dev fica igual à página que um build entrega.
-- **Cada seletor é relatado uma vez** enquanto o servidor roda, a partir da primeira página que casa com ele; uma página carregada depois disso não o testa mais. Um seletor que o navegador não consegue testar é relatado como casamento, com o motivo, em vez de ser pulado.
+- **Cada seletor é relatado uma vez** enquanto o servidor roda, a partir da primeira página que casa com ele; uma página carregada depois disso não o testa mais. Quando um plugin serve dois servidores, como no Nuxt, isso vale para os dois. Um seletor que o navegador não consegue testar é relatado como casamento, com o motivo, em vez de ser pulado.
 - **Ele testa a página quando ela carrega e sempre que um elemento é adicionado ou um atributo muda**, então também pega o HTML que um componente em `node_modules` ou um CMS coloca na página.
 - **Ele só vê o que você faz.** Um menu que ninguém abre numa sessão nunca é testado; o [`frisket check`](command.md#conferindo-as-páginas-geradas) nas páginas geradas e as páginas de [Frameworks CSS](frameworks/index.md) cobrem o resto.
 - **Um build não entrega nada disso**, e o `vite preview` também não. Em dev ele adiciona um módulo, com os seletores removidos: cerca de 2,7 MB para o Bootstrap inteiro, servido da sua máquina.
@@ -194,7 +194,7 @@ Quando o Vite encaminha o console da página para o terminal, como o Vite 8 faz 
 
 ### `vite build --watch`
 
-Um build em modo watch acompanha cada arquivo que o plugin leu, então alterar ou apagar um deles refaz o build com as classes novas, mesmo um arquivo que nenhum módulo importa, como um template. Um arquivo criado sob a raiz enquanto o build roda é lido no próximo rebuild, mas criá-lo não dispara um: salve qualquer arquivo que o build acompanha, ou reinicie.
+Um build em modo watch acompanha cada arquivo que o plugin leu, então alterar ou apagar um deles refaz o build com as classes novas, mesmo um arquivo que nenhum módulo importa, como um template. Um arquivo criado sob a raiz enquanto o build roda é lido no próximo rebuild, mas criá-lo não dispara um: salve qualquer arquivo que o build acompanha, ou reinicie. Cada rebuild lê de novo só um arquivo criado, ou um cujo tamanho ou datas mudaram, desde o build anterior. Uma mudança dispara um único rebuild: o plugin adiciona a `build.watch.exclude` a pasta onde escreve suas cópias, dentro da pasta de cache do Vite, já que as escreve antes do build que as lê.
 
 ### `vite preview`
 
@@ -225,6 +225,8 @@ Todo erro começa com `frisket/vite:`, para você saber qual plugin parou o buil
 - `frisket/vite: cannot write to "/home/me/app/node_modules/.vite/frisket/…": permission denied (EACCES); fix that, or set cacheDir to a folder you can write to.`
 - `frisket/vite: a file changed before the plugin read the project; restart Vite.` — uma mudança chegou antes de a inicialização terminar. Reinicie.
 - `frisket/vite: src/app.css:4: no source composes "btn"` — um `@compose` que o plugin não consegue expandir. [Compondo classes](composing.md#erros) lista cada mensagem.
+- `frisket/vite: src/app.css:1002: nests more than 1000 levels deep` — uma folha de estilos aninhada além de 1.000 níveis, ou um seletor com mais de 1.000 parênteses. Veja [Uma folha de estilos aninha níveis demais](troubleshooting.md#uma-folha-de-estilos-aninha-níveis-demais).
+- `frisket/vite: src/app.css:18: a nested selector, with its parents written in, passes 1,000,000 characters` — listas de seletores aninhadas umas nas outras multiplicam o comprimento dos seletores abaixo delas. Veja [Um seletor aninhado é longo demais](troubleshooting.md#um-seletor-aninhado-é-longo-demais).
 
 Um source que falha é nomeado na mensagem, como descreve [O comando](command.md#erros).
 

@@ -13,7 +13,7 @@ export interface Block {
 /** The blocks `conditions` write, outermost first; none for an import without conditions. */
 export function blocksOf(conditions: string): Block[] {
   let rest = conditions.trim();
-  const layer = /^layer\b(?:\(\s*([^)]*?)\s*\))?\s*/i.exec(rest);
+  const layer = /^layer\b(?:\(([^)]*)\))?\s*/i.exec(rest);
 
   if (layer !== null) {
     rest = rest.slice(layer[0].length);
@@ -24,7 +24,10 @@ export function blocksOf(conditions: string): Block[] {
   if (/^supports\(/i.test(rest)) {
     let depth = 0;
 
-    for (const [index, char] of [...rest].entries()) {
+    // By code unit, as `slice` counts, so a character outside the Basic Multilingual Plane moves no index.
+    for (let index = 0; index < rest.length; index++) {
+      const char = rest[index];
+
       depth += char === "(" ? 1 : char === ")" ? -1 : 0;
 
       if (char === ")" && depth === 0) {
@@ -38,6 +41,6 @@ export function blocksOf(conditions: string): Block[] {
   return [
     ...(rest === "" ? [] : [{ name: "media", params: rest } as const]),
     ...(supports === undefined ? [] : [{ name: "supports", params: `(${supports})` } as const]),
-    ...(layer === null ? [] : [{ name: "layer", params: layer[1] ?? "" } as const]),
+    ...(layer === null ? [] : [{ name: "layer", params: layer[1]?.trim() ?? "" } as const]),
   ];
 }

@@ -4,6 +4,8 @@ import {
   canMatch,
   classesOf,
   classSelector,
+  eachKeepComment,
+  eachSelector,
   format,
   namesIn,
   parse,
@@ -170,6 +172,21 @@ describe("purge", () => {
 
       expect(purged(css, "card", "body", "title")).toBe(css);
       expect(purged(css, "card", "title")).toBe("");
+    });
+
+    it("drops a rule nested three deep whose class is not used, and keeps the rules around it", () => {
+      expect(purged(".x{color:red;.y{color:red;.z{color:red;.gone{color:blue}}}}", "x", "y", "z")).toBe(
+        ".x{color:red;.y{color:red;.z{color:red;}}}",
+      );
+    });
+
+    it("drops a rule nested three deep that excludes what it requires, and keeps one that matches without it", () => {
+      expect(purged(".card{.x{.y{color:red;&.card:not(.card){color:blue}}}}", "card", "x", "y")).toBe(
+        ".card{.x{.y{color:red;}}}",
+      );
+      expect(purged(".card{.x{.y{color:red;&:not(.card){color:blue}}}}", "card", "x", "y")).toBe(
+        ".card{.x{.y{color:red;&:not(.card){color:blue}}}}",
+      );
     });
 
     it("judges the rules inside a nested media block, and drops the block once it is empty", () => {
@@ -549,5 +566,153 @@ describe("namesIn", () => {
       { role: "class", name: "h" },
       { role: "element", name: "i" },
     ]);
+  });
+});
+
+describe("rules nested a thousand deep", () => {
+  const nested = (inner: string) => `${".a{".repeat(1000)}${inner}${"}".repeat(1000)}`;
+  const resolved = `${":is(".repeat(1000)}.a${") .a".repeat(999)}) .gone`;
+
+  it("trims them within five seconds", () => {
+    const css = nested("color:red;.gone{color:blue}");
+    const start = performance.now();
+
+    expect(purged(css, "a")).toBe(nested("color:red;"));
+    expect(performance.now() - start).toBeLessThan(5000);
+  }, 20_000);
+
+  it("reports the rule nested in them within five seconds", () => {
+    const seen: [string, readonly string[], string][] = [];
+    const start = performance.now();
+
+    expect(
+      serialize(
+        purgeReporting(parse(nested(".gone{color:red}")), new Set(["a"]), (selector, missing, full) =>
+          seen.push([selector, missing, full]),
+        ),
+      ),
+    ).toBe("");
+    expect(seen).toEqual([[".gone", [".gone"], resolved]]);
+    expect(performance.now() - start).toBeLessThan(5000);
+  }, 20_000);
+
+  it("reports each of them within five seconds when none is used", () => {
+    const seen: [string, readonly string[]][] = [];
+    const start = performance.now();
+
+    expect(
+      serialize(
+        purgeReporting(parse(nested("color:red")), new Set(), (selector, missing) => seen.push([selector, missing])),
+      ),
+    ).toBe("");
+    expect(seen).toEqual(Array.from({ length: 1000 }, () => [".a", [".a"]]));
+    expect(performance.now() - start).toBeLessThan(5000);
+  }, 20_000);
+
+  it("keeps the rule a keep comment marks in them within five seconds", () => {
+    const css = nested("/* frisket keep */.gone{color:red}");
+    const kept: [string, string, string, number][] = [];
+    const start = performance.now();
+
+    expect(serialize(purgeWithin(parse(css), new Set(["a"]), new Set()))).toBe(css);
+    eachKeepComment(parse(css), {
+      kept: (selector, full, comment, at) => kept.push([selector, full, comment, at]),
+      unmatched: () => undefined,
+    });
+    expect(kept).toEqual([[".gone", resolved, "/* frisket keep */", 3000]]);
+    expect(performance.now() - start).toBeLessThan(5000);
+  }, 20_000);
+
+  it("resolves each selector in them within five seconds", () => {
+    const seen: string[] = [];
+    const start = performance.now();
+
+    eachSelector(parse(nested(".gone{color:red}")), (_, full) => seen.push(full));
+    expect(seen).toHaveLength(1001);
+    expect(seen.at(-1)).toBe(resolved);
+    expect(performance.now() - start).toBeLessThan(5000);
+  }, 20_000);
+});
+
+describe("a stylesheet nested more than a thousand levels deep", () => {
+  it.each([
+    ["rules", `${".a{\n".repeat(3000)}color:red${"}".repeat(3000)}`, 1002],
+    ["at-rules", `${"@media screen{\n".repeat(3000)}.a{color:red}${"}".repeat(3000)}`, 1002],
+    ["rules never closed", ".a{\n".repeat(10_000), 1002],
+    ["selectors in :is()", `${":is(\n".repeat(2000)}.a${")".repeat(2000)}{color:red}`, 1001],
+    ["selectors in :not()", `${".a:not(\n".repeat(4000)}.b${")".repeat(4000)}{color:red}`, 1001],
+  ])("fails to parse %s, naming the line past the limit", (_, css, line) => {
+    expect(() => parse(css)).toThrow(`line ${line}: nests more than 1000 levels deep`);
+  });
+
+  it.each([
+    ["rules", `${".a{".repeat(1001)}color:red${"}".repeat(1001)}`],
+    ["at-rules", `${"@media screen{".repeat(1000)}.a{color:red}${"}".repeat(1000)}`],
+    ["selectors in :is()", `${":is(".repeat(1000)}.a${")".repeat(1000)}{color:red}`],
+  ])("trims %s nested a thousand levels deep", (_, css) => {
+    expect(purged(css, "a")).toBe(css);
+  });
+
+  it("counts the parentheses of a selector apart from the rules it is nested in", () => {
+    const css = `${".a{".repeat(1000)}${":is(".repeat(1000)}&${")".repeat(1000)}{color:red}${"}".repeat(1000)}`;
+
+    expect(purged(css, "a")).toBe(css);
+  });
+
+  it("reads a custom property's braces as no block", () => {
+    const css = `${".a{".repeat(1001)}--x:{{}};${"}".repeat(1001)}`;
+
+    expect(purged(css, "a")).toBe(css);
+  });
+
+  it("refuses canMatch a selector nested deeper", () => {
+    expect(canMatch(`${":is(".repeat(1000)}.a${")".repeat(1000)}`, new Set(["a"]))).toBe(true);
+    expect(() => canMatch(`${":is(".repeat(1001)}.a${")".repeat(1001)}`, new Set(["a"]))).toThrow(
+      "line 1: nests more than 1000 levels deep",
+    );
+  });
+});
+
+describe("a nested selector longer than a million characters with its parents written in", () => {
+  const TOO_LONG = "a nested selector, with its parents written in, passes 1,000,000 characters";
+  // Each level doubles the selectors under it: the 18th level's pass the limit.
+  const lists = (levels: number, inner = "color:red") => `${".a,.b{\n".repeat(levels)}${inner}${"}".repeat(levels)}`;
+
+  it("trims selector lists nested 17 levels deep", () => {
+    expect(purged(lists(17), "a", "b")).toBe(lists(17));
+  });
+
+  it.each([18, 30])(
+    "fails to trim selector lists nested %i levels deep, naming the line of the 18th",
+    (levels) => {
+      expect(() => purged(lists(levels), "a")).toThrow(`line 18: ${TOO_LONG}`);
+    },
+    5000,
+  );
+
+  it("fails to report them, naming the line", () => {
+    expect(() => purgeReporting(parse(lists(30)), new Set(), () => undefined)).toThrow(`line 18: ${TOO_LONG}`);
+  }, 5000);
+
+  it("fails to resolve each selector in them", () => {
+    expect(() => eachSelector(parse(lists(30)), () => undefined)).toThrow(TOO_LONG);
+  }, 5000);
+
+  it("fails to tell what a keep comment keeps in them", () => {
+    const visitor = { kept: () => undefined, unmatched: () => undefined };
+
+    expect(() => eachKeepComment(parse(`/* frisket keep */\n${lists(30)}`), visitor)).toThrow(TOO_LONG);
+    expect(() => eachKeepComment(parse(lists(30, "/* frisket keep */.c{color:red}")), visitor)).toThrow(TOO_LONG);
+  }, 5000);
+
+  // `:is(.a)` and a space before the selector, or `:is(.a)` in place of each `&`, make a million characters.
+  it.each([
+    ["after its parent", ".b".padEnd(999_992, "b")],
+    ["in place of &", "&.b".padEnd(999_994, "b")],
+    ["after its parent, past an escaped &", String.raw`.b\&`.padEnd(999_992, "b")],
+    ["in place of each &", `&.b${"&".repeat(10)}`.padEnd(999_934, "b")],
+  ])("trims a selector a million characters long with its parent written %s, and fails past it", (_, selector) => {
+    expect(purged(`.a{${selector}{color:red}}`, "a")).toBe("");
+    expect(() => purged(`.a{${selector}b{color:red}}`, "a")).toThrow(`line 1: ${TOO_LONG}`);
   });
 });

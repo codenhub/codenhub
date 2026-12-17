@@ -26,8 +26,23 @@ export interface Host {
   fileOf(specifier: string): string | undefined;
   /** The file an `@import` of a package reaches from the folder `dir`, where the build can resolve one. */
   resolveImport?(request: string, dir: string): string | undefined;
+  /** The folder of the package an `@import` names by its name from the folder `dir`, as `resolveImport` finds it. */
+  packageFolderOf?(request: string, dir: string): string | undefined;
   /** A file's text, for a bundle, where the build can read one. */
   readFile?(file: string): string;
+}
+
+/**
+ * A stylesheet file the output writes: as messages name it, the file, and its CSS as the file names
+ * paths, with the rules its `@compose` copied from each other stylesheet file.
+ */
+export type Stylesheet = Pick<Bundled, "name" | "file" | "css"> & { readonly composed?: readonly Composed[] };
+
+/** Rules a `@compose` copied from a stylesheet file: the class it composes, the file, and the rules as the file names paths. */
+export interface Composed {
+  readonly className: string;
+  readonly from: Pick<Bundled, "name" | "file">;
+  readonly css: string;
 }
 
 /** A file to read for classes, with its text. */
@@ -51,6 +66,15 @@ export type OnFile = (file: string, text: string, shown: Shown) => void | Promis
 export type Minify = (css: string) => Promise<{ css: string; notice: string | undefined }>;
 
 /**
+ * Copies each file the bundle's `css` names, given the stylesheet files it was built from, and returns
+ * `css` naming the copies, with each file copied and the notices to report.
+ */
+export type CopyAssets = (
+  css: string,
+  stylesheets: readonly Stylesheet[],
+) => Promise<{ css: string; files: readonly string[]; notices: readonly string[] }>;
+
+/**
  * Builds the stylesheet: the head comment, then each source's CSS in the configuration's order, a
  * listed stylesheet another imports written where that import was, and with `bundle` each file
  * another import reaches written there whole,
@@ -62,6 +86,8 @@ export async function buildCss(
     /** The output, resolved, which a plain stylesheet's relative paths are rewritten to reach from. */
     output: string | undefined;
     minify: Minify | undefined;
+    /** With `bundle`, copies the files the stylesheet names, before `minify`, which may write a `url()` as a string. */
+    copyAssets?: CopyAssets;
     /** Whether to note what is removed, for the report. */
     isReporting: boolean;
     /** Where to note each selector removed, with nesting resolved, for `check`. */
@@ -75,7 +101,7 @@ export async function buildCss(
   notices: readonly string[];
   /** How much of each plain stylesheet the trim kept, when `isMeasuring`, or nothing. */
   kept: readonly Kept[];
-  /** Each file the bundle read, as the system resolves it, none without `bundle`. */
+  /** Each file the bundle read, as the system resolves it, then each file it copied, none without `bundle`. */
   bundled: readonly string[];
 }> {
   const { output, host } = options;
@@ -86,10 +112,15 @@ export async function buildCss(
 
   notices.push(...builtNotices(built, config.sources, classes, found.inside, options.cwd, host.paths));
   const isDropping = kinds.size > 0;
+  // The file a source's relative paths start from, when it names one.
+  const fromOf = (source: Source): string | undefined => {
+    const { replaces } = source.delivery as { replaces?: readonly string[] };
+
+    return replaces?.map((specifier) => host.fileOf(specifier)).find(Boolean);
+  };
   // A plain stylesheet's relative paths, rewritten to reach the same files from the output.
   const rebased = (source: Source, css: string): string => {
-    const { replaces } = source.delivery as { replaces?: readonly string[] };
-    const from = replaces?.map((specifier) => host.fileOf(specifier)).find(Boolean);
+    const from = fromOf(source);
 
     return from === undefined || output === undefined ? css : rebase(css, from, output, undefined, host.paths);
   };
@@ -115,19 +146,37 @@ export async function buildCss(
   }
 
   const bundled = config.bundle === true ? bundleOf(config, trimmed, options) : [];
+  const stylesheets: Stylesheet[] =
+    config.bundle === true
+      ? [
+          ...config.sources.flatMap((source, index) => {
+            const from = stylesheetOf(source) === undefined ? undefined : fromOf(source);
+
+            return from === undefined
+              ? []
+              : [{ name: source.name, file: from, css: trimmed[index]!, composed: composedOf(source) }];
+          }),
+          ...bundled,
+        ]
+      : [];
   // What a file the bundle writes whole reads stays, as what a project's file mentions does.
   const read = bundled.reduce((all, { css }) => mentionsIn(css, all), new Set(names));
   const unreferenced = isDropping
     ? dropUnreferenced(written, read, keep.patterns, kinds)
     : { sheets: written, dropped: [] };
   const body = place(config.sources, unreferenced.sheets, trimmed, host, bundled);
+  const copied =
+    config.bundle === true && options.copyAssets !== undefined
+      ? await options.copyAssets(body, stylesheets)
+      : { css: body, files: [], notices: [] };
   const layOut = async (css: string): Promise<{ css: string; notice: string | undefined }> =>
     options.minify === undefined ? { css: format(parse(css)), notice: undefined } : options.minify(css);
-  const minified = await layOut(body);
+  const minified = await layOut(copied.css);
 
   if (minified.notice !== undefined) {
     notices.push(minified.notice);
   }
+  notices.push(...copied.notices);
 
   /* Both sizes are the stylesheet as the output writes it, its paths
      rewritten and laid out or minified, before the trim and after. */
@@ -155,8 +204,19 @@ export async function buildCss(
     report: options.isReporting ? reportOf(selectors, unreferenced.dropped) : undefined,
     notices,
     kept,
-    bundled: bundled.map(({ file }) => file),
+    bundled: [...bundled.map(({ file }) => file), ...copied.files],
   };
+}
+
+// The rules a listed stylesheet's `@compose` copied from each stylesheet file.
+function composedOf(source: Source): Composed[] {
+  return stylesheetOf(source)!
+    .composed()
+    .flatMap(({ name, source: giver, css }) => {
+      const file = stylesheetOf(giver)?.file;
+
+      return file === undefined ? [] : [{ className: name, from: { name: giver.name, file }, css }];
+    });
 }
 
 /* The files the bundle writes that no source lists, each named from the
@@ -174,17 +234,37 @@ function bundleOf(
   }
 
   const cwd = host.realPath(paths.resolve(options.cwd));
+  const nameOf = (file: string) => paths.relative(cwd, file);
 
-  return bundle(config.sources, trimmed, host, (file) => {
-    const css = readFile(file);
+  return bundle(
+    config.sources,
+    trimmed,
+    host,
+    (file) => {
+      const css = readFile(file);
 
-    return {
-      name: paths.relative(cwd, file),
-      file,
-      css,
-      written: output === undefined ? css : rebase(css, file, output, undefined, paths),
-    };
-  });
+      return {
+        name: nameOf(file),
+        file,
+        css,
+        written: output === undefined ? css : rebase(css, file, output, undefined, paths),
+      };
+    },
+    nameOf,
+  );
+}
+
+/* `build()`'s output, given or configured, refused as the command refuses it when it ends in `/`
+   or `\`: that names a folder, and resolving it drops the separator, so every `url()` would be
+   rewritten to reach its file from a file named after the folder. */
+export function checkOutput(given: string | undefined): string | undefined {
+  if (given !== undefined && /[/\\]$/.test(given)) {
+    throw new TypeError(
+      `build(): output ${given} is a folder, not a file; name the stylesheet's file, as ${given}app.css.`,
+    );
+  }
+
+  return given;
 }
 
 /* Checked here, so a mistake reads as one rather than as a file read wrongly. */
@@ -206,6 +286,10 @@ export function checkFiles(files: unknown): readonly { path: string; text: strin
   return files as readonly { path: string; text: string }[];
 }
 
+/** Why the command and `build()` refuse a Sass, Less, or Stylus file, after its name. */
+export const COMPILES_NOTHING =
+  "the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.";
+
 /* Loads the stylesheets and reads the project's files, telling `onFile`, when
    given, what each file showed. */
 export async function scanProject(
@@ -226,9 +310,7 @@ export async function scanProject(
   const compiled = config.sources.find((source) => stylesheetOf(source)?.isCompiled === true);
 
   if (compiled !== undefined) {
-    throw new Error(
-      `css(${compiled.name}): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.`,
-    );
+    throw new Error(`css(${compiled.name}): ${COMPILES_NOTHING}`);
   }
   await loadStylesheets(config.sources, onNotice);
 

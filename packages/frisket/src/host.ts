@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type { Host } from "./core/build.ts";
-import { resolveImport } from "./postcss/resolve.ts";
+import { packageFolderOf, resolveImport } from "./postcss/resolve.ts";
 import { fileOf, NODE_PATHS } from "./rebase.ts";
 
 /** A file as the system resolves it, or resolved as given while nothing is there. */
@@ -20,5 +20,6 @@ export const NODE_HOST: Host = {
   realPath: realPathOf,
   fileOf,
   resolveImport,
+  packageFolderOf,
   readFile: (file) => fs.readFileSync(file, "utf8"),
 };

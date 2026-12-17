@@ -2,7 +2,7 @@
 title: Plugin de PostCSS
 description: Configuración, su lugar antes de postcss-import, una hoja de estilos Sass, Less o Stylus, las reglas de orden de los imports que impone y lo que lee en cada ejecución.
 order: 5
-source: ebf9da668ced5bdb3f0127f885826fbef11fb0c4
+source: 5a55426b79b047536dc54ad4125d54bfc5c4eb15
 ---
 
 # Plugin de PostCSS
@@ -164,7 +164,7 @@ Cada error apunta a la línea del import, igual que PostCSS informa de un error 
 
 El plugin lee cada archivo bajo el directorio de trabajo, según las reglas de [Cómo se encuentran las clases](./finding-classes.md#los-plugins), y los archivos que nombra `content`, cada entrada leída de forma relativa al directorio de trabajo. Ejecuta tu build desde la raíz del proyecto: para el plugin, el proyecto es el directorio de trabajo.
 
-En cada ejecución, y por cada hoja de estilos que el plugin modifica, vuelve a enumerar los archivos del proyecto, pero solo lee los que cambiaron desde la última vez que los leyó, por su tamaño y su fecha de modificación, y los archivos creados desde entonces. Un archivo cambiado en los dos segundos anteriores a que el plugin lo leyera se vuelve a leer en la siguiente ejecución, ya que el reloj de un sistema de archivos puede no reflejar una segunda edición tan rápida. Cuando cambia una hoja de estilos de `css(file)`, el plugin vuelve a leer todos los archivos, ya que la hoja de estilos decide qué palabras son clases.
+En cada ejecución, y por cada hoja de estilos que el plugin modifica, vuelve a enumerar los archivos del proyecto, pero solo lee los que cambiaron desde la última vez que los leyó, por su tamaño y su fecha de modificación, y los archivos creados desde entonces. Un archivo cambiado en los dos segundos anteriores a que el plugin lo leyera se vuelve a leer en la siguiente ejecución, ya que el reloj de un sistema de archivos puede no reflejar una segunda edición tan rápida. Cuando una hoja de estilos de `css(file)` cambia las clases que define, el plugin vuelve a leer todos los archivos, ya que ellas deciden qué palabras son clases; un cambio que las deja como estaban, como un color nuevo, no vuelve a leer ningún archivo.
 
 No tiene una carpeta de salida del build que dejar fuera, como sí la tiene el plugin de Vite. Si la salida de tu build está dentro del proyecto y no en `.gitignore`, sus clases se leen y sus reglas se conservan. Añádela a `.gitignore`.
 
@@ -186,11 +186,13 @@ Los demás detienen el procesamiento de la hoja de estilos:
 - sin `config`, un archivo de configuración que no pasa una de las comprobaciones de arriba, nombrado por el archivo, como `frisket/postcss: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?`;
 - sin `config`, un archivo de configuración que exporta una lista, como `frisket/postcss: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ sources: [...] }).`;
 - los dos errores de orden de los imports de arriba;
-- una hoja de estilos de `css(file)` que no se puede leer, como `frisket/postcss: cannot read ./app/global.scss: ENOENT: …`. El plugin comprueba cada archivo de la lista en su primera ejecución, también uno Sass, Less o Stylus, así que una errata en `sources` detiene el build aunque ninguna hoja de estilos importe el archivo, como en las demás vías. Después de un fallo lo vuelve a comprobar en la siguiente ejecución, así que crear el archivo no requiere reiniciar. `css(file, { text })` no lee ningún archivo, así que no se comprueba. Una ruta que empieza por un nombre en lugar de `./`, `../` o `/` añade una pista, como `frisket/postcss: cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …`, ya que un nombre de paquete en `css()` se lee como una carpeta del proyecto;
+- una hoja de estilos de `css(file)` que no se puede leer, como `frisket/postcss: cannot read ./app/global.scss: ENOENT: …`. El plugin comprueba cada archivo de la lista en su primera ejecución, también uno Sass, Less o Stylus, así que una errata en `sources` detiene el build aunque ninguna hoja de estilos importe el archivo, como en las demás vías. Después de un fallo lo vuelve a comprobar en la siguiente ejecución, así que crear el archivo no requiere reiniciar. `css(file, { text })` no lee ningún archivo, así que no se comprueba. Una ruta que empieza por un nombre en lugar de `./`, `../` o `/` añade una pista cuando `node_modules` contiene ese archivo, como `frisket/postcss: cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …`, ya que un nombre de paquete en `css()` se lee como una carpeta del proyecto;
 - `frisket/postcss: cannot write the report /home/me/app/dist/frisket.json: …`, seguido del motivo, cuando `report` nombra un archivo que no puede escribir;
 - `frisket/postcss: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the working directory.`, o una causa más probable, como en [Solución de problemas](./troubleshooting.md#una-entrada-de-content-no-coincide-con-ningún-archivo);
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;
 - un `@compose` que no se puede expandir, como `frisket/postcss: src/app.css:4: no source composes "btn"`, que enumera [Componer clases](./composing.md#errores);
+- una hoja de estilos anidada más de 1000 niveles, como `frisket/postcss: src/app.css:1002: nests more than 1000 levels deep`, que explica [Solución de problemas](./troubleshooting.md#una-hoja-de-estilos-anida-demasiados-niveles);
+- un selector anidado de más de 1 000 000 caracteres con los de sus padres escritos dentro, como `frisket/postcss: src/app.css:18: a nested selector, with its parents written in, passes 1,000,000 characters`, que explica [Solución de problemas](./troubleshooting.md#un-selector-anidado-es-demasiado-largo);
 - un source que falla, nombrado en el mensaje.
 
 ## Siguiente

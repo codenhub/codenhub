@@ -72,6 +72,31 @@ describe("frisket/browser", () => {
     expect(kept).toContain("url(img/a.png)");
   });
 
+  it("takes the config's output when it is given none, and its own over the config's", async () => {
+    const sources = [css("src/vendor/widgets.css", { text: ".a{background:url(img/a.png)}" })];
+    const files = [page('<b class="a">')];
+
+    const { css: configured } = await build({ sources, output: "dist/app.css" }, { files });
+    const { css: own } = await build({ sources, output: "dist/app.css" }, { files, output: "app.css" });
+
+    expect(configured).toContain("url(../src/vendor/img/a.png)");
+    expect(own).toContain("url(./src/vendor/img/a.png)");
+  });
+
+  it.each(["dist/", "dist\\"])(
+    "refuses an output of %j, given or in the config, which names a folder",
+    async (output) => {
+      const sources = [css("src/vendor/widgets.css", { text: ".a{background:url(img/a.png)}" })];
+      const files = [page('<b class="a">')];
+      const refused = new TypeError(
+        `build(): output ${output} is a folder, not a file; name the stylesheet's file, as ${output}app.css.`,
+      );
+
+      await expect(build({ sources, output }, { files })).rejects.toThrow(refused);
+      await expect(build({ sources }, { files, output })).rejects.toThrow(refused);
+    },
+  );
+
   it("reads a file by the language its path names, and with the config's readers", async () => {
     const { css: trimmed } = await build(
       {
@@ -111,6 +136,31 @@ describe("frisket/browser", () => {
     await expect(
       build({ sources: [css("a.css", { text: ".a{}" })] }, { files: [page("")], ...option } as never),
     ).rejects.toThrow(new TypeError(message));
+  });
+
+  it.each([
+    [{ Files: [] }, 'build(): unknown option "Files"; did you mean "files"?'],
+    [{ purge: true }, 'build(): unknown option "purge"; build() takes files and output.'],
+  ])("refuses the unknown option %j", async (option, message) => {
+    await expect(
+      build({ sources: [css("a.css", { text: ".a{}" })] }, { files: [page("")], ...option } as never),
+    ).rejects.toThrow(new TypeError(message));
+  });
+
+  it("takes an option it knows given as undefined", async () => {
+    await expect(
+      build(
+        { sources: [css("a.css", { text: ".a{color:red}" })] },
+        { files: [page('<b class="a">')], output: undefined },
+      ),
+    ).resolves.toMatchObject({ css: "/*! frisket */\n.a {\n  color: red;\n}\n" });
+  });
+
+  it.each([
+    [{ txt: ".a{}" }, 'css(): unknown option "txt"; did you mean "text"?'],
+    [{ text: ".a{}", body: "" }, 'css(): unknown option "body"; css() takes text.'],
+  ])("refuses css() the unknown option %j", (options, message) => {
+    expect(() => css("a.css", options as never)).toThrow(new TypeError(message));
   });
 
   it("refuses a key no configuration holds", async () => {
@@ -243,6 +293,53 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
     );
   });
 
+  it.each([
+    [
+      '@import url("a.css") layer(base) supports(display: grid);',
+      "@supports (display: grid) {\n  @layer base {\n    .btn {\n      color: red;\n    }\n  }\n}\n",
+    ],
+    ['@import "a.css" screen ;', "@media screen {\n  .btn {\n    color: red;\n  }\n}\n"],
+    ["@import url( ./a.css ) print\n;", "@media print {\n  .btn {\n    color: red;\n  }\n}\n"],
+  ])("reads what %s names and the conditions it sets", async (statement, wrapped) => {
+    const a = css("src/a.css", { text: ".btn{color:red}.unused{color:blue}" });
+    const app = css("src/app.css", { text: `${statement}.card{padding:0}` });
+    const { css: built } = await build({ sources: [a, app] }, { files });
+
+    expect(built).toBe(`/*! frisket */\n${wrapped}.card {\n  padding: 0;\n}\n`);
+  });
+
+  it("reads a supports() condition that holds a character outside the Basic Multilingual Plane", async () => {
+    const app = css("src/app.css", {
+      text: '@import "./vendor.css" supports(content: "\u{1F600}") print;.card{padding:0}',
+    });
+    const { css: built } = await build({ sources: [vendor, app] }, { files });
+
+    expect(built).toBe(
+      '/*! frisket */\n@media print {\n  @supports (content: "\u{1F600}") {\n    .btn {\n      color: red;\n    }\n  }\n}\n.card {\n  padding: 0;\n}\n',
+    );
+  });
+
+  it("reads an import past long runs of whitespace in linear time", async () => {
+    for (const space of [" ", "\t", "\n"]) {
+      const spaces = space.repeat(200_000);
+      const wrapped = css("src/app.css", {
+        text: `@import url(${spaces}./vendor.css${spaces})${spaces}print${spaces};.card{padding:0}`,
+      });
+      const unread = css("src/app.css", { text: `@import url("./vendor.css"${spaces}x);.card{padding:0}` });
+      const start = performance.now();
+      // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
+      const { css: built } = await build({ sources: [vendor, wrapped] }, { files });
+      // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
+      const { css: left } = await build({ sources: [unread] }, { files });
+
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(built).toBe(
+        "/*! frisket */\n@media print {\n  .btn {\n    color: red;\n  }\n}\n.card {\n  padding: 0;\n}\n",
+      );
+      expect(left).toContain(`@import url("./vendor.css"${spaces}x);`);
+    }
+  }, 10_000);
+
   it("refuses an import after it, which would follow its rules", async () => {
     const app = css("src/app.css", { text: '@import "./vendor.css";@import "./other.css";.card{padding:0}' });
 
@@ -272,5 +369,28 @@ describe("an @import after another source's rules", () => {
     const { css: built } = await build({ sources }, { files: [page('<b class="card">')] });
 
     expect(built).toContain('@import "./other.css";');
+  });
+});
+
+describe("a stylesheet nested more than a thousand levels deep", () => {
+  const files = [page('<b class="a b">')];
+  const trim = (text: string) => build({ sources: [css("app.css", { text })] }, { files });
+
+  it.each([
+    ["rules", `${".a{\n".repeat(3000)}color:red${"}".repeat(3000)}`, 1002],
+    ["at-rules", `${"@media screen{\n".repeat(3000)}.a{color:red}${"}".repeat(3000)}`, 1002],
+    ["rules never closed", ".a{\n".repeat(10_000), 1002],
+    ["selectors in :is()", `${":is(\n".repeat(2000)}.a${")".repeat(2000)}{color:red}`, 1001],
+    ["selectors in :not()", `${".a:not(\n".repeat(4000)}.b${")".repeat(4000)}{color:red}`, 1001],
+  ])("fails for %s, naming the file and the line past the limit", async (_, text, line) => {
+    await expect(trim(text)).rejects.toThrow(`app.css:${line}: nests more than 1000 levels deep`);
+  });
+
+  it.each([
+    ["rules", `${".a{".repeat(1001)}color:red${"}".repeat(1001)}`],
+    ["at-rules", `${"@media screen{".repeat(1000)}.a{color:red}${"}".repeat(1000)}`],
+    ["selectors in :is()", `${":is(".repeat(1000)}.a${")".repeat(1000)}{color:red}`],
+  ])("builds %s nested a thousand levels deep", async (_, text) => {
+    expect((await trim(text)).css).toContain("color: red;");
   });
 });

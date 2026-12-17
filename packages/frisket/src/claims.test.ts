@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { build, css } from "./browser.ts";
 import { checkConfig, shownByKeep } from "./claims.ts";
 
 describe("a plain word in keep", () => {
@@ -100,6 +101,28 @@ describe("braces in keep", () => {
       expect(() => shownByKeep([entry], "config")).toThrow("10,000");
     }
   });
+
+  it("names an entry whose 20,000 braces never close", () => {
+    const entry = "{".repeat(20_000);
+
+    expect(() => shownByKeep([entry], "config")).toThrow(
+      `config: keep holds ${JSON.stringify(entry)}, which has a { that is never closed.`,
+    );
+  });
+
+  it("expands braces nested 5000 deep", () => {
+    const { classes } = shownByKeep([`.x-${"{a,".repeat(5000)}b${"}".repeat(5000)}`], "config");
+
+    expect([...classes]).toEqual(["x-a", "x-b"]);
+  });
+
+  it("limits braces nested 20,000 deep", () => {
+    const entry = `.x-${"{a,".repeat(20_000)}b${"}".repeat(20_000)}`;
+
+    expect(() => shownByKeep([entry], "config")).toThrow(
+      `config: keep holds ${JSON.stringify(entry)}, which gives more than 10,000 names.`,
+    );
+  });
 });
 
 describe("braces in keep, literally", () => {
@@ -176,4 +199,33 @@ describe("a configuration's keys", () => {
       }),
     ).not.toThrow();
   });
+});
+
+describe("a configuration's content", () => {
+  const source = { name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" };
+
+  it.each([[["index.html", ""]], [["  "]]])("fails on %j, which holds an empty entry", (content) => {
+    expect(() =>
+      checkConfig({ sources: [source], content }, "frisket.config.mjs", "export default { sources: [...] }", () => []),
+    ).toThrow("frisket.config.mjs: content holds an empty entry; remove it or name a path or glob.");
+  });
+});
+
+describe("the report of a stylesheet's rules nested a thousand deep", () => {
+  it("lists each rule it drops within five seconds", async () => {
+    const text = `${".x{".repeat(1000)}color:red;${".l{color:red}".repeat(500)}${"}".repeat(1000)}`;
+    const start = performance.now();
+    const { css: trimmed, report } = await build(
+      { sources: [css("nested.css", { text })] },
+      { files: [{ path: "views/page.html", text: '<b class="y">' }] },
+    );
+
+    expect(performance.now() - start).toBeLessThan(5000);
+    expect(trimmed).toBe("/*! frisket */\n");
+    expect(report.summary).toBe("Dropped 1500 selectors.");
+    expect(report.selectors).toEqual([
+      ...Array.from({ length: 500 }, () => ({ source: "nested.css", selector: ".l", missing: [".x", ".l"] })),
+      ...Array.from({ length: 1000 }, () => ({ source: "nested.css", selector: ".x", missing: [".x"] })),
+    ]);
+  }, 20_000);
 });

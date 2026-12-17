@@ -56,6 +56,27 @@ describe("dropUnreferenced", () => {
     expect(dropped).toEqual([{ kind: "keyframes", name: "pulse" }]);
   });
 
+  it("reads a keyframes name without the spaces around it", () => {
+    const css = `@keyframes spin   {to{opacity:0}}@keyframes\t"fade" \t{to{opacity:1}}@keyframes pulse\n{50%{opacity:.5}}.s{animation:spin 1s,fade 2s}`;
+    const { sheets, dropped } = dropUnreferenced([css], none, []);
+
+    expect(sheets).toEqual([
+      `@keyframes spin   {to{opacity:0}}@keyframes\t"fade" \t{to{opacity:1}}.s{animation:spin 1s,fade 2s}`,
+    ]);
+    expect(dropped).toEqual([{ kind: "keyframes", name: "pulse" }]);
+  });
+
+  it("reads a keyframes name past a long run of whitespace in linear time", () => {
+    for (const space of [" ", "\t"]) {
+      const spaces = space.repeat(100_000);
+      const start = performance.now();
+      const { sheets } = dropUnreferenced([`@keyframes spin${spaces}x{to{opacity:0}}.s{animation:spin 1s}`], none, []);
+
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(sheets).toEqual([".s{animation:spin 1s}"]);
+    }
+  }, 10_000);
+
   it("keeps a property only a kept keyframes rule reads, and drops one only a dropped rule reads", () => {
     const css =
       ":root{--turn:1turn;--fade:0}@keyframes spin{to{transform:rotate(var(--turn))}}@keyframes fade{to{opacity:var(--fade)}}.s{animation:spin 1s}";
@@ -73,6 +94,32 @@ describe("dropUnreferenced", () => {
       '@font-face{font-family:"Open Sans";src:url(a.woff2)}body{font-family:"Open Sans",sans-serif}',
     ]);
   });
+
+  it("reads a font face's family without the spaces around it", () => {
+    const css =
+      '@font-face{font-family: "Open Sans"  ;src:url(a.woff2)}@font-face{font-family:Lobster \t\n;src:url(b.woff2)}body{font-family:"Open Sans",sans-serif}';
+    const { sheets, dropped } = dropUnreferenced([css], none, []);
+
+    expect(sheets).toEqual([
+      '@font-face{font-family: "Open Sans"  ;src:url(a.woff2)}body{font-family:"Open Sans",sans-serif}',
+    ]);
+    expect(dropped).toEqual([{ kind: "font-face", name: "Lobster" }]);
+  });
+
+  it("reads a font face's family past a long run of whitespace in linear time", () => {
+    for (const space of [" ", "\t", "\n"]) {
+      const spaces = space.repeat(200_000);
+      const start = performance.now();
+      const { sheets } = dropUnreferenced(
+        [`@font-face{font-family:Gone${spaces}x;src:url(a.woff2)}.a{color:red}`],
+        none,
+        [],
+      );
+
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(sheets).toEqual([".a{color:red}"]);
+    }
+  }, 10_000);
 
   it("drops an @property nothing reads", () => {
     const css =

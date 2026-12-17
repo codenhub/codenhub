@@ -25,6 +25,63 @@ export type Node =
   | { kind: "block"; prelude: string; body: string; isRule: boolean };
 
 const GROUPS = new Set(["@media", "@supports", "@layer", "@container", "@scope", "@starting-style"]);
+/** How many levels a stylesheet nests: blocks, rules and at-rules alike, and on their own the selectors in one another's parentheses. */
+export const MAX_DEPTH = 1000;
+/** How many characters a nested selector may hold with its parents written in, as it matches. */
+export const MAX_SELECTOR_LENGTH = 1_000_000;
+
+const TOO_LONG = `a nested selector, with its parents written in, passes ${MAX_SELECTOR_LENGTH.toLocaleString("en-US")} characters`;
+
+/**
+ * A stylesheet that nests more than {@link MAX_DEPTH} levels deep, or whose nested selector, with its
+ * parents written in, passes {@link MAX_SELECTOR_LENGTH} characters, with the line where it passes the limit.
+ */
+export class NestingError extends Error {
+  readonly line: number;
+  readonly #problem: string;
+
+  constructor(line: number, problem = `nests more than ${MAX_DEPTH} levels deep`) {
+    super(`line ${line}: ${problem}`);
+    this.line = line;
+    this.#problem = problem;
+  }
+
+  /** The error naming `file`, as other stylesheet errors do: `app.css:1002: …`. */
+  in(file: string): Error {
+    return new Error(`${file}:${this.line}: ${this.#problem}`, { cause: this });
+  }
+}
+
+/* A nested selector that would pass MAX_SELECTOR_LENGTH, with where its rule's selector starts in
+   the text the walk's tree was read from, which `locate` makes a line once the walk fails. */
+class SelectorLengthError extends Error {
+  readonly at: number;
+
+  constructor(at: number) {
+    super(TOO_LONG);
+    this.at = at;
+  }
+}
+
+/**
+ * Runs `walk` over a tree read from text, where a nested selector that passes
+ * {@link MAX_SELECTOR_LENGTH} characters fails as a {@link NestingError} on the line `lineOf` gives for
+ * the offset of its rule, naming `file`, when given, as in `app.css:18: …`.
+ */
+export function locate<T>(walk: () => T, lineOf: (at: number) => number, file?: string): T {
+  try {
+    return walk();
+  } catch (error) {
+    if (!(error instanceof SelectorLengthError)) {
+      throw error;
+    }
+
+    const nesting = new NestingError(lineOf(error.at), TOO_LONG);
+
+    throw file === undefined ? nesting : nesting.in(file);
+  }
+}
+
 export const IDENT = /^(?:\\[0-9a-fA-F]{1,6}\s?|\\.|[\w-]|\P{ASCII})+/u;
 /** The classes a project uses: anything that answers whether a class name is one of them. */
 export interface ClassSet {
@@ -76,6 +133,8 @@ interface Judge {
   // For a judge that records what is missing: forgets what was recorded since `at`, once an `:is()` matched without it.
   readonly forgetSince?: (at: number) => void;
   readonly recorded?: () => number;
+  // For a judge that records: judges `selector` by `judgeIt` the first time, and each time after records what that recorded.
+  readonly recall?: (selector: string, judgeIt: () => boolean) => boolean;
 }
 
 const byClasses = (used: ClassSet, inside?: Inside): Judge => ({ class: (name) => used.has(name), inside });
@@ -124,7 +183,12 @@ function skipInert(css: string, index: number): number {
    starts there. CSS reads it as one token to its `)`, so a brace inside, as in an
    inline SVG, opens no block. A quoted one is a function holding a string. */
 function endOfUnquotedUrl(css: string, index: number): number {
-  if (!/^url\(\s*[^\s"')]/i.test(css.slice(index, index + 64)) || /[\w\\-]/.test(css[index - 1] ?? "")) {
+  // Every character a scan passes comes here, so the first is read before anything is sliced.
+  if (
+    (css[index] !== "u" && css[index] !== "U") ||
+    !/^url\(\s*[^\s"')]/i.test(css.slice(index, index + 64)) ||
+    /[\w\\-]/.test(css[index - 1] ?? "")
+  ) {
     return index;
   }
   for (let i = index + 4; i < css.length; i++) {
@@ -194,6 +258,66 @@ export function unclosedBlockLines(css: string): number[] {
   });
 }
 
+/* Where `css` from `start` to `end` first nests more than MAX_DEPTH levels
+   deep, or none: the `{` of a block inside more than MAX_DEPTH others, or the
+   bracket of a prelude, as a selector, that opens one more than MAX_DEPTH deep
+   in the same prelude. It reads brackets as `findTop` does, so a prelude is
+   what `parse` reads as one, and a custom property's braces open no block. */
+function tooDeepAt(css: string, start: number, end: number): number | undefined {
+  let blocks = 0;
+  // The brackets open since the last block opened, and where the prelude they stand in started.
+  let brackets = 0;
+  let from = start;
+  // A bracket past the limit, which fails once its prelude opens a block.
+  let past: number | undefined;
+
+  for (let i = start; i < end; i++) {
+    const next = skipInert(css, i);
+
+    if (next !== i) {
+      i = next - 1;
+      continue;
+    }
+
+    const char = css[i]!;
+
+    if (char === "\\") {
+      i++;
+    } else if (
+      char === "(" ||
+      char === "[" ||
+      (char === "{" && (brackets > 0 || CUSTOM_PROPERTY.test(css.slice(from, Math.min(from + 256, i)))))
+    ) {
+      brackets++;
+      if (brackets > MAX_DEPTH) {
+        past ??= i;
+      }
+    } else if (brackets > 0 && (char === ")" || char === "]" || char === "}")) {
+      brackets--;
+    } else if (char === "{") {
+      if (past !== undefined) {
+        return past;
+      }
+      if (blocks > MAX_DEPTH) {
+        return i;
+      }
+      blocks++;
+      from = i + 1;
+    } else if (brackets === 0 && (char === "}" || char === ";")) {
+      blocks -= char === "}" && blocks > 0 ? 1 : 0;
+      past = undefined;
+      from = i + 1;
+    }
+  }
+
+  return undefined;
+}
+
+/** The line of `css` that `index` falls on, counted as {@link unclosedBlockLines} counts it. */
+export function lineAt(css: string, index: number): number {
+  return css.slice(0, index).split(/\r\n?|\n|\f/).length;
+}
+
 /** Splits `text` at each `separator` outside brackets, strings, and comments, as a selector list at its commas. */
 export function splitTop(text: string, separator: string): string[] {
   const parts: string[] = [];
@@ -211,7 +335,9 @@ export function splitTop(text: string, separator: string): string[] {
 
 /**
  * Reads a stylesheet into a tree, a nested rule kept in its parent's body as
- * text. {@link serialize} writes it back to the same bytes.
+ * text. {@link serialize} writes it back to the same bytes. A stylesheet that
+ * nests more than 1,000 levels deep fails, naming the line where it passes the
+ * limit.
  *
  * @param css - The stylesheet.
  * @param start - Where to start reading, `0` by default.
@@ -219,6 +345,25 @@ export function splitTop(text: string, separator: string): string[] {
  * @returns The stylesheet's top-level nodes, in order.
  */
 export function parse(css: string, start = 0, end = css.length): Node[] {
+  const at = tooDeepAt(css, start, end);
+
+  if (at !== undefined) {
+    throw new NestingError(lineAt(css, at));
+  }
+
+  return parseBetween(css, start, end);
+}
+
+/** {@link parse} of the stylesheet `file`, which a {@link NestingError} it fails with then names, as in `app.css:1002: …`. */
+export function parseFile(file: string, css: string): Node[] {
+  try {
+    return parse(css);
+  } catch (error) {
+    throw error instanceof NestingError ? error.in(file) : error;
+  }
+}
+
+function parseBetween(css: string, start: number, end: number): Node[] {
   const nodes: Node[] = [];
   let index = start;
 
@@ -256,7 +401,7 @@ export function parse(css: string, start = 0, end = css.length): Node[] {
     const atRule = /^\s*(@[\w-]+)/.exec(prelude)?.[1];
 
     if (atRule !== undefined && GROUPS.has(atRule)) {
-      nodes.push({ kind: "group", prelude, children: parse(css, open + 1, close) });
+      nodes.push({ kind: "group", prelude, children: parseBetween(css, open + 1, close) });
     } else {
       nodes.push({ kind: "block", prelude, body: css.slice(open + 1, close), isRule: atRule === undefined });
     }
@@ -408,16 +553,61 @@ export function unescapeIdent(raw: string): string {
  * Says whether a selector can match in markup whose classes are all in `used`.
  * Every class the selector requires has to be there. A class inside `:not()` is
  * never required, and of the selectors inside `:is()`, `:where()`, and `:has()`
- * one is enough. `onClass`, when given, is told every class name it reads.
+ * one is enough. `onClass`, when given, is told every class name it reads. A
+ * selector inside more than 1,000 parentheses fails, as {@link parse} does.
  */
 export function canMatch(selector: string, used: ClassSet, onClass?: (name: string) => void): boolean {
+  // The selector as the prelude of a rule, whose block is where a prelude too deep fails.
+  const at = tooDeepAt(`${selector}{`, 0, selector.length + 1);
+
+  if (at !== undefined) {
+    throw new NestingError(lineAt(selector, at));
+  }
+
   return matches(selector, byClasses(used), onClass);
 }
+
+/* What `matches` answered a judge that records nothing, for each selector it
+   judged without `onClass` or `isThorough`, so a nested rule's parent, which
+   every selector nested in it repeats inside `:is()`, is judged once rather
+   than once for each level below it. */
+const answers = new WeakMap<Judge, Map<string, boolean>>();
 
 /* `isThorough` judges every name even once one is missing, so a judge that
    records sees them all. A judge that records keeps none of the names of a
    selector that can never match, since no name it lacks would make it match. */
 function matches(selector: string, judge: Judge, onClass?: (name: string) => void, isThorough = false): boolean {
+  if (onClass === undefined && isThorough && judge.recall !== undefined) {
+    return judge.recall(selector, () => judged(selector, judge, undefined, true));
+  }
+  if (onClass !== undefined || isThorough || judge.recorded !== undefined) {
+    return judged(selector, judge, onClass, isThorough);
+  }
+
+  const known = answers.get(judge);
+  const answer = known?.get(selector);
+
+  if (answer !== undefined) {
+    return answer;
+  }
+
+  const isMatch = judged(selector, judge, undefined, false);
+
+  if (known === undefined) {
+    answers.set(judge, new Map([[selector, isMatch]]));
+  } else {
+    known.set(selector, isMatch);
+  }
+
+  return isMatch;
+}
+
+function judged(
+  selector: string,
+  judge: Judge,
+  onClass: ((name: string) => void) | undefined,
+  isThorough: boolean,
+): boolean {
   const at = judge.recorded?.();
   const isMatch = matchesNames(selector, judge, onClass, isThorough);
 
@@ -497,12 +687,17 @@ function matchesNames(
         const branches = splitTop(argument, ",");
 
         if (ANY_OF.has(pseudo[1]!)) {
-          // Every branch is read even after one matches, so `onClass` sees them all.
+          /* Every branch is read even after one matches, so `onClass` sees them
+             all, in a loop rather than `map()`, so each level of a deeply nested
+             parent takes fewer frames of the stack. */
           const at = judge.recorded?.();
-          const results = branches.map((branch) => matches(branch, judge, onClass, isThorough));
+          let isAnyMatch = false;
 
-          isMatch &&= results.includes(true);
-          if (results.includes(true) && at !== undefined) {
+          for (const branch of branches) {
+            isAnyMatch = matches(branch, judge, onClass, isThorough) || isAnyMatch;
+          }
+          isMatch &&= isAnyMatch;
+          if (isAnyMatch && at !== undefined) {
             judge.forgetSince?.(at);
           }
         } else if (onClass !== undefined) {
@@ -894,31 +1089,79 @@ export function namesIn(selector: string, isReadingAll = false): SelectorName[] 
  * them and as the report lists them.
  */
 export function missingFrom(selector: string, classes: ClassSet, found: Found): string[] {
-  return missingIn(selector, { ...byFound(found), ...byClasses(classes, found.inside) });
+  return missingFinder(classes, found)(selector);
+}
+
+/**
+ * {@link missingFrom} for each selector it is given, judging a selector once for all of them,
+ * so a nested rule's parent, which every selector nested in it repeats, is not judged again for
+ * each rule it holds.
+ */
+export function missingFinder(classes: ClassSet, found: Found): (selector: string) => string[] {
+  const judge = { ...byFound(found), ...byClasses(classes, found.inside) };
+
+  return (selector) => missingIn(selector, judge);
 }
 
 /**
  * Tells `visit` each selector of every style rule in the tree, as written, and as it matches: a
- * nested selector with its parent's in place of `&`.
+ * nested selector with its parent's in place of `&`. `start` gives where the tree starts in the
+ * text it was read from, for a nested selector too long, which fails there.
  */
 export function eachSelector(
   nodes: readonly Node[],
   visit: (selector: string, resolved: string) => void,
   parent?: string,
+  start: () => number = () => 0,
 ): void {
-  for (const node of nodes) {
+  for (const [index, node] of nodes.entries()) {
     if (node.kind === "group") {
-      eachSelector(node.children, visit, parent);
+      eachSelector(node.children, visit, parent, bodyStart(node, startOf(nodes, index, start)));
     } else if (node.kind === "block" && node.isRule) {
       const selectors = splitTop(node.prelude, ",");
-      const resolved = parent === undefined ? selectors : selectors.map((selector) => resolveNesting(selector, parent));
+      const resolved = resolveAll(selectors, node, parent, startOf(nodes, index, start));
 
-      selectors.forEach((selector, index) => visit(selector.trim(), resolved[index]!));
+      selectors.forEach((selector, position) => visit(selector.trim(), resolved[position]!));
       if (hasNested(node.body)) {
-        eachSelector(parse(node.body), visit, `:is(${resolved.join(",")})`);
+        eachSelector(
+          parse(node.body),
+          visit,
+          `:is(${resolved.join(",")})`,
+          bodyStart(node, startOf(nodes, index, start)),
+        );
       }
     }
   }
+}
+
+/* Where the node at `index` of `nodes` starts in the text a walk's tree was read from, given
+   `start`, where `nodes` start. A walk counts it only once it fails, as serializing the nodes
+   before it costs. */
+function startOf(nodes: readonly Node[], index: number, start: () => number): () => number {
+  return () => start() + serialize(nodes.slice(0, index)).length;
+}
+
+// Where the body of the block that starts at `start` starts, past its prelude and `{`.
+function bodyStart(node: { prelude: string }, start: () => number): () => number {
+  return () => start() + node.prelude.length + 1;
+}
+
+/* A style rule's `selectors`, each as it matches nested in `parent`, or as written at the top
+   level. One that would pass MAX_SELECTOR_LENGTH fails at the rule, which starts at `start`, past
+   the whitespace before its selector. */
+function resolveAll(
+  selectors: readonly string[],
+  rule: { prelude: string },
+  parent: string | undefined,
+  start: () => number,
+): readonly string[] {
+  if (parent === undefined) {
+    return selectors;
+  }
+
+  const at = (): number => start() + rule.prelude.length - rule.prelude.trimStart().length;
+
+  return selectors.map((selector) => resolveNesting(selector, parent, at));
 }
 
 /** Whether a style rule's body holds a nested rule or at-rule, rather than declarations alone. */
@@ -951,11 +1194,20 @@ const CUSTOM_PROPERTY = /^\s*--(?:[\w-]|\\[^\n]|\P{ASCII})*\s*:/u;
 const NESTING = /(?<!\\)((?:\\\\)*)&/g;
 
 /* A nested selector as it matches: `&` is the parent's selector, and a
-   selector with no `&` is read as a descendant of it, as CSS Nesting reads it. */
-function resolveNesting(selector: string, parent: string): string {
-  const resolved = selector.replace(NESTING, (_, backslashes: string) => `${backslashes}${parent}`);
+   selector with no `&` is read as a descendant of it, as CSS Nesting reads it.
+   One that would pass MAX_SELECTOR_LENGTH fails at `at()` before it is written:
+   selector lists nested in one another double its length at each level. */
+function resolveNesting(selector: string, parent: string, at: () => number): string {
+  const nesting = selector.match(NESTING)?.length ?? 0;
+  const length = nesting === 0 ? parent.length + 1 + selector.length : selector.length + nesting * (parent.length - 1);
 
-  return resolved === selector ? `${parent} ${selector}` : resolved;
+  if (length > MAX_SELECTOR_LENGTH) {
+    throw new SelectorLengthError(at());
+  }
+
+  return nesting === 0
+    ? `${parent} ${selector}`
+    : selector.replace(NESTING, (_, backslashes: string) => `${backslashes}${parent}`);
 }
 
 const KEEP_COMMENT = /^\s*\/\*([\s\S]*)\*\/$/;
@@ -1054,14 +1306,17 @@ export function eachKeepComment(
     if (by !== undefined && !isInsideKept) {
       const [comment, at] = commentAt(by);
 
-      eachSelector([node], (selector, resolved) => visit.kept(selector, resolved, comment, at), parent);
+      eachSelector(
+        [node],
+        (selector, resolved) => visit.kept(selector, resolved, comment, at),
+        parent,
+        () => starts[index]!,
+      );
     }
     if (node.kind === "group") {
       eachKeepComment(node.children, visit, parent, starts[index]! + node.prelude.length + 1, isKept);
     } else if (node.kind === "block" && node.isRule && hasNested(node.body)) {
-      const resolved = splitTop(node.prelude, ",").map((selector) =>
-        parent === undefined ? selector : resolveNesting(selector, parent),
-      );
+      const resolved = resolveAll(splitTop(node.prelude, ","), node, parent, () => starts[index]!);
 
       eachKeepComment(
         parse(node.body),
@@ -1100,10 +1355,15 @@ function isHollow(node: Node): boolean {
  * variant's rules, which come after the layer's first block. A nested rule is
  * judged with its parent's selector in place of `&`, a parent that keeps a
  * nested rule keeps its whole selector list, whose specificity `&` takes, and
- * a parent left with neither a declaration nor a nested rule goes.
+ * a parent left with neither a declaration nor a nested rule goes. A nested
+ * selector that passes 1,000,000 characters with its parents written in fails,
+ * naming the line of its rule.
  */
 export function purge(nodes: readonly Node[], used: ClassSet): Node[] {
-  return purgeIn(nodes, byClasses(used), undefined);
+  return locate(
+    () => purgeIn(nodes, byClasses(used), undefined),
+    (at) => lineAt(serialize(nodes), at),
+  );
 }
 
 /**
@@ -1126,7 +1386,10 @@ export function trimFound(
  * the report.
  */
 export function purgeReporting(nodes: readonly Node[], used: ClassSet, onDrop?: OnDrop, edits?: Edits): Node[] {
-  return purgeIn(nodes, byClasses(used), undefined, onDrop, edits);
+  return locate(
+    () => purgeIn(nodes, byClasses(used), undefined, onDrop, edits),
+    (at) => lineAt(serialize(nodes), at),
+  );
 }
 
 /**
@@ -1151,6 +1414,16 @@ export function purgeWithin(
  */
 export type OnDrop = (selector: string, missing: readonly string[], resolved: string) => void;
 
+// What judging a selector recorded: whether it matched, and the names it lacks, once each.
+interface Recalled {
+  readonly isMatch: boolean;
+  readonly names: readonly string[];
+}
+
+/* What `missingIn` recorded for each judge's selectors, so a parent that the
+   selectors nested in it repeat is judged once for all the rules it holds. */
+const recalled = new WeakMap<Judge, Map<string, Recalled>>();
+
 // The names in `selector` that `judge` does not find, as a selector writes them.
 function missingIn(selector: string, judge: Judge): string[] {
   const missing: string[] = [];
@@ -1165,23 +1438,82 @@ function missingIn(selector: string, judge: Judge): string[] {
 
       return isFound;
     };
+  const known = recalled.get(judge) ?? new Map<string, Recalled>();
   const recording: Judge = {
     inside: judge.inside,
     recorded: () => missing.length,
     forgetSince: (at) => missing.splice(at),
+    recall(branch, judgeIt) {
+      /* A selector `judge` matched lacks nothing: each name it judges was
+         found, and what one branch of an `:is()` lacks another one has. */
+      if (answers.get(judge)?.get(branch) === true) {
+        return true;
+      }
+
+      const answer = known.get(branch);
+
+      if (answer !== undefined) {
+        for (const name of answer.names) {
+          missing.push(name);
+        }
+
+        return answer.isMatch;
+      }
+
+      const at = missing.length;
+      const isMatch = judgeIt();
+
+      known.set(branch, { isMatch, names: [...new Set(missing.slice(at))] });
+
+      return isMatch;
+    },
     ...(judge.class && { class: noting("class", classSelector) }),
     ...(judge.element && { element: noting("element", (name) => name) }),
     ...(judge.id && { id: noting("id", (name) => `#${name}`) }),
     ...(judge.attribute && { attribute: noting("attribute", (name) => `[${name}]`) }),
   };
 
+  recalled.set(judge, known);
+  /* The selectors in parentheses are judged first, innermost first, so judging
+     a nested rule's parent, which holds its own parent inside `:is()`, finds
+     that one judged and does not descend a level for each rule around it. */
+  for (const inner of known.has(selector) ? [] : innermostFirst(selector)) {
+    matches(inner, recording, undefined, true);
+    missing.length = 0;
+  }
   // Every name is judged, so the ones a selector inside `:is()` lacks are seen too.
   matches(selector, recording, undefined, true);
 
   return [...new Set(missing)];
 }
 
-// `parent` is the selector of the style rule the nodes are nested in, as `:is(…)`, and none at the top level.
+// The selectors of each parenthesized argument in `selector`, those inside an argument before it.
+function innermostFirst(selector: string): string[] {
+  const opens: number[] = [];
+  const inner: string[] = [];
+
+  for (let i = 0; i < selector.length; i++) {
+    const next = skipInert(selector, i);
+
+    if (next !== i) {
+      i = next - 1;
+    } else if (selector[i] === "\\") {
+      i++;
+    } else if (selector[i] === "(") {
+      opens.push(i + 1);
+    } else if (selector[i] === ")" && opens.length > 0) {
+      for (const branch of splitTop(selector.slice(opens.pop(), i), ",")) {
+        inner.push(branch);
+      }
+    }
+  }
+
+  return inner;
+}
+
+/* `parent` is the selector of the style rule the nodes are nested in, as `:is(…)`, and none at the
+   top level. `offset` is where the nodes start for `edits`, and `start` gives it for a nested
+   selector too long, without `edits` too. */
 function purgeIn(
   nodes: readonly Node[],
   judge: Judge,
@@ -1189,6 +1521,7 @@ function purgeIn(
   onDrop?: OnDrop,
   edits?: Edits,
   offset = 0,
+  start: () => number = () => 0,
 ): Node[] {
   const kept: Node[] = [];
   const keptBy = judge.isReadingKeep ? keptByComment(nodes).keptBy : [];
@@ -1199,13 +1532,21 @@ function purgeIn(
     if (keptBy[index] !== undefined) {
       kept.push(node);
     } else if (node.kind === "group") {
-      const children = purgeIn(node.children, judge, parent, onDrop, edits, offset + node.prelude.length + 1);
+      const children = purgeIn(
+        node.children,
+        judge,
+        parent,
+        onDrop,
+        edits,
+        offset + node.prelude.length + 1,
+        bodyStart(node, startOf(nodes, index, start)),
+      );
 
       if (isLayer(node) ? true : children.some((child) => !isHollow(child))) {
         kept.push({ ...node, children });
       }
     } else if (node.kind === "block" && node.isRule) {
-      const rule = purgeRule(node, judge, parent, onDrop, edits, offset);
+      const rule = purgeRule(node, judge, parent, onDrop, edits, offset, startOf(nodes, index, start));
 
       if (rule !== undefined) {
         kept.push(rule);
@@ -1238,9 +1579,10 @@ function purgeRule(
   onDrop: OnDrop | undefined,
   edits: Edits | undefined,
   offset: number,
+  start: () => number,
 ): (Node & { kind: "block" }) | undefined {
   const selectors = splitTop(node.prelude, ",");
-  const resolved = parent === undefined ? selectors : selectors.map((selector) => resolveNesting(selector, parent));
+  const resolved = resolveAll(selectors, node, parent, start);
   const isMatching = selectors.map((_, index) => matches(resolved[index]!, judge));
   const matching = selectors.filter((_, index) => isMatching[index]);
   // The selectors that cannot match, told to `onDrop` once they are removed.
@@ -1267,6 +1609,7 @@ function purgeRule(
     onDrop,
     edits,
     offset + node.prelude.length + 1,
+    bodyStart(node, start),
   );
   const hasNestedKept = children.some((child) => child.kind !== "statement");
 

@@ -16,7 +16,7 @@ order: 1
 export declare function canMatch(selector: string, used: ClassSet, onClass?: (name: string) => void): boolean;
 ```
 
-Says whether a selector can match in markup whose classes are all in `used`. Every class the selector requires has to be there. A class inside `:not()` is never required, and of the selectors inside `:is()`, `:where()`, and `:has()` one is enough. `onClass`, when given, is told every class name it reads.
+Says whether a selector can match in markup whose classes are all in `used`. Every class the selector requires has to be there. A class inside `:not()` is never required, and of the selectors inside `:is()`, `:where()`, and `:has()` one is enough. `onClass`, when given, is told every class name it reads. A selector inside more than 1,000 parentheses fails, as [`parse`](#parse) does.
 
 ### classesOf
 
@@ -66,7 +66,7 @@ Returns `children` with each rule of `written`, in the order of their keys, befo
 export declare function parse(css: string, start?: number, end?: number): Node[];
 ```
 
-Reads a stylesheet into a tree, a nested rule kept in its parent's body as text. [`serialize`](#serialize) writes it back to the same bytes.
+Reads a stylesheet into a tree, a nested rule kept in its parent's body as text. [`serialize`](#serialize) writes it back to the same bytes. A stylesheet that nests more than 1,000 levels deep fails, naming the line where it passes the limit.
 
 **Parameters**
 
@@ -82,7 +82,7 @@ Reads a stylesheet into a tree, a nested rule kept in its parent's body as text.
 export declare function purge(nodes: readonly Node[], used: ClassSet): Node[];
 ```
 
-Returns the tree without the rules that cannot match `used`. A selector list keeps only its selectors that can. A `@layer` block emptied this way stays, because where it first stands fixes the layer's place in the cascade, unless it is all that is left of a `@media` or `@supports` block: those hold a variant's rules, which come after the layer's first block. A nested rule is judged with its parent's selector in place of `&`, a parent that keeps a nested rule keeps its whole selector list, whose specificity `&` takes, and a parent left with neither a declaration nor a nested rule goes.
+Returns the tree without the rules that cannot match `used`. A selector list keeps only its selectors that can. A `@layer` block emptied this way stays, because where it first stands fixes the layer's place in the cascade, unless it is all that is left of a `@media` or `@supports` block: those hold a variant's rules, which come after the layer's first block. A nested rule is judged with its parent's selector in place of `&`, a parent that keeps a nested rule keeps its whole selector list, whose specificity `&` takes, and a parent left with neither a declaration nor a nested rule goes. A nested selector that passes 1,000,000 characters with its parents written in fails, naming the line of its rule.
 
 ### serialize
 

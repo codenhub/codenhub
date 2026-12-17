@@ -1,4 +1,4 @@
-import { checkConfig, MIN_NODE_MAJOR, type Shown, shownByKeep } from "../claims.ts";
+import { checkConfig, checkContent, MIN_NODE_MAJOR, type Shown, shownByKeep } from "../claims.ts";
 import { splitContent } from "../content.ts";
 import { type LanguageTable, languagesOf } from "../readers.ts";
 import { type CheckedConfig, type Config, listedStylesheets } from "../source.ts";
@@ -60,9 +60,7 @@ function readContentOption(label: string, { content }: Config): readonly string[
   if (!Array.isArray(content) || !content.every((entry) => typeof entry === "string")) {
     throw pluginError(label, `content must be an array of paths or globs, as in content: ["../shared/**/*.html"].`);
   }
-  if (content.some((entry) => entry.trim() === "")) {
-    throw pluginError(label, "content holds an empty entry; remove it or name a path or glob.");
-  }
+  checkContent(content, label);
   try {
     splitContent(content);
   } catch (error) {

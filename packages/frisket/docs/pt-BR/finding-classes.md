@@ -2,7 +2,7 @@
 title: Encontrando classes
 description: Como o frisket lê cada arquivo pela linguagem dele, e uma linguagem sua, quais palavras contam como classes, elementos, ids e atributos, e quais arquivos cada rota lê e ignora.
 order: 2
-source: cd9eba38c2801230fbb2c1fc7b8d8d834fee72dd
+source: 47a551756dde9eab01e93ee299b9113ef52b5be5
 ---
 
 # Encontrando classes
@@ -17,7 +17,7 @@ O `frisket` lê cada arquivo como texto e nunca o executa. Ele escolhe um leitor
 <button class="btn md:btn-lg px-1.5" id="save" data-state="idle">Save</button>
 ```
 
-Isso mostra o elemento `button`, os nomes de atributo `class`, `id` e `data-state`, o id `save` e as palavras de classe `btn`, `md:btn-lg` e `px-1.5`. `Save` e `idle` não mostram nada.
+Isso mostra o elemento `button`, os nomes de atributo `class`, `id` e `data-state`, o id `save` e as palavras de classe `btn`, `md:btn-lg` e `px-1.5`. `idle`, o valor de `data-state`, também conta como palavra de classe, como o valor de qualquer outro atributo mais abaixo, enquanto `Save`, o texto, não mostra nada.
 
 - **Markup** inclui `.html`, `.htm`, `.vue`, `.svelte`, `.astro` e os [templates abaixo](#templates-html). O `:class` do Vue, o `class:active` do Svelte, o `class:list` do Astro e o `[ngClass]` e o `[class.active]` do Angular também contêm classes, e o mesmo vale para o valor de qualquer outro atributo, a menos que o HTML o defina como outra coisa, como `role`, `aria-*`, `href`, `src`, `alt`, `title`, `type` ou `style`, então uma prop de componente como o `enter-active-class` do Vue ou o `enterFrom` do Headless UI mantém as classes dela. O `x-transition:enter` do Alpine contém classes, não script. O `<Transition name="fade">` e o `<TransitionGroup>` do Vue mostram as classes que o Vue monta a partir do nome, como `fade-enter-active` e `fade-leave-to`, ou `v-enter-active` sem nome, e o `<CSSTransition classNames="fade">` do React Transition Group mostra `fade-enter`, `fade-enter-active` e as demais, desde que o nome esteja escrito como texto em vez de definido por código. Uma tag que começa com letra maiúscula num arquivo de componente, como `<DataTable>`, é um componente e não nomeia nenhum elemento. A linha, a célula ou a coluna de uma tabela também mostra o que o navegador adiciona em volta dela, então `<table><tr>` mostra `tbody` e `<col>` mostra `colgroup`. `<script>` é lido como script e `<style>` é ignorado.
 - **Script**: `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx` e `.tsx`. Uma string conta em todos os papéis, já que `"table"` pode ser `createElement("table")` ou `classList.add("table")`. Uma chave de objeto contém uma classe, como em `clsx({ active: isOn })` ou no atalho `clsx({ disabled })`, e o mesmo vale para uma propriedade depois de um ponto, como o `styles.card` de um CSS module. `el.dataset.state` e `el.dataset["state"]` mostram o atributo `data-state`, e algumas propriedades mostram o atributo que definem: `el.hidden` mostra `hidden`, `el.inert` mostra `inert`, `el.className` e `el.classList` mostram `class`, `el.readOnly` mostra `readonly`, `el.popover` mostra `popover`, e uma propriedade ARIA como `el.ariaDisabled` mostra `aria-disabled`. Outras propriedades, como `el.disabled` e `el.checked`, não mostram atributo nenhum, já que uma folha de estilos casa esses estados com `:disabled` e `:checked`. Uma tag JSX é lida como markup, em qualquer um desses arquivos, e o texto entre tags JSX não mostra nada. Comentários, expressões regulares e outros identificadores não mostram nada.

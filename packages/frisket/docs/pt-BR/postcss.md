@@ -2,7 +2,7 @@
 title: Plugin de PostCSS
 description: Configuração, o lugar dele antes do postcss-import, uma folha de estilos Sass, Less ou Stylus, as regras de ordem de import que ele impõe e o que ele lê a cada execução.
 order: 5
-source: ebf9da668ced5bdb3f0127f885826fbef11fb0c4
+source: 5a55426b79b047536dc54ad4125d54bfc5c4eb15
 ---
 
 # Plugin de PostCSS
@@ -164,7 +164,7 @@ Cada erro aponta para a linha do import, como o PostCSS relata um erro de sintax
 
 O plugin lê todos os arquivos sob o diretório de trabalho, pelas regras de [Encontrando classes](finding-classes.md#os-plugins), e os arquivos que o `content` nomeia, cada entrada lida em relação ao diretório de trabalho. Rode o build a partir da raiz do projeto: até onde o plugin sabe, o diretório de trabalho é o projeto.
 
-A cada execução, e para cada folha de estilos que o plugin altera, ele lista de novo os arquivos do projeto, mas só lê os que mudaram desde a última leitura, pelo tamanho e pela data de modificação, e os arquivos criados desde então. Um arquivo alterado nos dois segundos antes de o plugin lê-lo é lido mais uma vez na próxima execução, já que o relógio de um sistema de arquivos pode não registrar uma segunda edição tão rápida. Quando uma folha de estilos de `css(file)` muda, o plugin lê todos os arquivos de novo, já que é a folha de estilos que decide quais palavras são classes.
+A cada execução, e para cada folha de estilos que o plugin altera, ele lista de novo os arquivos do projeto, mas só lê os que mudaram desde a última leitura, pelo tamanho e pela data de modificação, e os arquivos criados desde então. Um arquivo alterado nos dois segundos antes de o plugin lê-lo é lido mais uma vez na próxima execução, já que o relógio de um sistema de arquivos pode não registrar uma segunda edição tão rápida. Quando uma folha de estilos de `css(file)` muda as classes que define, o plugin lê todos os arquivos de novo, já que são elas que decidem quais palavras são classes; uma mudança que as deixa como estavam, como uma cor nova, não lê nenhum arquivo de novo.
 
 Ele não tem uma pasta de saída do build para deixar de fora, como o plugin de Vite tem. Se a saída do seu build está dentro do projeto e não está no `.gitignore`, as classes dela são lidas e as regras delas mantidas. Adicione-a ao `.gitignore`.
 
@@ -186,11 +186,13 @@ As demais interrompem o processamento da folha de estilos:
 - sem `config`, um arquivo de configuração que falha numa das conferências acima, nomeado pelo arquivo, como `frisket/postcss: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?`;
 - sem `config`, um arquivo de configuração que exporta uma lista, como `frisket/postcss: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ sources: [...] }).`;
 - os dois erros de ordem de import acima;
-- uma folha de estilos de `css(file)` que não pode ser lida, como `frisket/postcss: cannot read ./app/global.scss: ENOENT: …`. O plugin confere cada arquivo listado na primeira execução, inclusive um Sass, Less ou Stylus, então um erro de digitação em `sources` para o build mesmo quando nenhuma folha de estilos importa o arquivo, como nas outras rotas. Depois de uma falha, ele confere de novo na próxima execução, então criar o arquivo não exige reiniciar nada. O `css(file, { text })` não lê arquivo, então não é conferido. Um caminho que começa com um nome em vez de `./`, `../` ou `/` acrescenta uma dica, como `frisket/postcss: cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …`, já que um nome de pacote em `css()` é lido como uma pasta do projeto;
+- uma folha de estilos de `css(file)` que não pode ser lida, como `frisket/postcss: cannot read ./app/global.scss: ENOENT: …`. O plugin confere cada arquivo listado na primeira execução, inclusive um Sass, Less ou Stylus, então um erro de digitação em `sources` para o build mesmo quando nenhuma folha de estilos importa o arquivo, como nas outras rotas. Depois de uma falha, ele confere de novo na próxima execução, então criar o arquivo não exige reiniciar nada. O `css(file, { text })` não lê arquivo, então não é conferido. Um caminho que começa com um nome em vez de `./`, `../` ou `/` acrescenta uma dica quando o `node_modules` contém esse arquivo, como `frisket/postcss: cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …`, já que um nome de pacote em `css()` é lido como uma pasta do projeto;
 - `frisket/postcss: cannot write the report /home/me/app/dist/frisket.json: …`, seguido do motivo, quando o `report` nomeia um arquivo que ele não consegue escrever;
 - `frisket/postcss: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the working directory.`, ou uma causa mais provável, como em [Solução de problemas](troubleshooting.md#uma-entrada-de-content-não-corresponde-a-nenhum-arquivo);
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;
 - um `@compose` que não pode ser expandido, como `frisket/postcss: src/app.css:4: no source composes "btn"`, que [Compondo classes](composing.md#erros) lista;
+- uma folha de estilos aninhada além de 1.000 níveis, como `frisket/postcss: src/app.css:1002: nests more than 1000 levels deep`, que [Solução de problemas](troubleshooting.md#uma-folha-de-estilos-aninha-níveis-demais) explica;
+- um seletor aninhado com mais de 1.000.000 de caracteres com os dos pais escritos dentro, como `frisket/postcss: src/app.css:18: a nested selector, with its parents written in, passes 1,000,000 characters`, que [Solução de problemas](troubleshooting.md#um-seletor-aninhado-é-longo-demais) explica;
 - um source que falha, nomeado na mensagem.
 
 ## A seguir

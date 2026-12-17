@@ -2,7 +2,7 @@
 title: Solución de problemas
 description: Una regla que falta, una regla que debería haberse ido, una entrada de content que no coincide con nada, y dónde se explica cada error.
 order: 8
-source: 8752197d7287b93436f171f05e59f284c3140ab9
+source: 277e53bb3cce08dc0440266e969e8fe970aeda29
 ---
 
 # Solución de problemas
@@ -127,6 +127,12 @@ Sin ninguna hoja de estilos nombrada y sin `sources`, el comando genera cada hoj
 
 Un informe cubre una hoja de estilos, y tus páginas enlazan varias. Nombra después de `build` la hoja de estilos sobre la que informar, o da a cada una su propia configuración, con su propio `report`, en [una lista de configuraciones](./configuration.md#varias-hojas-de-estilos).
 
+```text
+the project's pages link css/app.css, which lies inside the output folder css; name another folder with -o.
+```
+
+El comando escribe cada hoja de estilos que enlazan tus páginas dentro de la carpeta de salida, en su ruta del proyecto, así que pasa por alto una hoja de estilos que ya está dentro de esa carpeta: escribirla reemplazaría el archivo que lee. Aquí todas las hojas de estilos que enlazan tus páginas están dentro de la carpeta de salida, como `css/app.css` con `-o css` o `-o .`. Nombra una carpeta que no contenga ninguna, como `-o dist`.
+
 ## Un plugin rechaza el archivo de configuración
 
 `frisket()`, sin configuración, carga `frisket.config.js`, `.mjs`, `.ts` o `.mts` desde la carpeta en la que se ejecuta el build. Falla, nombrando el archivo:
@@ -184,6 +190,28 @@ Busca la `{` de apertura en la línea 4 de `src/widgets.css`. Añade la `}` corr
 
 El build continúa. Por cada bloque abierto en una [hoja de estilos de `css(file)`](./configuration.md#una-hoja-de-estilos-propia-cssfile), el comando imprime un aviso en stderr y [`build()`](./command.md#desde-código-build) lo devuelve en `notices`. Vite registra una advertencia y PostCSS lo incluye en `result.warnings()`. La línea se refiere al archivo original, aunque la regla se recorte.
 
+## Una hoja de estilos anida demasiados niveles
+
+```text
+frisket: src/widgets.css:1002: nests more than 1000 levels deep
+```
+
+frisket lee una hoja de estilos de hasta 1000 niveles de profundidad. Cada bloque cuenta un nivel, sea una regla, una at-rule como `@media` o una regla anidada en otra. Los selectores anidados unos en los paréntesis de otros, como en `:is(:not(.a))`, cuentan aparte, hasta 1000 en un mismo selector. Una hoja de estilos escrita por una persona queda muy por debajo de ambos límites, así que busca en la línea 1002 de `src/widgets.css` lo que una herramienta generó ahí, como una regla anidada en sí misma una y otra vez, o muchos bloques abiertos y nunca cerrados.
+
+El build se detiene y no escribe nada. Los plugins de Vite y PostCSS fallan con el mismo mensaje, tras `frisket/vite:` o `frisket/postcss:`. Cuando el source de un paquete escribe CSS que anida demasiados niveles, el mensaje nombra el source en lugar de un archivo, como en `@acme/ui:1: nests more than 1000 levels deep`; infórmalo al paquete.
+
+## Un selector anidado es demasiado largo
+
+```text
+frisket: src/widgets.css:18: a nested selector, with its parents written in, passes 1,000,000 characters
+```
+
+frisket juzga una regla anidada por su selector con los de sus padres escritos dentro: cada `&` representa los selectores del padre, y un selector sin `&` va detrás de ellos. Cada lista de selectores anidada en otra multiplica la longitud de los selectores que tiene debajo. `.a,.b{` anidado en sí mismo 20 niveles ocupa 149 bytes, y sus selectores superan 1 000 000 caracteres en el nivel 18. Pasada esa longitud, recortar la hoja tardaría minutos o se quedaría sin memoria, así que frisket se detiene.
+
+Solo una hoja de estilos hostil o generada llega a este límite. Busca en la línea 18 de `src/widgets.css`, la de la regla cuyo selector lo supera, una lista de selectores anidada en sí misma una y otra vez. La línea es la del archivo tal como lo escribiste, antes de que `@compose` lo expanda. Escribe esas reglas sin anidar la lista en sí misma, o elimínalas si las generó una herramienta.
+
+El build se detiene y no escribe nada, como con [una hoja de estilos que anida demasiados niveles](#una-hoja-de-estilos-anida-demasiados-niveles). Los plugins de Vite y PostCSS fallan con el mismo mensaje, tras `frisket/vite:` o `frisket/postcss:`. Cuando el source de un paquete escribe ese CSS, el mensaje nombra el source en lugar de un archivo, como en `@acme/ui:18: a nested selector, with its parents written in, passes 1,000,000 characters`; infórmalo al paquete.
+
 ## A un comentario keep le falta el inicio o el final
 
 ```text
@@ -220,11 +248,17 @@ Una clase dentro de `@compose` acepta las variantes que tus sources enumeran en 
 
 `would follow the rules of src/base.css in the output … import src/fonts.css before src/base.css` significa que un archivo que incorpora el bundle contiene un `@import` de una URL, y los archivos importados antes que él traen primero sus reglas, así que el navegador se lo saltaría. Importa primero el archivo que lo contiene, o mueve el `@import` de la URL al principio de tu primera hoja de estilos. Con una condición en el import exterior, como `@import "./fonts.css" print`, el import de la URL caería dentro de `@media print { … }`, donde los navegadores también lo ignoran: importa ese archivo tal cual.
 
+`names a file outside its package` significa que, con [`bundle`](./configuration.md#bundle) activado, una hoja de estilos en `node_modules` importa un archivo fuera de su propio paquete, y `resolves to …, outside the package` significa que el `style`, el `exports` o el `main` de un paquete lleva fuera del paquete. El bundle escribiría ese archivo en tu hoja de estilos, así que el comando se detiene y no escribe nada. Infórmalo al paquete. `is not a .css file; the bundle imports only CSS` significa que un `@import` llega a un archivo que no termina en `.css`, que el bundle no incorpora. Importa la hoja de estilos misma.
+
 ## Se rechaza una copia en assets/
 
 `cannot copy src/img/dot.png to static/assets/dot-1a2b3c4d.png: a file there holds other bytes` significa que, con [`bundle`](./configuration.md#bundle) activado, un archivo que nombra un `url()` se copiaría encima de un archivo distinto que ya está en `assets/` junto a la salida. Una copia se nombra por sus bytes, así que una copia antigua nunca choca con una nueva: el archivo que está ahí lo escribió otra cosa, o se editó después de que el build lo copiara. El comando nunca lo reemplaza, ya que puede ser tuyo, y no escribe nada. Mueve o renombra ese archivo, o bórralo si sabes que es una copia antigua.
 
 `url() names src/img/missing.png, which is no file, so the bundle leaves it as written` es un aviso, no un fallo: la ruta se reescribe para llegar al mismo sitio desde la salida, y no se copia nada. Eso es lo correcto cuando tu servidor sirve la ruta desde otro sitio, como una carpeta que reúne `collectstatic` de Django; si no, corrige la ruta en la hoja de estilos.
+
+`node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit` significa que, con `bundle` activado, una hoja de estilos en `node_modules` nombra en un `url()` un archivo fuera de su propio paquete, que el bundle copiaría adonde tu sitio lo sirve. El comando se detiene y no escribe nada. Tus propias hojas de estilos pueden nombrar cualquier archivo, y las de un paquete solo los suyos, así que infórmalo al paquete.
+
+`src/app.css: @compose btn from node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit` significa lo mismo para una regla que `@compose` copia de la hoja de estilos de un paquete a la tuya. Tu hoja de estilos puede nombrar cualquier archivo, así que el `url()` se juzga desde el archivo del paquete donde se escribió, y solo en una regla que el recorte conserva. El comando se detiene y no escribe nada. Deja de componer esa clase desde el paquete, o infórmalo al paquete.
 
 ## Un error nombra un archivo que frisket no puede leer
 

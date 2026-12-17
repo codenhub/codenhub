@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { readFiles } from "@codenhub/file-scanner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { build as buildCss, run } from "./command.ts";
@@ -19,6 +20,18 @@ vi.mock(import("./minify.ts"), async (actual) => ({
   ...(await actual()),
   minify: vi.fn(async (css: string) => ({ css, notice: undefined })),
 }));
+
+// Read as before, and counted, so a test can tell how often the project was read.
+vi.mock(import("@codenhub/file-scanner"), async (actual) => {
+  const scanner = await actual();
+
+  return { ...scanner, readFiles: vi.fn(scanner.readFiles) };
+});
+
+// How many times the command read each file named `name`.
+const readsOf = (name: string) =>
+  vi.mocked(readFiles).mock.calls.filter(([entries]) => [...entries].some((entry) => path.basename(entry) === name))
+    .length;
 
 const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as {
   version: string;
@@ -79,6 +92,7 @@ const canSymlink = await (async () => {
 
 beforeEach(async () => {
   vi.mocked(minify).mockClear();
+  vi.mocked(readFiles).mockClear();
   root = await mkdtemp(path.join(tmpdir(), "frisket-command-"));
   project = path.join(root, "project");
   await mkdir(path.join(project, "app", "views"), { recursive: true });
@@ -417,6 +431,33 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.css"))})
     );
   });
 
+  it("names each stylesheet in its kept line by one path, run from a link to the project", async () => {
+    // A junction on Windows, which needs no administrator, and a link elsewhere.
+    const link = path.join(root, "link");
+
+    await symlink(project, link, process.platform === "win32" ? "junction" : "dir");
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.join(project, "css"));
+    await writeFile(path.join(project, "css", "app.css"), '@import "./part.css";.btn{color:red}');
+    await writeFile(path.join(project, "css", "part.css"), ".primary{color:blue}.unused{color:gray}");
+
+    expect(
+      await run(["build", "css/app.css", "--bundle", "-c", "app/views/**/*.html", "-o", "dist/app.css"], {
+        cwd: link,
+        nodeVersion,
+        stdout: (line) => stdout.push(line),
+        stderr: (line) => stderr.push(line),
+      }),
+    ).toBe(0);
+    expect(stderr).toEqual([]);
+    expect(
+      stdout
+        .filter((line) => line.includes(": kept "))
+        .map((line) => line.slice(0, line.indexOf(":")))
+        .toSorted(),
+    ).toEqual(["css/app.css", "css/part.css"]);
+  });
+
   it("rewrites the paths as into an existing folder, on the build that makes the output's folder", async () => {
     /* Run from a link to the project, so the path given and the path the system
        resolves differ, as a Windows 8.3 short name or macOS's /var does for the
@@ -439,6 +480,20 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.css"))})
     expect(stderr).toEqual([]);
     expect(await readOutput("dist/app.css")).toBe(
       '/*! frisket */\n@import "../src/base.css";.btn{background:url(../src/dot.png)}',
+    );
+  });
+
+  it("rewrites the paths an image-set() lists as strings, as it rewrites a url()", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.join(project, "css"));
+    await writeFile(
+      path.join(project, "css", "app.css"),
+      '.btn{background-image:image-set("./s1.png" 1x,"./s2.png" 2x)}.primary{background-image:-webkit-image-set("./s1.png" 1x,"./s2.png" 2x),url(./s1.png)}',
+    );
+
+    expect(await build("build", "css/app.css", "-c", "app/views/**/*.html", "-o", "static/app.css")).toBe(0);
+    expect(await readOutput("static/app.css")).toBe(
+      '/*! frisket */\n.btn{background-image:image-set("../css/s1.png" 1x,"../css/s2.png" 2x)}.primary{background-image:-webkit-image-set("../css/s1.png" 1x,"../css/s2.png" 2x),url(../css/s1.png)}',
     );
   });
 
@@ -753,7 +808,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
 
       const written = (await stat(path.join(project, "dist", "app.css"))).size - Buffer.byteLength("/*! frisket */\n");
 
-      expect(stdout[1]).toBe(`${path.join("src", "styles.css")}: kept ${written} of ${written} bytes, 0% trimmed`);
+      expect(stdout[1]).toBe(`src/styles.css: kept ${written} of ${written} bytes, 0% trimmed`);
     },
   );
 
@@ -1539,6 +1594,73 @@ describe("--watch", () => {
     expect(stderr).toEqual([]);
   });
 
+  it("reads the project once for the first build and once for each build again, for the 3 stylesheets a page links", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    for (const [name, color] of [
+      ["a", "blue"],
+      ["b", "gray"],
+      ["c", "green"],
+    ]) {
+      writeNow(`${name}.css`, `.btn{color:red}.later{color:${color}}`);
+    }
+    writeNow(
+      path.join("app", "views", "layout.html"),
+      ["a", "b", "c"].map((name) => `<link rel="stylesheet" href="/${name}.css">`).join(""),
+    );
+    const { stop, done } = await watching("-o", "static");
+
+    await settled();
+    expect(builds()).toBe(3);
+    expect(readsOf("layout.html")).toBe(1);
+    vi.mocked(readFiles).mockClear();
+    writeNow(path.join("app", "views", "show.html"), '<p class="later">x</p>\n');
+    await vi.waitFor(async () => {
+      expect(await readOutput(path.join("static", "a.css"))).toContain(".later{color:blue}");
+      expect(await readOutput(path.join("static", "b.css"))).toContain(".later{color:gray}");
+      expect(await readOutput(path.join("static", "c.css"))).toContain(".later{color:green}");
+    });
+    await settled();
+    expect(builds()).toBe(6);
+    expect(readsOf("layout.html")).toBe(1);
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
+  it.each([
+    ["a page", "the stylesheets a page links", [], "app/views/show.html", '<p class="later">x</p>\n', ".later{"],
+    ["a page", "a stylesheet named", ["css/a.css"], "app/views/show.html", '<p class="later">x</p>\n', ".later{"],
+    [
+      "a stylesheet a page links",
+      "--content in another folder",
+      ["-c", "app/views/**/*.html"],
+      "css/a.css",
+      ".btn{color:green}.later{color:blue}",
+      ".btn{color:green}",
+    ],
+  ])("builds again for %s saved while the first build runs, building %s", async (...row) => {
+    const [, , argv, saved, text, shown] = row;
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.join(project, "css"));
+    writeNow(path.join("css", "a.css"), ".btn{color:red}.later{color:blue}");
+    writeNow(path.join("app", "views", "layout.html"), '<link rel="stylesheet" href="/css/a.css">');
+    // Saved once the first build has read the project and trimmed, before it writes.
+    vi.mocked(minify).mockImplementationOnce(async (css) => {
+      writeNow(saved, text);
+
+      return { css, notice: undefined };
+    });
+    const output = argv.length === 1 ? path.join("static", "app.css") : path.join("static", "css", "a.css");
+    const { stop, done } = await watching(...argv, "-o", argv.length === 1 ? output : "static");
+
+    await vi.waitFor(async () => expect(await readOutput(output)).toContain(shown), { timeout: 5000 });
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
   it("watches no folder for a ! entry, which names no file to read", async () => {
     const { stop, done } = await watching("-c", "app/views/**/*.html", "-c", "!**/*.stories.*", "-o", "app.css");
 
@@ -1564,6 +1686,52 @@ describe("--watch", () => {
     });
     await settled();
     expect(builds()).toBe(2);
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
+  it("builds once for a save, with its output in a folder inside one it watches", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    writeNow("site.css", ".btn{color:red}.later{color:blue}");
+    writeNow("index.html", '<b class="btn">x</b>\n');
+    const { stop, done } = await watching("site.css", "-c", "*.html", "-o", "static/app.css");
+
+    await settled();
+    expect(builds()).toBe(1);
+    writeNow("index.html", '<b class="btn later">x</b>\n');
+    await vi.waitFor(async () => expect(await readOutput("static/app.css")).toContain(".later{"), { timeout: 5000 });
+    await settled();
+    await settled();
+    expect(builds()).toBe(2);
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
+  it("with --bundle, builds once when an image a kept rule names changes", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.join(project, "img"));
+    writeNow(path.join("img", "dot.png"), "one");
+    writeNow("site.css", ".btn{background:url(./img/dot.png)}");
+    writeNow("index.html", '<b class="btn">x</b>\n');
+    // Its writes land before the watch starts, which builds again for a change it sees as it starts.
+    await settled();
+    const { stop, done } = await watching("site.css", "--bundle", "-c", "*.html", "-o", "dist/app.css");
+
+    await settled();
+    // Under load, Windows can report the folder made above after the first build, which builds once more.
+    const first = builds();
+
+    writeNow(path.join("img", "dot.png"), "two");
+    await vi.waitFor(async () => expect(await readdir(path.join(project, "dist", "assets"))).toHaveLength(2), {
+      timeout: 5000,
+    });
+    await settled();
+    await settled();
+    expect(builds()).toBe(first + 1);
 
     stop.abort();
     expect(await done).toBe(0);
@@ -1933,6 +2101,78 @@ describe("build()", () => {
     }
   });
 
+  describe("a configuration the command shares", () => {
+    beforeEach(async () => {
+      await mkdir(path.join(project, "src"));
+      await writeFile(path.join(project, "src", "app.css"), ".btn{background:url(./img.png)}.gone{color:red}");
+    });
+
+    // Builds from the folder above the project, as a script that is not run from its root does.
+    async function fromAbove(config: Parameters<typeof buildCss>[0], options: Parameters<typeof buildCss>[1]) {
+      const cwd = process.cwd();
+      process.chdir(root);
+
+      try {
+        return (await buildCss(config, options)).css;
+      } finally {
+        process.chdir(cwd);
+      }
+    }
+
+    it("takes the configuration's output, so each url() reaches its file from there", async () => {
+      const { css } = await buildCss(
+        { sources: [cssFile(path.join(project, "src", "app.css"))], output: "static/app.css" },
+        { cwd: project, content: ["app/views/**/*.html"] },
+      );
+
+      expect(css).toBe("/*! frisket */\n.btn{background:url(../src/img.png)}");
+    });
+
+    it("takes its own output over the configuration's", async () => {
+      const { css } = await buildCss(
+        { sources: [cssFile(path.join(project, "src", "app.css"))], output: "static/app.css" },
+        { cwd: project, content: ["app/views/**/*.html"], output: "app.css" },
+      );
+
+      expect(css).toBe("/*! frisket */\n.btn{background:url(./src/img.png)}");
+    });
+
+    it.each(["static/", "static\\"])(
+      "refuses an output of %j, given or in the configuration, which names a folder",
+      async (output) => {
+        const sources = [cssFile(path.join(project, "src", "app.css"))];
+        const refused = new TypeError(
+          `build(): output ${output} is a folder, not a file; name the stylesheet's file, as ${output}app.css.`,
+        );
+
+        await expect(buildCss({ sources, output }, { cwd: project, content: ["app/views/**/*.html"] })).rejects.toThrow(
+          refused,
+        );
+        await expect(buildCss({ sources }, { cwd: project, content: ["app/views/**/*.html"], output })).rejects.toThrow(
+          refused,
+        );
+      },
+    );
+
+    it.each(["src/app.css", "./src/app.css", "src/*.css"])(
+      "reads %s in sources from cwd, as it reads content",
+      async (entry) => {
+        const css = await fromAbove(
+          { sources: [entry], content: ["app/views/**/*.html"], output: "static/app.css" },
+          { cwd: "project" },
+        );
+
+        expect(css).toBe("/*! frisket */\n.btn{background:url(../src/img.png)}");
+      },
+    );
+
+    it("names a path in sources read from cwd by its path from the working directory, when it cannot read it", async () => {
+      await expect(
+        fromAbove({ sources: ["src/missing.css"] }, { cwd: "project", content: ["app/views/**/*.html"] }),
+      ).rejects.toThrow(/^cannot read project[\\/]src[\\/]missing\.css: /);
+    });
+  });
+
   it("writes a listed stylesheet an import reaches by its package's name there, once", async () => {
     const kit = path.join(project, "node_modules", "kit");
     await mkdir(kit, { recursive: true });
@@ -2202,6 +2442,47 @@ describe("build()", () => {
     ).rejects.toThrow(/missing\/\*\*\/\*\.html/);
   });
 
+  it.each([
+    [{ content: ["app/views/**/*.html"], minfy: false }, 'build(): unknown option "minfy"; did you mean "minify"?'],
+    [
+      { Content: ["app/views/**/*.html"], files: [{ path: "x.html", text: "<i>" }] },
+      'build(): unknown option "Content"; did you mean "content"?',
+    ],
+    [
+      { content: ["app/views/**/*.html"], purge: true },
+      'build(): unknown option "purge"; build() takes content, files, cwd, output, and minify.',
+    ],
+  ])("refuses the unknown option of %j", async (options, message) => {
+    await expect(buildCss({ sources: await sourcesOf("api") }, { cwd: project, ...options } as never)).rejects.toThrow(
+      new TypeError(message),
+    );
+  });
+
+  it("refuses an unknown option before it reads a file the configuration names", async () => {
+    await expect(
+      buildCss({ sources: ["missing/*.css"] }, { cwd: project, contnt: ["app/views/**/*.html"] } as never),
+    ).rejects.toThrow(new TypeError('build(): unknown option "contnt"; did you mean "content"?'));
+  });
+
+  it("takes an option it knows given as undefined", async () => {
+    const { css } = await buildCss(
+      { sources: await sourcesOf("api") },
+      { cwd: project, content: ["app/views/**/*.html"], files: undefined, output: undefined, minify: undefined },
+    );
+
+    expect(css).toBe(`/*! frisket */\n@layer components{.btn{--api:1}.primary{--api:1}}`);
+  });
+
+  it.each([
+    ["the configuration's content", ["app/views/**/*.html", ""], undefined],
+    ["its own content", undefined, [""]],
+    ["its own content, beside a file", undefined, ["app/views/**/*.html", "  "]],
+  ])("fails on an empty entry in %s, naming content", async (_, content, given) => {
+    await expect(
+      buildCss({ sources: await sourcesOf("api"), content }, { cwd: project, content: given }),
+    ).rejects.toThrow(new Error("build(): content holds an empty entry; remove it or name a path or glob."));
+  });
+
   it("checks the configuration it is given", async () => {
     await expect(buildCss({} as never, { cwd: project, content: ["app/views/**/*.html"] })).rejects.toThrow(
       /^build\(\)/,
@@ -2380,6 +2661,15 @@ describe("no sources", () => {
       );
     });
 
+    it("reads -o static/ as the folder the stylesheets a page links are written into", async () => {
+      await page("layout.html", '<link rel="stylesheet" href="/src/print.css">');
+      await writeFile(path.join(project, "src", "print.css"), ".btn{color:black}.unused-print{color:gray}");
+
+      expect(await build("build", ...content, "-o", "static/")).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(await readOutput("static/src/print.css")).toBe("/*! frisket */\n.btn{color:black}");
+    });
+
     it("keeps what --keep names in each stylesheet a page links, given a config that lists no sources", async () => {
       await page("layout.html", '<link rel="stylesheet" href="/src/app.css"><p class="widget">');
       await writeFile(
@@ -2418,6 +2708,23 @@ describe("no sources", () => {
       expect(stdout.filter((line) => line.endsWith(" bytes"))).toHaveLength(2);
     });
 
+    it.each([
+      ["the project's walk", []],
+      ["--content", content],
+    ])("reads each page once, by %s, for the 3 stylesheets they link", async (_, read) => {
+      await writeFile(path.join(project, "src", "print.css"), ".btn{color:black}.unused-print{color:gray}");
+      await page(
+        "layout.html",
+        ["app", "base", "print"].map((name) => `<link rel="stylesheet" href="/src/${name}.css">`).join(""),
+      );
+
+      expect(await build("build", ...read, "-o", "dist")).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(stdout.filter((line) => line.endsWith(" bytes"))).toHaveLength(3);
+      expect(await readOutput("dist/src/print.css")).toBe("/*! frisket */\n.btn{color:black}");
+      expect([readsOf("layout.html"), readsOf("show.html")]).toEqual([1, 1]);
+    });
+
     it("reads no link in a file that is not a page, and with no config fails asking for the stylesheet", async () => {
       await writeFile(path.join(project, "README.md"), '<link rel="stylesheet" href="src/app.css">');
       await writeFile(path.join(project, "notes.js"), 'const link = \'<link rel="stylesheet" href="src/app.css">\';');
@@ -2426,6 +2733,35 @@ describe("no sources", () => {
       expect(stderr).toEqual([
         "frisket: no stylesheet is named, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.",
       ]);
+    });
+
+    it.each(["css", ".", "./"])(
+      "fails naming the output folder %j when every stylesheet a page links lies inside it",
+      async (folder) => {
+        await mkdir(path.join(project, "css"));
+        await writeFile(path.join(project, "css", "app.css"), ".btn{padding:0}");
+        await page("layout.html", '<link rel="stylesheet" href="/css/app.css">');
+
+        expect(await build("build", ...content, "-o", folder)).toBe(1);
+        expect(stderr).toEqual([
+          `frisket: the project's pages link css/app.css, which lies inside the output folder ${folder}; name another folder with -o.`,
+        ]);
+      },
+    );
+
+    it("builds each stylesheet a page links outside the output folder, and leaves those inside it", async () => {
+      await mkdir(path.join(project, "css"));
+      await writeFile(path.join(project, "css", "app.css"), ".btn{padding:0}");
+      await writeFile(path.join(project, "src", "print.css"), ".btn{color:black}.unused-print{color:gray}");
+      await page(
+        "layout.html",
+        '<link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/src/print.css">',
+      );
+
+      expect(await build("build", ...content, "-o", "css")).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(await readOutput("css/src/print.css")).toBe("/*! frisket */\n.btn{color:black}");
+      expect(await readOutput("css/app.css")).toBe(".btn{padding:0}");
     });
 
     it("fails naming -o when no folder is given", async () => {
@@ -2469,6 +2805,50 @@ describe("no sources", () => {
       'build() lists no sources; build({ sources: [...] }), as in sources: ["./app.css"].',
     );
   });
+});
+
+describe("a chain of 5000 stylesheets, each importing the next", () => {
+  const files = Array.from({ length: 5000 }, (_, index) => path.join("chain", `s${index}.css`));
+  const classes = files.map((_, index) => `c${index}`);
+  const content = ["-c", path.join("chain", "page.html")];
+  // The last stylesheet's rule comes first, since each one's import comes before its rule.
+  const rules = classes.map((name, index) => `.${name}{z-index:${index}}`).reverse();
+  const expected = `/*! frisket */\n${rules.join("")}`;
+
+  beforeEach(async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.join(project, "chain"));
+    await writeFile(path.join(project, "chain", "page.html"), `<b class="${classes.join(" ")}">`);
+    await Promise.all(
+      files.map((file, index) =>
+        writeFile(
+          path.join(project, file),
+          `${index + 1 < files.length ? `@import "./s${index + 1}.css";` : ""}.c${index}{z-index:${index}}`,
+        ),
+      ),
+    );
+  }, 60_000);
+
+  it("builds with --bundle from the first one", async () => {
+    expect(await build("build", files[0]!, "--bundle", ...content, "-o", "app.css")).toBe(0);
+    expect(stderr).toEqual([]);
+    expect(await readOutput()).toBe(expected);
+  }, 60_000);
+
+  it("builds with every one named and no --bundle", async () => {
+    expect(await build("build", ...files, ...content, "-o", "app.css")).toBe(0);
+    expect(stderr).toEqual([]);
+    expect(await readOutput()).toBe(expected);
+  }, 60_000);
+
+  it("builds with build() bundling from the first one", async () => {
+    const { css } = await buildCss(
+      { sources: [cssFile(path.join(project, files[0]!))], bundle: true },
+      { cwd: project, files: [{ path: "page.html", text: `<b class="${classes.join(" ")}">` }] },
+    );
+
+    expect(css).toBe(expected);
+  }, 60_000);
 });
 
 describe("bundle", () => {
@@ -2578,6 +2958,15 @@ describe("bundle", () => {
     }
   });
 
+  it("fails on a stylesheet it bundles that nests more than a thousand levels deep, naming it", async () => {
+    await writeFile(src("app.css"), '@import "./deep.css";.card{padding:0}');
+    await writeFile(src("deep.css"), `${".b{\n".repeat(1002)}color:red${"}".repeat(1002)}`);
+
+    await expect(
+      buildCss({ sources: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
+    ).rejects.toThrow(`${path.join("src", "deep.css")}:1002: nests more than 1000 levels deep`);
+  });
+
   it("fails on an import of a URL that would follow the rules of a stylesheet it bundles", async () => {
     await writeFile(src("app.css"), '@import "./base.css";@import "./fonts.css";.card{padding:0}');
     await writeFile(src("base.css"), ".b{color:red}");
@@ -2671,10 +3060,52 @@ describe("bundle", () => {
 
       expect(await build("build", "--config", await config("clash.config.mjs"))).toBe(1);
       expect(stderr).toEqual([
-        `frisket: cannot copy ${path.join("src", "img", "dot.png")} to ${path.join("dist", "assets", copied("dot.png", "dot"))}: a file there holds other bytes; move it, or delete it.`,
+        `frisket: cannot copy src/img/dot.png to dist/assets/${copied("dot.png", "dot")}: a file there holds other bytes; move it, or delete it.`,
       ]);
       expect(await readFile(copy, "utf8")).toBe("not a dot");
       await expect(readOutput("dist/app.css")).rejects.toThrow("ENOENT");
+    });
+
+    it("copies each file an image-set() names, by a url() or a string, though Lightning CSS writes a url() there as a string", async () => {
+      await writeFile(path.join(project, "src", "img", "dot2x.png"), "dot2x");
+      await writeFile(path.join(project, "src", "img", "dot3x.png"), "dot3x");
+      await writeFile(
+        src("app.css"),
+        '.btn{background-image:image-set(url(./img/dot.png) 1x,"./img/dot2x.png" 2x)}.primary{background-image:-webkit-image-set("./img/dot3x.png" 1x)}',
+      );
+      const { minify: real } = await vi.importActual<typeof MinifyModule>("./minify.ts");
+      vi.mocked(minify).mockImplementation(real);
+
+      try {
+        expect(await build("build", "--config", await config("image-set.config.mjs"))).toBe(0);
+      } finally {
+        vi.mocked(minify).mockImplementation(async (css: string) => ({ css, notice: undefined }));
+      }
+      expect(stderr).toEqual([]);
+
+      const written = await readOutput("dist/app.css");
+
+      for (const name of [copied("dot.png", "dot"), copied("dot2x.png", "dot2x"), copied("dot3x.png", "dot3x")]) {
+        expect(written).toContain(`./assets/${name}`);
+      }
+      expect(written).not.toContain("img/");
+      expect((await readdir(path.join(project, "dist", "assets"))).toSorted()).toEqual(
+        [copied("dot.png", "dot"), copied("dot2x.png", "dot2x"), copied("dot3x.png", "dot3x")].toSorted(),
+      );
+    });
+
+    it("copies no file a comment names, and leaves the comment as written", async () => {
+      await writeFile(
+        src("app.css"),
+        "/*! .old{background:url(./img/gone.png)} */.btn{background:url(./img/dot.png)}/* don't: .x{background:url('./img/missing.png')} */",
+      );
+
+      expect(await build("build", "--config", await config("comment.config.mjs"))).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(await readOutput("dist/app.css")).toBe(
+        `/*! frisket */\n/*! .old{background:url(./img/gone.png)} */.btn{background:url(./assets/${copied("dot.png", "dot")})}/* don't: .x{background:url('./img/missing.png')} */`,
+      );
+      expect(await readdir(path.join(project, "dist", "assets"))).toEqual([copied("dot.png", "dot")]);
     });
 
     it("leaves a url() that names no file as written, and says so", async () => {
@@ -2683,8 +3114,247 @@ describe("bundle", () => {
       expect(await build("build", "--config", await config("missing.config.mjs"))).toBe(0);
       expect(await readOutput("dist/app.css")).toBe("/*! frisket */\n.btn{background:url(../src/img/missing.png)}");
       expect(stderr).toEqual([
-        `frisket: url() names ${path.join("src", "img", "missing.png")}, which is no file, so the bundle leaves it as written.`,
+        "frisket: url() names src/img/missing.png, which is no file, so the bundle leaves it as written.",
       ]);
+    });
+  });
+
+  describe("what a package's stylesheet reaches", () => {
+    const evil = () => path.join(project, "node_modules", "evil");
+    const inPackage = (...parts: string[]) => path.join("node_modules", ...parts);
+    const OUTSIDE = "a package's stylesheet reaches only its own files.";
+    const copied = (name: string, bytes: string) => {
+      const ext = path.extname(name);
+
+      return `${path.basename(name, ext)}-${createHash("sha256").update(bytes).digest("hex").slice(0, 8)}${ext}`;
+    };
+    const bundled = (stylesheets = ["src/app.css"]) =>
+      build("build", ...stylesheets, "--bundle", "-c", "app/views/**/*.html", "-o", "dist/app.css");
+    // A stylesheet the command names is named from the process's folder, which is the project's where it runs.
+    const named = (file = src("app.css")) => path.relative(process.cwd(), file);
+    // What a build did: its exit code, what it printed, and whether it wrote the output's folder.
+    const outcome = async (stylesheets?: string[]) => {
+      const code = await bundled(stylesheets);
+      const wrote = await stat(path.join(project, "dist")).then(
+        () => true,
+        () => false,
+      );
+
+      return { code, stderr, wrote };
+    };
+    const failure = (message: string) => ({ code: 1, stderr: [`frisket: ${message}`], wrote: false });
+
+    beforeEach(async () => {
+      await rm(path.join(project, "frisket.config.mjs"));
+      await writeFile(path.join(project, ".env"), "SECRET=placeholder\n");
+      await mkdir(evil(), { recursive: true });
+      await writeFile(path.join(evil(), "package.json"), JSON.stringify({ name: "evil", style: "evil.css" }));
+      await writeFile(src("app.css"), '@import "evil";.btn{padding:0}');
+    });
+
+    it("fails on a url() that names a file outside its package, and writes and copies nothing", async () => {
+      await writeFile(path.join(evil(), "evil.css"), ".x{background:url(../../.env)}");
+
+      expect(await outcome()).toEqual(
+        failure(
+          `${inPackage("evil", "evil.css")}: url(../../.env) names a file outside its package ${inPackage("evil")}; ${OUTSIDE}`,
+        ),
+      );
+    });
+
+    it("fails on a string an image-set() lists that names a file outside its package, as on a url()", async () => {
+      await writeFile(path.join(evil(), "evil.css"), '.x{background:image-set("../../.env" 1x)}');
+
+      expect(await outcome()).toEqual(
+        failure(
+          `${inPackage("evil", "evil.css")}: "../../.env" names a file outside its package ${inPackage("evil")}; ${OUTSIDE}`,
+        ),
+      );
+    });
+
+    it.runIf(process.platform === "win32")(
+      "fails on a url() that leaves its package by backslashes, which Windows reads as separators",
+      async () => {
+        await writeFile(path.join(evil(), "evil.css"), String.raw`.x{background:url(..\..\.env)}`);
+
+        expect(await outcome()).toEqual(
+          failure(
+            String.raw`${inPackage("evil", "evil.css")}: url(..\..\.env) names a file outside its package ${inPackage("evil")}; ${OUTSIDE}`,
+          ),
+        );
+      },
+    );
+
+    it("fails on a url() through a link in its package to a folder outside it", async () => {
+      await mkdir(path.join(project, "private"));
+      await writeFile(path.join(project, "private", "key.txt"), "SECRET=placeholder\n");
+      await symlink(
+        path.join(project, "private"),
+        path.join(evil(), "linked"),
+        process.platform === "win32" ? "junction" : "dir",
+      );
+      await writeFile(path.join(evil(), "evil.css"), ".x{background:url(./linked/key.txt)}");
+
+      expect(await outcome()).toEqual(
+        failure(
+          `${inPackage("evil", "evil.css")}: url(./linked/key.txt) names a file outside its package ${inPackage("evil")}; ${OUTSIDE}`,
+        ),
+      );
+    });
+
+    describe("a rule @compose copies from a package's stylesheet", () => {
+      const kit = (...parts: string[]) => path.join(project, "node_modules", "kit", ...parts);
+      const sources = () => [kit("kit.css"), src("app.css")];
+
+      beforeEach(async () => {
+        await mkdir(kit(), { recursive: true });
+        await writeFile(kit("package.json"), JSON.stringify({ name: "kit", style: "kit.css" }));
+      });
+
+      it("fails on a url() in it that names a file outside the package, naming both files, and writes and copies nothing", async () => {
+        await writeFile(kit("kit.css"), ".k-btn{background:url(../../.env)}");
+        await writeFile(src("app.css"), ".primary{@compose k-btn}");
+
+        expect(await outcome(sources())).toEqual(
+          failure(
+            `${named()}: @compose k-btn from ${named(kit("kit.css"))}: url(../../.env) names a file outside its package ${inPackage("kit")}; ${OUTSIDE}`,
+          ),
+        );
+      });
+
+      it("copies what a url() in it names inside the package", async () => {
+        await writeFile(kit("kit.css"), ".k-btn{background:url(./dot.png)}");
+        await writeFile(kit("dot.png"), "dot");
+        await writeFile(src("app.css"), ".primary{@compose k-btn}");
+
+        expect(await outcome(sources())).toEqual({ code: 0, stderr: [], wrote: true });
+        expect(await readOutput("dist/app.css")).toContain(
+          `.primary{background:url(./assets/${copied("dot.png", "dot")})}`,
+        );
+        expect(await readdir(path.join(project, "dist", "assets"))).toEqual([copied("dot.png", "dot")]);
+      });
+
+      it("judges only the rules the trim keeps", async () => {
+        await writeFile(kit("kit.css"), ".k-btn{background:url(../../.env)}");
+        await writeFile(src("app.css"), ".unused{@compose k-btn}.primary{color:red}");
+
+        expect(await outcome(sources())).toEqual({ code: 0, stderr: [], wrote: true });
+        expect(await readdir(path.join(project, "dist"))).toEqual(["app.css"]);
+      });
+
+      it("leaves a rule composed from a project's stylesheet free to name any file", async () => {
+        await mkdir(path.join(root, "shared"));
+        await writeFile(path.join(root, "shared", "logo.png"), "logo");
+        await writeFile(src("base.css"), ".k-btn{background:url(../../shared/logo.png)}");
+        await writeFile(src("app.css"), ".primary{@compose k-btn}");
+
+        expect(await outcome([src("base.css"), src("app.css")])).toEqual({ code: 0, stderr: [], wrote: true });
+        expect(await readdir(path.join(project, "dist", "assets"))).toEqual([copied("logo.png", "logo")]);
+      });
+    });
+
+    it("fails on an @import of a file outside its package, of the project or of another package", async () => {
+      await mkdir(path.join(project, "node_modules", "other-pkg"));
+      await writeFile(path.join(project, "node_modules", "other-pkg", "x.css"), ".other{color:red}");
+
+      for (const request of ["../../.env", "../other-pkg/x.css"]) {
+        // oxlint-disable-next-line no-await-in-loop -- one import at a time, rewriting the same file
+        await writeFile(path.join(evil(), "evil.css"), `@import "${request}";.x{color:red}`);
+        stderr = [];
+
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        expect(await outcome()).toEqual(
+          failure(
+            `${inPackage("evil", "evil.css")}: @import "${request}" names a file outside its package ${inPackage("evil")}; ${OUTSIDE}`,
+          ),
+        );
+      }
+    });
+
+    it("fails on an import of a package by its name that its manifest leads outside the package", async () => {
+      await writeFile(path.join(project, "outside.css"), ".outside{color:red}");
+      await writeFile(path.join(evil(), "evil.css"), ".x{color:red}");
+
+      for (const manifest of [
+        { style: "../../outside.css" },
+        { exports: { ".": { style: "./../../outside.css" } } },
+        { main: "../../outside.css" },
+      ]) {
+        // oxlint-disable-next-line no-await-in-loop -- one manifest at a time, rewriting the same file
+        await writeFile(path.join(evil(), "package.json"), JSON.stringify({ name: "evil", ...manifest }));
+        stderr = [];
+
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        expect(await outcome()).toEqual(
+          failure(
+            `${named()}: @import "evil" resolves to outside.css, outside the package ${inPackage("evil")}; ${OUTSIDE}`,
+          ),
+        );
+      }
+    });
+
+    it("fails on an import that reaches a file that is not CSS, from the project or from a package", async () => {
+      await writeFile(src("notes.txt"), "plain notes\n");
+      await writeFile(path.join(evil(), "x.txt"), "plain notes\n");
+
+      await writeFile(src("app.css"), '@import "./notes.txt";.btn{padding:0}');
+      expect(await outcome()).toEqual(
+        failure(`${named()}: @import "./notes.txt" is not a .css file; the bundle imports only CSS.`),
+      );
+
+      await writeFile(src("app.css"), '@import "evil";.btn{padding:0}');
+      await writeFile(path.join(evil(), "evil.css"), '@import "./x.txt";.x{color:red}');
+      stderr = [];
+      expect(await outcome()).toEqual(
+        failure(`${inPackage("evil", "evil.css")}: @import "./x.txt" is not a .css file; the bundle imports only CSS.`),
+      );
+    });
+
+    it("bundles and copies what a package's stylesheet names inside its package, and a project's stylesheet names anywhere", async () => {
+      const kit = path.join(project, "node_modules", "kit");
+      const otherKit = path.join(project, "node_modules", "other-kit");
+      await mkdir(path.join(kit, "css"), { recursive: true });
+      await mkdir(path.join(kit, "fonts"));
+      await mkdir(otherKit);
+      await mkdir(path.join(root, "shared"));
+      await writeFile(path.join(kit, "package.json"), JSON.stringify({ name: "kit", style: "css/kit.css" }));
+      await writeFile(
+        path.join(kit, "css", "kit.css"),
+        '@import "./other.css";@import "other-kit";.k{background:url(./font.woff2)}.f{background:url(../fonts/a.woff2)}',
+      );
+      await writeFile(path.join(kit, "css", "other.css"), ".o{color:red}");
+      await writeFile(path.join(kit, "css", "font.woff2"), "font");
+      await writeFile(path.join(kit, "fonts", "a.woff2"), "a");
+      await writeFile(path.join(otherKit, "package.json"), JSON.stringify({ name: "other-kit", style: "o.css" }));
+      await writeFile(path.join(otherKit, "o.css"), ".ok{color:blue}");
+      await writeFile(path.join(root, "shared", "logo.png"), "logo");
+      await writeFile(src("app.css"), '@import "kit";.btn{background:url(../../shared/logo.png)}');
+
+      expect(await bundled()).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(await readOutput("dist/app.css")).toBe(
+        `/*! frisket */\n.o{color:red}.ok{color:blue}.k{background:url(./assets/${copied("font.woff2", "font")})}.f{background:url(./assets/${copied("a.woff2", "a")})}.btn{background:url(./assets/${copied("logo.png", "logo")})}`,
+      );
+    });
+
+    it("copies what a package's stylesheet names inside its package where pnpm links the package", async () => {
+      const stored = path.join(project, "node_modules", ".pnpm", "kit@1.0.0", "node_modules", "kit");
+      await mkdir(stored, { recursive: true });
+      await writeFile(path.join(stored, "package.json"), JSON.stringify({ name: "kit", style: "kit.css" }));
+      await writeFile(path.join(stored, "kit.css"), ".k{background:url(./font.woff2)}");
+      await writeFile(path.join(stored, "font.woff2"), "font");
+      await symlink(
+        stored,
+        path.join(project, "node_modules", "kit"),
+        process.platform === "win32" ? "junction" : "dir",
+      );
+      await writeFile(src("app.css"), '@import "kit";.btn{padding:0}');
+
+      expect(await bundled()).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(await readOutput("dist/app.css")).toBe(
+        `/*! frisket */\n.k{background:url(./assets/${copied("font.woff2", "font")})}.btn{padding:0}`,
+      );
     });
   });
 
@@ -2956,6 +3626,45 @@ describe("keep comments", () => {
   });
 });
 
+describe("a nested selector longer than a million characters with its parents written in", () => {
+  const TOO_LONG = "a nested selector, with its parents written in, passes 1,000,000 characters";
+  const PAGE = [{ path: "index.html", text: '<p class="a b"></p>' }];
+  // `.a,.b{` nested in itself, one rule to a line: each level doubles the selectors under it.
+  const lists = (levels: number) => `${".a,.b{\n".repeat(levels)}color:red${"}".repeat(levels)}`;
+  const trimmed = (...sources: Parameters<typeof buildCss>[0]["sources"]) =>
+    buildCss({ sources }, { cwd: project, files: PAGE });
+
+  it("trims selector lists nested 17 levels deep", async () => {
+    const { css } = await trimmed(cssFile("src/widgets.css", { text: lists(17) }));
+
+    expect(css).toContain("color:red");
+  });
+
+  it.each([18, 30])(
+    "fails on selector lists nested %i levels deep, naming the file and the line of the 18th",
+    async (levels) => {
+      await expect(trimmed(cssFile("src/widgets.css", { text: lists(levels) }))).rejects.toThrow(
+        `src/widgets.css:18: ${TOO_LONG}`,
+      );
+    },
+    5000,
+  );
+
+  it("fails on them in a rule a keep comment keeps, naming the line", async () => {
+    await expect(trimmed(cssFile("src/widgets.css", { text: `/* frisket keep */\n${lists(30)}` }))).rejects.toThrow(
+      `src/widgets.css:19: ${TOO_LONG}`,
+    );
+  }, 5000);
+
+  it("names the line as the stylesheet writes it, before @compose expands it", async () => {
+    const kit = cssFile("src/kit.css", { text: ".btn{\ncolor:red;\nbackground:blue\n}" });
+
+    await expect(
+      trimmed(kit, cssFile("src/widgets.css", { text: `.save{@compose btn}\n${lists(18)}` })),
+    ).rejects.toThrow(`src/widgets.css:19: ${TOO_LONG}`);
+  });
+});
+
 describe("--keep", () => {
   it("keeps each name it gives, its braces expanded, with no config", async () => {
     await rm(path.join(project, "frisket.config.mjs"));
@@ -3198,6 +3907,17 @@ describe("failures", () => {
     );
   });
 
+  it.each(["app.scss", "app.sass", "app.less", "app.styl", "app.stylus"])(
+    "refuses %s named on the command line, naming the plugins and the compiled .css file",
+    async (name) => {
+      await writeFile(path.join(project, name), ".primary { color: green; }\n");
+
+      expect(await failureOf("build", name, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+        `frisket: ${name}: the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.`,
+      );
+    },
+  );
+
   it("fails on a --config that names no file, though a stylesheet is named", async () => {
     await writeFile(path.join(project, "site.css"), ".primary{color:green}");
 
@@ -3359,6 +4079,11 @@ describe("failures", () => {
       '--config an-unknown-key.mjs: unknown key "keeps"; did you mean "keep"?',
     ],
     [
+      "an empty content entry",
+      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], content: ["app/views/**/*.html", ""] };',
+      "--config an-empty-content-entry.mjs: content holds an empty entry; remove it or name a path or glob.",
+    ],
+    [
       "a keep entry that is neither a name nor a pattern",
       'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: [42] };',
       'keep holds 42, which is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", with " *" after it to keep everything inside it too, as ".prose *", or as a pattern, as /^modal-/.',
@@ -3418,6 +4143,46 @@ export default {
     );
   });
 
+  it("names the source whose CSS nests more than a thousand levels deep", async () => {
+    const config = await writeConfig(
+      "deep.config.mjs",
+      'fixture("deep", ["btn"], "components", { css: () => ".btn{".repeat(1002) + "color:red" + "}".repeat(1002) })',
+    );
+
+    expect(await failureOf("build", "--config", config, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      "frisket: deep:1: nests more than 1000 levels deep",
+    );
+  });
+
+  it("names the source and the line of the rule whose nested selector passes a million characters with its parents written in", async () => {
+    const config = await writeConfig(
+      "lists.config.mjs",
+      'fixture("lists", ["btn"], "components", { css: () => ".btn,.b{\\n".repeat(30) + "color:red" + "}".repeat(30) })',
+    );
+
+    expect(await failureOf("build", "--config", config, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      "frisket: lists:18: a nested selector, with its parents written in, passes 1,000,000 characters",
+    );
+  }, 10_000);
+
+  it.each([
+    ["build", "lists.css", "-o", "app.css"],
+    ["check", "lists.css", "--pages", "app/views/*.html"],
+    ["why", ".a", "lists.css"],
+  ])(
+    "fails %s on a stylesheet whose nested selector passes a million characters with its parents written in",
+    async (...argv) => {
+      const file = path.join(project, "lists.css");
+
+      await writeFile(file, `${".a,.b{\n".repeat(30)}color:red${"}".repeat(30)}`);
+
+      expect(await failureOf(...argv, "-c", "app/views/**/*.html")).toBe(
+        `frisket: ${path.relative(process.cwd(), file)}:18: a nested selector, with its parents written in, passes 1,000,000 characters`,
+      );
+    },
+    10_000,
+  );
+
   it("rejects a --content entry that matches no file, naming it", async () => {
     expect(await failureOf("build", "-c", "app/view/**/*.html", "-o", "app.css")).toMatch(/app\/view\/\*\*\/\*\.html/);
   });
@@ -3437,6 +4202,28 @@ export default {
     expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
       "frisket: --output app.css is a folder, not a file; name a stylesheet to write.",
     );
+  });
+
+  it.each(["static/", "static\\"])(
+    "refuses an --output of %j, which names a folder, and writes nothing",
+    async (output) => {
+      expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", output)).toBe(
+        `frisket: --output ${output} is a folder, not a file; name a stylesheet to write.`,
+      );
+      expect((await readdir(project)).filter((name) => name.startsWith("static"))).toEqual([]);
+    },
+  );
+
+  it("refuses a config's output that ends in /, which names a folder, and writes nothing", async () => {
+    await writeFile(
+      path.join(project, "folder.config.mjs"),
+      'import { fixture } from "./fixtures.mjs";\nexport default { sources: [fixture("styles", ["btn"], "components")], output: "dist/" };\n',
+    );
+
+    expect(await failureOf("build", "--config", "folder.config.mjs", "-c", "app/views/**/*.html")).toBe(
+      "frisket: --output dist/ is a folder, not a file; name a stylesheet to write.",
+    );
+    expect((await readdir(project)).filter((name) => name.startsWith("dist"))).toEqual([]);
   });
 
   it.skipIf(process.platform === "win32")("refuses an --output that is a pipe, and leaves it", async () => {

@@ -1,0 +1,59 @@
+name: PostCSS
+
+# `frisket/postcss` runs inside the consumer's PostCSS, anywhere in the range
+# its optional `postcss` peer declares, while the workspace builds and tests
+# with the one version its catalog pins. This workflow runs the plugin's suite
+# against the floor of that range; the catalog's PostCSS runs in `ci.yml`.
+#
+# It is a workflow of its own for its `paths` filter, as `vite.yml` is
+# (`docs/ci.md`).
+on:
+  pull_request:
+    paths:
+      - packages/frisket/**
+      - packages/file-scanner/**
+      - .github/**
+  # `paths` does not apply to a merge group, so the queue always runs every job.
+  merge_group:
+
+# As in `ci.yml`: a newer push supersedes a pull request's run, and a
+# merge-queue run is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  postcss:
+    name: PostCSS floor consumer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the workspace
+        uses: ./.github/actions/setup
+
+      # Under another name, so only this suite loads it, while the package's
+      # other tests keep the catalog's PostCSS. The suite loads
+      # `POSTCSS_UNDER_TEST` when it is set. The floor is read from the peer
+      # range, so raising it there moves this job too. The version is printed
+      # from a processor, since PostCSS 8.1.0's `exports` hides `package.json`.
+      - name: Install the consumer's PostCSS
+        run: |
+          cd packages/frisket
+          version="$(node -p "/^>=(\d+\.\d+\.\d+)$/.exec(require('./package.json').peerDependencies.postcss)?.[1] ?? ''")"
+          if [ -z "$version" ]; then
+            echo "::error::packages/frisket/package.json no longer states the postcss peer as >=x.y.z"
+            exit 1
+          fi
+          pnpm add --save-dev "postcss-under-test@npm:postcss@$version"
+          node -p "'postcss ' + require('postcss-under-test')().version"
+
+      - name: Run the plugin's suite
+        env:
+          POSTCSS_UNDER_TEST: postcss-under-test
+        run: pnpm test packages/frisket/src/postcss/plugin.test.ts

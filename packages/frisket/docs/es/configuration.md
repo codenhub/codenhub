@@ -2,7 +2,7 @@
 title: Configuración
 description: El archivo de configuración, los sources, content, keep, languages y output que enumera, y css(file) para una hoja de estilos propia.
 order: 1
-source: 0f7b6fc22e81977fad62cdde2923f9c6387a48b1
+source: d43501ad22e068ceffaae711e5bd47b0a520757c
 ---
 
 # Configuración
@@ -84,7 +84,7 @@ Una palabra que dos sources reclaman como clase va a los dos, así que cada uno 
 Con `sources` ausente o vacío, se recortan las hojas de estilos propias de tu proyecto, y las de los paquetes se dejan como están.
 
 - **El comando** recorta cada hoja de estilos nombrada en su línea de comandos, como en `frisket build src/app.css`, y conserva sus imports. Con [`bundle`](#bundle), también recorta cada archivo `.css` al que esos imports llegan por una ruta, como `./base.css`, fuera de `node_modules`, justo donde estaba su import, y en cada build, así que `--watch` detecta un import nuevo. La hoja de estilos de un paquete, importada por su nombre, como `bootstrap`, se escribe entera, aunque un workspace la enlace desde otra carpeta. Si tampoco se nombra ninguna hoja de estilos, genera cada hoja de estilos del proyecto que enlazan tus páginas, en la carpeta que nombra `-o`, como muestra [El comando](./command.md), y cuando ninguna página enlaza una, falla nombrando la hoja de estilos que hay que indicar y `--bundle`.
-- **Los plugins** enumeran cada archivo `.css` del proyecto cuando arrancan, bajo la raíz de Vite, o bajo el directorio de trabajo en PostCSS, y recortan cada uno al que llega un import, o que PostCSS procesa, justo donde estaba. Una hoja de estilos Sass, Less o Stylus no es uno de ellos, ya que solo se enumeran por ti los archivos `.css`: se publica entera hasta que la enumeras en `sources`, como muestra [Una hoja de estilos Sass, Less o Stylus](#una-hoja-de-estilos-sass-less-o-stylus). Un archivo `.css` al que nada llega se deja como está, sin ninguna advertencia. Una hoja de estilos que añades mientras corre el servidor de desarrollo se publica entera hasta que lo vuelves a arrancar. Cuando el build no recortó ninguna, el plugin lo dice en una línea, como muestra [Solución de problemas](./troubleshooting.md#un-build-dice-que-no-se-recortó-nada).
+- **Los plugins** enumeran cada archivo `.css` del proyecto cuando arrancan, bajo la raíz de Vite, o bajo el directorio de trabajo en PostCSS, y recortan cada uno al que llega un import, o que PostCSS procesa, justo donde estaba. El plugin de Vite deja fuera de esa lista la salida del build y la carpeta de caché de Vite, así que nunca enumera una hoja de estilos que escribió un build. Una hoja de estilos Sass, Less o Stylus no es uno de ellos, ya que solo se enumeran por ti los archivos `.css`: se publica entera hasta que la enumeras en `sources`, como muestra [Una hoja de estilos Sass, Less o Stylus](#una-hoja-de-estilos-sass-less-o-stylus). Un archivo `.css` al que nada llega se deja como está, sin ninguna advertencia. Una hoja de estilos que añades mientras corre el servidor de desarrollo se publica entera hasta que lo vuelves a arrancar. Cuando el build no recortó ninguna, el plugin lo dice en una línea, como muestra [Solución de problemas](./troubleshooting.md#un-build-dice-que-no-se-recortó-nada).
 
 La hoja de estilos de un paquete se recorta solo cuando la enumeras. Sus clases suelen escribirlas sus propios scripts dentro de `node_modules`, que ninguna vía lee, como pasa con las de un selector de fechas, así que recortarla sin que lo pidas rompería sus widgets en el primer build.
 
@@ -301,7 +301,7 @@ export default {
 npx frisket build
 ```
 
-Los plugins no escriben ningún archivo propio, así que ignoran `output`, y un mismo archivo de configuración sirve para todas las vías. `output` tiene que ser una ruta: cualquier otra cosa, una cadena vacía o `-` falla nombrando el archivo de configuración.
+Los plugins no escriben ningún archivo propio, así que ignoran `output`, y un mismo archivo de configuración sirve para todas las vías. [`build()`](./command.md#desde-código-build) tampoco escribe ningún archivo, pero sin una opción `output` propia toma esta, y reescribe cada ruta relativa de `url()` y `@import` para llegar a su archivo desde allí, así que un script puede escribir en `output` la hoja de estilos que devuelve. El `build()` de `frisket/browser` hace lo mismo. `output` tiene que ser una ruta: cualquier otra cosa, una cadena vacía o `-` falla nombrando el archivo de configuración.
 
 ## `bundle`
 
@@ -335,7 +335,7 @@ export default {
 - **Un import de una URL se queda como `@import`**, como el `@import url("https://fonts.googleapis.com/…")` de Google Fonts, y también una ruta desde la raíz de tu sitio, como `/print.css`: no hay ningún archivo en disco que escribir en su lugar. Un navegador sigue ignorando uno que va después de una regla, así que el build falla si fuera a quedar así; ponlo primero.
 - **Un import que no llega a ningún archivo hace fallar el build**, nombrando la hoja de estilos y el import, en lugar de publicar un `@import` que da 404.
 - **[`dropUnreferenced`](#dropunreferenced) deja entero un archivo empaquetado**, y conserva todo lo que este usa en las hojas de estilos que enumeraste.
-- **Los archivos que nombra el `url()` de una regla conservada vienen con ella.** Cada fuente, icono o imagen se copia a `assets/` junto a la salida, como `static/assets/dot-1a2b3c4d.png`, y el `url()` apunta a la copia, `url(./assets/dot-1a2b3c4d.png)`, en lugar de a una ruta dentro de `node_modules` de la que tu servidor nunca ha oído hablar. Una regla que eliminó el recorte no copia nada.
+- **Los archivos que una regla conservada nombra en un `url()` o un `image-set()` vienen con ella.** Cada fuente, icono o imagen se copia a `assets/` junto a la salida, como `static/assets/dot-1a2b3c4d.png`, y la ruta apunta a la copia, `url(./assets/dot-1a2b3c4d.png)`, en lugar de a una ruta dentro de `node_modules` de la que tu servidor nunca ha oído hablar. Una regla que eliminó el recorte no copia nada, y un comentario tampoco.
 - **Una copia se nombra por sus bytes**: el nombre de su archivo y después los primeros 8 dígitos hexadecimales del SHA-256 de lo que contiene. Si cambias la imagen, su copia recibe un nombre nuevo, así que tu servidor puede decir a los navegadores que guarden `assets/` en caché para siempre. El `icon.svg` de dos paquetes recibe una copia cada uno; dos archivos con los mismos bytes comparten una.
 - **Un `url()` que no nombra ningún archivo en disco se queda como está escrito**: una URL `data:`, una URL como `https://…`, una ruta desde la raíz de tu sitio, como `/static/logo.png`, o un fragmento, como `#shape`. Lo mismo pasa con uno relativo que no llega a ningún archivo, con una línea en stderr que lo dice, porque tu framework puede servir esa ruta desde algún lugar que el build no ve.
 - **Una copia nunca reemplaza un archivo de `assets/` que contiene otros bytes**, porque esa carpeta puede ser tuya: el build falla antes de escribir la salida, nombrando los dos. El build tampoco borra nunca nada de `assets/`, así que las copias de versiones anteriores de una imagen se acumulan ahí; bórralas como borrarías cualquier otra salida del build.
@@ -400,7 +400,7 @@ Cómo se juzga una regla:
 
 El source sigue las ediciones: lee la hoja de estilos la primera vez que se le pregunta por una clase. El plugin de Vite la vuelve a leer cuando cambia, y el plugin de PostCSS en cada ejecución, así que una edición de la propia hoja de estilos llega a la copia recortada como una edición de una plantilla. El comando la lee en cada ejecución.
 
-La hoja de estilos de un paquete se enumera por su ruta dentro de `node_modules`, como `./node_modules/bootstrap/dist/css/bootstrap.css`. `file` es una ruta, no un nombre de paquete, así que `bootstrap/dist/css/bootstrap.css` nombra una carpeta `bootstrap` del proyecto, y falla con una pista cuando no existe:
+La hoja de estilos de un paquete se enumera por su ruta dentro de `node_modules`, como `./node_modules/bootstrap/dist/css/bootstrap.css`. `file` es una ruta, no un nombre de paquete, así que `bootstrap/dist/css/bootstrap.css` nombra una carpeta `bootstrap` del proyecto, y falla cuando no existe, con una pista cuando `node_modules` contiene ese archivo:
 
 ```text
 cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …
@@ -426,7 +426,7 @@ El source de una hoja de estilos _reemplaza_ a la hoja de estilos: dondequiera q
 - **El plugin de Vite** resuelve cada import del archivo, desde JavaScript o desde CSS, a la copia recortada. Un import se reconoce por el archivo al que llega, así que `./vendor/widgets.css` desde una carpeta y `../vendor/widgets.css` desde otra la reciben los dos, mientras que un archivo distinto que también se llama `widgets.css` se deja como está.
 - **El plugin de PostCSS** recorta el archivo en el sitio cuando PostCSS lo procesa directamente. También reemplaza por las reglas recortadas cada `@import` que llega al archivo desde otra hoja de estilos.
 
-En todas las vías, cada ruta relativa que la hoja de estilos nombra en un `@import`, un `url()` o el `composes: … from` de un CSS module se reescribe para que siga llegando al mismo archivo desde donde acaba la copia. Un `url(./badge.svg)` junto a `widgets.css` sigue encontrando `badge.svg` desde `static/app.css`. Una URL `data:`, una ruta desde la raíz como `/fonts/a.woff2` y una URL completa como `https://…` se dejan como están escritas.
+En todas las vías, cada ruta relativa que la hoja de estilos nombra en un `@import`, un `url()`, una cadena que enumera un `image-set()`, como en `image-set("./a.png" 1x)`, o el `composes: … from` de un CSS module se reescribe para que siga llegando al mismo archivo desde donde acaba la copia. Un `url(./badge.svg)` junto a `widgets.css` sigue encontrando `badge.svg` desde `static/app.css`. Una URL `data:`, una ruta desde la raíz como `/fonts/a.woff2`, una URL completa como `https://…` y una ruta dentro de un comentario se dejan como están escritas.
 
 ### Una hoja de estilos Sass, Less o Stylus
 

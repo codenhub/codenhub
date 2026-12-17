@@ -49,6 +49,16 @@ describe("forMatching", () => {
   ])("keeps %s able to match, as %s", (selector, expected) => {
     expect(forMatching(selector)).toBe(expected);
   });
+
+  it.each([
+    ["selector lists", ":is(", ".a:hover", ".a"],
+    ["negations", ".a:not(", ".b:hover", ".b"],
+    ["relative selectors", ":has(> ", ".a:hover", ".a"],
+  ])("reads %s nested a thousand deep", (_, open, inner, expected) => {
+    expect(forMatching(`${open.repeat(1000)}${inner}${")".repeat(1000)}`)).toBe(
+      `${open.repeat(1000)}${expected}${")".repeat(1000)}`,
+    );
+  });
 });
 
 describe("matchPages", () => {
@@ -75,4 +85,137 @@ describe("matchPages", () => {
       pageCount: 2,
     });
   });
+
+  it("tests a selector only on the pages that hold each class and id it needs", async () => {
+    const peers = await loadPeers();
+    const tested: string[] = [];
+    const counting = {
+      ...peers,
+      compile(selector: string) {
+        const test = peers.compile(selector);
+
+        return typeof test === "function"
+          ? (page: ReturnType<typeof peers.parse>) => {
+              tested.push(selector);
+
+              return test(page);
+            }
+          : test;
+      },
+    };
+    const pages = [
+      { file: "one.html", text: '<div id="main" class="card"><a class="btn">x</a></div>' },
+      { file: "two.html", text: '<ul class="nav"><li class="item">x</li></ul>' },
+    ];
+
+    expect(
+      matchPages(
+        [removed(".card .btn"), removed(".nav > .item"), removed("#main"), removed(".x:not(.card)")],
+        pages,
+        counting,
+      ).matches.map(({ selector, pages: matched }) => [selector, matched]),
+    ).toEqual([
+      [".card .btn", ["one.html"]],
+      [".nav > .item", ["two.html"]],
+      ["#main", ["one.html"]],
+    ]);
+    expect(tested).toEqual([".card .btn", "#main", ".nav > .item"]);
+  });
+
+  it("finds what testing every selector on every page finds", async () => {
+    const peers = await loadPeers();
+    const pages = [
+      { file: "card.html", text: '<div id="main" class="card  shadow"><a class="btn" href="/x">x</a></div>' },
+      {
+        file: "nav.html",
+        text: '<ul class="nav"><li class="item active">x</li><li class="md:flex">y</li><li class="123">z</li></ul>',
+      },
+      { file: "case.html", text: '<p class="A">x</p><span class="a&#xa0;b">y</span><i class="">z</i>' },
+      {
+        file: "inside.html",
+        text: '<svg><use class="icon"/></svg><template><b class="tpl">t</b></template><script class="js">x</script>',
+      },
+    ];
+    const selectors = [
+      ".card .btn",
+      "#main > .btn",
+      "#other",
+      ".missing",
+      ".card:not(.missing)",
+      ".missing:not(.card)",
+      ":not(.card)",
+      ":is(.card, .missing) .btn",
+      ":is(.missing, .nope)",
+      ":is(.missing) .btn",
+      ":where(.nav) .item",
+      ":where(.nope) .item",
+      "ul:has(.active)",
+      "ul:has(> .missing)",
+      "ul:has(.missing, .item)",
+      "li:nth-child(1 of .item)",
+      "li:nth-child(1 of .nope)",
+      '[class~="card"]',
+      '[id="main"]',
+      '[class="nope"]',
+      'a[href="/x"].btn',
+      '[class~="missing"].btn',
+      ".item.active",
+      ".item.nope",
+      String.raw`.md\:flex`,
+      String.raw`.md\:nope`,
+      String.raw`.\31 23`,
+      String.raw`#\6d ain`,
+      String.raw`#\6D ain`,
+      ".A",
+      ".a",
+      ".b",
+      ".tpl",
+      ".js",
+      ".icon",
+      ".card, .nope",
+      ".nope, .nada",
+      "*",
+      "li",
+    ];
+    const reference = selectors.flatMap((selector) => {
+      const testable = forMatching(selector);
+      const test = testable === undefined ? undefined : peers.compile(testable);
+
+      if (test === undefined || test instanceof Error) {
+        return test === undefined ? [] : [{ ...removed(selector), pages: [], reason: test.message }];
+      }
+
+      const matched = pages.filter(({ text }) => test(peers.parse(text))).map(({ file }) => file);
+
+      return matched.length === 0 ? [] : [{ ...removed(selector), pages: matched }];
+    });
+
+    expect(reference.length).toBeGreaterThan(20);
+    expect(matchPages(selectors.map(removed), pages, peers)).toEqual({ matches: reference, pageCount: pages.length });
+  });
+
+  it("checks thousands of removed selectors against hundreds of pages in well under the time testing each takes", async () => {
+    const peers = await loadPeers();
+    const selectors = Array.from({ length: 4000 }, (_, index) => {
+      const forms = [
+        `.unused-${index}`,
+        `.nav-${index} > .item-${index}:hover`,
+        `#panel-${index}`,
+        `.card .unused-${index}:not(.btn)`,
+        `[data-x="${index}"].unused-${index}`,
+        `:is(.card) .unused-${index}::before`,
+      ];
+
+      return removed(forms[index % forms.length]!);
+    });
+    const card = '<div class="card"><h5 class="card-title">T</h5><p class="card-text">x</p><a class="btn">x</a></div>';
+    const page = `<main class="container">${card.repeat(40)}</main>`;
+    const pages = Array.from({ length: 300 }, (_, index) => ({ file: `${index}.html`, text: page }));
+    const start = performance.now();
+    const { matches, pageCount } = matchPages([...selectors, removed(".card > .btn")], pages, peers);
+
+    expect(performance.now() - start).toBeLessThan(1500);
+    expect(pageCount).toBe(300);
+    expect(matches.map(({ selector, pages: matched }) => [selector, matched.length])).toEqual([[".card > .btn", 300]]);
+  }, 120_000);
 });

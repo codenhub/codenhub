@@ -1,15 +1,11 @@
 import { existsSync, type FSWatcher, realpathSync, statSync, watch as watchFolder } from "node:fs";
 import path from "node:path";
 
+import { isCopyName } from "./assets.ts";
+
 export interface WatchOptions {
   /** The folders to watch, with every folder inside them. */
   readonly folders: readonly string[];
-  /** The folders of the files the last build read beyond `folders`, asked for after each build and watched from then on. */
-  read?(): readonly string[];
-  /** The files the build writes, whose own changes, and their temporary files', start no build. */
-  readonly written: readonly string[];
-  /** Whether a change to a file in a watched folder starts no build, as one the project's walk leaves out. */
-  isSkipped?(file: string): boolean;
   /** The config file, if any, whose change asks for a restart rather than a build. */
   readonly configFile: string | undefined;
   readonly signal: AbortSignal;
@@ -20,16 +16,42 @@ export interface WatchOptions {
   configChanged(): void;
 }
 
+/** What the first build wrote and read, which tells a change that builds again from one the build made. */
+export interface Built {
+  /** The folders of the files the last build read beyond the folders watched, asked for after each build and watched from then on. */
+  read?(): readonly string[];
+  /** The files the build writes, whose own changes, and their temporary files', start no build. */
+  readonly written: readonly string[];
+  /** The folders the bundle copies files into, whose copies, and their temporary files, start no build. */
+  readonly copiedTo?: readonly string[];
+  /** Whether a change to a file in a watched folder starts no build, as one the project's walk leaves out. */
+  isSkipped?(file: string): boolean;
+}
+
+/** A watch started before the first build, which holds each change until `run` says what that build did. */
+export interface Watch {
+  /** Watches these folders too, with every folder inside them, from now on. */
+  add(folders: readonly string[]): void;
+  /**
+   * Judges each change held since the watch started, then builds again each time a file in a watched
+   * folder changes, once changes settle, until `signal` aborts. A change during a build starts one more after it.
+   */
+  run(built: Built): Promise<void>;
+  /** Stops watching, as when the first build fails. */
+  close(): void;
+}
+
 /**
- * Builds again each time a file in `folders` changes, once changes settle, until `signal` aborts.
- * A change during a build starts one more after it.
+ * Watches `folders` from now on, so a change made while the first build reads a file builds again
+ * after it.
  */
-export async function watch(options: WatchOptions): Promise<void> {
+export function watch(options: WatchOptions): Watch {
   const { signal, delay = 100 } = options;
-  /* Each path as the system resolves it, so a folder reached through a link
-     still knows the output it holds, which the event names by the link. */
-  const written = options.written.map(realFileOf);
+  const started = Date.now();
   const configFile = options.configFile === undefined ? undefined : realFileOf(options.configFile);
+  // Each change seen before `run`, which only then knows what the build wrote.
+  const held: (string | undefined)[] = [];
+  let built: (Built & { written: readonly string[]; copiedTo: readonly string[] }) | undefined;
   let timer: NodeJS.Timeout | undefined;
   let building: Promise<void> | undefined;
   let isDirty = false;
@@ -52,16 +74,24 @@ export async function watch(options: WatchOptions): Promise<void> {
     await building;
     building = undefined;
     if (!signal.aborted) {
-      watchAll(options.read?.() ?? []);
+      watchAll(built?.read?.() ?? []);
     }
     if (isDirty) {
       settle();
     }
   };
   const changed = (file: string | undefined): void => {
+    if (built === undefined) {
+      held.push(file);
+
+      return;
+    }
     if (file !== undefined && configFile !== undefined && isSame(file, configFile)) {
       hasConfigChanged = true;
-    } else if (file === undefined || (!isIgnored(file, written) && options.isSkipped?.(file) !== true)) {
+    } else if (
+      file === undefined ||
+      (!isIgnored(file, built.written, built.copiedTo) && built.isSkipped?.(file) !== true)
+    ) {
       isDirty = true;
     } else {
       return;
@@ -85,7 +115,7 @@ export async function watch(options: WatchOptions): Promise<void> {
     }
   };
 
-  watchAll([...options.folders, ...(options.read?.() ?? [])]);
+  watchAll(options.folders);
 
   // The config's own folder alone, which is often the project's root, so as not to watch all it holds.
   if (configFile !== undefined) {
@@ -98,18 +128,37 @@ export async function watch(options: WatchOptions): Promise<void> {
     );
   }
 
-  await new Promise<void>((resolve) => {
-    if (signal.aborted) {
-      resolve();
-    } else {
-      signal.addEventListener("abort", () => resolve(), { once: true });
+  const close = (): void => {
+    clearTimeout(timer);
+    for (const watcher of watchers) {
+      watcher.close();
     }
-  });
-  clearTimeout(timer);
-  for (const watcher of watchers) {
-    watcher.close();
-  }
-  await building;
+  };
+
+  return {
+    add: watchAll,
+    async run(given) {
+      /* Each path as the system resolves it, so a folder reached through a link
+         still knows the output it holds, which the event names by the link. */
+      built = { ...given, written: given.written.map(realFileOf), copiedTo: (given.copiedTo ?? []).map(realFileOf) };
+      watchAll(given.read?.() ?? []);
+      for (const file of held.splice(0)) {
+        if (!isOnlyOpened(file, started)) {
+          changed(file);
+        }
+      }
+      await new Promise<void>((resolve) => {
+        if (signal.aborted) {
+          resolve();
+        } else {
+          signal.addEventListener("abort", () => resolve(), { once: true });
+        }
+      });
+      close();
+      await building;
+    },
+    close,
+  };
 }
 
 /**
@@ -150,14 +199,34 @@ function realFileOf(file: string): string {
   return path.join(existsSync(folder) ? realpathSync(folder) : folder, path.basename(file));
 }
 
+/* A file or folder that has not changed since `since`, which Windows reports
+   as changed when the first build opens it, or a file in it, since that sets
+   its access time. Writing, moving, or copying one sets its change time.
+   File times come from a coarser clock than Date.now(), one tick of 1 to 16 ms,
+   so a save in the tick after the watch starts can count as opened and build
+   nothing; it is lost only when the first build read that file earlier in that tick. */
+function isOnlyOpened(file: string | undefined, since: number): boolean {
+  try {
+    const stats = file === undefined ? undefined : statSync(file, { throwIfNoEntry: false });
+
+    return stats !== undefined && Math.max(stats.mtimeMs, stats.ctimeMs) < since;
+  } catch {
+    // The build reports what it cannot read.
+    return false;
+  }
+}
+
 function isInside(file: string, folder: string): boolean {
   const relative = path.relative(folder, file);
 
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
-// A file the build writes, its temporary file (`app.css.<hex>.tmp`), or one in `.git`.
-function isIgnored(file: string, written: readonly string[]): boolean {
+/* A file the build writes, its temporary file (`app.css.<hex>.tmp`), a copy
+   the bundle writes or its temporary file, one in `.git`, or a folder that
+   holds them, which Windows reports as changed when the build writes into it.
+   Any other folder's change still builds, as one moved into the project. */
+function isIgnored(file: string, written: readonly string[], copiedTo: readonly string[]): boolean {
   return (
     file.split(/[\\/]/).includes(".git") ||
     written.some(
@@ -166,7 +235,9 @@ function isIgnored(file: string, written: readonly string[]): boolean {
         (isSame(path.dirname(file), path.dirname(target)) &&
           path.basename(file).startsWith(`${path.basename(target)}.`) &&
           file.endsWith(".tmp")),
-    )
+    ) ||
+    copiedTo.some((folder) => isSame(path.dirname(file), folder) && isCopyName(path.basename(file))) ||
+    [...written.map((target) => path.dirname(target)), ...copiedTo].some((folder) => isSame(file, folder))
   );
 }
 

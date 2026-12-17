@@ -6,7 +6,7 @@ import { waitUntilWritten } from "@codenhub/file-scanner";
 import { builtNotices } from "../built.ts";
 import type { RemovedSelector } from "../check.ts";
 import { type Claims, cssOf, foundIn } from "../claims.ts";
-import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
+import { claimedBy, type FileEvent, type ProjectScan } from "../plugins/scan.ts";
 import type { Positions } from "../positions.ts";
 import { fileOf, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, writeReport } from "../report.ts";
@@ -108,6 +108,8 @@ export class Builder {
   readonly #trimmed = new Map<Source, Trimmed>();
   // The listed sources each source's copies import, which reach the page wherever that source does.
   readonly #imported = new Map<Source, Set<Source>>();
+  // What the sources claimed when every file was last read, which decides the classes read from each.
+  #claimed: string | undefined;
 
   private constructor(options: BuilderOptions) {
     this.#options = options;
@@ -130,7 +132,7 @@ export class Builder {
     const builder = new Builder(options);
 
     await loadStylesheets(options.claims.sources, options.warn);
-    await options.scan.scanAll({ isStartup: true });
+    await builder.#readAll(true);
     await builder.#write();
 
     return builder;
@@ -162,7 +164,7 @@ export class Builder {
       }
       claims.forget();
 
-      return scan.scanAll({ isStartup: false });
+      return this.#readIfClaimsChanged();
     });
   }
 
@@ -171,7 +173,7 @@ export class Builder {
    * rewrote: CSS that differs from the last is read again, with the classes it claims.
    */
   async compiled(source: Source, file: string, css: string): Promise<{ trimmed: Trimmed; written: Written }> {
-    const { claims, scan } = this.#options;
+    const { claims } = this.#options;
     const written = await this.#enqueue(async () => {
       this.#compiledFiles.set(source, file);
       if (this.#compiledText.get(source) === css) {
@@ -182,15 +184,37 @@ export class Builder {
       this.#writtenFor.delete(source);
       claims.forget();
 
-      return scan.scanAll({ isStartup: false });
+      return this.#readIfClaimsChanged();
     });
 
     return { trimmed: this.#trimmed.get(source)!, written };
   }
 
-  // What reading every file again rewrote, which finds a file created where nothing watches.
+  /* Whether reading every file again changed the classes or names, when what
+     the sources claim changed since the last read; a stylesheet edit that
+     leaves the classes it claims, as a new color, reads no file. */
+  async #readIfClaimsChanged(): Promise<boolean> {
+    if (claimedBy(this.#options.claims.sources) === this.#claimed) {
+      return false;
+    }
+
+    return this.#readAll(false);
+  }
+
+  /* Whether reading every file changed the classes or names. A file read before
+     under the same claims, whose stamp is the same, keeps what it showed. */
+  async #readAll(isStartup: boolean): Promise<boolean> {
+    const claimed = claimedBy(this.#options.claims.sources);
+    const isChanged = await this.#options.scan.scanAll({ isStartup, claimed });
+
+    this.#claimed = claimed;
+
+    return isChanged;
+  }
+
+  // What reading the project again rewrote, which finds a file created where nothing watches.
   rescan(): Promise<Written> {
-    return this.#enqueue(() => this.#options.scan.scanAll({ isStartup: false }));
+    return this.#enqueue(() => this.#readAll(false));
   }
 
   // Every file the project's classes were read from.
@@ -279,14 +303,15 @@ export class Builder {
 
     const roles = foundIn(names, scan.patterns(), scan.inside());
     const isStale = (source: Source): boolean => !isSame(this.#writtenFor.get(source), found.get(source)!);
-    /* A copy's import of another listed stylesheet names that one's copy in the same folder,
-       since Vite inlines a CSS file's imports from disk, past every plugin. */
+    /* A copy's import of another listed stylesheet names that one's copy in the same cache folder,
+       each in a folder of its own there, since Vite inlines a CSS file's imports from disk, past every plugin. */
     const reach =
       (source: Source, copy: string) =>
       (file: string): string | undefined => {
         const real = fileOf(file);
+        const cache = (each: string) => path.dirname(path.dirname(each));
         const reached = imports.find(
-          (each) => each.from !== undefined && each.from === real && path.dirname(each.file) === path.dirname(copy),
+          (each) => each.from !== undefined && each.from === real && cache(each.file) === cache(copy),
         );
 
         if (reached !== undefined) {

@@ -18,6 +18,10 @@ export declare function build(config: Config, options?: BuildOptions): Promise<B
 
 Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and returns it rather than writing it, with what it removed: the head comment `/*! frisket */`, then each source's CSS in the configuration's order, a listed stylesheet another imports written where that import was. It writes no file, the report included. It fails as the command does, on a `content` entry that matches no file or a file it cannot read.
 
+It reads the configuration as the command run from `options.cwd` does: each path in `sources` and `content` from there, and, without `options.output`, the configuration's `output`, so a script can write the stylesheet it returns there.
+
+An option it does not take fails before any file is read, naming the option it likely meant, as `build(): unknown option "minfy"; did you mean "minify"?`.
+
 ### css
 
 ```ts
@@ -31,6 +35,8 @@ The file is read the first time it is needed, and again after the plugins see it
 With `options.text`, that text is the stylesheet, and the file is never read: it need not exist, and still names the source, the imports it replaces, and where its relative paths start.
 
 A Sass, Less, or Stylus file, by its `.scss`, `.sass`, `.less`, `.styl`, or `.stylus` ending, is never read either: the Vite and PostCSS plugins trim the CSS the build compiles from it, and the command and `build()`, which compile nothing, refuse it. It takes no `text`, and a CSS module compiled from one, as `card.module.scss`, is refused.
+
+An option it does not take fails, naming the option it likely meant, as `css(): unknown option "txt"; did you mean "text"?`.
 
 ### defineConfig
 
@@ -103,7 +109,7 @@ Files to read for classes, as paths or globs, added to the configuration's `cont
 readonly cwd?: string;
 ```
 
-The folder `content` and `files` are relative to. Defaults to the working directory.
+The folder `content`, `files`, and `output` are relative to, with the configuration's `content`, `output`, and each path in its `sources`. A `css(file)` source still reads its file from the working directory. Defaults to the working directory.
 
 #### BuildOptions › files
 
@@ -127,7 +133,7 @@ Whether to minify the stylesheet with `lightningcss`, when the project has insta
 readonly output?: string;
 ```
 
-Where the stylesheet will be written, relative to `cwd`. It is never read for classes, and a plain stylesheet's relative `@import` and `url()` paths are rewritten to reach their files from it. Without it, those paths stay as each stylesheet wrote them. `build()` writes no file.
+Where the stylesheet will be written, relative to `cwd`. It is never read for classes, and a plain stylesheet's relative `@import` and `url()` paths are rewritten to reach their files from it. Without it, the configuration's `output` is taken, and without either, those paths stay as each stylesheet wrote them. `build()` writes no file.
 
 ### BuildResult
 

@@ -16,11 +16,11 @@ import {
 } from "@codenhub/file-scanner";
 
 import { addBuilt, type Built } from "../built.ts";
-import { type Claims, type ModuleUses, NOTHING, type Shown } from "../claims.ts";
+import { ask, type Claims, type ModuleUses, NOTHING, type Shown } from "../claims.ts";
 import { composedNames, expandCompose, hasCompose } from "../compose.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "../content.ts";
 import { addReads } from "../modules.ts";
-import { css, type Source } from "../source.ts";
+import { css, type Source, stylesheetOf } from "../source.ts";
 import type { Inside } from "../tree.ts";
 import { cannotRead, pluginError } from "./errors.ts";
 
@@ -66,10 +66,7 @@ export class ProjectScan {
 
   constructor(options: ScanOptions) {
     this.#options = options;
-    // The root itself is always read, even when an output folder is the root.
-    this.#skip = new Set(
-      options.skip.map((folder) => path.resolve(folder)).filter((folder) => folder !== options.root),
-    );
+    this.#skip = skipped(options.root, options.skip);
     this.#content = splitContent(options.content);
   }
 
@@ -77,10 +74,11 @@ export class ProjectScan {
      that matches no file fails startup; once running, it matches nothing, as
      when its last file is deleted.
 
-     Given `claimed`, which names what the sources claim, as the PostCSS plugin
-     has no watcher to say what changed, a file read by the scan before under
-     the same `claimed` keeps what it showed then while its stamp is the same,
-     and every other file is read. */
+     Given `claimed`, which names what the sources claim, a file read by the
+     scan before under the same `claimed` keeps what it showed then while its
+     stamp is the same, and every other file is read: the PostCSS plugin has no
+     watcher to say what changed, and a Vite build in watch mode walks the
+     project again at each rebuild. */
   async scanAll({ isStartup, claimed }: { isStartup: boolean; claimed?: string }): Promise<boolean> {
     // Taken before the walk, and every map replaced rather than changed, so a scan running alongside reuses only what one scan recorded.
     const startedAt = Date.now();
@@ -521,15 +519,33 @@ function readWalked(label: string, file: string): string | undefined {
   }
 }
 
+/* What decides which words the sources claim, beyond their code: the classes each `css()`
+   stylesheet takes for its own, as last loaded. A change to its text that leaves them as they
+   were, as a new color, changes what no file shows. */
+export function claimedBy(sources: readonly Source[]): string {
+  return JSON.stringify(
+    sources.map((source) => {
+      const stylesheet = stylesheetOf(source);
+
+      return stylesheet === undefined ? null : [...ask(source, () => stylesheet.claimed())].toSorted();
+    }),
+  );
+}
+
 /**
  * The stylesheets a configuration with no sources trims: each `.css` file the walk of the project
- * finds, outside `node_modules` and what `.gitignore` excludes, as `css(file)`, so each one an
- * import reaches is trimmed as a listed one is.
+ * finds, outside `node_modules`, what `.gitignore` excludes, and the folders in `skip`, as a build's
+ * output, as `css(file)`, so each one an import reaches is trimmed as a listed one is.
  */
-export function projectStylesheets(label: string, root: string): Source[] {
-  return [...walk(label, { root, skip: new Set() })]
+export function projectStylesheets(label: string, root: string, skip: readonly string[] = []): Source[] {
+  return [...walk(label, { root, skip: skipped(root, skip) })]
     .filter((file) => /\.css$/i.test(file))
     .map((file) => css(path.relative(process.cwd(), file)));
+}
+
+// The folders a walk of `root` leaves out. The root itself is always read, even when an output folder is the root.
+function skipped(root: string, folders: readonly string[]): ReadonlySet<string> {
+  return new Set(folders.map((folder) => path.resolve(folder)).filter((folder) => folder !== root));
 }
 
 /* The walk's failures, in the plugin's words: a `.gitignore` is read before

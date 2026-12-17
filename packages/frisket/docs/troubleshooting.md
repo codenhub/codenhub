@@ -126,6 +126,12 @@ With no stylesheet named and no `sources`, the command builds each stylesheet yo
 
 A report covers one stylesheet, and your pages link several. Name the stylesheet to report on after `build`, or give each its own config, with its own `report`, in [a list of configs](configuration.md#several-stylesheets).
 
+```text
+the project's pages link css/app.css, which lies inside the output folder css; name another folder with -o.
+```
+
+The command writes each stylesheet your pages link under the output folder, at its path in the project, so it passes over a stylesheet that already lies inside that folder: writing it would replace the file it reads. Here every stylesheet your pages link lies inside the output folder, as `css/app.css` does with `-o css` or `-o .`. Name a folder that holds none of them, as `-o dist`.
+
 ## A plugin refuses the config file
 
 `frisket()`, with no config, loads `frisket.config.js`, `.mjs`, `.ts`, or `.mts` from the folder the build runs in. It fails, naming the file:
@@ -183,6 +189,28 @@ Look for the opening `{` on line 4 of `src/widgets.css`. Add the matching `}` wh
 
 The build continues. For each open block in a [`css(file)` stylesheet](configuration.md#a-stylesheet-of-your-own-cssfile), the command prints a notice on stderr and [`build()`](command.md#from-code-build) returns it in `notices`. Vite logs a warning and PostCSS includes it in `result.warnings()`. The line refers to the original file, even if the rule is trimmed.
 
+## A stylesheet nests too deep
+
+```text
+frisket: src/widgets.css:1002: nests more than 1000 levels deep
+```
+
+frisket reads a stylesheet up to 1,000 levels deep. Every block counts one level, whether a rule, an at-rule such as `@media`, or a rule nested in another. The selectors nested in one another's parentheses, as in `:is(:not(.a))`, count on their own, up to 1,000 in one selector. A stylesheet a person writes stays far below both, so look at line 1002 of `src/widgets.css` for what a tool generated there, such as a rule nested in itself over and over, or many blocks opened and never closed.
+
+The build stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's source writes CSS that nests too deep, the message names the source in place of a file, as in `@acme/ui:1: nests more than 1000 levels deep`; report it to the package.
+
+## A nested selector is too long
+
+```text
+frisket: src/widgets.css:18: a nested selector, with its parents written in, passes 1,000,000 characters
+```
+
+frisket judges a nested rule by its selector with its parents written in: each `&` stands for the parent's selectors, and a selector with no `&` follows them. Each selector list nested in another multiplies the length of the selectors under it. `.a,.b{` nested in itself 20 levels deep is 149 bytes, and its selectors pass 1,000,000 characters at the 18th level. Past that length, the trim would take minutes or run out of memory, so it stops.
+
+Only a hostile or generated stylesheet reaches this limit. Look at line 18 of `src/widgets.css`, the rule whose selector passes it, for a selector list nested in itself over and over. The line is the one in the file as you wrote it, before `@compose` expands it. Write those rules without nesting the list in itself, or remove them if a tool generated them.
+
+The build stops and writes nothing, as for [a stylesheet that nests too deep](#a-stylesheet-nests-too-deep). The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's source writes such CSS, the message names the source in place of a file, as in `@acme/ui:18: a nested selector, with its parents written in, passes 1,000,000 characters`; report it to the package.
+
 ## A keep comment has no start or no end
 
 ```text
@@ -219,11 +247,17 @@ A class inside `@compose` takes the variants your sources list in their `variant
 
 `would follow the rules of src/base.css in the output … import src/fonts.css before src/base.css` means a file the bundle writes in holds an `@import` of a URL, and the files imported before it bring their rules first, so the browser would skip it. Import the file that holds it first, or move the URL's `@import` to the top of your first stylesheet. With a condition on the outer import, as `@import "./fonts.css" print`, the URL's import would land inside `@media print { … }`, where browsers ignore it too: import that file plainly.
 
+`names a file outside its package` means that with [`bundle`](configuration.md#bundle) on, a stylesheet in `node_modules` imports a file outside its own package, and `resolves to …, outside the package` means that a package's `style`, `exports`, or `main` leads outside the package. The bundle would write that file into your stylesheet, so the command stops and writes nothing. Report it to the package. `is not a .css file; the bundle imports only CSS` means an `@import` reaches a file that doesn't end in `.css`, which the bundle doesn't write in. Import the stylesheet itself.
+
 ## A copy in assets/ is refused
 
 `cannot copy src/img/dot.png to static/assets/dot-1a2b3c4d.png: a file there holds other bytes` means that with [`bundle`](configuration.md#bundle) on, a file a `url()` names would be copied over a different file already in `assets/` beside the output. A copy is named by its bytes, so an old copy never clashes with a new one: the file there was written by something else, or edited after the build copied it. The command never replaces it, since it may be yours, and writes nothing. Move or rename that file, or delete it if you know it's an old copy.
 
 `url() names src/img/missing.png, which is no file, so the bundle leaves it as written` is a notice, not a failure: the path is rewritten to reach the same place from the output, and nothing is copied. That's right when your server serves the path from somewhere else, as a folder Django's `collectstatic` gathers; otherwise fix the path in the stylesheet.
+
+`node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit` means that with `bundle` on, a stylesheet in `node_modules` names in a `url()` a file outside its own package, which the bundle would copy to where your site serves it. The command stops and writes nothing. Your own stylesheets may name any file, and a package's only its own, so report it to the package.
+
+`src/app.css: @compose btn from node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit` means the same for a rule `@compose` copies out of a package's stylesheet into yours. Your stylesheet may name any file, so the `url()` is judged from the package's file it was written in, and only in a rule the trim keeps. The command stops and writes nothing. Stop composing that class from the package, or report it to the package.
 
 ## An error names a file frisket cannot read
 

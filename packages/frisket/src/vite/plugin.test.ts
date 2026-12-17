@@ -420,6 +420,30 @@ describe("frisket/vite: a plain stylesheet", () => {
     );
   });
 
+  it("fails on a stylesheet nested more than a thousand levels deep, naming it and the line", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";',
+      "src/widgets.css": `${".widget{\n".repeat(1002)}color:red${"}".repeat(1002)}`,
+    });
+
+    await expect(build([cssFile("src/widgets.css")])).rejects.toThrow(
+      "src/widgets.css:1002: nests more than 1000 levels deep",
+    );
+  });
+
+  it("fails on a nested selector past a million characters with its parents written in, naming it and the line", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="a b">Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";',
+      "src/widgets.css": `${".a,.b{\n".repeat(30)}color:red${"}".repeat(30)}`,
+    });
+
+    await expect(build([cssFile("src/widgets.css")])).rejects.toThrow(
+      "src/widgets.css:18: a nested selector, with its parents written in, passes 1,000,000 characters",
+    );
+  }, 10_000);
+
   it("logs once, after a build, how much of the stylesheet it kept", async () => {
     const infos: string[] = [];
     const logger = vite.createLogger("silent");
@@ -435,7 +459,7 @@ describe("frisket/vite: a plain stylesheet", () => {
     });
 
     expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([
-      `frisket/vite: ${path.join("src", "widgets.css")}: kept 18 of 37 bytes, 51% trimmed`,
+      "frisket/vite: src/widgets.css: kept 18 of 37 bytes, 51% trimmed",
     ]);
   });
 
@@ -555,8 +579,8 @@ describe("frisket/vite: a plain stylesheet", () => {
     // It reached the page through app.css's copy, which imports its copy.
     expect(warnings).toEqual([]);
     expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([
-      `frisket/vite: ${path.join("src", "vendor", "widgets.css")}: kept 18 of 37 bytes, 51% trimmed`,
-      `frisket/vite: ${path.join("src", "app.css")}: kept 58 of 77 bytes, 24% trimmed`,
+      "frisket/vite: src/vendor/widgets.css: kept 18 of 37 bytes, 51% trimmed",
+      "frisket/vite: src/app.css: kept 44 of 63 bytes, 30% trimmed",
     ]);
   });
 
@@ -687,9 +711,17 @@ describe("frisket/vite: every way an import names a plain stylesheet", () => {
     expect(hasRuleFor(css, "widget")).toBe(false);
   });
 
-  // Sass's own importer of `pkg:` URLs, which a project adds itself.
+  // Sass's own importer of `pkg:` URLs, which a project adds itself. Vite 5 calls Sass's legacy API, which takes it as
+  // `pkgImporter`, an option the types of the workspace's Vite no longer name.
   const SASS_PACKAGES = (): InlineConfig => ({
-    css: { preprocessorOptions: { scss: { importers: [new NodePackageImporter(project)] } } },
+    css: {
+      preprocessorOptions: {
+        scss:
+          viteMajor === 5
+            ? ({ pkgImporter: new NodePackageImporter(project) } as object)
+            : { importers: [new NodePackageImporter(project)] },
+      },
+    },
   });
 
   it.each([
@@ -1521,6 +1553,32 @@ describe("frisket/vite: the written files", () => {
     expect(times).toEqual(files.map(() => past));
   });
 
+  it("emits each with the name of the stylesheet it trims, as Vite does without the plugin", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="card">Hi</p>`),
+      "about.html": PAGE(`<p class="card">About</p>`, "/about.js"),
+      "main.js": `import "./src/app.css";\nimport url from "./src/urlsheet.css?url";\nconsole.log(url);\n`,
+      "about.js": `import "./src/app.css";\n`,
+      "src/app.css": ".card{margin:0}.unused{margin:1px}",
+      "src/urlsheet.css": ".card{color:red}.unused{color:blue}",
+    });
+    // Two entries that share a stylesheet, which Vite emits as a file of its own.
+    // Vite 5.0 writes a `?url` stylesheet under assetsInlineLimit into the script as a data URL, so none is inlined.
+    await build([cssFile("src/app.css"), cssFile("src/urlsheet.css")], {
+      build: {
+        assetsInlineLimit: 0,
+        rollupOptions: { input: [path.join(project, "index.html"), path.join(project, "about.html")] },
+      },
+    });
+
+    const emitted = (await readdir(path.join(project, "dist", "assets"))).filter((name) => name.endsWith(".css"));
+
+    expect(emitted.map((name) => name.replace(/-[\w-]{8}\.css$/, "-<hash>.css")).toSorted()).toEqual([
+      "app-<hash>.css",
+      "urlsheet-<hash>.css",
+    ]);
+  });
+
   it("keeps them in Vite's cache folder for a project without package.json", async () => {
     await rm(path.join(project, "package.json"));
     await writeFiles({ "index.html": PAGE(`<p>Hello</p>`), "main.js": `import "fixture-kit";\n` });
@@ -1932,6 +1990,50 @@ import "./view.js";
       },
       { sources: [cssFile("vendor/widgets.css")] },
       { customLogger: collectingLogger(warnings) },
+    );
+  });
+
+  it("reads no file again for a change to a plain stylesheet that leaves its classes, and every file for one that adds a class", async () => {
+    const view = VIEW(`<p class="widget badge">Hi</p>`);
+    // The texts the plugin read, as a source that tells a copy of its files is handed each one, past the watcher's probes.
+    const read: string[] = [];
+    const counting: Source = {
+      ...kit(),
+      isCopy: (text) => {
+        read.push(text);
+        return false;
+      },
+    };
+    const readSince = (): string[] => read.filter((text) => !/^\d+\n$/.test(text));
+
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "./vendor/widgets.css";\nimport "./view.js";\n`,
+      "view.js": view,
+      "vendor/widgets.css": ".widget{color:red}.gadget{color:blue}",
+    });
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+        const change = async (text: string): Promise<string> => {
+          const from = dev.messages.length;
+
+          read.length = 0;
+          await writeFiles({ "vendor/widgets.css": text });
+          await dev.waitFor((message) => updates(message, stylesheet), from);
+
+          return dev.fetch(stylesheet, "text/css");
+        };
+
+        expect(await change(".widget{color:green}.gadget{color:blue}")).toContain(".widget{color:green}");
+        expect(readSince()).toEqual([]);
+
+        const css = await change(".widget{color:green}.gadget{color:blue}.badge{color:teal}");
+
+        expect(hasRuleFor(css, "badge")).toBe(true);
+        expect(readSince()).toContain(view);
+      },
+      { sources: [counting, cssFile("vendor/widgets.css")] },
     );
   });
 
@@ -2476,7 +2578,7 @@ import "./view.js";
       const blocked = path.join(
         cache,
         key,
-        (await readdir(path.join(cache, key))).find((name) => name.endsWith("extra.css")) ?? "",
+        (await readdir(path.join(cache, key), { recursive: true })).find((name) => name.endsWith("extra.css")) ?? "",
       );
       let from = dev.messages.length;
 
@@ -2985,6 +3087,76 @@ describe("frisket/vite: the guard", { timeout: 40_000 }, () => {
     );
   });
 
+  describe("with a second server, as Nuxt runs one without HMR", () => {
+    const REPORT = { source: "widgets.css", selector: ".menu.show", page: "/docs" };
+
+    // A server without HMR beside `dev`, with the plugins given, as Nuxt creates the server's after the client's.
+    async function withSecondServer(plugins: Plugin[], use: (second: ViteDevServer) => Promise<void>): Promise<void> {
+      const second = await vite.createServer({
+        root: project,
+        configFile: false,
+        logLevel: "silent",
+        appType: "custom",
+        cacheDir: "node_modules/.cache/vite/server",
+        server: { middlewareMode: true, hmr: false },
+        optimizeDeps: { noDiscovery: true },
+        plugins,
+      });
+
+      try {
+        await use(second);
+      } finally {
+        await second.close();
+      }
+    }
+
+    // What a page of `server` tests, as its guard module serves it now.
+    async function guardOf(server: ViteDevServer): Promise<string> {
+      return (await server.transformRequest("virtual:frisket-guard"))?.code ?? "";
+    }
+
+    it("tests in no page of either server a selector a page of one reported, when they share the plugin", async () => {
+      await writeFiles(FILES);
+
+      const plugins = frisket(CONFIG);
+
+      await withDevServer(
+        async (dev) => {
+          await withSecondServer(plugins, async (second) => {
+            await dev.load("/main.js");
+            await dev.fetch(GUARD);
+            dev.send("frisket:match", REPORT);
+            await vi.waitFor(async () => expect(await dev.fetch(GUARD)).not.toContain('"selector":".menu.show"'), WAIT);
+
+            expect(await dev.fetch(GUARD)).toContain('"selector":".gadget"');
+            expect(await guardOf(second)).not.toContain('"selector":".menu.show"');
+            expect(await guardOf(second)).toContain('"selector":".gadget"');
+          });
+        },
+        CONFIG,
+        { cacheDir: "node_modules/.cache/vite/client", plugins },
+      );
+    });
+
+    it("still tests a selector a page of another plugin's server reported", async () => {
+      await writeFiles(FILES);
+      await withDevServer(
+        async (dev) => {
+          await withSecondServer(frisket(CONFIG), async (second) => {
+            await dev.load("/main.js");
+            await dev.fetch(GUARD);
+            dev.send("frisket:match", REPORT);
+            await vi.waitFor(async () => expect(await dev.fetch(GUARD)).not.toContain('"selector":".menu.show"'), WAIT);
+
+            expect(await guardOf(second)).toContain('"selector":".menu.show"');
+          });
+        },
+        CONFIG,
+        { cacheDir: "node_modules/.cache/vite/client" },
+      );
+    });
+  });
+
   // Vite 8 prints the page's own warning, the same line, instead.
   it.skipIf(viteMajor < 8)("prints nothing of its own when Vite prints the page's warnings", async () => {
     await writeFiles(FILES);
@@ -3085,9 +3257,7 @@ describe("frisket/vite: a stylesheet compiled from Sass", { timeout: 40_000 }, (
     expect(css).not.toMatch(/badge|gadget/);
     expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([
       expect.stringMatching(
-        new RegExp(
-          `^frisket/vite: ${escapeRegExp(path.join("src", "app.scss"))}: kept \\d+ of \\d+ bytes, \\d+% trimmed$`,
-        ),
+        new RegExp(`^frisket/vite: ${escapeRegExp("src/app.scss")}: kept \\d+ of \\d+ bytes, \\d+% trimmed$`),
       ),
     ]);
   });
@@ -3321,6 +3491,33 @@ describe("frisket/vite: no sources", () => {
     expect(css).not.toMatch(/\.unused-/);
   });
 
+  it("lists none of the stylesheets a build wrote, so a second build writes the copies of the first", async () => {
+    const cache = path.join(project, "node_modules", ".vite", "frisket");
+    // Each folder of the plugin's cache, with the copies in it.
+    const copies = async (): Promise<[string, string[]][]> =>
+      Promise.all(
+        (await readdir(cache)).map(async (folder): Promise<[string, string[]]> => [
+          folder,
+          (await readdir(path.join(cache, folder), { recursive: true })).toSorted(),
+        ]),
+      );
+
+    // No `.gitignore` leaves the output out.
+    await writeFiles({
+      "index.html": PAGE(`<p class="card">Hi</p>`),
+      "main.js": 'import "./src/app.css";',
+      "src/app.css": ".card{margin:0}.unused-app{margin:1px}",
+    });
+    await build([]);
+
+    const first = await copies();
+
+    await build([]);
+
+    expect(first).toHaveLength(1);
+    expect(await copies()).toEqual(first);
+  });
+
   it("says in one line that a build no import of the project's stylesheets reached trimmed nothing", async () => {
     const warnings: string[] = [];
 
@@ -3470,6 +3667,8 @@ interface BuildWatcher {
 interface WatchedBuild {
   // Makes a change, repeating it until a build starts, and returns the CSS the build after it emits.
   rebuild: (change: () => Promise<void>) => Promise<string>;
+  // How many builds have started, the first among them.
+  builds: () => number;
 }
 
 // A build in watch mode, its first build ended, closed once `use` settles.
@@ -3528,6 +3727,7 @@ async function withWatchedBuild(
 
         return readCss(path.join(project, "dist"));
       },
+      builds: () => starts,
     });
   } finally {
     await watcher.close();
@@ -3547,6 +3747,65 @@ describe("frisket/vite: build --watch", { timeout: 40_000 }, () => {
       const css = await rebuild(() => writeFiles({ "card.txt": BUTTON }));
 
       expect(hasRuleFor(css, "btn")).toBe(true);
+    });
+  });
+
+  it("reads again at a rebuild only the file that changed", async () => {
+    const card = `<p class="card">Card</p>`;
+    // The texts the plugin read, as a source that tells a copy of its files is handed each one.
+    const read: string[] = [];
+    const counting: Source = {
+      ...kit(),
+      isCopy: (text) => {
+        read.push(text);
+        return text.includes(KIT);
+      },
+    };
+
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "fixture-kit";\n`,
+      "card.txt": "Card\n",
+      "list.txt": "List\n",
+    });
+    // A scan trusts a file's stamp once its last change is two seconds old, so the clock runs a minute ahead.
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(Date.now() + 60_000);
+    try {
+      await withWatchedBuild(
+        async ({ rebuild }) => {
+          await rebuild(() => writeFiles({ "card.txt": BUTTON }));
+          read.length = 0;
+
+          const css = await rebuild(() => writeFiles({ "card.txt": card }));
+
+          expect(hasRuleFor(css, "card")).toBe(true);
+          expect(new Set(read)).toEqual(new Set([card]));
+        },
+        { sources: [counting] },
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("builds once for a change that rewrites the CSS a source writes", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "fixture-kit";\n`,
+      "card.txt": "Card\n",
+    });
+    await withWatchedBuild(async ({ rebuild, builds }) => {
+      await rebuild(() => writeFiles({ "card.txt": BUTTON }));
+
+      const before = builds();
+      const css = await rebuild(() => writeFiles({ "card.txt": `<p class="card">Card</p>` }));
+
+      // A build the plugin's own write starts follows within milliseconds of the one before it.
+      await delay(1000);
+
+      expect(hasRuleFor(css, "card")).toBe(true);
+      expect(builds() - before).toBe(1);
     });
   });
 

@@ -2,7 +2,7 @@
 title: El comando
 description: Genera una hoja de estilos recortada con frisket build, averigua con frisket why por qué una regla se quedó o se fue, y prueba con frisket check lo que eliminó el recorte contra tu HTML generado.
 order: 3
-source: 50fedd3924e4a4ef560643a21b0be52512796c2e
+source: 1c1ceb6e38b8ec7fecf8a24d85b533d4f4bfcd54
 ---
 
 # El comando
@@ -31,7 +31,7 @@ Si tampoco se nombra ninguna hoja de estilos, el comando busca en tus páginas: 
 npx frisket build --bundle -o dist
 ```
 
-Con `index.html` enlazando `css/site.css`, eso escribe `dist/css/site.css`. Una página es un archivo que el comando lee como marcado: HTML, las [plantillas](./finding-classes.md#plantillas-html), Vue, Svelte y Astro. Un `href` que empieza por `/` se lee desde la carpeta en la que se ejecuta el comando, y su query, como `?v=3`, se descarta. Uno con un esquema, como `https:`, o con código de plantilla, como `{% static 'app.css' %}` de Django, no nombra ningún archivo, así que, en su lugar, nombra esa hoja de estilos. La hoja de estilos de un paquete se pasa por alto, como sin sources, y también una que está dentro de la carpeta de salida. Cuando ninguna página enlaza una, el comando se detiene y pide la hoja de estilos en lugar de adivinar.
+Con `index.html` enlazando `css/site.css`, eso escribe `dist/css/site.css`. Una página es un archivo que el comando lee como marcado: HTML, las [plantillas](./finding-classes.md#plantillas-html), Vue, Svelte y Astro. Un `href` que empieza por `/` se lee desde la carpeta en la que se ejecuta el comando, y su query, como `?v=3`, se descarta. Uno con un esquema, como `https:`, o con código de plantilla, como `{% static 'app.css' %}` de Django, no nombra ningún archivo, así que, en su lugar, nombra esa hoja de estilos. La hoja de estilos de un paquete se pasa por alto, como sin sources, y también una que está dentro de la carpeta de salida. Cuando ninguna página enlaza una, el comando se detiene y pide la hoja de estilos en lugar de adivinar, y cuando todas las que enlazan están dentro de la carpeta de salida, se detiene y lo dice.
 
 Un argumento se toma por una hoja de estilos solo cuando termina en `.css`, así que un glob de `--content` que tu shell expandió sigue fallando, como muestra [Errores](#errores).
 
@@ -167,7 +167,9 @@ La salida contiene, en orden:
 
 No escribe nada más, ni un orden de capas de cascada propio, así que recortar una hoja de estilos deja sus capas tal como las ordenó. Un source de paquete que escribe en capas declara su orden en su propio CSS, como hacen `@codenhub/styles` y `@codenhub/icons`.
 
-Con [`bundle`](./configuration.md#bundle), también copia cada archivo que nombra el `url()` de una regla conservada, una fuente o un icono, a `assets/` junto a la salida, y apunta el `url()` a la copia: `url(../node_modules/kit/icons.svg#home)` pasa a ser `url(./assets/icons-1a2b3c4d.svg#home)`, con un nombre según lo que contiene el archivo, así que un archivo que cambia recibe un nombre nuevo. Las copias van primero, así que una que falla deja en su sitio la última hoja de estilos. Una copia nunca reemplaza un archivo de allí que contiene otros bytes, y un `url()` que no llega a ningún archivo se queda como está escrito, con una línea en stderr.
+Con [`bundle`](./configuration.md#bundle), también copia cada archivo que una regla conservada nombra en un `url()` o un `image-set()`, una fuente o un icono, a `assets/` junto a la salida, y apunta la ruta a la copia: `url(../node_modules/kit/icons.svg#home)` pasa a ser `url(./assets/icons-1a2b3c4d.svg#home)`, con un nombre según lo que contiene el archivo, así que un archivo que cambia recibe un nombre nuevo. Las copias van primero, así que una que falla deja en su sitio la última hoja de estilos. Una copia nunca reemplaza un archivo de allí que contiene otros bytes, y un `url()` que no llega a ningún archivo se queda como está escrito, con una línea en stderr. Una ruta dentro de un comentario no se copia ni se reescribe.
+
+La hoja de estilos de un paquete, una que está en `node_modules`, solo puede nombrar en un `@import` o un `url()` archivos de su propio paquete, un `@import` de un paquete por su nombre solo llega a un archivo de ese paquete, y el bundle solo importa archivos `.css`. Una regla que [`@compose`](./composing.md) copia de la hoja de estilos de un paquete a la tuya mantiene ese límite: cada `url()` en ella solo puede nombrar archivos de ese paquete. Cualquier otra cosa hace fallar el build antes de que escriba nada, y el error nombra la hoja de estilos y el `@import` o el `url()`, y, para una regla copiada, también la hoja de estilos del paquete.
 
 El comando minifica todo el archivo con [Lightning CSS](https://lightningcss.dev) cuando tu proyecto lo tiene instalado:
 
@@ -218,7 +220,7 @@ Para arrancar ambos desde un solo script de npm en cualquier sistema, usa un eje
 - Imprime la línea de la salida después de cada build, y antes espera un momento a que los cambios se asienten, así que guardar varios archivos genera una sola vez.
 - Un build que falla imprime su error y sigue vigilando, y deja en su sitio la última hoja de estilos que escribió. Corrige el archivo y vuelve a generar. Solo un fallo en el primer build lo hace salir, con `1`.
 - Carga la configuración una vez. Cuando cambia el archivo de configuración, imprime `frisket: frisket.config.mjs changed; restart the command to use it.` y sigue generando con la configuración que cargó.
-- Nunca vuelve a generar por su propia salida o su informe, aunque estén dentro de una carpeta que vigila.
+- Nunca vuelve a generar por su propia salida, su informe o las copias que el bundle escribe en `assets/`, aunque estén dentro de una carpeta que vigila.
 - Con [una lista de configuraciones](./configuration.md#varias-hojas-de-estilos), cada configuración vigila sus propias carpetas, y un cambio vuelve a generar solo las configuraciones que leen esa carpeta, una a una.
 - Con las hojas de estilos que enlazan tus páginas, vuelve a generar las que encontró el primer build, cada una en su propio archivo. Un enlace que añades mientras vigila se sigue cuando lo vuelves a arrancar.
 - `Ctrl+C` lo termina, con `0`.
@@ -270,13 +272,13 @@ console.log(report.summary);
 
 Recibe la configuración que lee el comando, comprobada de la misma manera, y opciones en lugar de las del comando:
 
-| Opción    | Qué hace                                                                                                                                                                                                                                                     |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `content` | Archivos o globs que leer en busca de clases, añadidos al `content` de la configuración, como hace `--content`. A diferencia del comando, `build()` nunca lee el proyecto por su cuenta: sin `content` ni `files`, falla.                                    |
-| `files`   | Archivos en memoria, como `[{ path: "page.html", text: "<b class=\"btn\">" }]`, que se leen en busca de clases junto a `content`. Cada `path` decide cómo se lee su `text`, como lo hace la extensión de un archivo. Con `files`, se puede omitir `content`. |
-| `cwd`     | La carpeta desde la que se leen `content`, `files` y `output`. Por defecto, el directorio de trabajo. Una ruta de `css(file)` se sigue leyendo desde el directorio de trabajo.                                                                               |
-| `output`  | Dónde vas a escribir la hoja de estilos. Nunca se lee en busca de clases, y las rutas relativas de una hoja de estilos de `css(file)` se reescriben para llegar a sus archivos desde allí. Sin ella, se quedan como están escritas.                          |
-| `minify`  | `false` dispone la hoja de estilos con una declaración por línea, como hace `--no-minify`. `true`, el valor por defecto, la minifica con Lightning CSS cuando está instalado.                                                                                |
+| Opción    | Qué hace                                                                                                                                                                                                                                                                                              |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content` | Archivos o globs que leer en busca de clases, añadidos al `content` de la configuración, como hace `--content`. A diferencia del comando, `build()` nunca lee el proyecto por su cuenta: sin `content` ni `files`, falla.                                                                             |
+| `files`   | Archivos en memoria, como `[{ path: "page.html", text: "<b class=\"btn\">" }]`, que se leen en busca de clases junto a `content`. Cada `path` decide cómo se lee su `text`, como lo hace la extensión de un archivo. Con `files`, se puede omitir `content`.                                          |
+| `cwd`     | La carpeta desde la que se leen `content`, `files`, `output` y cada ruta de `sources` de la configuración. Por defecto, el directorio de trabajo. Una ruta de `css(file)` se sigue leyendo desde el directorio de trabajo.                                                                            |
+| `output`  | Dónde vas a escribir la hoja de estilos. Nunca se lee en busca de clases, y las rutas relativas de una hoja de estilos de `css(file)` se reescriben para llegar a sus archivos desde allí. Sin ella, se usa el `output` de la configuración, y sin ninguno de los dos, se quedan como están escritas. |
+| `minify`  | `false` dispone la hoja de estilos con una declaración por línea, como hace `--no-minify`. `true`, el valor por defecto, la minifica con Lightning CSS cuando está instalado.                                                                                                                         |
 
 Devuelve un objeto con tres campos:
 
@@ -293,7 +295,7 @@ const { css: trimmed } = await build({ sources: [css("widgets.css", { text: ".ca
 // trimmed contiene .card{padding:1rem} tras el comentario de cabecera.
 ```
 
-`build()` no escribe ningún archivo, así que nunca rechaza ninguno: comprobar qué sobrescribe le corresponde al script. Con [`bundle`](./configuration.md#bundle) tampoco copia ningún archivo de `url()`, y cada `url()` llega al archivo mismo desde `output`. Falla como el comando, lanzando el error que imprime el comando, ante una entrada de `content` que no coincide con ningún archivo o una que no puede leer.
+`build()` no escribe ningún archivo, así que nunca rechaza ninguno: comprobar qué sobrescribe le corresponde al script. Con [`bundle`](./configuration.md#bundle) tampoco copia ningún archivo de `url()`, y cada `url()` llega al archivo mismo desde `output`. Falla como el comando, lanzando el error que imprime el comando, ante una entrada de `content` que no coincide con ningún archivo o una que no puede leer. Un `output` que termina en `/` o `\`, dado o en la configuración, nombra una carpeta, como `-o static/` en el comando, así que lanza `build(): output static/ is a folder, not a file; name the stylesheet's file, as static/app.css.`
 
 ### En el navegador: `frisket/browser`
 
@@ -305,7 +307,7 @@ import { build, css } from "frisket/browser";
 const { css: trimmed, report } = await build({ sources: [css("widgets.css", { text: stylesheet })] }, { files: [{ path: "page.html", text: markup }] });
 ```
 
-- **Solo recibe texto.** `files` es obligatorio y `content` no es una opción; `css(file)` necesita su `text`. Una configuración cuyo `content` nombra archivos, una con `bundle: true`, o un source dado como nombre de archivo, falla, ya que no hay ningún archivo que leer. Cada ruta sigue nombrando su archivo en cada mensaje, y `output` sigue reescribiendo las rutas relativas de una hoja de estilos, leídas como rutas POSIX, como `dist/app.css`.
+- **Solo recibe texto.** `files` es obligatorio y `content` no es una opción; `css(file)` necesita su `text`. Una configuración cuyo `content` nombra archivos, una con `bundle: true`, o un source dado como nombre de archivo, falla, ya que no hay ningún archivo que leer. Cada ruta sigue nombrando su archivo en cada mensaje, y `output` sigue reescribiendo las rutas relativas de una hoja de estilos, leídas como rutas POSIX, como `dist/app.css`. Un `output` que termina en `/` o `\` lanza un error, como en `build()`.
 - **No minifica.** La hoja de estilos sale como la dispone `minify: false`, una declaración por línea, y `minify` no es una opción: un minificador añadiría megabytes a la página, y un playground muestra lo que se conservó, que se lee mejor sin minificar.
 - **Un source se ejecuta en el navegador cuando su propio código lo hace.** El source de un paquete que lee sus archivos con Node.js falla ahí con su propio error.
 - **Devuelve lo mismo que `build()`**: `css`, `report` y `notices`.
@@ -348,16 +350,17 @@ Cada fallo imprime una línea en la salida de error estándar, que empieza por `
 - `frisket.config.mjs: unknown key "keeps"; did you mean "keep"?` — una clave que la configuración no contiene, normalmente mal escrita. Cámbiale el nombre. Cuando no hay ninguna clave parecida, el mensaje enumera en su lugar las claves que contiene una configuración, como `… unknown key "minify"; a config holds sources, content, keep, languages, dropUnreferenced, report, output, bundle, and pages.`
 - `frisket.config.mjs lists no sources, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.` — nada nombra una hoja de estilos: ni la configuración, ni la línea de comandos, ni el enlace de una página. Sin configuración, empieza por `no stylesheet is named`.
 - `the stylesheets the project's pages link need a folder to be written to; name it, as in frisket build -o dist.` y `--report names one file, and the project's pages link 2 stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle.` — las hojas de estilos que enlazan tus páginas se escriben cada una en su propio archivo, así que `-o` nombra una carpeta, y un informe, que nombra un solo archivo, necesita una sola hoja de estilos. Una configuración de una lista, que no toma ninguna de la línea de comandos, da `frisket.config.mjs, config 2 lists no sources; export default [{ sources: [...], output: "..." }, ...], as in sources: ["./app.css"].`
+- `the project's pages link css/app.css, which lies inside the output folder css; name another folder with -o.` — todas las hojas de estilos que enlazan tus páginas están dentro de la carpeta que nombra `-o`, y escribir una allí reemplazaría el archivo que lee. Nombra una carpeta que no contenga ninguna, como `-o dist`.
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — normalmente la función de source de un paquete enumerada sin llamarla, como `styles` donde se quería `styles()`.
 - `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — un source escrito sin [`delivery`](./writing-a-source.md#delivery).
-- `frisket.config.mjs: content is not a list of paths or globs.`
+- `frisket.config.mjs: content is not a list of paths or globs.` y `frisket.config.mjs: content holds an empty entry; remove it or name a path or glob.`
 - `frisket.config.mjs: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …` — una entrada es un selector completo, o un atributo con un valor. Escribe cada nombre por separado, como `"table"` o `"[data-theme]"`.
 - `frisket.config.mjs: output is not a file to write; name a stylesheet, as in output: "static/app.css".` — `output` no es una cadena, está vacío o es `-`.
 - `frisket.config.mjs: bundle is not true or false; …` — como `bundle: "yes"`. Escribe `bundle: true`.
 
 **Los archivos**
 
-- `missing --content; name the files to read, …, or list them as content in the config.` — una entrada está vacía, como cuando `-c "$TEMPLATES"` expande una variable no definida, o, desde [`build()`](#desde-código-build), ni `content` ni `files` nombran un archivo.
+- `missing --content; name the files to read, …, or list them as content in the config.` — una entrada de `--content` está vacía, como cuando `-c "$TEMPLATES"` expande una variable no definida, o, desde [`build()`](#desde-código-build), ni `content` ni `files` nombran un archivo.
 - `cannot read "data/db" (EACCES); fix its permissions or add it to .gitignore.` — sin `content`, el comando lee todo el proyecto, y un archivo o una carpeta dentro de él no se puede leer, como un volumen de base de datos que dejó atrás un contenedor. Para un `.gitignore` ilegible, el consejo es eliminarlo.
 - `--content "templates/**/*.htm" matches no file in /home/me/site; check the path, or run from the project root.` — y, cuando puede saberlo, una causa más probable en su lugar: la entrada es una carpeta (nombra los archivos que contiene, como `"templates/**/*"`), un comodín que solo coincidiría dentro de `node_modules` (nombra esa carpeta en la entrada), o un `[` en un nombre de archivo, que un glob lee como el inicio de un conjunto (escribe `[[]` para él).
 - `--content "static/**/*" matches only --output static/app.css, which is never read for classes; name the files to read.`
@@ -366,7 +369,7 @@ Cada fallo imprime una línea en la salida de error estándar, que empieza por `
 **La salida**
 
 - `--output static/app.css holds something this command did not write; move it or name another file.` — ver [Cuando se niega a sobrescribir](#cuando-se-niega-a-sobrescribir).
-- `--output static is a folder, not a file; name a stylesheet to write.` — o una tubería, un socket o un dispositivo.
+- `--output static is a folder, not a file; name a stylesheet to write.` — o una tubería, un socket o un dispositivo. Un valor que termina en `/` o `\`, como `-o static/`, nombra una carpeta aunque todavía no exista. Cuando nombras una hoja de estilos, o la configuración lista una, `-o` nombra el archivo que se escribe.
 - `--output templates/home.html is also a --content file; name a stylesheet to write.`
 - `cannot read --output static/app.css to check it is a stylesheet this command wrote: …`
 - `cannot write --report app/views/show.html: it holds something other than a report frisket wrote; name another file, or delete it first.` — el informe nombra un archivo que no escribió un build. La comprobación se hace antes del build, así que no se escribe nada.
@@ -376,8 +379,8 @@ Cada fallo imprime una línea en la salida de error estándar, que empieza por `
 
 **Un source**
 
-- Una hoja de estilos de `css(file)` que no se puede leer falla con `cannot read ./src/widgets.css: ENOENT: …`. Corrige la ruta. Una ruta que empieza por el nombre de un paquete, como `bootstrap/dist/css/bootstrap.css`, añade `a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css"`.
-- `css(./src/app.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.` — un archivo Sass, Less o Stylus en `sources`, que solo recortan los plugins. Enumera el archivo `.css` al que se compila, como explica [Configuración](./configuration.md#una-hoja-de-estilos-sass-less-o-stylus).
+- Una hoja de estilos de `css(file)` que no se puede leer falla con `cannot read ./src/widgets.css: ENOENT: …`. Corrige la ruta. Una ruta que empieza por el nombre de un paquete, como `bootstrap/dist/css/bootstrap.css`, añade, cuando `node_modules` contiene ese archivo, `a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css"`.
+- `css(./src/app.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.` — un archivo Sass, Less o Stylus en `sources`, que solo recortan los plugins. Nombrado después de `build`, como en `frisket build src/app.scss`, falla igual, empezando por `src/app.scss:`. Enumera el archivo `.css` al que se compila, como explica [Configuración](./configuration.md#una-hoja-de-estilos-sass-less-o-stylus).
 - El source de un paquete que falla mientras escribe su CSS aparece nombrado primero, como en `@acme/ui: …`. Corrige la opción que nombra el mensaje, o infórmalo a su paquete.
 - El source de un paquete que rechaza sus opciones falla antes, mientras se carga la configuración, así que su mensaje sigue a `cannot load frisket.config.mjs:`, como en `cannot load frisket.config.mjs: unknown aesthetic "glas"; choose from …`.
 - `@acme/ui: its CSS is undefined, not a string.` — un source devolvió algo distinto de texto CSS, lo que es un bug de ese source; infórmalo a su paquete.
@@ -387,6 +390,8 @@ Cada fallo imprime una línea en la salida de error estándar, que empieza por `
 - `./src/app.css: @import "./bsae.css" names no file frisket can find to bundle; fix the path, or install the package it names.` — con `bundle`, un import debe llegar a un archivo para escribirse en su lugar. Corrige la errata de la ruta, o instala el paquete, como `npm install normalize.css`.
 - `src/fonts.css: @import "https://fonts.googleapis.com/css2?family=Inter" would follow the rules of src/base.css in the output, where browsers ignore it; import src/fonts.css before src/base.css.` — con `bundle`, las reglas de cada archivo caen donde estaba su import, así que el import de una URL en un archivo importado más tarde cae después de ellas. Importa primero ese archivo, o mueve el `@import` de la URL al principio de la primera hoja de estilos. Un error de condiciones que nombra un import así dice que importes tal cual el archivo exterior, ya que una URL no se puede enumerar en `sources`.
 - `./src/app.css:4: no source composes "btn"` — un `@compose` en una hoja de estilos de `css(file)` que el comando no puede expandir. [Componer clases](./composing.md#errores) enumera cada mensaje.
+- `./src/app.css:1002: nests more than 1000 levels deep` — una hoja de estilos anidada más de 1000 niveles, o un selector con más de 1000 paréntesis, que generó una herramienta. Ver [Una hoja de estilos anida demasiados niveles](./troubleshooting.md#una-hoja-de-estilos-anida-demasiados-niveles). No se escribe nada.
+- `./src/app.css:18: a nested selector, with its parents written in, passes 1,000,000 characters` — listas de selectores anidadas unas en otras, que generó una herramienta, multiplican la longitud de los selectores que tienen debajo. Ver [Un selector anidado es demasiado largo](./troubleshooting.md#un-selector-anidado-es-demasiado-largo). No se escribe nada.
 
 **Minificar**
 
