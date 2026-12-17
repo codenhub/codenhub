@@ -77,10 +77,11 @@ export class ProjectScan {
      that matches no file fails startup; once running, it matches nothing, as
      when its last file is deleted.
 
-     Given `claimed`, which names what the sources claim, as the PostCSS plugin
-     has no watcher to say what changed, a file read by the scan before under
-     the same `claimed` keeps what it showed then while its stamp is the same,
-     and every other file is read. */
+     Given `claimed`, which names what the sources claim, a file read by the
+     scan before under the same `claimed` keeps what it showed then while its
+     stamp is the same, and every other file is read: the PostCSS plugin has no
+     watcher to say what changed, and a Vite build in watch mode walks the
+     project again at each rebuild. */
   async scanAll({ isStartup, claimed }: { isStartup: boolean; claimed?: string }): Promise<boolean> {
     // Taken before the walk, and every map replaced rather than changed, so a scan running alongside reuses only what one scan recorded.
     const startedAt = Date.now();

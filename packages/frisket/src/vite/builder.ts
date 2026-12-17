@@ -132,8 +132,7 @@ export class Builder {
     const builder = new Builder(options);
 
     await loadStylesheets(options.claims.sources, options.warn);
-    builder.#claimed = claimedBy(options.claims.sources);
-    await options.scan.scanAll({ isStartup: true });
+    await builder.#readAll(true);
     await builder.#write();
 
     return builder;
@@ -195,22 +194,27 @@ export class Builder {
      the sources claim changed since the last read; a stylesheet edit that
      leaves the classes it claims, as a new color, reads no file. */
   async #readIfClaimsChanged(): Promise<boolean> {
-    const claimed = claimedBy(this.#options.claims.sources);
-
-    if (claimed === this.#claimed) {
+    if (claimedBy(this.#options.claims.sources) === this.#claimed) {
       return false;
     }
 
-    const isChanged = await this.#options.scan.scanAll({ isStartup: false });
+    return this.#readAll(false);
+  }
+
+  /* Whether reading every file changed the classes or names. A file read before
+     under the same claims, whose stamp is the same, keeps what it showed. */
+  async #readAll(isStartup: boolean): Promise<boolean> {
+    const claimed = claimedBy(this.#options.claims.sources);
+    const isChanged = await this.#options.scan.scanAll({ isStartup, claimed });
 
     this.#claimed = claimed;
 
     return isChanged;
   }
 
-  // What reading every file again rewrote, which finds a file created where nothing watches.
+  // What reading the project again rewrote, which finds a file created where nothing watches.
   rescan(): Promise<Written> {
-    return this.#enqueue(() => this.#options.scan.scanAll({ isStartup: false }));
+    return this.#enqueue(() => this.#readAll(false));
   }
 
   // Every file the project's classes were read from.

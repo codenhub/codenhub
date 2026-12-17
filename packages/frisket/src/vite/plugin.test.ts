@@ -3524,6 +3524,8 @@ interface BuildWatcher {
 interface WatchedBuild {
   // Makes a change, repeating it until a build starts, and returns the CSS the build after it emits.
   rebuild: (change: () => Promise<void>) => Promise<string>;
+  // How many builds have started, the first among them.
+  builds: () => number;
 }
 
 // A build in watch mode, its first build ended, closed once `use` settles.
@@ -3582,6 +3584,7 @@ async function withWatchedBuild(
 
         return readCss(path.join(project, "dist"));
       },
+      builds: () => starts,
     });
   } finally {
     await watcher.close();
@@ -3601,6 +3604,65 @@ describe("frisket/vite: build --watch", { timeout: 40_000 }, () => {
       const css = await rebuild(() => writeFiles({ "card.txt": BUTTON }));
 
       expect(hasRuleFor(css, "btn")).toBe(true);
+    });
+  });
+
+  it("reads again at a rebuild only the file that changed", async () => {
+    const card = `<p class="card">Card</p>`;
+    // The texts the plugin read, as a source that tells a copy of its files is handed each one.
+    const read: string[] = [];
+    const counting: Source = {
+      ...kit(),
+      isCopy: (text) => {
+        read.push(text);
+        return text.includes(KIT);
+      },
+    };
+
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "fixture-kit";\n`,
+      "card.txt": "Card\n",
+      "list.txt": "List\n",
+    });
+    // A scan trusts a file's stamp once its last change is two seconds old, so the clock runs a minute ahead.
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(Date.now() + 60_000);
+    try {
+      await withWatchedBuild(
+        async ({ rebuild }) => {
+          await rebuild(() => writeFiles({ "card.txt": BUTTON }));
+          read.length = 0;
+
+          const css = await rebuild(() => writeFiles({ "card.txt": card }));
+
+          expect(hasRuleFor(css, "card")).toBe(true);
+          expect(new Set(read)).toEqual(new Set([card]));
+        },
+        { sources: [counting] },
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("builds once for a change that rewrites the CSS a source writes", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "fixture-kit";\n`,
+      "card.txt": "Card\n",
+    });
+    await withWatchedBuild(async ({ rebuild, builds }) => {
+      await rebuild(() => writeFiles({ "card.txt": BUTTON }));
+
+      const before = builds();
+      const css = await rebuild(() => writeFiles({ "card.txt": `<p class="card">Card</p>` }));
+
+      // A build the plugin's own write starts follows within milliseconds of the one before it.
+      await delay(1000);
+
+      expect(hasRuleFor(css, "card")).toBe(true);
+      expect(builds() - before).toBe(1);
     });
   });
 

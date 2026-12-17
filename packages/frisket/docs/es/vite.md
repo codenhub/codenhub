@@ -2,7 +2,7 @@
 title: Plugin de Vite
 description: Configuración, cómo se reemplazan los imports, una hoja de estilos Sass, Less o Stylus, la hoja de estilos propia de un source, la actualización en vivo, cómo captar lo que añade un script, vite build --watch y los errores del plugin.
 order: 4
-source: e8c9c1832b6acb02d04ae4a03c77771086442085
+source: 732ba980d5a6c03d55093c103a16e5a23bf13981
 ---
 
 # Plugin de Vite
@@ -194,7 +194,7 @@ Cuando Vite reenvía la consola de la página a la terminal, como hace Vite 8 cu
 
 ### `vite build --watch`
 
-Un build en modo watch sigue cada archivo que leyó el plugin, así que cambiar o eliminar uno vuelve a generar con las nuevas clases, incluso un archivo que no importa ningún módulo, como una plantilla. Un archivo creado bajo la raíz mientras se ejecuta el build se lee en la siguiente regeneración, pero crearlo no inicia ninguna: guarda cualquier archivo que siga el build, o reinicia.
+Un build en modo watch sigue cada archivo que leyó el plugin, así que cambiar o eliminar uno vuelve a generar con las nuevas clases, incluso un archivo que no importa ningún módulo, como una plantilla. Un archivo creado bajo la raíz mientras se ejecuta el build se lee en la siguiente regeneración, pero crearlo no inicia ninguna: guarda cualquier archivo que siga el build, o reinicia. Cada regeneración vuelve a leer solo un archivo creado, o uno cuyo tamaño o fechas cambiaron, desde el build anterior. Un cambio inicia una sola regeneración: el plugin añade a `build.watch.exclude` la carpeta donde escribe sus copias, dentro de la carpeta de caché de Vite, ya que las escribe antes del build que las lee.
 
 ### `vite preview`
 

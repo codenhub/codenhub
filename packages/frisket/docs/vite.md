@@ -193,7 +193,7 @@ When Vite forwards the page's console to the terminal, as Vite 8 does when it de
 
 ### `vite build --watch`
 
-A watching build follows every file the plugin read, so changing or deleting one rebuilds with the new classes, even a file no module imports, such as a template. A file created under the root while the build runs is read at the next rebuild, but creating it does not start one: save any file the build follows, or restart.
+A watching build follows every file the plugin read, so changing or deleting one rebuilds with the new classes, even a file no module imports, such as a template. A file created under the root while the build runs is read at the next rebuild, but creating it does not start one: save any file the build follows, or restart. Each rebuild reads again only a file created, or one whose size or times changed, since the build before. One change starts one rebuild: the plugin adds the folder it writes its copies to, inside Vite's cache folder, to `build.watch.exclude`, since it writes them before the build that reads them.
 
 ### `vite preview`
 

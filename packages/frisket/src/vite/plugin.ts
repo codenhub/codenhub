@@ -330,6 +330,11 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
           resolve: {
             alias: aliasesOf(imports),
           },
+          /* A build in watch mode leaves the copies unwatched: each is written before the build
+             that reads it, and Vite 8's watcher, which sees the cache folder, would start another
+             build that writes nothing new. */
+          ...(env.command === "build" &&
+            config.build?.watch && { build: { watch: { exclude: [filesInside(output)] } } }),
         };
       },
     },
@@ -613,8 +618,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       },
     },
     /* A build in watch mode watches every file read, so changing one rebuilds,
-       and each rebuild reads the project again, so a file created since counts
-       too. The dev server watches the root already. */
+       and each rebuild walks the project again, so a file created since counts
+       too, reading only a file whose stamp changed. The dev server watches the
+       root already. */
     async buildStart() {
       if (!isServe && this.meta.watchMode) {
         if (hasBuilt) {
@@ -678,8 +684,8 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
     /* Rollup keeps the module it transformed before when the module's own text
        is the same, and a stylesheet that imports a replaced one holds the
        text it inlined. Vite has its watcher ignore the cache folder, so it never
-       learns that file changed. Vite 8 does not call the hook, and its
-       watcher sees the change. */
+       learns that file changed. Vite 8 does not call the hook, and transforms
+       every module again at each rebuild. */
     shouldTransformCachedModule({ id }) {
       return rewritten.forBuild && CSS_REQUEST.test(id) ? true : undefined;
     },
@@ -996,6 +1002,16 @@ function resolveUrls(css: string, folder: string, urlOf: (file: string) => strin
 
 function escapeRegExp(text: string): string {
   return text.replaceAll(/[.*+?^${}()|[\]\\/]/g, String.raw`\$&`);
+}
+
+/* Every file inside `folder`, on Windows by a path written with either
+   separator in any case, as Vite names a module and a watcher a file. */
+function filesInside(folder: string): RegExp {
+  const isWindows = process.platform === "win32";
+  const separator = isWindows ? String.raw`[\\/]` : "/";
+  const segments = folder.split(isWindows ? /[\\/]/ : "/").map(escapeRegExp);
+
+  return new RegExp(`^${segments.join(separator)}${separator}`, isWindows ? "i" : "");
 }
 
 function toPosix(file: string): string {
