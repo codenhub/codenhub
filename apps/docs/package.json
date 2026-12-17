@@ -39,6 +39,10 @@
         "to": "public/favicon.ico"
       },
       {
+        "from": "app-icon/apple-touch-icon.png",
+        "to": "public/apple-touch-icon.png"
+      },
+      {
         "from": "logo/logo-dark.svg",
         "to": "public/assets/logo/logo-dark.svg"
       },

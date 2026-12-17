@@ -27,14 +27,14 @@ The standards come from the `www` add-on of the project template, codenhub/templ
 ## Assets
 
 - **Images a page uses are imported,** through `astro:assets` for a raster image, so the build optimizes them and names each after its content, which lets them be cached for good.
-- **The brand's own files are read from where the brand keeps them.** `hub assets` copies the logos, the favicon, and fonts listed in each site's `codenhub.assets` into its `public/` before a build; the copies are ignored by git, so there is one source to update.
+- **The brand's own files are read from where the brand keeps them.** `hub assets` copies the logos, the favicon, the Apple touch icon, and fonts listed in each site's `codenhub.assets` into its `public/` before a build; the copies are ignored by git, so there is one source to update.
   - Known gap, temporary: those copies keep fixed names, so they cannot be cached for long, and they are not optimized. Importing them from `src/` instead needs `hub assets` to place them there.
 
 ## Every page
 
 The shared layout gives every page:
 
-- `lang` on `<html>`, a title and a description in the page's language, `color-scheme`, and the favicon.
+- `lang` on `<html>`, a title and a description in the page's language, `color-scheme`, the favicon, and the brand's `apple-touch-icon.png`, which Apple's devices use on the home screen, since they take no SVG or ICO icon.
 - A canonical address, the page's own unless it shows another page's content, such as an untranslated page under a locale prefix, which names the English page. A not-found page has none, and has `noindex`.
 - An alternate address for each language the page exists in, with `x-default`, from the site's own layout.
 - Open Graph and Twitter tags, and JSON-LD naming the site.
@@ -59,8 +59,6 @@ The build writes these from the routes and the text, never by hand:
 | `/llms.txt`                 | What the site is and the links an agent should read ([llmstxt.org](https://llmstxt.org)).               | `www`, `docs` |
 | `/.well-known/security.txt` | Where to report a vulnerability, as `SECURITY.md` says, expiring a year after each build (RFC 9116).    | all           |
 | `404.html` in each language | Not found, in that language, which Cloudflare serves for a missing address under the language's prefix. | `www`, `docs` |
-
-Known gap, temporary: no site serves `/apple-touch-icon.png`, the PNG icon Apple's devices use on the home screen, since they take no SVG or ICO icon.
 
 ## Search and sharing
 
