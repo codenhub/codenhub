@@ -1,0 +1,18 @@
+# Every response. HSTS sends a returning visitor straight to HTTPS; it leaves
+# out includeSubDomains and preload, which would bind every subdomain and take
+# months to undo. The content security policy forbids framing, `<base>`,
+# plugins, and forms posting elsewhere; it does not yet limit scripts and
+# styles, because the shared layout runs its theme and language scripts inline
+# (`packages/site`).
+/*
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+
+# Astro names each built script, stylesheet, and image after its content, so
+# a file under this path never changes and can be kept for good.
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
