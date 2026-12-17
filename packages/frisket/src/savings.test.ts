@@ -9,7 +9,13 @@ const project = path.resolve("project");
 describe("keptLine", () => {
   it("names the stylesheet from the build's folder, its sizes, and the share trimmed", () => {
     expect(keptLine({ file: path.join(project, "src", "app.css"), before: 200, after: 50 }, project)).toBe(
-      `${path.join("src", "app.css")}: kept 50 of 200 bytes, 75% trimmed`,
+      "src/app.css: kept 50 of 200 bytes, 75% trimmed",
+    );
+  });
+
+  it("names the stylesheet with / between its folders, where Windows writes \\", () => {
+    expect(keptLine({ file: path.join(project, "src\\app.css"), before: 200, after: 50 }, project)).toBe(
+      "src/app.css: kept 50 of 200 bytes, 75% trimmed",
     );
   });
 

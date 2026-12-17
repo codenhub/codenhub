@@ -447,7 +447,7 @@ describe("frisket/vite: a plain stylesheet", () => {
     });
 
     expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([
-      `frisket/vite: ${path.join("src", "widgets.css")}: kept 18 of 37 bytes, 51% trimmed`,
+      "frisket/vite: src/widgets.css: kept 18 of 37 bytes, 51% trimmed",
     ]);
   });
 
@@ -567,8 +567,8 @@ describe("frisket/vite: a plain stylesheet", () => {
     // It reached the page through app.css's copy, which imports its copy.
     expect(warnings).toEqual([]);
     expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([
-      `frisket/vite: ${path.join("src", "vendor", "widgets.css")}: kept 18 of 37 bytes, 51% trimmed`,
-      `frisket/vite: ${path.join("src", "app.css")}: kept 58 of 77 bytes, 24% trimmed`,
+      "frisket/vite: src/vendor/widgets.css: kept 18 of 37 bytes, 51% trimmed",
+      "frisket/vite: src/app.css: kept 58 of 77 bytes, 24% trimmed",
     ]);
   });
 
@@ -3097,9 +3097,7 @@ describe("frisket/vite: a stylesheet compiled from Sass", { timeout: 40_000 }, (
     expect(css).not.toMatch(/badge|gadget/);
     expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([
       expect.stringMatching(
-        new RegExp(
-          `^frisket/vite: ${escapeRegExp(path.join("src", "app.scss"))}: kept \\d+ of \\d+ bytes, \\d+% trimmed$`,
-        ),
+        new RegExp(`^frisket/vite: ${escapeRegExp("src/app.scss")}: kept \\d+ of \\d+ bytes, \\d+% trimmed$`),
       ),
     ]);
   });

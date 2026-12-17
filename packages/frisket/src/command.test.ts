@@ -417,6 +417,33 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.css"))})
     );
   });
 
+  it("names each stylesheet in its kept line by one path, run from a link to the project", async () => {
+    // A junction on Windows, which needs no administrator, and a link elsewhere.
+    const link = path.join(root, "link");
+
+    await symlink(project, link, process.platform === "win32" ? "junction" : "dir");
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.join(project, "css"));
+    await writeFile(path.join(project, "css", "app.css"), '@import "./part.css";.btn{color:red}');
+    await writeFile(path.join(project, "css", "part.css"), ".primary{color:blue}.unused{color:gray}");
+
+    expect(
+      await run(["build", "css/app.css", "--bundle", "-c", "app/views/**/*.html", "-o", "dist/app.css"], {
+        cwd: link,
+        nodeVersion,
+        stdout: (line) => stdout.push(line),
+        stderr: (line) => stderr.push(line),
+      }),
+    ).toBe(0);
+    expect(stderr).toEqual([]);
+    expect(
+      stdout
+        .filter((line) => line.includes(": kept "))
+        .map((line) => line.slice(0, line.indexOf(":")))
+        .toSorted(),
+    ).toEqual(["css/app.css", "css/part.css"]);
+  });
+
   it("rewrites the paths as into an existing folder, on the build that makes the output's folder", async () => {
     /* Run from a link to the project, so the path given and the path the system
        resolves differ, as a Windows 8.3 short name or macOS's /var does for the
@@ -753,7 +780,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
 
       const written = (await stat(path.join(project, "dist", "app.css"))).size - Buffer.byteLength("/*! frisket */\n");
 
-      expect(stdout[1]).toBe(`${path.join("src", "styles.css")}: kept ${written} of ${written} bytes, 0% trimmed`);
+      expect(stdout[1]).toBe(`src/styles.css: kept ${written} of ${written} bytes, 0% trimmed`);
     },
   );
 
@@ -2900,7 +2927,7 @@ describe("bundle", () => {
 
       expect(await build("build", "--config", await config("clash.config.mjs"))).toBe(1);
       expect(stderr).toEqual([
-        `frisket: cannot copy ${path.join("src", "img", "dot.png")} to ${path.join("dist", "assets", copied("dot.png", "dot"))}: a file there holds other bytes; move it, or delete it.`,
+        `frisket: cannot copy src/img/dot.png to dist/assets/${copied("dot.png", "dot")}: a file there holds other bytes; move it, or delete it.`,
       ]);
       expect(await readFile(copy, "utf8")).toBe("not a dot");
       await expect(readOutput("dist/app.css")).rejects.toThrow("ENOENT");
@@ -2912,7 +2939,7 @@ describe("bundle", () => {
       expect(await build("build", "--config", await config("missing.config.mjs"))).toBe(0);
       expect(await readOutput("dist/app.css")).toBe("/*! frisket */\n.btn{background:url(../src/img/missing.png)}");
       expect(stderr).toEqual([
-        `frisket: url() names ${path.join("src", "img", "missing.png")}, which is no file, so the bundle leaves it as written.`,
+        "frisket: url() names src/img/missing.png, which is no file, so the bundle leaves it as written.",
       ]);
     });
   });

@@ -31,10 +31,11 @@ export async function copyAssets(
 ): Promise<{ css: string; files: readonly string[]; notices: readonly string[] }> {
   const folder = path.dirname(output);
   const root = realPathOf(cwd);
-  const nameOf = (file: string) => path.relative(root, file);
+  const nameOf = (file: string) => path.relative(root, file).replaceAll("\\", "/");
 
   for (const stylesheet of stylesheets) {
-    assertInPackage(stylesheet, folder, nameOf);
+    // As the stylesheet's own name and the bundle's @import failures name a package.
+    assertInPackage(stylesheet, folder, (file) => path.relative(root, file));
   }
   // Each file a `url()` names, with the name of its copy, or nothing when it is no file.
   const copies = new Map<string, { name: string; bytes: Buffer } | undefined>();

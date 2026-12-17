@@ -209,8 +209,11 @@ async function buildEntryAndTell(options: CommandOptions, entry: Entry, io: CliI
   if (report !== undefined) {
     io.stdout(`${report.file}: ${report.summary}`);
   }
+  // Both as the system resolves them, so a stylesheet named and one the bundle found are named alike from a link.
+  const root = NODE_HOST.realPath(io.cwd);
+
   for (const each of kept) {
-    io.stdout(keptLine(each, io.cwd));
+    io.stdout(keptLine({ ...each, file: NODE_HOST.realPath(each.file) }, root));
   }
 
   return [...entry.config.sources.flatMap((source) => stylesheetOf(source)?.file ?? []), ...bundled];
