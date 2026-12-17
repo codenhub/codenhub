@@ -342,9 +342,7 @@ describe("useRoute and useMatch", () => {
       route("/users", { component: read("/users/:id") }, (route) => [route("/:id")]),
     ]);
     expect([...new Set(messages)]).toEqual([
-      expect.stringMatching(
-        /^router\.inactive_route: useRoute\("\/:id"\) names no route\. A pattern is the route's full path/,
-      ),
+      expect.stringMatching(/^router\.inactive_route: useRoute\("\/:id"\) names no route; pass its full path/),
     ]);
     messages.length = 0;
     provide([route("/", { component: read("/users/:id") }), route("/users/:id")]);

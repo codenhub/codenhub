@@ -135,7 +135,7 @@ export function useRoute<P extends RoutePattern>(pattern: P): ActiveRoute<P> {
     throw new RouterError(
       "router.inactive_route",
       getInternals(router).table.levelsOf(pattern).length === 0
-        ? `useRoute("${pattern}") names no route. A pattern is the route's full path, its parents' included, such as "/notes/:id" for a "/:id" declared inside "/notes", or a group's name, such as "(auth)".`
+        ? `useRoute("${pattern}") names no route; pass its full path, such as "/notes/:id".`
         : `useRoute("${pattern}") was called while that route is not active.`,
     );
   }
