@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-13
+last_updated: 2026-12-16
 scope: "How `frisket` decides which rules of a stylesheet a project needs: what it reads from the project's files, how it judges a selector against that, what it assumes it cannot see, and the `keep` and `languages` options."
 ---
 
@@ -30,6 +30,10 @@ A compound selector that requires something and also excludes it, as `.btn:not(.
 ### Nesting
 
 A nested rule is judged on its own, with its parent's selector in place of `&`, and in front of it when the rule has no `&`: `.card { .title { … } }` is judged as `.card .title`. The parent keeps its own declarations while its selector can match, and loses each nested rule that cannot. A nested `@media` or `@supports` is judged by the rules inside it. A class only a nested selector names is claimed like any other. A parent that keeps a nested rule keeps its whole selector list, since `&` takes the highest specificity in it: dropping `#unused.foo` from `.title, #unused.foo { & .label { … } }` would let a less specific rule win. An escaped `\&`, as in the class `.a\&b`, is part of a name. The output keeps the nesting as written.
+
+A stylesheet nested more than 1,000 levels deep fails, naming the file and the line where it passes the limit. The limit counts blocks, rules and at-rules alike, and on its own the selectors nested in one another's parentheses, as `:is(:not(.a))`. No stylesheet a person or a tool writes comes near it, and past a few thousand levels the trim otherwise crashed with a stack overflow that named no file. Rejected: **any depth**, which needs the parser and the selector matching rewritten without recursion, for stylesheets nobody writes. The readers of [What a file shows](#what-a-file-shows) take no limit: a file of any depth is read, as their promise never to fail requires.
+
+A nested rule whose selector, with its parents written in, passes 1,000,000 characters fails too, naming the file and the line of the rule. Each selector list nested in another multiplies the length of the selectors under it: `.a,.b{` nested in itself 20 levels deep is 149 bytes, and its selectors pass the limit at the 18th level. Trimming it otherwise took about 3 s at 20 levels, 45 s at 24, and most of an hour at 30. The limit holds in the command, the plugins, `build()`, and `frisket/browser` alike. No stylesheet a person or a tool writes comes near the limit; the case is hostile input, as a stylesheet pasted into a playground or a package's CSS. Rejected: **no limit**, leaving a playground's Worker and its timeout to stop the trim, which leaves the command, the plugins, and `build()` with no bound. Rejected: **judging a nested rule without writing its parents in**, which rewrites the selector matching the trim, `check`, `why`, and the report share, for stylesheets nobody writes.
 
 Rejected: **flattening nesting first**, with Lightning CSS or code of our own. Lightning CSS would be the package's first runtime dependency, and a native one. Either way, the copy would no longer look like the stylesheet the author wrote.
 
@@ -108,7 +112,7 @@ With `dropUnreferenced: true`, a custom property, `@property`, `@keyframes`, or 
 - **CSS that stays reads too, until nothing changes.** `.btn { color: var(--brand) }` keeps `--brand`, and `--brand: var(--blue-600)` then keeps `--blue-600`. A declaration of a dropped keyframes or property reads nothing.
 - **Project stylesheets are read for this alone.** The plugins read every stylesheet the walk finds, and the command every `content` file, for custom properties and words, never for classes, since `border: 1px solid` would keep `.solid`. The stylesheet a `css(file)` source reads is skipped, so its own declarations keep nothing of theirs.
 - **Every source is judged together**, so a token `@codenhub/styles` declares and `@codenhub/icons` reads stays.
-- **`keep`** keeps one by name, as `"--brand"`, and a pattern keeps each custom property, keyframes name, and font family it matches.
+- **`keep`** keeps one by name, as `"--brand"`, and a pattern keeps each custom property, keyframes name, and font family it matches. A plain word, as `"spin"`, is the word a file would mention as well as an element, so it keeps the keyframes and the font family of that name, as when a CMS's inline style sets `animation: spin 1s`. A class or an id does not, as `".spin"`: it keeps rules, and a kept rule keeps the keyframes and fonts it reads already, so its name would only keep one that shares it and that nothing uses. Rejected: **an entry of its own**, as `"@keyframes spin"`, a sixth form to parse and document for what the word already says in a file.
 
 An emptied rule goes with its last declaration; an emptied `@layer` block stays where it first stands, as for the rules above.
 
