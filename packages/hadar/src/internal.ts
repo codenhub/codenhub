@@ -338,11 +338,11 @@ export interface Serializer {
 
 /** What a render by `router.load` holds, for the hydration script and the streamed load scripts. */
 export interface RenderSnapshot {
-  /** The render's id, which its load scripts carry. */
+  /** The render's id, which its load scripts carry: random, so a page tells nothing about other renders. */
   readonly stream: string;
   readonly state: RouterState<AnyRouter>;
-  /** The matched URL's href. */
-  readonly href: string;
+  /** The matched URL's path and query, without the origin, which behind a proxy is the server's own address. */
+  readonly path: string;
   /** The compiled level ids of the branch shown. */
   readonly levels: readonly number[];
   /** The level ids the guards' `notFound()` skipped. */

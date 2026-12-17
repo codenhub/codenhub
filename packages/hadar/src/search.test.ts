@@ -118,3 +118,35 @@ describe("search schemas reporting one rejected key per run", () => {
     expect(inputs).toHaveLength(runs);
   });
 });
+
+describe("search schemas read by many hooks", () => {
+  // Reports the first key other than `page` as rejected, as Valibot's `v.strictObject` does, and counts its runs.
+  const counted = () => {
+    let runs = 0;
+    const search = schema((input) => {
+      runs += 1;
+      const unknown = Object.keys(input).find((key) => key !== "page");
+      return unknown === undefined
+        ? { value: { page: typeof input.page === "string" ? input.page : "1" } }
+        : { issues: [{ message: `Invalid key: ${unknown}`, path: [{ key: unknown }] }] };
+    });
+    return { search, runs: () => runs };
+  };
+
+  it("validates each level's query at most 9 times per URL, however many guards, loads, and matches read it", async () => {
+    const levels = [counted(), counted(), counted()];
+    const read = ({ search }: { search: object }): void => void Object.keys(search);
+    const options = (index: number) => ({ search: levels[index]!.search, guard: read, load: read });
+    const router = createRouter({
+      routes: [
+        route("/a", options(0), (child) => [child("/b", options(1), (grandchild) => [grandchild("/c", options(2))])]),
+      ],
+    });
+    const query = ["page=2", ...Array.from({ length: 2000 }, (_, index) => `k${index}=`)].join("&");
+    const { state } = await router.load(`/a/b/c?${query}`);
+    for (const match of state.matches) {
+      expect(match.search).toEqual({ page: "1" });
+    }
+    expect(levels.map((level) => level.runs())).toEqual([9, 9, 9]);
+  });
+});

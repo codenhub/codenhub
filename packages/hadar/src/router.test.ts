@@ -3544,6 +3544,31 @@ describe("form actions", () => {
     },
   );
 
+  it.each(calls.filter(([, , , order]) => order === waits))(
+    "does not hold %s on a guard of a navigation the user already left",
+    async (_, call) => {
+      const gate = Promise.withResolvers<void>();
+      const stuck = vi.fn(() => new Promise<void>(() => {}));
+      const guard = vi.fn(() => gate.promise);
+      const context = setup({
+        url: "https://app.test/notes/1",
+        routes: [route("/notes/:id", {}), route("/slow", { guard: stuck }), route("/other", { guard })],
+      });
+      context.start();
+      void Promise.allSettled([context.navigation.navigate("/slow").finished]);
+      await vi.waitFor(() => expect(stuck).toHaveBeenCalledOnce());
+      const left = context.navigation.navigate("/other").finished;
+      await vi.waitFor(() => expect(guard).toHaveBeenCalledOnce());
+      let result: boolean | undefined;
+      void (async () => {
+        result = await call(context.router);
+      })();
+      gate.resolve();
+      await expect(left).resolves.toMatchObject({ url: "https://app.test/other" });
+      await vi.waitFor(() => expect(result).toBe(true));
+    },
+  );
+
   it("replays a blocked POST to a section of another page", async () => {
     const action = vi.fn(() => "saved");
     const { router, navigation, start } = setup({
@@ -4410,7 +4435,7 @@ describe("adopting a server render", () => {
       t: "state",
       v: 1,
       stream: "first",
-      href: "https://app.test/",
+      path: "/",
       skip: [],
       routes: [0],
       guards: [{ route: 0, reads }],
@@ -4463,7 +4488,7 @@ describe("adopting a server render", () => {
     await first.navigate("/users", { background: true });
     stop();
     seed({
-      href: "https://app.test/users",
+      path: "/users",
       routes: [1],
       guards: [{ route: 1, reads }],
       slots: [{ route: 1, kind: "value", reads, readsParent: false, result: { ok: true, value: "7" } }],
@@ -4495,7 +4520,7 @@ describe("adopting a server render", () => {
     expect(guard).not.toHaveBeenCalled();
   });
 
-  it.each([{ href: "https://app.test/?other" }, { routes: [3] }])("rejects a mismatched render %j", async (change) => {
+  it.each([{ path: "/?other" }, { routes: [3] }])("rejects a mismatched render %j", async (change) => {
     seed(change);
     const guard = vi.fn();
     const load = vi.fn(() => 1);
@@ -4506,8 +4531,8 @@ describe("adopting a server render", () => {
   });
 
   describe("behind a proxy, which serves the page at another origin than the server saw", () => {
-    const proxied = (href: string) => {
-      seed({ href });
+    const proxied = (path: string) => {
+      seed({ path });
       const guard = vi.fn();
       const load = vi.fn(() => 1);
       const context = setup({
@@ -4519,20 +4544,17 @@ describe("adopting a server render", () => {
     };
 
     it("adopts the render of the same path and query", () => {
-      const { router, guard, load } = proxied("http://app:3000/users/3?tab=a");
+      const { router, guard, load } = proxied("/users/3?tab=a");
       expect(router.getState().matches[0]?.data).toBe(7);
       expect(guard).not.toHaveBeenCalled();
       expect(load).not.toHaveBeenCalled();
     });
 
-    it.each(["http://app:3000/users/4?tab=a", "http://app:3000/users/3?tab=b", "http://app:3000/users/3"])(
-      "discards the render of %s",
-      async (href) => {
-        const { router, guard } = proxied(href);
-        await vi.waitFor(() => expect(router.getState().matches[0]?.data).toBe(1));
-        expect(guard).toHaveBeenCalledOnce();
-      },
-    );
+    it.each(["/users/4?tab=a", "/users/3?tab=b", "/users/3"])("discards the render of %s", async (path) => {
+      const { router, guard } = proxied(path);
+      await vi.waitFor(() => expect(router.getState().matches[0]?.data).toBe(1));
+      expect(guard).toHaveBeenCalledOnce();
+    });
   });
 
   it("routes a late result by stream and level and ignores duplicates", async () => {
@@ -4560,7 +4582,7 @@ describe("adopting a server render", () => {
   });
 
   it("discards both buffered and late records when the server URL does not match", () => {
-    const queue = seed({ href: "https://app.test/other", slots: [{ kind: "promise", route: 0 }] });
+    const queue = seed({ path: "/other", slots: [{ kind: "promise", route: 0 }] });
     const record = JSON.stringify({
       t: "load",
       stream: "first",

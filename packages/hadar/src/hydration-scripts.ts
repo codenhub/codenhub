@@ -63,7 +63,7 @@ export function stateEntry(render: RenderSnapshot, serializer: Serializer): Stat
     t: "state",
     stream: render.stream,
     v: 1,
-    href: render.href,
+    path: render.path,
     routes: render.levels,
     skip: render.skip,
     guards: render.guards.records.map((record) => ({

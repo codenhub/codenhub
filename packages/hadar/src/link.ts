@@ -40,6 +40,30 @@ export interface LinkAttributes {
 // How long, in milliseconds, a mouse stays on a link before it preloads, as an intent to follow it.
 export const HOVER_DELAY = 50;
 
+// The hrefs each link preloaded on the page on screen, so pointing at a link again does not run its routes' preloads
+// again, while one that stays on screen, such as in a nav bar, preloads again on the next page, since the router drops
+// what links preloaded when the page changes.
+export const preloadMemo = (router: AnyRouter) => {
+  const preloaded = new WeakMap<object, { readonly page: RouterLocation | null; readonly hrefs: Set<string> }>();
+  const hrefsOf = (link: object): Set<string> => {
+    const page = router.getState().location;
+    let seen = preloaded.get(link);
+    if (seen?.page !== page) {
+      seen = { page, hrefs: new Set() };
+      preloaded.set(link, seen);
+    }
+    return seen.hrefs;
+  };
+  return {
+    has: (link: object, href: string): boolean => hrefsOf(link).has(href),
+    // Whether the link preloads `href` now; it then does not again on this page.
+    claim: (link: object, href: string): boolean => {
+      const hrefs = hrefsOf(link);
+      return !hrefs.has(href) && Boolean(hrefs.add(href));
+    },
+  };
+};
+
 const NONE: LinkState = { current: false, active: false, pending: false };
 
 const withoutHash = (url: URL): string => url.href.split("#", 1)[0] ?? "";

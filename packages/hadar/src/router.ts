@@ -1251,15 +1251,9 @@ export function createRouter<const Routes extends readonly AnyRoute[]>(
   };
 
   const seed = (queue: HydrationQueue, entry: StateEntry, location: RouterLocation): boolean => {
-    let serverUrl: URL;
-    try {
-      serverUrl = new URL(entry.href);
-    } catch {
-      return false;
-    }
-    // Not the origin: behind a proxy the server sees its own address, such as `http://app:3000`.
+    // The server writes no origin: behind a proxy it sees its own address, such as `http://app:3000`.
     const { url } = location;
-    if (entry.v !== 1 || serverUrl.pathname + serverUrl.search !== url.pathname + url.search) {
+    if (entry.v !== 1 || entry.path !== url.pathname + url.search) {
       return false;
     }
     const found = table.match(location.pathname, new Set(entry.skip)) ?? emptyBranch;

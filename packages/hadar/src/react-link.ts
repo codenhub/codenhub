@@ -21,6 +21,7 @@ import {
   pageSegments,
   pathLinkState,
   preloadInViewport,
+  preloadMemo,
   preloadOnIntent,
   type LinkState,
 } from "./link";
@@ -181,23 +182,20 @@ const useAnchorProps = (to: string, options: (LinkOptions<string> & LinkHandlers
   const url = useMemo(() => getInternals(router).codec().fromHref(href), [router, href]);
   const attributes = useMemo(() => linkAttributes(flagsOf(shown)), [shown]);
 
-  // Detaching a ref (including Strict Mode's extra cycle) must not preload the same element and href twice.
-  const preloaded = useMemo(() => new WeakMap<HTMLAnchorElement, Set<string>>(), [router]);
+  // Detaching a ref (including Strict Mode's extra cycle) must not preload the same element and href twice on a page.
+  const preloaded = useMemo(() => preloadMemo(router), [router]);
   const anchorRef = useCallback<LinkAnchorProps["ref"]>(
     (element) => {
       if (element === null) {
         return;
       }
       const detach = attach(ref, element);
-      if (preload === false || url === null || preloaded.get(element)?.has(href)) {
+      if (preload === false || url === null) {
         return detach;
       }
       const listen = preload === "viewport" ? preloadInViewport : preloadOnIntent;
       const stop = listen(element, () => {
-        const seen = preloaded.get(element) ?? new Set<string>();
-        if (!seen.has(href)) {
-          seen.add(href);
-          preloaded.set(element, seen);
+        if (preloaded.claim(element, href)) {
           router.preload(url);
         }
       });

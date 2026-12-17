@@ -64,8 +64,6 @@ export interface ServerHost {
 // The base URL a path is resolved against when there is no request.
 const LOCAL_ORIGIN = "http://localhost";
 
-let nextStream = 0;
-
 // Attached to each render, so `RouterProvider` writes its scripts without the browser's bundle importing the writers.
 const SCRIPTS: ScriptWriter = {
   streams: streamsSlot,
@@ -229,8 +227,8 @@ export async function serverLoad(
       aborted,
     ]);
     host.rendered({
-      stream: String(++nextStream),
-      href: url.href,
+      stream: crypto.randomUUID(),
+      path: url.pathname + url.search,
       state,
       slots,
       guards: selected.book,

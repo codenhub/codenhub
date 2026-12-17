@@ -85,7 +85,7 @@ const fakeSlot = (
 const snapshot = (overrides: Partial<RenderSnapshot> = {}): RenderSnapshot => ({
   stream: "s1",
   state: {} as RouterState,
-  href: "http://localhost/users/1?tab=a",
+  path: "/users/1?tab=a",
   levels: [0, 1],
   skip: [],
   guards: { records: [] },
@@ -194,7 +194,7 @@ describe("escaping", () => {
       t: "state",
       stream: "s",
       v: 1,
-      href: "http://localhost/</script>?q= ",
+      path: "/</script>?q= ",
       routes: [0],
       skip: [],
       guards: [],
@@ -527,7 +527,7 @@ describe("stateEntry", () => {
       t: "state",
       stream: "s1",
       v: 1,
-      href: "http://localhost/users/1?tab=a",
+      path: "/users/1?tab=a",
       routes: [0, 1, 2],
       skip: [7],
       guards: [
@@ -668,7 +668,7 @@ describe("drainQueue", () => {
     t: "state",
     stream,
     v: 1,
-    href: "http://localhost/",
+    path: "/",
     routes: [0],
     skip: [],
     guards: [],

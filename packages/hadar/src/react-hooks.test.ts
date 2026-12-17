@@ -893,6 +893,57 @@ describe("useSearchState", () => {
     expect(text()).toBe("1");
   });
 
+  it.each([0, 20])(
+    "follows the URL again after its write, with debounce %i, makes the page suspend",
+    async (debounce) => {
+      vi.useFakeTimers();
+      const results = new Map<string, PromiseWithResolvers<string>>();
+      const resultsFor = (q: string): PromiseWithResolvers<string> => {
+        const found = results.get(q) ?? Promise.withResolvers<string>();
+        results.set(q, found);
+        return found;
+      };
+      resultsFor("").resolve("all");
+      let write!: (value: string) => void;
+      const Results = ({ q }: { readonly q: string }): ReactNode => use(resultsFor(q).promise);
+      const Search = (): ReactNode => {
+        const [q, setQ] = useSearchState("/", "q" as never, { debounce }) as unknown as [string, typeof write];
+        write = setQ;
+        return createElement(Fragment, null, `input:${q} `, createElement(Results, { q }));
+      };
+      const router = createRouter({
+        routes: [
+          route("/", {
+            component: Search,
+            pendingComponent: () => "loading",
+            pendingMs: 0,
+            pendingMinMs: 0,
+            search: (query) => ({ q: query.get("q") ?? "" }),
+          }),
+        ],
+      });
+      // React never retries a page that suspended inside a synchronous `act`.
+      await act(async () => root.render(createElement(RouterProvider, { router, announce: false })));
+      expect(text()).toBe("input: all");
+      await act(async () => {
+        write("abc");
+        await vi.advanceTimersByTimeAsync(debounce);
+      });
+      await act(async () => {
+        resultsFor("abc").resolve("found abc");
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(navigation.currentEntry.url).toBe("https://app.test/?q=abc");
+      expect(text()).toBe("input:abc found abc");
+      resultsFor("other").resolve("found other");
+      await go("/?q=other");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(text()).toBe("input:other found other");
+    },
+  );
+
   it("throws router.inactive_route for an inactive pattern", () => {
     provide([route("/", { component: probe(() => useSearchState("/users", "q")) })]);
     expect(text()).toBe("error router.inactive_route");

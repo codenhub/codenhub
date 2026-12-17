@@ -2,8 +2,9 @@
 type Comparing = Map<object, Set<object>>;
 
 // Deep equality of the values search functions and matching return and of entry state: plain objects, arrays,
-// primitives, a `Map` by its entries and a `Set` by its members, and values written to a URL through `toJSON()`,
-// such as a `Date`, compared by what it returns.
+// primitives, a `Map` by its entries and a `Set` by its members, buffers, typed arrays, a `RegExp`, an `Error`, and
+// boxed primitives by their content, and values written to a URL through `toJSON()`, such as a `Date`, compared by
+// what it returns.
 export const isEqual = (a: unknown, b: unknown): boolean => equal(a, b, undefined);
 
 const equal = (a: unknown, b: unknown, comparing: Comparing | undefined): boolean => {
@@ -54,6 +55,10 @@ const equalObjects = (a: object, b: object, comparing: Comparing): boolean => {
     return equalSets(a, b as Set<unknown>, comparing);
   }
   if (prototype !== Object.prototype && prototype !== null) {
+    const cloned = equalCloned(a, b);
+    if (cloned !== undefined) {
+      return cloned;
+    }
     const { toJSON } = a as { toJSON?: unknown };
     return typeof toJSON === "function" && Object.is(toJSON.call(a), (b as { toJSON: () => unknown }).toJSON());
   }
@@ -66,6 +71,34 @@ const equalObjects = (a: object, b: object, comparing: Comparing): boolean => {
         equal((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key], comparing),
     )
   );
+};
+
+// The bytes of a buffer or a view of one, or `null` for anything else.
+const bytesOf = (value: object): Uint8Array | null =>
+  value instanceof ArrayBuffer
+    ? new Uint8Array(value)
+    : ArrayBuffer.isView(value)
+      ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+      : null;
+
+// The kinds `structuredClone` copies into history state that have no `toJSON()`, compared by content, since each read
+// of an entry's state is a new copy; `undefined` for any other kind. `b` has `a`'s prototype.
+const equalCloned = (a: object, b: object): boolean | undefined => {
+  const bytes = bytesOf(a);
+  if (bytes) {
+    const other = bytesOf(b) ?? new Uint8Array();
+    return bytes.length === other.length && bytes.every((byte, index) => byte === other[index]);
+  }
+  if (a instanceof RegExp) {
+    return a.source === (b as RegExp).source && a.flags === (b as RegExp).flags;
+  }
+  if (a instanceof Error) {
+    return a.name === (b as Error).name && a.message === (b as Error).message;
+  }
+  if (a instanceof String || a instanceof Number || a instanceof Boolean || a instanceof BigInt) {
+    return Object.is(a.valueOf(), (b as typeof a).valueOf());
+  }
+  return undefined;
 };
 
 // A key the other Map holds itself matches at once; each other object key needs its own equal key there, with an
