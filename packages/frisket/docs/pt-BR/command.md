@@ -2,7 +2,7 @@
 title: O comando
 description: Gere uma folha de estilos reduzida com o frisket build, descubra por que uma regra ficou ou saiu com o frisket why, e teste o que a redução removeu contra o seu HTML gerado com o frisket check.
 order: 3
-source: defbf7e30479f38e2742d69297ba776dcd2a569f
+source: 42485c4bae7aa3a95423a11e627cb309b6cb625b
 ---
 
 # O comando
@@ -272,13 +272,13 @@ console.log(report.summary);
 
 Ele recebe a configuração que o comando lê, conferida do mesmo jeito, e opções no lugar das do comando:
 
-| Opção     | O que faz                                                                                                                                                                                                                                                      |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `content` | Arquivos ou globs a ler em busca de classes, acrescentados ao `content` da configuração, como o `--content`. Diferente do comando, o `build()` nunca lê o projeto sozinho: sem `content` e sem `files`, ele falha.                                             |
-| `files`   | Arquivos em memória, como `[{ path: "page.html", text: "<b class=\"btn\">" }]`, lidos em busca de classes ao lado do `content`. Cada `path` escolhe como o `text` dele é lido, como faz a extensão de um arquivo. Com `files`, o `content` pode ficar de fora. |
-| `cwd`     | A pasta a partir da qual `content`, `files` e `output` são lidos. Por padrão, o diretório de trabalho. Um caminho de `css(file)` continua sendo lido a partir do diretório de trabalho.                                                                        |
-| `output`  | Onde você vai escrever a folha de estilos. Ele nunca é lido em busca de classes, e os caminhos relativos de uma folha de estilos `css(file)` são reescritos para alcançar os arquivos deles a partir dele. Sem ele, eles ficam como foram escritos.            |
-| `minify`  | `false` organiza a folha de estilos com uma declaração por linha, como o `--no-minify`. `true`, o padrão, a minifica com o Lightning CSS quando ele está instalado.                                                                                            |
+| Opção     | O que faz                                                                                                                                                                                                                                                                                                      |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content` | Arquivos ou globs a ler em busca de classes, acrescentados ao `content` da configuração, como o `--content`. Diferente do comando, o `build()` nunca lê o projeto sozinho: sem `content` e sem `files`, ele falha.                                                                                             |
+| `files`   | Arquivos em memória, como `[{ path: "page.html", text: "<b class=\"btn\">" }]`, lidos em busca de classes ao lado do `content`. Cada `path` escolhe como o `text` dele é lido, como faz a extensão de um arquivo. Com `files`, o `content` pode ficar de fora.                                                 |
+| `cwd`     | A pasta a partir da qual `content`, `files`, `output` e cada caminho de `sources` da configuração são lidos. Por padrão, o diretório de trabalho. Um caminho de `css(file)` continua sendo lido a partir do diretório de trabalho.                                                                             |
+| `output`  | Onde você vai escrever a folha de estilos. Ele nunca é lido em busca de classes, e os caminhos relativos de uma folha de estilos `css(file)` são reescritos para alcançar os arquivos deles a partir dele. Sem ele, é usado o `output` da configuração, e sem nenhum dos dois, eles ficam como foram escritos. |
+| `minify`  | `false` organiza a folha de estilos com uma declaração por linha, como o `--no-minify`. `true`, o padrão, a minifica com o Lightning CSS quando ele está instalado.                                                                                                                                            |
 
 Ele devolve um objeto com três campos:
 

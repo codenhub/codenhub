@@ -135,18 +135,32 @@ function isBare(file: string): boolean {
 // `(` starts every extglob, as `@codenhub/file-scanner` reads them.
 const GLOB_CHARACTERS = /[*?[\]{}(]/;
 
-/* The stylesheets a path in `sources` lists: the file it names, or, when it
-   names none and holds a glob, each file the glob matches, in path order. A
-   glob that matches nothing fails, as a `content` entry does. */
-export function listedStylesheets(entry: string, label: string): Source[] {
-  if (existsSync(path.resolve(entry)) || !GLOB_CHARACTERS.test(entry)) {
-    return [css(entry)];
+/* The stylesheets a path in `sources`, read from `cwd`, lists: the file it
+   names, or, when it names none and holds a glob, each file the glob matches,
+   in path order. A glob that matches nothing fails, as a `content` entry does.
+   Each is named by its path from the working directory, as `css()` reads it. */
+export function listedStylesheets(entry: string, label: string, cwd = process.cwd()): Source[] {
+  const base = path.resolve(cwd);
+
+  if (existsSync(path.resolve(base, entry)) || !GLOB_CHARACTERS.test(entry)) {
+    return [
+      css(
+        base === process.cwd() || path.isAbsolute(entry)
+          ? entry
+          : path.relative(process.cwd(), path.resolve(base, entry)).replaceAll("\\", "/"),
+      ),
+    ];
   }
 
   let files: string[];
 
   try {
-    files = findFiles([entry], { failOnUnmatched: true, failOnUnreadable: true, skipNodeModules: true });
+    files = findFiles([entry], {
+      cwd: base,
+      failOnUnmatched: true,
+      failOnUnreadable: true,
+      skipNodeModules: true,
+    });
   } catch (error) {
     throw error instanceof UnmatchedEntryError ? new Error(`${label}: sources ${error.message}`) : error;
   }

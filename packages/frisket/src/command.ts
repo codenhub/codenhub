@@ -630,12 +630,17 @@ export interface BuildOptions {
    * how its `text` is read, as a file's extension does. With files, `content` may be left out.
    */
   readonly files?: readonly BuildFile[];
-  /** The folder `content` and `files` are relative to. Defaults to the working directory. */
+  /**
+   * The folder `content`, `files`, and `output` are relative to, with the configuration's
+   * `content`, `output`, and each path in its `sources`. A `css(file)` source still reads its file
+   * from the working directory. Defaults to the working directory.
+   */
   readonly cwd?: string;
   /**
    * Where the stylesheet will be written, relative to `cwd`. It is never read for classes, and a
    * plain stylesheet's relative `@import` and `url()` paths are rewritten to reach their files from
-   * it. Without it, those paths stay as each stylesheet wrote them. `build()` writes no file.
+   * it. Without it, the configuration's `output` is taken, and without either, those paths stay as
+   * each stylesheet wrote them. `build()` writes no file.
    */
   readonly output?: string;
   /**
@@ -664,23 +669,30 @@ export interface BuildResult {
  * each source's CSS in the configuration's order, a listed stylesheet another imports written where
  * that import was. It writes no file, the report included. It fails as the command does, on a
  * `content` entry that matches no file or a file it cannot read.
+ *
+ * It reads the configuration as the command run from `options.cwd` does: each path in `sources`
+ * and `content` from there, and, without `options.output`, the configuration's `output`, so a
+ * script can write the stylesheet it returns there.
  */
 export async function build(config: Config, options: BuildOptions = {}): Promise<BuildResult> {
-  const checked = checkConfig(config, "build()", "build({ sources: [...] })", listedStylesheets);
+  const cwd = options.cwd ?? process.cwd();
+  const checked = checkConfig(config, "build()", "build({ sources: [...] })", (entry, label) =>
+    listedStylesheets(entry, label, cwd),
+  );
 
   if (options.content !== undefined) {
     checkContent(options.content, "build()");
   }
 
-  const cwd = options.cwd ?? process.cwd();
-  const output = options.output === undefined ? undefined : path.resolve(cwd, options.output);
+  const given = options.output ?? checked.output?.trim();
+  const output = given === undefined ? undefined : path.resolve(cwd, given);
 
   const { css, report, notices } = await buildCss(checked, {
     entries: [...(checked.content ?? []), ...(options.content ?? [])],
     files: checkFiles(options.files ?? []).map((file) => ({ file: path.resolve(cwd, file.path), text: file.text })),
     cwd,
     output: output === undefined ? undefined : await resolvedOutput(output),
-    given: options.output,
+    given,
     shouldMinify: options.minify ?? true,
     isReporting: true,
     nodeVersion: process.versions.node,

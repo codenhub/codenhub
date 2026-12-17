@@ -1933,6 +1933,61 @@ describe("build()", () => {
     }
   });
 
+  describe("a configuration the command shares", () => {
+    beforeEach(async () => {
+      await mkdir(path.join(project, "src"));
+      await writeFile(path.join(project, "src", "app.css"), ".btn{background:url(./img.png)}.gone{color:red}");
+    });
+
+    // Builds from the folder above the project, as a script that is not run from its root does.
+    async function fromAbove(config: Parameters<typeof buildCss>[0], options: Parameters<typeof buildCss>[1]) {
+      const cwd = process.cwd();
+      process.chdir(root);
+
+      try {
+        return (await buildCss(config, options)).css;
+      } finally {
+        process.chdir(cwd);
+      }
+    }
+
+    it("takes the configuration's output, so each url() reaches its file from there", async () => {
+      const { css } = await buildCss(
+        { sources: [cssFile(path.join(project, "src", "app.css"))], output: "static/app.css" },
+        { cwd: project, content: ["app/views/**/*.html"] },
+      );
+
+      expect(css).toBe("/*! frisket */\n.btn{background:url(../src/img.png)}");
+    });
+
+    it("takes its own output over the configuration's", async () => {
+      const { css } = await buildCss(
+        { sources: [cssFile(path.join(project, "src", "app.css"))], output: "static/app.css" },
+        { cwd: project, content: ["app/views/**/*.html"], output: "app.css" },
+      );
+
+      expect(css).toBe("/*! frisket */\n.btn{background:url(./src/img.png)}");
+    });
+
+    it.each(["src/app.css", "./src/app.css", "src/*.css"])(
+      "reads %s in sources from cwd, as it reads content",
+      async (entry) => {
+        const css = await fromAbove(
+          { sources: [entry], content: ["app/views/**/*.html"], output: "static/app.css" },
+          { cwd: "project" },
+        );
+
+        expect(css).toBe("/*! frisket */\n.btn{background:url(../src/img.png)}");
+      },
+    );
+
+    it("names a path in sources read from cwd by its path from the working directory, when it cannot read it", async () => {
+      await expect(
+        fromAbove({ sources: ["src/missing.css"] }, { cwd: "project", content: ["app/views/**/*.html"] }),
+      ).rejects.toThrow(/^cannot read project[\\/]src[\\/]missing\.css: /);
+    });
+  });
+
   it("writes a listed stylesheet an import reaches by its package's name there, once", async () => {
     const kit = path.join(project, "node_modules", "kit");
     await mkdir(kit, { recursive: true });

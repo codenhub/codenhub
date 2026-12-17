@@ -72,6 +72,17 @@ describe("frisket/browser", () => {
     expect(kept).toContain("url(img/a.png)");
   });
 
+  it("takes the config's output when it is given none, and its own over the config's", async () => {
+    const sources = [css("src/vendor/widgets.css", { text: ".a{background:url(img/a.png)}" })];
+    const files = [page('<b class="a">')];
+
+    const { css: configured } = await build({ sources, output: "dist/app.css" }, { files });
+    const { css: own } = await build({ sources, output: "dist/app.css" }, { files, output: "app.css" });
+
+    expect(configured).toContain("url(../src/vendor/img/a.png)");
+    expect(own).toContain("url(./src/vendor/img/a.png)");
+  });
+
   it("reads a file by the language its path names, and with the config's readers", async () => {
     const { css: trimmed } = await build(
       {

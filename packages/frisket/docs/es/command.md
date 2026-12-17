@@ -2,7 +2,7 @@
 title: El comando
 description: Genera una hoja de estilos recortada con frisket build, averigua con frisket why por qué una regla se quedó o se fue, y prueba con frisket check lo que eliminó el recorte contra tu HTML generado.
 order: 3
-source: defbf7e30479f38e2742d69297ba776dcd2a569f
+source: 42485c4bae7aa3a95423a11e627cb309b6cb625b
 ---
 
 # El comando
@@ -272,13 +272,13 @@ console.log(report.summary);
 
 Recibe la configuración que lee el comando, comprobada de la misma manera, y opciones en lugar de las del comando:
 
-| Opción    | Qué hace                                                                                                                                                                                                                                                     |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `content` | Archivos o globs que leer en busca de clases, añadidos al `content` de la configuración, como hace `--content`. A diferencia del comando, `build()` nunca lee el proyecto por su cuenta: sin `content` ni `files`, falla.                                    |
-| `files`   | Archivos en memoria, como `[{ path: "page.html", text: "<b class=\"btn\">" }]`, que se leen en busca de clases junto a `content`. Cada `path` decide cómo se lee su `text`, como lo hace la extensión de un archivo. Con `files`, se puede omitir `content`. |
-| `cwd`     | La carpeta desde la que se leen `content`, `files` y `output`. Por defecto, el directorio de trabajo. Una ruta de `css(file)` se sigue leyendo desde el directorio de trabajo.                                                                               |
-| `output`  | Dónde vas a escribir la hoja de estilos. Nunca se lee en busca de clases, y las rutas relativas de una hoja de estilos de `css(file)` se reescriben para llegar a sus archivos desde allí. Sin ella, se quedan como están escritas.                          |
-| `minify`  | `false` dispone la hoja de estilos con una declaración por línea, como hace `--no-minify`. `true`, el valor por defecto, la minifica con Lightning CSS cuando está instalado.                                                                                |
+| Opción    | Qué hace                                                                                                                                                                                                                                                                                              |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content` | Archivos o globs que leer en busca de clases, añadidos al `content` de la configuración, como hace `--content`. A diferencia del comando, `build()` nunca lee el proyecto por su cuenta: sin `content` ni `files`, falla.                                                                             |
+| `files`   | Archivos en memoria, como `[{ path: "page.html", text: "<b class=\"btn\">" }]`, que se leen en busca de clases junto a `content`. Cada `path` decide cómo se lee su `text`, como lo hace la extensión de un archivo. Con `files`, se puede omitir `content`.                                          |
+| `cwd`     | La carpeta desde la que se leen `content`, `files`, `output` y cada ruta de `sources` de la configuración. Por defecto, el directorio de trabajo. Una ruta de `css(file)` se sigue leyendo desde el directorio de trabajo.                                                                            |
+| `output`  | Dónde vas a escribir la hoja de estilos. Nunca se lee en busca de clases, y las rutas relativas de una hoja de estilos de `css(file)` se reescriben para llegar a sus archivos desde allí. Sin ella, se usa el `output` de la configuración, y sin ninguno de los dos, se quedan como están escritas. |
+| `minify`  | `false` dispone la hoja de estilos con una declaración por línea, como hace `--no-minify`. `true`, el valor por defecto, la minifica con Lightning CSS cuando está instalado.                                                                                                                         |
 
 Devuelve un objeto con tres campos:
 

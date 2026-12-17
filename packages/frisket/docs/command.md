@@ -271,13 +271,13 @@ console.log(report.summary);
 
 It takes the configuration the command reads, checked the same way, and options in place of the command's:
 
-| Option    | What it does                                                                                                                                                                                                                     |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is. Unlike the command, `build()` never reads the project on its own: with neither `content` nor `files`, it fails.                   |
-| `files`   | Files held in memory, as `[{ path: "page.html", text: "<b class=\"btn\">" }]`, read for classes beside `content`. Each `path` picks how its `text` is read, as a file's extension does. With `files`, `content` may be left out. |
-| `cwd`     | The folder `content`, `files`, and `output` are read from. The working directory by default. A `css(file)` path is still read from the working directory.                                                                        |
-| `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, they stay as written.                                   |
-| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true`, the default, minifies it with Lightning CSS when it is installed.                                                                      |
+| Option    | What it does                                                                                                                                                                                                                                             |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is. Unlike the command, `build()` never reads the project on its own: with neither `content` nor `files`, it fails.                                           |
+| `files`   | Files held in memory, as `[{ path: "page.html", text: "<b class=\"btn\">" }]`, read for classes beside `content`. Each `path` picks how its `text` is read, as a file's extension does. With `files`, `content` may be left out.                         |
+| `cwd`     | The folder `content`, `files`, `output`, and each path in the configuration's `sources` are read from. The working directory by default. A `css(file)` path is still read from the working directory.                                                    |
+| `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, the configuration's `output` is used, and without either, they stay as written. |
+| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true`, the default, minifies it with Lightning CSS when it is installed.                                                                                              |
 
 It returns an object with three fields:
 

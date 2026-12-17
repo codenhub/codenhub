@@ -2,7 +2,7 @@
 title: Configuración
 description: El archivo de configuración, los sources, content, keep, languages y output que enumera, y css(file) para una hoja de estilos propia.
 order: 1
-source: 9c335a4c3b9fa268a9f88ca995fee410454e5c5b
+source: 1aa389bcf8adbe8ff76d9232b77b0b51e7061b27
 ---
 
 # Configuración
@@ -301,7 +301,7 @@ export default {
 npx frisket build
 ```
 
-Los plugins no escriben ningún archivo propio, así que ignoran `output`, y un mismo archivo de configuración sirve para todas las vías. `output` tiene que ser una ruta: cualquier otra cosa, una cadena vacía o `-` falla nombrando el archivo de configuración.
+Los plugins no escriben ningún archivo propio, así que ignoran `output`, y un mismo archivo de configuración sirve para todas las vías. [`build()`](./command.md#desde-código-build) tampoco escribe ningún archivo, pero sin una opción `output` propia toma esta, y reescribe cada ruta relativa de `url()` y `@import` para llegar a su archivo desde allí, así que un script puede escribir en `output` la hoja de estilos que devuelve. El `build()` de `frisket/browser` hace lo mismo. `output` tiene que ser una ruta: cualquier otra cosa, una cadena vacía o `-` falla nombrando el archivo de configuración.
 
 ## `bundle`
 

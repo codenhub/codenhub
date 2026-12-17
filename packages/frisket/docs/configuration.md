@@ -300,7 +300,7 @@ export default {
 npx frisket build
 ```
 
-The plugins write no file of their own, so they ignore `output`, and one config file serves every route. `output` must be a path: anything else, an empty string, or `-` fails naming the config file.
+The plugins write no file of their own, so they ignore `output`, and one config file serves every route. [`build()`](command.md#from-code-build) writes no file either, but without an `output` option of its own it takes this one, and rewrites each relative `url()` and `@import` path to reach its file from there, so a script can write the stylesheet it returns to `output`. `frisket/browser`'s `build()` does the same. `output` must be a path: anything else, an empty string, or `-` fails naming the config file.
 
 ## `bundle`
 
