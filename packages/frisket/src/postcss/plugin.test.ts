@@ -1183,6 +1183,49 @@ describe("frisket/postcss: @compose", () => {
     expect(messages).toEqual([]);
   });
 
+  it("reports the listed stylesheet it composes from as a dependency, so a watching bundler runs again when it changes", async () => {
+    await writeFiles({ "templates/page.html": `<p class="btn-save">Hi</p>`, "src/vendor/kit.css": ".btn{color:red}" });
+    const sources = [cssFile("src/vendor/kit.css")];
+
+    const composed = await run(`.btn-save{@compose btn}`, { sources, content: ["templates/*.html"] });
+    const plain = await run(`.btn-save{color:red}`, { sources, content: ["templates/*.html"] });
+
+    expect(composed.css).toBe(".btn-save{color:red}");
+    expect(composed.messages).toEqual([
+      {
+        type: "dependency",
+        plugin: "frisket",
+        file: path.join(project, "src", "vendor", "kit.css"),
+        parent: path.join(project, "src", "app.css"),
+      },
+    ]);
+    expect(plain.messages).toEqual([]);
+  });
+
+  it("reports the stylesheet a listed stylesheet, or one it imports, composes from as a dependency", async () => {
+    const app = `@import "./widgets.css";.btn-save{@compose btn}`;
+
+    await writeFiles({
+      "templates/page.html": `<p class="btn-save btn-edit">Hi</p>`,
+      "styles/kit.css": ".btn{color:red}",
+      "styles/cards.css": ".card{color:blue}",
+      "src/widgets.css": ".btn-edit{@compose card}",
+      "src/app.css": app,
+    });
+
+    const { css, messages } = await run(app, { content: [] } as unknown as Config);
+
+    expect(css).toBe(".btn-edit{color:blue}.btn-save{color:red}");
+    for (const file of ["kit.css", "cards.css"]) {
+      expect(messages).toContainEqual({
+        type: "dependency",
+        plugin: "frisket",
+        file: path.join(project, "styles", file),
+        parent: path.join(project, "src", "app.css"),
+      });
+    }
+  });
+
   it("is expanded in rules another plugin adds after frisket reads the stylesheet, as postcss-import inlines them", async () => {
     const inline: AcceptedPlugin = {
       postcssPlugin: "fixture-inline",

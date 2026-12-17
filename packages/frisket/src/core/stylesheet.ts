@@ -145,6 +145,8 @@ interface Stylesheet {
   load(sources: readonly Source[], onNotice?: (notice: string) => void, text?: string): Promise<void>;
   /** Whether the file, as last read, holds `@compose`, so its expansion reads other sources. */
   composes(): boolean;
+  /** The sources whose rules the last load's `@compose` copied. */
+  composedFrom(): ReadonlySet<Source>;
   /**
    * The source's CSS for `found`, with everything inside each of `inside`'s names, telling
    * `onDrop`, when given, each selector it removes, for the report, and `edits` what it changed.
@@ -177,13 +179,19 @@ function lineIn(text: string, expansion: Edits): (at: number) => number {
 /**
  * For `expandCompose`, the rules a `css()` source gives with their relative paths rewritten to read
  * from `to`, the stylesheet expanded, when it is known. The stylesheet's own, `undefined` for a
- * source, stay as they are, in the file they came from.
+ * source, stay as they are, in the file they came from. Each source that gives rules is added to
+ * `givers`, when given.
  */
 export function rebaseComposed(
   to: string | undefined,
   paths: Paths,
+  givers?: Set<Source>,
 ): (css: string, source: Source | undefined) => string {
   return (css, source) => {
+    if (source !== undefined) {
+      givers?.add(source);
+    }
+
     const from = source === undefined ? undefined : stylesheets.get(source)?.file;
 
     return from === undefined || to === undefined ? css : rebase(css, from, to, undefined, paths);
@@ -215,6 +223,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
   /* Each composed class under a variant that cannot be written, as `md:btn-save` under a variant
      two sources give different CSS, with the error it fails with once a page names it. */
   let refused = new Map<string, Error>();
+  let givers: ReadonlySet<Source> = new Set();
   // A compiled stylesheet reads again the CSS it was last handed.
   const textOf = readText ?? (() => text);
 
@@ -291,6 +300,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
     },
     positions: () => new Positions(text, expansion),
     composes: () => hasCompose(text),
+    composedFrom: () => givers,
     keptByComment() {
       const kept: ReturnType<Stylesheet["keptByComment"]> = [];
       const lineOf = lineIn(text, expansion);
@@ -314,6 +324,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
       original = parseFile(file, read);
       const variants = variantTable(sources);
       const unwritable = new Map<string, Error>();
+      const composedFrom = new Set<Source>();
 
       /* Every composed class under every variant, which the trim keeps only
          where a page names it, as it does the file's other classes. One it
@@ -325,7 +336,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
         sources: sources.filter((other) => other !== source),
         asWritten: read,
         edits,
-        rebase: rebaseComposed(resolved, paths),
+        rebase: rebaseComposed(resolved, paths, composedFrom),
         under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)![0]),
         refuse: (candidate, message) => unwritable.set(candidate, new Error(message)),
       });
@@ -337,6 +348,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
       }
       use(read, expanded.css, expanded.forms);
       refused = unwritable;
+      givers = composedFrom;
       expansion = edits;
 
       const lineOf = lineIn(text, expansion);

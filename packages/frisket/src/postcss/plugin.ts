@@ -350,12 +350,20 @@ export const frisket = (config?: Config): Plugin => {
         for (const css of rest.slice(matched.length)) {
           root.append(postcss.parse(css, { from }).nodes);
         }
-        // Each listed stylesheet inlined, which a bundler reads no other way, so editing it runs this one again.
-        for (const file of new Set(matched.map(({ match }) => match.file ?? match.resolved))) {
-          if (file !== undefined) {
-            result.messages.push({ type: "dependency", plugin: "frisket", file, parent: from });
-          }
-        }
+        /* Each listed stylesheet inlined, and each one whose rules a `@compose` in what this run
+           wrote copied, which a bundler reads no other way, so editing it runs this one again. */
+        const givers = [self, ...matched.map(({ match }) => match.source)].flatMap((source) => [
+          ...((source && stylesheetOf(source)?.composedFrom()) ?? []),
+        ]);
+
+        dependOn(
+          result,
+          [
+            ...matched.map(({ match }) => match.file ?? match.resolved),
+            ...givers.map((giver) => fileOfListed(replaced, giver)),
+          ],
+          from,
+        );
 
         watchScanned(result, scan, setup.content, from);
       });
@@ -389,6 +397,8 @@ export const frisket = (config?: Config): Plugin => {
       const { sources } = setup;
       const from = root.source?.input.file;
       const edits = new Edits();
+      // The sources whose rules the expansion copies, each listed one's file a dependency.
+      const givers = new Set<Source>();
       let expanded: string;
 
       try {
@@ -419,7 +429,7 @@ export const frisket = (config?: Config): Plugin => {
             file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
             sources: self === undefined ? sources : sources.filter((source) => source !== self),
             edits,
-            rebase: rebaseComposed(from, NODE_PATHS),
+            rebase: rebaseComposed(from, NODE_PATHS, givers),
             under: (candidate) => shown.has(candidate),
             asWritten: handedOver.get(root),
           });
@@ -439,6 +449,11 @@ export const frisket = (config?: Config): Plugin => {
       });
       root.removeAll();
       root.append(sheet.nodes);
+      dependOn(
+        result,
+        [...givers].map((giver) => fileOfListed(setup.replaced, giver)),
+        from,
+      );
     },
   } satisfies Plugin;
 };
@@ -576,6 +591,26 @@ function importsOf(root: Root): Import[] {
   });
 
   return imports;
+}
+
+// The file a listed stylesheet's import reaches, or `undefined` for a source with no file.
+function fileOfListed(replaced: readonly Replaced[], source: Source): string | undefined {
+  const entry = replaced.find((candidate) => candidate.source === source);
+
+  return entry?.file ?? entry?.resolved;
+}
+
+/* Each of `files` once, as a file the stylesheet `from` was written from, so a
+   bundler that watches runs it again when one changes. */
+function dependOn(result: Result, files: readonly (string | undefined)[], from: string | undefined): void {
+  for (const file of new Set(files)) {
+    if (
+      file !== undefined &&
+      !result.messages.some((message) => message.type === "dependency" && message.file === file)
+    ) {
+      result.messages.push({ type: "dependency", plugin: "frisket", file, parent: from });
+    }
+  }
 }
 
 // The `css(file)` source of the stylesheet `from`, matched by the file as the system resolves it.
