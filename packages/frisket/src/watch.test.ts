@@ -44,14 +44,17 @@ describe("watch", () => {
     await rm(root, { force: true, recursive: true });
   });
 
-  // Watches `root`, and reports each change the test names to its handler, then waits for changes to settle.
-  async function rebuildsFor(names: readonly string[], copiedTo?: readonly string[]): Promise<number> {
+  /* Watches `root`, and reports each change the test names to its handler,
+     those `during` names while the first build runs, then waits for changes to settle. */
+  async function rebuildsFor(
+    names: readonly string[],
+    copiedTo?: readonly string[],
+    during?: { readonly names: readonly string[]; save?(): Promise<void> },
+  ): Promise<number> {
     const stop = new AbortController();
     const rebuild = vi.fn(async () => undefined);
-    const done = watch({
+    const watching = watch({
       folders: [root],
-      written: [path.join(root, "static", "app.css")],
-      copiedTo,
       configFile: undefined,
       signal: stop.signal,
       delay: 10,
@@ -63,6 +66,13 @@ describe("watch", () => {
       unknown,
       (event: string, name: string | null) => void,
     ];
+
+    await during?.save?.();
+    for (const name of during?.names ?? []) {
+      listener("change", name);
+    }
+
+    const done = watching.run({ written: [path.join(root, "static", "app.css")], copiedTo });
 
     for (const name of names) {
       listener("rename", name);
@@ -76,6 +86,26 @@ describe("watch", () => {
 
   it("builds again for a change to a file it reads", async () => {
     expect(await rebuildsFor(["index.html"])).toBe(1);
+  });
+
+  // Windows reports a file and its folder as changed when the first build opens the file.
+  it("builds no more for a file the first build only opened, or its folder", async () => {
+    await mkdir(path.join(root, "img"));
+    await writeFile(path.join(root, "img", "dot.png"), "one");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(await rebuildsFor([], undefined, { names: ["img", path.join("img", "dot.png")] })).toBe(0);
+  });
+
+  it("builds again for a file saved while the first build runs", async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(
+      await rebuildsFor([], undefined, {
+        names: ["index.html"],
+        save: () => writeFile(path.join(root, "index.html"), "<b class=btn></b>"),
+      }),
+    ).toBe(1);
   });
 
   // Windows reports the folder alone, and none of the files moved with it.

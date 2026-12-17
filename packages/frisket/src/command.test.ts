@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { readFiles } from "@codenhub/file-scanner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { build as buildCss, run } from "./command.ts";
@@ -19,6 +20,18 @@ vi.mock(import("./minify.ts"), async (actual) => ({
   ...(await actual()),
   minify: vi.fn(async (css: string) => ({ css, notice: undefined })),
 }));
+
+// Read as before, and counted, so a test can tell how often the project was read.
+vi.mock(import("@codenhub/file-scanner"), async (actual) => {
+  const scanner = await actual();
+
+  return { ...scanner, readFiles: vi.fn(scanner.readFiles) };
+});
+
+// How many times the command read each file named `name`.
+const readsOf = (name: string) =>
+  vi.mocked(readFiles).mock.calls.filter(([entries]) => [...entries].some((entry) => path.basename(entry) === name))
+    .length;
 
 const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as {
   version: string;
@@ -79,6 +92,7 @@ const canSymlink = await (async () => {
 
 beforeEach(async () => {
   vi.mocked(minify).mockClear();
+  vi.mocked(readFiles).mockClear();
   root = await mkdtemp(path.join(tmpdir(), "frisket-command-"));
   project = path.join(root, "project");
   await mkdir(path.join(project, "app", "views"), { recursive: true });
@@ -1580,6 +1594,73 @@ describe("--watch", () => {
     expect(stderr).toEqual([]);
   });
 
+  it("reads the project once for the first build and once for each build again, for the 3 stylesheets a page links", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    for (const [name, color] of [
+      ["a", "blue"],
+      ["b", "gray"],
+      ["c", "green"],
+    ]) {
+      writeNow(`${name}.css`, `.btn{color:red}.later{color:${color}}`);
+    }
+    writeNow(
+      path.join("app", "views", "layout.html"),
+      ["a", "b", "c"].map((name) => `<link rel="stylesheet" href="/${name}.css">`).join(""),
+    );
+    const { stop, done } = await watching("-o", "static");
+
+    await settled();
+    expect(builds()).toBe(3);
+    expect(readsOf("layout.html")).toBe(1);
+    vi.mocked(readFiles).mockClear();
+    writeNow(path.join("app", "views", "show.html"), '<p class="later">x</p>\n');
+    await vi.waitFor(async () => {
+      expect(await readOutput(path.join("static", "a.css"))).toContain(".later{color:blue}");
+      expect(await readOutput(path.join("static", "b.css"))).toContain(".later{color:gray}");
+      expect(await readOutput(path.join("static", "c.css"))).toContain(".later{color:green}");
+    });
+    await settled();
+    expect(builds()).toBe(6);
+    expect(readsOf("layout.html")).toBe(1);
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
+  it.each([
+    ["a page", "the stylesheets a page links", [], "app/views/show.html", '<p class="later">x</p>\n', ".later{"],
+    ["a page", "a stylesheet named", ["css/a.css"], "app/views/show.html", '<p class="later">x</p>\n', ".later{"],
+    [
+      "a stylesheet a page links",
+      "--content in another folder",
+      ["-c", "app/views/**/*.html"],
+      "css/a.css",
+      ".btn{color:green}.later{color:blue}",
+      ".btn{color:green}",
+    ],
+  ])("builds again for %s saved while the first build runs, building %s", async (...row) => {
+    const [, , argv, saved, text, shown] = row;
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.join(project, "css"));
+    writeNow(path.join("css", "a.css"), ".btn{color:red}.later{color:blue}");
+    writeNow(path.join("app", "views", "layout.html"), '<link rel="stylesheet" href="/css/a.css">');
+    // Saved once the first build has read the project and trimmed, before it writes.
+    vi.mocked(minify).mockImplementationOnce(async (css) => {
+      writeNow(saved, text);
+
+      return { css, notice: undefined };
+    });
+    const output = argv.length === 1 ? path.join("static", "app.css") : path.join("static", "css", "a.css");
+    const { stop, done } = await watching(...argv, "-o", argv.length === 1 ? output : "static");
+
+    await vi.waitFor(async () => expect(await readOutput(output)).toContain(shown), { timeout: 5000 });
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
   it("watches no folder for a ! entry, which names no file to read", async () => {
     const { stop, done } = await watching("-c", "app/views/**/*.html", "-c", "!**/*.stories.*", "-o", "app.css");
 
@@ -1636,6 +1717,8 @@ describe("--watch", () => {
     writeNow(path.join("img", "dot.png"), "one");
     writeNow("site.css", ".btn{background:url(./img/dot.png)}");
     writeNow("index.html", '<b class="btn">x</b>\n');
+    // Its writes land before the watch starts, which builds again for a change it sees as it starts.
+    await settled();
     const { stop, done } = await watching("site.css", "--bundle", "-c", "*.html", "-o", "dist/app.css");
 
     await settled();
@@ -2604,6 +2687,23 @@ describe("no sources", () => {
       );
       expect(await readOutput("dist/src/print.css")).toBe("/*! frisket */\n.btn{color:black}");
       expect(stdout.filter((line) => line.endsWith(" bytes"))).toHaveLength(2);
+    });
+
+    it.each([
+      ["the project's walk", []],
+      ["--content", content],
+    ])("reads each page once, by %s, for the 3 stylesheets they link", async (_, read) => {
+      await writeFile(path.join(project, "src", "print.css"), ".btn{color:black}.unused-print{color:gray}");
+      await page(
+        "layout.html",
+        ["app", "base", "print"].map((name) => `<link rel="stylesheet" href="/src/${name}.css">`).join(""),
+      );
+
+      expect(await build("build", ...read, "-o", "dist")).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(stdout.filter((line) => line.endsWith(" bytes"))).toHaveLength(3);
+      expect(await readOutput("dist/src/print.css")).toBe("/*! frisket */\n.btn{color:black}");
+      expect([readsOf("layout.html"), readsOf("show.html")]).toEqual([1, 1]);
     });
 
     it("reads no link in a file that is not a page, and with no config fails asking for the stylesheet", async () => {
