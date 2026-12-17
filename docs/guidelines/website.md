@@ -28,7 +28,7 @@ The standards come from the `www` add-on of the project template, codenhub/templ
 
 - **Images a page uses are imported,** through `astro:assets` for a raster image, so the build optimizes them and names each after its content, which lets them be cached for good.
 - **The brand's own files are read from where the brand keeps them.** `hub assets` copies the logos, the favicon, and fonts listed in each site's `codenhub.assets` into its `public/` before a build; the copies are ignored by git, so there is one source to update.
-  - Known gap, temporary: those copies keep fixed names, so they cannot be cached for long, and they are not optimized. Importing them from `src/` instead needs `hub assets` to place them there.
+  - Departure, permanent: those copies keep fixed names, so they are revalidated on every visit instead of kept for good, and they are not optimized. A changed file is never served stale, and the cost is a small `304 Not Modified` response per file and page view. Hashing them through the bundler would need `hub assets` to place them under `src/` and the shared shell to import them, which that cost does not justify (codenhub/codenhub#1119).
 
 ## Every page
 
