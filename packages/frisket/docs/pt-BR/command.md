@@ -2,7 +2,7 @@
 title: O comando
 description: Gere uma folha de estilos reduzida com o frisket build, descubra por que uma regra ficou ou saiu com o frisket why, e teste o que a redução removeu contra o seu HTML gerado com o frisket check.
 order: 3
-source: 61a832a237a9c770aab9345762183f23ec3eef5e
+source: 205dd0cdec689b75351fda36bfed130b54317b1d
 ---
 
 # O comando
@@ -220,7 +220,7 @@ Para iniciar os dois a partir de um único script npm em qualquer sistema, use u
 - Ele imprime a linha da saída depois de cada build, e antes espera um instante as mudanças se acomodarem, então salvar vários arquivos gera um build só.
 - Um build que falha imprime o erro e continua observando, deixando no lugar a última folha de estilos que escreveu. Corrija o arquivo e ele faz o build de novo. Só uma falha no primeiro build encerra, com `1`.
 - Ele carrega a configuração uma vez. Quando o arquivo de configuração muda, ele imprime `frisket: frisket.config.mjs changed; restart the command to use it.` e continua fazendo o build com a configuração que carregou.
-- Ele nunca refaz o build por causa da própria saída ou do próprio relatório, mesmo dentro de uma pasta que observa.
+- Ele nunca refaz o build por causa da própria saída, do próprio relatório ou das cópias que o bundle escreve em `assets/`, mesmo dentro de uma pasta que observa.
 - Com [uma lista de configurações](configuration.md#várias-folhas-de-estilos), cada configuração observa as próprias pastas, e uma mudança refaz o build só das configurações que leem aquela pasta, uma de cada vez.
 - Com as folhas de estilos que as suas páginas vinculam, ele refaz o build das que o primeiro build encontrou, cada uma no próprio arquivo. Um link que você adiciona enquanto ele observa é seguido quando você o inicia de novo.
 - O `Ctrl+C` o encerra, com `0`.

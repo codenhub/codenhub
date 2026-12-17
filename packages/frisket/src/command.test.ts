@@ -1570,6 +1570,48 @@ describe("--watch", () => {
     expect(stderr).toEqual([]);
   });
 
+  it("builds once for a save, with its output in a folder inside one it watches", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    writeNow("site.css", ".btn{color:red}.later{color:blue}");
+    writeNow("index.html", '<b class="btn">x</b>\n');
+    const { stop, done } = await watching("site.css", "-c", "*.html", "-o", "static/app.css");
+
+    await settled();
+    expect(builds()).toBe(1);
+    writeNow("index.html", '<b class="btn later">x</b>\n');
+    await vi.waitFor(async () => expect(await readOutput("static/app.css")).toContain(".later{"), { timeout: 5000 });
+    await settled();
+    await settled();
+    expect(builds()).toBe(2);
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
+  it("with --bundle, builds once when an image a kept rule names changes", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await mkdir(path.join(project, "img"));
+    writeNow(path.join("img", "dot.png"), "one");
+    writeNow("site.css", ".btn{background:url(./img/dot.png)}");
+    writeNow("index.html", '<b class="btn">x</b>\n');
+    const { stop, done } = await watching("site.css", "--bundle", "-c", "*.html", "-o", "dist/app.css");
+
+    await settled();
+    expect(builds()).toBe(1);
+    writeNow(path.join("img", "dot.png"), "two");
+    await vi.waitFor(async () => expect(await readdir(path.join(project, "dist", "assets"))).toHaveLength(2), {
+      timeout: 5000,
+    });
+    await settled();
+    await settled();
+    expect(builds()).toBe(2);
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
   it("knows its own output in a folder it watches through a link", async () => {
     // A junction on Windows, which needs no administrator, and a link elsewhere.
     await symlink(

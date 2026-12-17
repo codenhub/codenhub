@@ -2,7 +2,7 @@
 title: El comando
 description: Genera una hoja de estilos recortada con frisket build, averigua con frisket why por qué una regla se quedó o se fue, y prueba con frisket check lo que eliminó el recorte contra tu HTML generado.
 order: 3
-source: 61a832a237a9c770aab9345762183f23ec3eef5e
+source: 205dd0cdec689b75351fda36bfed130b54317b1d
 ---
 
 # El comando
@@ -220,7 +220,7 @@ Para arrancar ambos desde un solo script de npm en cualquier sistema, usa un eje
 - Imprime la línea de la salida después de cada build, y antes espera un momento a que los cambios se asienten, así que guardar varios archivos genera una sola vez.
 - Un build que falla imprime su error y sigue vigilando, y deja en su sitio la última hoja de estilos que escribió. Corrige el archivo y vuelve a generar. Solo un fallo en el primer build lo hace salir, con `1`.
 - Carga la configuración una vez. Cuando cambia el archivo de configuración, imprime `frisket: frisket.config.mjs changed; restart the command to use it.` y sigue generando con la configuración que cargó.
-- Nunca vuelve a generar por su propia salida o su informe, aunque estén dentro de una carpeta que vigila.
+- Nunca vuelve a generar por su propia salida, su informe o las copias que el bundle escribe en `assets/`, aunque estén dentro de una carpeta que vigila.
 - Con [una lista de configuraciones](./configuration.md#varias-hojas-de-estilos), cada configuración vigila sus propias carpetas, y un cambio vuelve a generar solo las configuraciones que leen esa carpeta, una a una.
 - Con las hojas de estilos que enlazan tus páginas, vuelve a generar las que encontró el primer build, cada una en su propio archivo. Un enlace que añades mientras vigila se sigue cuando lo vuelves a arrancar.
 - `Ctrl+C` lo termina, con `0`.

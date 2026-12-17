@@ -1056,7 +1056,7 @@ To start both from one npm script on any system, use a runner such as [`concurre
 - It prints the output line after each build, and waits for changes to settle for a moment first, so saving several files builds once.
 - A build that fails prints its error and keeps watching, leaving the last stylesheet it wrote in place. Fix the file and it builds again. Only a failure in the first build exits, with `1`.
 - It loads the config once. When the config file changes, it prints `frisket: frisket.config.mjs changed; restart the command to use it.` and keeps building with the config it loaded.
-- It never builds again for its own output or report, even inside a folder it watches.
+- It never builds again for its own output, its report, or the copies the bundle writes to `assets/`, even inside a folder it watches.
 - With [a list of configs](docs/configuration.md#several-stylesheets), each config watches its own folders, and a change builds again only the configs that read that folder, one at a time.
 - With the stylesheets your pages link, it builds again those the first build found, each into its own file. A link you add while it watches is followed when you start it again.
 - `Ctrl+C` ends it, with `0`.

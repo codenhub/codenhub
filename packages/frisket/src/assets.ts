@@ -61,7 +61,7 @@ export async function copyAssets(
 
   for (const file of files) {
     const { name, bytes } = copies.get(file)!;
-    const target = path.join(folder, "assets", name);
+    const target = path.join(assetsFolderOf(output), name);
     // oxlint-disable-next-line no-await-in-loop -- each target is looked at before any is written
     const there = toWrite.get(target)?.bytes ?? (await readOrNothing(target, file));
 
@@ -100,6 +100,16 @@ export async function copyAssets(
 
     return new Error(`cannot copy ${nameOf(file)} to ${nameOf(target)}: ${reason}.`, { cause: error });
   }
+}
+
+/** The folder beside `output` the bundle copies files into. */
+export function assetsFolderOf(output: string): string {
+  return path.join(path.dirname(output), "assets");
+}
+
+/** Whether `name` is a copy's, as `dot-1a2b3c4d.png`, or the temporary file a copy is written through. */
+export function isCopyName(name: string): boolean {
+  return /-[\da-f]{8}(?:\.[^.]+)?(?:\.[\da-f]{16}\.tmp)?$/.test(name);
 }
 
 /* Fails on a `url()` in a stylesheet in a package that names a file outside

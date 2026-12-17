@@ -14,7 +14,7 @@ import {
   walkProject,
 } from "@codenhub/file-scanner";
 
-import { copyAssets } from "./assets.ts";
+import { assetsFolderOf, copyAssets } from "./assets.ts";
 import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check.ts";
 import {
   ask,
@@ -227,15 +227,19 @@ async function watchAndBuild(
   firstBundled: readonly (readonly string[])[],
 ): Promise<void> {
   const { entries, file: configFile, label } = await configsOf(options, io);
+  const outputs = entries.map(({ config, output }) =>
+    path.resolve(io.cwd, output ?? options.output ?? config.output!.trim()),
+  );
   // Every config's output and report, so that one config's write starts no build of another.
-  const written = entries.flatMap(({ config, output }) => {
+  const written = entries.flatMap(({ config }, index) => {
     const report = options.report ?? config.report?.trim();
 
-    return [
-      path.resolve(io.cwd, output ?? options.output ?? config.output!.trim()),
-      ...(report === undefined ? [] : [path.resolve(io.cwd, report)]),
-    ];
+    return [outputs[index]!, ...(report === undefined ? [] : [path.resolve(io.cwd, report)])];
   });
+  // And every bundling config's copies.
+  const copiedTo = entries.flatMap(({ config }, index) =>
+    config.bundle === true ? [assetsFolderOf(outputs[index]!)] : [],
+  );
   let building = Promise.resolve();
 
   io.stdout("watching for changes; press Ctrl+C to stop.");
@@ -253,6 +257,7 @@ async function watchAndBuild(
         ],
         read: () => bundled.map((file) => path.dirname(file)),
         written,
+        copiedTo,
         isSkipped: include.length === 0 ? (file) => isLeftOut(file, io.cwd, [...stylesheets, ...bundled]) : undefined,
         // Watched once, so a change asks for a restart once.
         configFile: index === 0 ? configFile : undefined,

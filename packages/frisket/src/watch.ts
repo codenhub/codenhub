@@ -1,6 +1,8 @@
 import { existsSync, type FSWatcher, realpathSync, statSync, watch as watchFolder } from "node:fs";
 import path from "node:path";
 
+import { isCopyName } from "./assets.ts";
+
 export interface WatchOptions {
   /** The folders to watch, with every folder inside them. */
   readonly folders: readonly string[];
@@ -8,6 +10,8 @@ export interface WatchOptions {
   read?(): readonly string[];
   /** The files the build writes, whose own changes, and their temporary files', start no build. */
   readonly written: readonly string[];
+  /** The folders the bundle copies files into, whose copies, and their temporary files, start no build. */
+  readonly copiedTo?: readonly string[];
   /** Whether a change to a file in a watched folder starts no build, as one the project's walk leaves out. */
   isSkipped?(file: string): boolean;
   /** The config file, if any, whose change asks for a restart rather than a build. */
@@ -29,6 +33,7 @@ export async function watch(options: WatchOptions): Promise<void> {
   /* Each path as the system resolves it, so a folder reached through a link
      still knows the output it holds, which the event names by the link. */
   const written = options.written.map(realFileOf);
+  const copiedTo = (options.copiedTo ?? []).map(realFileOf);
   const configFile = options.configFile === undefined ? undefined : realFileOf(options.configFile);
   let timer: NodeJS.Timeout | undefined;
   let building: Promise<void> | undefined;
@@ -61,7 +66,7 @@ export async function watch(options: WatchOptions): Promise<void> {
   const changed = (file: string | undefined): void => {
     if (file !== undefined && configFile !== undefined && isSame(file, configFile)) {
       hasConfigChanged = true;
-    } else if (file === undefined || (!isIgnored(file, written) && options.isSkipped?.(file) !== true)) {
+    } else if (file === undefined || (!isIgnored(file, written, copiedTo) && options.isSkipped?.(file) !== true)) {
       isDirty = true;
     } else {
       return;
@@ -156,8 +161,11 @@ function isInside(file: string, folder: string): boolean {
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
-// A file the build writes, its temporary file (`app.css.<hex>.tmp`), or one in `.git`.
-function isIgnored(file: string, written: readonly string[]): boolean {
+/* A file the build writes, its temporary file (`app.css.<hex>.tmp`), a copy
+   the bundle writes or its temporary file, one in `.git`, or a folder that
+   holds them, which Windows reports as changed when the build writes into it.
+   Any other folder's change still builds, as one moved into the project. */
+function isIgnored(file: string, written: readonly string[], copiedTo: readonly string[]): boolean {
   return (
     file.split(/[\\/]/).includes(".git") ||
     written.some(
@@ -166,7 +174,9 @@ function isIgnored(file: string, written: readonly string[]): boolean {
         (isSame(path.dirname(file), path.dirname(target)) &&
           path.basename(file).startsWith(`${path.basename(target)}.`) &&
           file.endsWith(".tmp")),
-    )
+    ) ||
+    copiedTo.some((folder) => isSame(path.dirname(file), folder) && isCopyName(path.basename(file))) ||
+    [...written.map((target) => path.dirname(target)), ...copiedTo].some((folder) => isSame(file, folder))
   );
 }
 
