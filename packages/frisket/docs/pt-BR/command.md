@@ -2,7 +2,7 @@
 title: O comando
 description: Gere uma folha de estilos reduzida com o frisket build, descubra por que uma regra ficou ou saiu com o frisket why, e teste o que a redução removeu contra o seu HTML gerado com o frisket check.
 order: 3
-source: 1676c3521bccf2d8a9364a641433832b95dad34a
+source: bddeabe2303590a78813ec33e2d39366c8ddff55
 ---
 
 # O comando
@@ -379,7 +379,7 @@ Toda falha imprime uma linha na saída de erro padrão, começando com `frisket:
 **Um source**
 
 - Uma folha de estilos `css(file)` que não pode ser lida falha com `cannot read ./src/widgets.css: ENOENT: …`. Corrija o caminho. Um caminho que começa com o nome de um pacote, como `bootstrap/dist/css/bootstrap.css`, acrescenta, quando o `node_modules` contém esse arquivo, `a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css"`.
-- `css(./src/app.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.` — um arquivo Sass, Less ou Stylus em `sources`, que só os plugins reduzem. Liste o arquivo `.css` para o qual ele compila, como explica [Configuração](configuration.md#uma-folha-de-estilos-sass-less-ou-stylus).
+- `css(./src/app.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.` — um arquivo Sass, Less ou Stylus em `sources`, que só os plugins reduzem. Nomeado depois de `build`, como em `frisket build src/app.scss`, ele falha do mesmo jeito, começando com `src/app.scss:`. Liste o arquivo `.css` para o qual ele compila, como explica [Configuração](configuration.md#uma-folha-de-estilos-sass-less-ou-stylus).
 - O source de um pacote que falha enquanto escreve o CSS dele é nomeado primeiro, como em `@acme/ui: …`. Corrija a opção que a mensagem nomeia, ou reporte ao pacote dele.
 - O source de um pacote que rejeita as próprias opções falha antes, enquanto a configuração carrega, então a mensagem dele vem depois de `cannot load frisket.config.mjs:`, como em `cannot load frisket.config.mjs: unknown aesthetic "glas"; choose from …`.
 - `@acme/ui: its CSS is undefined, not a string.` — um source devolveu algo que não é texto CSS, o que é um bug nesse source; reporte ao pacote dele.

@@ -240,6 +240,10 @@ export function checkFiles(files: unknown): readonly { path: string; text: strin
   return files as readonly { path: string; text: string }[];
 }
 
+/** Why the command and `build()` refuse a Sass, Less, or Stylus file, after its name. */
+export const COMPILES_NOTHING =
+  "the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.";
+
 /* Loads the stylesheets and reads the project's files, telling `onFile`, when
    given, what each file showed. */
 export async function scanProject(
@@ -260,9 +264,7 @@ export async function scanProject(
   const compiled = config.sources.find((source) => stylesheetOf(source)?.isCompiled === true);
 
   if (compiled !== undefined) {
-    throw new Error(
-      `css(${compiled.name}): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.`,
-    );
+    throw new Error(`css(${compiled.name}): ${COMPILES_NOTHING}`);
   }
   await loadStylesheets(config.sources, onNotice);
 

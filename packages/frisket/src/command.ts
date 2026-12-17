@@ -32,6 +32,7 @@ import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from ".
 import {
   buildCss as buildFrom,
   checkFiles,
+  COMPILES_NOTHING,
   type ScanOptions as CoreScanOptions,
   scanProject,
   type Stylesheet,
@@ -50,6 +51,7 @@ import {
   type Config,
   css as stylesheet,
   listedStylesheets,
+  PREPROCESSED,
   type Source,
   stylesheetOf,
 } from "./source.ts";
@@ -458,6 +460,11 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
 
   if (query !== undefined && values.watch === true) {
     throw new Error(`--watch works only with build; run "${BIN} why" again after a change.`);
+  }
+  const compiled = extra.find((arg) => PREPROCESSED.test(arg));
+
+  if (compiled !== undefined) {
+    throw new Error(`${compiled}: ${COMPILES_NOTHING}`);
   }
   if (extra.length > 0) {
     throw new Error(

@@ -102,7 +102,7 @@ export function css(file: string, options: CssOptions = {}): Source {
   return checkedBy(stylesheet(file, path.resolve(file), read, NODE_PATHS), read);
 }
 
-const PREPROCESSED = /\.(?:scss|sass|less|styl|stylus)$/i;
+export const PREPROCESSED = /\.(?:scss|sass|less|styl|stylus)$/i;
 
 // How each `css()` source fails when its file cannot be read: every one but `css(file, { text })`, which reads none.
 const checks = new WeakMap<Source, () => unknown>();

@@ -3533,6 +3533,17 @@ describe("failures", () => {
     );
   });
 
+  it.each(["app.scss", "app.sass", "app.less", "app.styl", "app.stylus"])(
+    "refuses %s named on the command line, naming the plugins and the compiled .css file",
+    async (name) => {
+      await writeFile(path.join(project, name), ".primary { color: green; }\n");
+
+      expect(await failureOf("build", name, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+        `frisket: ${name}: the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.`,
+      );
+    },
+  );
+
   it("fails on a --config that names no file, though a stylesheet is named", async () => {
     await writeFile(path.join(project, "site.css"), ".primary{color:green}");
 
