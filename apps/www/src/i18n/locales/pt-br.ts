@@ -92,6 +92,12 @@ export const ptBR: Dictionary = {
       body: "Cada pacote é instalado de forma independente, com sua própria documentação e histórico de versões.",
     },
   },
+  notFound: {
+    title: "Página não encontrada",
+    description: "A página solicitada não foi encontrada.",
+    body: "Esta página mudou de lugar ou nunca existiu. Volte à lista de pacotes para ver cada pacote e onde ele fica.",
+    back: "Voltar à lista de pacotes",
+  },
   packages: {
     title: "Pacotes",
     description:

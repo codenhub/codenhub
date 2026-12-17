@@ -5,9 +5,10 @@
  * documentation site, which serves it cross-origin.
  *
  * A page built per locale passes its `locale`; the shell's text, `<html lang>`,
- * the language menu, and the `hreflang` alternates follow it. A page without
- * one, such as the 404, renders in English with neither the menu nor the
- * alternates, since it has no URL in another language.
+ * the language menu, and the `hreflang` alternates follow it. A not-found page
+ * passes `notFound`: it is in its locale's language, but has no address of its
+ * own, so it gets `noindex` and neither the menu, the alternates, nor the
+ * arrival redirect.
  *
  * `overlayHeader` makes the header see-through while the page sits at its top,
  * for a page whose hero runs up behind it (the landing page). Every other page
@@ -34,10 +35,11 @@ import { siteConfig } from "../site-config";
 
 type Props = Omit<ComponentProps<typeof ShellLayout>, "lang" | "messages"> & {
   locale?: Locale;
+  notFound?: boolean;
   overlayHeader?: boolean;
 };
 
-const { locale, overlayHeader = false, ...shellProps } = Astro.props;
+const { locale, notFound = false, overlayHeader = false, ...shellProps } = Astro.props;
 const translator = locale === undefined ? undefined : await getTranslator(locale);
 const messages = translator === undefined ? defaultShellMessages : shellMessages(translator.t);
 
@@ -54,7 +56,7 @@ const localLinks = [
 ];
 
 const alternates =
-  locale === undefined
+  locale === undefined || notFound
     ? []
     : [
         ...routing.localizeAll(pathname).map((page) => ({ hreflang: page.locale, pathname: page.pathname })),
@@ -81,9 +83,10 @@ const redirectTargets = Object.fromEntries(
   lang={locale ?? defaultLocale}
   localLinks={localLinks}
   messages={messages}
+  noindex={notFound}
 >
   <!-- Sends a visitor arriving at an English page to the one in the language they chose. -->
-  {locale === defaultLocale && <LocaleRedirect slot="head" targets={redirectTargets} />}
+  {locale === defaultLocale && !notFound && <LocaleRedirect slot="head" targets={redirectTargets} />}
   {
     alternates.map((alternate) => (
       <link href={new URL(alternate.pathname, siteConfig.siteUrl).href} hreflang={alternate.hreflang} rel="alternate" slot="head" />
@@ -95,7 +98,7 @@ const redirectTargets = Object.fromEntries(
     slot="actions"
   />
   {
-    locale !== undefined && translator !== undefined && (
+    locale !== undefined && translator !== undefined && !notFound && (
       <LanguageMenu
         label={translator.t("language.label")}
         locale={locale}

@@ -5,10 +5,12 @@ import logos from "@codenhub/icons/data/logos";
 import lucide from "@codenhub/icons/data/lucide";
 import simpleIcons from "@codenhub/icons/data/simple-icons";
 import { viteIcons } from "@codenhub/icons/vite";
+import { createLocaleNotFoundIntegration } from "@codenhub/site/locale-not-found";
 import { styles } from "@codenhub/styles/frisket";
 import { defineConfig } from "astro/config";
 import frisket from "frisket/vite";
 
+import { defaultLocale, locales } from "./src/i18n";
 import { createReleaseSnapshotIntegration } from "./src/lib/release-snapshot-integration";
 import { siteConfig } from "./src/site-config";
 
@@ -18,6 +20,7 @@ const packagesRoot = path.resolve(appRoot, "../../packages");
 export default defineConfig({
   site: siteConfig.siteUrl,
   integrations: [
+    createLocaleNotFoundIntegration(locales.filter((locale) => locale !== defaultLocale)),
     createReleaseSnapshotIntegration({
       logosRoot: path.join(appRoot, "public/logos"),
       repoRoot: path.resolve(packagesRoot, ".."),
