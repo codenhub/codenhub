@@ -1722,14 +1722,16 @@ describe("--watch", () => {
     const { stop, done } = await watching("site.css", "--bundle", "-c", "*.html", "-o", "dist/app.css");
 
     await settled();
-    expect(builds()).toBe(1);
+    // Under load, Windows can report the folder made above after the first build, which builds once more.
+    const first = builds();
+
     writeNow(path.join("img", "dot.png"), "two");
     await vi.waitFor(async () => expect(await readdir(path.join(project, "dist", "assets"))).toHaveLength(2), {
       timeout: 5000,
     });
     await settled();
     await settled();
-    expect(builds()).toBe(2);
+    expect(builds()).toBe(first + 1);
 
     stop.abort();
     expect(await done).toBe(0);
