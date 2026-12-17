@@ -258,6 +258,17 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
     expect(built).toBe(`/*! frisket */\n${wrapped}.card {\n  padding: 0;\n}\n`);
   });
 
+  it("reads a supports() condition that holds a character outside the Basic Multilingual Plane", async () => {
+    const app = css("src/app.css", {
+      text: '@import "./vendor.css" supports(content: "\u{1F600}") print;.card{padding:0}',
+    });
+    const { css: built } = await build({ sources: [vendor, app] }, { files });
+
+    expect(built).toBe(
+      '/*! frisket */\n@media print {\n  @supports (content: "\u{1F600}") {\n    .btn {\n      color: red;\n    }\n  }\n}\n.card {\n  padding: 0;\n}\n',
+    );
+  });
+
   it("reads an import past long runs of whitespace in linear time", async () => {
     for (const space of [" ", "\t", "\n"]) {
       const spaces = space.repeat(200_000);

@@ -24,7 +24,10 @@ export function blocksOf(conditions: string): Block[] {
   if (/^supports\(/i.test(rest)) {
     let depth = 0;
 
-    for (const [index, char] of [...rest].entries()) {
+    // By code unit, as `slice` counts, so a character outside the Basic Multilingual Plane moves no index.
+    for (let index = 0; index < rest.length; index++) {
+      const char = rest[index];
+
       depth += char === "(" ? 1 : char === ")" ? -1 : 0;
 
       if (char === ")" && depth === 0) {
