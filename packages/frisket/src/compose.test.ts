@@ -591,9 +591,7 @@ describe("the stylesheet's own classes", () => {
   it.each(ESCAPED)("composes a class named with %s as the stylesheet composes it, not as written", async (_, name) => {
     const css = `.card{color:red}\n.${name}{@compose card}\n.half{@compose card ${name}}`;
 
-    await expect(own(css, css)).resolves.toBe(
-      `.card{color:red}\n.${name}{color:red}\n.half{color:red}.half{color:red}`,
-    );
+    await expect(own(css, css)).resolves.toBe(`.card{color:red}\n.${name}{color:red}\n.half{color:red}`);
   });
 
   it("takes the source's part from the first source that composes the class", async () => {
@@ -774,9 +772,7 @@ describe("classes of one stylesheet together", () => {
   it("judges a selector list selector by selector", async () => {
     const bulma = css("vendor/bulma.css", { text: ".button, .is-primary{margin:0}" });
 
-    await expect(together(".btn-save{@compose button is-primary}", [bulma])).resolves.toBe(
-      ".btn-save{margin:0}.btn-save{margin:0}",
-    );
+    await expect(together(".btn-save{@compose button is-primary}", [bulma])).resolves.toBe(".btn-save{margin:0}");
   });
 
   it("brings a rule inside an @scope root that names one of them with the last its selector names", async () => {
@@ -852,6 +848,120 @@ describe("classes of one stylesheet together", () => {
     await expect(
       together(".btn-save{@compose btn primary}", [kit({ btn: "&.primary{color:red}", primary: "&{--x:1}" })]),
     ).resolves.toBe(".btn-save.primary{color:red}.btn-save{--x:1}");
+  });
+});
+
+describe("a rule that reaches a composing class more than once", () => {
+  // `.a<i>` composes `a<i-1>` then `b<i-1>`, and `.b<i>` the other way round, so `a<n>` reaches each rule 2^n ways.
+  const chain = (n: number) => {
+    let text = ".a0{color:red}.b0{color:blue}";
+
+    for (let i = 1; i <= n; i++) {
+      text += `.a${i}{@compose a${i - 1} b${i - 1}}.b${i}{@compose b${i - 1} a${i - 1}}`;
+    }
+
+    return text;
+  };
+  const twice = (n: number) => {
+    let text = ".a0{color:red}";
+
+    for (let i = 1; i <= n; i++) {
+      text += `.a${i}{@compose a${i - 1} a${i - 1}}`;
+    }
+
+    return text;
+  };
+  const colorsOf = (css: string, selector: string) =>
+    [...css.matchAll(new RegExp(`${selector}\\{color:(\\w+)\\}`, "g"))].map(([, color]) => color);
+  const timed = async (expanding: Promise<string>) => {
+    const start = performance.now();
+    const css = await expanding;
+
+    return { css, ms: performance.now() - start };
+  };
+
+  it("writes a class @compose names twice once", async () => {
+    await expect(expand(".x{@compose btn btn}")).resolves.toBe(await expand(".x{@compose btn}"));
+  });
+
+  it("writes a rule two composed classes both bring once, at its last place", async () => {
+    await expect(
+      expand(".a{@compose c;margin:0}\n.b{@compose c}\n.x{@compose a b}", [
+        kit({ c: "&{color:red}@media print{&{color:black}}" }),
+      ]),
+    ).resolves.toBe(
+      ".a{color:red}@media print{.a{color:black}}.a{margin:0}\n" +
+        ".b{color:red}@media print{.b{color:black}}\n" +
+        ".x{margin:0}.x{color:red}@media print{.x{color:black}}",
+    );
+  });
+
+  it("writes a rule a composing class has and composes once in its form, as @compose under the variant does", async () => {
+    const css = ".card{color:red}\n.btn{color:red}\n.btn{@compose card}\n.x{@compose md:btn}";
+    const sources = [{ ...kit(), variants: { md: "@media (width >= 48rem){$s{$b}}" } }];
+    const written = await expandCompose(css, {
+      file: "src/app.css",
+      sources,
+      asWritten: css,
+      under: (form) => form === "md:btn",
+    });
+
+    expect(written.split("\n").slice(-2)).toEqual([
+      ".btn{color:red}",
+      "@media (width >= 48rem){.x{color:red}}" + String.raw`@media (width >= 48rem){.md\:btn{color:red}}`,
+    ]);
+  });
+
+  it("leaves out an at-rule left with whitespace and comments alone, and writes an empty one once", async () => {
+    const sources = [
+      kit({ c: "@media print{/* print */&{color:black}\n}", d: "@media print{&{color:black}}", e: "@layer base{}" }),
+    ];
+
+    await expect(expand(".x{@compose c d}", sources)).resolves.toBe("@media print{.x{color:black}}");
+    await expect(expand(".x{@compose e d e}", sources)).resolves.toBe("@media print{.x{color:black}}@layer base{}");
+  });
+
+  it("keeps the last copy, so a tie resolves as it did", async () => {
+    await expect(expand(".x{@compose p q p}", [kit({ p: "&{color:red}", q: "&{color:blue}" })])).resolves.toBe(
+      ".x{color:blue}.x{color:red}",
+    );
+  });
+
+  it(
+    "writes each rule of a chain twenty deep once per composing class, in linear time",
+    { timeout: 10_000 },
+    async () => {
+      const css = chain(20);
+      const { css: written, ms } = await timed(
+        expandCompose(css, { file: "src/app.css", sources: [], asWritten: css }),
+      );
+
+      expect(colorsOf(written, String.raw`\.a20`)).toEqual(["blue", "red"]);
+      expect(colorsOf(written, String.raw`\.b20`)).toEqual(["red", "blue"]);
+      expect(ms).toBeLessThan(2000);
+    },
+  );
+
+  it("writes each rule of a chain that names a class twice, twenty deep, once", { timeout: 10_000 }, async () => {
+    const css = twice(20);
+    const { css: written, ms } = await timed(expandCompose(css, { file: "src/app.css", sources: [], asWritten: css }));
+
+    expect(colorsOf(written, String.raw`\.a20`)).toEqual(["red"]);
+    expect(ms).toBeLessThan(2000);
+  });
+
+  it("writes each rule once in each form of a chain a page names under two variants", { timeout: 10_000 }, async () => {
+    const css = chain(12);
+    const sources = [
+      { ...kit(), variants: { md: "@media (width >= 48rem){$s{$b}}", lg: "@media (width >= 64rem){$s{$b}}" } },
+    ];
+    const { css: written, ms } = await timed(
+      expandCompose(css, { file: "src/app.css", sources, asWritten: css, under: () => true }),
+    );
+
+    expect(colorsOf(written, String.raw`\.md\\:a12`)).toEqual(["blue", "red"]);
+    expect(colorsOf(written, String.raw`\.lg\\:b12`)).toEqual(["red", "blue"]);
+    expect(ms).toBeLessThan(2000);
   });
 });
 

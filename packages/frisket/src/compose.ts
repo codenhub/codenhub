@@ -25,6 +25,8 @@ const ONE_CLASS = new RegExp(`^\\.(${IDENT.source.slice(1)})$`, "u");
 const VARIANT = /^(?:\\[\s\S]|[^\\:])*:/u;
 // Each class a `@compose` names, its escapes whole, so a hex escape's space stays in it: `w-1\2f 2` is one.
 const NAME = /(?:\\[0-9a-fA-F]{1,6}\s?|\\[\s\S]|[^\s\\])+/gu;
+// Whitespace and comments alone.
+const BLANK = /^(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*$/;
 
 /* Each plain stylesheet's source, with its file as `compose` reads it, so the classes a rule
    composes from one file compose together, where `compose` takes one class at a time. */
@@ -254,10 +256,22 @@ export async function expandParts(
 
     return rebased(fromSource, answer?.source) + rebased(fromOwn, undefined);
   };
+  const everyRule = new Map<Composed, Promise<string>>();
+  // A class composed here, read once for every rule and form that composes it.
+  const everyRuleOf = (own: Composed, chain: readonly string[]): Promise<string> => {
+    let rules = everyRule.get(own);
+
+    if (rules === undefined) {
+      rules = readEveryRule(own, chain);
+      everyRule.set(own, rules);
+    }
+
+    return rules;
+  };
   /* A class composed here, as an element with it gets it: each rule of the stylesheet as written
      that names it, in order, with its rule that holds `@compose` expanded where it stands. */
-  const everyRuleOf = async (own: Composed, chain: readonly string[]): Promise<string> => {
-    const rule = await composedRules(own, chain);
+  const readEveryRule = async (own: Composed, chain: readonly string[]): Promise<string> => {
+    const rule = await expandRule(own, chain);
 
     if (asWritten === undefined) {
       return rule;
@@ -279,7 +293,9 @@ export async function expandParts(
       return rules === undefined ? "" : rebased(rules, undefined);
     };
 
-    return at === -1 ? rule + around(nodes) : around(nodes.slice(0, at)) + rule + around(nodes.slice(at + 1));
+    return lastCopies(
+      at === -1 ? rule + around(nodes) : around(nodes.slice(0, at)) + rule + around(nodes.slice(at + 1)),
+    );
   };
   /* A class's rules with `&` for it, `name` as written: a composed class's every rule, found by
      the class it names however it is escaped, or the first source's and the stylesheet's own,
@@ -339,7 +355,8 @@ export async function expandParts(
       own: own.length > 1 ? own : [],
     };
   };
-  // The rules of the classes `own` names, in order, each set of one plain stylesheet's composed together.
+  /* The rules of the classes `own` names, in order, each set of one plain stylesheet's composed
+     together, and each rule two of them bring at its last place alone. */
   const listRules = async (own: Composed, chain: readonly string[]): Promise<string> => {
     const sets = await setsOf(own.names);
     let rules = "";
@@ -351,7 +368,7 @@ export async function expandParts(
         : rulesOf(name, chain, own.at));
     }
 
-    return rules;
+    return lastCopies(rules);
   };
   // One variant per class, as `writeCandidate` and a page's forms take, so `md:hover:btn` fails.
   const underVariant = async (name: string, chain: readonly string[], at: number): Promise<string> => {
@@ -380,22 +397,11 @@ export async function expandParts(
       return fail(at, error instanceof Error ? error.message : String(error));
     }
   };
+  // The rule that holds `@compose`: the rules it composes, then its declarations.
   const expandRule = async (own: Composed, chain: readonly string[]): Promise<string> => {
     const rules = await listRules(own, chain);
 
     return own.rest.trim() === "" ? rules : `${rules}&{${own.rest}}`;
-  };
-  const ownRule = new Map<Composed, Promise<string>>();
-  // The rule that holds `@compose`, expanded once: the rules it composes, then its declarations.
-  const composedRules = (own: Composed, chain: readonly string[]): Promise<string> => {
-    let rules = ownRule.get(own);
-
-    if (rules === undefined) {
-      rules = expandRule(own, chain);
-      ownRule.set(own, rules);
-    }
-
-    return rules;
   };
 
   let written = "";
@@ -563,6 +569,59 @@ function copiedFor(
       ? [{ ...node, prelude: selectors.map(({ text }) => text).join(",") }]
       : [{ ...node, prelude: kept.map(({ text }) => text.trim()).join(",") }];
   });
+}
+
+/* `css` with each rule that comes again later, inside the same at-rules, left out, so it comes once,
+   at its last place: the later copy wins every tie the earlier would, so the page does not change. */
+function lastCopies(css: string): string {
+  const nodes = parse(css);
+  // Each rule, statement, and empty at-rule, in order, by its text and the at-rules around it.
+  const keys: string[] = [];
+  const collect = (list: readonly Node[], around: readonly string[]): void => {
+    for (const node of list) {
+      if (node.kind === "group" && node.children.length > 0) {
+        collect(node.children, [...around, node.prelude.trim()]);
+      } else {
+        const text =
+          node.kind === "statement"
+            ? [node.text.trim()]
+            : [node.prelude.trim(), node.kind === "block" ? node.body : ""];
+
+        keys.push(JSON.stringify([...around, node.kind, ...text]));
+      }
+    }
+  };
+
+  collect(nodes, []);
+
+  const lastAt = new Map(keys.map((key, at) => [key, at]));
+
+  if (lastAt.size === keys.length) {
+    return css;
+  }
+
+  let at = 0;
+  const kept = (list: readonly Node[]): Node[] =>
+    list.flatMap((node): Node[] => {
+      if (node.kind !== "group" || node.children.length === 0) {
+        const index = at++;
+
+        return lastAt.get(keys[index]!) === index ? [node] : [];
+      }
+
+      const children = kept(node.children);
+
+      if (children.length === node.children.length && children.every((child, i) => child === node.children[i])) {
+        return [node];
+      }
+
+      // An at-rule left with whitespace and comments alone goes too.
+      return children.some((child) => child.kind !== "statement" || !BLANK.test(child.text))
+        ? [{ ...node, children }]
+        : [];
+    });
+
+  return serialize(kept(nodes));
 }
 
 // `css` with `&` in each rule's selector and each `@scope`'s prelude, outside strings and escapes, written as `selector`.
