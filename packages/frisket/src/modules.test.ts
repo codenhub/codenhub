@@ -163,4 +163,15 @@ describe("moduleRulesOf", () => {
       expect(rules.from).toEqual([{ names: ["b", "c"], specifier: "./other.module.css" }]);
     }
   }, 10_000);
+
+  it("reads a composes value that repeats from and a quote it never closes in linear time", () => {
+    for (const end of ["", "'"]) {
+      const start = performance.now();
+      const rules = moduleRulesOf(parse(`.a{composes:b${' from "c'.repeat(40_000)}${end}}`));
+
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(rules.from).toEqual([]);
+      expect([...rules.composes.get("a")!]).toEqual(["b", "from", '"c', ...(end === "" ? [] : [`"c${end}`])]);
+    }
+  }, 10_000);
 });

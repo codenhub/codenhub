@@ -4,9 +4,10 @@ import type { Paths } from "./paths.ts";
 const STRING = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
 /* An `@import` string, a `url()`, a CSS module's `composes: x from "…"`, a
    source map comment, or any other string, which is matched so a `url(`
-   inside it, as in `content:"url(x)"`, is left alone. */
+   inside it, as in `content:"url(x)"`, is left alone. A `composes` is read
+   up to the next one, so many without a `;` are each read once. */
 const REFERENCE = new RegExp(
-  String.raw`(@import\s*)(${STRING})|url\(\s*(?!\s)(${STRING}|[^)'"\s]*)\s*\)|(\bcomposes\s*:[^;{}"']*?\bfrom\s*)(${STRING})|(\/\*[#@]\s*sourceMappingURL=[^*]*\*\/)|${STRING}`,
+  String.raw`(@import\s*)(${STRING})|url\(\s*(?!\s)(${STRING}|[^)'"\s]*)\s*\)|(\bcomposes\s*:(?:(?!\bcomposes\s*:)[^;{}"'])*?\bfrom\s*)(${STRING})|(\/\*[#@]\s*sourceMappingURL=[^*]*\*\/)|${STRING}`,
   "g",
 );
 // A scheme, as `data:` or `https:`, a path from the root, or a fragment, which mean the same from any folder.

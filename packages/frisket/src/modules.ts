@@ -215,7 +215,14 @@ export interface ModuleRules {
 }
 
 const COMPOSES = /(?:^|[;{}])\s*composes\s*:\s*([^;{}]+)/g;
-const COMPOSES_FROM = /^(.*?)(?<!\s)\s+from\s+(?:(["'])(.*)\2|global)$/s;
+/* What a `composes` names from another module, by the value's last character: the quote that
+   closes its module's name, or the `l` of `global`. Each value is read by one form, so a value
+   that repeats `from "` and never closes the quote is not read to its end from each `from`. */
+const COMPOSES_FROM = new Map([
+  ['"', /^(.*?)(?<!\s)\s+from\s+"(.*)"$/s],
+  ["'", /^(.*?)(?<!\s)\s+from\s+'(.*)'$/s],
+  ["l", /^(.*?)(?<!\s)\s+from\s+global$/s],
+]);
 
 /** The rules of a module's tree that keep more than its importers read. */
 export function moduleRulesOf(nodes: readonly Node[]): ModuleRules {
@@ -232,11 +239,12 @@ export function moduleRulesOf(nodes: readonly Node[]): ModuleRules {
 
         canMatch(node.prelude, classes, (name) => classes.add(name));
         for (const [, value] of node.body.matchAll(COMPOSES)) {
-          const other = COMPOSES_FROM.exec(value!.trim());
+          const composed = value!.trim();
+          const other = COMPOSES_FROM.get(composed.at(-1) ?? "")?.exec(composed) ?? null;
           const names = (other?.[1] ?? value!).split(/[\s,]+/).filter(Boolean);
 
-          if (other?.[3] !== undefined) {
-            from.push({ names, specifier: other[3] });
+          if (other?.[2] !== undefined) {
+            from.push({ names, specifier: other[2] });
           } else if (other === null) {
             for (const name of classes) {
               composes.set(name, new Set([...(composes.get(name) ?? []), ...names]));

@@ -79,6 +79,18 @@ describe("rebase", () => {
     }
   }, 10_000);
 
+  it("reads composes repeated without a semicolon in linear time", () => {
+    const unread = `.a{${"composes:b from ".repeat(40_000)}}`;
+    const composes = "composes:b ".repeat(40_000);
+    const start = performance.now();
+
+    expect(rebase(unread, from, to)).toBe(unread);
+    expect(rebase(`.a{${composes}from "./other.module.css"}`, from, to)).toBe(
+      `.a{${composes}from "../../src/vendor/other.module.css"}`,
+    );
+    expect(performance.now() - start).toBeLessThan(1000);
+  }, 10_000);
+
   it("leaves a url( inside a string alone", () => {
     const css = `.a:before{content:"url(./a.png)"}`;
 
