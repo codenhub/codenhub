@@ -420,51 +420,56 @@ type Part =
 // Its step's sign is ignored, as Tailwind CSS's `@source inline` ignores it: the ends give the direction.
 const RANGE = /^(-?\d+)\.\.(-?\d+)(?:\.\.(.*))?$/;
 
-function readBraces(text: string): Part[] {
-  let at = 0;
-
-  // Reads parts to the end, or, inside braces, to the `,` or `}` that ends a choice.
-  const readChoice = (isInside: boolean): Part[] => {
-    const parts: Part[] = [];
-    let run = "";
-
-    while (at < text.length) {
-      const char = text[at]!;
-
-      if (char === "\\") {
-        run += text.slice(at, at + 2);
-        at += 2;
-      } else if (char === "{") {
-        const open = at;
-
-        at++;
-        const choices = [readChoice(true)];
-
-        while (text[at] === ",") {
-          at++;
-          choices.push(readChoice(true));
-        }
-        if (text[at] !== "}") {
-          throw new Error("has a { that is never closed");
-        }
-        at++;
-        parts.push(run, rangeOrChoices(text.slice(open + 1, at - 1), choices));
-        run = "";
-      } else if (isInside && (char === "," || char === "}")) {
-        break;
-      } else if (char === "}") {
-        throw new Error("has a } that closes nothing");
-      } else {
-        run += char;
-        at++;
-      }
-    }
+/* Every choice in an entry's braces, each after the choices inside it, then the
+   whole entry, read without deepening the call stack however deep the braces nest. */
+function readBraces(text: string): Part[][] {
+  const read: Part[][] = [];
+  // The braces open around the choice being read, innermost last: where each opens, the parts before it, and its choices.
+  const open: { at: number; before: Part[]; choices: Part[][] }[] = [];
+  let parts: Part[] = [];
+  let run = "";
+  const endChoice = (): Part[] => {
     parts.push(run);
+    const choice = parts.filter((part) => part !== "");
 
-    return parts.filter((part) => part !== "");
+    read.push(choice);
+    parts = [];
+    run = "";
+
+    return choice;
   };
 
-  return readChoice(false);
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at]!;
+
+    if (char === "\\") {
+      run += text.slice(at, at + 2);
+      at++;
+    } else if (char === "{") {
+      parts.push(run);
+      open.push({ at, before: parts, choices: [] });
+      parts = [];
+      run = "";
+    } else if (char === "," && open.length > 0) {
+      open.at(-1)!.choices.push(endChoice());
+    } else if (char === "}" && open.length > 0) {
+      const braces = open.pop()!;
+
+      braces.choices.push(endChoice());
+      parts = braces.before;
+      parts.push(rangeOrChoices(text.slice(braces.at + 1, at), braces.choices));
+    } else if (char === "}") {
+      throw new Error("has a } that closes nothing");
+    } else {
+      run += char;
+    }
+  }
+  if (open.length > 0) {
+    throw new Error("has a { that is never closed");
+  }
+  endChoice();
+
+  return read;
 }
 
 // A pair of braces with no comma holds a range, as `{1..12}` or `{0..100..25}`, or is a mistake.
@@ -496,7 +501,8 @@ function rangeOrChoices(inner: string, choices: Part[][]): Part {
   };
 }
 
-function countOf(parts: readonly Part[]): bigint {
+// How many names `parts` give, where `counts` holds how many each choice inside them gives.
+function countOf(parts: readonly Part[], counts: ReadonlyMap<readonly Part[], bigint>): bigint {
   let count = 1n;
 
   for (const part of parts) {
@@ -505,14 +511,15 @@ function countOf(parts: readonly Part[]): bigint {
     }
     count *=
       "choices" in part
-        ? part.choices.reduce((sum, choice) => sum + countOf(choice), 0n)
+        ? part.choices.reduce((sum, choice) => sum + counts.get(choice)!, 0n)
         : (part.to > part.from ? part.to - part.from : part.from - part.to) / part.step + 1n;
   }
 
   return count;
 }
 
-function expandParts(parts: readonly Part[]): string[] {
+// The names `parts` give, in order, taking from `names` the names each choice inside them gives.
+function expandParts(parts: readonly Part[], names: Map<readonly Part[], string[]>): string[] {
   let results = [""];
 
   for (const part of parts) {
@@ -521,7 +528,13 @@ function expandParts(parts: readonly Part[]): string[] {
     if (typeof part === "string") {
       options = [part];
     } else if ("choices" in part) {
-      options = part.choices.flatMap(expandParts);
+      options = part.choices.flatMap((choice) => {
+        const given = names.get(choice)!;
+
+        names.delete(choice);
+
+        return given;
+      });
     } else {
       const step = part.to >= part.from ? part.step : -part.step;
       const isPast = (number: bigint) => (step > 0n ? number > part.to : number < part.to);
@@ -542,13 +555,23 @@ function expandParts(parts: readonly Part[]): string[] {
 /* Every name an entry's braces give, in order, as `.btn-{primary,danger}` gives
    `.btn-primary` and `.btn-danger`, or an error saying what is wrong with them. */
 function expandBraces(entry: string): string[] {
-  const parts = readBraces(entry);
+  const choices = readBraces(entry);
+  const counts = new Map<readonly Part[], bigint>();
 
-  if (countOf(parts) > BigInt(MAX_EXPANDED)) {
+  for (const choice of choices) {
+    counts.set(choice, countOf(choice, counts));
+  }
+  if (counts.get(choices.at(-1)!)! > BigInt(MAX_EXPANDED)) {
     throw new Error(`gives more than ${MAX_EXPANDED.toLocaleString("en-US")} names`);
   }
 
-  return expandParts(parts);
+  const names = new Map<readonly Part[], string[]>();
+
+  for (const choice of choices) {
+    names.set(choice, expandParts(choice, names));
+  }
+
+  return names.get(choices.at(-1)!)!;
 }
 
 /**

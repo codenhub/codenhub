@@ -101,6 +101,28 @@ describe("braces in keep", () => {
       expect(() => shownByKeep([entry], "config")).toThrow("10,000");
     }
   });
+
+  it("names an entry whose 20,000 braces never close", () => {
+    const entry = "{".repeat(20_000);
+
+    expect(() => shownByKeep([entry], "config")).toThrow(
+      `config: keep holds ${JSON.stringify(entry)}, which has a { that is never closed.`,
+    );
+  });
+
+  it("expands braces nested 5000 deep", () => {
+    const { classes } = shownByKeep([`.x-${"{a,".repeat(5000)}b${"}".repeat(5000)}`], "config");
+
+    expect([...classes]).toEqual(["x-a", "x-b"]);
+  });
+
+  it("limits braces nested 20,000 deep", () => {
+    const entry = `.x-${"{a,".repeat(20_000)}b${"}".repeat(20_000)}`;
+
+    expect(() => shownByKeep([entry], "config")).toThrow(
+      `config: keep holds ${JSON.stringify(entry)}, which gives more than 10,000 names.`,
+    );
+  });
 });
 
 describe("braces in keep, literally", () => {
