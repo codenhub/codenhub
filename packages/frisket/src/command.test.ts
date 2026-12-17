@@ -3574,6 +3574,45 @@ describe("keep comments", () => {
   });
 });
 
+describe("a nested selector longer than a million characters with its parents written in", () => {
+  const TOO_LONG = "a nested selector, with its parents written in, passes 1,000,000 characters";
+  const PAGE = [{ path: "index.html", text: '<p class="a b"></p>' }];
+  // `.a,.b{` nested in itself, one rule to a line: each level doubles the selectors under it.
+  const lists = (levels: number) => `${".a,.b{\n".repeat(levels)}color:red${"}".repeat(levels)}`;
+  const trimmed = (...sources: Parameters<typeof buildCss>[0]["sources"]) =>
+    buildCss({ sources }, { cwd: project, files: PAGE });
+
+  it("trims selector lists nested 17 levels deep", async () => {
+    const { css } = await trimmed(cssFile("src/widgets.css", { text: lists(17) }));
+
+    expect(css).toContain("color:red");
+  });
+
+  it.each([18, 30])(
+    "fails on selector lists nested %i levels deep, naming the file and the line of the 18th",
+    async (levels) => {
+      await expect(trimmed(cssFile("src/widgets.css", { text: lists(levels) }))).rejects.toThrow(
+        `src/widgets.css:18: ${TOO_LONG}`,
+      );
+    },
+    5000,
+  );
+
+  it("fails on them in a rule a keep comment keeps, naming the line", async () => {
+    await expect(trimmed(cssFile("src/widgets.css", { text: `/* frisket keep */\n${lists(30)}` }))).rejects.toThrow(
+      `src/widgets.css:19: ${TOO_LONG}`,
+    );
+  }, 5000);
+
+  it("names the line as the stylesheet writes it, before @compose expands it", async () => {
+    const kit = cssFile("src/kit.css", { text: ".btn{\ncolor:red;\nbackground:blue\n}" });
+
+    await expect(
+      trimmed(kit, cssFile("src/widgets.css", { text: `.save{@compose btn}\n${lists(18)}` })),
+    ).rejects.toThrow(`src/widgets.css:19: ${TOO_LONG}`);
+  });
+});
+
 describe("--keep", () => {
   it("keeps each name it gives, its braces expanded, with no config", async () => {
     await rm(path.join(project, "frisket.config.mjs"));
@@ -4062,6 +4101,35 @@ export default {
       "frisket: deep:1: nests more than 1000 levels deep",
     );
   });
+
+  it("names the source and the line of the rule whose nested selector passes a million characters with its parents written in", async () => {
+    const config = await writeConfig(
+      "lists.config.mjs",
+      'fixture("lists", ["btn"], "components", { css: () => ".btn,.b{\\n".repeat(30) + "color:red" + "}".repeat(30) })',
+    );
+
+    expect(await failureOf("build", "--config", config, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      "frisket: lists:18: a nested selector, with its parents written in, passes 1,000,000 characters",
+    );
+  }, 10_000);
+
+  it.each([
+    ["build", "lists.css", "-o", "app.css"],
+    ["check", "lists.css", "--pages", "app/views/*.html"],
+    ["why", ".a", "lists.css"],
+  ])(
+    "fails %s on a stylesheet whose nested selector passes a million characters with its parents written in",
+    async (...argv) => {
+      const file = path.join(project, "lists.css");
+
+      await writeFile(file, `${".a,.b{\n".repeat(30)}color:red${"}".repeat(30)}`);
+
+      expect(await failureOf(...argv, "-c", "app/views/**/*.html")).toBe(
+        `frisket: ${path.relative(process.cwd(), file)}:18: a nested selector, with its parents written in, passes 1,000,000 characters`,
+      );
+    },
+    10_000,
+  );
 
   it("rejects a --content entry that matches no file, naming it", async () => {
     expect(await failureOf("build", "-c", "app/view/**/*.html", "-o", "app.css")).toMatch(/app\/view\/\*\*\/\*\.html/);

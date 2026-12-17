@@ -2,7 +2,7 @@
 title: Solución de problemas
 description: Una regla que falta, una regla que debería haberse ido, una entrada de content que no coincide con nada, y dónde se explica cada error.
 order: 8
-source: 69aca1c2060fd422dfc86fff4d2f2f45380f745b
+source: 9f4a9fd2d475522e817a82967354a28873a3c533
 ---
 
 # Solución de problemas
@@ -199,6 +199,18 @@ frisket: src/widgets.css:1002: nests more than 1000 levels deep
 frisket lee una hoja de estilos de hasta 1000 niveles de profundidad. Cada bloque cuenta un nivel, sea una regla, una at-rule como `@media` o una regla anidada en otra. Los selectores anidados unos en los paréntesis de otros, como en `:is(:not(.a))`, cuentan aparte, hasta 1000 en un mismo selector. Una hoja de estilos escrita por una persona queda muy por debajo de ambos límites, así que busca en la línea 1002 de `src/widgets.css` lo que una herramienta generó ahí, como una regla anidada en sí misma una y otra vez, o muchos bloques abiertos y nunca cerrados.
 
 El build se detiene y no escribe nada. Los plugins de Vite y PostCSS fallan con el mismo mensaje, tras `frisket/vite:` o `frisket/postcss:`. Cuando el source de un paquete escribe CSS que anida demasiados niveles, el mensaje nombra el source en lugar de un archivo, como en `@acme/ui:1: nests more than 1000 levels deep`; infórmalo al paquete.
+
+## Un selector anidado es demasiado largo
+
+```text
+frisket: src/widgets.css:18: a nested selector, with its parents written in, passes 1,000,000 characters
+```
+
+frisket juzga una regla anidada por su selector con los de sus padres escritos dentro: cada `&` representa los selectores del padre, y un selector sin `&` va detrás de ellos. Cada lista de selectores anidada en otra multiplica la longitud de los selectores que tiene debajo. `.a,.b{` anidado en sí mismo 20 niveles ocupa 149 bytes, y sus selectores superan 1 000 000 caracteres en el nivel 18. Pasada esa longitud, recortar la hoja tardaría minutos o se quedaría sin memoria, así que frisket se detiene.
+
+Solo una hoja de estilos hostil o generada llega a este límite. Busca en la línea 18 de `src/widgets.css`, la de la regla cuyo selector lo supera, una lista de selectores anidada en sí misma una y otra vez. La línea es la del archivo tal como lo escribiste, antes de que `@compose` lo expanda. Escribe esas reglas sin anidar la lista en sí misma, o elimínalas si las generó una herramienta.
+
+El build se detiene y no escribe nada, como con [una hoja de estilos que anida demasiados niveles](#una-hoja-de-estilos-anida-demasiados-niveles). Los plugins de Vite y PostCSS fallan con el mismo mensaje, tras `frisket/vite:` o `frisket/postcss:`. Cuando el source de un paquete escribe ese CSS, el mensaje nombra el source en lugar de un archivo, como en `@acme/ui:18: a nested selector, with its parents written in, passes 1,000,000 characters`; infórmalo al paquete.
 
 ## A un comentario keep le falta el inicio o el final
 

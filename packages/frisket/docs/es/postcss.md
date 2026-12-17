@@ -2,7 +2,7 @@
 title: Plugin de PostCSS
 description: Configuración, su lugar antes de postcss-import, una hoja de estilos Sass, Less o Stylus, las reglas de orden de los imports que impone y lo que lee en cada ejecución.
 order: 5
-source: 8d1e7e8764e35f334b7f5e1aa209fcdc083fab37
+source: 5a55426b79b047536dc54ad4125d54bfc5c4eb15
 ---
 
 # Plugin de PostCSS
@@ -192,6 +192,7 @@ Los demás detienen el procesamiento de la hoja de estilos:
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;
 - un `@compose` que no se puede expandir, como `frisket/postcss: src/app.css:4: no source composes "btn"`, que enumera [Componer clases](./composing.md#errores);
 - una hoja de estilos anidada más de 1000 niveles, como `frisket/postcss: src/app.css:1002: nests more than 1000 levels deep`, que explica [Solución de problemas](./troubleshooting.md#una-hoja-de-estilos-anida-demasiados-niveles);
+- un selector anidado de más de 1 000 000 caracteres con los de sus padres escritos dentro, como `frisket/postcss: src/app.css:18: a nested selector, with its parents written in, passes 1,000,000 characters`, que explica [Solución de problemas](./troubleshooting.md#un-selector-anidado-es-demasiado-largo);
 - un source que falla, nombrado en el mensaje.
 
 ## Siguiente

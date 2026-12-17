@@ -8,6 +8,8 @@ import { type LanguageTable, languagesOf, readWith } from "./readers.ts";
 import {
   type Found,
   type Inside,
+  lineAt,
+  locate,
   missingFinder,
   type OnDrop,
   parseFile,
@@ -703,7 +705,15 @@ export async function cssOf(
     throw new Error(`${source.name}: its CSS is ${css === null ? "null" : typeof css}, not a string.`);
   }
 
-  return serialize(trimFound(parseFile(source.name, css), found, onDrop, positions?.pass(), stylesheet !== undefined));
+  const nodes = parseFile(source.name, css);
+
+  return serialize(
+    locate(
+      () => trimFound(nodes, found, onDrop, positions?.pass(), stylesheet !== undefined),
+      (at) => lineAt(css, at),
+      source.name,
+    ),
+  );
 }
 
 function failureOf(source: Source, error: unknown): Error {

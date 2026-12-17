@@ -6,6 +6,7 @@ import {
   classesOf,
   eachKeepComment,
   type Inside,
+  locate,
   type Node,
   type OnDrop,
   parseFile,
@@ -261,6 +262,8 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
 
     return tree!;
   };
+  // A walk over the tree, where a nested selector too long fails naming the file and the line as written.
+  const walk = <T>(over: () => T): T => locate(over, (at) => lineIn(text, expansion)(at), file);
   const originalNodes = (): readonly Node[] => (original ??= parseFile(file, tree === undefined ? textOf() : text));
   // `name` is the class, as `w-1/2`, which `.w-1\/2` and `.w-1\2f 2` both name.
   const rulesOf = (name: string): string | undefined => rulesNaming(originalNodes(), name);
@@ -281,7 +284,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
     css(found) {
       assertWritable(found);
 
-      return serialize(purgeWithin(read(), found, new Set()));
+      return serialize(walk(() => purgeWithin(read(), found, new Set())));
     },
     /* A compiled stylesheet composes for no other: whether the build has
        compiled it when another expands depends on the order the build runs. */
@@ -315,10 +318,12 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
       const kept: ReturnType<Stylesheet["keptByComment"]> = [];
       const lineOf = lineIn(text, expansion);
 
-      eachKeepComment(read(), {
-        kept: (selector, resolved, comment, at) => kept.push({ selector, resolved, comment, line: lineOf(at) }),
-        unmatched() {},
-      });
+      walk(() =>
+        eachKeepComment(read(), {
+          kept: (selector, resolved, comment, at) => kept.push({ selector, resolved, comment, line: lineOf(at) }),
+          unmatched() {},
+        }),
+      );
 
       return kept;
     },
@@ -364,10 +369,12 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
       const lineOf = lineIn(text, expansion);
       const unmatched: { comment: string; line: number }[] = [];
 
-      eachKeepComment(tree!, {
-        kept() {},
-        unmatched: (comment, at) => unmatched.push({ comment, line: lineOf(at) }),
-      });
+      walk(() =>
+        eachKeepComment(tree!, {
+          kept() {},
+          unmatched: (comment, at) => unmatched.push({ comment, line: lineOf(at) }),
+        }),
+      );
       for (const { comment, line } of unmatched.toSorted((a, b) => a.line - b.line)) {
         onNotice?.(
           comment.includes("start")
@@ -379,7 +386,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
     cssFor(found, inside, onDrop, edits) {
       assertWritable(found);
 
-      return serialize(purgeWithin(read(), found, inside ?? new Set(), onDrop, edits));
+      return serialize(walk(() => purgeWithin(read(), found, inside ?? new Set(), onDrop, edits)));
     },
     // Without the composed classes under a variant, which no copy of the file holds.
     bytes() {

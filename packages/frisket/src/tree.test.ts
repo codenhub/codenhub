@@ -672,3 +672,47 @@ describe("a stylesheet nested more than a thousand levels deep", () => {
     );
   });
 });
+
+describe("a nested selector longer than a million characters with its parents written in", () => {
+  const TOO_LONG = "a nested selector, with its parents written in, passes 1,000,000 characters";
+  // Each level doubles the selectors under it: the 18th level's pass the limit.
+  const lists = (levels: number, inner = "color:red") => `${".a,.b{\n".repeat(levels)}${inner}${"}".repeat(levels)}`;
+
+  it("trims selector lists nested 17 levels deep", () => {
+    expect(purged(lists(17), "a", "b")).toBe(lists(17));
+  });
+
+  it.each([18, 30])(
+    "fails to trim selector lists nested %i levels deep, naming the line of the 18th",
+    (levels) => {
+      expect(() => purged(lists(levels), "a")).toThrow(`line 18: ${TOO_LONG}`);
+    },
+    5000,
+  );
+
+  it("fails to report them, naming the line", () => {
+    expect(() => purgeReporting(parse(lists(30)), new Set(), () => undefined)).toThrow(`line 18: ${TOO_LONG}`);
+  }, 5000);
+
+  it("fails to resolve each selector in them", () => {
+    expect(() => eachSelector(parse(lists(30)), () => undefined)).toThrow(TOO_LONG);
+  }, 5000);
+
+  it("fails to tell what a keep comment keeps in them", () => {
+    const visitor = { kept: () => undefined, unmatched: () => undefined };
+
+    expect(() => eachKeepComment(parse(`/* frisket keep */\n${lists(30)}`), visitor)).toThrow(TOO_LONG);
+    expect(() => eachKeepComment(parse(lists(30, "/* frisket keep */.c{color:red}")), visitor)).toThrow(TOO_LONG);
+  }, 5000);
+
+  // `:is(.a)` and a space before the selector, or `:is(.a)` in place of each `&`, make a million characters.
+  it.each([
+    ["after its parent", ".b".padEnd(999_992, "b")],
+    ["in place of &", "&.b".padEnd(999_994, "b")],
+    ["after its parent, past an escaped &", String.raw`.b\&`.padEnd(999_992, "b")],
+    ["in place of each &", `&.b${"&".repeat(10)}`.padEnd(999_934, "b")],
+  ])("trims a selector a million characters long with its parent written %s, and fails past it", (_, selector) => {
+    expect(purged(`.a{${selector}{color:red}}`, "a")).toBe("");
+    expect(() => purged(`.a{${selector}b{color:red}}`, "a")).toThrow(`line 1: ${TOO_LONG}`);
+  });
+});

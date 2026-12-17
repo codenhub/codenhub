@@ -199,6 +199,18 @@ frisket reads a stylesheet up to 1,000 levels deep. Every block counts one level
 
 The build stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's source writes CSS that nests too deep, the message names the source in place of a file, as in `@acme/ui:1: nests more than 1000 levels deep`; report it to the package.
 
+## A nested selector is too long
+
+```text
+frisket: src/widgets.css:18: a nested selector, with its parents written in, passes 1,000,000 characters
+```
+
+frisket judges a nested rule by its selector with its parents written in: each `&` stands for the parent's selectors, and a selector with no `&` follows them. Each selector list nested in another multiplies the length of the selectors under it. `.a,.b{` nested in itself 20 levels deep is 149 bytes, and its selectors pass 1,000,000 characters at the 18th level. Past that length, the trim would take minutes or run out of memory, so it stops.
+
+Only a hostile or generated stylesheet reaches this limit. Look at line 18 of `src/widgets.css`, the rule whose selector passes it, for a selector list nested in itself over and over. The line is the one in the file as you wrote it, before `@compose` expands it. Write those rules without nesting the list in itself, or remove them if a tool generated them.
+
+The build stops and writes nothing, as for [a stylesheet that nests too deep](#a-stylesheet-nests-too-deep). The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's source writes such CSS, the message names the source in place of a file, as in `@acme/ui:18: a nested selector, with its parents written in, passes 1,000,000 characters`; report it to the package.
+
 ## A keep comment has no start or no end
 
 ```text

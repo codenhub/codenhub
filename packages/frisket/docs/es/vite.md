@@ -2,7 +2,7 @@
 title: Plugin de Vite
 description: Configuración, cómo se reemplazan los imports, una hoja de estilos Sass, Less o Stylus, la hoja de estilos propia de un source, la actualización en vivo, cómo captar lo que añade un script, vite build --watch y los errores del plugin.
 order: 4
-source: 78cf9452f84e8d9c4f23e99a3e14d1f89b01ed13
+source: acef1c54a996c6677fd7c7ecc14d1269b36b8031
 ---
 
 # Plugin de Vite
@@ -226,6 +226,7 @@ Cada error empieza por `frisket/vite:`, para que sepas qué plugin detuvo el bui
 - `frisket/vite: a file changed before the plugin read the project; restart Vite.` — llegó un cambio antes de que terminara el arranque. Reinicia.
 - `frisket/vite: src/app.css:4: no source composes "btn"` — un `@compose` que el plugin no puede expandir. [Componer clases](./composing.md#errores) enumera cada mensaje.
 - `frisket/vite: src/app.css:1002: nests more than 1000 levels deep` — una hoja de estilos anidada más de 1000 niveles, o un selector con más de 1000 paréntesis. Ver [Una hoja de estilos anida demasiados niveles](./troubleshooting.md#una-hoja-de-estilos-anida-demasiados-niveles).
+- `frisket/vite: src/app.css:18: a nested selector, with its parents written in, passes 1,000,000 characters` — listas de selectores anidadas unas en otras multiplican la longitud de los selectores que tienen debajo. Ver [Un selector anidado es demasiado largo](./troubleshooting.md#un-selector-anidado-es-demasiado-largo).
 
 Un source que falla aparece nombrado en el mensaje, como se describe en [El comando](./command.md#errores).
 

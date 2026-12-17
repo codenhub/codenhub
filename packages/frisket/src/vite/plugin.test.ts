@@ -432,6 +432,18 @@ describe("frisket/vite: a plain stylesheet", () => {
     );
   });
 
+  it("fails on a nested selector past a million characters with its parents written in, naming it and the line", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="a b">Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";',
+      "src/widgets.css": `${".a,.b{\n".repeat(30)}color:red${"}".repeat(30)}`,
+    });
+
+    await expect(build([cssFile("src/widgets.css")])).rejects.toThrow(
+      "src/widgets.css:18: a nested selector, with its parents written in, passes 1,000,000 characters",
+    );
+  }, 10_000);
+
   it("logs once, after a build, how much of the stylesheet it kept", async () => {
     const infos: string[] = [];
     const logger = vite.createLogger("silent");

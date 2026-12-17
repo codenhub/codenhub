@@ -82,7 +82,7 @@ Reads a stylesheet into a tree, a nested rule kept in its parent's body as text.
 export declare function purge(nodes: readonly Node[], used: ClassSet): Node[];
 ```
 
-Returns the tree without the rules that cannot match `used`. A selector list keeps only its selectors that can. A `@layer` block emptied this way stays, because where it first stands fixes the layer's place in the cascade, unless it is all that is left of a `@media` or `@supports` block: those hold a variant's rules, which come after the layer's first block. A nested rule is judged with its parent's selector in place of `&`, a parent that keeps a nested rule keeps its whole selector list, whose specificity `&` takes, and a parent left with neither a declaration nor a nested rule goes.
+Returns the tree without the rules that cannot match `used`. A selector list keeps only its selectors that can. A `@layer` block emptied this way stays, because where it first stands fixes the layer's place in the cascade, unless it is all that is left of a `@media` or `@supports` block: those hold a variant's rules, which come after the layer's first block. A nested rule is judged with its parent's selector in place of `&`, a parent that keeps a nested rule keeps its whole selector list, whose specificity `&` takes, and a parent left with neither a declaration nor a nested rule goes. A nested selector that passes 1,000,000 characters with its parents written in fails, naming the line of its rule.
 
 ### serialize
 

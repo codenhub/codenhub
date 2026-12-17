@@ -2,7 +2,7 @@
 title: Solução de problemas
 description: Uma regra que falta, uma regra que deveria ter saído, uma entrada de content que não casa com nada, e onde cada erro é explicado.
 order: 8
-source: 69aca1c2060fd422dfc86fff4d2f2f45380f745b
+source: 9f4a9fd2d475522e817a82967354a28873a3c533
 ---
 
 # Solução de problemas
@@ -199,6 +199,18 @@ frisket: src/widgets.css:1002: nests more than 1000 levels deep
 O frisket lê uma folha de estilos de até 1.000 níveis de profundidade. Cada bloco conta um nível, seja uma regra, uma at-rule como `@media` ou uma regra aninhada em outra. Os seletores aninhados uns nos parênteses dos outros, como em `:is(:not(.a))`, contam à parte, até 1.000 num mesmo seletor. Uma folha de estilos escrita por uma pessoa fica muito abaixo dos dois limites, então procure na linha 1002 de `src/widgets.css` o que uma ferramenta gerou ali, como uma regra aninhada nela mesma várias vezes, ou muitos blocos abertos e nunca fechados.
 
 O build para e não escreve nada. Os plugins de Vite e PostCSS falham com a mesma mensagem, depois de `frisket/vite:` ou `frisket/postcss:`. Quando o source de um pacote escreve CSS que aninha níveis demais, a mensagem nomeia o source no lugar de um arquivo, como em `@acme/ui:1: nests more than 1000 levels deep`; reporte ao pacote.
+
+## Um seletor aninhado é longo demais
+
+```text
+frisket: src/widgets.css:18: a nested selector, with its parents written in, passes 1,000,000 characters
+```
+
+O frisket julga uma regra aninhada pelo seletor dela com os dos pais escritos dentro: cada `&` representa os seletores do pai, e um seletor sem `&` vem depois deles. Cada lista de seletores aninhada em outra multiplica o comprimento dos seletores abaixo dela. `.a,.b{` aninhado nele mesmo 20 níveis ocupa 149 bytes, e os seletores dele passam de 1.000.000 de caracteres no 18º nível. Além desse comprimento, reduzir a folha levaria minutos ou esgotaria a memória, então o frisket para.
+
+Só uma folha de estilos hostil ou gerada chega a esse limite. Procure na linha 18 de `src/widgets.css`, a da regra cujo seletor passa dele, uma lista de seletores aninhada nela mesma várias vezes. A linha é a do arquivo como você o escreveu, antes de o `@compose` expandi-lo. Escreva essas regras sem aninhar a lista nela mesma, ou remova-as se uma ferramenta as gerou.
+
+O build para e não escreve nada, como no caso de [uma folha de estilos que aninha níveis demais](#uma-folha-de-estilos-aninha-níveis-demais). Os plugins de Vite e PostCSS falham com a mesma mensagem, depois de `frisket/vite:` ou `frisket/postcss:`. Quando o source de um pacote escreve esse CSS, a mensagem nomeia o source no lugar de um arquivo, como em `@acme/ui:18: a nested selector, with its parents written in, passes 1,000,000 characters`; reporte ao pacote.
 
 ## Um comentário de keep não tem início ou fim
 

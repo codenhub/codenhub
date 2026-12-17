@@ -2,7 +2,7 @@
 title: El comando
 description: Genera una hoja de estilos recortada con frisket build, averigua con frisket why por qué una regla se quedó o se fue, y prueba con frisket check lo que eliminó el recorte contra tu HTML generado.
 order: 3
-source: 1679982c6ea3a54800e0149eb0e6f5eb95b5e1f8
+source: a6fc84bca64149503c870fa4859602317cb61ef8
 ---
 
 # El comando
@@ -391,6 +391,7 @@ Cada fallo imprime una línea en la salida de error estándar, que empieza por `
 - `src/fonts.css: @import "https://fonts.googleapis.com/css2?family=Inter" would follow the rules of src/base.css in the output, where browsers ignore it; import src/fonts.css before src/base.css.` — con `bundle`, las reglas de cada archivo caen donde estaba su import, así que el import de una URL en un archivo importado más tarde cae después de ellas. Importa primero ese archivo, o mueve el `@import` de la URL al principio de la primera hoja de estilos. Un error de condiciones que nombra un import así dice que importes tal cual el archivo exterior, ya que una URL no se puede enumerar en `sources`.
 - `./src/app.css:4: no source composes "btn"` — un `@compose` en una hoja de estilos de `css(file)` que el comando no puede expandir. [Componer clases](./composing.md#errores) enumera cada mensaje.
 - `./src/app.css:1002: nests more than 1000 levels deep` — una hoja de estilos anidada más de 1000 niveles, o un selector con más de 1000 paréntesis, que generó una herramienta. Ver [Una hoja de estilos anida demasiados niveles](./troubleshooting.md#una-hoja-de-estilos-anida-demasiados-niveles). No se escribe nada.
+- `./src/app.css:18: a nested selector, with its parents written in, passes 1,000,000 characters` — listas de selectores anidadas unas en otras, que generó una herramienta, multiplican la longitud de los selectores que tienen debajo. Ver [Un selector anidado es demasiado largo](./troubleshooting.md#un-selector-anidado-es-demasiado-largo). No se escribe nada.
 
 **Minificar**
 

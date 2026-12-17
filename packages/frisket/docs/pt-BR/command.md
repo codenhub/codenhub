@@ -2,7 +2,7 @@
 title: O comando
 description: Gere uma folha de estilos reduzida com o frisket build, descubra por que uma regra ficou ou saiu com o frisket why, e teste o que a redução removeu contra o seu HTML gerado com o frisket check.
 order: 3
-source: 1679982c6ea3a54800e0149eb0e6f5eb95b5e1f8
+source: a6fc84bca64149503c870fa4859602317cb61ef8
 ---
 
 # O comando
@@ -391,6 +391,7 @@ Toda falha imprime uma linha na saída de erro padrão, começando com `frisket:
 - `src/fonts.css: @import "https://fonts.googleapis.com/css2?family=Inter" would follow the rules of src/base.css in the output, where browsers ignore it; import src/fonts.css before src/base.css.` — com `bundle`, as regras de cada arquivo caem onde estava o import dele, então um import de URL num arquivo importado depois cai depois delas. Importe esse arquivo primeiro, ou mova o `@import` da URL para o topo da primeira folha de estilos. Um erro de condições que nomeia um import desses diz para importar o arquivo externo sem condições, já que uma URL não pode ser listada em `sources`.
 - `./src/app.css:4: no source composes "btn"` — um `@compose` numa folha de estilos `css(file)` que o comando não consegue expandir. [Compondo classes](composing.md#erros) lista cada mensagem.
 - `./src/app.css:1002: nests more than 1000 levels deep` — uma folha de estilos aninhada além de 1.000 níveis, ou um seletor com mais de 1.000 parênteses, gerados por uma ferramenta. Veja [Uma folha de estilos aninha níveis demais](troubleshooting.md#uma-folha-de-estilos-aninha-níveis-demais). Nada é escrito.
+- `./src/app.css:18: a nested selector, with its parents written in, passes 1,000,000 characters` — listas de seletores aninhadas umas nas outras, geradas por uma ferramenta, multiplicam o comprimento dos seletores abaixo delas. Veja [Um seletor aninhado é longo demais](troubleshooting.md#um-seletor-aninhado-é-longo-demais). Nada é escrito.
 
 **Minificação**
 
