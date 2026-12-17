@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { findFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
+import { checkOptions } from "./claims.ts";
 import { type Config, type Source, stylesheet } from "./core/stylesheet.ts";
 import { NODE_PATHS } from "./rebase.ts";
 
@@ -31,6 +32,9 @@ export interface CssOptions {
   readonly text?: string;
 }
 
+// Every option `css()` takes, typed by `CssOptions`, so one added there and not here fails to compile.
+const CSS_OPTIONS: Readonly<Record<keyof CssOptions, true>> = { text: true };
+
 /**
  * The source of a plain stylesheet, `file`, relative to the working directory. It claims the
  * classes the stylesheet defines and writes the rules that can match those found, with every rule
@@ -50,8 +54,13 @@ export interface CssOptions {
  * never read either: the Vite and PostCSS plugins trim the CSS the build compiles from it, and the
  * command and `build()`, which compile nothing, refuse it. It takes no `text`, and a CSS module
  * compiled from one, as `card.module.scss`, is refused.
+ *
+ * An option it does not take fails, naming the option it likely meant, as
+ * `css(): unknown option "txt"; did you mean "text"?`.
  */
 export function css(file: string, options: CssOptions = {}): Source {
+  checkOptions(options, CSS_OPTIONS, "css()");
+
   const given = options.text;
 
   if (given !== undefined && typeof given !== "string") {

@@ -124,6 +124,31 @@ describe("frisket/browser", () => {
     ).rejects.toThrow(new TypeError(message));
   });
 
+  it.each([
+    [{ Files: [] }, 'build(): unknown option "Files"; did you mean "files"?'],
+    [{ purge: true }, 'build(): unknown option "purge"; build() takes files and output.'],
+  ])("refuses the unknown option %j", async (option, message) => {
+    await expect(
+      build({ sources: [css("a.css", { text: ".a{}" })] }, { files: [page("")], ...option } as never),
+    ).rejects.toThrow(new TypeError(message));
+  });
+
+  it("takes an option it knows given as undefined", async () => {
+    await expect(
+      build(
+        { sources: [css("a.css", { text: ".a{color:red}" })] },
+        { files: [page('<b class="a">')], output: undefined },
+      ),
+    ).resolves.toMatchObject({ css: "/*! frisket */\n.a {\n  color: red;\n}\n" });
+  });
+
+  it.each([
+    [{ txt: ".a{}" }, 'css(): unknown option "txt"; did you mean "text"?'],
+    [{ text: ".a{}", body: "" }, 'css(): unknown option "body"; css() takes text.'],
+  ])("refuses css() the unknown option %j", (options, message) => {
+    expect(() => css("a.css", options as never)).toThrow(new TypeError(message));
+  });
+
   it("refuses a key no configuration holds", async () => {
     await expect(
       build({ sources: [css("a.css", { text: ".a{}" })], keeps: [".show"] } as never, { files: [page("")] }),

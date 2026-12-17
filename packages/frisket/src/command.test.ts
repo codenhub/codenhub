@@ -2258,6 +2258,37 @@ describe("build()", () => {
   });
 
   it.each([
+    [{ content: ["app/views/**/*.html"], minfy: false }, 'build(): unknown option "minfy"; did you mean "minify"?'],
+    [
+      { Content: ["app/views/**/*.html"], files: [{ path: "x.html", text: "<i>" }] },
+      'build(): unknown option "Content"; did you mean "content"?',
+    ],
+    [
+      { content: ["app/views/**/*.html"], purge: true },
+      'build(): unknown option "purge"; build() takes content, files, cwd, output, and minify.',
+    ],
+  ])("refuses the unknown option of %j", async (options, message) => {
+    await expect(buildCss({ sources: await sourcesOf("api") }, { cwd: project, ...options } as never)).rejects.toThrow(
+      new TypeError(message),
+    );
+  });
+
+  it("refuses an unknown option before it reads a file the configuration names", async () => {
+    await expect(
+      buildCss({ sources: ["missing/*.css"] }, { cwd: project, contnt: ["app/views/**/*.html"] } as never),
+    ).rejects.toThrow(new TypeError('build(): unknown option "contnt"; did you mean "content"?'));
+  });
+
+  it("takes an option it knows given as undefined", async () => {
+    const { css } = await buildCss(
+      { sources: await sourcesOf("api") },
+      { cwd: project, content: ["app/views/**/*.html"], files: undefined, output: undefined, minify: undefined },
+    );
+
+    expect(css).toBe(`/*! frisket */\n@layer components{.btn{--api:1}.primary{--api:1}}`);
+  });
+
+  it.each([
     ["the configuration's content", ["app/views/**/*.html", ""], undefined],
     ["its own content", undefined, [""]],
     ["its own content, beside a file", undefined, ["app/views/**/*.html", "  "]],

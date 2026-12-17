@@ -110,6 +110,17 @@ describe("css", () => {
     expect(await source.css(new Set(["btn-save"]), undefined)).toBe(".btn-save{padding:1rem}");
   });
 
+  it.each([
+    [{ txt: ".a{x:1}" }, 'css(): unknown option "txt"; did you mean "text"?'],
+    [{ body: ".a{x:1}" }, 'css(): unknown option "body"; css() takes text.'],
+  ])("refuses the unknown option %j before reading the file", (options, message) => {
+    expect(() => css("nope.css", options as never)).toThrow(new TypeError(message));
+  });
+
+  it("takes text given as undefined, and reads the file", () => {
+    expect(css(file, { text: undefined }).isClass("card")).toBe(true);
+  });
+
   it("refuses a text that is not a string", () => {
     expect(() => css(file, { text: 42 as never })).toThrow(new TypeError(`css(${file}): text is not a string.`));
   });

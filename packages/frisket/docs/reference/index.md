@@ -20,6 +20,8 @@ Builds the stylesheet `frisket build` writes, from a configuration and the files
 
 It reads the configuration as the command run from `options.cwd` does: each path in `sources` and `content` from there, and, without `options.output`, the configuration's `output`, so a script can write the stylesheet it returns there.
 
+An option it does not take fails before any file is read, naming the option it likely meant, as `build(): unknown option "minfy"; did you mean "minify"?`.
+
 ### css
 
 ```ts
@@ -33,6 +35,8 @@ The file is read the first time it is needed, and again after the plugins see it
 With `options.text`, that text is the stylesheet, and the file is never read: it need not exist, and still names the source, the imports it replaces, and where its relative paths start.
 
 A Sass, Less, or Stylus file, by its `.scss`, `.sass`, `.less`, `.styl`, or `.stylus` ending, is never read either: the Vite and PostCSS plugins trim the CSS the build compiles from it, and the command and `build()`, which compile nothing, refuse it. It takes no `text`, and a CSS module compiled from one, as `card.module.scss`, is refused.
+
+An option it does not take fails, naming the option it likely meant, as `css(): unknown option "txt"; did you mean "text"?`.
 
 ### defineConfig
 

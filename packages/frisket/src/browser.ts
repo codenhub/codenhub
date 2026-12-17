@@ -5,7 +5,7 @@
  *
  * @packageDocumentation
  */
-import { checkConfig } from "./claims.ts";
+import { checkConfig, checkOptions } from "./claims.ts";
 import { buildCss, checkFiles, type Host } from "./core/build.ts";
 import { posix } from "./core/paths.ts";
 import type { Report } from "./core/report.ts";
@@ -70,6 +70,11 @@ const HOST: Host = {
 };
 const LIST_FILES = "pass the files to read, as in files: [{ path, text }].";
 
+/* Every option `build()` and `css()` take, typed by their options, so one
+   added there and not here fails to compile. */
+const BUILD_OPTIONS: Readonly<Record<keyof BuildOptions, true>> = { files: true, output: true };
+const CSS_OPTIONS: Readonly<Record<keyof CssOptions, true>> = { text: true };
+
 /**
  * Builds the stylesheet the root's `build()` builds with `minify: false`, from `files` alone: the
  * head comment `/*! frisket *\/`, then each source's CSS in the configuration's order, a listed
@@ -80,6 +85,9 @@ const LIST_FILES = "pass the files to read, as in files: [{ path, text }].";
  * It runs on the thread that calls it, and bounds neither the size of what it reads nor the time it
  * takes, so a page that builds what its visitors paste, such as a playground, calls it in a Web
  * Worker and terminates the worker when a build takes too long, rather than freeze the tab.
+ *
+ * An option it does not take fails, naming the option it likely meant, as
+ * `build(): unknown option "Files"; did you mean "files"?`.
  */
 export async function build(config: Config, options: BuildOptions): Promise<BuildResult> {
   const checked = checkConfig(config, "build()", "build({ sources: [...] })", (entry, label) => {
@@ -97,6 +105,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Buil
   if ("minify" in rest) {
     throw new TypeError("build(): minify is not an option in the browser, which lays the stylesheet out unminified.");
   }
+  checkOptions(options ?? {}, BUILD_OPTIONS, "build()");
   if (checked.content !== undefined) {
     throw new TypeError(
       "build(): content in the config names files to read, which the browser cannot; pass their text as files.",
@@ -132,9 +141,12 @@ export async function build(config: Config, options: BuildOptions): Promise<Buil
 
 /**
  * The source of a plain stylesheet, `file`, with its `text`: as the root's `css()` with `text`. The
- * path names the source in messages, and where its relative paths start.
+ * path names the source in messages, and where its relative paths start. An option it does not
+ * take fails, naming the option it likely meant, as `css(): unknown option "txt"; did you mean "text"?`.
  */
 export function css(file: string, options: CssOptions): Source {
+  checkOptions(options ?? {}, CSS_OPTIONS, "css()");
+
   const text = (options as Partial<CssOptions> | undefined)?.text;
 
   if (typeof text !== "string") {

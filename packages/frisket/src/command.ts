@@ -16,7 +16,17 @@ import {
 
 import { copyAssets } from "./assets.ts";
 import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check.ts";
-import { ask, checkConfig, checkContent, cssOf, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD, shownByKeep } from "./claims.ts";
+import {
+  ask,
+  checkConfig,
+  checkContent,
+  checkOptions,
+  cssOf,
+  HEAD_BYTES,
+  MIN_NODE_MAJOR,
+  OWN_HEAD,
+  shownByKeep,
+} from "./claims.ts";
 import { CONFIG_FILES, loadConfigs } from "./config.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "./content.ts";
 import {
@@ -650,6 +660,16 @@ export interface BuildOptions {
   readonly minify?: boolean;
 }
 
+/* Every option `build()` takes, in the order a message lists them. Typed by
+   `BuildOptions`, so an option added there and not here fails to compile. */
+const BUILD_OPTIONS: Readonly<Record<keyof BuildOptions, true>> = {
+  content: true,
+  files: true,
+  cwd: true,
+  output: true,
+  minify: true,
+};
+
 /** What `build()` returns. */
 export interface BuildResult {
   /** The stylesheet `frisket build` would write. */
@@ -673,8 +693,13 @@ export interface BuildResult {
  * It reads the configuration as the command run from `options.cwd` does: each path in `sources`
  * and `content` from there, and, without `options.output`, the configuration's `output`, so a
  * script can write the stylesheet it returns there.
+ *
+ * An option it does not take fails before any file is read, naming the option it likely meant, as
+ * `build(): unknown option "minfy"; did you mean "minify"?`.
  */
 export async function build(config: Config, options: BuildOptions = {}): Promise<BuildResult> {
+  checkOptions(options, BUILD_OPTIONS, "build()");
+
   const cwd = options.cwd ?? process.cwd();
   const checked = checkConfig(config, "build()", "build({ sources: [...] })", (entry, label) =>
     listedStylesheets(entry, label, cwd),

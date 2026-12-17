@@ -762,9 +762,35 @@ function checkKeys(config: object, label: string): void {
 
   throw new Error(
     meant === undefined
-      ? `${label}: unknown key ${JSON.stringify(unknown)}; a config holds ${known.slice(0, -1).join(", ")}, and ${known.at(-1)}.`
+      ? `${label}: unknown key ${JSON.stringify(unknown)}; a config holds ${inWords(known)}.`
       : `${label}: unknown key ${JSON.stringify(unknown)}; did you mean ${JSON.stringify(meant)}?`,
   );
+}
+
+/**
+ * Fails on a key of `options`, given to the function `label` names, that `known` does not hold,
+ * which would otherwise be ignored: `minfy: false` would still minify. The message names the
+ * option it likely meant, as a configuration's does, or the options there are.
+ */
+export function checkOptions(options: object, known: Readonly<Record<string, true>>, label: string): void {
+  const unknown = Object.keys(options).find((key) => !Object.hasOwn(known, key));
+
+  if (unknown === undefined) {
+    return;
+  }
+
+  const meant = closestKey(unknown, Object.keys(known));
+
+  throw new TypeError(
+    meant === undefined
+      ? `${label}: unknown option ${JSON.stringify(unknown)}; ${label} takes ${inWords(Object.keys(known))}.`
+      : `${label}: unknown option ${JSON.stringify(unknown)}; did you mean ${JSON.stringify(meant)}?`,
+  );
+}
+
+// `words` as a sentence lists them: "a", "a and b", or "a, b, and c".
+function inWords(words: readonly string[]): string {
+  return words.length < 3 ? words.join(" and ") : `${words.slice(0, -1).join(", ")}, and ${words.at(-1)}`;
 }
 
 // The first of `known` closest to `key`, in any case, within a third of its letters, and at least one.
