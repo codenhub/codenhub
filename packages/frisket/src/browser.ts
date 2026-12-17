@@ -74,6 +74,10 @@ const LIST_FILES = "pass the files to read, as in files: [{ path, text }].";
  * head comment `/*! frisket *\/`, then each source's CSS in the configuration's order, a listed
  * stylesheet another imports written where that import was, with what it removed. Each path names
  * its file in messages, and is read as a POSIX path.
+ *
+ * It runs on the thread that calls it, and bounds neither the size of what it reads nor the time it
+ * takes, so a page that builds what its visitors paste, such as a playground, calls it in a Web
+ * Worker and terminates the worker when a build takes too long, rather than freeze the tab.
  */
 export async function build(config: Config, options: BuildOptions): Promise<BuildResult> {
   const checked = checkConfig(config, "build()", "build({ sources: [...] })", (entry, label) => {
