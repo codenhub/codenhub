@@ -959,3 +959,22 @@ describe("configured languages", () => {
     expectTypeOf<Value>().not.toEqualTypeOf<string | Reader>();
   });
 });
+
+describe("code nested deep", () => {
+  it.each([
+    ["template literals, `${, 6000 deep in a .js page", "page.js", "`${", "}`", 6000, ';\nconst c = "after";'],
+    ['Vue bindings, <a :class="{, 8000 deep', "page.vue", '<a :class="{', "}", 8000, '\n<b class="after"></b>'],
+    ["JSX attributes, (<a b={, 4000 deep", "page.tsx", "(<a b={", "}/>)", 4000, ';\nconst c = "after";'],
+    ["JSX children that never close, (<a>{, 8000 deep", "page.tsx", "(<a>{", "", 8000, ';\nconst c = "after";'],
+    ["spreads, <a {, 4000 deep in a .tsx page", "page.tsx", "<a {", "}/>", 4000, ';\nconst c = "after";'],
+    ["spreads, <a {, 4000 deep in a .vue page", "page.vue", "<a {", "}>", 4000, '\n<b class="after"></b>'],
+    ["spreads, <a {, 4000 deep in a .svelte page", "page.svelte", "<a {", "}>", 4000, '\n<b class="after"></b>'],
+    ["spreads, <a {, 4000 deep in a .astro page", "page.astro", "<a {", "}>", 4000, '\n<b class="after"></b>'],
+  ])(
+    "reads %s, and the class after them",
+    (_, file, open, close, depth, after) => {
+      expect(shown(file, `${open.repeat(depth)}${close.repeat(depth)}${after}`).classes).toContain("after");
+    },
+    10_000,
+  );
+});

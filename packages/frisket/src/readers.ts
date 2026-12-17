@@ -531,18 +531,12 @@ function describe(value: unknown): string {
 
 // Reads `text` by `language`, or as words without one.
 function readAs(language: Language | undefined, text: string): Reading {
-  const reading: Reading = {
-    classText: [],
-    elements: new Set(),
-    ids: new Set(),
-    attributes: new Set(),
-    prefixes: new Set(),
-  };
+  const reading = emptyReading();
 
   if (language === undefined) {
     readWords(text, reading);
   } else if (language.reader === "script") {
-    readScript(text, reading);
+    runReads(readScript(text, reading));
   } else if (language.reader === "markdown") {
     readMarkdown(text, reading, language.syntax);
   } else {
@@ -550,6 +544,39 @@ function readAs(language: Language | undefined, text: string): Reading {
   }
 
   return reading;
+}
+
+// A reading of nothing yet, noting prefixes in `prefixes`.
+function emptyReading(prefixes = new Set<string>()): Reading {
+  return { classText: [], elements: new Set(), ids: new Set(), attributes: new Set(), prefixes };
+}
+
+// A script a reader asks to have read into `reading` before it goes on.
+interface ScriptRead {
+  readonly text: string;
+  readonly reading: Reading;
+}
+
+// A reader that asks for each script it holds to be read, and returns `T`.
+type Reads<T = void> = Generator<ScriptRead, T, undefined>;
+
+/* Runs `reads` to its end, reading each script it asks for, and each one those
+   ask for, in the order calls would, on a stack of its own, so code nested deep
+   reads without deepening the call stack. */
+function runReads<T>(reads: Reads<T>): T {
+  const stack: Reads<unknown>[] = [reads];
+
+  for (;;) {
+    const step = stack.at(-1)!.next();
+
+    if (!step.done) {
+      stack.push(readScript(step.value.text, step.value.reading));
+    } else if (stack.length === 1) {
+      return step.value as T;
+    } else {
+      stack.pop();
+    }
+  }
 }
 
 // Text whose words count in every role, as a string or template code.
@@ -610,7 +637,7 @@ function readMarkup(text: string, reading: Reading, syntax: MarkupSyntax, script
     const front = /^\s*---\r?\n([\s\S]*?)\r?\n---/.exec(text);
 
     if (front !== null) {
-      readScript(front[1]!, reading);
+      runReads(readScript(front[1]!, reading));
       i = front[0].length;
     }
   }
@@ -632,7 +659,7 @@ function readMarkup(text: string, reading: Reading, syntax: MarkupSyntax, script
       readWords(text.slice(i + 1, end - 1), reading);
       i = end;
     } else if (text[i] === "<" && /[A-Za-z/.]/.test(text[i + 1] ?? "")) {
-      i = readTag(text, i, reading, syntax, lower);
+      i = runReads(readTag(text, i, reading, syntax, lower));
     } else {
       i++;
     }
@@ -647,7 +674,13 @@ const ATTRIBUTE_NAME = /^[\w@:.#*|[\]()-]+$/;
    in a tag and in its values, and is read as words. A name no attribute syntax
    explains, as `@class(['p-4', 'bold' => $on])`, is read as words too, never
    skipped, and the tag goes on after it. `lower` gives the text in lower case. */
-function readTag(text: string, start: number, reading: Reading, syntax: MarkupSyntax, lower: () => string): number {
+function* readTag(
+  text: string,
+  start: number,
+  reading: Reading,
+  syntax: MarkupSyntax,
+  lower: () => string,
+): Reads<number> {
   const isClosing = text[start + 1] === "/";
   const tag = text.slice(start + (isClosing ? 2 : 1));
   const component = syntax.componentStart?.test(tag);
@@ -687,7 +720,7 @@ function readTag(text: string, start: number, reading: Reading, syntax: MarkupSy
       const end = skipBraces(text, i);
 
       if (syntax.scriptBraces) {
-        readScript(text.slice(i + 1, end - 1), reading);
+        yield { text: text.slice(i + 1, end - 1), reading };
       } else {
         readWords(text.slice(i + 1, end - 1), reading);
       }
@@ -726,7 +759,7 @@ function readTag(text: string, start: number, reading: Reading, syntax: MarkupSy
     }
 
     if (ATTRIBUTE_NAME.test(attribute)) {
-      readAttribute(attribute, value, isCode, reading);
+      yield* readAttribute(attribute, value, isCode, reading);
     } else {
       readWords(attribute, reading);
       if (value !== undefined) {
@@ -753,7 +786,7 @@ function readTag(text: string, start: number, reading: Reading, syntax: MarkupSy
 
     if (element === "script") {
       if (JS_TYPE.test(type)) {
-        readScript(text.slice(i, end), reading);
+        yield { text: text.slice(i, end), reading };
       } else {
         readWords(text.slice(i, end), reading);
       }
@@ -887,7 +920,7 @@ const JSX_ATTRIBUTES = new Map([
   ["htmlFor", "for"],
 ]);
 
-function readAttribute(attribute: string, value: string | undefined, isCode: boolean, reading: Reading): void {
+function* readAttribute(attribute: string, value: string | undefined, isCode: boolean, reading: Reading): Reads {
   // The attribute a binding sets, as `data-state` for Vue's `:data-state` or Angular's `[attr.data-state]`.
   const bound = attribute.replace(/^(?::|v-bind:|\[attr\.)|\]$/g, "");
 
@@ -905,14 +938,14 @@ function readAttribute(attribute: string, value: string | undefined, isCode: boo
   }
   if (named === undefined && CLASS_ATTRIBUTE.test(attribute)) {
     if (isCode || CLASS_EXPRESSION.test(attribute)) {
-      readScript(value, reading);
+      yield { text: value, reading };
     } else {
       reading.classText.push(value);
     }
   } else if (!isCode && ALPINE_TRANSITION.test(attribute)) {
     reading.classText.push(value);
   } else if (isCode || named !== undefined || CODE_ATTRIBUTE.test(attribute)) {
-    readScript(value, reading);
+    yield { text: value, reading };
   } else if (attribute.toLowerCase() === "id") {
     readId(value, reading);
   } else if (!NO_CLASSES.has(attribute.toLowerCase()) && !NO_CLASSES_PREFIX.test(attribute)) {
@@ -929,7 +962,7 @@ function readId(value: string, reading: Reading): void {
   }
 }
 
-function readScript(text: string, reading: Reading): void {
+function* readScript(text: string, reading: Reading): Reads {
   // The brackets open where `i` stands, so a shorthand key is told from an argument or an array item.
   const open: string[] = [];
   const jsx: JsxPass = { lower: lowerOnce(text), unclosed: new Map() };
@@ -958,14 +991,14 @@ function readScript(text: string, reading: Reading): void {
       i = end;
       previous = "string";
     } else if (char === "`") {
-      i = readTemplateLiteral(text, i, reading);
+      i = yield* readTemplateLiteral(text, i, reading);
       previous = "string";
     } else if (
       char === "<" &&
       /[A-Za-z/>]/.test(text[i + 1] ?? "") &&
       (text[i + 1] === "/" || JSX_BEFORE.has(previous))
     ) {
-      i = readJsx(text, i, reading, jsx);
+      i = yield* readJsx(text, i, reading, jsx);
       previous = ">";
     } else if (/[A-Za-z_$]/.test(char)) {
       const word = /^[\w$]+/.exec(text.slice(i))![0];
@@ -1022,22 +1055,20 @@ interface JsxPass {
 /* Reads the JSX tag at `start` and, for an opening one, its children to the
    tag that closes it, reading their text as nothing and the code in each `{…}`
    as script. Returns the index past what it read. An opening tag never closed,
-   as TypeScript's `<T,>(x: T) => x` or `<Foo>bar`, is read alone. */
-function readJsx(text: string, start: number, reading: Reading, pass: JsxPass): number {
+   as TypeScript's `<T,>(x: T) => x` or `<Foo>bar`, is read alone, and the code
+   after it is read as script, so its children are read only once the tag that
+   closes it is found: read before, each unclosed tag in their code would read
+   the code after it twice, and tags nested so would take exponential time. */
+function* readJsx(text: string, start: number, reading: Reading, pass: JsxPass): Reads<number> {
   const isFragment = text[start + 1] === ">";
-  const tagEnd = isFragment ? start + 2 : readTag(text, start, reading, JSX, pass.lower);
+  const tagEnd = isFragment ? start + 2 : yield* readTag(text, start, reading, JSX, pass.lower);
 
   if (!isFragment && (text[start + 1] === "/" || text[tagEnd - 2] === "/")) {
     return tagEnd;
   }
 
-  const children: Reading = {
-    classText: [],
-    elements: new Set(),
-    ids: new Set(),
-    attributes: new Set(),
-    prefixes: reading.prefixes,
-  };
+  // Where each child tag and `{…}` starts, and the index past it.
+  const parts: [number, number][] = [];
   // Each `<` the children pass, with the depth there.
   const passed: [number, number][] = [];
   let depth = 1;
@@ -1058,7 +1089,7 @@ function readJsx(text: string, start: number, reading: Reading, pass: JsxPass): 
     if (text[i] === "{") {
       const end = skipBraces(text, i);
 
-      readScript(text.slice(i + 1, end - 1), children);
+      parts.push([i, end]);
       i = end;
     } else if (text.startsWith("<>", i)) {
       depth++;
@@ -1067,8 +1098,9 @@ function readJsx(text: string, start: number, reading: Reading, pass: JsxPass): 
       depth--;
       i += 3;
     } else if (text[i] === "<" && /[A-Za-z/]/.test(text[i + 1] ?? "")) {
-      const end = readTag(text, i, children, JSX, pass.lower);
+      const end = endOfTag(text, i, pass.lower);
 
+      parts.push([i, end]);
       if (text[i + 1] === "/") {
         depth--;
       } else if (text[end - 2] !== "/") {
@@ -1079,7 +1111,18 @@ function readJsx(text: string, start: number, reading: Reading, pass: JsxPass): 
       i++;
     }
     if (depth === 0) {
-      reading.classText.push(...children.classText);
+      const children = emptyReading(reading.prefixes);
+
+      for (const [at, end] of parts) {
+        if (text[at] === "{") {
+          yield { text: text.slice(at + 1, end - 1), reading: children };
+        } else {
+          yield* readTag(text, at, children, JSX, pass.lower);
+        }
+      }
+      for (const part of children.classText) {
+        reading.classText.push(part);
+      }
       for (const role of ["elements", "ids", "attributes"] as const) {
         for (const name of children[role]) {
           reading[role].add(name);
@@ -1099,8 +1142,20 @@ function readJsx(text: string, start: number, reading: Reading, pass: JsxPass): 
   return tagEnd;
 }
 
+// The index past the JSX tag at `start`, as `readTag` reads it, reading nothing.
+function endOfTag(text: string, start: number, lower: () => string): number {
+  const reads = readTag(text, start, emptyReading(), JSX, lower);
+  let step = reads.next();
+
+  while (!step.done) {
+    step = reads.next();
+  }
+
+  return step.value;
+}
+
 // Reads a template literal's text as words and the code in each `${…}`, and returns the index past it.
-function readTemplateLiteral(text: string, start: number, reading: Reading): number {
+function* readTemplateLiteral(text: string, start: number, reading: Reading): Reads<number> {
   let i = start + 1;
   let from = i;
 
@@ -1113,7 +1168,7 @@ function readTemplateLiteral(text: string, start: number, reading: Reading): num
 
       const end = skipBraces(text, i + 1);
 
-      readScript(text.slice(i + 2, end - 1), reading);
+      yield { text: text.slice(i + 2, end - 1), reading };
       i = end;
       from = i;
     } else {
@@ -1142,39 +1197,46 @@ function endOfString(text: string, start: number): number {
   return text.length;
 }
 
-// The index past the `}` that closes the `{` at `start`, past strings, template literals, and comments inside.
+/* The index past the `}` that closes the `{` at `start`, past strings, template
+   literals, and comments inside, and the code in each template literal's `${…}`.
+   What is open nests on a stack of its own, so code nested deep reads without
+   deepening the call stack. */
 function skipBraces(text: string, start: number): number {
-  let depth = 0;
+  // What is open around the code being read, innermost last: braces, by how deep they go, or a template literal.
+  const outer: (number | "`")[] = [];
+  let inside: number | "`" = 0;
 
   for (let i = start; i < text.length; i++) {
     const char = text[i];
 
-    if (char === '"' || char === "'") {
+    if (inside === "`") {
+      if (char === "\\") {
+        i++;
+      } else if (char === "$" && text[i + 1] === "{") {
+        // Braces whose `{` comes next.
+        outer.push(inside);
+        inside = 0;
+      } else if (char === "`") {
+        inside = outer.pop()!;
+      }
+    } else if (char === '"' || char === "'") {
       i = endOfString(text, i) - 1;
-    } else if (text.startsWith("//", i)) {
+    } else if (char === "/" && text[i + 1] === "/") {
       i = endOf(text, "\n", i) - 1;
-    } else if (text.startsWith("/*", i)) {
+    } else if (char === "/" && text[i + 1] === "*") {
       i = endOf(text, "*/", i + 2) - 1;
     } else if (char === "`") {
-      i = skipTemplateLiteral(text, i) - 1;
+      outer.push(inside);
+      inside = "`";
     } else if (char === "{") {
-      depth++;
-    } else if (char === "}" && --depth === 0) {
-      return i + 1;
-    }
-  }
-
-  return text.length;
-}
-
-function skipTemplateLiteral(text: string, start: number): number {
-  for (let i = start + 1; i < text.length; i++) {
-    if (text[i] === "\\") {
-      i++;
-    } else if (text.startsWith("${", i)) {
-      i = skipBraces(text, i + 1) - 1;
-    } else if (text[i] === "`") {
-      return i + 1;
+      inside++;
+    } else if (char === "}" && inside === 1) {
+      if (outer.length === 0) {
+        return i + 1;
+      }
+      inside = outer.pop()!;
+    } else if (char === "}") {
+      inside--;
     }
   }
 
