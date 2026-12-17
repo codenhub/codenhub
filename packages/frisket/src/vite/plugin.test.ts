@@ -1563,8 +1563,12 @@ describe("frisket/vite: the written files", () => {
       "src/urlsheet.css": ".card{color:red}.unused{color:blue}",
     });
     // Two entries that share a stylesheet, which Vite emits as a file of its own.
+    // Vite 5.0 writes a `?url` stylesheet under assetsInlineLimit into the script as a data URL, so none is inlined.
     await build([cssFile("src/app.css"), cssFile("src/urlsheet.css")], {
-      build: { rollupOptions: { input: [path.join(project, "index.html"), path.join(project, "about.html")] } },
+      build: {
+        assetsInlineLimit: 0,
+        rollupOptions: { input: [path.join(project, "index.html"), path.join(project, "about.html")] },
+      },
     });
 
     const emitted = (await readdir(path.join(project, "dist", "assets"))).filter((name) => name.endsWith(".css"));
