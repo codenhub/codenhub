@@ -131,7 +131,7 @@ function buildHeader({
   header.className = "shell-header";
   header.innerHTML = `
     <div class="shell-header-content">
-      <a class="shell-brand" href="https://demo.codenhub.dev" aria-label="@codenhub/styles home">
+      <a class="shell-brand" href="https://codenhub.dev/packages/" aria-label="@codenhub/styles home">
         <img class="shell-brand-logo shell-brand-logo-on-light" src="/assets/logo/logo-dark.svg" alt="@codenhub/styles" width="984" height="255" />
         <img class="shell-brand-logo shell-brand-logo-on-dark" src="/assets/logo/logo-light.svg" alt="@codenhub/styles" width="984" height="255" />
       </a>
