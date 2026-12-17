@@ -11,6 +11,7 @@ import {
   lineAt,
   locate,
   missingFinder,
+  NestingError,
   type OnDrop,
   parseFile,
   serialize,
@@ -716,7 +717,12 @@ export async function cssOf(
   );
 }
 
+// A stylesheet's failure at a line names its file already, as `app.css:18: …`, and is left as it is.
 function failureOf(source: Source, error: unknown): Error {
+  if (error instanceof Error && error.cause instanceof NestingError) {
+    return error;
+  }
+
   return new Error(`${source.name}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
 }
 

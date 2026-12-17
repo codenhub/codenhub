@@ -3643,7 +3643,8 @@ describe("a nested selector longer than a million characters with its parents wr
   it.each([18, 30])(
     "fails on selector lists nested %i levels deep, naming the file and the line of the 18th",
     async (levels) => {
-      await expect(trimmed(cssFile("src/widgets.css", { text: lists(levels) }))).rejects.toThrow(
+      await expect(trimmed(cssFile("src/widgets.css", { text: lists(levels) }))).rejects.toHaveProperty(
+        "message",
         `src/widgets.css:18: ${TOO_LONG}`,
       );
     },
@@ -3661,7 +3662,7 @@ describe("a nested selector longer than a million characters with its parents wr
 
     await expect(
       trimmed(kit, cssFile("src/widgets.css", { text: `.save{@compose btn}\n${lists(18)}` })),
-    ).rejects.toThrow(`src/widgets.css:19: ${TOO_LONG}`);
+    ).rejects.toHaveProperty("message", `src/widgets.css:19: ${TOO_LONG}`);
   });
 });
 
@@ -4162,6 +4163,17 @@ export default {
 
     expect(await failureOf("build", "--config", config, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
       "frisket: lists:18: a nested selector, with its parents written in, passes 1,000,000 characters",
+    );
+  }, 10_000);
+
+  // At 18 levels only the innermost rule's selector passes the limit, which the trim finds, not the load.
+  it("names the stylesheet once when only its innermost rule passes a million characters", async () => {
+    const file = path.join(project, "lists.css");
+
+    await writeFile(file, `${".a,.b{\n".repeat(18)}color:red${"}".repeat(18)}`);
+
+    expect(await failureOf("build", "lists.css", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      `frisket: ${path.relative(process.cwd(), file)}:18: a nested selector, with its parents written in, passes 1,000,000 characters`,
     );
   }, 10_000);
 
