@@ -303,14 +303,15 @@ export class Builder {
 
     const roles = foundIn(names, scan.patterns(), scan.inside());
     const isStale = (source: Source): boolean => !isSame(this.#writtenFor.get(source), found.get(source)!);
-    /* A copy's import of another listed stylesheet names that one's copy in the same folder,
-       since Vite inlines a CSS file's imports from disk, past every plugin. */
+    /* A copy's import of another listed stylesheet names that one's copy in the same cache folder,
+       each in a folder of its own there, since Vite inlines a CSS file's imports from disk, past every plugin. */
     const reach =
       (source: Source, copy: string) =>
       (file: string): string | undefined => {
         const real = fileOf(file);
+        const cache = (each: string) => path.dirname(path.dirname(each));
         const reached = imports.find(
-          (each) => each.from !== undefined && each.from === real && path.dirname(each.file) === path.dirname(copy),
+          (each) => each.from !== undefined && each.from === real && cache(each.file) === cache(copy),
         );
 
         if (reached !== undefined) {

@@ -10,7 +10,6 @@ import { expandCompose, hasCompose } from "../compose.ts";
 import { loadConfigSync } from "../config.ts";
 import { splitContent } from "../content.ts";
 import { realPathOf } from "../host.ts";
-import { isModuleFile } from "../modules.ts";
 import { readOptions } from "../plugins/options.ts";
 import { type FileEvent, globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
 import { Edits, Positions } from "../positions.ts";
@@ -311,7 +310,8 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
             ? source.delivery.replaces.map((specifier, entry) => ({
                 source,
                 specifier,
-                file: path.join(output, `${index}-${entry}-${fileNameOf(specifier)}`),
+                // In a folder of its own, since two stylesheets may share a name.
+                file: path.join(output, `${index}-${entry}`, fileNameOf(specifier)),
                 from: fileOf(specifier),
               }))
             : [],
@@ -1043,12 +1043,16 @@ function aliasesOf(imports: readonly ReplacedImport[]): Alias[] {
   );
 }
 
-/* A file name that keeps what an import names readable, as `0-1-_codenhub_styles_native.css`,
-   and a CSS module's `.module.css` ending, so Vite still reads the copy as a module. */
+/* The copy's file name: the last part of what an import names, as `app.css` for `./src/app.css`
+   and `native.css` for `@codenhub/styles/native`, so Vite names the file it emits from it as it
+   would the original's, with a CSS module's `.module.css` ending, so Vite still reads it as a module. */
 function fileNameOf(specifier: string): string {
-  const slug = specifier.replaceAll(/[^\w.-]+/g, "_").slice(-60);
+  const name = path.posix
+    .basename(specifier.replaceAll("\\", "/"))
+    .replaceAll(/[^\w.-]+/g, "_")
+    .slice(-60);
 
-  return isModuleFile(slug) ? slug : `${slug}.css`;
+  return /\.css$/i.test(name) ? name : `${name}.css`;
 }
 
 /* The id an own module is served as: its name, with `.css` added when it has

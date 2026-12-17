@@ -568,7 +568,7 @@ describe("frisket/vite: a plain stylesheet", () => {
     expect(warnings).toEqual([]);
     expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([
       "frisket/vite: src/vendor/widgets.css: kept 18 of 37 bytes, 51% trimmed",
-      "frisket/vite: src/app.css: kept 58 of 77 bytes, 24% trimmed",
+      "frisket/vite: src/app.css: kept 44 of 63 bytes, 30% trimmed",
     ]);
   });
 
@@ -1531,6 +1531,28 @@ describe("frisket/vite: the written files", () => {
     const times = await Promise.all(files.map(async (file) => (await stat(file)).mtime));
 
     expect(times).toEqual(files.map(() => past));
+  });
+
+  it("emits each with the name of the stylesheet it trims, as Vite does without the plugin", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="card">Hi</p>`),
+      "about.html": PAGE(`<p class="card">About</p>`, "/about.js"),
+      "main.js": `import "./src/app.css";\nimport url from "./src/urlsheet.css?url";\nconsole.log(url);\n`,
+      "about.js": `import "./src/app.css";\n`,
+      "src/app.css": ".card{margin:0}.unused{margin:1px}",
+      "src/urlsheet.css": ".card{color:red}.unused{color:blue}",
+    });
+    // Two entries that share a stylesheet, which Vite emits as a file of its own.
+    await build([cssFile("src/app.css"), cssFile("src/urlsheet.css")], {
+      build: { rollupOptions: { input: [path.join(project, "index.html"), path.join(project, "about.html")] } },
+    });
+
+    const emitted = (await readdir(path.join(project, "dist", "assets"))).filter((name) => name.endsWith(".css"));
+
+    expect(emitted.map((name) => name.replace(/-[\w-]{8}\.css$/, "-<hash>.css")).toSorted()).toEqual([
+      "app-<hash>.css",
+      "urlsheet-<hash>.css",
+    ]);
   });
 
   it("keeps them in Vite's cache folder for a project without package.json", async () => {
@@ -2532,7 +2554,7 @@ import "./view.js";
       const blocked = path.join(
         cache,
         key,
-        (await readdir(path.join(cache, key))).find((name) => name.endsWith("extra.css")) ?? "",
+        (await readdir(path.join(cache, key), { recursive: true })).find((name) => name.endsWith("extra.css")) ?? "",
       );
       let from = dev.messages.length;
 
