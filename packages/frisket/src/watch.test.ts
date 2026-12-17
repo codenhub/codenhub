@@ -67,7 +67,11 @@ describe("watch", () => {
       (event: string, name: string | null) => void,
     ];
 
-    await during?.save?.();
+    if (during?.save !== undefined) {
+      // Past a tick of the clock file times come from, as a first build takes.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await during.save();
+    }
     for (const name of during?.names ?? []) {
       listener("change", name);
     }

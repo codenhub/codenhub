@@ -201,7 +201,10 @@ function realFileOf(file: string): string {
 
 /* A file or folder that has not changed since `since`, which Windows reports
    as changed when the first build opens it, or a file in it, since that sets
-   its access time. Writing, moving, or copying one sets its change time. */
+   its access time. Writing, moving, or copying one sets its change time.
+   File times come from a coarser clock than Date.now(), one tick of 1 to 16 ms,
+   so a save in the tick after the watch starts can count as opened and build
+   nothing; it is lost only when the first build read that file earlier in that tick. */
 function isOnlyOpened(file: string | undefined, since: number): boolean {
   try {
     const stats = file === undefined ? undefined : statSync(file, { throwIfNoEntry: false });
