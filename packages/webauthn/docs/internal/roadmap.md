@@ -17,7 +17,7 @@ This records what stands between the implemented 0.0.1 and a 0.1.0 that Symbolon
 - **The public docs are complete.** Met: one page per step of the reading path, covering the relying party, registration, the browser side, sign-in, the credential record, issues and testing.
 - **An audit has found no blocker.** Each invariant of scope.md section 3 and each case of its hostile-input list has a test, and any finding that breaks an invariant is fixed.
 - **Real authenticators are recorded.** Chrome with Google Password Manager, Windows Hello with RS256, Android, and at least one security key, recorded with `pnpm hub debug webauthn` into `tests/integration/fixtures/recorded/`. A password manager's passkeys, a second security key, and Safari with iCloud Keychain may follow in a patch release, since a recording adds a test and changes no surface.
-- **Symbolon has built on it.** A spike in Symbolon, against a locally packed build, registers, signs in and stores the credential record through the public API alone, since the record is a stored format and the costliest thing to change after release (scope.md section 6, "0.1 is done when").
+- **Symbolon has built on it.** Met: a spike in Symbolon, against a build packed from 3e97adc, registered, signed in and stored the credential record through the public API alone, in SQLite on Node.js and in D1 on workerd, and found nothing that changes the API ([its results](https://github.com/codenhub/symbolon/issues/146#issuecomment-7789921819)). It was required because the record is a stored format and the costliest thing to change after release (scope.md section 6, "0.1 is done when").
 
 ## Planned
 
