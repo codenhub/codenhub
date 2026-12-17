@@ -2,7 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { isInside } from "@codenhub/file-scanner";
-import type { AtRule, Input, Plugin, Result, Root, Source as PostcssSource, Stringifier } from "postcss";
+import type {
+  AtRule,
+  ChildNode,
+  Container,
+  Input,
+  Plugin,
+  Postcss,
+  Result,
+  Root,
+  Source as PostcssSource,
+  Stringifier,
+} from "postcss";
 
 import { builtNotices } from "../built.ts";
 import { Claims, cssOf, foundIn } from "../claims.ts";
@@ -18,7 +29,7 @@ import { Edits, type Positions } from "../positions.ts";
 import { fileOf, NODE_PATHS, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, type Report, writeReport } from "../report.ts";
 import { assertReadable, type Config, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
-import { dropUnreferenced, mentionsIn, type UnreferencedKind } from "../unreferenced.ts";
+import { type Dropped, dropUnreferenced, mentionsIn, type UnreferencedKind } from "../unreferenced.ts";
 import { variantTable } from "../variants.ts";
 import { resolveImport, withoutPrefix } from "./resolve.ts";
 
@@ -41,6 +52,10 @@ interface Import {
   request: string;
   conditions: string;
 }
+
+/* The inputs of the rules the plugin wrote, trimmed already, so a run that finds them where an
+   inliner wrote them in, as one that runs the plugin on each file it inlines, trims none again. */
+const trimmedInputs = new WeakSet<Input>();
 
 /**
  * Returns a PostCSS plugin that writes the CSS of `config`'s sources for the
@@ -102,6 +117,12 @@ export const frisket = (config?: Config): Plugin => {
   };
   // The notices given, each once, so a stylesheet processed again or another one repeats none.
   const warned = new Set<string>();
+  const warnOnce = (result: Result, notice: string): void => {
+    if (!warned.has(notice)) {
+      warned.add(notice);
+      result.warn(notice, { plugin: "frisket" });
+    }
+  };
   // The stylesheets whose run loaded the sources' stylesheets, a listed one with the text PostCSS handed over.
   const loaded = new WeakSet<Root>();
   /* Each stylesheet as PostCSS hands it over, with what earlier plugins
@@ -173,6 +194,148 @@ export const frisket = (config?: Config): Plugin => {
 
     return setup;
   };
+  // What `Once` wrote into each stylesheet, which the rules an inliner writes in after it are judged with.
+  const wroteIn = new WeakMap<
+    Root,
+    {
+      entries: ReadonlySet<Replaced>;
+      sheets: readonly string[];
+      selectors: readonly DroppedSelector[];
+      dropped: readonly Dropped[];
+    }
+  >();
+  /* The rules an import inliner after the plugin, as `postcss-import`, wrote into `root` from a
+     listed stylesheet's file, a level down or more, where `Once` saw no `@import`. The first run of
+     each becomes its trimmed rules, inside whatever blocks hold the run, judged with what `Once`
+     wrote; a later run, or one of a stylesheet `Once` wrote, is removed. A listed stylesheet's
+     rules are trimmed as they stand, with what plugins after the inliner changed, as those of a
+     stylesheet PostCSS processes are. */
+  const trimInlined = async (root: Root, postcss: Postcss, result: Result): Promise<void> => {
+    const setup = await ready();
+
+    if (setup.replaced.length === 0) {
+      return;
+    }
+
+    const from = root.source?.input.file;
+    const self = from === undefined ? undefined : listedAs(setup.replaced, from);
+    const before = wroteIn.get(root);
+    const first = new Map<Replaced, ChildNode[]>();
+    const later: ChildNode[] = [];
+
+    for (const { entry, nodes } of inlinedRuns(root, listedByInput(setup.replaced, from))) {
+      if (entry.source === self || before?.entries.has(entry) || first.has(entry)) {
+        later.push(...nodes);
+      } else {
+        first.set(entry, nodes);
+      }
+    }
+    if (first.size > 0) {
+      await oneAtATime(async () => {
+        const { sources, report, claims } = setup;
+        const wasLoaded = loaded.has(root);
+
+        await loadOrFail(() => loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" })));
+        loaded.add(root);
+        if (self !== undefined) {
+          await loadOrFail(() => stylesheetOf(self)!.load(sources, undefined, handedOver.get(root)));
+        }
+        claims.forget();
+
+        // Read before each listed stylesheet takes the text written in, as `Once` reads it, so only the files changed since are read again.
+        const scan = await scanned(setup);
+        const reads = new Map<Replaced, ReturnType<typeof originsOf>>();
+
+        for (const [entry, nodes] of first) {
+          const sheet = stylesheetOf(entry.source);
+
+          if (sheet !== undefined) {
+            const read = originsOf(postcss.root().append(nodes.map((node) => node.clone())), postcss.stringify);
+
+            reads.set(entry, read);
+            // oxlint-disable-next-line no-await-in-loop -- one stylesheet at a time, so a failure names the first that failed
+            await loadOrFail(() => sheet.load(sources, undefined, read.text));
+          }
+        }
+        claims.forget();
+
+        const cwd = process.cwd();
+        const classes = claims.split(scan.classes(), scan.patterns(), scan.modules());
+        const found = foundIn(scan.names(), scan.patterns(), scan.inside());
+
+        for (const notice of builtNotices(scan.built(), sources, classes, scan.inside(), cwd)) {
+          warnOnce(result, notice);
+        }
+
+        const selectors: DroppedSelector[] = [];
+        const written: string[] = [];
+        const positions: (Positions | undefined)[] = [];
+
+        for (const entry of first.keys()) {
+          const map = reads.has(entry) ? stylesheetOf(entry.source)!.positions() : undefined;
+          const onDrop = report === undefined ? undefined : collectInto(selectors, entry.source.name);
+
+          positions.push(map);
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          written.push(await cssOf(entry.source, classes.get(entry.source)!, found, entry.specifier, onDrop, map));
+        }
+
+        // Judged with what `Once` wrote and what each listed stylesheet neither writes mentions.
+        const writers = new Set([self, ...[...(before?.entries ?? []), ...first.keys()].map(({ source }) => source)]);
+        const names = withMentionsOf(
+          sources.filter((source) => !writers.has(source)),
+          scan.names(),
+        );
+
+        for (const sheet of before?.sheets ?? []) {
+          mentionsIn(sheet, names);
+        }
+
+        const { sheets, dropped } = claims.isMentioning
+          ? dropUnreferenced(written, names, scan.patterns(), setup.kinds, positions)
+          : { sheets: written, dropped: [] };
+
+        if (report !== undefined) {
+          await writeReportOrFail(
+            path.resolve(cwd, report),
+            reportOf([...(before?.selectors ?? []), ...selectors], [...(before?.dropped ?? []), ...dropped]),
+          );
+        }
+        for (const [index, [entry, nodes]] of [...first].entries()) {
+          const read = reads.get(entry);
+          const map = positions[index];
+          const sheet = postcss.parse(sheets[index]!, { from: nodes[0]!.source?.input.file });
+
+          sheet.walk((node) => {
+            if (read !== undefined) {
+              node.source = read.origins.get(map!.original(node.source!.start!.offset).offset) ?? node.source;
+            }
+            trimmedInputs.add(node.source!.input);
+          });
+          nodes[0]!.replaceWith(sheet.nodes);
+          for (const node of nodes.slice(1)) {
+            node.remove();
+          }
+        }
+        dependOn(
+          result,
+          [...first.keys()].flatMap((entry) => [
+            entry.file ?? entry.resolved,
+            ...[...(stylesheetOf(entry.source)?.composedFrom() ?? [])].map((giver) =>
+              fileOfListed(setup.replaced, giver),
+            ),
+          ]),
+          from,
+        );
+        if (!wasLoaded) {
+          watchScanned(result, scan, setup.content, from);
+        }
+      });
+    }
+    for (const node of later) {
+      node.remove();
+    }
+  };
 
   return {
     postcssPlugin: "frisket",
@@ -183,13 +346,10 @@ export const frisket = (config?: Config): Plugin => {
       const { sources, kinds, report, claims, replaced, own } = setup;
 
       if (setup.isUnsourced && sources.length === 0) {
-        const notice =
-          "the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.";
-
-        if (!warned.has(notice)) {
-          warned.add(notice);
-          result.warn(notice, { plugin: "frisket" });
-        }
+        warnOnce(
+          result,
+          "the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.",
+        );
       }
       const from = root.source?.input.file;
       const self = from === undefined ? undefined : listedAs(replaced, from);
@@ -237,10 +397,7 @@ export const frisket = (config?: Config): Plugin => {
         const found = foundIn(scan.names(), scan.patterns(), scan.inside());
 
         for (const notice of builtNotices(scan.built(), sources, classes, scan.inside(), cwd)) {
-          if (!warned.has(notice)) {
-            warned.add(notice);
-            result.warn(notice, { plugin: "frisket" });
-          }
+          warnOnce(result, notice);
         }
 
         const written: string[] = [];
@@ -293,6 +450,7 @@ export const frisket = (config?: Config): Plugin => {
         if (report !== undefined) {
           await writeReportOrFail(path.resolve(cwd, report), reportOf(selectors, dropped));
         }
+        wroteIn.set(root, { entries: new Set(matched.map(({ match }) => match)), sheets, selectors, dropped });
 
         let rest = sheets;
 
@@ -302,6 +460,7 @@ export const frisket = (config?: Config): Plugin => {
           // Each node keeps the source of the node it came from, in the file or from an earlier plugin.
           sheet.walk((node) => {
             node.source = read!.origins.get(ownMap!.original(node.source!.start!.offset).offset) ?? node.source;
+            trimmedInputs.add(node.source!.input);
           });
           root.removeAll();
           root.append(sheet.nodes);
@@ -316,9 +475,11 @@ export const frisket = (config?: Config): Plugin => {
           const sheet = postcss.parse(rest[index]!, { from });
           const map = positions[index];
 
+          trimmedInputs.add(sheet.source!.input);
           if (map) {
             const input = new postcss.Input(map.text, { from: stylesheetOf(match.source)!.file });
 
+            trimmedInputs.add(input);
             originals.set(sheet.source!.input, { input, map });
           }
           // A listed stylesheet's rules go inside the blocks its import's conditions name, as a browser applies them.
@@ -348,7 +509,10 @@ export const frisket = (config?: Config): Plugin => {
           imported.rule.replaceWith(blocks[0] ?? sheet.nodes);
         }
         for (const css of rest.slice(matched.length)) {
-          root.append(postcss.parse(css, { from }).nodes);
+          const sheet = postcss.parse(css, { from });
+
+          trimmedInputs.add(sheet.source!.input);
+          root.append(sheet.nodes);
         }
         /* Each listed stylesheet inlined, and each one whose rules a `@compose` in what this run
            wrote copied, which a bundler reads no other way, so editing it runs this one again. */
@@ -387,6 +551,8 @@ export const frisket = (config?: Config): Plugin => {
           }
         });
       }
+      await trimInlined(root, postcss, result);
+
       const css = root.toString();
 
       if (!hasCompose(css)) {
@@ -611,6 +777,79 @@ function dependOn(result: Result, files: readonly (string | undefined)[], from: 
       result.messages.push({ type: "dependency", plugin: "frisket", file, parent: from });
     }
   }
+}
+
+/* Each run of consecutive nodes in one parent that `listed` finds a listed stylesheet's file
+   wrote, in the order they come. The nodes of a run are not looked into. */
+function inlinedRuns(
+  container: Container,
+  listed: (node: ChildNode) => Replaced | undefined,
+  runs: { entry: Replaced; nodes: ChildNode[] }[] = [],
+): { entry: Replaced; nodes: ChildNode[] }[] {
+  let run: { entry: Replaced; nodes: ChildNode[] } | undefined;
+
+  for (const node of container.nodes ?? []) {
+    const entry = listed(node);
+
+    if (entry === undefined) {
+      run = undefined;
+      if ((node.type === "rule" || node.type === "atrule") && node.nodes !== undefined) {
+        inlinedRuns(node, listed, runs);
+      }
+    } else if (run?.entry === entry) {
+      run.nodes.push(node);
+    } else {
+      run = { entry, nodes: [node] };
+      runs.push(run);
+    }
+  }
+
+  return runs;
+}
+
+/* The listed import whose file a node's input is, matched by its real path as an import is: a
+   package's by the file its name reaches from the folder of `from`, the stylesheet processed. None
+   for a node of `from` or one the plugin wrote. The listed files are found once an input from
+   another file asks, and each input's file is resolved once. */
+function listedByInput(
+  replaced: readonly Replaced[],
+  from: string | undefined,
+): (node: ChildNode) => Replaced | undefined {
+  const byInput = new Map<Input, Replaced | undefined>();
+  let byFile: Map<string, Replaced> | undefined;
+
+  return (node) => {
+    const input = node.source?.input;
+
+    if (input?.file === undefined || input.file === from || trimmedInputs.has(input)) {
+      return undefined;
+    }
+    if (!byInput.has(input)) {
+      byFile ??= new Map(
+        replaced.flatMap((entry) => {
+          const file =
+            stylesheetOf(entry.source)?.isCompiled === true
+              ? undefined
+              : (entry.file ??
+                entry.resolved ??
+                resolveImport(entry.specifier, from === undefined ? process.cwd() : path.dirname(from)));
+
+          return file === undefined ? [] : [[file, entry] as const];
+        }),
+      );
+
+      let file: string | undefined;
+
+      try {
+        file = fs.realpathSync.native(input.file);
+      } catch {
+        file = undefined;
+      }
+      byInput.set(input, file === undefined ? undefined : byFile.get(file));
+    }
+
+    return byInput.get(input);
+  };
 }
 
 // The `css(file)` source of the stylesheet `from`, matched by the file as the system resolves it.
