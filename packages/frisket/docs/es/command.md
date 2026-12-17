@@ -2,7 +2,7 @@
 title: El comando
 description: Genera una hoja de estilos recortada con frisket build, averigua con frisket why por qué una regla se quedó o se fue, y prueba con frisket check lo que eliminó el recorte contra tu HTML generado.
 order: 3
-source: 50fedd3924e4a4ef560643a21b0be52512796c2e
+source: baef54df9c19aa1c70e6679bb924912363fe52cc
 ---
 
 # El comando
@@ -168,6 +168,8 @@ La salida contiene, en orden:
 No escribe nada más, ni un orden de capas de cascada propio, así que recortar una hoja de estilos deja sus capas tal como las ordenó. Un source de paquete que escribe en capas declara su orden en su propio CSS, como hacen `@codenhub/styles` y `@codenhub/icons`.
 
 Con [`bundle`](./configuration.md#bundle), también copia cada archivo que nombra el `url()` de una regla conservada, una fuente o un icono, a `assets/` junto a la salida, y apunta el `url()` a la copia: `url(../node_modules/kit/icons.svg#home)` pasa a ser `url(./assets/icons-1a2b3c4d.svg#home)`, con un nombre según lo que contiene el archivo, así que un archivo que cambia recibe un nombre nuevo. Las copias van primero, así que una que falla deja en su sitio la última hoja de estilos. Una copia nunca reemplaza un archivo de allí que contiene otros bytes, y un `url()` que no llega a ningún archivo se queda como está escrito, con una línea en stderr.
+
+La hoja de estilos de un paquete, una que está en `node_modules`, solo puede nombrar en un `@import` o un `url()` archivos de su propio paquete, un `@import` de un paquete por su nombre solo llega a un archivo de ese paquete, y el bundle solo importa archivos `.css`. Cualquier otra cosa hace fallar el build antes de que escriba nada, y el error nombra la hoja de estilos y el `@import` o el `url()`.
 
 El comando minifica todo el archivo con [Lightning CSS](https://lightningcss.dev) cuando tu proyecto lo tiene instalado:
 

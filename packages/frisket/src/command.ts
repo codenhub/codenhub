@@ -19,7 +19,13 @@ import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check
 import { ask, checkConfig, cssOf, HEAD_BYTES, MIN_NODE_MAJOR, OWN_HEAD, shownByKeep } from "./claims.ts";
 import { CONFIG_FILES, loadConfigs } from "./config.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "./content.ts";
-import { buildCss as buildFrom, checkFiles, type ScanOptions as CoreScanOptions, scanProject } from "./core/build.ts";
+import {
+  buildCss as buildFrom,
+  checkFiles,
+  type ScanOptions as CoreScanOptions,
+  scanProject,
+  type Stylesheet,
+} from "./core/build.ts";
 import { stylesheetsReached } from "./core/place.ts";
 import { NODE_HOST } from "./host.ts";
 import { fileOfHref, stylesheetHrefs } from "./links.ts";
@@ -725,7 +731,9 @@ async function buildFile(
   });
   // The copies go first, so one that fails leaves the last stylesheet in place.
   const assets =
-    config.bundle === true ? await copyAssets(built.css, resolved, io.cwd) : { css: built.css, files: [], notices: [] };
+    config.bundle === true
+      ? await copyAssets(built.css, resolved, io.cwd, built.stylesheets)
+      : { css: built.css, files: [], notices: [] };
   const { report, kept } = built;
   const notices = [...built.notices, ...assets.notices];
   const bundled = [...built.bundled, ...assets.files];
@@ -929,6 +937,8 @@ async function buildCss(
   kept: readonly Kept[];
   /** Each file the bundle read. */
   bundled: readonly string[];
+  /** Each stylesheet file the output writes, with its CSS as that file names paths, none without `bundle`. */
+  stylesheets: readonly Stylesheet[];
 }> {
   assertNodeVersion(options.nodeVersion);
 

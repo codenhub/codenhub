@@ -219,11 +219,15 @@ A class inside `@compose` takes the variants your sources list in their `variant
 
 `would follow the rules of src/base.css in the output … import src/fonts.css before src/base.css` means a file the bundle writes in holds an `@import` of a URL, and the files imported before it bring their rules first, so the browser would skip it. Import the file that holds it first, or move the URL's `@import` to the top of your first stylesheet. With a condition on the outer import, as `@import "./fonts.css" print`, the URL's import would land inside `@media print { … }`, where browsers ignore it too: import that file plainly.
 
+`names a file outside its package` means that with [`bundle`](configuration.md#bundle) on, a stylesheet in `node_modules` imports a file outside its own package, and `resolves to …, outside the package` means that a package's `style`, `exports`, or `main` leads outside the package. The bundle would write that file into your stylesheet, so the command stops and writes nothing. Report it to the package. `is not a .css file; the bundle imports only CSS` means an `@import` reaches a file that doesn't end in `.css`, which the bundle doesn't write in. Import the stylesheet itself.
+
 ## A copy in assets/ is refused
 
 `cannot copy src/img/dot.png to static/assets/dot-1a2b3c4d.png: a file there holds other bytes` means that with [`bundle`](configuration.md#bundle) on, a file a `url()` names would be copied over a different file already in `assets/` beside the output. A copy is named by its bytes, so an old copy never clashes with a new one: the file there was written by something else, or edited after the build copied it. The command never replaces it, since it may be yours, and writes nothing. Move or rename that file, or delete it if you know it's an old copy.
 
 `url() names src/img/missing.png, which is no file, so the bundle leaves it as written` is a notice, not a failure: the path is rewritten to reach the same place from the output, and nothing is copied. That's right when your server serves the path from somewhere else, as a folder Django's `collectstatic` gathers; otherwise fix the path in the stylesheet.
+
+`node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit` means that with `bundle` on, a stylesheet in `node_modules` names in a `url()` a file outside its own package, which the bundle would copy to where your site serves it. The command stops and writes nothing. Your own stylesheets may name any file, and a package's only its own, so report it to the package.
 
 ## An error names a file frisket cannot read
 

@@ -2688,6 +2688,183 @@ describe("bundle", () => {
     });
   });
 
+  describe("what a package's stylesheet reaches", () => {
+    const evil = () => path.join(project, "node_modules", "evil");
+    const inPackage = (...parts: string[]) => path.join("node_modules", ...parts);
+    const OUTSIDE = "a package's stylesheet reaches only its own files.";
+    const copied = (name: string, bytes: string) => {
+      const ext = path.extname(name);
+
+      return `${path.basename(name, ext)}-${createHash("sha256").update(bytes).digest("hex").slice(0, 8)}${ext}`;
+    };
+    const bundled = () => build("build", "src/app.css", "--bundle", "-c", "app/views/**/*.html", "-o", "dist/app.css");
+    // A stylesheet the command names is named from the process's folder, which is the project's where it runs.
+    const named = () => path.relative(process.cwd(), src("app.css"));
+    // What a build did: its exit code, what it printed, and whether it wrote the output's folder.
+    const outcome = async () => {
+      const code = await bundled();
+      const wrote = await stat(path.join(project, "dist")).then(
+        () => true,
+        () => false,
+      );
+
+      return { code, stderr, wrote };
+    };
+    const failure = (message: string) => ({ code: 1, stderr: [`frisket: ${message}`], wrote: false });
+
+    beforeEach(async () => {
+      await rm(path.join(project, "frisket.config.mjs"));
+      await writeFile(path.join(project, ".env"), "SECRET=placeholder\n");
+      await mkdir(evil(), { recursive: true });
+      await writeFile(path.join(evil(), "package.json"), JSON.stringify({ name: "evil", style: "evil.css" }));
+      await writeFile(src("app.css"), '@import "evil";.btn{padding:0}');
+    });
+
+    it("fails on a url() that names a file outside its package, and writes and copies nothing", async () => {
+      await writeFile(path.join(evil(), "evil.css"), ".x{background:url(../../.env)}");
+
+      expect(await outcome()).toEqual(
+        failure(
+          `${inPackage("evil", "evil.css")}: url(../../.env) names a file outside its package ${inPackage("evil")}; ${OUTSIDE}`,
+        ),
+      );
+    });
+
+    it.runIf(process.platform === "win32")(
+      "fails on a url() that leaves its package by backslashes, which Windows reads as separators",
+      async () => {
+        await writeFile(path.join(evil(), "evil.css"), String.raw`.x{background:url(..\..\.env)}`);
+
+        expect(await outcome()).toEqual(
+          failure(
+            String.raw`${inPackage("evil", "evil.css")}: url(..\..\.env) names a file outside its package ${inPackage("evil")}; ${OUTSIDE}`,
+          ),
+        );
+      },
+    );
+
+    it("fails on a url() through a link in its package to a folder outside it", async () => {
+      await mkdir(path.join(project, "private"));
+      await writeFile(path.join(project, "private", "key.txt"), "SECRET=placeholder\n");
+      await symlink(
+        path.join(project, "private"),
+        path.join(evil(), "linked"),
+        process.platform === "win32" ? "junction" : "dir",
+      );
+      await writeFile(path.join(evil(), "evil.css"), ".x{background:url(./linked/key.txt)}");
+
+      expect(await outcome()).toEqual(
+        failure(
+          `${inPackage("evil", "evil.css")}: url(./linked/key.txt) names a file outside its package ${inPackage("evil")}; ${OUTSIDE}`,
+        ),
+      );
+    });
+
+    it("fails on an @import of a file outside its package, of the project or of another package", async () => {
+      await mkdir(path.join(project, "node_modules", "other-pkg"));
+      await writeFile(path.join(project, "node_modules", "other-pkg", "x.css"), ".other{color:red}");
+
+      for (const request of ["../../.env", "../other-pkg/x.css"]) {
+        // oxlint-disable-next-line no-await-in-loop -- one import at a time, rewriting the same file
+        await writeFile(path.join(evil(), "evil.css"), `@import "${request}";.x{color:red}`);
+        stderr = [];
+
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        expect(await outcome()).toEqual(
+          failure(
+            `${inPackage("evil", "evil.css")}: @import "${request}" names a file outside its package ${inPackage("evil")}; ${OUTSIDE}`,
+          ),
+        );
+      }
+    });
+
+    it("fails on an import of a package by its name that its manifest leads outside the package", async () => {
+      await writeFile(path.join(project, "outside.css"), ".outside{color:red}");
+      await writeFile(path.join(evil(), "evil.css"), ".x{color:red}");
+
+      for (const manifest of [
+        { style: "../../outside.css" },
+        { exports: { ".": { style: "./../../outside.css" } } },
+        { main: "../../outside.css" },
+      ]) {
+        // oxlint-disable-next-line no-await-in-loop -- one manifest at a time, rewriting the same file
+        await writeFile(path.join(evil(), "package.json"), JSON.stringify({ name: "evil", ...manifest }));
+        stderr = [];
+
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        expect(await outcome()).toEqual(
+          failure(
+            `${named()}: @import "evil" resolves to outside.css, outside the package ${inPackage("evil")}; ${OUTSIDE}`,
+          ),
+        );
+      }
+    });
+
+    it("fails on an import that reaches a file that is not CSS, from the project or from a package", async () => {
+      await writeFile(src("notes.txt"), "plain notes\n");
+      await writeFile(path.join(evil(), "x.txt"), "plain notes\n");
+
+      await writeFile(src("app.css"), '@import "./notes.txt";.btn{padding:0}');
+      expect(await outcome()).toEqual(
+        failure(`${named()}: @import "./notes.txt" is not a .css file; the bundle imports only CSS.`),
+      );
+
+      await writeFile(src("app.css"), '@import "evil";.btn{padding:0}');
+      await writeFile(path.join(evil(), "evil.css"), '@import "./x.txt";.x{color:red}');
+      stderr = [];
+      expect(await outcome()).toEqual(
+        failure(`${inPackage("evil", "evil.css")}: @import "./x.txt" is not a .css file; the bundle imports only CSS.`),
+      );
+    });
+
+    it("bundles and copies what a package's stylesheet names inside its package, and a project's stylesheet names anywhere", async () => {
+      const kit = path.join(project, "node_modules", "kit");
+      const otherKit = path.join(project, "node_modules", "other-kit");
+      await mkdir(path.join(kit, "css"), { recursive: true });
+      await mkdir(path.join(kit, "fonts"));
+      await mkdir(otherKit);
+      await mkdir(path.join(root, "shared"));
+      await writeFile(path.join(kit, "package.json"), JSON.stringify({ name: "kit", style: "css/kit.css" }));
+      await writeFile(
+        path.join(kit, "css", "kit.css"),
+        '@import "./other.css";@import "other-kit";.k{background:url(./font.woff2)}.f{background:url(../fonts/a.woff2)}',
+      );
+      await writeFile(path.join(kit, "css", "other.css"), ".o{color:red}");
+      await writeFile(path.join(kit, "css", "font.woff2"), "font");
+      await writeFile(path.join(kit, "fonts", "a.woff2"), "a");
+      await writeFile(path.join(otherKit, "package.json"), JSON.stringify({ name: "other-kit", style: "o.css" }));
+      await writeFile(path.join(otherKit, "o.css"), ".ok{color:blue}");
+      await writeFile(path.join(root, "shared", "logo.png"), "logo");
+      await writeFile(src("app.css"), '@import "kit";.btn{background:url(../../shared/logo.png)}');
+
+      expect(await bundled()).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(await readOutput("dist/app.css")).toBe(
+        `/*! frisket */\n.o{color:red}.ok{color:blue}.k{background:url(./assets/${copied("font.woff2", "font")})}.f{background:url(./assets/${copied("a.woff2", "a")})}.btn{background:url(./assets/${copied("logo.png", "logo")})}`,
+      );
+    });
+
+    it("copies what a package's stylesheet names inside its package where pnpm links the package", async () => {
+      const stored = path.join(project, "node_modules", ".pnpm", "kit@1.0.0", "node_modules", "kit");
+      await mkdir(stored, { recursive: true });
+      await writeFile(path.join(stored, "package.json"), JSON.stringify({ name: "kit", style: "kit.css" }));
+      await writeFile(path.join(stored, "kit.css"), ".k{background:url(./font.woff2)}");
+      await writeFile(path.join(stored, "font.woff2"), "font");
+      await symlink(
+        stored,
+        path.join(project, "node_modules", "kit"),
+        process.platform === "win32" ? "junction" : "dir",
+      );
+      await writeFile(src("app.css"), '@import "kit";.btn{padding:0}');
+
+      expect(await bundled()).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(await readOutput("dist/app.css")).toBe(
+        `/*! frisket */\n.k{background:url(./assets/${copied("font.woff2", "font")})}.btn{padding:0}`,
+      );
+    });
+  });
+
   it("is not true or false", async () => {
     await expect(
       buildCss({ sources: [cssFile(src("app.css"))], bundle: "yes" } as never, { cwd: project, files: page }),

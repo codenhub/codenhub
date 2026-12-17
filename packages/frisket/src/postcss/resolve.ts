@@ -22,6 +22,28 @@ export function resolveImport(request: string, dir: string): string | undefined 
   if (/^\.{0,2}[\\/]/.test(name) || path.isAbsolute(name)) {
     return isSassUrl ? undefined : fileAt(path.resolve(dir, name));
   }
+
+  const found = packageNamed(name, dir);
+
+  if (found === undefined) {
+    return undefined;
+  }
+
+  return isSassUrl ? inSassPackage(found.root, found.subpath) : inPackage(found.root, found.subpath);
+}
+
+/**
+ * The folder of the package an `@import` of `request` names by its name from the folder `dir`, as
+ * {@link resolveImport} finds it, or `undefined` when `request` names a path or no package is there.
+ */
+export function packageFolderOf(request: string, dir: string): string | undefined {
+  const name = withoutPrefix(request);
+
+  return /^\.{0,2}[\\/]/.test(name) || path.isAbsolute(name) ? undefined : packageNamed(name, dir)?.root;
+}
+
+// The nearest folder of the package `name` names, and the subpath after its name.
+function packageNamed(name: string, dir: string): { root: string; subpath: string } | undefined {
   // A URL, as `https://…` or `data:…`, is no package.
   if (/^[a-z][a-z\d+.-]+:/i.test(name)) {
     return undefined;
@@ -40,7 +62,7 @@ export function resolveImport(request: string, dir: string): string | undefined 
     const root = path.join(folder, "node_modules", packageName!);
 
     if (isFolder(root)) {
-      return isSassUrl ? inSassPackage(root, subpath) : inPackage(root, subpath);
+      return { root, subpath };
     }
     if (path.dirname(folder) === folder) {
       return undefined;

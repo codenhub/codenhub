@@ -13,6 +13,7 @@
 import { parse, serialize } from "../tree.ts";
 import type { Host } from "./build.ts";
 import { blocksOf } from "./conditions.ts";
+import type { Paths } from "./paths.ts";
 import { type Source, stylesheetOf } from "./stylesheet.ts";
 
 // An `@import` statement: what it names, by a string or a `url()`, and what follows that, such as `layer(base)`.
@@ -41,17 +42,23 @@ export interface Bundled {
  * Every file a bundle writes that no source lists: each one an `@import` the output keeps reaches,
  * from a listed stylesheet or from another such file, in the order they are reached. An import of
  * a URL, as `https://…`, or from the site's root, as `/print.css`, names no file and stays an
- * `@import`, and a package's source writes its own CSS, imports included, as it comes.
+ * `@import`, and a package's source writes its own CSS, imports included, as it comes. It reaches
+ * only a `.css` file, and from a file in a package only a file in that package, and an import of a
+ * package by its name only a file in that package, so a package cannot put another file's text in
+ * the output.
  *
  * @param trimmed - Each source's CSS before its paths were rewritten, whose imports name files as written.
  * @param read - The file's CSS, as read and as the output writes it.
+ * @param nameOf - A file or folder, as messages name it.
  */
 export function bundle(
   sources: readonly Source[],
   trimmed: readonly string[],
   host: Host,
   read: (file: string) => Bundled,
+  nameOf: (file: string) => string,
 ): Bundled[] {
+  const { paths } = host;
   const graph = graphOf(sources, host);
   const found: Bundled[] = [];
 
@@ -65,7 +72,8 @@ export function bundle(
       const path = pathOf(request);
 
       if (!isUrl(path) && graph.targetOf(index, request) === undefined) {
-        const resolved = host.resolveImport?.(path, host.paths.dirname(host.paths.resolve(file)));
+        const dir = paths.dirname(paths.resolve(file));
+        const resolved = host.resolveImport?.(path, dir);
 
         if (resolved === undefined) {
           throw new Error(
@@ -74,6 +82,27 @@ export function bundle(
         }
 
         const real = host.realPath(resolved);
+
+        if (/^\.{0,2}[/\\]/.test(path) || paths.isAbsolute(path)) {
+          const owner = packageOf(host.realPath(paths.resolve(file)), paths);
+
+          if (owner !== undefined && !isInside(owner, real, paths)) {
+            throw new Error(
+              `${name}: @import "${request}" names a file outside its package ${nameOf(owner)}; a package's stylesheet reaches only its own files.`,
+            );
+          }
+        } else {
+          const folder = host.packageFolderOf?.(path, dir);
+
+          if (folder === undefined || !isInside(host.realPath(folder), real, paths)) {
+            throw new Error(
+              `${name}: @import "${request}" resolves to ${nameOf(real)}, outside the package ${folder === undefined ? "it names" : nameOf(host.realPath(folder))}; a package's stylesheet reaches only its own files.`,
+            );
+          }
+        }
+        if (!/\.css$/i.test(real)) {
+          throw new Error(`${name}: @import "${request}" is not a .css file; the bundle imports only CSS.`);
+        }
 
         // The file itself, which a browser would not import either.
         if (!graph.listed.has(real)) {
@@ -326,6 +355,33 @@ function graphOf(sources: readonly Source[], host: Host) {
       return target === index ? undefined : target;
     },
   };
+}
+
+/**
+ * The folder of the package `file` lies in, as the system resolves `file`: the folder after the
+ * last `node_modules`, as `node_modules/kit` or `node_modules/@acme/kit`, so a package pnpm stores
+ * in `node_modules/.pnpm/kit@1.0.0/node_modules/kit` is that folder, or nothing outside one.
+ */
+export function packageOf(file: string, paths: Paths): string | undefined {
+  const parts = file.split(/[/\\]/);
+  // Windows reads `Node_Modules` as the same folder.
+  const isModules = (part: string) => (paths.sep === "\\" ? part.toLowerCase() : part) === "node_modules";
+  const at = parts.findLastIndex(isModules);
+
+  if (at === -1 || at === parts.length - 1) {
+    return undefined;
+  }
+
+  const isScoped = parts[at + 1]!.startsWith("@") && at + 2 < parts.length;
+
+  return parts.slice(0, at + (isScoped ? 3 : 2)).join(paths.sep);
+}
+
+/** Whether `file` lies in `folder`, by whole segments, compared as `paths` compares them. */
+export function isInside(folder: string, file: string, paths: Paths): boolean {
+  const relative = paths.relative(folder, file);
+
+  return !paths.isAbsolute(relative) && !/^\.\.(?:[/\\]|$)/.test(relative);
 }
 
 // The imports a stylesheet writes, in order: what each names, as written, and its conditions.

@@ -7,24 +7,35 @@ import { readFileSync, statSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
 
+import type { Stylesheet } from "./core/build.ts";
+import { isInside, packageOf } from "./core/place.ts";
 import { moveUrls } from "./core/rebase.ts";
 import { realPathOf } from "./host.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
+import { NODE_PATHS } from "./rebase.ts";
 
 /**
  * Copies each file a relative `url()` in `css`, written to `output`, names to `assets/` beside
  * `output`, and returns `css` with each such `url()` pointing at its copy, with each file copied and
  * a notice for each `url()` that names no file, which stays as written. A copy never replaces a file
- * that holds other bytes, which fails before anything is copied, so the output is not written either.
+ * that holds other bytes, and a stylesheet of `stylesheets` in a package names no file outside that
+ * package; either fails before anything is copied, so the output is not written either.
+ *
+ * @param stylesheets - The stylesheet files `css` was built from, with their CSS as each names paths.
  */
 export async function copyAssets(
   css: string,
   output: string,
   cwd: string,
+  stylesheets: readonly Stylesheet[],
 ): Promise<{ css: string; files: readonly string[]; notices: readonly string[] }> {
   const folder = path.dirname(output);
   const root = realPathOf(cwd);
   const nameOf = (file: string) => path.relative(root, file);
+
+  for (const stylesheet of stylesheets) {
+    assertInPackage(stylesheet, folder, nameOf);
+  }
   // Each file a `url()` names, with the name of its copy, or nothing when it is no file.
   const copies = new Map<string, { name: string; bytes: Buffer } | undefined>();
   const notices: string[] = [];
@@ -91,11 +102,39 @@ export async function copyAssets(
   }
 }
 
+/* Fails on a `url()` in a stylesheet in a package that names a file outside
+   it, as the system resolves both, so a package cannot have the bundle copy
+   another file of the project where the site serves it. */
+function assertInPackage({ name, file, css }: Stylesheet, folder: string, nameOf: (file: string) => string): void {
+  const owner = packageOf(realPathOf(file), NODE_PATHS);
+
+  if (owner === undefined) {
+    return;
+  }
+  moveUrls(css, (reference) => {
+    const beside = path.resolve(path.dirname(file), reference);
+    // The output keeps as written a `url()` no relative path reaches, as on another drive, and the copy reads it from there.
+    const copied = path.isAbsolute(path.relative(folder, beside)) ? path.resolve(folder, reference) : beside;
+
+    if (isFile(copied) && !isInside(owner, realPathOf(copied), NODE_PATHS)) {
+      throw new Error(
+        `${name}: url(${reference}) names a file outside its package ${nameOf(owner)}; a package's stylesheet reaches only its own files.`,
+      );
+    }
+
+    return undefined;
+  });
+}
+
+function isFile(file: string): boolean {
+  return statSync(file, { throwIfNoEntry: false })?.isFile() === true;
+}
+
 /* The copy of `file`, named by its name and bytes, as `dot-1a2b3c4d.png`, so a
    file that changes gets a new name a site may cache for good, or nothing when
    it is no file. */
 function copyOf(file: string): { name: string; bytes: Buffer } | undefined {
-  if (statSync(file, { throwIfNoEntry: false })?.isFile() !== true) {
+  if (!isFile(file)) {
     return undefined;
   }
 

@@ -2,7 +2,7 @@
 title: Solución de problemas
 description: Una regla que falta, una regla que debería haberse ido, una entrada de content que no coincide con nada, y dónde se explica cada error.
 order: 8
-source: 8752197d7287b93436f171f05e59f284c3140ab9
+source: c03484d40f0b3f55dbc78aa08eb5e7192083ed88
 ---
 
 # Solución de problemas
@@ -220,11 +220,15 @@ Una clase dentro de `@compose` acepta las variantes que tus sources enumeran en 
 
 `would follow the rules of src/base.css in the output … import src/fonts.css before src/base.css` significa que un archivo que incorpora el bundle contiene un `@import` de una URL, y los archivos importados antes que él traen primero sus reglas, así que el navegador se lo saltaría. Importa primero el archivo que lo contiene, o mueve el `@import` de la URL al principio de tu primera hoja de estilos. Con una condición en el import exterior, como `@import "./fonts.css" print`, el import de la URL caería dentro de `@media print { … }`, donde los navegadores también lo ignoran: importa ese archivo tal cual.
 
+`names a file outside its package` significa que, con [`bundle`](./configuration.md#bundle) activado, una hoja de estilos en `node_modules` importa un archivo fuera de su propio paquete, y `resolves to …, outside the package` significa que el `style`, el `exports` o el `main` de un paquete lleva fuera del paquete. El bundle escribiría ese archivo en tu hoja de estilos, así que el comando se detiene y no escribe nada. Infórmalo al paquete. `is not a .css file; the bundle imports only CSS` significa que un `@import` llega a un archivo que no termina en `.css`, que el bundle no incorpora. Importa la hoja de estilos misma.
+
 ## Se rechaza una copia en assets/
 
 `cannot copy src/img/dot.png to static/assets/dot-1a2b3c4d.png: a file there holds other bytes` significa que, con [`bundle`](./configuration.md#bundle) activado, un archivo que nombra un `url()` se copiaría encima de un archivo distinto que ya está en `assets/` junto a la salida. Una copia se nombra por sus bytes, así que una copia antigua nunca choca con una nueva: el archivo que está ahí lo escribió otra cosa, o se editó después de que el build lo copiara. El comando nunca lo reemplaza, ya que puede ser tuyo, y no escribe nada. Mueve o renombra ese archivo, o bórralo si sabes que es una copia antigua.
 
 `url() names src/img/missing.png, which is no file, so the bundle leaves it as written` es un aviso, no un fallo: la ruta se reescribe para llegar al mismo sitio desde la salida, y no se copia nada. Eso es lo correcto cuando tu servidor sirve la ruta desde otro sitio, como una carpeta que reúne `collectstatic` de Django; si no, corrige la ruta en la hoja de estilos.
+
+`node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit` significa que, con `bundle` activado, una hoja de estilos en `node_modules` nombra en un `url()` un archivo fuera de su propio paquete, que el bundle copiaría adonde tu sitio lo sirve. El comando se detiene y no escribe nada. Tus propias hojas de estilos pueden nombrar cualquier archivo, y las de un paquete solo los suyos, así que infórmalo al paquete.
 
 ## Un error nombra un archivo que frisket no puede leer
 

@@ -2,7 +2,7 @@
 title: O comando
 description: Gere uma folha de estilos reduzida com o frisket build, descubra por que uma regra ficou ou saiu com o frisket why, e teste o que a redução removeu contra o seu HTML gerado com o frisket check.
 order: 3
-source: 50fedd3924e4a4ef560643a21b0be52512796c2e
+source: baef54df9c19aa1c70e6679bb924912363fe52cc
 ---
 
 # O comando
@@ -168,6 +168,8 @@ A saída contém, em ordem:
 Ele não escreve mais nada, nem uma ordem de camadas de cascata própria, então reduzir uma folha de estilos deixa as camadas dela na ordem em que ela as definiu. O source de um pacote que escreve em camadas declara a ordem delas no próprio CSS, como fazem o `@codenhub/styles` e o `@codenhub/icons`.
 
 Com [`bundle`](configuration.md#bundle), ele também copia cada arquivo que o `url()` de uma regra mantida nomeia, uma fonte ou um ícone, para `assets/` ao lado da saída, e aponta o `url()` para a cópia: `url(../node_modules/kit/icons.svg#home)` vira `url(./assets/icons-1a2b3c4d.svg#home)`, com o nome dado pelo que o arquivo contém, então um arquivo alterado ganha um nome novo. As cópias vão primeiro, então uma que falha deixa a última folha de estilos no lugar. Uma cópia nunca substitui um arquivo ali que contenha outros bytes, e um `url()` que não alcança nenhum arquivo fica como foi escrito, com uma linha no stderr.
+
+A folha de estilos de um pacote, uma que fica em `node_modules`, só pode nomear num `@import` ou num `url()` arquivos do próprio pacote, um `@import` de um pacote pelo nome só chega a um arquivo desse pacote, e o bundle só importa arquivos `.css`. Qualquer outra coisa faz o build falhar antes de escrever qualquer coisa, e o erro nomeia a folha de estilos e o `@import` ou o `url()`.
 
 O comando minifica o arquivo inteiro com o [Lightning CSS](https://lightningcss.dev) quando o seu projeto o tem instalado:
 

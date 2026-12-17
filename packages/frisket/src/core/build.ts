@@ -26,9 +26,14 @@ export interface Host {
   fileOf(specifier: string): string | undefined;
   /** The file an `@import` of a package reaches from the folder `dir`, where the build can resolve one. */
   resolveImport?(request: string, dir: string): string | undefined;
+  /** The folder of the package an `@import` names by its name from the folder `dir`, as `resolveImport` finds it. */
+  packageFolderOf?(request: string, dir: string): string | undefined;
   /** A file's text, for a bundle, where the build can read one. */
   readFile?(file: string): string;
 }
+
+/** A stylesheet file the output writes: as messages name it, the file, and its CSS as the file names paths. */
+export type Stylesheet = Pick<Bundled, "name" | "file" | "css">;
 
 /** A file to read for classes, with its text. */
 export interface Content {
@@ -77,6 +82,11 @@ export async function buildCss(
   kept: readonly Kept[];
   /** Each file the bundle read, as the system resolves it, none without `bundle`. */
   bundled: readonly string[];
+  /**
+   * Each stylesheet file the output writes, a plain stylesheet trimmed and each file the bundle
+   * read, with its CSS as that file names paths, none without `bundle`.
+   */
+  stylesheets: readonly Stylesheet[];
 }> {
   const { output, host } = options;
   const notices: string[] = [];
@@ -86,10 +96,15 @@ export async function buildCss(
 
   notices.push(...builtNotices(built, config.sources, classes, found.inside, options.cwd, host.paths));
   const isDropping = kinds.size > 0;
+  // The file a source's relative paths start from, when it names one.
+  const fromOf = (source: Source): string | undefined => {
+    const { replaces } = source.delivery as { replaces?: readonly string[] };
+
+    return replaces?.map((specifier) => host.fileOf(specifier)).find(Boolean);
+  };
   // A plain stylesheet's relative paths, rewritten to reach the same files from the output.
   const rebased = (source: Source, css: string): string => {
-    const { replaces } = source.delivery as { replaces?: readonly string[] };
-    const from = replaces?.map((specifier) => host.fileOf(specifier)).find(Boolean);
+    const from = fromOf(source);
 
     return from === undefined || output === undefined ? css : rebase(css, from, output, undefined, host.paths);
   };
@@ -115,6 +130,17 @@ export async function buildCss(
   }
 
   const bundled = config.bundle === true ? bundleOf(config, trimmed, options) : [];
+  const stylesheets: Stylesheet[] =
+    config.bundle === true
+      ? [
+          ...config.sources.flatMap((source, index) => {
+            const from = stylesheetOf(source) === undefined ? undefined : fromOf(source);
+
+            return from === undefined ? [] : [{ name: source.name, file: from, css: trimmed[index]! }];
+          }),
+          ...bundled,
+        ]
+      : [];
   // What a file the bundle writes whole reads stays, as what a project's file mentions does.
   const read = bundled.reduce((all, { css }) => mentionsIn(css, all), new Set(names));
   const unreferenced = isDropping
@@ -156,6 +182,7 @@ export async function buildCss(
     notices,
     kept,
     bundled: bundled.map(({ file }) => file),
+    stylesheets,
   };
 }
 
@@ -174,17 +201,24 @@ function bundleOf(
   }
 
   const cwd = host.realPath(paths.resolve(options.cwd));
+  const nameOf = (file: string) => paths.relative(cwd, file);
 
-  return bundle(config.sources, trimmed, host, (file) => {
-    const css = readFile(file);
+  return bundle(
+    config.sources,
+    trimmed,
+    host,
+    (file) => {
+      const css = readFile(file);
 
-    return {
-      name: paths.relative(cwd, file),
-      file,
-      css,
-      written: output === undefined ? css : rebase(css, file, output, undefined, paths),
-    };
-  });
+      return {
+        name: nameOf(file),
+        file,
+        css,
+        written: output === undefined ? css : rebase(css, file, output, undefined, paths),
+      };
+    },
+    nameOf,
+  );
 }
 
 /* Checked here, so a mistake reads as one rather than as a file read wrongly. */
