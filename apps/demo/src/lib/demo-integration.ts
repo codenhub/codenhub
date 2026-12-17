@@ -1,7 +1,8 @@
-import { cpSync, existsSync, readdirSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { buildSitemapXml } from "@codenhub/site/seo";
 import type { AstroIntegration } from "astro";
 
 interface BuiltDemo {
@@ -12,12 +13,12 @@ interface BuiltDemo {
 interface IntegrationOptions {
   discoverBuiltDemos?: (packagesRoot: string) => BuiltDemo[];
   packagesRoot: string;
+  /** Canonical origin of the site, without a trailing slash, for `sitemap.xml`. */
+  siteUrl: string;
 }
 
 /**
- * Discovers every `packages/*\/demo/package.json`, the same directory role
- * `apps/demo/src/lib/catalog.ts` discovers for the sitemap. This
- * runs as plain Node during the `astro:build:done` hook rather than through
+ * Discovers every `packages/*\/demo/package.json`. This runs as plain Node during the `astro:build:done` hook rather than through
  * `import.meta.glob`, because `distPath` must stay an absolute filesystem
  * path that survives Vite bundling the rest of this module into `dist/`.
  */
@@ -30,11 +31,24 @@ export function discoverBuiltDemos(packagesRoot: string): BuiltDemo[] {
     .sort((left, right) => left.slug.localeCompare(right.slug));
 }
 
+/** The address of every page a demo built: each `index.html`, as its directory. */
+function demoPages(demoRoot: string, slug: string): string[] {
+  return readdirSync(demoRoot, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name === "index.html")
+    .map((entry) => path.relative(demoRoot, entry.parentPath).split(path.sep).filter(Boolean))
+    .map((segments) => `/${[slug, ...segments].join("/")}/`)
+    .sort();
+}
+
 /**
  * Mounts every discovered package demo under this app's build output. Astro
  * builds its own shell to `dist/`; this integration copies each demo's
  * already-built `dist/` beside it, at `dist/<slug>/`, once Astro's own
- * build finishes.
+ * build finishes, then writes `sitemap.xml` from the pages the demos built,
+ * which only exist once they are copied.
+ *
+ * A slug naming a file or directory the app wrote itself, such as `assets`,
+ * `_astro`, or `robots.txt`, fails the build rather than merging a demo into it.
  */
 export function createDemoIntegration(options: IntegrationOptions): AstroIntegration {
   const discover = options.discoverBuiltDemos ?? discoverBuiltDemos;
@@ -43,14 +57,26 @@ export function createDemoIntegration(options: IntegrationOptions): AstroIntegra
     hooks: {
       "astro:build:done": async ({ dir }) => {
         const outputRoot = fileURLToPath(dir);
-        for (const builtDemo of discover(options.packagesRoot)) {
+        const builtDemos = discover(options.packagesRoot);
+        for (const builtDemo of builtDemos) {
           if (!existsSync(builtDemo.distPath)) {
             throw new Error(
               `${builtDemo.slug} demo has no built dist/ output. Build packages/${builtDemo.slug}/demo before building apps/demo.`,
             );
           }
-          cpSync(builtDemo.distPath, path.join(outputRoot, builtDemo.slug), { recursive: true });
+          if (existsSync(path.join(outputRoot, builtDemo.slug))) {
+            throw new Error(
+              `The ${builtDemo.slug} demo would overwrite "${builtDemo.slug}" in apps/demo's own output. Rename the package or move the app's file.`,
+            );
+          }
         }
+        const pages: string[] = [];
+        for (const builtDemo of builtDemos) {
+          const target = path.join(outputRoot, builtDemo.slug);
+          cpSync(builtDemo.distPath, target, { recursive: true });
+          pages.push(...demoPages(target, builtDemo.slug));
+        }
+        writeFileSync(path.join(outputRoot, "sitemap.xml"), buildSitemapXml(options.siteUrl, pages));
       },
     },
   };

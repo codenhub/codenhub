@@ -1,6 +1,6 @@
 import type { SiteConfig } from "@codenhub/site/site-config";
 
-export const siteConfig: SiteConfig = {
+export const siteConfig = {
   siteUrl: "https://codenhub.dev",
   title: "CodenHub",
   description:
@@ -9,7 +9,7 @@ export const siteConfig: SiteConfig = {
   docsUrl: "https://docs.codenhub.dev",
   demoUrl: "https://demo.codenhub.dev",
   npmUrl: "https://www.npmjs.com/org/codenhub",
-};
+} satisfies SiteConfig;
 
 /**
  * What the shell header gets. Documentation and Demo stay off the header: the

@@ -15,7 +15,7 @@ import { isDocumentedPackage } from "./package-policy.ts";
 
 /**
  * Scripts that start one of a package's development environments, as `docs/specs/packages-development.md` names them,
- * and `preview`, which serves a site's production build, as `docs/specs/dev-app.md` asks the development app to start.
+ * and `preview`, which serves a site's production build, as `apps/dev/docs/internal/spec.md` asks the development app to start.
  */
 const ENVIRONMENT_SCRIPTS = ["dev", "debug", "demo", "preview"] as const;
 

@@ -1,12 +1,12 @@
 ---
 status: APPROVED
 last_updated: 2026-12-10
-scope: How apps/dev implements docs/specs/dev-app.md, and what it needs from hub.
+scope: How apps/dev implements its specification (spec.md), and what it needs from hub.
 ---
 
 # Architecture
 
-`docs/specs/dev-app.md` says what the development app is for, what it shows, and what it does. This document records how `apps/dev` does it: where its information comes from, how it runs and stops processes, how it keeps the maintainer the only one able to use it, and what it is built with.
+[The specification](spec.md) says what the development app is for, what it shows, and what it does. This document records how `apps/dev` does it: where its information comes from, how it runs and stops processes, how it keeps the maintainer the only one able to use it, and what it is built with.
 
 ## One instance for the machine
 

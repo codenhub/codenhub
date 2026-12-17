@@ -25,6 +25,18 @@ interface Props {
   lang?: string;
   /** The shell's text in that language. Defaults to English. */
   messages?: ShellMessages;
+  /**
+   * The page's canonical address, as a path on `siteConfig.siteUrl` or an
+   * absolute URL. Defaults to the page's own path. A page that shows another
+   * page's content, such as an untranslated page under a locale prefix, names
+   * that page instead.
+   */
+  canonical?: string;
+  /**
+   * Keeps the page out of search results, as a not-found page must be: it
+   * gets `noindex` and no canonical address.
+   */
+  noindex?: boolean;
 }
 
 const {
@@ -38,6 +50,8 @@ const {
   localLinks,
   lang = "en",
   messages = defaultShellMessages,
+  canonical = Astro.url.pathname,
+  noindex = false,
 } = Astro.props;
 
 const pageTitle =
@@ -46,14 +60,36 @@ const pageTitle =
     : sectionTitle === undefined
       ? `${title} | ${siteConfig.title}`
       : `${title} | ${sectionTitle} | ${siteConfig.title}`;
+
+const canonicalUrl = noindex ? undefined : new URL(canonical, siteConfig.siteUrl).href;
+// Structured data for the site as a whole, the same on every page. It is data,
+// not script, so a content security policy does not apply to it.
+const structuredData = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: siteConfig.title,
+  url: `${siteConfig.siteUrl}/`,
+  description: siteConfig.description,
+}).replaceAll("<", "\\u003c");
 ---
 
 <!doctype html>
 <html lang={lang}>
   <head>
     <meta charset="UTF-8" />
-    <meta content="width=device-width" name="viewport" />
+    <meta content="width=device-width, initial-scale=1" name="viewport" />
     <meta content={description} name="description" />
+    <meta content="light dark" name="color-scheme" />
+    <link href="/favicon.ico" rel="icon" sizes="any" />
+    {noindex && <meta content="noindex" name="robots" />}
+    {canonicalUrl !== undefined && <link href={canonicalUrl} rel="canonical" />}
+    <meta content="website" property="og:type" />
+    <meta content={siteConfig.title} property="og:site_name" />
+    <meta content={pageTitle} property="og:title" />
+    <meta content={description} property="og:description" />
+    {canonicalUrl !== undefined && <meta content={canonicalUrl} property="og:url" />}
+    <meta content="summary" name="twitter:card" />
+    <script is:inline set:html={structuredData} type="application/ld+json" />
     <!--
       Mirrors `resolveInitialTheme` from `../theme` rather than importing it:
       `is:inline` is required here so this runs synchronously before first

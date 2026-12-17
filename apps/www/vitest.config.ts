@@ -4,7 +4,7 @@ import { configDefaults, defineConfig } from "vitest/config";
 // `src/lib/catalog.ts` imports `releases.json` from. A unit test that loads the
 // catalog while that file is missing or half written fails to import (#710),
 // so the build runs in a later group, after every other test has finished.
-const buildTests = ["src/icons-build.test.ts"];
+const buildTests = ["src/build.test.ts"];
 
 export default defineConfig({
   test: {

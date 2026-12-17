@@ -16,7 +16,10 @@ const packagesRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 
 export default defineConfig({
   site: siteConfig.siteUrl,
-  integrations: [createDemoIntegration({ packagesRoot }), createDemoDevProxyIntegration({ packagesRoot })],
+  integrations: [
+    createDemoIntegration({ packagesRoot, siteUrl: siteConfig.siteUrl }),
+    createDemoDevProxyIntegration({ packagesRoot }),
+  ],
   vite: {
     plugins: [
       /* `@codenhub/styles/native` is replaced with the rules this app's

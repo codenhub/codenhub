@@ -1,3 +1,22 @@
+# Every response. HSTS sends a returning visitor straight to HTTPS, without
+# includeSubDomains or preload, which would bind every subdomain for months.
+# The content security policy forbids framing, <base>, plugins, and forms posting
+# elsewhere; it does not restrict scripts or styles yet, since the pages still
+# carry inline scripts (the theme, the language redirect, the section mapping)
+# and Shiki's style attributes on code.
+/*
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+
+# Astro names every file under /_astro/ after its content, so a new build
+# never reuses a name and each file can be kept for a year.
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
 # codenhub.dev hosts the shared search palette and fetches each language's
 # index from here. The index is public documentation text, so any origin may
 # read it.

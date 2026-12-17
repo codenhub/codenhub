@@ -30,7 +30,7 @@ const redirectData =
     : JSON.stringify({ localePrefixes: TRANSLATION_LOCALES, redirects }).replaceAll("<", "\\u003c");
 ---
 
-<BaseLayout description={notFound.description} locale={locale} title={notFound.title}>
+<BaseLayout description={notFound.description} locale={locale} noindex title={notFound.title}>
   {redirectData !== undefined && <script id="version-redirects" is:inline set:html={redirectData} type="application/json" />}
   <main aria-labelledby="not-found-title" class="section section-content wide" id="main-content">
     <p class="not-found-status">404</p>

@@ -230,7 +230,7 @@ One limitation this accepts: a documentation-only fix to an already-published pa
 
 #### The demo site
 
-`apps/demo/docs/internal/architecture.md` owns how the demo site's output is built. It reads no Markdown and no release-tag snapshot. `apps/demo/src/lib/catalog.ts` discovers demos by globbing `packages/*/demo/package.json`, and `demo-integration.ts` copies each demo's `dist/`, failing the build when one is missing. Its build inputs beyond its own app are the demo packages `apps/demo/package.json` names, the packages they demonstrate, and `@codenhub/site`, `@codenhub/icons`, `@codenhub/styles`, and `@codenhub/tools`. A new demo that `apps/demo/package.json` does not name yet still triggers a build through its manifest, and that build fails on the missing `dist/` rather than leaving the demo out without a word.
+`apps/demo/docs/internal/architecture.md` owns how the demo site's output is built. It reads no Markdown and no release-tag snapshot. `apps/demo/src/lib/demo-integration.ts` discovers demos by listing `packages/*/demo/package.json`, copies each demo's `dist/`, failing the build when one is missing, and writes the sitemap from the pages they built. Its build inputs beyond its own app are the demo packages `apps/demo/package.json` names, the packages they demonstrate, and `@codenhub/site`, `@codenhub/icons`, `@codenhub/styles`, and `@codenhub/tools`. A new demo that `apps/demo/package.json` does not name yet still triggers a build through its manifest, and that build fails on the missing `dist/` rather than leaving the demo out without a word.
 
 ### Previews
 

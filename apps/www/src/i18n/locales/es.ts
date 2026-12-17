@@ -92,6 +92,12 @@ export const es: Dictionary = {
       body: "Cada paquete se instala por separado, con su propia documentación e historial de versiones.",
     },
   },
+  notFound: {
+    title: "Página no encontrada",
+    description: "No se encontró la página solicitada.",
+    body: "Esta página cambió de lugar o nunca existió. Vuelve a la lista de paquetes para ver cada paquete y dónde está.",
+    back: "Volver a la lista de paquetes",
+  },
   packages: {
     title: "Paquetes",
     description:

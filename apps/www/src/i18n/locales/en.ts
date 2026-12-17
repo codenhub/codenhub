@@ -95,6 +95,12 @@ export const en = {
       body: "Every package installs on its own, with its own docs and release history.",
     },
   },
+  notFound: {
+    title: "Page not found",
+    description: "The requested page could not be found.",
+    body: "This page moved or never existed. Head back to the package list for every package and where each one lives.",
+    back: "Back to the package list",
+  },
   packages: {
     title: "Packages",
     description:

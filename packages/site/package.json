@@ -24,7 +24,8 @@
     "./nav": "./src/nav.ts",
     "./theme": "./src/theme.ts",
     "./site-config": "./src/site-config.ts",
-    "./seo": "./src/seo.ts"
+    "./seo": "./src/seo.ts",
+    "./locale-not-found": "./src/locale-not-found.ts"
   },
   "scripts": {
     "test": "vitest run",

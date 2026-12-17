@@ -4,13 +4,13 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { moveLocaleNotFoundPages } from "./locale-not-found-integration";
+import { moveLocaleNotFoundPages } from "./locale-not-found.ts";
 
 describe("moveLocaleNotFoundPages", () => {
   let root: string;
 
   beforeEach(async () => {
-    root = await mkdtemp(path.join(tmpdir(), "docs-404-"));
+    root = await mkdtemp(path.join(tmpdir(), "site-404-"));
   });
 
   afterEach(async () => {

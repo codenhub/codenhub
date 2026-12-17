@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -31,6 +31,7 @@ describe("createDemoIntegration", () => {
     const integration = createDemoIntegration({
       discoverBuiltDemos: () => [{ distPath: demoDist, slug: "icons" }],
       packagesRoot: "C:/repo/packages",
+      siteUrl: "https://demo.example",
     });
 
     await integration.hooks["astro:build:done"]!({ dir: pathToFileURL(`${outputRoot}/`) } as never);
@@ -44,6 +45,7 @@ describe("createDemoIntegration", () => {
     const integration = createDemoIntegration({
       discoverBuiltDemos: () => [{ distPath: "C:/repo/packages/icons/demo/dist", slug: "icons" }],
       packagesRoot: "C:/repo/packages",
+      siteUrl: "https://demo.example",
     });
 
     await expect(
@@ -54,10 +56,55 @@ describe("createDemoIntegration", () => {
   it("passes the configured packagesRoot to discovery", async () => {
     const outputRoot = await mkdtemp(path.join(tmpdir(), "codenhub-demo-output-"));
     const discoverBuiltDemos = vi.fn().mockReturnValue([]);
-    const integration = createDemoIntegration({ discoverBuiltDemos, packagesRoot: "C:/repo/packages" });
+    const integration = createDemoIntegration({
+      discoverBuiltDemos,
+      packagesRoot: "C:/repo/packages",
+      siteUrl: "https://demo.example",
+    });
 
     await integration.hooks["astro:build:done"]!({ dir: pathToFileURL(`${outputRoot}/`) } as never);
 
     expect(discoverBuiltDemos).toHaveBeenCalledWith("C:/repo/packages");
+  });
+
+  it("refuses a demo whose slug would overwrite a file the app itself writes", async () => {
+    const demoDist = await mkdtemp(path.join(tmpdir(), "codenhub-demo-source-"));
+    await writeFile(path.join(demoDist, "index.html"), "<p>demo</p>");
+    const outputRoot = await mkdtemp(path.join(tmpdir(), "codenhub-demo-output-"));
+    await mkdir(path.join(outputRoot, "assets"));
+    await writeFile(path.join(outputRoot, "assets", "logo.svg"), "<svg/>");
+    const integration = createDemoIntegration({
+      discoverBuiltDemos: () => [{ distPath: demoDist, slug: "assets" }],
+      packagesRoot: "C:/repo/packages",
+      siteUrl: "https://demo.example",
+    });
+
+    await expect(
+      integration.hooks["astro:build:done"]!({ dir: pathToFileURL(`${outputRoot}/`) } as never),
+    ).rejects.toThrow('The assets demo would overwrite "assets" in apps/demo\'s own output');
+    expect(await readdir(path.join(outputRoot, "assets"))).toEqual(["logo.svg"]);
+  });
+
+  it("writes a sitemap listing every page each demo builds", async () => {
+    const demoDist = await mkdtemp(path.join(tmpdir(), "codenhub-demo-source-"));
+    await writeFile(path.join(demoDist, "index.html"), "<p>styles</p>");
+    await mkdir(path.join(demoDist, "forms"));
+    await writeFile(path.join(demoDist, "forms", "index.html"), "<p>forms</p>");
+    await mkdir(path.join(demoDist, "assets"));
+    await writeFile(path.join(demoDist, "assets", "chrome-abc.js"), "");
+    const outputRoot = await mkdtemp(path.join(tmpdir(), "codenhub-demo-output-"));
+    const integration = createDemoIntegration({
+      discoverBuiltDemos: () => [{ distPath: demoDist, slug: "styles" }],
+      packagesRoot: "C:/repo/packages",
+      siteUrl: "https://demo.example",
+    });
+
+    await integration.hooks["astro:build:done"]!({ dir: pathToFileURL(`${outputRoot}/`) } as never);
+
+    const sitemap = await readFile(path.join(outputRoot, "sitemap.xml"), "utf8");
+    expect(sitemap.match(/<loc>[^<]*<\/loc>/g)).toEqual([
+      "<loc>https://demo.example/styles/</loc>",
+      "<loc>https://demo.example/styles/forms/</loc>",
+    ]);
   });
 });

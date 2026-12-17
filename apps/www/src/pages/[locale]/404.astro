@@ -1,0 +1,21 @@
+---
+import type { GetStaticPaths } from "astro";
+
+import NotFoundPage from "../../components/not-found-page.astro";
+import { defaultLocale, locales, type Locale } from "../../i18n";
+
+// Built to `<locale>/404/index.html`, which the not-found integration moves to
+// `<locale>/404.html` (`astro.config.ts`).
+export const getStaticPaths = (() =>
+  locales
+    .filter((locale) => locale !== defaultLocale)
+    .map((locale) => ({ params: { locale }, props: { locale } }))) satisfies GetStaticPaths;
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+---
+
+<NotFoundPage locale={locale} />
