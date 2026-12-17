@@ -147,6 +147,18 @@ describe("enhanceLinks", () => {
     expect(preloaded()).toHaveLength(2);
   });
 
+  it("preloads a link that stays on screen again on each page, since the router drops preloads on a page change", async () => {
+    const { router, preloaded } = await startAt("https://app.test/");
+    const [anchor] = links('<a href="/users/2">2</a>');
+    enhance(router);
+    anchor?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    anchor?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    expect(preloaded()).toEqual(["https://app.test/users/2"]);
+    await router.navigate("/about");
+    anchor?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    expect(preloaded()).toEqual(["https://app.test/users/2", "https://app.test/users/2"]);
+  });
+
   it("drops a delayed hover when the link is removed or stops preloading on intent", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { router, preloaded } = await startAt("https://app.test/");

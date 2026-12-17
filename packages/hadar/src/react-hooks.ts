@@ -315,7 +315,9 @@ export function useSearchState<P extends RoutePattern, K extends keyof RouteSear
   useInsertionEffect(() => {
     latest.current = parsed;
   }, [parsed]);
-  useLayoutEffect(
+  // A passive effect, since React runs layout cleanups when a suspension hides the page, too, which would leave the
+  // waiting write unable to retire its edit, so the value stopped following the URL.
+  useEffect(
     () => () => {
       clearTimeout(pending.current?.timer);
       pending.current = null;

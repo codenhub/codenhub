@@ -49,6 +49,25 @@ const rendered = async (routes: readonly AnyRoute[], url: string) => {
 };
 
 describe("hydrationScript", () => {
+  it("writes neither the server's own origin nor how many pages it rendered", async () => {
+    const routes = [route("/notes", { load: async () => "a note" })];
+    const renders = await Promise.all(
+      [0, 1].map(async () => {
+        const router = createRouter({ routes });
+        await router.load("http://10.0.3.17:3000/notes?q=1");
+        return { state: hydrationScript(router), loads: await collect(loadScripts(router)) };
+      }),
+    );
+    const [first, second] = renders.map(({ state }) => run(state)[0] as StateEntry);
+    for (const { state, loads } of renders) {
+      expect([state, ...loads].join("")).not.toContain("10.0.3.17");
+    }
+    expect(first?.path).toBe("/notes?q=1");
+    expect(first?.stream).not.toBe(second?.stream);
+    expect(first?.stream).not.toMatch(/^\d+$/);
+    expect(loadOf(renders[0]!.loads[0]!).stream).toBe(first?.stream);
+  });
+
   it("carries the render's state in a script that evaluates to its entry", async () => {
     const router = await rendered(
       [
@@ -63,7 +82,7 @@ describe("hydrationScript", () => {
       "/users/7",
     );
     const entry = stateOf(router);
-    expect(entry).toMatchObject({ v: 1, href: "http://localhost/users/7", skip: [] });
+    expect(entry).toMatchObject({ v: 1, path: "/users/7", skip: [] });
     expect(entry.routes).toHaveLength(2);
     expect(entry.slots).toEqual([
       expect.objectContaining({

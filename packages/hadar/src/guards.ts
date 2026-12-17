@@ -5,6 +5,19 @@ import { isNotFound, Redirect } from "./route";
 import { changeOf, track } from "./tracking";
 import type { HookContext, RouteHooks } from "./types";
 
+// Settles as `task` does, or rejects with the signal's reason once it aborts, so a guard that ignores its signal, such as
+// one awaiting a request that never answers, does not hold a navigation the user left, nor the reloads waiting on it.
+const unlessAborted = async <T>(task: T | Promise<T>, signal: AbortSignal): Promise<T> => {
+  const aborted = Promise.withResolvers<never>();
+  const abort = (): void => aborted.reject(signal.reason);
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    return await Promise.race([task, aborted.promise]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+};
+
 /**
  * Asks the guards of a branch, parents first. A guard whose record in `book` or `passed` still holds for its
  * inputs is reused without being called, unless `force` is set.
@@ -57,7 +70,7 @@ export async function runGuards(input: RunGuardsInput): Promise<GuardOutcome> {
       });
       signal.throwIfAborted();
       // oxlint-disable-next-line no-await-in-loop -- Parents must allow entry before their children run.
-      await guard(tracked.context);
+      await unlessAborted(guard(tracked.context), signal);
       signal.throwIfAborted();
       records.push({ level: id, inputs, reads: tracked.reads() });
       if (inspector.has()) {

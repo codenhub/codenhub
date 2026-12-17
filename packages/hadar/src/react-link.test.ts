@@ -130,6 +130,38 @@ describe("Link", () => {
     });
   });
 
+  it("preloads a link that stays on screen again on each page, since the router drops preloads on a page change", async () => {
+    const preload = vi.fn();
+    const Nav = (): ReactNode =>
+      createElement(
+        "nav",
+        null,
+        createElement(TestLink, { to: "/users/:id", params: { id: "2" } }, "go"),
+        createElement(Outlet),
+      );
+    render(
+      createElement(RouterProvider, {
+        router: createRouter({
+          routes: [
+            route("/", { component: Nav }, (route) => [route("/"), route("/about"), route("/users/:id", { preload })]),
+          ],
+        }),
+        announce: false,
+      }),
+    );
+    const focus = (): void =>
+      act(() => {
+        container.querySelector("a")?.blur();
+        container.querySelector("a")?.focus();
+      });
+    focus();
+    focus();
+    await vi.waitFor(() => expect(preload).toHaveBeenCalledOnce());
+    await go("/about");
+    focus();
+    await vi.waitFor(() => expect(preload).toHaveBeenCalledTimes(2));
+  });
+
   it("does not preload or mark pending a link the router leaves to the browser", async () => {
     const preload = vi.fn();
     const load = vi.fn();

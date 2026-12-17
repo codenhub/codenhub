@@ -65,7 +65,7 @@ const MAX_SEARCH_ROUNDS = 8;
 // rest validated again, so the schema's default applies, as a search function falls back to one. An issue that
 // names no key, such as a strict schema's for an unknown key, has the schema read an empty query instead, as does
 // a query still rejected after `MAX_SEARCH_ROUNDS` runs.
-export const readSearch = (level: Level, query: URLSearchParams): object => {
+const validateSearch = (level: Level, query: URLSearchParams): object => {
   const search = level.route.options.search;
   if (search === undefined) {
     return {};
@@ -120,6 +120,36 @@ export const readSearch = (level: Level, query: URLSearchParams): object => {
     }
     input = Object.fromEntries(next);
   }
+};
+
+type ReadOutcome = { readonly query: string } & ({ readonly value: object } | { readonly error: unknown });
+
+// What each level read from a query, kept while the query lives, so the guards, loads, and matches of one location
+// share one validation, and the limit above holds per URL rather than per reader. The query's text is compared too,
+// since a reader can change the `URLSearchParams` it was given.
+const reads = new WeakMap<URLSearchParams, Map<Level, ReadOutcome>>();
+
+// The search values a level reads from a query, as `validateSearch` gives them, or its error, read once per query.
+export const readSearch = (level: Level, query: URLSearchParams): object => {
+  const text = query.toString();
+  let levels = reads.get(query);
+  if (levels === undefined) {
+    levels = new Map();
+    reads.set(query, levels);
+  }
+  let outcome = levels.get(level);
+  if (outcome?.query !== text) {
+    try {
+      outcome = { query: text, value: validateSearch(level, query) };
+    } catch (error) {
+      outcome = { query: text, error };
+    }
+    levels.set(level, outcome);
+  }
+  if ("error" in outcome) {
+    throw outcome.error;
+  }
+  return outcome.value;
 };
 
 // The search values each level of a route chain reads from a query, each merged over its parents'.

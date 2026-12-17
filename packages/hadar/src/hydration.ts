@@ -49,7 +49,7 @@ export interface StateEntry {
   readonly t: "state";
   readonly stream: string;
   readonly v: 1;
-  readonly href: string;
+  readonly path: string;
   readonly routes: readonly number[];
   readonly skip: readonly number[];
   readonly guards: readonly {
@@ -193,7 +193,7 @@ const isEntry = (value: unknown): value is HydrationEntry => {
   return (
     value.t === "state" &&
     value.v === 1 &&
-    typeof value.href === "string" &&
+    typeof value.path === "string" &&
     Array.isArray(value.routes) &&
     Array.isArray(value.skip) &&
     Array.isArray(value.guards) &&

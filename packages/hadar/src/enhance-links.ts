@@ -1,6 +1,14 @@
 // Gives plain `<a href>` elements the router's link behavior without a framework.
 import { noNavigation } from "./errors";
-import { appUrlOf, getLinkState, HOVER_DELAY, linkAttributes, preloadInViewport, type LinkAttributes } from "./link";
+import {
+  appUrlOf,
+  getLinkState,
+  HOVER_DELAY,
+  linkAttributes,
+  preloadInViewport,
+  preloadMemo,
+  type LinkAttributes,
+} from "./link";
 import type { AnyRouter } from "./types";
 
 const ATTRIBUTES = ["aria-current", "data-active", "data-pending"] as const;
@@ -40,14 +48,11 @@ export function enhanceLinks(router: AnyRouter, root?: ParentNode & Node): () =>
     return appUrlOf(router, href, page);
   };
 
-  // Once per href per link, so pointing at a link again does not run its routes' preloads again.
-  const preloaded = new WeakMap<Element, Set<string>>();
+  const preloaded = preloadMemo(router);
   const preload = (anchor: Element): void => {
     const href = anchor.getAttribute("href");
     const url = appUrlOfLink(anchor);
-    const seen = preloaded.get(anchor) ?? new Set();
-    if (href !== null && url !== null && !seen.has(href)) {
-      preloaded.set(anchor, seen.add(href));
+    if (href !== null && url !== null && preloaded.claim(anchor, href)) {
       router.preload(url);
     }
   };
@@ -116,7 +121,7 @@ export function enhanceLinks(router: AnyRouter, root?: ParentNode & Node): () =>
     for (const anchor of links) {
       const href = anchor.getAttribute("href");
       // A link already preloaded for its href, such as by a focus, has nothing left to watch for.
-      if (href === null || anchor.getAttribute("data-preload") !== "viewport" || preloaded.get(anchor)?.has(href)) {
+      if (href === null || anchor.getAttribute("data-preload") !== "viewport" || preloaded.has(anchor, href)) {
         continue;
       }
       seen.add(anchor);
