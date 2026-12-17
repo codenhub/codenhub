@@ -103,7 +103,7 @@
     }
   },
   "engines": {
-    "node": ">=26"
+    "node": ">=24"
   },
   "codenhub": {
     "label": "hadar",
