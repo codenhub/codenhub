@@ -2,7 +2,7 @@
 title: Solución de problemas
 description: Una regla que falta, una regla que debería haberse ido, una entrada de content que no coincide con nada, y dónde se explica cada error.
 order: 8
-source: 9f4a9fd2d475522e817a82967354a28873a3c533
+source: 277e53bb3cce08dc0440266e969e8fe970aeda29
 ---
 
 # Solución de problemas
@@ -257,6 +257,8 @@ Una clase dentro de `@compose` acepta las variantes que tus sources enumeran en 
 `url() names src/img/missing.png, which is no file, so the bundle leaves it as written` es un aviso, no un fallo: la ruta se reescribe para llegar al mismo sitio desde la salida, y no se copia nada. Eso es lo correcto cuando tu servidor sirve la ruta desde otro sitio, como una carpeta que reúne `collectstatic` de Django; si no, corrige la ruta en la hoja de estilos.
 
 `node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit` significa que, con `bundle` activado, una hoja de estilos en `node_modules` nombra en un `url()` un archivo fuera de su propio paquete, que el bundle copiaría adonde tu sitio lo sirve. El comando se detiene y no escribe nada. Tus propias hojas de estilos pueden nombrar cualquier archivo, y las de un paquete solo los suyos, así que infórmalo al paquete.
+
+`src/app.css: @compose btn from node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit` significa lo mismo para una regla que `@compose` copia de la hoja de estilos de un paquete a la tuya. Tu hoja de estilos puede nombrar cualquier archivo, así que el `url()` se juzga desde el archivo del paquete donde se escribió, y solo en una regla que el recorte conserva. El comando se detiene y no escribe nada. Deja de componer esa clase desde el paquete, o infórmalo al paquete.
 
 ## Un error nombra un archivo que frisket no puede leer
 

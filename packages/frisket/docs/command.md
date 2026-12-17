@@ -168,7 +168,7 @@ It writes nothing else, and no cascade layer order of its own, so trimming a sty
 
 With [`bundle`](configuration.md#bundle), it also copies each file a kept rule names in a `url()` or an `image-set()`, a font or an icon, to `assets/` beside the output, and points the path at the copy: `url(../node_modules/kit/icons.svg#home)` becomes `url(./assets/icons-1a2b3c4d.svg#home)`, named by what the file holds, so a changed file gets a new name. The copies go first, so one that fails leaves the last stylesheet in place. A copy never replaces a file there that holds other bytes, and a `url()` that reaches no file stays as written, with a line on stderr. A path inside a comment is neither copied nor rewritten.
 
-A package's stylesheet, one in `node_modules`, may name in an `@import` or a `url()` only files in its own package, an `@import` of a package by its name reaches only a file in that package, and the bundle imports only `.css` files. Anything else fails the build before it writes anything, naming the stylesheet and the `@import` or `url()`.
+A package's stylesheet, one in `node_modules`, may name in an `@import` or a `url()` only files in its own package, an `@import` of a package by its name reaches only a file in that package, and the bundle imports only `.css` files. A rule [`@compose`](composing.md) copies out of a package's stylesheet into yours keeps that limit: each `url()` in it may name only files in that package. Anything else fails the build before it writes anything, naming the stylesheet and the `@import` or `url()`, and for a copied rule the package's stylesheet too.
 
 The command minifies the whole file with [Lightning CSS](https://lightningcss.dev) when your project has installed it:
 

@@ -43,10 +43,10 @@ interface ComposeOptions {
   sources: readonly Source[];
   edits?: Edits;
   /**
-   * The rules `source` gives, with their relative paths rewritten to read from the stylesheet
-   * expanded; `source` is `undefined` for the stylesheet's own, which stay in their file.
+   * The rules `source` gives the class `name`, with their relative paths rewritten to read from the
+   * stylesheet expanded; `source` is `undefined` for the stylesheet's own, which stay in their file.
    */
-  rebase?: (css: string, source: Source | undefined) => string;
+  rebase?: (css: string, source: Source | undefined, name: string) => string;
   /** Whether to write `candidate`, a composed class under one of the sources' variants, as `md:btn-save`. */
   under?: (candidate: string) => boolean;
   /**
@@ -212,8 +212,8 @@ export async function expandParts(
 
     return answer;
   };
-  const rebased = (rules: string, source: Source | undefined): string =>
-    rebase === undefined ? rules : rebase(rules, source);
+  const rebased = (rules: string, source: Source | undefined, name: string): string =>
+    rebase === undefined ? rules : rebase(rules, source, name);
   let ownNodes: readonly Node[] | undefined;
   const ownAlone = new Map<string, string | undefined>();
   // The rules the stylesheet as written gives `name`, as `css(file)` gives them, with each class of `together` as `&` too.
@@ -256,7 +256,7 @@ export async function expandParts(
         : (rulesNaming(plainFiles.get(set.source)!(), unescapeIdent(name), together) ?? "");
     const fromOwn = sets?.own.includes(name) ? (ownRules(name, sets.own) ?? "") : (own ?? "");
 
-    return rebased(fromSource, answer?.source) + rebased(fromOwn, undefined);
+    return rebased(fromSource, answer?.source, name) + rebased(fromOwn, undefined, name);
   };
   const everyRule = new Map<Composed, Promise<string>>();
   // A class composed here, read once for every rule and form that composes it.
@@ -292,7 +292,7 @@ export async function expandParts(
     const around = (part: readonly Node[]): string => {
       const rules = rulesNaming(part, name);
 
-      return rules === undefined ? "" : rebased(rules, undefined);
+      return rules === undefined ? "" : rebased(rules, undefined, name);
     };
 
     return lastCopies(

@@ -1005,7 +1005,7 @@ It writes nothing else, and no cascade layer order of its own, so trimming a sty
 
 With [`bundle`](docs/configuration.md#bundle), it also copies each file a kept rule names in a `url()` or an `image-set()`, a font or an icon, to `assets/` beside the output, and points the path at the copy: `url(../node_modules/kit/icons.svg#home)` becomes `url(./assets/icons-1a2b3c4d.svg#home)`, named by what the file holds, so a changed file gets a new name. The copies go first, so one that fails leaves the last stylesheet in place. A copy never replaces a file there that holds other bytes, and a `url()` that reaches no file stays as written, with a line on stderr. A path inside a comment is neither copied nor rewritten.
 
-A package's stylesheet, one in `node_modules`, may name in an `@import` or a `url()` only files in its own package, an `@import` of a package by its name reaches only a file in that package, and the bundle imports only `.css` files. Anything else fails the build before it writes anything, naming the stylesheet and the `@import` or `url()`.
+A package's stylesheet, one in `node_modules`, may name in an `@import` or a `url()` only files in its own package, an `@import` of a package by its name reaches only a file in that package, and the bundle imports only `.css` files. A rule [`@compose`](docs/composing.md) copies out of a package's stylesheet into yours keeps that limit: each `url()` in it may name only files in that package. Anything else fails the build before it writes anything, naming the stylesheet and the `@import` or `url()`, and for a copied rule the package's stylesheet too.
 
 The command minifies the whole file with [Lightning CSS](https://lightningcss.dev) when your project has installed it:
 
@@ -2280,6 +2280,8 @@ A class inside `@compose` takes the variants your sources list in their `variant
 `url() names src/img/missing.png, which is no file, so the bundle leaves it as written` is a notice, not a failure: the path is rewritten to reach the same place from the output, and nothing is copied. That's right when your server serves the path from somewhere else, as a folder Django's `collectstatic` gathers; otherwise fix the path in the stylesheet.
 
 `node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit` means that with `bundle` on, a stylesheet in `node_modules` names in a `url()` a file outside its own package, which the bundle would copy to where your site serves it. The command stops and writes nothing. Your own stylesheets may name any file, and a package's only its own, so report it to the package.
+
+`src/app.css: @compose btn from node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit` means the same for a rule `@compose` copies out of a package's stylesheet into yours. Your stylesheet may name any file, so the `url()` is judged from the package's file it was written in, and only in a rule the trim keeps. The command stops and writes nothing. Stop composing that class from the package, or report it to the package.
 
 ## An error names a file frisket cannot read
 

@@ -2,7 +2,7 @@
 title: O comando
 description: Gere uma folha de estilos reduzida com o frisket build, descubra por que uma regra ficou ou saiu com o frisket why, e teste o que a redução removeu contra o seu HTML gerado com o frisket check.
 order: 3
-source: a6fc84bca64149503c870fa4859602317cb61ef8
+source: 1c1ceb6e38b8ec7fecf8a24d85b533d4f4bfcd54
 ---
 
 # O comando
@@ -169,7 +169,7 @@ Ele não escreve mais nada, nem uma ordem de camadas de cascata própria, então
 
 Com [`bundle`](configuration.md#bundle), ele também copia cada arquivo que uma regra mantida nomeia num `url()` ou num `image-set()`, uma fonte ou um ícone, para `assets/` ao lado da saída, e aponta o caminho para a cópia: `url(../node_modules/kit/icons.svg#home)` vira `url(./assets/icons-1a2b3c4d.svg#home)`, com o nome dado pelo que o arquivo contém, então um arquivo alterado ganha um nome novo. As cópias vão primeiro, então uma que falha deixa a última folha de estilos no lugar. Uma cópia nunca substitui um arquivo ali que contenha outros bytes, e um `url()` que não alcança nenhum arquivo fica como foi escrito, com uma linha no stderr. Um caminho dentro de um comentário não é copiado nem reescrito.
 
-A folha de estilos de um pacote, uma que fica em `node_modules`, só pode nomear num `@import` ou num `url()` arquivos do próprio pacote, um `@import` de um pacote pelo nome só chega a um arquivo desse pacote, e o bundle só importa arquivos `.css`. Qualquer outra coisa faz o build falhar antes de escrever qualquer coisa, e o erro nomeia a folha de estilos e o `@import` ou o `url()`.
+A folha de estilos de um pacote, uma que fica em `node_modules`, só pode nomear num `@import` ou num `url()` arquivos do próprio pacote, um `@import` de um pacote pelo nome só chega a um arquivo desse pacote, e o bundle só importa arquivos `.css`. Uma regra que o [`@compose`](composing.md) copia da folha de estilos de um pacote para a sua mantém esse limite: cada `url()` nela só pode nomear arquivos desse pacote. Qualquer outra coisa faz o build falhar antes de escrever qualquer coisa, e o erro nomeia a folha de estilos e o `@import` ou o `url()`, e, para uma regra copiada, também a folha de estilos do pacote.
 
 O comando minifica o arquivo inteiro com o [Lightning CSS](https://lightningcss.dev) quando o seu projeto o tem instalado:
 

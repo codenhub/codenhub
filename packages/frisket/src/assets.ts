@@ -115,26 +115,78 @@ export function isCopyName(name: string): boolean {
 
 /* Fails on a `url()` in a stylesheet in a package that names a file outside
    it, as the system resolves both, so a package cannot have the bundle copy
-   another file of the project where the site serves it. */
-function assertInPackage({ name, file, css }: Stylesheet, folder: string, nameOf: (file: string) => string): void {
+   another file of the project where the site serves it. A rule `@compose`
+   copied out of a package's stylesheet is judged from that stylesheet, where
+   the stylesheet it was copied into names the same file. */
+function assertInPackage(
+  { name, file, css, composed = [] }: Stylesheet,
+  folder: string,
+  nameOf: (file: string) => string,
+): void {
   const owner = packageOf(realPathOf(file), NODE_PATHS);
+  // Each file the stylesheet's `url()`s name, as the system resolves it, read once a composed rule needs it.
+  let named: Set<string> | undefined;
 
-  if (owner === undefined) {
-    return;
+  if (owner !== undefined) {
+    moveUrls(css, (reference, written) => {
+      const copied = copiedFile(file, reference, folder);
+
+      if (isFile(copied) && !isInside(owner, realPathOf(copied), NODE_PATHS)) {
+        throw new Error(`${name}: ${written} names a file outside its package ${nameOf(owner)}; ${OUTSIDE}`);
+      }
+
+      return undefined;
+    });
   }
-  moveUrls(css, (reference, written) => {
-    const beside = path.resolve(path.dirname(file), reference);
-    // The output keeps as written a `url()` no relative path reaches, as on another drive, and the copy reads it from there.
-    const copied = path.isAbsolute(path.relative(folder, beside)) ? path.resolve(folder, reference) : beside;
+  for (const { className, from, css: rules } of composed) {
+    const giver = packageOf(realPathOf(from.file), NODE_PATHS);
 
-    if (isFile(copied) && !isInside(owner, realPathOf(copied), NODE_PATHS)) {
-      throw new Error(
-        `${name}: ${written} names a file outside its package ${nameOf(owner)}; a package's stylesheet reaches only its own files.`,
-      );
+    if (giver === undefined) {
+      continue;
+    }
+    moveUrls(rules, (reference, written) => {
+      const copied = copiedFile(from.file, reference, folder);
+
+      if (isFile(copied) && !isInside(giver, realPathOf(copied), NODE_PATHS)) {
+        named ??= filesNamed(file, css, folder);
+        if (named.has(realPathOf(copied))) {
+          throw new Error(
+            `${name}: @compose ${className} from ${from.name}: ${written} names a file outside its package ${nameOf(giver)}; ${OUTSIDE}`,
+          );
+        }
+      }
+
+      return undefined;
+    });
+  }
+}
+
+const OUTSIDE = "a package's stylesheet reaches only its own files.";
+
+/* The file the copy reads for `reference`, a `url()` of `file`: the one beside
+   `file`, or, where no relative path reaches it, as on another drive, the one
+   beside the output, since the output keeps the `url()` as written. */
+function copiedFile(file: string, reference: string, folder: string): string {
+  const beside = path.resolve(path.dirname(file), reference);
+
+  return path.isAbsolute(path.relative(folder, beside)) ? path.resolve(folder, reference) : beside;
+}
+
+// Each file a `url()` of `css`, in `file`, names, as the system resolves it.
+function filesNamed(file: string, css: string, folder: string): Set<string> {
+  const named = new Set<string>();
+
+  moveUrls(css, (reference) => {
+    const copied = copiedFile(file, reference, folder);
+
+    if (isFile(copied)) {
+      named.add(realPathOf(copied));
     }
 
     return undefined;
   });
+
+  return named;
 }
 
 function isFile(file: string): boolean {

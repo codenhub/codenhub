@@ -2,7 +2,7 @@
 title: El comando
 description: Genera una hoja de estilos recortada con frisket build, averigua con frisket why por qué una regla se quedó o se fue, y prueba con frisket check lo que eliminó el recorte contra tu HTML generado.
 order: 3
-source: a6fc84bca64149503c870fa4859602317cb61ef8
+source: 1c1ceb6e38b8ec7fecf8a24d85b533d4f4bfcd54
 ---
 
 # El comando
@@ -169,7 +169,7 @@ No escribe nada más, ni un orden de capas de cascada propio, así que recortar 
 
 Con [`bundle`](./configuration.md#bundle), también copia cada archivo que una regla conservada nombra en un `url()` o un `image-set()`, una fuente o un icono, a `assets/` junto a la salida, y apunta la ruta a la copia: `url(../node_modules/kit/icons.svg#home)` pasa a ser `url(./assets/icons-1a2b3c4d.svg#home)`, con un nombre según lo que contiene el archivo, así que un archivo que cambia recibe un nombre nuevo. Las copias van primero, así que una que falla deja en su sitio la última hoja de estilos. Una copia nunca reemplaza un archivo de allí que contiene otros bytes, y un `url()` que no llega a ningún archivo se queda como está escrito, con una línea en stderr. Una ruta dentro de un comentario no se copia ni se reescribe.
 
-La hoja de estilos de un paquete, una que está en `node_modules`, solo puede nombrar en un `@import` o un `url()` archivos de su propio paquete, un `@import` de un paquete por su nombre solo llega a un archivo de ese paquete, y el bundle solo importa archivos `.css`. Cualquier otra cosa hace fallar el build antes de que escriba nada, y el error nombra la hoja de estilos y el `@import` o el `url()`.
+La hoja de estilos de un paquete, una que está en `node_modules`, solo puede nombrar en un `@import` o un `url()` archivos de su propio paquete, un `@import` de un paquete por su nombre solo llega a un archivo de ese paquete, y el bundle solo importa archivos `.css`. Una regla que [`@compose`](./composing.md) copia de la hoja de estilos de un paquete a la tuya mantiene ese límite: cada `url()` en ella solo puede nombrar archivos de ese paquete. Cualquier otra cosa hace fallar el build antes de que escriba nada, y el error nombra la hoja de estilos y el `@import` o el `url()`, y, para una regla copiada, también la hoja de estilos del paquete.
 
 El comando minifica todo el archivo con [Lightning CSS](https://lightningcss.dev) cuando tu proyecto lo tiene instalado:
 

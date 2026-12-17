@@ -257,6 +257,8 @@ A class inside `@compose` takes the variants your sources list in their `variant
 
 `node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit` means that with `bundle` on, a stylesheet in `node_modules` names in a `url()` a file outside its own package, which the bundle would copy to where your site serves it. The command stops and writes nothing. Your own stylesheets may name any file, and a package's only its own, so report it to the package.
 
+`src/app.css: @compose btn from node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit` means the same for a rule `@compose` copies out of a package's stylesheet into yours. Your stylesheet may name any file, so the `url()` is judged from the package's file it was written in, and only in a rule the trim keeps. The command stops and writes nothing. Stop composing that class from the package, or report it to the package.
+
 ## An error names a file frisket cannot read
 
 `cannot read "…" (EACCES); fix its permissions or add it to .gitignore.` The plugins read the whole project, and so does the command when no `content` names its files, so an unreadable file anywhere in it, such as a database volume or a socket a container left behind, stops the build rather than leave its classes out silently. Fix its permissions, or add it to `.gitignore` so it is not read. For a `content` file the advice is to remove it from `content`, and for an unreadable `.gitignore`, which is read before any rule applies, to remove the file.

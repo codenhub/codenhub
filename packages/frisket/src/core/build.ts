@@ -32,8 +32,18 @@ export interface Host {
   readFile?(file: string): string;
 }
 
-/** A stylesheet file the output writes: as messages name it, the file, and its CSS as the file names paths. */
-export type Stylesheet = Pick<Bundled, "name" | "file" | "css">;
+/**
+ * A stylesheet file the output writes: as messages name it, the file, and its CSS as the file names
+ * paths, with the rules its `@compose` copied from each other stylesheet file.
+ */
+export type Stylesheet = Pick<Bundled, "name" | "file" | "css"> & { readonly composed?: readonly Composed[] };
+
+/** Rules a `@compose` copied from a stylesheet file: the class it composes, the file, and the rules as the file names paths. */
+export interface Composed {
+  readonly className: string;
+  readonly from: Pick<Bundled, "name" | "file">;
+  readonly css: string;
+}
 
 /** A file to read for classes, with its text. */
 export interface Content {
@@ -142,7 +152,9 @@ export async function buildCss(
           ...config.sources.flatMap((source, index) => {
             const from = stylesheetOf(source) === undefined ? undefined : fromOf(source);
 
-            return from === undefined ? [] : [{ name: source.name, file: from, css: trimmed[index]! }];
+            return from === undefined
+              ? []
+              : [{ name: source.name, file: from, css: trimmed[index]!, composed: composedOf(source) }];
           }),
           ...bundled,
         ]
@@ -194,6 +206,17 @@ export async function buildCss(
     kept,
     bundled: [...bundled.map(({ file }) => file), ...copied.files],
   };
+}
+
+// The rules a listed stylesheet's `@compose` copied from each stylesheet file.
+function composedOf(source: Source): Composed[] {
+  return stylesheetOf(source)!
+    .composed()
+    .flatMap(({ name, source: giver, css }) => {
+      const file = stylesheetOf(giver)?.file;
+
+      return file === undefined ? [] : [{ className: name, from: { name: giver.name, file }, css }];
+    });
 }
 
 /* The files the bundle writes that no source lists, each named from the

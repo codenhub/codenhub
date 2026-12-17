@@ -153,6 +153,8 @@ interface Stylesheet {
   composes(): boolean;
   /** The sources whose rules the last load's `@compose` copied. */
   composedFrom(): ReadonlySet<Source>;
+  /** The rules the last load's `@compose` copied from other sources, as each source names paths. */
+  composed(): readonly ComposedRules[];
   /**
    * The source's CSS for `found`, with everything inside each of `inside`'s names, telling
    * `onDrop`, when given, each selector it removes, for the report, and `edits` what it changed.
@@ -165,6 +167,13 @@ interface Stylesheet {
   untrimmed(): string;
   /** Each selector a `frisket keep` comment keeps, as written and as it matches, with the comment and its line. */
   keptByComment(): { selector: string; resolved: string; comment: string; line: number }[];
+}
+
+/** Rules a `@compose` copied: the class it composes, the source that gave them, and the rules as that source names paths. */
+export interface ComposedRules {
+  readonly name: string;
+  readonly source: Source;
+  readonly css: string;
 }
 
 // Each `css()` source's stylesheet, and how to have it read the file again; the command and the plugins use it.
@@ -230,6 +239,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
      two sources give different CSS, with the error it fails with once a page names it. */
   let refused = new Map<string, Error>();
   let givers: ReadonlySet<Source> = new Set();
+  let composed: readonly ComposedRules[] = [];
   // A compiled stylesheet reads again the CSS it was last handed.
   const textOf = readText ?? (() => text);
 
@@ -314,6 +324,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
     positions: () => new Positions(text, expansion),
     composes: () => hasCompose(text),
     composedFrom: () => givers,
+    composed: () => composed,
     keptByComment() {
       const kept: ReturnType<Stylesheet["keptByComment"]> = [];
       const lineOf = lineIn(text, expansion);
@@ -340,6 +351,8 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
       const variants = variantTable(sources);
       const unwritable = new Map<string, Error>();
       const composedFrom = new Set<Source>();
+      const copied: ComposedRules[] = [];
+      const toHere = rebaseComposed(resolved, paths, composedFrom);
 
       /* Every composed class under every variant, which the trim keeps only
          where a page names it, as it does the file's other classes. One it
@@ -351,7 +364,13 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
         sources: sources.filter((other) => other !== source),
         asWritten: read,
         edits,
-        rebase: rebaseComposed(resolved, paths, composedFrom),
+        rebase(css, giver, name) {
+          if (giver !== undefined) {
+            copied.push({ name, source: giver, css });
+          }
+
+          return toHere(css, giver);
+        },
         under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)![0]),
         refuse: (candidate, message) => unwritable.set(candidate, new Error(message)),
       });
@@ -364,6 +383,7 @@ export function stylesheet(file: string, resolved: string, readText: (() => stri
       use(read, expanded.css, expanded.forms);
       refused = unwritable;
       givers = composedFrom;
+      composed = copied;
       expansion = edits;
 
       const lineOf = lineIn(text, expansion);

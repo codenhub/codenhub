@@ -3128,12 +3128,13 @@ describe("bundle", () => {
 
       return `${path.basename(name, ext)}-${createHash("sha256").update(bytes).digest("hex").slice(0, 8)}${ext}`;
     };
-    const bundled = () => build("build", "src/app.css", "--bundle", "-c", "app/views/**/*.html", "-o", "dist/app.css");
+    const bundled = (stylesheets = ["src/app.css"]) =>
+      build("build", ...stylesheets, "--bundle", "-c", "app/views/**/*.html", "-o", "dist/app.css");
     // A stylesheet the command names is named from the process's folder, which is the project's where it runs.
-    const named = () => path.relative(process.cwd(), src("app.css"));
+    const named = (file = src("app.css")) => path.relative(process.cwd(), file);
     // What a build did: its exit code, what it printed, and whether it wrote the output's folder.
-    const outcome = async () => {
-      const code = await bundled();
+    const outcome = async (stylesheets?: string[]) => {
+      const code = await bundled(stylesheets);
       const wrote = await stat(path.join(project, "dist")).then(
         () => true,
         () => false,
@@ -3199,6 +3200,57 @@ describe("bundle", () => {
           `${inPackage("evil", "evil.css")}: url(./linked/key.txt) names a file outside its package ${inPackage("evil")}; ${OUTSIDE}`,
         ),
       );
+    });
+
+    describe("a rule @compose copies from a package's stylesheet", () => {
+      const kit = (...parts: string[]) => path.join(project, "node_modules", "kit", ...parts);
+      const sources = () => [kit("kit.css"), src("app.css")];
+
+      beforeEach(async () => {
+        await mkdir(kit(), { recursive: true });
+        await writeFile(kit("package.json"), JSON.stringify({ name: "kit", style: "kit.css" }));
+      });
+
+      it("fails on a url() in it that names a file outside the package, naming both files, and writes and copies nothing", async () => {
+        await writeFile(kit("kit.css"), ".k-btn{background:url(../../.env)}");
+        await writeFile(src("app.css"), ".primary{@compose k-btn}");
+
+        expect(await outcome(sources())).toEqual(
+          failure(
+            `${named()}: @compose k-btn from ${named(kit("kit.css"))}: url(../../.env) names a file outside its package ${inPackage("kit")}; ${OUTSIDE}`,
+          ),
+        );
+      });
+
+      it("copies what a url() in it names inside the package", async () => {
+        await writeFile(kit("kit.css"), ".k-btn{background:url(./dot.png)}");
+        await writeFile(kit("dot.png"), "dot");
+        await writeFile(src("app.css"), ".primary{@compose k-btn}");
+
+        expect(await outcome(sources())).toEqual({ code: 0, stderr: [], wrote: true });
+        expect(await readOutput("dist/app.css")).toContain(
+          `.primary{background:url(./assets/${copied("dot.png", "dot")})}`,
+        );
+        expect(await readdir(path.join(project, "dist", "assets"))).toEqual([copied("dot.png", "dot")]);
+      });
+
+      it("judges only the rules the trim keeps", async () => {
+        await writeFile(kit("kit.css"), ".k-btn{background:url(../../.env)}");
+        await writeFile(src("app.css"), ".unused{@compose k-btn}.primary{color:red}");
+
+        expect(await outcome(sources())).toEqual({ code: 0, stderr: [], wrote: true });
+        expect(await readdir(path.join(project, "dist"))).toEqual(["app.css"]);
+      });
+
+      it("leaves a rule composed from a project's stylesheet free to name any file", async () => {
+        await mkdir(path.join(root, "shared"));
+        await writeFile(path.join(root, "shared", "logo.png"), "logo");
+        await writeFile(src("base.css"), ".k-btn{background:url(../../shared/logo.png)}");
+        await writeFile(src("app.css"), ".primary{@compose k-btn}");
+
+        expect(await outcome([src("base.css"), src("app.css")])).toEqual({ code: 0, stderr: [], wrote: true });
+        expect(await readdir(path.join(project, "dist", "assets"))).toEqual([copied("logo.png", "logo")]);
+      });
     });
 
     it("fails on an @import of a file outside its package, of the project or of another package", async () => {
