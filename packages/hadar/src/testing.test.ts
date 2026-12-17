@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactNode } from "react";
+import { act, createElement, type ReactNode, use } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -172,6 +172,21 @@ describe("createTestNavigation", () => {
   it("throws what the navigation throws, synchronously", () => {
     const navigation = createTestNavigation("/");
     expect(() => navigation.navigate("http://[bad")).toThrow(TypeError);
+  });
+
+  // The pattern docs/react.md "Testing one component" shows: the component's own full pattern declared as the
+  // only route, with a `load` that answers from memory. A page that suspends on `use()` inside a synchronous
+  // `act` is never retried once that `act` ends (React 19.3), so the first render is awaited in an async one.
+  it("renders one component under a one-route router whose load answers from memory", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const UserCard = (): ReactNode => `user ${use(useRoute("/users/:id").data as unknown as Promise<string>)}`;
+    const router = createRouter({
+      routes: [route("/users/:id", { component: UserCard, load: async ({ params }) => `name ${params.id}` })],
+      navigation: createTestNavigation("/users/42"),
+    });
+    await act(async () => root.render(createElement(RouterProvider, { router, announce: false })));
+    expect(container.textContent).toBe("user name 42");
+    expect(actWarnings(error)).toEqual([]);
   });
 
   it("renders nested layouts through the same entry", async () => {

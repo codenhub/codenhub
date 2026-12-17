@@ -325,6 +325,32 @@ describe("useRoute and useMatch", () => {
     expect(text()).toBe("error router.inactive_route null");
   });
 
+  it("names a pattern no route has in useRoute's error, and the inactive route otherwise", () => {
+    const messages: string[] = [];
+    const read = (pattern: string) =>
+      function Read(): ReactNode {
+        try {
+          useRoute(pattern as "/users/:id");
+        } catch (error) {
+          const { code, message } = error as { code: string; message: string };
+          messages.push(`${code}: ${message}`);
+        }
+        return null;
+      };
+    provide([
+      route("/", { component: read("/:id") }),
+      route("/users", { component: read("/users/:id") }, (route) => [route("/:id")]),
+    ]);
+    expect([...new Set(messages)]).toEqual([
+      expect.stringMatching(/^router\.inactive_route: useRoute\("\/:id"\) names no route; pass its full path/),
+    ]);
+    messages.length = 0;
+    provide([route("/", { component: read("/users/:id") }), route("/users/:id")]);
+    expect([...new Set(messages)]).toEqual([
+      'router.inactive_route: useRoute("/users/:id") was called while that route is not active.',
+    ]);
+  });
+
   it("returns params and search from useMatch while the route is active, and nothing about the URL", async () => {
     const Maybe = probe(() => {
       const active = useMatch("/users/:id");

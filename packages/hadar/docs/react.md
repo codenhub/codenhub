@@ -469,6 +469,25 @@ route("/:id", { component: Note, errorComponent: NoteFailed, load: ({ params, si
 
 The error component shows until the next navigation, so following a link away from a failed page shows the new page. `retry()` loads the page again, running its `load` hooks, and renders it in place of the error. `error` is whatever was thrown, so don't show it to the user as is; `isNotFound(error)` tells a [`notFound()`](routes.md#pages-that-do-not-exist) apart. To catch what no route catches, give `RouterProvider` an `errorComponent` too, such as `<RouterProvider router={router} errorComponent={AppFailed} />`; it takes the same props and shows in place of every route. Without any `errorComponent`, an error reaches the nearest error boundary of your own, which stays on its error after a navigation unless you reset it.
 
+The router's own errors are [`RouterError`](reference/index.md#routererror)s with a stable `code`. If your app words its errors with [`@codenhub/error`](https://codenhub.dev/packages/error/), register [`routerErrors`](reference/index.md#routererrors) once at startup, and the one a visitor can cause, a link whose search values a schema rejects, reads as a sentence instead of a code:
+
+```tsx
+import { createAppError, getErrorRegistry } from "@codenhub/error";
+import { routerErrors } from "hadar";
+
+getErrorRegistry().codes.addList(Object.entries(routerErrors));
+
+function AppFailed({ error, retry }: RouteErrorProps) {
+  return (
+    <p role="alert">
+      {createAppError(error).message} <button onClick={retry}>Try again</button>
+    </p>
+  );
+}
+```
+
+The other codes it lists, such as `router.redirect_loop`, are bugs in the app, so they read as "Something went wrong on our side"; codes that only show up while you develop, such as `router.invalid_route` from `createRouter`, are left out, so you see them as they are.
+
 ## Animated page changes
 
 Because each navigation renders in a transition, React's `<ViewTransition>` animates it. Wrap the outlet, and the old page cross-fades into the new one:
@@ -541,5 +560,24 @@ One difference from a browser: a [blocker](navigation.md#back-and-forward) can h
 This entry imports React. Tests without React use `createMemoryNavigation` from `hadar`, as [Navigation and blocking](navigation.md#without-react) shows.
 
 A component that calls `useRouter()` or `useNavigate()` gets the router the test gave `RouterProvider`, so a test can count on its own router and its own `context`, such as an API client that answers from memory: `createRouter({ routes, navigation, context: { api: fakeApi } })`.
+
+### Testing one component
+
+A component doesn't need the whole app around it, with its real guards, loads, and lazy imports. Give the test a router of its own with one route: the component, under its full pattern, and a `load` that answers from memory:
+
+```tsx
+import { act } from "react";
+
+test("shows the note's title", async () => {
+  const router = createRouter({
+    routes: [route("/notes/:id", { component: NoteCard, load: async () => ({ title: "Groceries" }) })],
+    navigation: createTestNavigation("/notes/42"),
+  });
+  await act(async () => render(<RouterProvider router={router} />));
+  expect(screen.getByRole("heading")).toHaveTextContent("Groceries");
+});
+```
+
+`useRoute("/notes/:id")` in `NoteCard` reads the route the test declared, wherever the app nests it, since a pattern is always the full path. Render inside `await act(async () => ...)` whenever the first page reads a promise with `use()`: React never retries a page that suspended inside a synchronous `act`, such as the one Testing Library's `render` opens, so `findBy…` waits for a page that never shows.
 
 Next, [Navigation and blocking](navigation.md) covers navigating from code, base paths, older browsers, and unsaved changes.

@@ -203,6 +203,43 @@ To send the user to another site on purpose, such as back to an OAuth client aft
 
 A guard is a convenience for the user, not access control. Anyone can change the code running in their browser, so the server must still refuse data the user may not see.
 
+### A hook in a file of its own
+
+A hook written beside its route takes its types from the route. One written elsewhere, such as a guard several routes share, names them with `HookContext`, which `guard` and `preload` receive; `LoadContext` adds `load`'s `parent`, and `ActionContext` adds an action's `formData` and `request`. Give one a pattern to type its params:
+
+```ts
+import { redirect, type HookContext, type LoadContext } from "hadar";
+
+export const requireUser = async ({ context, location }: HookContext) => {
+  if (!(await context.session.isSignedIn())) {
+    throw redirect("/login", { search: { next: location.pathname } });
+  }
+};
+
+export const loadNote = ({ params, context, signal }: LoadContext<"/notes/:id">) => context.api.note(params.id, { signal });
+```
+
+Without a pattern, `params` is a record of unknown values, so a guard that reads none fits every route. Its search values are typed by a second argument, such as `HookContext<"/notes", { q: string }>`.
+
+A wrapper that reports what a hook throws, such as to an error tracker, lets the router's own signals through untouched: `isRedirect(error)` tells a `redirect()` and `isNotFound(error)` a `notFound()` from a failure, so a sign-in redirect is never reported as one:
+
+```ts
+import { isNotFound, isRedirect, type HookContext } from "hadar";
+
+export const reported =
+  <C extends HookContext>(hook: (context: C) => Promise<void>) =>
+  async (context: C) => {
+    try {
+      await hook(context);
+    } catch (error) {
+      if (!isRedirect(error) && !isNotFound(error)) {
+        reportError(error);
+      }
+      throw error;
+    }
+  };
+```
+
 ### What a guard fetched
 
 A guard cannot hand the page what it fetched: what it returns is ignored. Two habits cover what that would be for. The session lives in an auth client passed as [`context`](#giving-hooks-the-apps-services), which keeps it, so the guard and the page's `load` ask the same client and the server is asked once:

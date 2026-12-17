@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { RouterError } from "./errors";
 import { compileRoutes } from "./match";
-import { group, GROUP, isGroup, isNotFound, NotFound, notFound, route } from "./route";
+import { group, GROUP, isGroup, isNotFound, isRedirect, NotFound, notFound, redirect, route } from "./route";
 import type { AnyRoute } from "./types";
 
 // Calls `define` and returns the code and message of the router error it throws.
@@ -34,6 +34,22 @@ describe("notFound", () => {
     expect(isNotFound(new Error("Not found"))).toBe(false);
     expect(isNotFound({ name: "NotFound" })).toBe(false);
     expect(isNotFound(undefined)).toBe(false);
+  });
+});
+
+describe("isRedirect", () => {
+  it("tells what redirect() builds from a notFound() and any other error", () => {
+    expect(isRedirect(redirect(new URL("https://app.test/login")))).toBe(true);
+    let thrown: unknown;
+    try {
+      notFound();
+    } catch (error) {
+      thrown = error;
+    }
+    expect(isRedirect(thrown)).toBe(false);
+    expect(isRedirect(new Error("Redirect to /login"))).toBe(false);
+    expect(isRedirect({ name: "Redirect", to: "/login" })).toBe(false);
+    expect(isRedirect(undefined)).toBe(false);
   });
 });
 

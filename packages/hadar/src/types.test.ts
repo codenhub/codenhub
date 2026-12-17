@@ -6,11 +6,14 @@ import ts from "typescript";
 import { afterAll, describe, expect, expectTypeOf, it } from "vitest";
 
 import type {
+  ActionContext,
   GroupBuilderFor,
   HookContext,
+  LoadContext,
   LoadResult,
   NavigateOptions,
   NotFound,
+  RegisteredContext,
   RegisteredState,
   RouteBuilderFor,
   RouterLocation,
@@ -701,6 +704,26 @@ describe("contract", () => {
       void router.invalidate("/user");
     };
     expectTypeOf(invalidate).toBeFunction();
+  });
+
+  // The usage docs/routes.md "A hook in a file of its own" shows.
+  it("accepts hooks written in a file of their own against the exported context types", () => {
+    const requireUser = async ({ context, location }: HookContext): Promise<void> => {
+      expectTypeOf(context).toEqualTypeOf<RegisteredContext>();
+      if (location.pathname === "/") {
+        throw redirect("/");
+      }
+    };
+    const loadNote = ({ params, signal }: LoadContext<"/notes/:id">): Promise<string> => {
+      expectTypeOf(params.id).toEqualTypeOf<string>();
+      return Promise.resolve(signal.aborted ? "" : params.id);
+    };
+    const saveNote = ({ formData }: ActionContext<"/notes/:id">): string => String(formData.get("title"));
+    const tree = [
+      route("/account", { guard: requireUser, component: () => null }),
+      route("/notes/:id", { guard: requireUser, load: loadNote, action: saveNote, component: () => null }),
+    ];
+    expectTypeOf(tree).toBeArray();
   });
 
   it("exports the hook context, and not the internal or renamed types", () => {
