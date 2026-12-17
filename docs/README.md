@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-14
+last_updated: 2026-12-17
 scope: Index of repository-wide documentation.
 ---
 
@@ -10,7 +10,7 @@ scope: Index of repository-wide documentation.
 
 Every document in `docs/` is listed here. Adding, moving, or deleting one updates this index in the same change.
 
-Package-specific consumer and maintainer documentation lives with each workspace package; this index covers what holds across the repository. The [roadmap](roadmap.md) records where the repository is heading.
+Documentation for one package or one app lives with it, in its README and its own `docs/`; this index covers what holds across the repository. The [roadmap](roadmap.md) records where the repository is heading.
 
 ## Overview
 
@@ -73,4 +73,3 @@ Package-specific consumer and maintainer documentation lives with each workspace
 | [Composing classes](specs/css-compose.md)                        | `@compose` in `frisket`: a project's own classes from its sources' classes, approved.                  |
 | [Trimming CSS](specs/css-trim.md)                                | How `frisket` judges which rules a project needs, by elements, classes, ids, and attributes, approved. |
 | [Roadmaps](specs/roadmaps.md)                                    | Durable roadmap structure and content.                                                                 |
-| [Development app](specs/dev-app.md)                              | What the local app in `apps/dev` is for, what it shows and does, and how it should feel to use.        |

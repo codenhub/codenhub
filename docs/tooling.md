@@ -282,7 +282,7 @@ The entries are `Server` in `packages/tools/src/servers/list.ts`; [the developme
 
 ## Development app
 
-`apps/dev` is a local page that shows every worktree of the repository, what needs attention in it, and where its packages stand, as [its specification](specs/dev-app.md) describes:
+`apps/dev` is a local page that shows every worktree of the repository, what needs attention in it, and where its packages stand, as [its specification](../apps/dev/docs/internal/spec.md) describes:
 
 ```sh
 pnpm dev

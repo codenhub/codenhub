@@ -1,12 +1,12 @@
 ---
 status: APPROVED
 last_updated: 2026-12-10
-scope: What the local development app in apps/dev is for, what it shows and does, and how it should feel to use.
+scope: What this local development app is for, what it shows and does, and how it should feel to use.
 ---
 
 # Development app
 
-`apps/dev` is a local application that gives the maintainer one place to see and control the repository while they work. It is private, never published, and never deployed, and it runs on Windows, Linux, and macOS. How it is built is recorded with the app, in `apps/dev/docs/internal/`.
+`apps/dev` is a local application that gives the maintainer one place to see and control the repository while they work. It is private, never published, and never deployed, and it runs on Windows, Linux, and macOS. How it is built is recorded in [its architecture](architecture.md).
 
 ## Why it exists
 
