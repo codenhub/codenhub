@@ -302,7 +302,8 @@ describe("documentation chrome", () => {
     expect(menu).toContain('href="/pt-BR/jwt/" hreflang="pt-BR"');
     expect(menu).toContain('href="/es/jwt/" hreflang="es"');
     expect(html).toContain("location.replace(");
-    expect(html).not.toContain('rel="canonical"');
+    expect(html.match(/rel="canonical"/g)).toHaveLength(1);
+    expect(html).toContain('<link href="https://docs.codenhub.dev/jwt/" rel="canonical">');
   });
 
   it("serves an untranslated page under each locale in the English text, marked and pointing to the English page", async () => {
@@ -339,7 +340,8 @@ describe("documentation chrome", () => {
   it("keeps a translated page as its own canonical", async () => {
     const html = await readOutput("pt-BR/styles/index.html");
 
-    expect(html).not.toContain('rel="canonical"');
+    expect(html.match(/rel="canonical"/g)).toHaveLength(1);
+    expect(html).toContain('<link href="https://docs.codenhub.dev/pt-BR/styles/" rel="canonical">');
     expect(html).not.toContain("untranslated-notice");
   });
 
@@ -362,6 +364,16 @@ describe("documentation chrome", () => {
     expect(sitemap).not.toContain("https://docs.codenhub.dev/pt-BR/jwt/");
   });
 
+  it("names a translated page's versions in the sitemap, as its head does", async () => {
+    const sitemap = await readOutput("sitemap.xml");
+
+    expect(sitemap).toContain(
+      '<url><loc>https://docs.codenhub.dev/styles/</loc><xhtml:link rel="alternate" hreflang="en" href="https://docs.codenhub.dev/styles/"/>',
+    );
+    expect(sitemap).toContain('hreflang="pt-BR" href="https://docs.codenhub.dev/pt-BR/styles/"/>');
+    expect(sitemap).toContain("<url><loc>https://docs.codenhub.dev/jwt/errors/</loc></url>");
+  });
+
   it("builds a search index for every locale", async () => {
     const [ptBR, es] = await Promise.all([readOutput("pt-BR/search-index.json"), readOutput("es/search-index.json")]);
 
@@ -376,6 +388,22 @@ describe("documentation chrome", () => {
     expect(ptBR).toContain("Página não encontrada");
     expect(ptBR).toContain('href="https://codenhub.dev/pt-BR/packages/"');
     expect(es).toContain("Página no encontrada");
+  });
+
+  it("keeps every not-found page out of search results, with no canonical", async () => {
+    const pages = await Promise.all([readOutput("404.html"), readOutput("pt-BR/404.html"), readOutput("es/404.html")]);
+
+    for (const html of pages) {
+      expect(html).toContain('<meta content="noindex" name="robots">');
+      expect(html).not.toContain('rel="canonical"');
+    }
+  });
+
+  it("publishes where to report a vulnerability", async () => {
+    const securityTxt = await readOutput(".well-known/security.txt");
+
+    expect(securityTxt).toContain("Contact: https://github.com/codenhub/codenhub/security/advisories/new\n");
+    expect(securityTxt).toContain("Canonical: https://docs.codenhub.dev/.well-known/security.txt\n");
   });
 
   it("points robots at the sitemap for the canonical origin", async () => {

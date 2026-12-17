@@ -82,20 +82,16 @@ const localLinks = [{ href: wwwPath("/packages/"), label: messages.packages }];
   githubLabel={currentPackage?.githubLabel}
   homeHref={homeHref}
   lang={locale}
+  canonical={untranslated ? englishRoute : undefined}
   localLinks={localLinks}
   messages={messages.shell}
+  noindex={noindex}
   npmLabel={currentPackage?.npmLabel}
   sectionTitle={sectionTitle}
   siteConfig={scopedSiteConfig}
   title={title}
 >
   {locale === defaultLocale && englishRoute !== undefined && <LocaleRedirect slot="head" targets={redirectTargets} />}
-  {noindex && <meta content="noindex" name="robots" slot="head" />}
-  {
-    untranslated && englishRoute !== undefined && (
-      <link href={new URL(englishRoute, siteConfig.siteUrl).href} rel="canonical" slot="head" />
-    )
-  }
   {
     alternates.map((alternate) => (
       <link
