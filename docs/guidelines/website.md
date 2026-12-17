@@ -101,6 +101,7 @@ No third parties: no analytics, cookies set without a visitor's choice, embeds, 
 ## Delivery
 
 - **Static assets on a Worker.** Each site's `wrangler.jsonc` serves `dist/` with its `404.html` pages. A request for a built file runs no code.
+- **One public address.** `workers_dev: false` keeps a site off its `*.workers.dev` address, a second copy without the custom domain; `preview_urls: true` keeps the per-version addresses [hosted previews](../tooling.md#hosted-previews) print.
 - **Deploying** is Cloudflare's Workers Builds, started by deploy hooks from `.github/workflows/deploy.yml` and, for the main and documentation sites, after a release, as [CI](../ci.md#deployments) describes.
 
 ## Tests
