@@ -2,7 +2,7 @@
 title: Plugin de PostCSS
 description: Configuração, o lugar dele antes do postcss-import, uma folha de estilos Sass, Less ou Stylus, as regras de ordem de import que ele impõe e o que ele lê a cada execução.
 order: 5
-source: ebf9da668ced5bdb3f0127f885826fbef11fb0c4
+source: de1e285bf7514ba5c08b5c76e09901f6f19b6f2d
 ---
 
 # Plugin de PostCSS
@@ -191,6 +191,7 @@ As demais interrompem o processamento da folha de estilos:
 - `frisket/postcss: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the working directory.`, ou uma causa mais provável, como em [Solução de problemas](troubleshooting.md#uma-entrada-de-content-não-corresponde-a-nenhum-arquivo);
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;
 - um `@compose` que não pode ser expandido, como `frisket/postcss: src/app.css:4: no source composes "btn"`, que [Compondo classes](composing.md#erros) lista;
+- uma folha de estilos aninhada além de 1.000 níveis, como `frisket/postcss: src/app.css:1002: nests more than 1000 levels deep`, que [Solução de problemas](troubleshooting.md#uma-folha-de-estilos-aninha-níveis-demais) explica;
 - um source que falha, nomeado na mensagem.
 
 ## A seguir

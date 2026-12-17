@@ -224,6 +224,7 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 - `frisket/vite: cannot write to "/home/me/app/node_modules/.vite/frisket/…": permission denied (EACCES); fix that, or set cacheDir to a folder you can write to.`
 - `frisket/vite: a file changed before the plugin read the project; restart Vite.` — a change arrived before startup finished. Restart.
 - `frisket/vite: src/app.css:4: no source composes "btn"` — a `@compose` the plugin cannot expand. [Composing classes](composing.md#errors) lists each message.
+- `frisket/vite: src/app.css:1002: nests more than 1000 levels deep` — a stylesheet nested past 1,000 levels, or a selector past 1,000 parentheses. See [A stylesheet nests too deep](troubleshooting.md#a-stylesheet-nests-too-deep).
 
 A source that fails is named in the message, as described in [The command](command.md#errors).
 

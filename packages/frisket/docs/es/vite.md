@@ -2,7 +2,7 @@
 title: Plugin de Vite
 description: Configuración, cómo se reemplazan los imports, una hoja de estilos Sass, Less o Stylus, la hoja de estilos propia de un source, la actualización en vivo, cómo captar lo que añade un script, vite build --watch y los errores del plugin.
 order: 4
-source: 26f22c30401ed2f4508c5ae1ef269e5b17d19b5c
+source: 672e756f63063f3d209645b0bea964135bb5c689
 ---
 
 # Plugin de Vite
@@ -225,6 +225,7 @@ Cada error empieza por `frisket/vite:`, para que sepas qué plugin detuvo el bui
 - `frisket/vite: cannot write to "/home/me/app/node_modules/.vite/frisket/…": permission denied (EACCES); fix that, or set cacheDir to a folder you can write to.`
 - `frisket/vite: a file changed before the plugin read the project; restart Vite.` — llegó un cambio antes de que terminara el arranque. Reinicia.
 - `frisket/vite: src/app.css:4: no source composes "btn"` — un `@compose` que el plugin no puede expandir. [Componer clases](./composing.md#errores) enumera cada mensaje.
+- `frisket/vite: src/app.css:1002: nests more than 1000 levels deep` — una hoja de estilos anidada más de 1000 niveles, o un selector con más de 1000 paréntesis. Ver [Una hoja de estilos anida demasiados niveles](./troubleshooting.md#una-hoja-de-estilos-anida-demasiados-niveles).
 
 Un source que falla aparece nombrado en el mensaje, como se describe en [El comando](./command.md#errores).
 

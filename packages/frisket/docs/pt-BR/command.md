@@ -2,7 +2,7 @@
 title: O comando
 description: Gere uma folha de estilos reduzida com o frisket build, descubra por que uma regra ficou ou saiu com o frisket why, e teste o que a redução removeu contra o seu HTML gerado com o frisket check.
 order: 3
-source: baef54df9c19aa1c70e6679bb924912363fe52cc
+source: 4fb54c0606d261e39af1ba41394a4a32bfd8fbae
 ---
 
 # O comando
@@ -389,6 +389,7 @@ Toda falha imprime uma linha na saída de erro padrão, começando com `frisket:
 - `./src/app.css: @import "./bsae.css" names no file frisket can find to bundle; fix the path, or install the package it names.` — com `bundle`, um import precisa alcançar um arquivo para ser escrito no lugar dele. Corrija um erro de digitação no caminho, ou instale o pacote, como em `npm install normalize.css`.
 - `src/fonts.css: @import "https://fonts.googleapis.com/css2?family=Inter" would follow the rules of src/base.css in the output, where browsers ignore it; import src/fonts.css before src/base.css.` — com `bundle`, as regras de cada arquivo caem onde estava o import dele, então um import de URL num arquivo importado depois cai depois delas. Importe esse arquivo primeiro, ou mova o `@import` da URL para o topo da primeira folha de estilos. Um erro de condições que nomeia um import desses diz para importar o arquivo externo sem condições, já que uma URL não pode ser listada em `sources`.
 - `./src/app.css:4: no source composes "btn"` — um `@compose` numa folha de estilos `css(file)` que o comando não consegue expandir. [Compondo classes](composing.md#erros) lista cada mensagem.
+- `./src/app.css:1002: nests more than 1000 levels deep` — uma folha de estilos aninhada além de 1.000 níveis, ou um seletor com mais de 1.000 parênteses, gerados por uma ferramenta. Veja [Uma folha de estilos aninha níveis demais](troubleshooting.md#uma-folha-de-estilos-aninha-níveis-demais). Nada é escrito.
 
 **Minificação**
 
