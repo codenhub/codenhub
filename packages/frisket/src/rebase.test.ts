@@ -68,6 +68,17 @@ describe("rebase", () => {
     expect(rebase(`.a{color:red}\n/*# sourceMappingURL=bootstrap.css.map */`, from, to)).toBe(`.a{color:red}\n`);
   });
 
+  it("reads a url() past a long run of whitespace in linear time", () => {
+    for (const space of [" ", "\t", "\n"]) {
+      const spaces = space.repeat(200_000);
+      const start = performance.now();
+      const rebased = rebase(`.a{background:url(${spaces}badge.svg${spaces})}.b{background:url(${spaces}x}`, from, to);
+
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(rebased).toBe(`.a{background:url(../../src/vendor/badge.svg)}.b{background:url(${spaces}x}`);
+    }
+  }, 10_000);
+
   it("leaves a url( inside a string alone", () => {
     const css = `.a:before{content:"url(./a.png)"}`;
 

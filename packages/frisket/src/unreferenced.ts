@@ -32,7 +32,7 @@ export function kindsOf(option: boolean | readonly UnreferencedKind[] | undefine
 // A custom property's name, as `--brand-500`, and a word, as `spin` or `sans`.
 const PROPERTY = /--(?:[\w-]|\\.|\P{ASCII})+/gu;
 const WORD = /(?:[\w-]|\\.|\P{ASCII})+/gu;
-const KEYFRAMES = /^\s*@(?:-[a-z]+-)?keyframes\s+(.+?)\s*$/i;
+const KEYFRAMES = /^\s*@(?:-[a-z]+-)?keyframes(?=\s+.)\s*(?!\s)(.*\S)?\s*$/i;
 const FONT_FACE = /^\s*@font-face\s*$/i;
 const AT_PROPERTY = /^\s*@property\s+(--\S+)\s*$/i;
 
@@ -170,7 +170,7 @@ function collect(nodes: readonly Node[], found: Found, keyframes?: string): void
         declarationsIn(node.text, found, keyframes);
       }
     } else if (KEYFRAMES.test(node.prelude)) {
-      const name = unquote(KEYFRAMES.exec(node.prelude)![1]!);
+      const name = unquote(KEYFRAMES.exec(node.prelude)![1] ?? "");
 
       found.keyframes.add(name);
       collect(parse(node.body), found, name);
@@ -214,7 +214,7 @@ function propertyOf(declaration: string): string | undefined {
 
 function familyOf(body: string): string | undefined {
   for (const part of splitTop(body, ";")) {
-    const match = /^\s*font-family\s*:\s*(.+?)\s*$/is.exec(part);
+    const match = /^\s*font-family\s*:(.+)$/is.exec(part);
 
     if (match !== null) {
       return unquote(match[1]!);
@@ -245,7 +245,7 @@ function without(nodes: readonly Node[], kept: Kept, edits?: Edits, offset = 0, 
     } else if (node.kind === "statement") {
       left.push(inBody ? { ...node, text: declarationsWithout(node.text, kept, edits, offset) } : node);
     } else if (KEYFRAMES.test(node.prelude)) {
-      if (kept.isKeyframes(unquote(KEYFRAMES.exec(node.prelude)![1]!))) {
+      if (kept.isKeyframes(unquote(KEYFRAMES.exec(node.prelude)![1] ?? ""))) {
         left.push(node);
       }
     } else if (FONT_FACE.test(node.prelude)) {

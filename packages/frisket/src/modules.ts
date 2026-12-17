@@ -39,7 +39,7 @@ const SIDE_EFFECT = /(?<![\w$.@])import\s*$/;
 // Before a specifier: a dynamic `import()` or a `require()`, whose object is used in ways not followed.
 const DYNAMIC = /(?<![\w$.@])(?:import|require)\s*\(\s*$/;
 // Before a specifier: `import … from` or `export … from`, with what it binds.
-const FROM = /(?<![\w$.@])(import|export)(\s+type(?![\w$]))?\s*([\w$\s{},*]*?)\s*\bfrom\s*$/;
+const FROM = /(?<![\w$.@])(import|export)(\s+type(?![\w$]))?([\w$\s{},*]*)\bfrom$/;
 const NAMED = /^(?:type\s+)?(?:(["'])(.*)\1|([\w$]+))(?:\s+as\s+([\w$]+))?$/;
 
 /**
@@ -66,7 +66,7 @@ export function readImports<T>(
 
     const at = match.index;
     const before = code.slice(Math.max(0, at - STATEMENT_CHARS), at);
-    const from = FROM.exec(before);
+    const from = FROM.exec(before.trimEnd());
     const add = (read: Set<string> | "all") => addReads(reads, new Map(modules.map((module) => [module, read])));
 
     if (DYNAMIC.test(before)) {
@@ -74,7 +74,8 @@ export function readImports<T>(
     } else if (SIDE_EFFECT.test(before)) {
       add(new Set());
     } else if (from !== null && from[2] === undefined) {
-      const read = from[1] === "export" ? "all" : bindingsOf(from[3]!, (name) => bindings.push({ modules, name }));
+      const read =
+        from[1] === "export" ? "all" : bindingsOf(from[3]!.trim(), (name) => bindings.push({ modules, name }));
 
       statements.push({ start: at - before.length + from.index, end: at + match[0].length });
       add(read);
@@ -159,8 +160,11 @@ function readsOf(
     }
 
     const read =
-      /^\s*!?\s*\??\.\s*([\w$]+)/.exec(after)?.[1] ??
-      /^\s*!?\s*(?:\?\.)?\s*\[\s*(?:(["'])([^"'\\\n]*)\1|`([^`$\\]*)`)\s*\]/.exec(after)?.slice(2).find(Boolean);
+      /^\s*(?!\s)!?\s*\??\.\s*([\w$]+)/.exec(after)?.[1] ??
+      /^\s*(?!\s)!?\s*(?!\s)(?:\?\.)?\s*\[\s*(?:(["'])([^"'\\\n]*)\1|`([^`$\\]*)`)\s*\]/
+        .exec(after)
+        ?.slice(2)
+        .find(Boolean);
 
     if (read !== undefined) {
       names.add(read);
@@ -211,7 +215,7 @@ export interface ModuleRules {
 }
 
 const COMPOSES = /(?:^|[;{}])\s*composes\s*:\s*([^;{}]+)/g;
-const COMPOSES_FROM = /^(.*?)\s+from\s+(?:(["'])(.*)\2|global)$/s;
+const COMPOSES_FROM = /^(.*?)(?<!\s)\s+from\s+(?:(["'])(.*)\2|global)$/s;
 
 /** The rules of a module's tree that keep more than its importers read. */
 export function moduleRulesOf(nodes: readonly Node[]): ModuleRules {

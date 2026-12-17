@@ -547,10 +547,10 @@ function importsOf(root: Root): Import[] {
       return;
     }
 
-    const read = /^(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])(.*?)\3)\s*(.*)$/is.exec(node.params.trim());
+    const read = /^(?:url\((?:\s*(["'])(.*?)\1\s*\)|([^)]*)\))|(["'])(.*?)\4)\s*(.*)$/is.exec(node.params.trim());
 
     if (read !== null) {
-      imports.push({ rule: node, request: read[2] ?? read[4] ?? "", conditions: read[5] ?? "" });
+      imports.push({ rule: node, request: read[2] ?? read[3]?.trim() ?? read[5] ?? "", conditions: read[6] ?? "" });
     }
   });
 

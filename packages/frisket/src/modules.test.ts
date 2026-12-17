@@ -100,6 +100,34 @@ export const C = () => <button className={styles.card}>Don't</button>;`),
     expect(reads(`import type styles from "./Button.module.css";`)).toBeUndefined();
     expect(reads(`const file = "./Button.module.css";`)).toBeUndefined();
   });
+
+  it("reads an import and its uses with whitespace between every part", () => {
+    expect(
+      reads(
+        `import\n  styles ,\t{ ghost }\n  from\n  "./Button.module.css";\nstyles ! . primary; styles\t?.\t[ "wide" ]; const { large } =\n styles ;`,
+      ),
+    ).toEqual(["ghost", "large", "primary", "wide"]);
+  });
+
+  it("reads an import past long runs of whitespace in linear time", () => {
+    for (const space of [" ", "\t", "\n"]) {
+      const unread = `import${space.repeat(1990)}x"./Button.module.css";\n`.repeat(50);
+      const start = performance.now();
+
+      expect(reads(`${unread}import styles from "./Button.module.css";\nstyles.primary;`)).toEqual(["primary"]);
+      expect(performance.now() - start).toBeLessThan(1000);
+    }
+  }, 10_000);
+
+  it("reads the uses of an import past long runs of whitespace in linear time", () => {
+    for (const space of [" ", "\t", "\n"]) {
+      const uses = `const { primary } = styles${space.repeat(200)};\n`.repeat(8000);
+      const start = performance.now();
+
+      expect(reads(`import styles from "./Button.module.css";\n${uses}`)).toEqual(["primary"]);
+      expect(performance.now() - start).toBeLessThan(1000);
+    }
+  }, 10_000);
 });
 
 describe("camelCaseOf", () => {
@@ -124,4 +152,15 @@ describe("moduleRulesOf", () => {
     expect(rules.from).toEqual([{ names: ["x", "y"], specifier: "./other.module.css" }]);
     expect([...rules.globals].toSorted()).toEqual(["left", "q", "right", "top"]);
   });
+
+  it("reads what a class composes from another module past a long run of whitespace in linear time", () => {
+    for (const space of [" ", "\t", "\n"]) {
+      const spaces = space.repeat(200_000);
+      const start = performance.now();
+      const rules = moduleRulesOf(parse(`.a{composes:b${spaces}c from "./other.module.css"}`));
+
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(rules.from).toEqual([{ names: ["b", "c"], specifier: "./other.module.css" }]);
+    }
+  }, 10_000);
 });

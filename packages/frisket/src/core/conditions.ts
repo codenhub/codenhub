@@ -13,7 +13,7 @@ export interface Block {
 /** The blocks `conditions` write, outermost first; none for an import without conditions. */
 export function blocksOf(conditions: string): Block[] {
   let rest = conditions.trim();
-  const layer = /^layer\b(?:\(\s*([^)]*?)\s*\))?\s*/i.exec(rest);
+  const layer = /^layer\b(?:\(([^)]*)\))?\s*/i.exec(rest);
 
   if (layer !== null) {
     rest = rest.slice(layer[0].length);
@@ -38,6 +38,6 @@ export function blocksOf(conditions: string): Block[] {
   return [
     ...(rest === "" ? [] : [{ name: "media", params: rest } as const]),
     ...(supports === undefined ? [] : [{ name: "supports", params: `(${supports})` } as const]),
-    ...(layer === null ? [] : [{ name: "layer", params: layer[1] ?? "" } as const]),
+    ...(layer === null ? [] : [{ name: "layer", params: layer[1]?.trim() ?? "" } as const]),
   ];
 }

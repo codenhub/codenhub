@@ -390,6 +390,51 @@ describe("frisket/postcss: a plain stylesheet", () => {
     expect(all).toBe(`@media screen and (min-width: 40em){@supports (display: grid){@layer{.widget{color:red}}}}`);
   });
 
+  it("reads what an import names and its conditions, with spaces inside url() and layer()", async () => {
+    await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
+    const sources = [cssFile("src/vendor/widgets.css")];
+
+    const { css: quoted } = await run(`@import url( "./vendor/widgets.css" ) layer( base ) print ;`, { sources });
+    const { css: bare } = await run(`@import url(\t./vendor/widgets.css\n) layer(\n) supports(display: grid);`, {
+      sources,
+    });
+
+    expect(quoted).toBe(`@media print{@layer base{.widget{color:red}}}`);
+    expect(bare).toBe(`@supports (display: grid){@layer{.widget{color:red}}}`);
+  });
+
+  it("reads an import's url() past a long run of whitespace in linear time", async () => {
+    await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
+    const sources = [cssFile("src/vendor/widgets.css")];
+
+    for (const space of [" ", "\t", "\n"]) {
+      const spaces = space.repeat(200_000);
+      const start = performance.now();
+      // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
+      const { css } = await run(`@import url("./vendor/widgets.css"${spaces}x);`, { sources });
+
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(css).toBe(`@import url("./vendor/widgets.css"${spaces}x);`);
+    }
+  }, 10_000);
+
+  it("reads an import's layer past long runs of whitespace in linear time", async () => {
+    await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
+    const sources = [cssFile("src/vendor/widgets.css")];
+
+    for (const space of [" ", "\t", "\n"]) {
+      const spaces = space.repeat(200_000);
+      const start = performance.now();
+      // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
+      const { css } = await run(`@import "./vendor/widgets.css" layer(${spaces}vendor${spaces}x${spaces});`, {
+        sources,
+      });
+
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(css).toBe(`@layer vendor${spaces}x{.widget{color:red}}`);
+    }
+  }, 10_000);
+
   it("fails naming an import with conditions around a stylesheet that keeps an @import, which cannot stand in a block", async () => {
     await writeFiles({ "src/vendor/widgets.css": `@import "./reset.css";${WIDGETS}` });
 

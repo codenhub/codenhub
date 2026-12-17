@@ -243,6 +243,42 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
     );
   });
 
+  it.each([
+    [
+      '@import url("a.css") layer(base) supports(display: grid);',
+      "@supports (display: grid) {\n  @layer base {\n    .btn {\n      color: red;\n    }\n  }\n}\n",
+    ],
+    ['@import "a.css" screen ;', "@media screen {\n  .btn {\n    color: red;\n  }\n}\n"],
+    ["@import url( ./a.css ) print\n;", "@media print {\n  .btn {\n    color: red;\n  }\n}\n"],
+  ])("reads what %s names and the conditions it sets", async (statement, wrapped) => {
+    const a = css("src/a.css", { text: ".btn{color:red}.unused{color:blue}" });
+    const app = css("src/app.css", { text: `${statement}.card{padding:0}` });
+    const { css: built } = await build({ sources: [a, app] }, { files });
+
+    expect(built).toBe(`/*! frisket */\n${wrapped}.card {\n  padding: 0;\n}\n`);
+  });
+
+  it("reads an import past long runs of whitespace in linear time", async () => {
+    for (const space of [" ", "\t", "\n"]) {
+      const spaces = space.repeat(200_000);
+      const wrapped = css("src/app.css", {
+        text: `@import url(${spaces}./vendor.css${spaces})${spaces}print${spaces};.card{padding:0}`,
+      });
+      const unread = css("src/app.css", { text: `@import url("./vendor.css"${spaces}x);.card{padding:0}` });
+      const start = performance.now();
+      // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
+      const { css: built } = await build({ sources: [vendor, wrapped] }, { files });
+      // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
+      const { css: left } = await build({ sources: [unread] }, { files });
+
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(built).toBe(
+        "/*! frisket */\n@media print {\n  .btn {\n    color: red;\n  }\n}\n.card {\n  padding: 0;\n}\n",
+      );
+      expect(left).toContain(`@import url("./vendor.css"${spaces}x);`);
+    }
+  }, 10_000);
+
   it("refuses an import after it, which would follow its rules", async () => {
     const app = css("src/app.css", { text: '@import "./vendor.css";@import "./other.css";.card{padding:0}' });
 

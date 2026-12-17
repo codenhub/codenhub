@@ -6,7 +6,7 @@ const STRING = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
    source map comment, or any other string, which is matched so a `url(`
    inside it, as in `content:"url(x)"`, is left alone. */
 const REFERENCE = new RegExp(
-  String.raw`(@import\s*)(${STRING})|url\(\s*(${STRING}|[^)'"\s]*)\s*\)|(\bcomposes\s*:[^;{}"']*?\bfrom\s*)(${STRING})|(\/\*[#@]\s*sourceMappingURL=[^*]*\*\/)|${STRING}`,
+  String.raw`(@import\s*)(${STRING})|url\(\s*(?!\s)(${STRING}|[^)'"\s]*)\s*\)|(\bcomposes\s*:[^;{}"']*?\bfrom\s*)(${STRING})|(\/\*[#@]\s*sourceMappingURL=[^*]*\*\/)|${STRING}`,
   "g",
 );
 // A scheme, as `data:` or `https:`, a path from the root, or a fragment, which mean the same from any folder.

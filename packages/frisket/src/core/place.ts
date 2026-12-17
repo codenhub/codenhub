@@ -16,8 +16,9 @@ import { blocksOf } from "./conditions.ts";
 import type { Paths } from "./paths.ts";
 import { type Source, stylesheetOf } from "./stylesheet.ts";
 
-// An `@import` statement: what it names, by a string or a `url()`, and what follows that, such as `layer(base)`.
-const IMPORT = /^\s*@import\s*(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])(.*?)\3)\s*(.*?)\s*;?\s*$/is;
+/* An `@import` statement, trimmed and without its `;`: what it names, by a
+   string or a `url()`, and what follows that, such as `layer(base)`. */
+const IMPORT = /^@import\s*(?:url\((?:\s*(["'])(.*?)\1\s*\)|([^)]*)\))|(["'])(.*?)\4)\s*(.*)$/is;
 // A statement that may come before an `@import`, or is one.
 const BEFORE_RULES = /^\s*(?:\/\*|@(?:charset|layer|namespace|import)\b|$)/i;
 const SCHEME = /^[a-z][\d+.a-z-]*:/i;
@@ -389,9 +390,13 @@ function importsIn(css: string): { request: string; conditions: string }[] {
   return parse(css)
     .filter((node) => node.kind === "statement" && /^\s*@import\b/i.test(node.text))
     .map((node) => {
-      const match = IMPORT.exec((node as { text: string }).text);
+      const text = (node as { text: string }).text.trim();
+      const match = IMPORT.exec(text.endsWith(";") ? text.slice(0, -1).trimEnd() : text);
 
-      return { request: match === null ? "" : (match[2] ?? match[4] ?? ""), conditions: match?.[5] ?? "" };
+      return {
+        request: match === null ? "" : (match[2] ?? match[3]?.trim() ?? match[5] ?? ""),
+        conditions: match?.[6] ?? "",
+      };
     });
 }
 
