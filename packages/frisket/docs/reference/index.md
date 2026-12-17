@@ -30,6 +30,8 @@ The file is read the first time it is needed, and again after the plugins see it
 
 With `options.text`, that text is the stylesheet, and the file is never read: it need not exist, and still names the source, the imports it replaces, and where its relative paths start.
 
+A Sass, Less, or Stylus file, by its `.scss`, `.sass`, `.less`, `.styl`, or `.stylus` ending, is never read either: the Vite and PostCSS plugins trim the CSS the build compiles from it, and the command and `build()`, which compile nothing, refuse it. It takes no `text`, and a CSS module compiled from one, as `card.module.scss`, is refused.
+
 ### defineConfig
 
 ```ts
@@ -174,11 +176,20 @@ export interface Config {
     readonly dropUnreferenced?: boolean | readonly UnreferencedKind[];
     readonly report?: string;
     readonly output?: string;
+    readonly bundle?: boolean;
     readonly pages?: readonly string[];
 }
 ```
 
-What a configuration file exports, and the plugins take.
+What a configuration file exports, and the plugins take. A key it does not declare fails the build, naming the key.
+
+#### Config › bundle
+
+```ts
+readonly bundle?: boolean;
+```
+
+Whether `frisket build` writes each file an `@import` it keeps reaches, a stylesheet or a package's, in the import's place, so the output imports nothing. A file `sources` does not list is written whole. `--bundle` turns it on too. The plugins ignore it, since Vite and a PostCSS pipeline bundle on their own. Defaults to `false`.
 
 #### Config › content
 

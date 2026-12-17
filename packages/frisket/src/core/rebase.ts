@@ -19,19 +19,25 @@ const DOTTED = /^\.{1,2}[/\\]/;
  * same file. A stylesheet written elsewhere than the one it trims keeps its
  * fonts, images, and imports; a package it imports stays as written, and its source map comment
  * goes, since the map no longer matches. `paths` reads the paths, as `node:path` or `posix`.
+ * `reach` names the file an `@import` of a file reaches instead, as another stylesheet's trimmed copy.
  */
-export function rebase(css: string, from: string, to: string, edits: Edits | undefined, paths: Paths): string {
-  const move = (reference: string): string | undefined => {
+export function rebase(
+  css: string,
+  from: string,
+  to: string,
+  edits: Edits | undefined,
+  paths: Paths,
+  reach?: (file: string) => string | undefined,
+): string {
+  const move = (reference: string, isImport: boolean): string | undefined => {
     if (reference === "" || NOT_RELATIVE.test(reference)) {
       return undefined;
     }
 
     // A query or fragment, as `?v=1` or `#icon`, is no part of the path, and stays as written.
     const suffix = /[?#][\s\S]*$/.exec(reference)?.[0] ?? "";
-    const relative = paths.relative(
-      paths.dirname(to),
-      paths.resolve(paths.dirname(from), reference.slice(0, reference.length - suffix.length)),
-    );
+    const file = paths.resolve(paths.dirname(from), reference.slice(0, reference.length - suffix.length));
+    const relative = paths.relative(paths.dirname(to), (isImport ? reach?.(file) : undefined) ?? file);
 
     // Another drive, which no relative path reaches.
     if (paths.isAbsolute(relative)) {
@@ -73,7 +79,7 @@ export function rebase(css: string, from: string, to: string, edits: Edits | und
           return match;
         }
 
-        const moved = move(specifier);
+        const moved = move(specifier, imported !== undefined);
 
         return moved === undefined
           ? match
@@ -85,20 +91,59 @@ export function rebase(css: string, from: string, to: string, edits: Edits | und
 
         // Workaround for codenhub/codenhub#1053: the example below names no quoted specifier, which `hub check` reads as an import.
         // An `@import` by `url()` names a package as its quoted form does, as for a path into `bootstrap`.
-        if (/@import\s*$/.test(css.slice(Math.max(0, offset - 16), offset)) && isPackage(reference, from, paths)) {
+        const isImport = /@import\s*$/.test(css.slice(Math.max(0, offset - 16), offset));
+
+        if (isImport && isPackage(reference, from, paths)) {
           return match;
         }
 
-        const moved = move(reference);
+        const moved = move(reference, isImport);
 
         if (moved === undefined) {
           return match;
         }
 
-        return rewrite(`url(${isQuoted || /[\s"'()\\]/.test(moved) ? quote(moved) : moved})`);
+        return rewrite(urlOf(moved, isQuoted));
       }
 
       return match;
+    },
+  );
+}
+
+/**
+ * Returns `css` with each relative path a `url()` names, outside an `@import`, replaced by what
+ * `move` returns for it, the path without its query or fragment, which stay as written. A path
+ * `move` returns nothing for stays.
+ */
+export function moveUrls(css: string, move: (path: string) => string | undefined): string {
+  return css.replace(
+    REFERENCE,
+    (
+      match,
+      _importAt: string,
+      _imported: string | undefined,
+      url: string | undefined,
+      _composesAt: string,
+      _composed: string | undefined,
+      _annotation: string | undefined,
+      offset: number,
+    ) => {
+      if (url === undefined || /@import\s*$/.test(css.slice(Math.max(0, offset - 16), offset))) {
+        return match;
+      }
+
+      const isQuoted = url.startsWith('"') || url.startsWith("'");
+      const reference = isQuoted ? unquote(url) : url;
+
+      if (reference === "" || NOT_RELATIVE.test(reference)) {
+        return match;
+      }
+
+      const suffix = /[?#][\s\S]*$/.exec(reference)?.[0] ?? "";
+      const moved = move(reference.slice(0, reference.length - suffix.length));
+
+      return moved === undefined ? match : urlOf(`${moved}${suffix}`, isQuoted);
     },
   );
 }
@@ -122,6 +167,10 @@ function isPackage(specifier: string, from: string, paths: Paths): boolean {
 
   // As Vite and `postcss-import` add `.css` to an import without an extension.
   return !paths.isFile(beside) && !(!/\.[^/\\]+$/.test(path) && paths.isFile(`${beside}.css`));
+}
+
+function urlOf(reference: string, isQuoted: boolean): string {
+  return `url(${isQuoted || /[\s"'()\\]/.test(reference) ? quote(reference) : reference})`;
 }
 
 function unquote(text: string): string {

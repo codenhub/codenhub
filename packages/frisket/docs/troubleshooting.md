@@ -6,13 +6,13 @@ order: 8
 
 # Troubleshooting
 
-Something shipped that should not have, or did not ship that should. This page starts from the symptom and works back to the cause. Each route's own page lists its error messages in full: [the command](command.md#errors), [the Vite plugin](vite.md#errors), and [the PostCSS plugin](postcss.md#errors).
+Something shipped that should not have, or did not ship that should. This page starts from the symptom and works back to the cause, since the symptom is what you have. Each route's own page lists its error messages in full: [the command](command.md#errors), [the Vite plugin](vite.md#errors), and [the PostCSS plugin](postcss.md#errors).
 
 ## A class has no rule
 
 Start with [`frisket why .card`](command.md#why-a-rule-stayed-or-went), giving it the same config, stylesheets and content as your build. It shows who claimed the class and what each dropped selector lacked. If the rule never made it that far, check, in order:
 
-1. **Is the file read?** The command reads only the files `--content` and `content` name; a template folder you forgot is invisible to it. The plugins read the project root but skip what `.gitignore` excludes, `node_modules`, stylesheets, and everything outside the root. Add the file or its folder to `content`. [Finding classes](finding-classes.md#the-routes-read-different-files) lists every rule.
+1. **Is the file read?** The command reads only the files `--content` and `content` name, or the whole project when they name none; a template folder you forgot is invisible to it. The plugins read the project root but skip what `.gitignore` excludes, `node_modules`, stylesheets, and everything outside the root. Add the file or its folder to `content`. [Finding classes](finding-classes.md#the-routes-read-different-files) lists every rule.
 2. **Is the name written out whole?** A class assembled at runtime, such as `` `btn-${size}` ``, is never found, because `frisket` reads text and runs nothing. The build says so when it sees such code, as [Finding classes](finding-classes.md#names-built-at-runtime) shows, and `frisket why .btn-lg` names the file. Name the sizes in [`keep`](configuration.md#keep), as `keep: [".btn-{sm,lg}"]`, or write each full name in your files.
 3. **Is the source in `sources`?** Installing a package does nothing until the configuration lists its source.
 4. **Is it a variant `css(file)` cannot write?** `md:card` gets a rule from a plain stylesheet only when that stylesheet compiles `.md\:card` itself. [Configuration](configuration.md#what-it-does-not-do) explains why.
@@ -48,7 +48,7 @@ Start with [`frisket why .card`](command.md#why-a-rule-stayed-or-went) with your
 - **A copy of a package's stylesheet is read.** A copy the source does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or leave it out with a `!` entry, as `"!vendor/**"`.
 - **The rule needs nothing `frisket` checks.** `body`, `:root`, `[open]`, `@font-face`, `@keyframes`, and `@property` always stay, since every page has a body and a root, and the browser sets `open` itself.
 - **A class inside `:not()` or `:where()`.** `.card:not(.flush)` needs only `card`. A rule is dropped only when a class it requires is missing.
-- **The import misses the source.** Import a package by the name its source replaces, as `@codenhub/styles` or, for a Sass `pkg:` URL, a plain `@use "@codenhub/styles"`. A path into its `dist/` folder misses it. For `css(file)`, check that the import reaches that same file. If PostCSS processes the file directly, pass its path as `from` so the plugin can match it.
+- **The import misses the source.** Import a package by the name its source replaces, as `@codenhub/styles`. A path into its `dist/` folder misses it. Under PostCSS, Sass compiles in what a `@use` loads before the plugin runs, so list your Sass file itself, or write a plain CSS `@import` with `.css` there, as [the PostCSS plugin](postcss.md#which-imports-it-replaces) explains. For `css(file)`, check that the import reaches that same file. If PostCSS processes the file directly, pass its path as `from` so the plugin can match it.
 
 ## A listed stylesheet ships whole under Vite
 
@@ -58,19 +58,73 @@ frisket/vite: no import reached node_modules/bootstrap/dist/css/bootstrap.css, s
 
 The plugin trims the file `sources` lists and nothing else. An import of `bootstrap.min.css` with `bootstrap.css` listed reaches another file, which ships whole. Import the file you list, and let Vite minify it. If nothing imports the stylesheet at all, it was never part of the build: remove it from `sources`. [The Vite plugin](vite.md#when-no-import-reaches-a-listed-stylesheet) has the rest. Under PostCSS, the same import ships whole without a warning, so check which file the stylesheet imports.
 
+```text
+frisket/vite: no import reached src/scss/_buttons.scss, so nothing was trimmed for it; list the stylesheet a script or page imports, which Sass, Less, or Stylus compiles the files it uses into.
+```
+
+A Sass partial is compiled into the stylesheet that `@use`s it, and only that stylesheet reaches Vite. List the stylesheet your script or page imports, as `src/styles.scss`, in place of the partial.
+
+## A build says nothing was trimmed
+
+```text
+frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in sources.
+```
+
+With no `sources`, the plugins trim the stylesheets of your project an import reaches, and this build reached none. Look at how the stylesheet arrives:
+
+- **It comes from a package,** as Bootstrap's does. A package's stylesheet is trimmed only once listed: add it to `sources` by its path, as `"./node_modules/bootstrap/dist/css/bootstrap.css"`.
+- **It sits in `public/`,** which Vite copies as it is, without an import. Move it beside your scripts and import it, as `import "./app.css";`.
+- **It is Sass, Less, or Stylus.** With no `sources`, only a `.css` file is trimmed. List your stylesheet, as `sources: [css("./src/app.scss")]`, and the plugin trims the CSS it compiles to, as [A Sass, Less, or Stylus stylesheet](configuration.md#a-sass-less-or-stylus-stylesheet) describes.
+
+PostCSS never learns that a build ended, so it says `the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.` only when the folder it runs in holds no `.css` file, leaving out `node_modules` and what `.gitignore` excludes. Run the build from the project root, or list the stylesheet.
+
 ## A stylesheet in sources is refused or cannot be read
 
 ```text
-css(./src/app.scss): frisket trims CSS, so it lists the compiled .css file in place of the stylesheet it compiles from.
+css(./src/app.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.
 ```
 
-`sources` lists CSS. A Sass, Less, or Stylus file is refused, since its own syntax would be read as CSS. List the `.css` file it compiles to, or the package's compiled stylesheet, as [Configuration](configuration.md#a-stylesheet-of-your-own-cssfile) explains.
+The command and `build()` read a stylesheet as it is on disk, and a Sass, Less, or Stylus file is not CSS until your build compiles it. List the `.css` file it compiles to, or the package's compiled stylesheet. Or keep the file and run the [Vite](vite.md#a-sass-less-or-stylus-stylesheet) or [PostCSS](postcss.md#a-sass-less-or-stylus-stylesheet) plugin, which trims the CSS your build compiles from it.
+
+```text
+css(./src/card.module.scss): frisket trims a CSS module only as a .module.css file; leave this one out of sources, and it ships whole.
+```
+
+The step that compiles a CSS module written in Sass, Less, or Stylus also renames its classes, before any plugin sees them. Leave it out of `sources`.
+
+```text
+css(./src/app.scss): text is CSS, so it names a .css file; the CSS of a Sass, Less, or Stylus file is the one its build compiles.
+```
+
+`css(file, { text })` takes CSS. Name the stylesheet held in memory by a `.css` file, as `css("./src/app.css", { text })`.
 
 ```text
 cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …
 ```
 
 A path in `sources` is read from the working directory, not resolved as a package name. Write it from the project root, starting with `./node_modules/`.
+
+## A config lists no sources
+
+```text
+frisket.config.mjs lists no sources, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.
+```
+
+The command found no stylesheet to trim: the config's `sources` is missing or empty, none was named after `build`, and no page it read links a `.css` file of the project by a written-out path. A link written with template code, as Django's `{% static 'app.css' %}`, names no file the command can find, nor does a page it does not read, outside `content`. Name the stylesheet your layout links, and add `--bundle` to trim the stylesheets of your project it imports as well. A package's stylesheet is trimmed only once listed in `sources`, as [With no sources](configuration.md#with-no-sources) explains. `build()` and `frisket/browser` fail with `build() lists no sources` instead, since nothing names them a stylesheet: pass `sources`.
+
+## The command will not build what a page links
+
+```text
+the stylesheets the project's pages link need a folder to be written to; name it, as in frisket build -o dist.
+```
+
+With no stylesheet named and no `sources`, the command builds each stylesheet your pages link, each to its own file, so `-o` names the folder that holds them, as `-o dist`, rather than one file. Set `output` in the configuration to that folder to stop passing it.
+
+```text
+--report names one file, and the project's pages link 2 stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle.
+```
+
+A report covers one stylesheet, and your pages link several. Name the stylesheet to report on after `build`, or give each its own config, with its own `report`, in [a list of configs](configuration.md#several-stylesheets).
 
 ## A plugin refuses the config file
 
@@ -79,6 +133,32 @@ A path in `sources` is read from the working directory, not resolved as a packag
 - **`exports a list of configs, which only the frisket command builds`.** A plugin trims one set of stylesheets, so it takes one config. Pass the one it is for, as `frisket(configs[0])`, or export one object. [Several stylesheets](configuration.md#several-stylesheets) explains the list.
 - **`cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead`.** The Vite plugin loads the file at once, as `require` does, which a file with a top-level `await` refuses. Import the config in `vite.config.mjs` and pass it, as `frisket(config)`.
 - **`no frisket.config.js, … in /home/me/app`.** The build runs from another folder, or the file is not written yet. Run from the project root, or pass the config.
+
+## A key in the config is unknown
+
+```text
+frisket: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?
+```
+
+Every route, the command, `build()`, and both plugins, stops on a key the configuration does not hold, rather than ignore it: a misspelled `keep` would keep nothing, and a misspelled `dropUnreferenced` would drop nothing, both without a word. Rename the key to the one the message suggests. It suggests one that differs only in case, as `Content`, or by a letter or two, as `dropUnrefrenced`. When none is close, the message lists every key a config holds instead.
+
+`guard` is not one of them, and the message says where it goes instead: it is the Vite plugin's own option and goes in its second argument, as `frisket(config, { guard: false })`, since the command and the PostCSS plugin have no use for it.
+
+## A keep entry is refused
+
+```text
+frisket: frisket.config.mjs: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …
+```
+
+A [`keep`](configuration.md#keep) entry is one name a file could show: an element, a class, an id, an attribute without a value, or a custom property, as `"table"`, `".prose"`, `"#app"`, `"[data-theme]"`, or `"--brand"`. A whole selector such as `"table td"` names two, so write each as its own entry, or `".prose *"` to keep everything inside `.prose`.
+
+[`--keep`](command.md#options) takes the same entries, and its message starts `--keep: keep holds`. It refuses a pattern:
+
+```text
+frisket: --keep "/^modal-/" is a pattern, which the command line cannot give; …
+```
+
+The shell hands `frisket` text, which `keep` would read as a name. Name each class instead, with braces for several, as `--keep ".modal-{open,backdrop}"`, or put the pattern in the config's `keep`, as `keep: [/^modal-/]`.
 
 ## A content entry matches no file
 
@@ -114,17 +194,40 @@ A [keep comment](configuration.md#keeping-a-rule-from-its-stylesheet) start and 
 
 The build continues, and the notice reaches you as for [a block never closed](#a-block-is-never-closed): on stderr from the command, in `notices` from `build()`, as a Vite warning, or in PostCSS's `result.warnings()`.
 
+## `@compose` refuses a variant
+
+```text
+frisket/vite: src/app.css:4: no source gives the variant "sm" in "sm:primary"
+frisket/vite: src/app.css:4: @compose takes one variant per class, not "md:hover:btn"
+```
+
+A class inside `@compose` takes the variants your sources list in their `variants` table, one per class. For the first, check the spelling, and that the source that lists `sm` is in `sources`: a [`css(file)`](configuration.md#a-stylesheet-of-your-own-cssfile) stylesheet lists none. For the second, compose `hover:btn` into a class of its own and compose that one under `md`. [Composing classes](composing.md#errors) lists every `@compose` error.
+
 ## The command will not write the output
 
 `holds something this command did not write` means the file at `--output` does not start with the head `frisket build` or `chs build` writes, and is not empty. The command will not replace a file it cannot tell is a build, so a mistyped path never wipes a template. If it is an old build, such as `chi build`'s output, which has no head, delete or move it once.
 
 ## An import is ignored or refused under PostCSS
 
-`follows @import …, which frisket replaces with rules` and `has conditions (…), which frisket cannot keep` are the plugin protecting you from CSS's own rule that an `@import` after a rule is silently ignored. [PostCSS plugin](postcss.md#the-import-order-rules) shows each with its fix: move the other import above, and drop the condition.
+`follows @import …, which frisket replaces with rules` and `has conditions (…), which frisket cannot keep` are the plugin protecting you from CSS's own rule that an `@import` after a rule is silently ignored. [PostCSS plugin](postcss.md#the-import-order-rules) shows each with its fix: move the other import above, and drop the condition from a package's import.
 
-## An error names a file the plugin cannot read
+`which frisket cannot write around the @import "…"` means a listed stylesheet you import with a condition, such as `layer(vendor)`, starts with an `@import` of its own, which would land inside `@layer vendor { … }`, where browsers ignore it. On the command, list that file in `sources` too, so its rules go there instead. On PostCSS, import the stylesheet plainly, or import the file it imports yourself, above it, with the same condition.
 
-`cannot read "…" (EACCES); fix its permissions or add it to .gitignore.` The plugins read the whole project, so an unreadable file anywhere in it, such as a database volume or a socket a container left behind, stops the build rather than leave its classes out silently. Fix its permissions, or add it to `.gitignore` so it is not read. For a `content` file the advice is to remove it from `content`, and for an unreadable `.gitignore`, which is read before any rule applies, to remove the file.
+## A bundle stops at an import
+
+`names no file frisket can find to bundle` means that with [`bundle`](configuration.md#bundle) on, an `@import` reaches nothing on disk, and the command won't write a stylesheet whose import would 404. Check the path, which is relative to the stylesheet that holds the import, or install the package it names. An import of a URL, as `https://…`, or of a path from your site's root, as `/print.css`, is never looked for, so it isn't the one failing.
+
+`would follow the rules of src/base.css in the output … import src/fonts.css before src/base.css` means a file the bundle writes in holds an `@import` of a URL, and the files imported before it bring their rules first, so the browser would skip it. Import the file that holds it first, or move the URL's `@import` to the top of your first stylesheet. With a condition on the outer import, as `@import "./fonts.css" print`, the URL's import would land inside `@media print { … }`, where browsers ignore it too: import that file plainly.
+
+## A copy in assets/ is refused
+
+`cannot copy src/img/dot.png to static/assets/dot-1a2b3c4d.png: a file there holds other bytes` means that with [`bundle`](configuration.md#bundle) on, a file a `url()` names would be copied over a different file already in `assets/` beside the output. A copy is named by its bytes, so an old copy never clashes with a new one: the file there was written by something else, or edited after the build copied it. The command never replaces it, since it may be yours, and writes nothing. Move or rename that file, or delete it if you know it's an old copy.
+
+`url() names src/img/missing.png, which is no file, so the bundle leaves it as written` is a notice, not a failure: the path is rewritten to reach the same place from the output, and nothing is copied. That's right when your server serves the path from somewhere else, as a folder Django's `collectstatic` gathers; otherwise fix the path in the stylesheet.
+
+## An error names a file frisket cannot read
+
+`cannot read "…" (EACCES); fix its permissions or add it to .gitignore.` The plugins read the whole project, and so does the command when no `content` names its files, so an unreadable file anywhere in it, such as a database volume or a socket a container left behind, stops the build rather than leave its classes out silently. Fix its permissions, or add it to `.gitignore` so it is not read. For a `content` file the advice is to remove it from `content`, and for an unreadable `.gitignore`, which is read before any rule applies, to remove the file.
 
 ## Node.js is too old
 

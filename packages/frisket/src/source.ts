@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { findFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
@@ -45,6 +45,11 @@ export interface CssOptions {
  *
  * With `options.text`, that text is the stylesheet, and the file is never read: it need not exist,
  * and still names the source, the imports it replaces, and where its relative paths start.
+ *
+ * A Sass, Less, or Stylus file, by its `.scss`, `.sass`, `.less`, `.styl`, or `.stylus` ending, is
+ * never read either: the Vite and PostCSS plugins trim the CSS the build compiles from it, and the
+ * command and `build()`, which compile nothing, refuse it. It takes no `text`, and a CSS module
+ * compiled from one, as `card.module.scss`, is refused.
  */
 export function css(file: string, options: CssOptions = {}): Source {
   const given = options.text;
@@ -52,37 +57,75 @@ export function css(file: string, options: CssOptions = {}): Source {
   if (given !== undefined && typeof given !== "string") {
     throw new TypeError(`css(${file}): text is not a string.`);
   }
-  // Their imports and nesting are unknown to the trim, which would otherwise read the file as CSS and keep it whole.
+  // Its source is never read as CSS, which its imports, variables, and nesting are not.
   if (PREPROCESSED.test(file)) {
-    throw new Error(
-      `css(${file}): frisket trims CSS, so it lists the compiled .css file in place of the stylesheet it compiles from.`,
-    );
+    if (/\.module\.[^.]+$/i.test(file)) {
+      throw new Error(
+        `css(${file}): frisket trims a CSS module only as a .module.css file; leave this one out of sources, and it ships whole.`,
+      );
+    }
+    if (given !== undefined) {
+      throw new Error(
+        `css(${file}): text is CSS, so it names a .css file; the CSS of a Sass, Less, or Stylus file is the one its build compiles.`,
+      );
+    }
+
+    return checkedBy(stylesheet(file, path.resolve(file), undefined, NODE_PATHS), () => {
+      try {
+        closeSync(openSync(path.resolve(file), "r"));
+      } catch (error) {
+        throw cannotRead(file, error);
+      }
+    });
+  }
+  if (given !== undefined) {
+    return stylesheet(file, path.resolve(file), () => given, NODE_PATHS);
   }
 
-  return stylesheet(
-    file,
-    path.resolve(file),
-    () => {
-      if (given !== undefined) {
-        return given;
-      }
-      try {
-        return readFileSync(path.resolve(file), "utf8");
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        const hint =
-          isBare(file) && !existsSync(path.resolve(file))
-            ? `; a package's stylesheet is listed by its path, as "./node_modules/${file}"`
-            : "";
+  const read = (): string => {
+    try {
+      return readFileSync(path.resolve(file), "utf8");
+    } catch (error) {
+      throw cannotRead(file, error);
+    }
+  };
 
-        throw new Error(`cannot read ${file}${hint}: ${reason}`, { cause: error });
-      }
-    },
-    NODE_PATHS,
-  );
+  return checkedBy(stylesheet(file, path.resolve(file), read, NODE_PATHS), read);
 }
 
 const PREPROCESSED = /\.(?:scss|sass|less|styl|stylus)$/i;
+
+// How each `css()` source fails when its file cannot be read: every one but `css(file, { text })`, which reads none.
+const checks = new WeakMap<Source, () => unknown>();
+
+function checkedBy(source: Source, check: () => unknown): Source {
+  checks.set(source, check);
+
+  return source;
+}
+
+/* The failure for `file`, a path in `sources`, that cannot be read, which
+   names the path to list for a package's stylesheet named by its package. */
+function cannotRead(file: string, error: unknown): Error {
+  const reason = error instanceof Error ? error.message : String(error);
+  const hint =
+    isBare(file) && !existsSync(path.resolve(file))
+      ? `; a package's stylesheet is listed by its path, as "./node_modules/${file}"`
+      : "";
+
+  return new Error(`cannot read ${file}${hint}: ${reason}`, { cause: error });
+}
+
+/**
+ * Fails as reading it does for the first `css()` source in `sources` whose file cannot be read. A
+ * `.css` file is read as its source reads it, and a Sass, Less, or Stylus one, which no source
+ * reads, is opened. `css(file, { text })` and a package's source read no file, so they pass.
+ */
+export function assertReadable(sources: readonly Source[]): void {
+  for (const source of sources) {
+    checks.get(source)?.();
+  }
+}
 
 /* A path that names neither a folder relative to this one nor the root, as a package's name does. */
 function isBare(file: string): boolean {

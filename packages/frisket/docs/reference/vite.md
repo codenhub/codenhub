@@ -27,7 +27,7 @@ In `vite dev`, it also watches each page for an element that matches a selector 
 
 **Returns** — The plugins to add to Vite's `plugins`, as one entry.
 
-**Throws** — Error when Node.js is older than 24, or when `config` lists no sources or a `content` that is not an array of non-empty strings, or when `options` is not an object or its `guard` is not a boolean. Vite's start or build fails instead for a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a stylesheet it cannot write; a stylesheet fails to load for a `@compose` it cannot expand. Without `config`, it also throws when the working directory has no config file, when the file exports a list of configs, which only the command builds, or when the file awaits at its top level.
+**Throws** — Error when Node.js is older than 24, or when `config` holds a key no configuration has or a `content` that is not an array of non-empty strings, or when `options` is not an object or its `guard` is not a boolean. Vite's start or build fails instead for a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a stylesheet it cannot write; a stylesheet fails to load for a `@compose` it cannot expand. Without `config`, it also throws when the working directory has no config file, when the file exports a list of configs, which only the command builds, or when the file awaits at its top level.
 
 Also exported as `default`.
 

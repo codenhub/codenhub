@@ -96,6 +96,11 @@ export async function build(config: Config, options: BuildOptions): Promise<Buil
       "build(): content in the config names files to read, which the browser cannot; pass their text as files.",
     );
   }
+  if (checked.bundle === true) {
+    throw new TypeError(
+      "build(): bundle in the config reads the files the stylesheets import, which the browser cannot; list each as a source, as css(file, { text }).",
+    );
+  }
   if (files === undefined) {
     throw new TypeError(`build(): files is required in the browser; ${LIST_FILES}`);
   }

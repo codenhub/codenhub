@@ -8,7 +8,7 @@ import type { RemovedSelector } from "../check.ts";
 import { type Claims, cssOf, foundIn } from "../claims.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import type { Positions } from "../positions.ts";
-import { rebase } from "../rebase.ts";
+import { fileOf, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, writeReport } from "../report.ts";
 import type { Kept } from "../savings.ts";
 import { loadStylesheets, type Source, stylesheetOf } from "../source.ts";
@@ -44,8 +44,18 @@ export interface Written {
   modules: string[];
 }
 
-// A stylesheet a write produces: a file an import resolves to, or an own module's CSS.
-type Target = { file: string; css: string; from?: string; positions?: Positions } | { id: string; css: string };
+/** The CSS a stylesheet compiled from Sass, Less, or Stylus was trimmed to, mapped to the CSS compiled when Vite maps it. */
+export interface Trimmed {
+  css: string;
+  positions?: Positions;
+}
+
+/* A stylesheet a write produces: a file an import resolves to, an own module's
+   CSS, or the CSS a stylesheet compiled from Sass, Less, or Stylus is trimmed to. */
+type Target =
+  | { file: string; css: string; from?: string; positions?: Positions }
+  | { id: string; css: string }
+  | { compiled: Source; css: string; positions?: Positions };
 
 interface BuilderOptions {
   warn: (notice: string) => void;
@@ -92,6 +102,12 @@ export class Builder {
   readonly #warned = new Set<string>();
   // The classes under a variant no source claims that the last write found, as `md:btn-save`.
   #forms: string | undefined;
+  // Of each stylesheet compiled from Sass, Less, or Stylus: the CSS Vite last compiled, its file as Vite names it, and the CSS last trimmed.
+  readonly #compiledText = new Map<Source, string>();
+  readonly #compiledFiles = new Map<Source, string>();
+  readonly #trimmed = new Map<Source, Trimmed>();
+  // The listed sources each source's copies import, which reach the page wherever that source does.
+  readonly #imported = new Map<Source, Set<Source>>();
 
   private constructor(options: BuilderOptions) {
     this.#options = options;
@@ -150,6 +166,28 @@ export class Builder {
     });
   }
 
+  /**
+   * The CSS Vite compiled `file`, the stylesheet of `source`, to, trimmed, and what else that
+   * rewrote: CSS that differs from the last is read again, with the classes it claims.
+   */
+  async compiled(source: Source, file: string, css: string): Promise<{ trimmed: Trimmed; written: Written }> {
+    const { claims, scan } = this.#options;
+    const written = await this.#enqueue(async () => {
+      this.#compiledFiles.set(source, file);
+      if (this.#compiledText.get(source) === css) {
+        return false;
+      }
+      await stylesheetOf(source)!.load(claims.sources, this.#options.warn, css);
+      this.#compiledText.set(source, css);
+      this.#writtenFor.delete(source);
+      claims.forget();
+
+      return scan.scanAll({ isStartup: false });
+    });
+
+    return { trimmed: this.#trimmed.get(source)!, written };
+  }
+
   // What reading every file again rewrote, which finds a file created where nothing watches.
   rescan(): Promise<Written> {
     return this.#enqueue(() => this.#options.scan.scanAll({ isStartup: false }));
@@ -166,6 +204,20 @@ export class Builder {
 
   files(): string[] {
     return this.#options.scan.files();
+  }
+
+  /** `sources`, and every listed source their copies import, at any depth. */
+  withImported(sources: Iterable<Source>): Set<Source> {
+    const reached = new Set(sources);
+
+    // A set's loop visits what is added to it during the loop.
+    for (const source of reached) {
+      for (const imported of this.#imported.get(source) ?? []) {
+        reached.add(imported);
+      }
+    }
+
+    return reached;
   }
 
   // The classes the project's files show, the composed ones under a variant among them.
@@ -227,6 +279,22 @@ export class Builder {
 
     const roles = foundIn(names, scan.patterns(), scan.inside());
     const isStale = (source: Source): boolean => !isSame(this.#writtenFor.get(source), found.get(source)!);
+    /* A copy's import of another listed stylesheet names that one's copy in the same folder,
+       since Vite inlines a CSS file's imports from disk, past every plugin. */
+    const reach =
+      (source: Source, copy: string) =>
+      (file: string): string | undefined => {
+        const real = fileOf(file);
+        const reached = imports.find(
+          (each) => each.from !== undefined && each.from === real && path.dirname(each.file) === path.dirname(copy),
+        );
+
+        if (reached !== undefined) {
+          this.#imported.get(source)?.add(reached.source);
+        }
+
+        return reached?.file;
+      };
     /* With `dropUnreferenced`, what one source declares another may read, so every
        source is written again when one is. */
     const stale = claims.isMentioning
@@ -239,6 +307,7 @@ export class Builder {
     const results = await Promise.allSettled(
       stale.map(async (source) => {
         this.#writtenFor.delete(source);
+        this.#imported.set(source, new Set());
 
         const classes = found.get(source)!;
         const targets: Target[] = [];
@@ -252,6 +321,15 @@ export class Builder {
             }
           : collect;
 
+        if (stylesheetOf(source)?.isCompiled === true) {
+          const positions = this.#options.maps ? stylesheetOf(source)!.positions() : undefined;
+
+          targets.push({
+            compiled: source,
+            positions,
+            css: await cssOf(source, classes, roles, undefined, onDrop, positions),
+          });
+        }
         for (const { specifier, file, from } of imports.filter((replaced) => replaced.source === source)) {
           const sheet = this.#options.maps ? stylesheetOf(source) : undefined;
           const positions = sheet?.positions();
@@ -262,7 +340,7 @@ export class Builder {
             file,
             from: sheet?.file,
             positions,
-            css: from === undefined ? css : rebase(css, from, file, positions?.pass()),
+            css: from === undefined ? css : rebase(css, from, file, positions?.pass(), reach(source, file)),
           });
         }
         for (const { id } of modules.filter((own) => own.source === source)) {
@@ -289,7 +367,7 @@ export class Builder {
         names,
         scan.patterns(),
         kinds,
-        targets.map((target) => ("file" in target ? target.positions : undefined)),
+        targets.map((target) => ("id" in target ? undefined : target.positions)),
       );
 
       for (const [index, target] of targets.entries()) {
@@ -312,6 +390,14 @@ export class Builder {
         if (await writeIfChanged(target.file, target.css)) {
           this.#changed.files.push(target.file);
         }
+      } else if ("compiled" in target) {
+        const file = this.#compiledFiles.get(target.compiled);
+
+        // Vite compiles it again for its module to update.
+        if (file !== undefined && this.#trimmed.get(target.compiled)?.css !== target.css) {
+          this.#changed.files.push(file);
+        }
+        this.#trimmed.set(target.compiled, { css: target.css, positions: target.positions });
       } else if (this.#moduleCss.get(target.id) !== target.css) {
         this.#moduleCss.set(target.id, target.css);
         this.#changed.modules.push(target.id);
@@ -330,7 +416,10 @@ export class Builder {
         // The stylesheet before the trim, its paths rewritten as the first copy's are, as the command measures it.
         const replaced = imports.find((each) => each.source === source);
         const untrimmed = sheet.untrimmed();
-        const before = replaced?.from === undefined ? untrimmed : rebase(untrimmed, replaced.from, replaced.file);
+        const before =
+          replaced?.from === undefined
+            ? untrimmed
+            : rebase(untrimmed, replaced.from, replaced.file, undefined, reach(source, replaced.file));
 
         this.#kept.set(source, {
           file: sheet.file,
@@ -388,11 +477,13 @@ function isSame(before: ReadonlySet<string> | undefined, after: ReadonlySet<stri
   return before !== undefined && before.size === after.size && [...after].every((name) => before.has(name));
 }
 
-// Whether `file`, a path the scan names, is the stylesheet `source` reads, by the path the system resolves.
+/* Whether `file`, a path the scan names, is the stylesheet `source` reads, by
+   the path the system resolves. One compiled from Sass, Less, or Stylus reads
+   the CSS Vite compiles instead, so its file is read as any other. */
 function isStylesheetOf(source: Source, file: string): boolean {
-  const stylesheet = stylesheetOf(source)?.file;
+  const stylesheet = stylesheetOf(source);
 
-  return stylesheet !== undefined && realPathOf(stylesheet) === realPathOf(file);
+  return stylesheet !== undefined && !stylesheet.isCompiled && realPathOf(stylesheet.file) === realPathOf(file);
 }
 
 function realPathOf(file: string): string {

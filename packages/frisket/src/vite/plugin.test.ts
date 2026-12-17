@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { NodePackageImporter } from "sass";
 import type * as Vite from "vite";
 import type { InlineConfig, Logger, Plugin, ViteDevServer } from "vite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -217,6 +218,21 @@ describe("frisket/vite: an import a source replaces", () => {
 
     expect(css).not.toContain("table{");
     expect(css).toContain("button{color:teal}");
+  });
+
+  it("resolves a Sass pkg: URL of the package's name to the CSS the source writes", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<button class="btn">Save</button>`),
+      "main.js": `import "./app.scss";\n`,
+      "app.scss": `@use "pkg:fixture-kit";\n`,
+    });
+
+    const { css } = await build(undefined, {
+      css: { preprocessorOptions: { scss: { importers: [new NodePackageImporter(project)] } } },
+    });
+
+    expect(hasRuleFor(css, "btn")).toBe(true);
+    expect(hasRuleFor(css, "card")).toBe(false);
   });
 
   it("keeps what keep names though no file shows it", async () => {
@@ -517,6 +533,33 @@ describe("frisket/vite: a plain stylesheet", () => {
     expect(hasRuleFor(css, "gadget")).toBe(false);
   });
 
+  it("is trimmed where another listed stylesheet imports it", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget card">Hi</p>`, "/src/main.js"),
+      "src/main.js": `import "./app.css";\n`,
+      "src/app.css": `@import "./vendor/widgets.css";.card{margin:0}.unused{margin:1px}`,
+      "src/vendor/widgets.css": WIDGETS,
+    });
+
+    const infos: string[] = [];
+    const warnings: string[] = [];
+    const logger = collectingLogger(warnings);
+    const { css } = await build([cssFile("src/vendor/widgets.css"), cssFile("src/app.css")], {
+      customLogger: { ...logger, info: (message) => infos.push(message) },
+    });
+
+    expect(hasRuleFor(css, "widget")).toBe(true);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+    expect(hasRuleFor(css, "card")).toBe(true);
+    expect(hasRuleFor(css, "unused")).toBe(false);
+    // It reached the page through app.css's copy, which imports its copy.
+    expect(warnings).toEqual([]);
+    expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([
+      `frisket/vite: ${path.join("src", "vendor", "widgets.css")}: kept 18 of 37 bytes, 51% trimmed`,
+      `frisket/vite: ${path.join("src", "app.css")}: kept 58 of 77 bytes, 24% trimmed`,
+    ]);
+  });
+
   it("hands PostCSS the trimmed copy of a JavaScript import, so frisket/postcss does not scan again", async () => {
     await writeFiles({
       "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
@@ -642,6 +685,73 @@ describe("frisket/vite: every way an import names a plain stylesheet", () => {
 
     expect(hasRuleFor(css, "sassy")).toBe(true);
     expect(hasRuleFor(css, "widget")).toBe(false);
+  });
+
+  // Sass's own importer of `pkg:` URLs, which a project adds itself.
+  const SASS_PACKAGES = (): InlineConfig => ({
+    css: { preprocessorOptions: { scss: { importers: [new NodePackageImporter(project)] } } },
+  });
+
+  it.each([
+    ["by its path", '@use "pkg:fixture-css/dist/widgets";'],
+    ["by its path with .css", '@use "pkg:fixture-css/dist/widgets.css";'],
+    ["by its name", '@use "pkg:fixture-css";'],
+    ["by a plain CSS @import", '@import "pkg:fixture-css/dist/widgets.css";'],
+  ])("trims the stylesheet a Sass pkg: URL reaches %s", async (_route, use) => {
+    await writeFiles({
+      ...PACKAGE,
+      "index.html": PAGE(`<p class="widget">Hi</p>`),
+      "main.js": 'import "./app.scss";',
+      "app.scss": use,
+    });
+    const warnings: string[] = [];
+
+    const { css } = await build([cssFile(LISTED)], { ...SASS_PACKAGES(), customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "widget")).toBe(true);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([]);
+  });
+
+  // Sass reads the first of the `sass`, `style`, and `default` conditions, and the `sass` field before the `style` field.
+  it.each([
+    ["exports, style first", { exports: { ".": { style: "./dist/widgets.css", sass: "./scss/index.scss" } } }, true],
+    ["exports, sass first", { exports: { ".": { sass: "./scss/index.scss", style: "./dist/widgets.css" } } }, false],
+    ["fields", { style: "dist/widgets.css", sass: "scss/index.scss" }, false],
+  ])("reaches the entry Sass's package importer picks for a pkg: URL, by %s", async (_route, entries, isTrimmed) => {
+    await writeFiles({
+      "node_modules/fixture-css/package.json": JSON.stringify({ name: "fixture-css", ...entries }),
+      "node_modules/fixture-css/dist/widgets.css": WIDGETS,
+      "node_modules/fixture-css/scss/index.scss": ".sassy{color:red}",
+      "index.html": PAGE(`<p class="widget sassy">Hi</p>`),
+      "main.js": 'import "./app.scss";',
+      "app.scss": '@use "pkg:fixture-css";',
+    });
+
+    const { css } = await build([cssFile(LISTED)], { ...SASS_PACKAGES(), customLogger: collectingLogger([]) });
+
+    expect(hasRuleFor(css, "widget")).toBe(isTrimmed);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+    expect(hasRuleFor(css, "sassy")).toBe(!isTrimmed);
+  });
+
+  it("trims what a Sass pkg: URL compiles in, the package's Sass entry too, when the Sass file is listed", async () => {
+    await writeFiles({
+      "node_modules/fixture-css/package.json": JSON.stringify({
+        name: "fixture-css",
+        exports: { ".": { sass: "./scss/index.scss", style: "./dist/widgets.css" } },
+      }),
+      "node_modules/fixture-css/dist/widgets.css": WIDGETS,
+      "node_modules/fixture-css/scss/index.scss": ".sassy{color:red}.unused{color:gray}",
+      "index.html": PAGE(`<p class="sassy">Hi</p>`),
+      "main.js": 'import "./app.scss";',
+      "app.scss": '@use "pkg:fixture-css";',
+    });
+
+    const { css } = await build([cssFile("app.scss")], { ...SASS_PACKAGES(), customLogger: collectingLogger([]) });
+
+    expect(hasRuleFor(css, "sassy")).toBe(true);
+    expect(hasRuleFor(css, "unused")).toBe(false);
   });
 
   it("leaves a Sass @use to the Sass file beside a listed stylesheet of the same name", async () => {
@@ -1313,6 +1423,68 @@ describe("frisket/vite: @compose", () => {
     }
   });
 
+  describe("a class of the stylesheet itself", () => {
+    const FILES = {
+      "index.html": PAGE(`<div class="panel"></div>`, "/src/main.js"),
+      "src/main.js": `import "./app.css";\n`,
+      "src/app.css": ".card{padding:1rem;background:url(./bg.png)}\n.panel{@compose card}\n",
+      "src/bg.png": "png",
+    };
+
+    it("composes where no source does, its relative url() emitted", async () => {
+      await writeFiles(FILES);
+
+      const { css } = await build([kit()], { build: { assetsInlineLimit: 0 } });
+
+      // The minifier joins the copy to the rule it copies, as `.card,.panel{…}`.
+      expect(css).toMatch(/\.panel\{[^}]*url\("?\/assets\/bg-[\w-]+\.png"?\)/);
+      expect(css).not.toContain("./bg.png");
+    });
+
+    it("composes in dev", async () => {
+      await writeFiles(FILES);
+      const server = await serve([kit()]);
+
+      try {
+        const code = (await server.transformRequest("/src/app.css"))?.code ?? "";
+
+        expect(code).toContain(".panel{padding:1rem;background:url(/src/bg.png)}");
+      } finally {
+        await server.close();
+      }
+    });
+
+    it("composes a composed class of the stylesheet whose name is escaped", async () => {
+      await writeFiles({
+        ...FILES,
+        "src/app.css":
+          String.raw`.card{padding:1rem}
+.w-1\/2{@compose card}
+.half{@compose w-1\2f 2}` + "\n",
+      });
+      const server = await serve([kit()]);
+
+      try {
+        const code = (await server.transformRequest("/src/app.css"))?.code ?? "";
+
+        expect(code).toContain(".half{padding:1rem}");
+        expect(code).not.toContain("@compose");
+      } finally {
+        await server.close();
+      }
+    });
+
+    it("is one the file holds as written, not one of a file it imports", async () => {
+      await writeFiles({
+        ...FILES,
+        "src/app.css": `@import "./card.css";\n.panel{@compose card}\n`,
+        "src/card.css": ".card{padding:1rem}\n",
+      });
+
+      await expect(build([kit()])).rejects.toThrow('no source composes "card"');
+    });
+  });
+
   it("fails naming the stylesheet and the line", async () => {
     await writeFiles({
       "index.html": PAGE("", "/src/main.js"),
@@ -1760,6 +1932,38 @@ import "./view.js";
       },
       { sources: [cssFile("vendor/widgets.css")] },
       { customLogger: collectingLogger(warnings) },
+    );
+  });
+
+  it("updates a plain stylesheet's trimmed copy when another listed stylesheet it imports changes", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "./app.css";\nimport "./view.js";\n`,
+      "view.js": VIEW(`<p class="widget card badge">Hi</p>`),
+      "app.css": `@import "./vendor/widgets.css";.card{margin:0}`,
+      "vendor/widgets.css": ".widget{color:red}.gadget{color:blue}",
+    });
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+        const before = await dev.fetch(stylesheet, "text/css");
+
+        expect(hasRuleFor(before, "gadget")).toBe(false);
+        expect(hasRuleFor(before, "badge")).toBe(false);
+
+        const from = dev.messages.length;
+
+        await writeFiles({ "vendor/widgets.css": ".widget{color:green}.gadget{color:blue}.badge{color:teal}" });
+        await dev.waitFor((message) => updates(message, stylesheet), from);
+
+        const css = await dev.fetch(stylesheet, "text/css");
+
+        expect(hasRuleFor(css, "badge")).toBe(true);
+        expect(css).toContain("color:green");
+        expect(hasRuleFor(css, "gadget")).toBe(false);
+        expect(hasRuleFor(css, "card")).toBe(true);
+      },
+      { sources: [cssFile("vendor/widgets.css"), cssFile("app.css")] },
     );
   });
 
@@ -2364,6 +2568,205 @@ import "./view.js";
     });
   });
 
+  describe("with two dev servers that share the plugin, as Nuxt runs", () => {
+    /* Nuxt passes one `frisket()` to two dev servers: the client's, then the
+       server's, each with a cache folder of its own, and the server's without
+       HMR, so no change ever reaches its `hotUpdate`. */
+    async function withNuxtServers(
+      use: (dev: DevServer, ssr: ViteDevServer) => Promise<void>,
+      config: Config,
+    ): Promise<void> {
+      const plugins = frisket(config);
+
+      await withDevServer(
+        async (dev) => {
+          const ssr = await vite.createServer({
+            root: project,
+            configFile: false,
+            logLevel: "silent",
+            appType: "custom",
+            cacheDir: "node_modules/.cache/vite/server",
+            server: { middlewareMode: true, hmr: false },
+            optimizeDeps: { noDiscovery: true },
+            plugins,
+          });
+
+          try {
+            await use(dev, ssr);
+          } finally {
+            await ssr.close();
+          }
+        },
+        config,
+        { cacheDir: "node_modules/.cache/vite/client", plugins },
+      );
+    }
+
+    // The URL the client loads the stylesheet by, which main.js imports.
+    async function loadClient(dev: DevServer): Promise<string> {
+      const stylesheet = (await dev.load("/main.js")).find((url) => url.includes("/frisket/"));
+
+      expect(stylesheet).toBeDefined();
+
+      return stylesheet as string;
+    }
+
+    async function expectRuleInBoth(dev: DevServer, ssr: ViteDevServer): Promise<void> {
+      const stylesheet = await loadClient(dev);
+      const before = (await ssr.ssrLoadModule("/entry.js")) as { default: string };
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(false);
+      expect(hasRuleFor(before.default, "btn")).toBe(false);
+
+      const from = dev.messages.length;
+
+      await writeFiles({ "view.js": VIEW(BUTTON) });
+      await dev.waitFor((message) => updates(message, stylesheet), from, "client stylesheet update");
+
+      expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+      await vi.waitFor(async () => {
+        const after = (await ssr.ssrLoadModule("/entry.js")) as { default: string };
+
+        expect(hasRuleFor(after.default, "btn")).toBe(true);
+      }, WAIT);
+    }
+
+    it("updates an import a source replaces in the client and in the server", async () => {
+      await writeFiles({ ...SCRIPT_PAGE, "entry.js": `export { default } from "fixture-kit?inline";\n` });
+      await withNuxtServers(expectRuleInBoth, { sources: [kit()] });
+    });
+
+    it("updates a plain stylesheet's trimmed copy in the client and in the server", async () => {
+      await writeFiles({
+        "index.html": PAGE(`<p>Hello</p>`),
+        "main.js": `import "./vendor/kit.css";\nimport "./view.js";\n`,
+        "view.js": VIEW(`<p>Hi</p>`),
+        "vendor/kit.css": KIT,
+        "entry.js": `export { default } from "./vendor/kit.css?inline";\n`,
+      });
+      await withNuxtServers(expectRuleInBoth, { sources: [cssFile("vendor/kit.css")] });
+    });
+
+    it("lists the project's stylesheets for both servers with no sources, and updates both", async () => {
+      await writeFiles({
+        "index.html": PAGE(`<p>Hello</p>`),
+        "main.js": `import "./src/kit.css";\nimport "./view.js";\n`,
+        "view.js": VIEW(`<p>Hi</p>`),
+        "src/kit.css": KIT,
+        "entry.js": `export { default } from "./src/kit.css?inline";\n`,
+      });
+      await withNuxtServers(expectRuleInBoth, { sources: [] });
+    });
+
+    it("updates in the client and in the server a stylesheet of the project that another one imports", async () => {
+      await writeFiles({
+        "index.html": PAGE(`<p>Hello</p>`),
+        "main.js": `import "./src/app.css";\nimport "./view.js";\n`,
+        "view.js": VIEW(`<p>Hi</p>`),
+        "src/app.css": `@import "./kit.css";.card{margin:0}`,
+        "src/kit.css": KIT,
+        "entry.js": `export { default } from "./src/app.css?inline";\n`,
+      });
+      await withNuxtServers(expectRuleInBoth, { sources: [] });
+    });
+
+    it("updates the client's stylesheet for a file created, though the server without HMR reports it first", async () => {
+      await writeFiles(SCRIPT_PAGE);
+      await withNuxtServers(
+        async (dev, ssr) => {
+          const stylesheet = await loadClient(dev);
+          const from = dev.messages.length;
+          const card = path.join(project, "src", "card.txt");
+
+          await mkdir(path.dirname(card), { recursive: true });
+          writeNow(card, BUTTON);
+          // Vite 5 tells the plugin of a created file once per server, so the server without HMR could take the change.
+          ssr.watcher.emit("add", card);
+          await dev.waitFor((message) => updates(message, stylesheet), from, "client stylesheet update");
+
+          expect(hasRuleFor(await dev.fetch(stylesheet, "text/css"), "btn")).toBe(true);
+        },
+        { sources: [kit()] },
+      );
+    });
+
+    it("updates in the client and in the server a stylesheet a Sass stylesheet's compile rewrites", async () => {
+      await writeFiles({
+        "index.html": PAGE(`<p>Hello</p>`),
+        "main.js": `import "./tokens.css";\nimport "./view.js";\n`,
+        "view.js": VIEW(`<p class="widget">Hi</p>`),
+        "tokens.css": ":root{--accent:teal;--unused:red}",
+        // Sass builds the name, so only the compiled CSS reads --accent.
+        "app.scss": "$name: acc;\n.widget { color: var(--#{$name}ent); }\n",
+        "entry.js": `export { default } from "./tokens.css?inline";\n`,
+      });
+      await withNuxtServers(
+        async (dev, ssr) => {
+          const stylesheet = await loadClient(dev);
+          const before = (await ssr.ssrLoadModule("/entry.js")) as { default: string };
+
+          expect(await dev.fetch(stylesheet, "text/css")).not.toContain("--accent");
+          expect(before.default).not.toContain("--accent");
+
+          const from = dev.messages.length;
+
+          // The page loads the Sass stylesheet, which the client's server compiles.
+          await dev.fetch("/app.scss");
+          await dev.waitFor((message) => updates(message, stylesheet), from, "client stylesheet update");
+
+          expect(await dev.fetch(stylesheet, "text/css")).toContain("--accent");
+          await vi.waitFor(async () => {
+            const after = (await ssr.ssrLoadModule("/entry.js")) as { default: string };
+
+            expect(after.default).toContain("--accent");
+          }, WAIT);
+        },
+        { sources: [cssFile("tokens.css"), cssFile("app.scss")], dropUnreferenced: true },
+      );
+    });
+
+    it("updates in the client and in the server a stylesheet that composes, when it or one it composes from changes", async () => {
+      await writeFiles({
+        "index.html": PAGE(`<p>Hello</p>`),
+        "main.js": `import "./app.css";\nimport "./view.js";\n`,
+        "view.js": VIEW(`<button class="btn-save">Save</button>`),
+        "vendor/kit.css": ".btn{color:red}",
+        // `card` is the stylesheet's own class, which no source composes.
+        "app.css": ".card{padding:1rem}\n.btn-save{@compose btn card}\n",
+        "entry.js": `export { default } from "./app.css?inline";\n`,
+      });
+      await withNuxtServers(
+        async (dev, ssr) => {
+          const stylesheet = (await dev.load("/main.js")).find((url) => url.endsWith("/app.css"));
+          const expectInBoth = async (from: number, text: string): Promise<void> => {
+            await dev.waitFor((message) => updates(message, stylesheet!), from, "client stylesheet update");
+
+            expect(await dev.fetch(stylesheet!, "text/css")).toContain(text);
+            await vi.waitFor(async () => {
+              const after = (await ssr.ssrLoadModule("/entry.js")) as { default: string };
+
+              expect(after.default).toContain(text);
+            }, WAIT);
+          };
+
+          expect(stylesheet).toBeDefined();
+          expect(await dev.fetch(stylesheet!, "text/css")).toContain("color:red");
+          expect(((await ssr.ssrLoadModule("/entry.js")) as { default: string }).default).toContain("color:red");
+
+          let from = dev.messages.length;
+
+          await writeFiles({ "vendor/kit.css": ".btn{color:blue}" });
+          await expectInBoth(from, "color:blue");
+
+          from = dev.messages.length;
+          await writeFiles({ "app.css": ".card{padding:2rem}\n.btn-save{@compose btn card}\n" });
+          await expectInBoth(from, ".btn-save{padding:2rem}");
+        },
+        { sources: [cssFile("vendor/kit.css")] },
+      );
+    });
+  });
+
   it("shows the terminal an error for a file it cannot write, after a file is created", async () => {
     const errors: string[] = [];
     const logger = vite.createLogger("silent");
@@ -2659,9 +3062,317 @@ describe("frisket/vite: the guard", { timeout: 40_000 }, () => {
   });
 });
 
+// Sass stands for Less and Stylus too, which Vite compiles the same way.
+describe("frisket/vite: a stylesheet compiled from Sass", { timeout: 40_000 }, () => {
+  const SASS = "$tone: red;\n.widget { color: $tone; }\n.badge { color: teal; }\n.gadget { color: blue; }\n";
+  const FILES = {
+    "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
+    "src/main.js": 'import "./app.scss";',
+    "src/app.scss": SASS,
+  };
+
+  it("trims the CSS Vite compiles from it, and logs once how much it kept", async () => {
+    const infos: string[] = [];
+    const logger = vite.createLogger("silent");
+
+    await writeFiles(FILES);
+
+    const { css } = await build([cssFile("src/app.scss")], {
+      customLogger: { ...logger, info: (message) => infos.push(message) },
+    });
+
+    expect(hasRuleFor(css, "widget")).toBe(true);
+    expect(css).not.toMatch(/badge|gadget/);
+    expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([
+      expect.stringMatching(
+        new RegExp(
+          `^frisket/vite: ${escapeRegExp(path.join("src", "app.scss"))}: kept \\d+ of \\d+ bytes, \\d+% trimmed$`,
+        ),
+      ),
+    ]);
+  });
+
+  it("reports the selectors it dropped", async () => {
+    await writeFiles(FILES);
+    await vite.build({
+      root: project,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [frisket({ sources: [cssFile("src/app.scss")], report: "report.json" })],
+    });
+
+    const report = JSON.parse(await readFile(path.join(project, "report.json"), "utf8"));
+
+    expect(report.selectors).toEqual([
+      { source: "src/app.scss", selector: ".badge", missing: [".badge"] },
+      { source: "src/app.scss", selector: ".gadget", missing: [".gadget"] },
+    ]);
+  });
+
+  it("expands each @compose Sass leaves in it from its own classes", async () => {
+    await writeFiles({
+      ...FILES,
+      "index.html": PAGE(`<button class="btn-save">Save</button>`, "/src/main.js"),
+      "src/app.scss": `${SASS}.btn-save { @compose widget; }\n`,
+    });
+
+    const { css } = await build([cssFile("src/app.scss")]);
+
+    expect(css).toContain(".btn-save{color:red}");
+    expect(css).not.toMatch(/widget|@compose/);
+  });
+
+  it("composes a class of its own under a variant", async () => {
+    await writeFiles({
+      ...FILES,
+      "index.html": PAGE(`<button class="btn-save">Save</button>`, "/src/main.js"),
+      "src/app.scss": `${SASS}.btn-save { @compose md:widget; }\n`,
+    });
+
+    const { css } = await build([
+      cssFile("src/app.scss"),
+      { ...kit(), variants: { md: "@media (width >= 48rem){$s{$b}}" } },
+    ]);
+
+    // Each Vite's minifier writes the query its own way, as `width>=48rem` or `min-width:48rem`.
+    expect(css).toMatch(/@media ?\((?:width ?>= ?|min-width:)48rem\)\{\.btn-save\{color:red\}\}/);
+    expect(css).not.toMatch(/widget|@compose/);
+  });
+
+  it("composes its own classes together, for a selector that needs both", async () => {
+    await writeFiles({
+      ...FILES,
+      "index.html": PAGE(`<button class="btn-save">Save</button>`, "/src/main.js"),
+      "src/app.scss": `.button { padding: 1rem; }\n.button.is-primary { background: blue; }\n.btn-save { @compose button is-primary; }\n`,
+    });
+
+    const { css } = await build([cssFile("src/app.scss")]);
+
+    expect(css).toContain(".btn-save{padding:1rem}");
+    expect(css).toMatch(/\.btn-save\.btn-save\{background:(?:blue|#00f)\}/);
+  });
+
+  // Its text as written is Sass, which `@compose` never reads as CSS.
+  it("offers no classes of its own to compose when it is not listed", async () => {
+    await writeFiles({ ...FILES, "src/app.scss": `${SASS}.btn-save { @compose widget; }\n` });
+
+    await expect(build([kit()])).rejects.toThrow('no source composes "widget"');
+  });
+
+  it("judges, with dropUnreferenced, the custom properties it reads with the other stylesheets'", async () => {
+    await writeFiles({
+      ...FILES,
+      "src/main.js": 'import "./tokens.css";\nimport "./app.scss";',
+      "src/tokens.css": ":root{--accent:teal;--unused:red}",
+      "src/app.scss": ".widget { color: var(--accent); }\n",
+    });
+
+    await vite.build({
+      root: project,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [frisket({ sources: [cssFile("src/tokens.css"), cssFile("src/app.scss")], dropUnreferenced: true })],
+    });
+
+    const css = await readCss(path.join(project, "dist"));
+
+    expect(css).toContain("--accent:teal");
+    expect(css).not.toContain("--unused");
+  });
+
+  it("warns of one no import reached, as a partial another Sass file uses, and leaves it whole", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({ ...FILES, "src/app.scss": '@use "widgets";\n', "src/_widgets.scss": SASS });
+
+    const { css } = await build([cssFile("src/_widgets.scss")], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "gadget")).toBe(true);
+    expect(warnings).toEqual([
+      `frisket/vite: no import reached ${path.join("src", "_widgets.scss")}, so nothing was trimmed for it; list the stylesheet a script or page imports, which Sass, Less, or Stylus compiles the files it uses into.`,
+    ]);
+  });
+
+  it("trims it imported ?inline, and leaves it alone imported ?raw", async () => {
+    await writeFiles({
+      ...FILES,
+      "src/main.js":
+        'export { default as inline } from "./app.scss?inline";\nexport { default as raw } from "./app.scss?raw";\n',
+    });
+
+    const { inline, raw } = await loadInDev("/src/main.js", [cssFile("src/app.scss")]);
+
+    expect(inline).toContain(".widget");
+    expect(inline).not.toMatch(/badge|gadget/);
+    expect(raw).toBe(SASS);
+  });
+
+  it("maps the CSS it serves in dev to the Sass file's lines", async () => {
+    await writeFiles(FILES);
+
+    const server = await serve([cssFile("src/app.scss")], { css: { devSourcemap: true } });
+
+    try {
+      const { css, map } = await mappedCss(server, "/src/app.scss");
+      const lines = css.split("\n");
+      const line = lines.findIndex((text) => text.includes(".widget"));
+
+      expect(css).not.toMatch(/badge|gadget/);
+      expect(map.findEntry(line, lines[line]!.indexOf(".widget"))).toMatchObject({
+        originalSource: expect.stringMatching(/\/src\/app\.scss$/),
+        originalLine: 1,
+        originalColumn: 0,
+      });
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("updates it in place in dev when a file names a new class, and when the Sass file changes", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "./app.scss";\nimport "./view.js";\n`,
+      "view.js": VIEW(`<p class="widget">Hi</p>`),
+      "app.scss": SASS,
+    });
+    await withDevServer(
+      async (dev) => {
+        await dev.load("/main.js");
+
+        expect(await dev.fetch("/app.scss", "text/css")).not.toContain(".badge");
+
+        let from = dev.messages.length;
+
+        await writeFiles({ "view.js": VIEW(`<p class="widget badge">Hi</p>`) });
+        await dev.waitFor((message) => updates(message, "/app.scss"), from, "update of /app.scss");
+
+        expect(await dev.fetch("/app.scss", "text/css")).toContain(".badge");
+
+        from = dev.messages.length;
+        await writeFiles({ "app.scss": SASS.replace("red", "green") });
+        await dev.waitFor((message) => updates(message, "/app.scss"), from, "update of /app.scss");
+
+        const css = await dev.fetch("/app.scss", "text/css");
+
+        expect(css).toContain("green");
+        expect(css).not.toContain(".gadget");
+      },
+      { sources: [cssFile("app.scss")] },
+    );
+  });
+
+  it("has the guard test in the page the selectors it removed", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget">Hi</p>`),
+      "main.js": `import "./app.scss";\n`,
+      "app.scss": SASS,
+    });
+    await withDevServer(
+      async (dev) => {
+        await dev.load("/main.js");
+
+        expect(await dev.fetch("/app.scss")).toMatch(/import\s*["']\/@id\/__x00__virtual:frisket-guard["']/);
+        expect(await dev.fetch("/@id/__x00__virtual:frisket-guard")).toContain(
+          '"selector":".gadget","source":"app.scss"',
+        );
+      },
+      { sources: [cssFile("app.scss")] },
+    );
+  });
+});
+
+describe("frisket/vite: no sources", () => {
+  const PACKAGE = {
+    "node_modules/fixture-css/package.json": '{ "name": "fixture-css", "style": "widgets.css" }\n',
+    "node_modules/fixture-css/widgets.css": ".widget{color:red}.gadget{color:blue}",
+  };
+
+  it("trims each stylesheet of the project an import reaches, and writes a package's whole, warning of none unreached", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      ...PACKAGE,
+      "index.html": PAGE(`<p class="card widget">Hi</p>`),
+      "main.js": 'import "./src/app.css";',
+      "src/app.css": '@import "fixture-css";.card{margin:0}.unused-app{margin:1px}',
+      "src/print.css": ".unused-print{color:black}",
+    });
+
+    const { css } = await build([], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "card")).toBe(true);
+    expect(hasRuleFor(css, "unused-app")).toBe(false);
+    expect(hasRuleFor(css, "gadget")).toBe(true);
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([]);
+  });
+
+  it("trims each stylesheet of the project another one imports, at every depth", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="card primary btn">Hi</p>`),
+      "main.js": 'import "./src/app.css";',
+      "src/app.css": '@import "./base.css";.card{margin:0}.unused-app{margin:1px}',
+      "src/base.css": '@import "./reset.css";.primary{color:blue}.unused-base{color:green}',
+      "src/reset.css": ".btn{margin:0}.unused-reset{margin:1px}",
+    });
+
+    const { css } = await build([]);
+
+    expect(["card", "primary", "btn"].filter((name) => !hasRuleFor(css, name))).toEqual([]);
+    expect(css).not.toMatch(/\.unused-/);
+  });
+
+  it("says in one line that a build no import of the project's stylesheets reached trimmed nothing", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      ...PACKAGE,
+      "index.html": PAGE(`<p class="widget">Hi</p>`),
+      "main.js": 'import "fixture-css/widgets.css";',
+      "src/unused.css": ".unused{color:black}",
+    });
+
+    const { css } = await build([], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "gadget")).toBe(true);
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([
+      "frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in sources.",
+    ]);
+  });
+
+  it("composes a class of a stylesheet of the project from its own classes", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<div class="panel">Hi</div>`),
+      "main.js": 'import "./src/app.css";',
+      "src/app.css": ".card{padding:1rem}\n.panel{@compose card}\n.unused{margin:0}\n",
+    });
+
+    const { css } = await build([]);
+
+    expect(css).toContain(".panel{padding:1rem}");
+    expect(css).not.toMatch(/@compose|\.unused/);
+  });
+
+  it("ships a Sass stylesheet whole, as only a .css file is trimmed unlisted, and says nothing was trimmed", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      "index.html": PAGE(`<p class="card">Hi</p>`),
+      "main.js": 'import "./src/app.scss";',
+      "src/app.scss": ".card{margin:0}.unused-app{margin:1px}",
+    });
+
+    const { css } = await build([], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "card")).toBe(true);
+    expect(hasRuleFor(css, "unused-app")).toBe(true);
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([
+      "frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in sources.",
+    ]);
+  });
+});
+
 describe("frisket/vite: the configuration", () => {
   it.each([
-    ["no sources", {}, "lists no sources"],
     ["something that is not a source", { sources: [{ name: "x" }] }, "source 1 is not a source"],
     ["an empty path", { sources: [""] }, "source 1 is an empty path"],
     [
@@ -2685,6 +3396,7 @@ describe("frisket/vite: the configuration", () => {
       { sources: [kit()], languages: { pug: "HTML" } },
       'languages names "pug", which is not a file name ending',
     ],
+    ["an unknown key", { sources: [kit()], keeps: [".show"] }, 'unknown key "keeps"; did you mean "keep"\\?'],
   ])("fails when it holds %s", (_case, config, message) => {
     expect(() => frisket(config as never)).toThrow(new RegExp(`^frisket/vite: .*${message}`));
   });
@@ -2692,6 +3404,22 @@ describe("frisket/vite: the configuration", () => {
   it("reads frisket.config.* from the working directory, given no configuration", async () => {
     await writeFiles({
       "frisket.config.mjs": `export default { sources: ["./vendor/widgets.css"] };\n`,
+      "vendor/widgets.css": ".used{color:red}.unused{color:blue}",
+      "index.html": PAGE(`<p class="used"></p>`),
+      "main.js": `import "./vendor/widgets.css";\n`,
+    });
+
+    await vite.build({ root: project, configFile: false, logLevel: "silent", plugins: [frisket()] });
+
+    const folder = path.join(project, "dist", "assets");
+    const [file] = (await readdir(folder)).filter((name) => name.endsWith(".css"));
+
+    expect(await readFile(path.join(folder, file ?? ""), "utf8")).toBe(".used{color:red}\n");
+  });
+
+  it("ignores bundle in a config file the command shares, trimming as it would without it", async () => {
+    await writeFiles({
+      "frisket.config.mjs": `export default { sources: ["./vendor/widgets.css"], bundle: true };\n`,
       "vendor/widgets.css": ".used{color:red}.unused{color:blue}",
       "index.html": PAGE(`<p class="used"></p>`),
       "main.js": `import "./vendor/widgets.css";\n`,
@@ -2834,6 +3562,61 @@ describe("frisket/vite: build --watch", { timeout: 40_000 }, () => {
 
       expect(hasRuleFor(css, "btn")).toBe(true);
     });
+  });
+
+  it("rebuilds a stylesheet compiled from Sass with the classes a changed file names", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "./app.scss";\n`,
+      "app.scss": ".btn { color: red; }\n.card { color: blue; }\n",
+      "card.txt": "Card\n",
+    });
+    await withWatchedBuild(
+      async ({ rebuild }) => {
+        const css = await rebuild(() => writeFiles({ "card.txt": BUTTON }));
+
+        expect(hasRuleFor(css, "btn")).toBe(true);
+        expect(hasRuleFor(css, "card")).toBe(false);
+      },
+      { sources: [cssFile("app.scss")] },
+    );
+  });
+
+  it("rebuilds with the rules a listed stylesheet gains", async () => {
+    await writeFiles({
+      "index.html": PAGE(BUTTON),
+      "main.js": `import "./widgets.css";\n`,
+      "widgets.css": ".card { color: blue; }\n",
+    });
+    await withWatchedBuild(
+      async ({ rebuild }) => {
+        const css = await rebuild(() =>
+          writeFiles({ "widgets.css": ".btn { color: red; }\n.card { color: blue; }\n" }),
+        );
+
+        expect(hasRuleFor(css, "btn")).toBe(true);
+        expect(hasRuleFor(css, "card")).toBe(false);
+      },
+      { sources: [cssFile("widgets.css")] },
+    );
+  });
+
+  it("rebuilds with the rules a listed stylesheet another listed one imports gains", async () => {
+    await writeFiles({
+      "index.html": PAGE(BUTTON),
+      "main.js": `import "./app.css";\n`,
+      "app.css": `@import "./base.css";\n.app { color: green; }\n`,
+      "base.css": ".card { color: blue; }\n",
+    });
+    await withWatchedBuild(
+      async ({ rebuild }) => {
+        const css = await rebuild(() => writeFiles({ "base.css": ".btn { color: red; }\n.card { color: blue; }\n" }));
+
+        expect(hasRuleFor(css, "btn")).toBe(true);
+        expect(hasRuleFor(css, "card")).toBe(false);
+      },
+      { sources: [cssFile("base.css"), cssFile("app.css")] },
+    );
   });
 
   it("drops the classes of a file deleted", async () => {

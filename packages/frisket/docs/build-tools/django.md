@@ -10,7 +10,7 @@ A Django project has no bundler, so `frisket` joins it as [the command](../comma
 
 ## Setup
 
-`frisket` is a Node.js package, so the project needs a `package.json` beside `manage.py`. Install `frisket`, and `lightningcss` to minify what it writes:
+`frisket` is a Node.js package, so the project needs a `package.json` beside `manage.py`. It looks out of place for about a day. Install `frisket`, and `lightningcss` to minify what it writes:
 
 ```sh
 npm init -y
@@ -66,6 +66,8 @@ A page that extends it uses the class:
 ```
 
 Templates inside an app, as `blog/templates/`, are read only when `content` names them too, as `"blog/templates/**/*.html"`.
+
+A form Django renders, as `{{ form }}`, takes its classes from Django's own templates and code, which `content` does not name: `errorlist` on a list of errors, with `nonfield` for the errors of the whole form, and `helptext` on a field's help text. If your stylesheet styles them, add `keep: [".errorlist", ".nonfield", ".helptext"]`. [Classes a framework adds](../finding-classes.md#classes-a-framework-adds) lists others, htmx's among them.
 
 ## Check it
 

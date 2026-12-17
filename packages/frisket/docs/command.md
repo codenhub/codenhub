@@ -6,7 +6,7 @@ order: 3
 
 # The command
 
-`frisket build` is for a project with no bundler to plug into: a Django, Rails, Laravel, or plain static site that serves a stylesheet from a folder. It reads the files you name, asks the sources in your [configuration](configuration.md) for their CSS, and writes one stylesheet. Run it before you deploy, or from a `package.json` script.
+`frisket build` is for a project with no bundler to plug into: a Django, Rails, or plain static site that serves a stylesheet from a folder. It reads the files you name, or the whole project when you name none, asks the sources in your [configuration](configuration.md) for their CSS, and writes one stylesheet. Run it before you deploy, or from a `package.json` script.
 
 ```sh
 npx frisket build --content "templates/**/*.html" --output static/app.css
@@ -18,7 +18,27 @@ A stylesheet named on the command line is a source too, trimmed after the config
 npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -c "templates/**/*.html" -o static/app.css
 ```
 
+With no `sources` in the configuration, or no configuration, add `--bundle` and the stylesheets of your project it imports are trimmed too, each where its import was, while a package's is written whole ([With no sources](configuration.md#with-no-sources)):
+
+```sh
+npx frisket build src/app.css --bundle -o static/app.css
+```
+
+With no stylesheet named either, the command looks in your pages: each `<link rel="stylesheet">` whose `href` is a written-out path to a `.css` file of your project. It builds each one it finds on its own, into the folder `-o` names, at its path in the project, so a page served from that folder finds it by the same `href`:
+
+```sh
+npx frisket build --bundle -o dist
+```
+
+With `index.html` linking `css/site.css`, that writes `dist/css/site.css`. A page is a file the command reads as markup: HTML, the [templates](finding-classes.md#html-templates), Vue, Svelte, and Astro. An `href` that starts with `/` is read from the folder the command runs in, and its query, as `?v=3`, is dropped. One with a scheme, as `https:`, or with template code, as Django's `{% static 'app.css' %}`, names no file, so name that stylesheet instead. A package's stylesheet is passed over, as with no sources, and so is one inside the output folder. When no page links one, the command stops and asks for the stylesheet rather than guess.
+
 An argument is taken for a stylesheet only when it ends in `.css`, so a `--content` glob your shell expanded still fails, as [Errors](#errors) shows.
+
+`--content` is optional too. With none, and no `content` in the configuration, the command reads every file in the folder it runs in, as the plugins do, less what `.gitignore` excludes, `node_modules`, stylesheets, binaries, and its own output and report. [Finding classes](finding-classes.md#the-command) has the rules. Name the files when the project holds pages this stylesheet never serves:
+
+```sh
+npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -o static/app.css
+```
 
 Both options can live in the [configuration](configuration.md#output) instead, as `content` and `output`, which leaves the command bare:
 
@@ -86,23 +106,25 @@ frisket.config.mjs, config 2:
 
 ## Options
 
-| Option                   | What it does                                                                                                                                                                                                                                                              |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. One that starts with `!` leaves files out, as `-c '!**/*.test.*'` ([Leaving files out](configuration.md#leaving-files-out)). |
-| `--pages <glob>`         | Built HTML to check, for each config that names no `pages`. `check` needs one of the two; `build` refuses it. Repeat it for more globs.                                                                                                                                   |
-| `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`. `build` requires one of the two. Missing parent folders are created.                                                                                                                                   |
-| `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                                                                                                                                                   |
-| `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](configuration.md#report).                                                                                                                                                       |
-| `--no-minify`            | Write one declaration to a line, for reading the output, rather than minify it.                                                                                                                                                                                           |
-| `--watch`                | Build again each time a file it read changes, until `Ctrl+C`. See [Watching](#watching).                                                                                                                                                                                  |
-| `--help`                 | Print the usage and exit.                                                                                                                                                                                                                                                 |
-| `--version`              | Print the installed version of `frisket` and exit.                                                                                                                                                                                                                        |
+| Option                   | What it does                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. One that starts with `!` leaves files out, as `-c '!**/*.test.*'` ([Leaving files out](configuration.md#leaving-files-out)). With none here or in the configuration, the command reads the project.                                                                   |
+| `--keep <name>`          | A name to keep though no file shows it, added to the configuration's [`keep`](configuration.md#keep) and written as an entry there is: `table`, `.show`, `#app`, `[data-theme]`, or `--brand`, with `" *"` after it or braces for several, as `--keep ".col-{1..12}"`. Repeat it for more: `--keep .show --keep .fade`. A regular expression goes in the configuration, since the shell hands `frisket` only text. |
+| `--pages <glob>`         | Built HTML to check, for each config that names no `pages`. `check` needs one of the two; `build` refuses it. Repeat it for more globs.                                                                                                                                                                                                                                                                            |
+| `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`, or the folder to write the stylesheets your pages link to. `build` requires one of the two. Missing parent folders are created.                                                                                                                                                                                                                 |
+| `--bundle`               | Write each file an `@import` reaches in its place, as the configuration's [`bundle`](configuration.md#bundle) does, for every config.                                                                                                                                                                                                                                                                              |
+| `--config <file>`        | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                                                                                                                                                                                                                                                                                            |
+| `--report <file>`        | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](configuration.md#report).                                                                                                                                                                                                                                                                                                |
+| `--no-minify`            | Write one declaration to a line, for reading the output, rather than minify it.                                                                                                                                                                                                                                                                                                                                    |
+| `--watch`                | Build again each time a file it read changes, until `Ctrl+C`. See [Watching](#watching).                                                                                                                                                                                                                                                                                                                           |
+| `--help`                 | Print the usage and exit.                                                                                                                                                                                                                                                                                                                                                                                          |
+| `--version`              | Print the installed version of `frisket` and exit.                                                                                                                                                                                                                                                                                                                                                                 |
 
 **Quote every glob.** Unquoted, your shell expands `templates/**/*.html` into a list of files before `frisket` sees it, and the command stops at the second one with `unexpected argument`. Quoted, `frisket` expands it itself, the same way on every shell and system.
 
-A value that starts with a dash needs `=`: `--output=-draft.css`. Without it, `frisket` reads `-draft.css` as an option and says the value is missing.
+A value that starts with a dash needs `=`: `--output=-draft.css`, or `--keep=--brand` for a custom property. Without it, `frisket` reads `-draft.css` as an option and says the value is missing.
 
-With a config file that exports [a list of configs](configuration.md#several-stylesheets), `build` writes each config's stylesheet in turn, printing its lines before the next config's. `-c`, `--no-minify`, and `--watch` apply to every config. `--output`, `--report`, and a stylesheet named after `build` are refused, since none of them says which config it is for.
+With a config file that exports [a list of configs](configuration.md#several-stylesheets), `build` writes each config's stylesheet in turn, printing its lines before the next config's. `-c`, `--keep`, `--bundle`, `--no-minify`, and `--watch` apply to every config. `--output`, `--report`, and a stylesheet named after `build` are refused, since none of them says which config it is for.
 
 Rerun `build` after your templates change, or run it with [`--watch`](#watching) during development.
 
@@ -140,9 +162,11 @@ It tests the selectors in [the report](configuration.md#report), with nesting re
 The output holds, in order:
 
 1. **The head comment `/*! frisket */`.** It marks the file as one this command wrote, so a later build may replace it, and so no route reads it back for classes. The `!` keeps a minifier from removing it.
-2. **Each source's CSS**, in the order `sources` lists them. A listed stylesheet that another listed stylesheet imports is written once, trimmed, where that `@import` was, as the plugins place it, so `@import "./vendor.css"` or `@import "bootstrap"` in your `app.css` loads no second, untrimmed copy.
+2. **Each source's CSS**, in the order `sources` lists them. A source that a listed stylesheet imports is written once, where that `@import` was, as the plugins place it: a listed stylesheet trimmed, inside the blocks its import's conditions name, as `@layer vendor { … }` for `@import "./vendor.css" layer(vendor)`, and a package's source as it writes its CSS. So `@import "./vendor.css"` or `@import "bootstrap"` in your `app.css`, with or without webpack's `~`, Parcel's `npm:`, or Sass's `pkg:` before the package's name, loads no second, untrimmed copy, and `@import "@codenhub/styles"` doesn't ship to a browser that would go looking for it at `/@codenhub/styles` and find a 404. With [`bundle`](configuration.md#bundle), every other `@import` that reaches a file goes the same way, the file written whole when `sources` doesn't list it, so only an import of a URL is left.
 
 It writes nothing else, and no cascade layer order of its own, so trimming a stylesheet leaves its layers as it ordered them. A package source that writes into layers states their order in its own CSS, as `@codenhub/styles` and `@codenhub/icons` do.
+
+With [`bundle`](configuration.md#bundle), it also copies each file a kept rule's `url()` names, a font or an icon, to `assets/` beside the output, and points the `url()` at the copy: `url(../node_modules/kit/icons.svg#home)` becomes `url(./assets/icons-1a2b3c4d.svg#home)`, named by what the file holds, so a changed file gets a new name. The copies go first, so one that fails leaves the last stylesheet in place. A copy never replaces a file there that holds other bytes, and a `url()` that reaches no file stays as written, with a line on stderr.
 
 The command minifies the whole file with [Lightning CSS](https://lightningcss.dev) when your project has installed it:
 
@@ -174,7 +198,7 @@ The file is written to a temporary file beside the output and then renamed over 
 
 ## Watching
 
-`frisket build --watch` builds, then builds again each time a file the build read changes: a `content` file, a `css(file)` stylesheet or one named on the command line, or a new file a `content` glob matches. Run it beside your framework's own server during development, in a second terminal:
+`frisket build --watch` builds, then builds again each time a file the build read changes: a `content` file, a `css(file)` stylesheet or one named on the command line, a file the [bundle](configuration.md#bundle) wrote in or copied, or a new file a `content` glob matches. Run it beside your framework's own server during development, in a second terminal:
 
 ```sh
 frisket build --watch
@@ -195,9 +219,10 @@ To start both from one npm script on any system, use a runner such as [`concurre
 - It loads the config once. When the config file changes, it prints `frisket: frisket.config.mjs changed; restart the command to use it.` and keeps building with the config it loaded.
 - It never builds again for its own output or report, even inside a folder it watches.
 - With [a list of configs](configuration.md#several-stylesheets), each config watches its own folders, and a change builds again only the configs that read that folder, one at a time.
+- With the stylesheets your pages link, it builds again those the first build found, each into its own file. A link you add while it watches is followed when you start it again.
 - `Ctrl+C` ends it, with `0`.
 
-It watches the folder each `content` entry starts from, such as `templates` for `templates/**/*.html`, with every folder in it. An entry from the project root, as `**/*.html`, watches the whole project, `node_modules` included; name the folders your templates live in instead.
+It watches the folder each `content` entry starts from, such as `templates` for `templates/**/*.html`, with every folder in it, and with `bundle` the folder of each file the last build bundled or copied, a package's in `node_modules` included, so a file you start importing is watched from the build that reaches it. An entry from the project root, as `**/*.html`, watches the whole project, `node_modules` included; name the folders your templates live in instead. With no `content`, it watches the folder it runs in and builds again only for a file the build reads, so a change in `node_modules` or in a folder `.gitignore` excludes builds nothing.
 
 ## Linking the stylesheet
 
@@ -212,11 +237,11 @@ The command writes the stylesheet and leaves your pages alone: link it once, fro
 
 Django finds `static/app.css` when `static` is in `STATICFILES_DIRS` or is an app's own `static` folder, and the template needs `{% load static %}`. The layout that holds the link is a template like any other, so list it in `content` too.
 
-The command does not write the link into your pages itself. It cannot know the tag a framework's template wants, and it never changes a file it did not write.
+The command does not write the link into your pages itself. It cannot know the tag a framework's template wants, and it never changes a file it did not write. Your templates stay yours.
 
 ## When it refuses to overwrite
 
-The output is replaced whole, so the command replaces only a file that holds nothing to lose:
+Every build tool is eventually handed the wrong output path. The output is replaced whole, so the command replaces only a file that holds nothing to lose:
 
 - a file it wrote, starting with `/*! frisket */`;
 - a file `chs build` of `@codenhub/styles` wrote, starting with that package's own head comment, so a project moving from `chs` keeps its output path;
@@ -246,7 +271,7 @@ It takes the configuration the command reads, checked the same way, and options 
 
 | Option    | What it does                                                                                                                                                                                                                     |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is.                                                                                                                                   |
+| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is. Unlike the command, `build()` never reads the project on its own: with neither `content` nor `files`, it fails.                   |
 | `files`   | Files held in memory, as `[{ path: "page.html", text: "<b class=\"btn\">" }]`, read for classes beside `content`. Each `path` picks how its `text` is read, as a file's extension does. With `files`, `content` may be left out. |
 | `cwd`     | The folder `content`, `files`, and `output` are read from. The working directory by default. A `css(file)` path is still read from the working directory.                                                                        |
 | `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, they stay as written.                                   |
@@ -267,7 +292,7 @@ const { css: trimmed } = await build({ sources: [css("widgets.css", { text: ".ca
 // trimmed holds .card{padding:1rem} after the head comment.
 ```
 
-`build()` writes no file, so it never refuses one: checking what it overwrites is up to the script. It fails as the command does, by throwing the error the command prints, on a `content` entry that matches no file or one it cannot read.
+`build()` writes no file, so it never refuses one: checking what it overwrites is up to the script. With [`bundle`](configuration.md#bundle) it copies no `url()` file either, and each `url()` reaches the file itself from `output`. It fails as the command does, by throwing the error the command prints, on a `content` entry that matches no file or one it cannot read.
 
 ### In the browser: `frisket/browser`
 
@@ -279,7 +304,7 @@ import { build, css } from "frisket/browser";
 const { css: trimmed, report } = await build({ sources: [css("widgets.css", { text: stylesheet })] }, { files: [{ path: "page.html", text: markup }] });
 ```
 
-- **It takes text only.** `files` is required, and `content` is not an option; `css(file)` needs its `text`. A configuration whose `content` names files, or a source given as a file name, fails, since there is no file to read. Each path still names its file in every message, and `output` still rewrites a stylesheet's relative paths, read as POSIX paths, as `dist/app.css`.
+- **It takes text only.** `files` is required, and `content` is not an option; `css(file)` needs its `text`. A configuration whose `content` names files, one with `bundle: true`, or a source given as a file name, fails, since there is no file to read. Each path still names its file in every message, and `output` still rewrites a stylesheet's relative paths, read as POSIX paths, as `dist/app.css`.
 - **It does not minify.** The stylesheet comes out as `minify: false` lays it out, one declaration to a line, and `minify` is not an option: a minifier would add megabytes to the page, and a playground shows what was kept, which reads better unminified.
 - **A source runs in the browser when its own code does.** A package source that reads its files with Node.js fails there with its own error.
 - **It returns what `build()` returns**: `css`, `report`, and `notices`.
@@ -302,6 +327,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `unknown option "--minify"; run "frisket --help" for the options.`
 - `option "--output" is missing its value; run "frisket --help" for the options.` — the option is last, or followed by another option. When the value itself starts with a dash, the message says to write `--output=<value>`.
 - `--output is given more than once; name one stylesheet to write.` and the same for `--config`.
+- `--keep "/^modal-/" is a pattern, which the command line cannot give; …` — name each class, with braces for several, as `--keep ".modal-{open,backdrop}"`, or put the pattern in the config's `keep`. An entry that is not one name fails as in the config's `keep` below, starting `--keep: keep holds`.
 - `missing --output; name the stylesheet to write, as in --output static/app.css, or set output in the config.` — neither the command line nor the configuration names one. An `--output` of spaces counts as missing.
 - `--output - would write a file named -; …` — the command writes no standard output. Name a file.
 - `this command needs Node.js 24 or newer; this is Node.js 22.11.0.` — upgrade Node.js.
@@ -318,16 +344,20 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `frisket.config.mjs, config 1 and config 2 both write static/site.css, as their output; give each its own output, or list their stylesheets in one config to write them as one.` — and `… as their report; give each file its own name.` for a shared `report`.
 - `frisket.config.mjs exports a list of configs, so --output names no one config's file; set output in each config instead.` — and the same for `--report`. A stylesheet named on the command line reads `… so extra.css belongs to no one config; list it in the sources of the config it is for.`
 - Any other message from one config of a list starts with its label, as `frisket.config.mjs, config 2: cannot read ./src/admin.css: ENOENT: …`.
-- `frisket.config.mjs lists no sources; export default { sources: [...] }, as in sources: [css("./app.css")].`
+- `frisket.config.mjs: unknown key "keeps"; did you mean "keep"?` — a key the configuration does not hold, usually misspelled. Rename it. When no key is close, the message lists the keys a config holds instead, as `… unknown key "minify"; a config holds sources, content, keep, languages, dropUnreferenced, report, output, bundle, and pages.`
+- `frisket.config.mjs lists no sources, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.` — nothing names a stylesheet: not the configuration, the command line, or a page's link. With no configuration, it starts `no stylesheet is named`.
+- `the stylesheets the project's pages link need a folder to be written to; name it, as in frisket build -o dist.` and `--report names one file, and the project's pages link 2 stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle.` — the stylesheets your pages link are written each to its own file, so `-o` names a folder, and a report, which names one file, needs one stylesheet. A config of a list, which takes none from the command line, reads `frisket.config.mjs, config 2 lists no sources; export default [{ sources: [...], output: "..." }, ...], as in sources: ["./app.css"].`
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
 - `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-source.md#delivery).
 - `frisket.config.mjs: content is not a list of paths or globs.`
 - `frisket.config.mjs: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …` — an entry is a whole selector, or an attribute with a value. Write each name on its own, as `"table"` or `"[data-theme]"`.
 - `frisket.config.mjs: output is not a file to write; name a stylesheet, as in output: "static/app.css".` — `output` is not a string, is empty, or is `-`.
+- `frisket.config.mjs: bundle is not true or false; …` — as `bundle: "yes"`. Write `bundle: true`.
 
 **The files**
 
-- `missing --content; name the files to read, …, or list them as content in the config.` — neither the configuration nor the command line names a file, or an entry is empty, as when `-c "$TEMPLATES"` expands an unset variable.
+- `missing --content; name the files to read, …, or list them as content in the config.` — an entry is empty, as when `-c "$TEMPLATES"` expands an unset variable, or, from [`build()`](#from-code-build), neither `content` nor `files` names a file.
+- `cannot read "data/db" (EACCES); fix its permissions or add it to .gitignore.` — with no `content`, the command reads the whole project, and a file or folder in it cannot be read, such as a database volume a container left behind. For an unreadable `.gitignore`, the advice is to remove it.
 - `--content "templates/**/*.htm" matches no file in /home/me/site; check the path, or run from the project root.` — and, when it can tell, a likelier cause instead: the entry is a folder (name the files in it, as `"templates/**/*"`), a wildcard that would match only inside `node_modules` (name that folder in the entry), or a `[` in a file name, which a glob reads as the start of a set (write `[[]` for it).
 - `--content "static/**/*" matches only --output static/app.css, which is never read for classes; name the files to read.`
 - A file the command cannot read fails with Node.js's reason, such as `EACCES: permission denied, open '…'`. Fix its permissions, or narrow the glob that reaches it.
@@ -340,16 +370,21 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `cannot read --output static/app.css to check it is a stylesheet this command wrote: …`
 - `cannot write --report app/views/show.html: it holds something other than a report frisket wrote; name another file, or delete it first.` — the report names a file a build did not write. The check runs before the build, so nothing is written.
 - `cannot write --output static/app.css: permission denied (EACCES); check that you can write to it and to its folder, or name another file.` — or, for a full disk, `free some space, or name a file on another disk.`
+- `cannot copy src/img/dot.png to static/assets/dot-1a2b3c4d.png: a file there holds other bytes; move it, or delete it.` — with [`bundle`](configuration.md#bundle), a file a `url()` names would land on a different file in `assets/`. See [A copy in assets/ is refused](troubleshooting.md#a-copy-in-assets-is-refused). Nothing is written.
+- `cannot copy src/img/dot.png to static/assets/dot-1a2b3c4d.png: permission denied (EACCES).` — the copy couldn't be written. Check that you can write to `assets/`.
 
 **A source**
 
 - A `css(file)` stylesheet that cannot be read fails with `cannot read ./src/widgets.css: ENOENT: …`. Fix the path. A path that starts with a package's name, as `bootstrap/dist/css/bootstrap.css`, adds `a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css"`.
-- `css(./src/app.scss): frisket trims CSS, so it lists the compiled .css file in place of the stylesheet it compiles from.` — a Sass, Less, or Stylus file in `sources`. List the `.css` file it compiles to, as [Configuration](configuration.md#a-stylesheet-of-your-own-cssfile) explains.
+- `css(./src/app.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.` — a Sass, Less, or Stylus file in `sources`, which only the plugins trim. List the `.css` file it compiles to, as [Configuration](configuration.md#a-sass-less-or-stylus-stylesheet) explains.
 - A package's source that fails while it writes its CSS is named first, as in `@acme/ui: …`. Fix the option the message names, or report it to its package.
 - A package's source that rejects its options fails earlier, while the config loads, so its message follows `cannot load frisket.config.mjs:`, as in `cannot load frisket.config.mjs: unknown aesthetic "glas"; choose from …`.
 - `@acme/ui: its CSS is undefined, not a string.` — a source returned something other than CSS text, which is a bug in that source; report it to its package.
 - `./src/app.css: @import "./other.css" would follow the rules of ./src/vendor.css in the output, where browsers ignore it; list ./src/app.css before ./src/vendor.css in sources.` — a browser ignores an `@import` after a rule, so the command stops rather than write one it would skip. List the stylesheet that imports first, or list the file it imports in `sources` too.
-- `./src/app.css: @import "./other.css" follows @import "./vendor.css", which frisket replaces with rules, …` and `@import "./vendor.css" has conditions (layer(base)), which frisket cannot keep; import it plainly.` — an import of a listed stylesheet becomes its rules, as in the [PostCSS plugin](postcss.md), so the same two rules hold.
+- `./src/app.css: @import "./other.css" follows @import "./vendor.css", which frisket replaces with rules, …` and `@import "@codenhub/styles" has conditions (layer(base)), which frisket cannot keep; import it plainly.` — an import a source replaces becomes its rules, as in the [PostCSS plugin](postcss.md), so the same two rules hold. A listed stylesheet takes its import's conditions, written as the blocks they name, as `@layer base { … }`; a package's source orders its own layers, which those blocks would nest.
+- `./src/app.css: @import "./vendor.css" has conditions (layer(base)), which frisket cannot write around the @import "./reset.css" in ./src/vendor.css; list that file in sources too, or import "./vendor.css" plainly.` — an `@import` inside the block a condition writes is ignored by browsers. Listing `reset.css` writes its rules there instead.
+- `./src/app.css: @import "./bsae.css" names no file frisket can find to bundle; fix the path, or install the package it names.` — with `bundle`, an import must reach a file to be written in its place. Fix a typo in the path, or install the package, as `npm install normalize.css`.
+- `src/fonts.css: @import "https://fonts.googleapis.com/css2?family=Inter" would follow the rules of src/base.css in the output, where browsers ignore it; import src/fonts.css before src/base.css.` — with `bundle`, the rules of each file land where its import was, so an import of a URL in a file imported later lands after them. Import that file first, or move the URL's `@import` to the top of the first stylesheet. A conditions error that names such an import says to import the outer file plainly, since a URL can't be listed in `sources`.
 - `./src/app.css:4: no source composes "btn"` — a `@compose` in a `css(file)` stylesheet the command cannot expand. [Composing classes](composing.md#errors) lists each message.
 
 **Minifying**

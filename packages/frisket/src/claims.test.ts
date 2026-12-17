@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { shownByKeep } from "./claims.ts";
+import { checkConfig, shownByKeep } from "./claims.ts";
+
+describe("a plain word in keep", () => {
+  it("marks the word too, in lowercase, for the keyframes and font families it keeps, and a class or id does not", () => {
+    const { names } = shownByKeep(["Spin", "fade *", "{pulse,glow}", ".shake", "#wobble"], "config");
+
+    expect([...names].filter((name) => name.startsWith("~"))).toEqual(["~spin", "~fade", "~pulse", "~glow"]);
+  });
+});
 
 describe("braces in keep", () => {
   it("reads every combination, including a list inside another and a descending range", () => {
@@ -21,7 +29,19 @@ describe("braces in keep", () => {
       "btn-danger-02",
       "btn-danger-03",
     ]);
-    expect([...names]).toEqual(["#item-1", "#item-0", "#item--1", "[data-a", "[data-b", "<h1", "<h2", "--x", "--y"]);
+    expect([...names]).toEqual([
+      "#item-1",
+      "#item-0",
+      "#item--1",
+      "[data-a",
+      "[data-b",
+      "<h1",
+      "~h1",
+      "<h2",
+      "~h2",
+      "--x",
+      "--y",
+    ]);
   });
 
   it("reads a range's step, up or down, padded or not, as Tailwind CSS's @source inline does", () => {
@@ -102,7 +122,7 @@ describe("everything inside in keep", () => {
     );
 
     expect([...classes]).toEqual(["prose", "x-a", "x-b"]);
-    expect([...names]).toEqual(["<article", "#cms", "[data-cms"]);
+    expect([...names]).toEqual(["<article", "~article", "#cms", "[data-cms"]);
     expect([...inside]).toEqual([".prose", "<article", "#cms", "[data-cms", ".x-a", ".x-b"]);
   });
 
@@ -112,4 +132,48 @@ describe("everything inside in keep", () => {
       expect(() => shownByKeep([entry], "config")).toThrow(JSON.stringify(entry));
     },
   );
+});
+
+describe("a configuration's keys", () => {
+  const source = { name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" };
+  const check = (config: object): unknown =>
+    checkConfig({ sources: [source], ...config }, "frisket.config.mjs", "export default { sources: [...] }", () => []);
+
+  it.each([
+    ["keeps", "keep"],
+    ["dropUnrefrenced", "dropUnreferenced"],
+    ["Content", "content"],
+    ["droppUnreferenced", "dropUnreferenced"],
+    ["langauges", "languages"],
+    ["outputs", "output"],
+  ])("fails on %j, naming the key it likely meant", (key, meant) => {
+    expect(() => check({ [key]: true })).toThrow(`frisket.config.mjs: unknown key "${key}"; did you mean "${meant}"?`);
+  });
+
+  it("fails on a key no known key is close to, naming the keys there are", () => {
+    expect(() => check({ minify: false })).toThrow(
+      'frisket.config.mjs: unknown key "minify"; a config holds sources, content, keep, languages, dropUnreferenced, report, output, bundle, and pages.',
+    );
+  });
+
+  it("fails on guard, naming the Vite plugin's argument it goes in", () => {
+    expect(() => check({ guard: false })).toThrow(
+      'frisket.config.mjs: unknown key "guard"; it is the Vite plugin\'s own option, so pass it as frisket(config, { guard: false }).',
+    );
+  });
+
+  it("accepts every key a configuration may hold", () => {
+    expect(() =>
+      check({
+        content: ["src/**/*.html"],
+        keep: [".show"],
+        languages: { ".tpl": "HTML" },
+        dropUnreferenced: true,
+        report: "report.json",
+        output: "app.css",
+        bundle: true,
+        pages: ["dist/**/*.html"],
+      }),
+    ).not.toThrow();
+  });
 });

@@ -8,7 +8,7 @@ order: 7
 
 This page is for a package author whose CSS should take part in a `frisket` build. A project that only uses sources can skip it.
 
-Most packages need no source at all. If your package ships a plain stylesheet, a project trims it with `css("node_modules/your-package/dist/style.css")` or a copy of it, and you write nothing. A source is for rules a stylesheet cannot list ahead of time: `@codenhub/icons` builds an icon's rule from its SVG data, and a class such as `ic-heart/1.5` names a stroke width no stylesheet could enumerate. `@codenhub/styles` places each utility among its own rules in a fixed order, which needs data a stylesheet does not hold.
+Most packages need no source at all. If your package ships a plain stylesheet, a project trims it with `css("node_modules/your-package/dist/style.css")` or a copy of it, and you write nothing, which is the easiest source to maintain. A source is for rules a stylesheet cannot list ahead of time: `@codenhub/icons` builds an icon's rule from its SVG data, and a class such as `ic-heart/1.5` names a stroke width no stylesheet could enumerate. `@codenhub/styles` places each utility among its own rules in a fixed order, which needs data a stylesheet does not hold.
 
 ## The shape of a source
 
@@ -92,9 +92,11 @@ compose(name) {
 },
 ```
 
-With `.hot-deal { @compose badge-hot; }` in a project's stylesheet, the project gets `.hot-deal{background:tomato}`. `frisket` replaces `&` in selectors only, and checks only that the answer is a string. Return every rule the class has, its states and media queries among them, and nothing of another class's: you know which rules are the class's own, which a selector alone does not say. `name` never holds a variant: `frisket` writes a composed class under one from your [`variants`](#variants-optional) table.
+With `.hot-deal { @compose badge-hot; }` in a project's stylesheet, the project gets `.hot-deal{background:tomato}`. `frisket` replaces `&` in selectors only, and checks only that the answer is a string. Return every rule the class has, its states and media queries among them, and nothing of another class's: you know which rules are the class's own, which a selector alone does not say. `name` never holds a variant: for `@compose md:badge-hot`, `frisket` asks for `badge-hot` and wraps your rules as your [`variants`](#variants-optional) table says, as it does a composed class written under a variant.
 
 It is called once for each class a stylesheet composes, each time the stylesheet is built. Leave it out, and a project's `@compose` of your classes fails, naming the class.
+
+Each class is asked for alone, even when one rule composes several of yours, so give each class rules that name it alone. A rule that needs two of your classes on one element, as `.badge.hot`, reaches a project that composes both as `&.hot` for one and `.badge&` for the other, which an element with the composing class alone does not match. A [`css(file)`](composing.md#a-plain-stylesheet) stylesheet's classes are different: `frisket` reads the whole file, so the classes one rule composes from it compose together.
 
 ### `variants` (optional)
 
@@ -118,7 +120,7 @@ Export the function from its own entry point, such as `@acme/badges/frisket`, so
 ```json
 {
   "exports": { "./frisket": "./dist/frisket.js" },
-  "peerDependencies": { "frisket": "^0.6.0" },
+  "peerDependencies": { "frisket": "^0.8.0" },
   "peerDependenciesMeta": { "frisket": { "optional": true } }
 }
 ```

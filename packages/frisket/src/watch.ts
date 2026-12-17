@@ -4,8 +4,12 @@ import path from "node:path";
 export interface WatchOptions {
   /** The folders to watch, with every folder inside them. */
   readonly folders: readonly string[];
+  /** The folders of the files the last build read beyond `folders`, asked for after each build and watched from then on. */
+  read?(): readonly string[];
   /** The files the build writes, whose own changes, and their temporary files', start no build. */
   readonly written: readonly string[];
+  /** Whether a change to a file in a watched folder starts no build, as one the project's walk leaves out. */
+  isSkipped?(file: string): boolean;
   /** The config file, if any, whose change asks for a restart rather than a build. */
   readonly configFile: string | undefined;
   readonly signal: AbortSignal;
@@ -47,6 +51,9 @@ export async function watch(options: WatchOptions): Promise<void> {
     building = options.rebuild();
     await building;
     building = undefined;
+    if (!signal.aborted) {
+      watchAll(options.read?.() ?? []);
+    }
     if (isDirty) {
       settle();
     }
@@ -54,7 +61,7 @@ export async function watch(options: WatchOptions): Promise<void> {
   const changed = (file: string | undefined): void => {
     if (file !== undefined && configFile !== undefined && isSame(file, configFile)) {
       hasConfigChanged = true;
-    } else if (file === undefined || !isIgnored(file, written)) {
+    } else if (file === undefined || (!isIgnored(file, written) && options.isSkipped?.(file) !== true)) {
       isDirty = true;
     } else {
       return;
@@ -62,11 +69,23 @@ export async function watch(options: WatchOptions): Promise<void> {
     settle();
   };
 
-  const watchers: FSWatcher[] = outermost(options.folders).map((folder) =>
-    watchFolder(folder, { recursive: true }, (_event, name) =>
-      changed(name === null ? undefined : path.join(folder, name.toString())),
-    ),
-  );
+  const watchers: FSWatcher[] = [];
+  const watched: string[] = [];
+  // Each folder no watched folder holds yet, with every folder inside it.
+  const watchAll = (folders: readonly string[]): void => {
+    for (const folder of outermost(folders)) {
+      if (!watched.some((other) => other === folder || isInside(folder, other))) {
+        watched.push(folder);
+        watchers.push(
+          watchFolder(folder, { recursive: true }, (_event, name) =>
+            changed(name === null ? undefined : path.join(folder, name.toString())),
+          ),
+        );
+      }
+    }
+  };
+
+  watchAll([...options.folders, ...(options.read?.() ?? [])]);
 
   // The config's own folder alone, which is often the project's root, so as not to watch all it holds.
   if (configFile !== undefined) {
@@ -151,7 +170,7 @@ function isIgnored(file: string, written: readonly string[]): boolean {
   );
 }
 
-function isSame(a: string, b: string): boolean {
+export function isSame(a: string, b: string): boolean {
   const [left, right] = [path.resolve(a), path.resolve(b)];
 
   return process.platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;

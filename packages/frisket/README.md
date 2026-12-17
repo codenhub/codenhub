@@ -4,9 +4,9 @@ A CSS trimmer that does not break your pages. Give it any stylesheet, Bootstrap'
 
 A package can also plug in as a _source_ that writes its CSS on demand, only for the classes a project names, as `@codenhub/styles` and `@codenhub/icons` do. [Compared with PurgeCSS](docs/comparison.md) shows what each tool keeps and drops on the same stylesheets, and [Build tools](docs/build-tools/index.md) has the setup for each common build tool.
 
-It is named after the frisket of a printing press, the sheet cut open only where the page should print: ink reaches only those parts, and only the CSS your classes use reaches your stylesheet.
+It is named after the frisket of a printing press, the sheet cut open only where the page should print: ink reaches only those parts, and only the CSS your classes use reaches your stylesheet. Same idea, with a lot more parsing.
 
-> [!WARNING] This package is experimental. Only the Vite plugin trimming the `@codenhub/styles` and `@codenhub/icons` sources runs in a shipped project, the sites in this repository. The command, the PostCSS plugin, `build()`, `frisket/browser`, and trimming a stylesheet listed with `css(file)` are tested against fixtures of each build tool and framework, but no project ships with them yet, so a minor release may still change how they are configured and how they deliver CSS. `frisket/source`, the interface and helpers a package's source writes its rules with, stays experimental after 1.0 too.
+> [!WARNING] This package is experimental. Only the Vite plugin runs in a shipped project: the sites in this repository build with it, trimming the `@codenhub/styles` and `@codenhub/icons` sources and reading extra files through `content`. The command, the PostCSS plugin, and the Vite plugin trimming a stylesheet listed with `css(file)` were tried by hand, on a fresh project for each [build-tool page](docs/build-tools/index.md), with the version the page names. No project ships with `build()`, `frisket/browser`, `frisket check`, `@compose`, or the options the sites never set, `keep`, `languages`, `dropUnreferenced`, `report`, `pages`, and `!` entries in `content`: tests cover them, and the pages record a trial by hand only of `keep`, in [the comparison](docs/comparison.md), and of `report`, with webpack. A minor release may still change how all of these are configured and how they deliver CSS. `frisket/source`, the interface and helpers a package's source writes its rules with, stays experimental after 1.0 too.
 
 ## Installation
 
@@ -30,7 +30,7 @@ npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -c "templates/**
 node_modules/bootstrap/dist/css/bootstrap.css: kept 14751 of 228949 bytes, 93% trimmed
 ```
 
-`static/app.css` holds the rules whose classes, elements, ids, and attributes the templates show; link it from your layout in place of the original. To run it with no options, list them in `frisket.config.mjs` at the project root, then run `npx frisket build`:
+`static/app.css` holds the rules whose classes, elements, ids, and attributes the templates show; link it from your layout in place of the original. Leave out `-c` and it reads every file in the project instead, less what `.gitignore` excludes and `node_modules`. To run it with no options, and stop retyping them, list them in `frisket.config.mjs` at the project root, then run `npx frisket build`:
 
 ```js
 // frisket.config.mjs
@@ -59,17 +59,18 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - [Writing a source](docs/writing-a-source.md): the `Source` interface and the helpers, for package authors.
 - [Troubleshooting](docs/troubleshooting.md): a missing rule, a rule that should be gone, and every error message.
 - [API reference](docs/reference/index.md): every export of `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.
+- [Changelog](docs/changelog/index.md): what changed in each release.
 
 ## Requirements
 
-| Requirement | Details                                                                                                                       |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Node.js     | 24 or newer, for the command and both plugins.                                                                                |
-| Check       | `htmlparser2` ^12.0.0 and `css-select` ^7.0.0, optional peers only for `frisket check`.                                       |
-| Vite        | `vite` >= 5.0.0, an optional peer, only for `frisket/vite`.                                                                   |
-| PostCSS     | `postcss` >= 8.1.0, an optional peer, only for `frisket/postcss`, which goes before `postcss-import`.                         |
-| Minifier    | `lightningcss` >= 1.0.0, an optional peer, only for the command to minify its output.                                         |
-| Config file | An ES module: `frisket.config.mjs`, `frisket.config.js` where `package.json` sets `"type": "module"`, or `frisket.config.ts`. |
+| Requirement | Details                                                                                                                                             |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node.js     | 24 or newer, for the command and both plugins.                                                                                                      |
+| Check       | `htmlparser2` ^12.0.0 and `css-select` ^7.0.0, optional peers only for `frisket check`.                                                             |
+| Vite        | `vite` >= 5.0.0, an optional peer, only for `frisket/vite`.                                                                                         |
+| PostCSS     | `postcss` >= 8.1.0, an optional peer, only for `frisket/postcss`, which goes before `postcss-import`.                                               |
+| Minifier    | `lightningcss` >= 1.0.0, an optional peer, only for the command to minify its output.                                                               |
+| Config file | An ES module: `frisket.config.mjs`, `frisket.config.js` where `package.json` sets `"type": "module"`, `frisket.config.ts`, or `frisket.config.mts`. |
 
 ## Notes
 

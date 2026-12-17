@@ -26,7 +26,7 @@ export async function loadConfig(given: string | undefined, cwd: string, other: 
     );
   }
 
-  return checkConfig(config, label, SHAPE, listedStylesheets);
+  return checkConfig(config, label, SHAPE, listedStylesheets, true);
 }
 
 /**
@@ -58,7 +58,7 @@ export function loadConfigSync(cwd: string, other: string): CheckedConfig {
     );
   }
 
-  return checkConfig(config, label, SHAPE, listedStylesheets);
+  return checkConfig(config, label, SHAPE, listedStylesheets, true);
 }
 
 /** One config of the file, checked, with its name for messages. */
@@ -88,7 +88,8 @@ export async function loadConfigs(given: string | undefined, cwd: string, other:
 
   if (!Array.isArray(config)) {
     return {
-      entries: [{ config: checkConfig(config, label, SHAPE, listedStylesheets), label }],
+      // The command finds a stylesheet to trim in its arguments, and says so when there is none.
+      entries: [{ config: checkConfig(config, label, SHAPE, listedStylesheets, true), label }],
       isList: false,
       file,
       label,

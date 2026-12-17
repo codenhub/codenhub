@@ -48,7 +48,7 @@ In this Razor link, the comparison and quotes inside `@(…)` leave the tag and 
 <a asp-action="Index" class="@(Model.Count > 1 ? "many" : "single") link">View table</a>
 ```
 
-If you used prose or HTML comments to list classes added at runtime, move those names into `keep` or write them in a string in your code.
+If you used prose or HTML comments to list classes added at runtime, move those names into `keep` or write them in a string in your code. A comment is written for the next person who reads the code, and `frisket` is not that person.
 
 ### A language of your own
 
@@ -111,7 +111,7 @@ Because nothing runs, two things follow:
 
 ## Names built at runtime
 
-`frisket` notices where code builds a class name from a start and something only known at runtime: a template literal, as `` `btn-${size}` ``; a string added to, as `"btn-" + size`; or template code inside an attribute value, as `class="btn-{{ size }}"` or Svelte's `class="btn-{size}"`. The start must touch the code and end in `-`, `_`, or `:`, so `` `card ${extra}` `` is not one.
+Sooner or later, a project builds a class name from parts. `frisket` notices where code builds a class name from a start and something only known at runtime: a template literal, as `` `btn-${size}` ``; a string added to, as `"btn-" + size`; or template code inside an attribute value, as `class="btn-{{ size }}"` or Svelte's `class="btn-{size}"`. The start must touch the code and end in `-`, `_`, or `:`, so `` `card ${extra}` `` is not one.
 
 When the classes of a `css(file)` stylesheet that start with it lost their rules, because no file writes them whole, the build prints a warning naming the file, the classes, and the [`keep`](configuration.md#keep) entry that brings them back:
 
@@ -127,13 +127,29 @@ frisket: src/Button.js builds class names that start with "btn-" at runtime, and
 
 When the files build names from starts that overlap, as `d-` and `d-md-`, one warning names the shortest start and every class under it, rather than one warning for each. The warning ends once no class it is about is dropped, so keep the pattern, or every such class, not only the examples a long warning names; keeping only the ones the code builds leaves it naming the rest, which is safe to ignore once you have checked them. `frisket` cannot tell which of the classes the code builds, so it names them all; list only those it can build. It says nothing about a package source's classes, since a source writes only the classes it is asked about.
 
+A component library that builds its names inside `node_modules`, as react-bootstrap's `<Button variant="primary">` builds `btn-primary`, gets no warning, since `frisket` never reads that code; [Component libraries](frameworks/bootstrap.md#component-libraries) shows what to keep.
+
+## Classes a framework adds
+
+Some frameworks add classes from their own code, which sits in `node_modules`, an installed Python package, a gem, or a `vendor` folder, so `frisket` never sees the names and no warning says so. Name in [`keep`](configuration.md#keep) the ones your stylesheet styles:
+
+- **Angular forms** add `ng-valid`, `ng-invalid`, `ng-pending`, `ng-pristine`, `ng-dirty`, `ng-touched`, and `ng-untouched` to each control and its form, and `ng-submitted` to a submitted form: `".ng-{valid,invalid,pending,pristine,dirty,touched,untouched,submitted}"`.
+- **Vue Router's `<RouterLink>`**, and Nuxt's `<NuxtLink>`, add `router-link-active` to a link whose route is the current one or holds it, and `router-link-exact-active` to a link to the current route itself: `".router-link-{active,exact-active}"`. A link that sets `active-class` or `exact-active-class` writes its own names, which are found.
+- **Django forms** put `errorlist` on a list of errors, with `nonfield` beside it for the errors of the whole form and `nonform` for those of a formset, and `helptext` on a field's help text: `".errorlist"`, `".nonfield"`, `".nonform"`, `".helptext"`.
+- **Rails** wraps a form field that has errors in `<div class="field_with_errors">`: `".field_with_errors"`.
+- **htmx** adds `htmx-request` while a request runs, and `htmx-swapping`, `htmx-settling`, and `htmx-added` while it swaps new content in: `".htmx-{request,swapping,settling,added}"`. You write `htmx-indicator` yourself, so it is found.
+
+Laravel's `$users->links()` renders its pagination from views in `vendor/laravel/framework`, which a Laravel project's `.gitignore` leaves out, so their classes are not read. Name the view your pages use in `content`, as `"vendor/laravel/framework/src/Illuminate/Pagination/resources/views/tailwind.blade.php"` for the default, or `bootstrap-5.blade.php` in the same folder after `Paginator::useBootstrapFive()`. Or run `php artisan vendor:publish --tag=laravel-pagination`, which copies the views into `resources/views/vendor/pagination`, where they are read like your own.
+
 ## The routes read different files
 
-The command reads only what you name. The plugins read the whole project and let you name more.
+The command reads only what you name, or the whole project when you name nothing. The plugins read the whole project and let you name more.
 
 ### The command
 
-`frisket build` reads the files its `--content` entries and the configuration's `content` name, less those a `!` entry leaves out, and nothing else. It does not look around the folder it runs in. An entry that matches no file, or a file it cannot read, fails the build, naming it.
+`frisket build` reads the files its `--content` entries and the configuration's `content` name, less those a `!` entry leaves out, and nothing else. An entry that matches no file, or a file it cannot read, fails the build, naming it.
+
+With no entry from either place, or only `!` entries, it reads the project instead: every file under the folder it runs in, with the same files left out as [the plugins](#the-plugins) leave out, and its own output and report too. The report names every selector the build removed, so reading it would keep them all. Like the PostCSS plugin, it knows no build output but its own: ignore yours in `.gitignore`, as Django's `STATIC_ROOT`, or its classes keep their rules. A file or folder it cannot read stops the build the same way, naming it. Name any file and the command reads only what you named, so a configuration that lists its templates reads the same files it always has. `frisket why` and `frisket check` read what `build` reads.
 
 ### The plugins
 

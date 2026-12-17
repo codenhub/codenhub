@@ -3,6 +3,8 @@ import path from "node:path";
 
 // The conditions a package's `exports` is read by for a stylesheet, as webpack's css-loader and Vite read it.
 const CONDITIONS = new Set(["style", "default"]);
+// Those Sass's package importer reads it by for a `pkg:` URL.
+const SASS_CONDITIONS = new Set(["sass", "style", "default"]);
 
 /**
  * The file an `@import` of `request` reaches from the folder `dir`, as the system resolves it, or
@@ -10,13 +12,15 @@ const CONDITIONS = new Set(["style", "default"]);
  * a subpath or without, is resolved as `postcss-import` and webpack's css-loader resolve it: from
  * the nearest `node_modules` that holds the package, by its `exports` with the `style` condition,
  * then by its `style` field, with `.css` added to a subpath that lacks it. A leading `~`, as
- * webpack writes a package's import, is dropped.
+ * webpack writes a package's import, or `npm:`, as Parcel writes it, is dropped. A Sass `pkg:`
+ * URL is resolved as Sass's own package importer resolves it.
  */
 export function resolveImport(request: string, dir: string): string | undefined {
-  const name = /^~[^/\\]/.test(request) ? request.slice(1) : request;
+  const isSassUrl = request.startsWith("pkg:");
+  const name = withoutPrefix(request);
 
   if (/^\.{0,2}[\\/]/.test(name) || path.isAbsolute(name)) {
-    return fileAt(path.resolve(dir, name));
+    return isSassUrl ? undefined : fileAt(path.resolve(dir, name));
   }
   // A URL, as `https://…` or `data:…`, is no package.
   if (/^[a-z][a-z\d+.-]+:/i.test(name)) {
@@ -36,7 +40,7 @@ export function resolveImport(request: string, dir: string): string | undefined 
     const root = path.join(folder, "node_modules", packageName!);
 
     if (isFolder(root)) {
-      return inPackage(root, subpath);
+      return isSassUrl ? inSassPackage(root, subpath) : inPackage(root, subpath);
     }
     if (path.dirname(folder) === folder) {
       return undefined;
@@ -44,9 +48,22 @@ export function resolveImport(request: string, dir: string): string | undefined 
   }
 }
 
+/** `request` without what a tool writes before a package's name: webpack's `~`, Parcel's `npm:`, or Sass's `pkg:`. */
+export function withoutPrefix(request: string): string {
+  return request.replace(/^(?:~(?=[^/\\])|npm:|pkg:)/, "");
+}
+
+/** Whether Sass finds a file of its own for `widgets.css` named without `.css`, as `widgets.scss` or `_widgets.sass`, which it loads first. */
+export function hasSassBeside(file: string): boolean {
+  const base = path.join(path.dirname(file), path.basename(file, path.extname(file)));
+  const partial = path.join(path.dirname(file), `_${path.basename(base)}`);
+
+  return [base, partial].some((each) => fs.existsSync(`${each}.scss`) || fs.existsSync(`${each}.sass`));
+}
+
 function inPackage(root: string, subpath: string): string | undefined {
   const manifest = manifestOf(root);
-  const exported = manifest.exports === undefined ? undefined : exportOf(manifest.exports, `.${subpath}`);
+  const exported = manifest.exports === undefined ? undefined : exportOf(manifest.exports, `.${subpath}`, CONDITIONS);
 
   if (exported !== undefined) {
     return fileAt(path.join(root, exported));
@@ -61,6 +78,28 @@ function inPackage(root: string, subpath: string): string | undefined {
   }
 
   return fileAt(path.join(root, subpath));
+}
+
+/* What Sass's package importer loads: by `exports`, the first of the `sass`,
+   `style`, and `default` conditions the package lists; else, for the package
+   itself, its `sass` field, its `style` field, or its index file; else the
+   file below the package. A path without an extension reaches Sass's own
+   file first, as `index.scss` before `index.css`. */
+function inSassPackage(root: string, subpath: string): string | undefined {
+  const manifest = manifestOf(root);
+  const hasExtension = path.posix.extname(subpath) !== "";
+  const wanted = subpath === "" || hasExtension ? subpath : `${subpath}.css`;
+  const exported =
+    manifest.exports === undefined ? undefined : exportOf(manifest.exports, `.${wanted}`, SASS_CONDITIONS);
+  const field =
+    subpath === ""
+      ? [manifest.sass, manifest.style].find((entry): entry is string => typeof entry === "string")
+      : undefined;
+  const file = path.join(root, exported ?? field ?? (subpath === "" ? "index.css" : wanted));
+
+  return !hasExtension && exported === undefined && field === undefined && hasSassBeside(file)
+    ? undefined
+    : fileAt(file);
 }
 
 // `file`, or `file` with `.css` added, as the system resolves it, when it is a file.
@@ -88,7 +127,7 @@ function isFolder(folder: string): boolean {
   }
 }
 
-function manifestOf(root: string): { exports?: unknown; style?: unknown; main?: unknown } {
+function manifestOf(root: string): { exports?: unknown; style?: unknown; sass?: unknown; main?: unknown } {
   try {
     const manifest: unknown = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 
@@ -98,17 +137,17 @@ function manifestOf(root: string): { exports?: unknown; style?: unknown; main?: 
   }
 }
 
-/* The path `exports` maps `subpath` to, as Node.js reads it with the
-   stylesheet's conditions: an exact key, else the pattern with the longest
-   part before its `*`. */
-function exportOf(exports: unknown, subpath: string): string | undefined {
+/* The path `exports` maps `subpath` to, as Node.js reads it with
+   `conditions`: an exact key, else the pattern with the longest part before
+   its `*`. */
+function exportOf(exports: unknown, subpath: string, conditions: ReadonlySet<string>): string | undefined {
   const map =
     typeof exports === "object" && exports !== null && !Array.isArray(exports) && Object.keys(exports).some(isSubpath)
       ? (exports as Record<string, unknown>)
       : { ".": exports };
 
   if (Object.hasOwn(map, subpath)) {
-    return targetOf(map[subpath], undefined);
+    return targetOf(map[subpath], undefined, conditions);
   }
 
   let best: { key: string; match: string } | undefined;
@@ -133,21 +172,21 @@ function exportOf(exports: unknown, subpath: string): string | undefined {
     }
   }
 
-  return best === undefined ? undefined : targetOf(map[best.key], best.match);
+  return best === undefined ? undefined : targetOf(map[best.key], best.match, conditions);
 }
 
 function isSubpath(key: string): boolean {
   return key.startsWith(".");
 }
 
-// A target's path, the first that a condition this reads leads to, with `*` replaced by `match`.
-function targetOf(target: unknown, match: string | undefined): string | undefined {
+// A target's path, the first that one of `conditions` leads to, with `*` replaced by `match`.
+function targetOf(target: unknown, match: string | undefined, conditions: ReadonlySet<string>): string | undefined {
   if (typeof target === "string") {
     return target.startsWith("./") ? (match === undefined ? target : target.replaceAll("*", match)) : undefined;
   }
   if (Array.isArray(target)) {
     for (const entry of target) {
-      const found = targetOf(entry, match);
+      const found = targetOf(entry, match, conditions);
 
       if (found !== undefined) {
         return found;
@@ -158,7 +197,7 @@ function targetOf(target: unknown, match: string | undefined): string | undefine
   }
   if (typeof target === "object" && target !== null) {
     for (const [condition, value] of Object.entries(target)) {
-      const found = CONDITIONS.has(condition) ? targetOf(value, match) : undefined;
+      const found = conditions.has(condition) ? targetOf(value, match, conditions) : undefined;
 
       if (found !== undefined) {
         return found;

@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { css, loadStylesheets, type Source } from "./source.ts";
+import { css, loadStylesheets, type Source, stylesheetOf } from "./source.ts";
 
 const STYLESHEET = String.raw`/*! widgets | MIT */
 .card { color: red; }
@@ -132,11 +132,67 @@ describe("css", () => {
     );
   });
 
-  it.each(["app.scss", "app.sass", "app.less", "app.styl"])("refuses %s, which is not CSS", (name) => {
-    expect(() => css(path.join(folder, name))).toThrow(
-      `css(${path.join(folder, name)}): frisket trims CSS, so it lists the compiled .css file in place of the stylesheet it compiles from.`,
+  it.each(["app.scss", "app.sass", "app.less", "app.styl", "app.stylus"])(
+    "takes %s, which claims nothing until a plugin hands over the CSS compiled from it",
+    async (name) => {
+      const compiled = path.join(folder, name);
+
+      await writeFile(compiled, "$tone: red;\n.card { color: $tone; }\n");
+
+      const source = css(compiled);
+
+      expect(stylesheetOf(source)!.isCompiled).toBe(true);
+      expect(source.isClass("card")).toBe(false);
+
+      await stylesheetOf(source)!.load([source], undefined, ".card{color:red}.other{color:blue}");
+
+      expect(source.isClass("card")).toBe(true);
+      expect(await source.css(new Set(["card"]))).toBe(".card{color:red}");
+    },
+  );
+
+  it("keeps a compiled stylesheet's CSS when loaded again, never reading its source", async () => {
+    const compiled = path.join(folder, "app.scss");
+
+    await writeFile(compiled, ".source{color:red}");
+
+    const source = css(compiled);
+
+    await stylesheetOf(source)!.load([source], undefined, ".card{color:red}");
+    await loadStylesheets([source]);
+
+    expect(source.isClass("card")).toBe(true);
+    expect(source.isClass("source")).toBe(false);
+  });
+
+  it("composes a compiled stylesheet's own classes, and none of them for another stylesheet", async () => {
+    const compiled = css(path.join(folder, "app.scss"));
+    const plain = css(file);
+
+    await stylesheetOf(compiled)!.load([compiled, plain], undefined, ".btn{padding:1rem}.btn-save{@compose btn}");
+
+    expect(await compiled.css(new Set(["btn-save"]))).toBe(".btn-save{padding:1rem}");
+    expect(compiled.compose!("btn")).toBeUndefined();
+  });
+
+  it("refuses text for a compiled stylesheet, since text is CSS", () => {
+    const compiled = path.join(folder, "app.scss");
+
+    expect(() => css(compiled, { text: ".card{}" })).toThrow(
+      `css(${compiled}): text is CSS, so it names a .css file; the CSS of a Sass, Less, or Stylus file is the one its build compiles.`,
     );
   });
+
+  it.each(["card.module.scss", "card.module.sass", "card.module.less", "card.module.styl"])(
+    "refuses %s, a CSS module compiled from one",
+    (name) => {
+      const compiled = path.join(folder, name);
+
+      expect(() => css(compiled)).toThrow(
+        `css(${compiled}): frisket trims a CSS module only as a .module.css file; leave this one out of sources, and it ships whole.`,
+      );
+    },
+  );
 
   it("fails naming the file when read directly with a @compose in it", async () => {
     await writeFile(file, ".btn-save{@compose btn}");

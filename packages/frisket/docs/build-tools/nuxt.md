@@ -6,7 +6,7 @@ order: 3
 
 # Nuxt
 
-Nuxt builds with Vite, so `frisket` joins it as [the Vite plugin](../vite.md), passed through the `vite` key of `nuxt.config.ts`. Tried with Nuxt 4.7.1, which ran Vite 8.4.2, on the `minimal` template of `create-nuxt`.
+Nuxt builds with Vite, so `frisket` joins it as [the Vite plugin](../vite.md), passed through the `vite` key of `nuxt.config.ts`. Tried with Nuxt 4.7.1, which ran Vite 8.4.4, on the `minimal` template of `create-nuxt`.
 
 ## Setup
 
@@ -66,12 +66,14 @@ Run `npm run build`. The stylesheet under `.output/public/_nuxt/`, named `entry.
 
 ```js
 export default {
-  sources: [css("./app/assets/widgets.css")],
+  sources: ["./app/assets/widgets.css"],
   content: ["../shared/**/*.ts"],
 };
 ```
 
-**In dev, restart the server after you start using a class.** Nuxt runs the client and the server through two Vite builds, each with its own cache, and while the server runs, only the server's copy of the stylesheet is rewritten, so a class you add may not get its rule on the page until you restart `npm run dev`. The build is not affected.
+**In dev, a class you start using gets its rule without a restart.** Nuxt runs the client and the server through two Vite servers, each with its own cache, and a change rewrites the stylesheet in both, so the page updates in place and the next page the server renders has the rule too.
+
+**Name the link classes in `keep` if you style them.** `<NuxtLink>` adds `router-link-active` and `router-link-exact-active` to a link to the current page from Nuxt's own code, which the plugin does not read, so a rule for either is dropped. Add `keep: [".router-link-{active,exact-active}"]`, or give the link `active-class="active"`, which your file then writes; [Classes a framework adds](../finding-classes.md#classes-a-framework-adds) lists others.
 
 ## Next
 

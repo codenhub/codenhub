@@ -113,11 +113,27 @@ describe("frisket/browser", () => {
     ).rejects.toThrow(new TypeError(message));
   });
 
+  it("refuses a key no configuration holds", async () => {
+    await expect(
+      build({ sources: [css("a.css", { text: ".a{}" })], keeps: [".show"] } as never, { files: [page("")] }),
+    ).rejects.toThrow('build(): unknown key "keeps"; did you mean "keep"?');
+  });
+
   it("refuses a config that names content, which it cannot read", async () => {
     await expect(
       build({ sources: [css("a.css", { text: ".a{}" })], content: ["*.html"] }, { files: [page("")] }),
     ).rejects.toThrow(
       "build(): content in the config names files to read, which the browser cannot; pass their text as files.",
+    );
+  });
+
+  it("refuses a config that bundles, which reads the files the stylesheets import", async () => {
+    await expect(
+      build({ sources: [css("a.css", { text: ".a{}" })], bundle: true }, { files: [page("")] }),
+    ).rejects.toThrow(
+      new TypeError(
+        "build(): bundle in the config reads the files the stylesheets import, which the browser cannot; list each as a source, as css(file, { text }).",
+      ),
     );
   });
 
@@ -218,11 +234,12 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
     expect(built).toContain('@import "../src/other.css";');
   });
 
-  it("refuses an import of it with conditions, which would need its rules wrapped", async () => {
-    const app = css("src/app.css", { text: '@import "./vendor.css" layer(base);.card{padding:0}' });
+  it("is wrapped in the conditions of an import of it, as the browser applies them", async () => {
+    const app = css("src/app.css", { text: '@import "./vendor.css" layer(base) print;.card{padding:0}' });
+    const { css: built } = await build({ sources: [vendor, app] }, { files });
 
-    await expect(build({ sources: [vendor, app] }, { files })).rejects.toThrow(
-      'src/app.css: @import "./vendor.css" has conditions (layer(base)), which frisket cannot keep; import it plainly.',
+    expect(built).toBe(
+      "/*! frisket */\n@media print {\n  @layer base {\n    .btn {\n      color: red;\n    }\n  }\n}\n.card {\n  padding: 0;\n}\n",
     );
   });
 

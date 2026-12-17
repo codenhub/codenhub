@@ -67,7 +67,7 @@ Run `npx parcel build src/index.html`. The stylesheet in `dist/` holds the `.wid
 @import "bootstrap/dist/css/bootstrap.css";
 ```
 
-Then link or import `src/app.css`. Parcel's own `npm:` prefix, as `@import "npm:bootstrap/dist/css/bootstrap.css"`, is not matched, and ships the file whole.
+Then link or import `src/app.css`. Parcel's own `npm:` prefix, as `@import "npm:bootstrap/dist/css/bootstrap.css"`, is replaced the same way.
 
 **Keep `dist` and `.parcel-cache` in `.gitignore`.** The plugin reads every file under the project that `.gitignore` does not exclude, and Parcel keeps the files of earlier builds in `dist`.
 

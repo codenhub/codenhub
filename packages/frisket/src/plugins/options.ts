@@ -28,6 +28,8 @@ export function readOptions(
       "the configuration",
       "pass frisket({ sources: [...] })",
       listedStylesheets,
+      // With none, the plugin lists the project's own stylesheets when it starts.
+      true,
     );
 
     return {

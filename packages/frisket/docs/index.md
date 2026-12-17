@@ -11,7 +11,7 @@ A stylesheet you did not write ships every rule it has, because it cannot know w
 
 It runs three ways, all from the same configuration:
 
-- **A command**, `frisket build`, for a project with no bundler, such as a Django, Rails, or Laravel site. It reads the files you name and writes one stylesheet.
+- **A command**, `frisket build`, for a project with no bundler, such as a Django or Rails site. It reads the files you name and writes one stylesheet.
 - **A Vite plugin**, `frisket/vite`, which reads every file in the project and swaps each import of a stylesheet it trims for its trimmed copy, updating it live while you work.
 - **A PostCSS plugin**, `frisket/postcss`, for a build that runs PostCSS without Vite.
 
@@ -60,7 +60,7 @@ export default {
 npx frisket build
 ```
 
-Any stylesheet works the same way, your own included. With Vite or PostCSS, pass the same configuration to [the Vite plugin](vite.md) or [the PostCSS plugin](postcss.md), which read every file in the project and swap the stylesheet's import for its trimmed copy, and [Build tools](build-tools/index.md) has the setup for each one.
+Any stylesheet works the same way, your own included; Bootstrap only makes the numbers bigger. With Vite or PostCSS, pass the same configuration to [the Vite plugin](vite.md) or [the PostCSS plugin](postcss.md), which read every file in the project and swap the stylesheet's import for its trimmed copy, and [Build tools](build-tools/index.md) has the setup for each one.
 
 ## Requirements
 
@@ -74,7 +74,7 @@ Any stylesheet works the same way, your own included. With Vite or PostCSS, pass
 
 ## Reading path
 
-Read these in order the first time. Each page builds on the one before it:
+Read these in order the first time, and skip around after that, as everyone does. Each page builds on the one before it:
 
 1. [Configuration](configuration.md): the config file, the `sources` and `content` it lists, and `css(file)` for a stylesheet of your own or a third party's.
 2. [Finding classes](finding-classes.md): how `frisket` reads each file by its language, which words count, and which files each route reads and skips.

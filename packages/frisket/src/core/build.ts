@@ -9,10 +9,10 @@ import { addReads } from "../modules.ts";
 import { languagesOf } from "../readers.ts";
 import type { Kept } from "../savings.ts";
 import { type Found, format, type OnDrop, parse } from "../tree.ts";
-import { dropUnreferenced, kindsOf, type UnreferencedKind } from "../unreferenced.ts";
+import { dropUnreferenced, kindsOf, mentionsIn, type UnreferencedKind } from "../unreferenced.ts";
 import { addBuilt, type Built, builtNotices } from "./built.ts";
 import type { Paths } from "./paths.ts";
-import { place } from "./place.ts";
+import { type Bundled, bundle, place } from "./place.ts";
 import { rebase } from "./rebase.ts";
 import { collectInto, type DroppedSelector, type Report, reportOf } from "./report.ts";
 import { type CheckedConfig, loadStylesheets, type Source, stylesheetOf } from "./stylesheet.ts";
@@ -26,6 +26,8 @@ export interface Host {
   fileOf(specifier: string): string | undefined;
   /** The file an `@import` of a package reaches from the folder `dir`, where the build can resolve one. */
   resolveImport?(request: string, dir: string): string | undefined;
+  /** A file's text, for a bundle, where the build can read one. */
+  readFile?(file: string): string;
 }
 
 /** A file to read for classes, with its text. */
@@ -50,7 +52,8 @@ export type Minify = (css: string) => Promise<{ css: string; notice: string | un
 
 /**
  * Builds the stylesheet: the head comment, then each source's CSS in the configuration's order, a
- * listed stylesheet another imports written where that import was,
+ * listed stylesheet another imports written where that import was, and with `bundle` each file
+ * another import reaches written there whole,
  * minified with `minify` when given and laid out one declaration to a line otherwise.
  */
 export async function buildCss(
@@ -72,6 +75,8 @@ export async function buildCss(
   notices: readonly string[];
   /** How much of each plain stylesheet the trim kept, when `isMeasuring`, or nothing. */
   kept: readonly Kept[];
+  /** Each file the bundle read, as the system resolves it, none without `bundle`. */
+  bundled: readonly string[];
 }> {
   const { output, host } = options;
   const notices: string[] = [];
@@ -109,10 +114,13 @@ export async function buildCss(
     written.push(rebased(source, css));
   }
 
+  const bundled = config.bundle === true ? bundleOf(config, trimmed, options) : [];
+  // What a file the bundle writes whole reads stays, as what a project's file mentions does.
+  const read = bundled.reduce((all, { css }) => mentionsIn(css, all), new Set(names));
   const unreferenced = isDropping
-    ? dropUnreferenced(written, names, keep.patterns, kinds)
+    ? dropUnreferenced(written, read, keep.patterns, kinds)
     : { sheets: written, dropped: [] };
-  const body = place(config.sources, unreferenced.sheets, trimmed, host);
+  const body = place(config.sources, unreferenced.sheets, trimmed, host, bundled);
   const layOut = async (css: string): Promise<{ css: string; notice: string | undefined }> =>
     options.minify === undefined ? { css: format(parse(css)), notice: undefined } : options.minify(css);
   const minified = await layOut(body);
@@ -147,7 +155,36 @@ export async function buildCss(
     report: options.isReporting ? reportOf(selectors, unreferenced.dropped) : undefined,
     notices,
     kept,
+    bundled: bundled.map(({ file }) => file),
   };
+}
+
+/* The files the bundle writes that no source lists, each named from the
+   working folder, its paths rewritten to reach the same files from the output. */
+function bundleOf(
+  config: CheckedConfig,
+  trimmed: readonly string[],
+  options: ScanOptions & { output: string | undefined },
+): Bundled[] {
+  const { host, output } = options;
+  const { paths, readFile } = host;
+
+  if (readFile === undefined) {
+    throw new Error("bundle reads the files the stylesheets import, which this build cannot.");
+  }
+
+  const cwd = host.realPath(paths.resolve(options.cwd));
+
+  return bundle(config.sources, trimmed, host, (file) => {
+    const css = readFile(file);
+
+    return {
+      name: paths.relative(cwd, file),
+      file,
+      css,
+      written: output === undefined ? css : rebase(css, file, output, undefined, paths),
+    };
+  });
 }
 
 /* Checked here, so a mistake reads as one rather than as a file read wrongly. */
@@ -185,6 +222,14 @@ export async function scanProject(
   claims: Claims;
   kinds: ReadonlySet<UnreferencedKind>;
 }> {
+  // Only a plugin is handed the CSS a build compiles from Sass, Less, or Stylus.
+  const compiled = config.sources.find((source) => stylesheetOf(source)?.isCompiled === true);
+
+  if (compiled !== undefined) {
+    throw new Error(
+      `css(${compiled.name}): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.`,
+    );
+  }
   await loadStylesheets(config.sources, onNotice);
 
   const contents = options.contents();

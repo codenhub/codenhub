@@ -27,18 +27,28 @@ export const NODE_PATHS: Paths = {
  * each relative path an `@import`, a `url()`, or a `composes` names is rewritten to reach the
  * same file. A stylesheet written elsewhere than the one it trims keeps its
  * fonts, images, and imports; a package it imports stays as written, and its source map
- * comment goes.
+ * comment goes. `reach` names the file an `@import` of a file reaches instead.
  */
-export function rebase(css: string, from: string, to: string, edits?: Edits): string {
-  return rebaseWith(css, from, to, edits, NODE_PATHS);
+export function rebase(
+  css: string,
+  from: string,
+  to: string,
+  edits?: Edits,
+  reach?: (file: string) => string | undefined,
+): string {
+  return rebaseWith(css, from, to, edits, NODE_PATHS, reach);
 }
 
-/* A replaced import that names a file, as the source of a plain stylesheet
-   does, which a project imports by a path relative to the importer: the file,
-   as the system resolves it, relative to the working directory, as the source
-   reads it. */
+/* A replaced import that names a file, as the source of a plain stylesheet,
+   or one compiled from Sass, Less, or Stylus, does, which a project imports by
+   a path relative to the importer: the file, as the system resolves it,
+   relative to the working directory, as the source reads it. */
 export function fileOf(specifier: string): string | undefined {
-  if (!/^\.{0,2}[\\/]/.test(specifier) && !path.isAbsolute(specifier) && !/\.css$/i.test(specifier)) {
+  if (
+    !/^\.{0,2}[\\/]/.test(specifier) &&
+    !path.isAbsolute(specifier) &&
+    !/\.(?:css|scss|sass|less|styl|stylus)$/i.test(specifier)
+  ) {
     return undefined;
   }
 

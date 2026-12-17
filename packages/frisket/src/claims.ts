@@ -1,7 +1,7 @@
 import { findClasses } from "./classes.ts";
 import type { Paths } from "./core/paths.ts";
 import { REPORT_HEAD } from "./core/report.ts";
-import { type CheckedConfig, type Source, stylesheetOf } from "./core/stylesheet.ts";
+import { type CheckedConfig, type Config, type Source, stylesheetOf } from "./core/stylesheet.ts";
 import { addReads, camelCaseOf, isModuleFile, type ModuleReads, readImports } from "./modules.ts";
 import type { Positions } from "./positions.ts";
 import { type LanguageTable, languagesOf, readWith } from "./readers.ts";
@@ -160,13 +160,16 @@ export class Claims {
       : NOTHING;
   }
 
-  /** Whether `file` is a `css()` source's own stylesheet. */
+  /**
+   * Whether `file` is a `css()` source's own stylesheet. A Sass, Less, or Stylus file is not: its
+   * source still shows what it mentions, before a build compiles it and after.
+   */
   isOwnFile(file: string): boolean {
     this.#ownFiles ??= new Set(
       this.sources.flatMap((source) => {
-        const own = stylesheetOf(source)?.file;
+        const own = stylesheetOf(source);
 
-        return own === undefined ? [] : [this.#realPath(own)];
+        return own === undefined || own.isCompiled ? [] : [this.#realPath(own.file)];
       }),
     );
 
@@ -551,16 +554,22 @@ function expandBraces(entry: string): string[] {
 /**
  * What the `keep` option shows, as a file would show it, or an error naming the first entry
  * that is not one element, class, id, attribute, or custom property name, a name and a `*` after
- * it, or a regular expression, once its braces are expanded. `label` names the configuration.
+ * it, or a regular expression, once its braces are expanded. An element also marks its word, as
+ * {@link mentionsIn} marks one, for `dropUnreferenced`. `label` names the configuration;
+ * `canHoldPatterns` is false where no regular expression can be written, as on a command line.
  */
-export function shownByKeep(keep: readonly (string | RegExp)[], label: string): Shown & { inside: Inside } {
+export function shownByKeep(
+  keep: readonly (string | RegExp)[],
+  label: string,
+  canHoldPatterns = true,
+): Shown & { inside: Inside } {
   const classes = new Set<string>();
   const names = new Set<string>();
   const inside = new Set<string>();
   const patterns: RegExp[] = [];
   const refuse = (entry: unknown, name?: string): Error =>
     new Error(
-      `${label}: keep holds ${JSON.stringify(entry)}, ${name === undefined ? "which" : `whose ${JSON.stringify(name)}`} is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", with " *" after it to keep everything inside it too, as ".prose *", or as a pattern, as /^modal-/.`,
+      `${label}: keep holds ${JSON.stringify(entry)}, ${name === undefined ? "which" : `whose ${JSON.stringify(name)}`} is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", with " *" after it to keep everything inside it too, as ".prose *"${canHoldPatterns ? ", or as a pattern, as /^modal-/" : ""}.`,
     );
 
   for (const entry of keep) {
@@ -593,6 +602,10 @@ export function shownByKeep(keep: readonly (string | RegExp)[], label: string): 
         classes.add(marked.slice(1));
       } else {
         names.add(marked);
+      }
+      // A plain word is also the word a file mentions, which keeps the keyframes and font family it names.
+      if (marked.startsWith("<")) {
+        names.add(`~${marked.slice(1)}`);
       }
       if (KEEP_INSIDE.test(result)) {
         inside.add(marked);
@@ -690,6 +703,79 @@ function isDelivery(delivery: unknown): boolean {
   );
 }
 
+/* Every key a configuration may hold, in the order a message lists them. Typed by `Config`, so a
+   key added there and not here, or here and not there, fails to compile. */
+const CONFIG_KEYS: Readonly<Record<keyof Config, true>> = {
+  sources: true,
+  content: true,
+  keep: true,
+  languages: true,
+  dropUnreferenced: true,
+  report: true,
+  output: true,
+  bundle: true,
+  pages: true,
+};
+
+/* A key no configuration holds, which would otherwise be ignored: `keeps: [".show"]` would keep
+   nothing, with no sign of it. The message names the key it likely meant, when one differs in case
+   alone or by a few letters. */
+function checkKeys(config: object, label: string): void {
+  const known = Object.keys(CONFIG_KEYS);
+  const unknown = Object.keys(config).find((key) => !Object.hasOwn(CONFIG_KEYS, key));
+
+  if (unknown === undefined) {
+    return;
+  }
+  // The Vite plugin's own option, the likeliest key to land in the shared config by mistake.
+  if (unknown === "guard") {
+    throw new Error(
+      `${label}: unknown key "guard"; it is the Vite plugin's own option, so pass it as frisket(config, { guard: false }).`,
+    );
+  }
+
+  const meant = closestKey(unknown, known);
+
+  throw new Error(
+    meant === undefined
+      ? `${label}: unknown key ${JSON.stringify(unknown)}; a config holds ${known.slice(0, -1).join(", ")}, and ${known.at(-1)}.`
+      : `${label}: unknown key ${JSON.stringify(unknown)}; did you mean ${JSON.stringify(meant)}?`,
+  );
+}
+
+// The first of `known` closest to `key`, in any case, within a third of its letters, and at least one.
+function closestKey(key: string, known: readonly string[]): string | undefined {
+  let closest: { key: string; distance: number } | undefined;
+
+  for (const candidate of known) {
+    const distance = editDistance(key.toLowerCase(), candidate.toLowerCase());
+
+    if (distance <= Math.max(1, Math.floor(candidate.length / 3)) && distance < (closest?.distance ?? Infinity)) {
+      closest = { key: candidate, distance };
+    }
+  }
+
+  return closest?.key;
+}
+
+// The fewest letters to insert, delete, or replace to turn `first` into `second`.
+function editDistance(first: string, second: string): number {
+  let previous = Array.from({ length: second.length + 1 }, (_, index) => index);
+
+  for (let row = 1; row <= first.length; row += 1) {
+    const current = [row];
+
+    for (let column = 1; column <= second.length; column += 1) {
+      const replaced = previous[column - 1]! + (first[row - 1] === second[column - 1] ? 0 : 1);
+
+      current.push(Math.min(current[column - 1]! + 1, previous[column]! + 1, replaced));
+    }
+    previous = current;
+  }
+
+  return previous[second.length]!;
+}
+
 // A `dropUnreferenced` list: each kind known, named once, and at least one.
 function checkKinds(kinds: unknown, label: string): void {
   if (!Array.isArray(kinds)) {
@@ -716,19 +802,22 @@ function checkKinds(kinds: unknown, label: string): void {
 
 /**
  * Checks a configuration, making each path in `sources` the stylesheets `listed` lists for it,
- * which reads the file system where there is one.
+ * which reads the file system where there is one. `sources` may be missing or empty only when
+ * `isUnsourced` allows it, for a route that finds the stylesheets to trim itself.
  */
 export function checkConfig(
   config: unknown,
   label: string,
   shape: string,
   listed: (entry: string, label: string) => Source[],
+  isUnsourced = false,
 ): CheckedConfig {
   if (typeof config !== "object" || config === null) {
     throw new Error(`${label} is no object; ${shape}.`);
   }
+  checkKeys(config, label);
 
-  const { sources, content, output, pages, keep, languages, dropUnreferenced, report } = config as {
+  const { sources, content, output, pages, keep, languages, dropUnreferenced, report, bundle } = config as {
     sources?: unknown;
     content?: unknown;
     output?: unknown;
@@ -737,12 +826,15 @@ export function checkConfig(
     languages?: unknown;
     dropUnreferenced?: unknown;
     report?: unknown;
+    bundle?: unknown;
   };
 
-  if (!Array.isArray(sources) || sources.length === 0) {
+  const list = sources ?? [];
+
+  if (!Array.isArray(list) || (list.length === 0 && !isUnsourced)) {
     throw new Error(`${label} lists no sources; ${shape}, as in sources: ["./app.css"].`);
   }
-  const checked = sources.flatMap((source: unknown, index): Source[] => {
+  const checked = list.flatMap((source: unknown, index): Source[] => {
     if (typeof source === "string") {
       if (source.trim() === "") {
         throw new Error(`${label}: source ${index + 1} is an empty path; name a stylesheet, as in "./app.css".`);
@@ -815,6 +907,11 @@ export function checkConfig(
   }
   if (dropUnreferenced !== undefined && typeof dropUnreferenced !== "boolean") {
     checkKinds(dropUnreferenced, label);
+  }
+  if (bundle !== undefined && typeof bundle !== "boolean") {
+    throw new Error(
+      `${label}: bundle is not true or false; write bundle: true to write each stylesheet an @import reaches in its place.`,
+    );
   }
   // `-` would name a file `-`, as `--output -` would, so it is refused the same way.
   if (output !== undefined && (typeof output !== "string" || output.trim() === "" || output.trim() === "-")) {

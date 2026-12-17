@@ -9,17 +9,18 @@ import { Claims, cssOf, foundIn } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
 import { loadConfig } from "../config.ts";
 import { splitContent } from "../content.ts";
+import { blocksOf } from "../core/conditions.ts";
 import { realPathOf } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
-import { globBase, ProjectScan } from "../plugins/scan.ts";
+import { globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
 import { Edits, type Positions } from "../positions.ts";
 import { fileOf, NODE_PATHS, rebase } from "../rebase.ts";
 import { collectInto, type DroppedSelector, reportOf, type Report, writeReport } from "../report.ts";
-import { type Config, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
+import { assertReadable, type Config, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
 import { dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
 import { variantTable } from "../variants.ts";
-import { resolveImport } from "./resolve.ts";
+import { resolveImport, withoutPrefix } from "./resolve.ts";
 
 const LABEL = "frisket/postcss";
 
@@ -46,18 +47,19 @@ interface Import {
  * classes the files under the working directory, and the files `content`
  * names, use. A stylesheet listed as `css(file)` is trimmed in place when
  * PostCSS processes that file, from the rules earlier plugins left. Each
- * `@import` a source replaces becomes the CSS the source writes for it, and a source with a stylesheet of its own has it appended to
+ * `@import` a source replaces becomes the CSS the source writes for it, a listed stylesheet's inside the blocks its conditions name, and a source with a stylesheet of its own has it appended to
  * each stylesheet that imports the import it follows. Each `@compose` in a
  * stylesheet becomes the rules of the classes it names, after every plugin's
  * `Once`, so the files `postcss-import` inlines are expanded too. It goes before
  * `postcss-import`, which reads the imports left.
  *
- * @throws Error when Node.js is older than 24, or when `config` lists no
- *   sources or a `content` that is not an array of non-empty strings. The
- *   stylesheet's processing fails instead for a replaced import followed by
- *   another `@import`, one with conditions, a `content` entry that matches no
- *   file, a file the plugin cannot read, a report it cannot write, a source
- *   that fails, or a `@compose` it cannot expand.
+ * @throws Error when Node.js is older than 24, or when `config` holds a key
+ *   no configuration has or a `content` that is not an array of non-empty
+ *   strings. The stylesheet's processing fails instead for a replaced import
+ *   followed by another `@import`, one of a package's with conditions, one
+ *   with conditions around a stylesheet that keeps an `@import`, a `content`
+ *   entry that matches no file, a file the plugin cannot read, a report it
+ *   cannot write, a source that fails, or a `@compose` it cannot expand.
  *
  * @param config - The sources to write and, optionally, `content`: what a
  *   `frisket.config.js` exports. Without it, or given an empty object, as a
@@ -68,7 +70,7 @@ interface Import {
  * @returns The PostCSS plugin.
  */
 export const frisket = (config?: Config): Plugin => {
-  const given = isUnset(config) ? undefined : setupOf(config!);
+  let given = isUnset(config) ? undefined : setupOf(config!);
   // Until other plugins have resolved rebased paths, the nodes belong to the importer.
   const originals = new WeakMap<Input, { input: Input; map: Positions }>();
   let loading: Promise<Setup> | undefined;
@@ -102,6 +104,9 @@ export const frisket = (config?: Config): Plugin => {
   const warned = new Set<string>();
   // The stylesheets whose run loaded the sources' stylesheets, a listed one with the text PostCSS handed over.
   const loaded = new WeakSet<Root>();
+  /* Each stylesheet as PostCSS hands it over, with what earlier plugins
+     changed, before this one replaces an import, for the classes no source composes. */
+  const handedOver = new WeakMap<Root, string>();
   /* One run at a time: a run loads the sources' stylesheets, the one it
      processes with the text PostCSS hands over, and clears the claims every
      run reads, then awaits the scan, so a bundler running two stylesheets at
@@ -121,8 +126,15 @@ export const frisket = (config?: Config): Plugin => {
       release();
     }
   };
-  const ready = async (): Promise<Setup> => {
+  // Whether a listed file could not be read, so the next run sets the configuration up again.
+  let isStale = false;
+  const setUp = async (): Promise<Setup> => {
     if (given !== undefined) {
+      if (isStale) {
+        given = setupOf(config!);
+        isStale = false;
+      }
+
       return given;
     }
     loading ??= loadSetup();
@@ -135,12 +147,50 @@ export const frisket = (config?: Config): Plugin => {
       throw error;
     }
   };
+  // The setup whose listed files could all be read, checked on the first run that used it.
+  let checked: Setup | undefined;
+  /* The setup, once each file it lists can be read, as the other routes find
+     when they start. Not when `frisket()` is called: Vite keeps a PostCSS
+     config that failed to load until its server restarts. */
+  const ready = async (): Promise<Setup> => {
+    const setup = await setUp();
+
+    if (checked !== setup) {
+      try {
+        assertReadable(setup.sources);
+      } catch (error) {
+        /* Set up again on the next run, so a listed file created since is
+           matched by its path, which a missing one has none of. */
+        if (given === undefined) {
+          loading = undefined;
+        } else {
+          isStale = true;
+        }
+        throw pluginError(LABEL, error instanceof Error ? error.message : String(error));
+      }
+      checked = setup;
+    }
+
+    return setup;
+  };
 
   return {
     postcssPlugin: "frisket",
     async Once(root, { postcss, result }) {
+      handedOver.set(root, root.toString());
+
       const setup = await ready();
       const { sources, kinds, report, claims, replaced, own } = setup;
+
+      if (setup.isUnsourced && sources.length === 0) {
+        const notice =
+          "the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.";
+
+        if (!warned.has(notice)) {
+          warned.add(notice);
+          result.warn(notice, { plugin: "frisket" });
+        }
+      }
       const from = root.source?.input.file;
       const self = from === undefined ? undefined : listedAs(replaced, from);
       const imports = importsOf(root);
@@ -150,19 +200,23 @@ export const frisket = (config?: Config): Plugin => {
         found.flatMap((imported) => {
           // Resolved once, and only when a source replaces a file.
           const target = byFile ? resolveImport(imported.request, dir) : undefined;
-          const match = replaced.find((candidate) => isImportOf(candidate, imported.request, target));
+          // A stylesheet compiled from Sass, Less, or Stylus is trimmed only as its build hands it over.
+          const match = replaced.find(
+            (candidate) =>
+              stylesheetOf(candidate.source)?.isCompiled !== true && isImportOf(candidate, imported.request, target),
+          );
 
           return match === undefined ? [] : [{ imported, match }];
         });
       const matched = matchesIn(imports);
       const appended = own.filter((source) =>
-        imports.some(({ request }) => "after" in source.delivery && nameOf(request) === source.delivery.after),
+        imports.some(({ request }) => "after" in source.delivery && withoutPrefix(request) === source.delivery.after),
       );
 
       if (self === undefined && matched.length === 0 && appended.length === 0) {
         return;
       }
-      assertReplaceable(imports, new Set(matched.map(({ imported }) => imported)));
+      assertReplaceable(imports, matched);
       await oneAtATime(async () => {
         // A plain stylesheet may have changed since the run before, and with it the classes it claims.
         await loadOrFail(() => loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" })));
@@ -262,7 +316,31 @@ export const frisket = (config?: Config): Plugin => {
 
             originals.set(sheet.source!.input, { input, map });
           }
-          imported.rule.replaceWith(sheet.nodes);
+          // A listed stylesheet's rules go inside the blocks its import's conditions name, as a browser applies them.
+          const blocks = blocksOf(imported.conditions).map(({ name, params }) =>
+            postcss.atRule({
+              name,
+              params,
+              source: imported.rule.source,
+              raws: { afterName: params === "" ? "" : " ", between: "", after: "" },
+            }),
+          );
+          const kept = sheet.nodes.find((node) => node.type === "atrule" && node.name.toLowerCase() === "import");
+
+          if (blocks.length > 0 && kept !== undefined) {
+            throw imported.rule.error(
+              pluginError(
+                LABEL,
+                `@import "${imported.request}" has conditions (${imported.conditions}), which frisket cannot write around the ${kept.toString()} it holds; import it plainly.`,
+              ).message,
+              { plugin: "frisket" },
+            );
+          }
+          blocks
+            .slice(1)
+            .reduce((outer, block) => outer.append(block) && block, blocks[0])
+            ?.append(sheet.nodes);
+          imported.rule.replaceWith(blocks[0] ?? sheet.nodes);
         }
         for (const css of rest.slice(matched.length)) {
           root.append(postcss.parse(css, { from }).nodes);
@@ -329,12 +407,16 @@ export const frisket = (config?: Config): Plugin => {
             }
           }
 
+          // A listed stylesheet's classes come as its own, after the other sources', not again as a source's.
+          const self = from === undefined ? undefined : listedAs(setup.replaced, from);
+
           return expandCompose(css, {
             file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
-            sources,
+            sources: self === undefined ? sources : sources.filter((source) => source !== self),
             edits,
             rebase: rebaseComposed(from, NODE_PATHS),
             under: (candidate) => shown.has(candidate),
+            asWritten: handedOver.get(root),
           });
         });
       } catch (error) {
@@ -410,10 +492,15 @@ interface Setup {
   claims: Claims;
   replaced: Replaced[];
   own: Source[];
+  // No sources given, so the project's own stylesheets stand in for them.
+  isUnsourced: boolean;
 }
 
 function setupOf(config: Config): Setup {
-  const { sources, content, keep, languages, dropUnreferenced: kinds, report } = readOptions(LABEL, config);
+  const { sources: given, content, keep, languages, dropUnreferenced: kinds, report } = readOptions(LABEL, config);
+  const isUnsourced = given.length === 0;
+  // Listed once, as the plugin starts: a stylesheet added later ships whole until it starts again.
+  const sources = isUnsourced ? projectStylesheets(LABEL, fs.realpathSync.native(process.cwd())) : given;
 
   return {
     sources,
@@ -442,6 +529,7 @@ function setupOf(config: Config): Setup {
         : [],
     ),
     own: sources.filter((source) => "module" in source.delivery),
+    isUnsourced,
   };
 }
 
@@ -471,18 +559,33 @@ function importsOf(root: Root): Import[] {
 
 // The `css(file)` source of the stylesheet `from`, matched by the file as the system resolves it.
 function listedAs(replaced: readonly Replaced[], from: string): Source | undefined {
-  let file: string;
+  /* Then, for a name with `.css` after a Sass, Less, or Stylus ending, the
+     file it names without it: Turbopack names the CSS it compiles from
+     `app.scss` as `app.scss.css`, which does not exist. */
+  const names = COMPILED_NAME.test(from) ? [from, from.slice(0, -".css".length)] : [from];
 
-  try {
-    file = fs.realpathSync.native(from);
-  } catch {
-    return undefined;
+  for (const name of names) {
+    let file: string;
+
+    try {
+      file = fs.realpathSync.native(name);
+    } catch {
+      continue;
+    }
+
+    const listed = replaced.find(
+      (candidate) => (candidate.file ?? candidate.resolved) === file && stylesheetOf(candidate.source) !== undefined,
+    )?.source;
+
+    if (listed !== undefined) {
+      return listed;
+    }
   }
 
-  return replaced.find(
-    (candidate) => (candidate.file ?? candidate.resolved) === file && stylesheetOf(candidate.source) !== undefined,
-  )?.source;
+  return undefined;
 }
+
+const COMPILED_NAME = /\.(?:scss|sass|less|styl|stylus)\.css$/i;
 
 /* Whether an import names what a source replaces: a package by its exact
    name, a file by the file `target` is, the one the import reaches from the
@@ -492,12 +595,7 @@ function isImportOf({ specifier, file, resolved }: Replaced, request: string, ta
     return target === file;
   }
 
-  return nameOf(request) === specifier || (resolved !== undefined && target === resolved);
-}
-
-// A package's name as an import writes it, without the `~` webpack writes before it.
-function nameOf(request: string): string {
-  return /^~[^/\\]/.test(request) ? request.slice(1) : request;
+  return withoutPrefix(request) === specifier || (resolved !== undefined && target === resolved);
 }
 
 /* A source's stylesheet that cannot be read, or whose `@compose` cannot be
@@ -513,16 +611,22 @@ async function loadOrFail(load: () => Promise<void>): Promise<void> {
 
 /* A replaced import becomes rules, and an `@import` after a rule is ignored,
    by `postcss-import` and by browsers alike, so none may follow one. A
-   condition on a replaced import would need its rules wrapped, which would
-   change the layers they declare. */
-function assertReplaceable(imports: readonly Import[], replacedImports: ReadonlySet<Import>): void {
+   condition on an import a package's source replaces would need its rules
+   wrapped, which would nest the layers the package declares. */
+function assertReplaceable(
+  imports: readonly Import[],
+  matched: readonly { imported: Import; match: Replaced }[],
+): void {
+  const replacedImports = new Set(matched.map(({ imported }) => imported));
   const first = imports.find((imported) => replacedImports.has(imported));
 
   if (first === undefined) {
     return;
   }
 
-  const conditioned = imports.find((imported) => replacedImports.has(imported) && imported.conditions !== "");
+  const conditioned = matched.find(
+    ({ imported, match }) => imported.conditions !== "" && stylesheetOf(match.source) === undefined,
+  )?.imported;
 
   if (conditioned !== undefined) {
     throw conditioned.rule.error(

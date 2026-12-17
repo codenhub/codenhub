@@ -15,4 +15,10 @@ export function realPathOf(file: string): string {
 }
 
 /** How the command, `build()`, and the plugins read paths: as Node.js does, on the files on disk. */
-export const NODE_HOST: Host = { paths: NODE_PATHS, realPath: realPathOf, fileOf, resolveImport };
+export const NODE_HOST: Host = {
+  paths: NODE_PATHS,
+  realPath: realPathOf,
+  fileOf,
+  resolveImport,
+  readFile: (file) => fs.readFileSync(file, "utf8"),
+};
