@@ -138,7 +138,7 @@ With both plugins installed, Vite resolves a JavaScript import of a listed style
 
 `src/postcss.ts` also exports the plugin as `"module.exports"`, which Node.js returns for `require()` of the ES module, as `postcss-load-config` and Next.js's webpack build call it.
 
-`postcss` is an optional peer, `>=8.1.0`: PostCSS 8.0 never runs the `Once` and `OnceExit` hooks the plugin works in ([#972](https://github.com/codenhub/codenhub/issues/972)).
+`postcss` is an optional peer, `>=8.1.0`: PostCSS 8.0 never runs the `Once` and `OnceExit` hooks the plugin works in ([#972](https://github.com/codenhub/codenhub/issues/972)). `.github/workflows/postcss.yml` runs `src/postcss/plugin.test.ts` against that floor. PostCSS 8.4.0 and earlier count a node's end offset at its last character, and 8.4.31 and later one past it, so `endShiftOf` parses `a{}` to learn which before `OnceExit` maps each end back to the original file.
 
 ## Node.js
 

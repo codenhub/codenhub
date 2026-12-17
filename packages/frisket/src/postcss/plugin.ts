@@ -536,6 +536,8 @@ export const frisket = (config?: Config): Plugin => {
        another file is expanded too. */
     async OnceExit(root, { postcss, result }) {
       if (given === undefined || given.sources.some((source) => stylesheetOf(source) !== undefined)) {
+        const shift = endShiftOf(postcss);
+
         root.walk((node) => {
           const source = node.source;
           const original = source && originals.get(source.input);
@@ -546,7 +548,7 @@ export const frisket = (config?: Config): Plugin => {
             node.source = {
               input,
               start: location(map, source.start.offset),
-              end: source.end && location(map, source.end.offset - 1, true),
+              end: source.end && location(map, source.end.offset, shift),
             };
           }
         });
@@ -641,11 +643,20 @@ function originsOf(root: Root, stringify: Stringifier): { text: string; origins:
   return { text, origins };
 }
 
-function location(map: Positions, at: number, end = false) {
-  const { line, column, offset } = map.original(at);
+/* `shift` is how far past a node's last character PostCSS counts its end offset, from
+   `endShiftOf`; a start offset is the character itself. PostCSS counts lines and columns from one. */
+function location(map: Positions, at: number, shift = 0) {
+  const { line, column, offset } = map.original(at - shift);
 
-  // PostCSS counts lines and columns from one, and only the end offset is exclusive.
-  return { line: line + 1, column: column + 1, offset: end ? offset + 1 : offset };
+  return { line: line + 1, column: column + 1, offset: offset + shift };
+}
+
+/* 1 where the running PostCSS counts a node's end offset past its last character, as 8.4.31
+   and later do, and 0 where it counts that character, as 8.4.0 and earlier do. */
+function endShiftOf(postcss: Postcss): number {
+  const probe = "a{}";
+
+  return postcss.parse(probe).first!.source!.end!.offset - (probe.length - 1);
 }
 
 /* `names`, with what each plain stylesheet among `sources` mentions, as this

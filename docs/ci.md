@@ -157,7 +157,7 @@ The merge queue is what lets pull requests check only what they changed ([Trigge
 
 ## Other workflows
 
-The workflow above verifies; it does not deploy, release or publish. A project that does adds a workflow of its own and documents it here. Two of the workflows below verify too, and are separate only for their trigger.
+The workflow above verifies; it does not deploy, release or publish. A project that does adds a workflow of its own and documents it here. Three of the workflows below verify too, and are separate only for their trigger.
 
 ### Tailwind versions
 
@@ -172,6 +172,10 @@ It is not a required check: a new Tailwind release can fail it on a pull request
 ### Vite versions
 
 `.github/workflows/vite.yml` is the same arrangement for `frisket/vite`, which runs inside the consumer's Vite anywhere in the range of its optional `vite` peer, while the workspace tests it with the one Vite its catalog pins. It is a matrix of four jobs: the floor, read from the peer's `>=x.y.z` in `packages/frisket/package.json`, so raising the peer moves the job with it, and the newest 5.x, 6.x, and 7.x. The catalog's Vite runs in `ci.yml` with the rest of the package's tests. Each job installs that Vite as `vite-under-test`, since Vitest needs a Vite of its own and Vitest 4 needs Vite 6 or newer, then runs `src/vite/plugin.test.ts` with `VITE_UNDER_TEST` naming it. Its filter names `packages/frisket/`, `packages/file-scanner/`, which the plugin reads files with, and `.github/`; its triggers and why it is not a required check are as for the Tailwind workflow above.
+
+### PostCSS versions
+
+`.github/workflows/postcss.yml` is the same arrangement for `frisket/postcss`, which runs inside the consumer's PostCSS anywhere in the range of its optional `postcss` peer. It is one job, at the floor read from the peer's `>=x.y.z` in `packages/frisket/package.json`: it installs that PostCSS as `postcss-under-test`, so the package's other tests keep the catalog's PostCSS, and runs `src/postcss/plugin.test.ts` with `POSTCSS_UNDER_TEST` naming it. Its filter, its triggers, and why it is not a required check are as for the Vite workflow above.
 
 ### Deployments
 

@@ -5,13 +5,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import postcss, { type AcceptedPlugin, type ChildNode, type Container, type Root } from "postcss";
+import type * as Postcss from "postcss";
+import type { AcceptedPlugin, ChildNode, Container, Root } from "postcss";
 import { compile, NodePackageImporter } from "sass";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Config, css as cssFile, type Source } from "../source.ts";
 import { parse, purge, serialize } from "../source/index.ts";
 import { frisket } from "./plugin.ts";
+
+/* CI runs this suite against other PostCSS releases installed under this name
+   (`.github/workflows/postcss.yml`). */
+const postcss = ((await import(process.env.POSTCSS_UNDER_TEST ?? "postcss")) as typeof Postcss).default;
 
 let project: string;
 let cwd: string;
@@ -337,6 +342,31 @@ describe("frisket/postcss: a plain stylesheet", () => {
         originalSource,
         originalLine,
         originalColumn: original.split("\n")[originalLine]!.indexOf(start),
+      });
+    }
+  });
+
+  it("maps the end of each rule it writes to that rule's closing brace in the original file", async () => {
+    const original = ".unused{color:red}\n  .widget{color:blue}\n.widget{color:tan}";
+
+    await writeFiles({ "index.html": '<p class="widget"></p>', "src/vendor/widgets.css": original });
+
+    const result = await postcss([frisket({ sources: [cssFile("src/vendor/widgets.css")] })]).process(
+      '@import "./vendor/widgets.css";',
+      { from: path.join(project, "src/app.css"), to: path.join(project, "out.css"), map: { inline: false } },
+    );
+    const map = new SourceMap(JSON.parse(result.map.toString()));
+    const lines = result.css.split("\n");
+    const originals = original.split("\n");
+
+    for (const rule of [".widget{color:blue}", ".widget{color:tan}"]) {
+      const line = lines.findIndex((text) => text.includes(rule));
+      const originalLine = originals.findIndex((text) => text.includes(rule));
+
+      expect(map.findEntry(line, lines[line]!.indexOf(rule) + rule.length - 1)).toMatchObject({
+        originalSource: "src/vendor/widgets.css",
+        originalLine,
+        originalColumn: originals[originalLine]!.indexOf(rule) + rule.length - 1,
       });
     }
   });
