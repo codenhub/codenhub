@@ -219,6 +219,24 @@ describe("markup", () => {
     expect(read.elements.has("table")).toBe(true);
   });
 
+  it("ends a <script> or <style> element at its closing tag in any case", () => {
+    const read = shown(
+      "page.html",
+      `<SCRIPT>el.classList.add("open")</SCRIPT><p class="a">x</p><Style>.b{}</STYLE><i class="c"><script>f("d")</Script ><b class="e">`,
+    );
+
+    expect(read.classes).toEqual(new Set(["classList", "add", "open", "a", "c", "d", "e"]));
+    expect(read.elements).toEqual(new Set(["script", "open", "p", "style", "i", "d", "b"]));
+  });
+
+  it("reads many <script> elements in linear time", () => {
+    const start = performance.now();
+    const read = shown("page.html", `${"<script></script>".repeat(96_000)}<p class="last">`);
+
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(read.classes).toEqual(new Set(["last"]));
+  }, 10_000);
+
   it("keeps EJS trim markers out of the words they touch", () => {
     const read = shown("page.ejs", `<%=size_%><%-badge-%>`);
 
@@ -376,6 +394,50 @@ describe("script", () => {
       new Set(["badge"]),
     );
   });
+
+  it("reads the element a generic arrow function returns", () => {
+    for (const file of ["app.ts", "app.tsx"]) {
+      const read = shown(file, `const f = <T,>(x: T) => <div className="a">x</div>;`);
+
+      expect(read.classes).toEqual(new Set(["a"]));
+      expect(read.elements).toEqual(new Set(["div"]));
+    }
+  });
+
+  it("reads an element to the tag that closes it, in code an unclosed tag before it ran across", () => {
+    const read = shown("app.tsx", `x = <A,>(y) => y; z = <p><b className="k"></b></p>;`);
+
+    expect(read.classes).toEqual(new Set(["k"]));
+    expect(read.elements).toEqual(new Set(["p", "b"]));
+    expect(shown("app.tsx", `f = <A,>(x) => x; g = <B,>(y) => "text"; </b> h("code");`).classes).toEqual(
+      new Set(["code"]),
+    );
+  });
+
+  it("reads tags that never close in linear time", () => {
+    const start = performance.now();
+    const read = shown("app.tsx", `${"(<a>".repeat(32_768)} f("badge");`);
+
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(read.classes).toEqual(new Set(["badge"]));
+  }, 10_000);
+
+  it("reads generic arrow functions in linear time", () => {
+    const start = performance.now();
+    const read = shown("app.ts", `${"const f = <T,>(x: T) => x;\n".repeat(32_000)}g("badge");`);
+
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(read.classes).toEqual(new Set(["badge"]));
+  }, 10_000);
+
+  it("reads components among many generic arrow functions in linear time", () => {
+    const component = `export function Card() {\n  return <div className="card">{label}</div>;\n}\n`;
+    const start = performance.now();
+    const read = shown("app.tsx", `const f = <T,>(x: T) => x;\n${component.repeat(9)}`.repeat(1000));
+
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(read.classes).toEqual(new Set(["card"]));
+  }, 10_000);
 
   it("skips a regular expression, so a quote in it opens no string", () => {
     expect(shown("app.js", `const re = /["'\\/]/g; const cls = "badge"; a = b / c; d("x");`).classes).toEqual(

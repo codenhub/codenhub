@@ -595,7 +595,15 @@ function codeAt(text: string, at: number, syntax: MarkupSyntax) {
   return undefined;
 }
 
+// The text in lower case, made the first time it is asked for, so a file of many elements is lowered once.
+function lowerOnce(text: string): () => string {
+  let lower: string | undefined;
+
+  return () => (lower ??= text.toLowerCase());
+}
+
 function readMarkup(text: string, reading: Reading, syntax: MarkupSyntax, scriptFrontMatter: boolean): void {
+  const lower = lowerOnce(text);
   let i = 0;
 
   if (scriptFrontMatter) {
@@ -624,7 +632,7 @@ function readMarkup(text: string, reading: Reading, syntax: MarkupSyntax, script
       readWords(text.slice(i + 1, end - 1), reading);
       i = end;
     } else if (text[i] === "<" && /[A-Za-z/.]/.test(text[i + 1] ?? "")) {
-      i = readTag(text, i, reading, syntax);
+      i = readTag(text, i, reading, syntax, lower);
     } else {
       i++;
     }
@@ -638,8 +646,8 @@ const ATTRIBUTE_NAME = /^[\w@:.#*|[\]()-]+$/;
    after it. Returns the index past what it read. Template code stands anywhere
    in a tag and in its values, and is read as words. A name no attribute syntax
    explains, as `@class(['p-4', 'bold' => $on])`, is read as words too, never
-   skipped, and the tag goes on after it. */
-function readTag(text: string, start: number, reading: Reading, syntax: MarkupSyntax): number {
+   skipped, and the tag goes on after it. `lower` gives the text in lower case. */
+function readTag(text: string, start: number, reading: Reading, syntax: MarkupSyntax, lower: () => string): number {
   const isClosing = text[start + 1] === "/";
   const tag = text.slice(start + (isClosing ? 2 : 1));
   const component = syntax.componentStart?.test(tag);
@@ -740,7 +748,7 @@ function readTag(text: string, start: number, reading: Reading, syntax: MarkupSy
   const element = name.toLowerCase();
 
   if (!isClosing && (element === "script" || element === "style") && text[i - 2] !== "/") {
-    const close = text.toLowerCase().indexOf(`</${element}`, i);
+    const close = lower().indexOf(`</${element}`, i);
     const end = close === -1 ? text.length : close;
 
     if (element === "script") {
@@ -924,6 +932,7 @@ function readId(value: string, reading: Reading): void {
 function readScript(text: string, reading: Reading): void {
   // The brackets open where `i` stands, so a shorthand key is told from an argument or an array item.
   const open: string[] = [];
+  const jsx: JsxPass = { lower: lowerOnce(text), unclosed: new Map() };
   let previous = "";
   let i = 0;
 
@@ -956,7 +965,7 @@ function readScript(text: string, reading: Reading): void {
       /[A-Za-z/>]/.test(text[i + 1] ?? "") &&
       (text[i + 1] === "/" || JSX_BEFORE.has(previous))
     ) {
-      i = readJsx(text, i, reading);
+      i = readJsx(text, i, reading, jsx);
       previous = ">";
     } else if (/[A-Za-z_$]/.test(char)) {
       const word = /^[\w$]+/.exec(text.slice(i))![0];
@@ -1000,13 +1009,23 @@ function readScript(text: string, reading: Reading): void {
   }
 }
 
+/* What reading the JSX of one text reuses: the text in lower case, and for
+   each `<` that children read to the end without closing passed, how many of
+   the elements open there the code from it on closes at most. Children that
+   reach that `<` with more open never close either, so what follows is not
+   read again. */
+interface JsxPass {
+  readonly lower: () => string;
+  readonly unclosed: Map<number, number>;
+}
+
 /* Reads the JSX tag at `start` and, for an opening one, its children to the
    tag that closes it, reading their text as nothing and the code in each `{…}`
    as script. Returns the index past what it read. An opening tag never closed,
    as TypeScript's `<T,>(x: T) => x` or `<Foo>bar`, is read alone. */
-function readJsx(text: string, start: number, reading: Reading): number {
+function readJsx(text: string, start: number, reading: Reading, pass: JsxPass): number {
   const isFragment = text[start + 1] === ">";
-  const tagEnd = isFragment ? start + 2 : readTag(text, start, reading, JSX);
+  const tagEnd = isFragment ? start + 2 : readTag(text, start, reading, JSX, pass.lower);
 
   if (!isFragment && (text[start + 1] === "/" || text[tagEnd - 2] === "/")) {
     return tagEnd;
@@ -1019,10 +1038,23 @@ function readJsx(text: string, start: number, reading: Reading): number {
     attributes: new Set(),
     prefixes: reading.prefixes,
   };
+  // Each `<` the children pass, with the depth there.
+  const passed: [number, number][] = [];
   let depth = 1;
+  let lowest: number | undefined;
   let i = tagEnd;
 
   while (i < text.length) {
+    if (text[i] === "<") {
+      const closes = pass.unclosed.get(i);
+
+      if (closes !== undefined && closes < depth) {
+        // What follows was read before and closes too few elements to close this one.
+        lowest = depth - closes;
+        break;
+      }
+      passed.push([i, depth]);
+    }
     if (text[i] === "{") {
       const end = skipBraces(text, i);
 
@@ -1035,7 +1067,7 @@ function readJsx(text: string, start: number, reading: Reading): number {
       depth--;
       i += 3;
     } else if (text[i] === "<" && /[A-Za-z/]/.test(text[i + 1] ?? "")) {
-      const end = readTag(text, i, children, JSX);
+      const end = readTag(text, i, children, JSX, pass.lower);
 
       if (text[i + 1] === "/") {
         depth--;
@@ -1056,6 +1088,12 @@ function readJsx(text: string, start: number, reading: Reading): number {
 
       return i;
     }
+  }
+
+  lowest ??= depth;
+  for (const [at, depthAt] of passed.toReversed()) {
+    lowest = Math.min(lowest, depthAt);
+    pass.unclosed.set(at, depthAt - lowest);
   }
 
   return tagEnd;
