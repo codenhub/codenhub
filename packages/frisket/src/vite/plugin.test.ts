@@ -711,9 +711,17 @@ describe("frisket/vite: every way an import names a plain stylesheet", () => {
     expect(hasRuleFor(css, "widget")).toBe(false);
   });
 
-  // Sass's own importer of `pkg:` URLs, which a project adds itself.
+  // Sass's own importer of `pkg:` URLs, which a project adds itself. Vite 5 calls Sass's legacy API, which takes it as
+  // `pkgImporter`, an option the types of the workspace's Vite no longer name.
   const SASS_PACKAGES = (): InlineConfig => ({
-    css: { preprocessorOptions: { scss: { importers: [new NodePackageImporter(project)] } } },
+    css: {
+      preprocessorOptions: {
+        scss:
+          viteMajor === 5
+            ? ({ pkgImporter: new NodePackageImporter(project) } as object)
+            : { importers: [new NodePackageImporter(project)] },
+      },
+    },
   });
 
   it.each([
