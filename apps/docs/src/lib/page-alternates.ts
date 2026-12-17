@@ -1,3 +1,5 @@
+import type { SitemapPage } from "@codenhub/site/seo";
+
 import type { Locale } from "../i18n";
 
 /** One language version of a page, as `hreflang` alternates name it. */
@@ -28,4 +30,17 @@ export function pageAlternates(
     ...translations.map(({ lang, route }) => ({ lang, route })),
     { lang: "x-default", route: english.route },
   ];
+}
+
+/**
+ * A page's sitemap entry, naming the same alternates its head does, so search
+ * engines read one set of language versions from either.
+ * @param page The page's route and its alternates.
+ * @returns The entry `buildSitemapXml` lists.
+ */
+export function sitemapPage(page: { route: string; alternates: readonly PageAlternate[] }): SitemapPage {
+  return {
+    path: page.route,
+    alternates: page.alternates.map(({ lang, route }) => ({ hreflang: lang, path: route })),
+  };
 }
