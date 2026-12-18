@@ -46,6 +46,19 @@ describe("findBlockedInline", () => {
     ]);
   });
 
+  it("reads an end tag with whitespace before its bracket as the end, as the browser does", () => {
+    const blocked = findBlockedInline(page("script-src 'self'", "<script>steal();</script ><style>p{}</style\n>"));
+
+    expect(blocked).toEqual(["script: steal();", "style: p{}"]);
+  });
+
+  it("scans a page of unclosed tags in linear time", () => {
+    const started = performance.now();
+
+    expect(findBlockedInline(page("script-src 'self'", "<a".repeat(50_000)))).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it("reports a page with no policy", () => {
     expect(findBlockedInline("<script>run();</script>")).toEqual(["no content security policy"]);
   });

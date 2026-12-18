@@ -33,10 +33,15 @@ export const contentSecurityPolicy = {
 /** The `<meta>` policy Astro writes into a built page. */
 const POLICY_META = /<meta http-equiv="content-security-policy" content="([^"]*)"/i;
 /** A script with no `src`, other than a data block such as JSON-LD, which a policy does not run. */
-const INLINE_SCRIPT = /<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script>/gi;
-const STYLE_ELEMENT = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+// An end tag may carry whitespace and attributes, as `</script >` does, and the
+// browser still closes the element there.
+const INLINE_SCRIPT = /<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script\b[^>]*>/gi;
+const STYLE_ELEMENT = /<style\b[^>]*>([\s\S]*?)<\/style\b[^>]*>/gi;
 const DATA_BLOCK = /\btype=["']?application\/(?:ld\+)?json\b/i;
-const EVENT_HANDLER = /<[a-z][^>]*\son[a-z]+\s*=/i;
+// A start tag, then an `on…=` attribute inside it. Two steps, and no `<` inside
+// a tag, so a page of unclosed `<a` costs linear time rather than quadratic.
+const START_TAG = /<[a-z][^<>]*>/gi;
+const EVENT_HANDLER = /\son[a-z]+\s*=/i;
 
 /**
  * Lists what in a built page its own content security policy would block: an
@@ -66,7 +71,7 @@ export function findBlockedInline(html: string): string[] {
       blocked.push(`style: ${preview(code)}`);
     }
   }
-  if (EVENT_HANDLER.test(html)) {
+  if ([...html.matchAll(START_TAG)].some(([tag]) => EVENT_HANDLER.test(tag))) {
     blocked.push("an event handler attribute");
   }
   return blocked;
