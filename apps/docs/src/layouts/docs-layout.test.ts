@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
+import { findBlockedInline } from "@codenhub/site/csp";
 import { build } from "astro";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -146,6 +147,18 @@ describe("documentation chrome", () => {
     for (const html of pages) {
       expect(html).not.toMatch(/<i [^>]*class="[^"]*ic-/);
     }
+  });
+
+  it("allows every inline script and style a page runs by its content security policy", async () => {
+    // An English page (the locale redirect), a translated page with English
+    // section links (the fragment script), and the not-found page.
+    const pages = ["error/index.html", "pt-BR/crypto/errors/index.html", "404.html"];
+
+    const blocked = await Promise.all(
+      pages.map(async (page) => ({ page, blocked: findBlockedInline(await readOutput(page)) })),
+    );
+
+    expect(blocked).toEqual(pages.map((page) => ({ page, blocked: [] })));
   });
 
   it("sends the header logo and its one nav link to codenhub.dev", async () => {

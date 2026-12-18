@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import lucide from "@codenhub/icons/data/lucide";
 import simpleIcons from "@codenhub/icons/data/simple-icons";
 import { icons } from "@codenhub/icons/frisket";
+import { contentSecurityPolicy } from "@codenhub/site/csp";
 import { styles } from "@codenhub/styles/frisket";
 import { defineConfig } from "astro/config";
 import frisket from "frisket/vite";
@@ -16,6 +17,7 @@ const packagesRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 
 export default defineConfig({
   site: siteConfig.siteUrl,
+  security: { csp: contentSecurityPolicy },
   integrations: [
     createDemoIntegration({ packagesRoot, siteUrl: siteConfig.siteUrl }),
     createDemoDevProxyIntegration({ packagesRoot }),

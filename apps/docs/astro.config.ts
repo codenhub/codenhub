@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import lucide from "@codenhub/icons/data/lucide";
 import simpleIcons from "@codenhub/icons/data/simple-icons";
 import { viteIcons } from "@codenhub/icons/vite";
+import { contentSecurityPolicy } from "@codenhub/site/csp";
 import { createLocaleNotFoundIntegration } from "@codenhub/site/locale-not-found";
 import { TRANSLATION_LOCALES } from "@codenhub/tools/documentation";
 import { snapshotPackagesRoot } from "@codenhub/tools/release";
@@ -22,6 +23,7 @@ const publishedDocsSnapshotRoot = path.resolve(appRoot, ".codenhub-published-doc
 
 export default defineConfig({
   site: siteConfig.siteUrl,
+  security: { csp: contentSecurityPolicy },
   // Order matters: setup hooks run in sequence, and the documentation
   // integration reads the snapshot the first one writes.
   integrations: [

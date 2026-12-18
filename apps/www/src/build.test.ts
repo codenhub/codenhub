@@ -3,6 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { findBlockedInline } from "@codenhub/site/csp";
 import { build } from "astro";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -67,6 +68,20 @@ describe("icon delivery", () => {
 
     expect(icons.length).toBeGreaterThan(0);
     expect([...new Set(missed)]).toEqual([]);
+  });
+});
+
+describe("content security policy", () => {
+  // Astro writes each page's policy with the hashes of the scripts it bundles
+  // and of those the shell registers (`@codenhub/site/csp`). An inline script
+  // or style added any other way would be blocked in the browser, silently.
+  it("allows every inline script and style a page runs", async () => {
+    const blocked: string[] = [];
+    for (const [page, html] of await readPages()) {
+      blocked.push(...findBlockedInline(html).map((item) => `${page} ${item}`));
+    }
+
+    expect(blocked).toEqual([]);
   });
 });
 

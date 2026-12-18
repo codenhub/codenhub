@@ -1,9 +1,9 @@
 # Every response. HSTS sends a returning visitor straight to HTTPS, without
 # includeSubDomains or preload, which would bind every subdomain for months.
 # The content security policy forbids framing, <base>, plugins, and forms posting
-# elsewhere; it does not restrict scripts or styles yet, since the pages still
-# carry inline scripts (the theme, the language redirect, the section mapping)
-# and Shiki's style attributes on code.
+# elsewhere. Scripts and styles are limited by the policy Astro writes into each
+# page's `<meta>`, with that page's hashes (`@codenhub/site/csp`); it still
+# allows `style` attributes, which Shiki uses to color code.
 /*
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff

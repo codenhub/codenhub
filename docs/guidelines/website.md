@@ -75,11 +75,13 @@ Known gap, temporary: no site serves `/apple-touch-icon.png`, the PNG icon Apple
 - `Strict-Transport-Security: max-age=31536000`, so a returning visitor's browser goes straight to HTTPS. Rejected: `includeSubDomains` and `preload`, which bind every subdomain, and preload takes months to undo.
 - `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin`, and a `Permissions-Policy` that turns off what the sites do not use.
 - A content security policy that forbids framing, `<base>` elsewhere, plugins, and forms posting elsewhere.
+- In each page Astro builds, a `<meta>` policy, from `security.csp` and [`@codenhub/site/csp`](../../packages/site/src/csp.ts), that runs only the site's own scripts and the inline ones it names by hash, and applies only the site's own stylesheets and the `<style>` elements it names by hash. An inline script stays inline only when it must run before the first paint, and registers its hash; its text is the same on every page, and it takes what differs from `data-` attributes on its own tag. A build test fails on any inline script or style a page's policy does not allow. Rejected: listing the hashes in `_headers`, which applies one policy to every page.
 - Caching: files under `/_astro/` are named after their content and kept for a year; pages are revalidated on every visit.
 
 The template's policy also limits scripts, styles, images, and connections to the site's own files, and so forbids anything inline.
 
-- Exception, temporary: no site limits scripts or styles yet. The shell sets the theme before the first paint and runs the arrival redirect from inline scripts; the documentation site colors code through `style` attributes; and some package demos use inline scripts and styles. Limiting them means moving each to a file or allowing it by hash, a change of its own.
+- Exception, temporary: `style` attributes are still allowed, since the documentation site colors code through them and the icons paint brand marks through them (codenhub/codenhub#1111). Images and connections are not limited.
+- Exception, temporary: the package demos the demo site serves are built by Vite, not Astro, so they carry no `<meta>` policy; some use inline scripts and styles.
 
 ## Privacy
 
