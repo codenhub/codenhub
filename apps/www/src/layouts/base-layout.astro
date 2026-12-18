@@ -21,6 +21,7 @@ import LocaleRedirect from "@codenhub/site/components/locale-redirect.astro";
 import { localizePath } from "@codenhub/site/locales";
 import SearchPalette from "@codenhub/site/components/search-palette.astro";
 import ShellLayout from "@codenhub/site/layouts/base-layout.astro";
+import { scriptHash } from "@codenhub/site/csp";
 
 import {
   defaultLocale,
@@ -31,6 +32,7 @@ import {
   shellMessages,
   type Locale,
 } from "../i18n";
+import overlayHeaderScript from "../inline/overlay-header.js?raw";
 import { siteConfig } from "../site-config";
 
 type Props = Omit<ComponentProps<typeof ShellLayout>, "lang" | "messages"> & {
@@ -74,6 +76,10 @@ const languageOptions = locales.map((target) => ({
 const redirectTargets = Object.fromEntries(
   locales.filter((target) => target !== defaultLocale).map((target) => [target, routing.localize(pathname, target)]),
 );
+
+if (overlayHeader) {
+  Astro.csp?.insertScriptHash(scriptHash(overlayHeaderScript));
+}
 ---
 
 <ShellLayout
@@ -111,7 +117,7 @@ const redirectTargets = Object.fromEntries(
     With `overlayHeader`, the header is see-through while the page sits at its
     top, so the landing hero's glyph field runs up behind it, and takes its fill
     and rule once the page scrolls (`global.css`, "Header"). Inline, right after
-    the header, so the state is set before first paint rather than flipping
+    the header and allowed by hash (`../inline/overlay-header.js`), so the state is set before first paint rather than flipping
     after a deferred module runs. Without JavaScript neither attribute appears
     and the header stays solid. The header's measured height goes to
     `--www-header-height`, which the hero uses to slide under it, since it grows
@@ -119,24 +125,7 @@ const redirectTargets = Object.fromEntries(
   -->
   {
     overlayHeader && (
-      <script is:inline>
-        (() => {
-          const header = document.querySelector(".shell-header");
-          if (header === null) {
-            return;
-          }
-
-          header.setAttribute("data-overlay", "");
-          const syncTop = () => header.toggleAttribute("data-at-top", scrollY <= 8);
-          syncTop();
-          addEventListener("scroll", syncTop, { passive: true });
-
-          const syncHeight = () =>
-            document.documentElement.style.setProperty("--www-header-height", `${header.offsetHeight}px`);
-          syncHeight();
-          new ResizeObserver(syncHeight).observe(header);
-        })();
-      </script>
+      <script is:inline set:html={overlayHeaderScript} />
     )
   }
   <slot />

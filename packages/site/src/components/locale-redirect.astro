@@ -6,7 +6,9 @@
  * the site has. Render it in the head of English pages only.
  *
  * Inline so it runs before first paint, which is also why it mirrors
- * `pickArrivalLocale` rather than importing it. It never runs on a prefixed
+ * `pickArrivalLocale` rather than importing it. Its text, in
+ * `../inline/locale-redirect.js`, is the same on every page, and the page's
+ * content security policy allows it by hash. It never runs on a prefixed
  * URL, so a shared `/pt-BR/` link always opens in Portuguese, and never after
  * a link from a CodenHub site, so choosing English in the menu stays English.
  * Where cookies are blocked it does not guess from the browser's languages
@@ -15,6 +17,8 @@
  *
  * @param targets - This page in every other locale, by locale.
  */
+import code from "../inline/locale-redirect.js?raw";
+import { scriptHash } from "../csp.ts";
 import { LOCALE_COOKIE, LOCALE_COOKIE_DOMAIN, SITE_LOCALES } from "../locales.ts";
 
 interface Props {
@@ -22,50 +26,9 @@ interface Props {
 }
 
 const { targets } = Astro.props;
+const config = JSON.stringify({ cookieName: LOCALE_COOKIE, domain: LOCALE_COOKIE_DOMAIN, locales: SITE_LOCALES, targets });
+
+Astro.csp?.insertScriptHash(scriptHash(code));
 ---
 
-<script
-  define:vars={{ cookieName: LOCALE_COOKIE, domain: LOCALE_COOKIE_DOMAIN, locales: SITE_LOCALES, targets }}
-  is:inline
->
-  (() => {
-    try {
-      if (document.referrer !== "") {
-        const from = new URL(document.referrer).hostname;
-        if (from === location.hostname || from === domain || from.endsWith("." + domain)) {
-          return;
-        }
-      }
-    } catch {
-      // An unreadable referrer counts as arriving from elsewhere.
-    }
-
-    let chosen = null;
-    for (const part of document.cookie.split(";")) {
-      const [name, ...value] = part.trim().split("=");
-      if (name === cookieName) {
-        try {
-          chosen = decodeURIComponent(value.join("="));
-        } catch {
-          // A malformed value counts as no choice.
-        }
-      }
-    }
-
-    let target = locales.includes(chosen) ? chosen : undefined;
-    if (target === undefined && navigator.cookieEnabled) {
-      const preferences = navigator.languages.length > 0 ? navigator.languages : [navigator.language];
-      for (const preference of preferences) {
-        const language = (preference ?? "").split("-")[0].toLowerCase();
-        target = locales.find((locale) => locale.split("-")[0].toLowerCase() === language);
-        if (target !== undefined) {
-          break;
-        }
-      }
-    }
-
-    if (target !== undefined && Object.hasOwn(targets, target)) {
-      location.replace(targets[target] + location.search + location.hash);
-    }
-  })();
-</script>
+<script data-config={config} is:inline set:html={code} />

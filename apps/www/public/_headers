@@ -1,9 +1,9 @@
 # Every response. HSTS sends a returning visitor straight to HTTPS; it leaves
 # out includeSubDomains and preload, which would bind every subdomain and take
 # months to undo. The content security policy forbids framing, `<base>`,
-# plugins, and forms posting elsewhere; it does not yet limit scripts and
-# styles, because the shared layout runs its theme and language scripts inline
-# (`packages/site`).
+# plugins, and forms posting elsewhere. Scripts and styles are limited by the
+# policy Astro writes into each page's `<meta>`, with that page's hashes
+# (`@codenhub/site/csp`), since a header cannot list them per page.
 /*
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff

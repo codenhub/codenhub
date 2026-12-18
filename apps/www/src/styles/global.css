@@ -531,6 +531,19 @@ body {
   display: none;
 }
 
+/* Without JavaScript the package page's tabs do nothing, so every panel shows
+   and the tab list goes. A media query rather than a `<noscript><style>`, which
+   the content security policy would block. */
+@media (scripting: none) {
+  [data-package-tabs] [role="tablist"] {
+    display: none;
+  }
+
+  .package-panel[hidden] {
+    display: block;
+  }
+}
+
 .install-panel code {
   flex: 1 1 auto;
   min-width: 0;

@@ -5,6 +5,7 @@ import logos from "@codenhub/icons/data/logos";
 import lucide from "@codenhub/icons/data/lucide";
 import simpleIcons from "@codenhub/icons/data/simple-icons";
 import { viteIcons } from "@codenhub/icons/vite";
+import { contentSecurityPolicy } from "@codenhub/site/csp";
 import { createLocaleNotFoundIntegration } from "@codenhub/site/locale-not-found";
 import { styles } from "@codenhub/styles/frisket";
 import { defineConfig } from "astro/config";
@@ -19,6 +20,7 @@ const packagesRoot = path.resolve(appRoot, "../../packages");
 
 export default defineConfig({
   site: siteConfig.siteUrl,
+  security: { csp: contentSecurityPolicy },
   integrations: [
     createLocaleNotFoundIntegration(locales.filter((locale) => locale !== defaultLocale)),
     createReleaseSnapshotIntegration({

@@ -9,6 +9,8 @@ import { fillMessage } from "@codenhub/site/messages";
 
 import { isReferenceDocument, versionRoute, type PublicDocument, type PublicPackage } from "../lib/catalog";
 import BaseLayout from "./base-layout.astro";
+import englishFragmentsScript from "../inline/english-fragments.js?raw";
+import { scriptHash } from "@codenhub/site/csp";
 
 interface Props {
   currentPackage: PublicPackage;
@@ -39,6 +41,10 @@ const currentVersionRoute =
   archivedVersion === undefined || currentVersion === undefined
     ? undefined
     : versionRoute(currentVersion, document.routePath, locale);
+
+if (englishFragments !== undefined && Object.keys(englishFragments).length > 0) {
+  Astro.csp?.insertScriptHash(scriptHash(englishFragmentsScript));
+}
 ---
 
 <BaseLayout
@@ -102,21 +108,7 @@ const currentVersionRoute =
         </article>
         {
           englishFragments !== undefined && Object.keys(englishFragments).length > 0 && (
-            <script define:vars={{ englishFragments }} is:inline>
-              // An English section link, such as one the locale redirect kept,
-              // moves to the translated section (`translated-fragments.ts`).
-              // Inline, right after the body, so it runs before the page settles.
-              const englishId = (() => {
-                try {
-                  return decodeURIComponent(location.hash.slice(1));
-                } catch {
-                  return "";
-                }
-              })();
-              if (Object.hasOwn(englishFragments, englishId) && document.getElementById(englishId) === null) {
-                location.replace("#" + encodeURIComponent(englishFragments[englishId]));
-              }
-            </script>
+            <script data-fragments={JSON.stringify(englishFragments)} is:inline set:html={englishFragmentsScript} />
           )
         }
       </div>

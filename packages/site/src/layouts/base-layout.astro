@@ -5,6 +5,8 @@ import { defaultShellMessages, type ShellMessages } from "../messages.ts";
 import type { SiteConfig } from "../site-config.ts";
 import SiteFooter from "../components/site-footer.astro";
 import SiteHeader, { type ShellLocalLink } from "../components/site-header.astro";
+import themeScript from "../inline/theme.js?raw";
+import { scriptHash } from "../csp.ts";
 import { THEME_STORAGE_KEY } from "../theme.ts";
 
 interface Props {
@@ -71,6 +73,8 @@ const structuredData = JSON.stringify({
   url: `${siteConfig.siteUrl}/`,
   description: siteConfig.description,
 }).replaceAll("<", "\\u003c");
+
+Astro.csp?.insertScriptHash(scriptHash(themeScript));
 ---
 
 <!doctype html>
@@ -92,27 +96,11 @@ const structuredData = JSON.stringify({
     <meta content="summary" name="twitter:card" />
     <script is:inline set:html={structuredData} type="application/ld+json" />
     <!--
-      Mirrors `resolveInitialTheme` from `../theme` rather than importing it:
-      `is:inline` is required here so this runs synchronously before first
-      paint (a normal Astro script tag is a deferred module and would let a
-      flash of the wrong theme through), and `is:inline` scripts never go
-      through Vite/ESM, so they cannot `import`. `../theme.test.ts` is what
-      keeps this logic honest.
+      Inline so it runs before first paint: a bundled Astro script is a deferred
+      module and would let a flash of the wrong theme through. Its text, in
+      `../inline/theme.js`, is allowed by hash.
     -->
-    <script define:vars={{ storageKey: THEME_STORAGE_KEY }} is:inline>
-      (() => {
-        const systemTheme = () =>
-          matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-
-        try {
-          const stored = localStorage.getItem(storageKey);
-          document.documentElement.dataset.theme =
-            stored === "light" || stored === "dark" ? stored : systemTheme();
-        } catch {
-          document.documentElement.dataset.theme = systemTheme();
-        }
-      })();
-    </script>
+    <script data-storage-key={THEME_STORAGE_KEY} is:inline set:html={themeScript} />
     <slot name="head" />
     <title>{pageTitle}</title>
   </head>
