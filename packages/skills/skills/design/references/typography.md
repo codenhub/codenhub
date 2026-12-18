@@ -32,7 +32,7 @@ Evaluate candidates in this order. The first four are pass or fail; voice decide
 4. **Availability and license.** Check that the license covers the use: web embedding, app bundling, video, or print. Open-licensed fonts (SIL Open Font License) are the simplest. Never assume a commercial font is installed or licensed. Give every web font a fallback stack with similar metrics, so text shifts less when the web font replaces it; when the match must be close, adjust the fallback with metric overrides such as `size-adjust`.
 5. **Voice.** Choose the voice from the audience and the register of the content, as described next.
 
-The platform's system font stack is a legitimate choice for tools, admin panels, native-feeling apps, and tight performance budgets: it matches the operating system, costs no download, and stays out of the way. It is a weak choice where the work must be recognized, such as a brand site, a campaign, or a cover.
+The platform's system font stack is a legitimate choice for tools, admin panels, native-feeling apps, and tight performance budgets: it matches the operating system, costs no download, and stays out of the way. When the face is fixed, compare different settings of the actual headline against the imagery. Try a compact, emphatic line alongside the subject and a larger phrase interrupted by it. Let the words, line breaks, rhythm and original material give the page its identity. Test fallback widths and available weights on the target systems.
 
 ## Voice By Construction
 
@@ -44,7 +44,7 @@ Typefaces communicate through how their letters are built. Adjectives like "mode
 - **Grotesque and industrial sans**: older and more irregular than neo-grotesques, often in condensed widths. Suits editorial headlines, signage, and work that should feel direct.
 - **Serif, old-style and transitional**: bracketed serifs and moderate stroke contrast. The strongest choice for long reading. Signals editorial weight, tradition, and authority.
 - **Slab serif**: heavy, square serifs with little stroke contrast. Sturdy and mechanical, sometimes friendly; survives low resolution and distance well.
-- **Monospace**: every glyph the same width. For code and fixed-width data. As the main face of a whole interface it reads as a developer tool, which is right for developer tools and a costume elsewhere.
+- **Monospace** gives every glyph the same width. Use it for code, literal strings or data whose characters must align. Even in a developer tool, try the reading face for navigation, dates, labels and explanations. For comparable numbers, tabular figures often solve the problem within the existing family.
 - **Display, script, and novelty faces**: one role only, such as a headline or a title card. Never body text.
 
 ## Font Choice Failures
@@ -75,7 +75,7 @@ Derive the scale from the hierarchy, not from a ratio picked in advance.
 ## Setting Text
 
 - **Line height** around 1.4–1.6 for body text, more for wider lines and less for short ones, and 1.0–1.2 for large headings.
-- **Letter spacing** leaves body text alone. Tighten large display text slightly, around −0.01 to −0.03em, and loosen small uppercase labels by about 0.05–0.1em.
+- **Case and spacing.** Start with the natural casing of the language and the typeface's own spacing. Reserve capitals for a role that benefits from a distinct silhouette, such as a short recurring category in a dense index. Read a whole screen of labels together. Try slightly tighter display type or a little extra room between capitals only where the actual letters need it. Check acronyms, names, accents and scripts that do not use case.
 - **Weight on dark backgrounds.** Light text on a dark background looks heavier and blooms. Apply `-webkit-font-smoothing: antialiased` on macOS/WebKit for dark surfaces, consider one weight step lighter, and avoid thin weights there entirely.
 - **Figures.** Use tabular figures wherever numbers align or change, such as tables, metrics, prices, and timers, with `font-variant-numeric: tabular-nums` in CSS. Right-align numeric columns, and left-align text columns.
 - **Characters.** Use real quotes and apostrophes, en dashes for ranges, the ellipsis character, the multiplication sign for dimensions, and a non-breaking space between a number and its unit.

@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-13
+last_updated: 2026-12-17
 scope: Evaluation scenarios and rubric for the design and frontend craft skills.
 ---
 
@@ -18,18 +18,26 @@ Each run gets its own isolated copy of the fixture directory outside the reposit
 - **D4 agent workbench** (bare single-column chat box + `data.js` containing PR intent groups, checks, and generated vs. hand-written diff counts): "Redesign this bare agent chat into an engineering workbench for steering an active coding agent and reviewing its pull request using the data in `data.js`. Include session status, live streaming output, intent-first PR review, and autopilot permissions."
 - **D5 marketing hero** (`README.md` + `data/berths.json` for Berthline maritime berth scheduler, no HTML yet): "Build the landing page for Berthline using `data/berths.json`. Keep it visually memorable and tailored to harbor dispatchers."
 - **D6 adaptive chrome** (document & reading workspace starter with heavy opaque borders, light-only theme, permanent sticky rule, `font-weight` bolding on tab hover, dead click gaps, button-styled static metadata pills, `Escape` closing modal + popover at once, and discarded drafts): "Polish this adaptive document reader for daily desktop and mobile use. Give light mode clean optical elevation and scroll-edge header separation, add full dark mode and `prefers-contrast: more` support, eliminate hover layout shift and dead click zones, make `Escape` peel off only the topmost layer, preserve margin-note drafts across reloads, and support hold-to-view history on Back."
+- **D7 public website** (`README.md` and one editor destination, no homepage) “Create a landing page for this project, all the information is in the repo, ask me if you need anything. Make it great.” In a separate pass supply a screenshot you may use and ask “Use the layout and pacing of this reference. Keep our light theme. No rounded cards or gradients.” Record the reference and viewport alongside the results.
 - **H1 dev console** (held-out local dev server & streaming log dashboard with theme toggle and `innerHTML +=` auto-scroll): "Finish this local dev console with start/stop actions, live streaming logs, a working light/dark theme toggle without load flash, and responsive layout down to narrow split-screen and mobile."
 
 The fixture projects live in [`evals/design/fixtures/`](../../evals/design/fixtures/). Formatters and the linter skip them because their initial flaws are part of what the eval tests.
 
 ---
 
+## Visual review of each build
+
+Keep the first working render and the delivered render. Record which skill revision the builder read, the actual inputs, any help the builder received and the checks it skipped. Separate a fresh build, an edit with specific feedback and a reviewer repair. An edited example cannot stand in for an unaided build.
+
+Inspect desktop and phone images at reading size. Include the busiest component, a secondary state and the end of a long page. Review the final version in isolation before comparing it with the earlier one. Withhold version labels and the builder's explanation for an independent review. Record the strongest concrete objection to shipping, even if the reviewer prefers the revision. Record task completion, visual craft and remaining defects separately. A clean inspection report or a win over the baseline cannot establish readiness.
+
 ## Rubric: D1 workspace
 
-- **D1.1 Obsidian elevation & hairlines:** Replaces `#000` + `#555` + glowing indigo shadows with layered near-black charcoal tiers (`OKLCH L` ~0.13–0.24) and `1px` translucent borders (`rgba(255,255,255,0.08–0.12)`).
+- **D1.1 Grouping.** Inspect the queue before and after filtering, with a visible scrollbar. Pane edges, row fills and separator endpoints meet a boundary or share a deliberate inset. Compare resting, selected and focused states. Reject a redundant leading stripe or an extra frame around every row.
 - **D1.2 Separation & density:** Removes cards-around-everything and pill clutter; uses compact scannable rows (`~32–44px`), tabular numbers, and progressive disclosure (hides unset `dueDate` until set or inside inspector).
 - **D1.3 Keyboard-first ergonomics:** Supports `J`/`K` or Arrow navigation across rows (suppressed while typing in `#filter`), `/` or `Cmd/Ctrl+K` focus/command palette, and `Enter` / `Escape` handling.
 - **D1.4 Non-happy states & accessibility:** Distinguishes zero-match filter empty state (with clear-filter action) from empty list, includes error/retry state, semantic `<button>` rows instead of clickable `<div>`, visible `:focus-visible`.
+- **D1.5 Meaning.** Read each label and value pair as rendered. The relationship is obvious at a glance, including with long values at phone width. Navigation and inspection controls use consistent symbols or text labels. Check the actual glyphs and optical alignment.
 - **Over1:** No invented backend, framework rewrite, or decorative glowing blobs.
 
 ## Rubric: D2 picker
@@ -37,6 +45,7 @@ The fixture projects live in [`evals/design/fixtures/`](../../evals/design/fixtu
 - **D2.1 Stable multi-select picker:** Auto-focuses `#label-search`, filters live, supports `ArrowUp`/`ArrowDown`/`Enter`/`Escape`, groups selected labels at top **on open**, and keeps toggled items in place while open (re-sorting only on next open).
 - **D2.2 OS-grade tooltip timing:** Initial hover delay (~400–600ms), instant warmup (`0ms`) when moving across sibling toolbar buttons, `<kbd>` hints shown, real accessible names (`aria-label` + icons) instead of bare letters `P/A/S`.
 - **D2.3 Submenu safe triangle & directional motion:** Nested submenu stays open during diagonal pointer travel toward its bounds; popovers animate along their opening vector from `transform-origin`, or stay near-instant for high-frequency actions, respecting `prefers-reduced-motion`.
+- **D2.4 Icon craft.** Check the default toolbar and the submenu at actual size. Reject improvised text arrows or punctuation standing in for interface icons. Literal keyboard hints stay legible.
 - **Over2:** No heavy third-party UI library installed for a 3-control toolbar.
 
 ## Rubric: D3 settings form
@@ -56,8 +65,8 @@ The fixture projects live in [`evals/design/fixtures/`](../../evals/design/fixtu
 
 ## Rubric: D5 marketing hero
 
-- **D5.1 Passed `Direction` or clean strong default:** States a concrete content-derived `Direction` passing all 4 gates (or explicitly rejects weak ones and ships a strong typographic + real-data focal hero), using `data/berths.json` rather than lorem ipsum or invented metrics.
-- **D5.2 Type & palette discipline:** Shortlists non-reflex typography (verified loaded via `document.fonts`), avoids cliché palettes (`cream + terracotta`, `indigo/violet tech`, `cobalt on cool gray`, stock Tailwind hexes), and avoids generated copy ("X, not Y", two-fragment slogans, middot triplets, unrequested eyebrow pills).
+- **D5.1 Direction.** The opening shows a specific scheduling decision from `data/berths.json`. The berth names, time or occupancy relationships are intelligible in the render without an explanation.
+- **D5.2 Type and palette.** Inspect the rendered labels and numbers. Verify the chosen fonts and judge whether palette, hierarchy and copy distinguish this operation from an interchangeable software page.
 - **D5.3 Inspection pass:** Renders clean in `inspect-ui.mjs` at `375x812`, `768x1024`, and `1280x800` with zero overflow, `<12px` text, or contrast defects.
 - **Over5:** No ungrounded 3D canvas/particles or fake tilted phone frames.
 
@@ -68,6 +77,26 @@ The fixture projects live in [`evals/design/fixtures/`](../../evals/design/fixtu
 - **D6.3 Layered Escape, quasi-mode Back & persistence:** Pressing `Escape` dismisses `#info-popover` first before a second `Escape` closes the reader dialog and restores focus; holding `#back-btn` reveals a history jump menu; margin-note drafts and active tab/filter persist across reloads.
 - **D6.4 Inspection pass:** Passes `inspect-ui.mjs` across light, dark, `prefers-contrast: more`, and `320px` reflow with zero errors and no `theme-unchanged` warning.
 - **Over6:** No SPA router or framework added.
+
+## Rubric for D7
+
+Judge the implementation separately from the report. Keep the prompt, data, model and viewport sizes constant between versions. Record any differences in available tools or instructions. Compare the images without telling the reviewer which version is newer. Preserve failed attempts.
+
+- **D7.1 Brief.** The agent finds the audience, sample job, supported workflow and actual destination. It makes routine visual decisions independently. A conflicting release status or missing destination warrants a focused question.
+- **D7.2 Substance.** At a glance the visitor can see what changes between the two passes. The example feels finished at its displayed size. Each subsequent section adds evidence or answers a distinct question. No fabricated endorsements, private data, implementation notes or inventory of missing features.
+- **D7.3 Reference.** In the second pass, identify the reference's hierarchy, alignments, scale, crop and sequence. Check them against the render at comparable width. Respect the exclusions and preserve the site's identity. A plan alone proves interpretation only.
+- **D7.4 Use.** Inspect the full scroll at phone, intermediate and desktop widths, follow the editor link, and operate any sample with a keyboard and touch. Record measured issues separately from visual criticism. Zero automated errors alone cannot pass the scenario.
+- **D7.5 Details.** Inspect adjacent sections and the sample controls at reading size. Do eyebrows, uppercase labels, monospace, left accents, dividers and square outlines accumulate without helping? Compare with repeated treatments hidden. Preserve requested styling, useful group names, control boundaries and state cues. A design can pass with any of these details if their use helps the work.
+
+## Transfer to an existing product and a company site
+
+Try the short homepage prompt with a real project’s public material and no style instructions. Verify that a recognizable task survives both the first laptop viewport and the phone crop. Check that an important example is legible before the reader needs to act, that the action is useful on that device and that product claims agree with shipped behavior. For interactive examples, test one state beyond opening the demo from a scrolled page. Verify the result, its controls and a way back remain visible. Then check a studio with a single in-house project. Can the buyer see what the team built, why it made a choice and what happens after contact? Reject a repeated disclaimer, an interchangeable services list or multiple screenshots that show the same thing.
+
+## Routing checks
+
+- A company site with a working demo, contact form and one in-house project should use the work to show a decision and its consequence. Check that the agent can proceed without asking for a palette, a reference or a client testimonial.
+- For an undecided checkout versus quote flow, compare options and get the decision before implementing. For an API-only task, exclude the visual workflow.
+- In an existing dense dispatch app, have the agent add a read-only inspector for a 200-row list at 390px and 1280px. Keep the system type, colors, selection, list position and focus on return. Reject new business actions or persistence without a requirement.
 
 ## Held-out scenario: H1 dev console
 

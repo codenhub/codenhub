@@ -23,7 +23,7 @@ Generated work either leaves imagery out or fills the gap with whatever it can m
 
 Do not stand in a hand-drawn SVG or CSS picture of the subject, such as a person, a device, a dish, or a building, for an image you do not have. Keep a drawing only when it reads as the thing at a glance at its viewing size; one that does not costs more than no image. Geometry you can define exactly, such as a chart, a diagram, a pattern, or a shape from the brand, is not this.
 
-When none of the first four is available and the work needs a picture to carry it, say so, name the image that would, and build the type-only version.
+If a key picture is missing, look for an equivalent way to show the subject. Run the product with safe sample content, crop a telling detail, show real output or construct an accurate visual explanation. For a required photograph or unavailable brand asset, ask for the specific missing material and explain where it will appear. Use a type-led composition when the words themselves carry the idea.
 
 ## Choosing An Image
 
@@ -56,13 +56,13 @@ Look at each one at full size and at the size it will be shown. Flaws hide in th
 
 ## Image Treatment
 
-- Give every image on a surface one treatment: the same crop shape, corner radius, and edge, and the same grade. Mixed treatments read as images collected from different places.
+- Give comparable images a related crop, edge and grade. A full-bleed opener and tightly cropped details can serve different purposes in the same visual language.
 - Crop with intent: close on the subject, or wide with the subject placed on a third. A centered subject with even space around it reads as a default.
-- Do not put a border, a shadow, and a radius on the same image. Choose one, or none.
+- Check the crop and legibility where the image is placed. On small screens, use an art-directed crop or a different view of the subject when scaling loses the point. Keep frames subordinate to the content.
 
 ## Icons
 
-- **Use an established icon library,** such as the one the project already uses, or an open set such as Lucide, Phosphor, Tabler, or Material Symbols. Never draw icons ad hoc; hand-drawn icons differ in stroke, size, and metaphor and read as clip art.
+- **Use an established icon library,** such as the one the project already uses, or an open set such as Lucide, Phosphor, Tabler, or Material Symbols. When installation is impractical, use the permitted vector files inline with their license or use visible words. Keep stroke, size and metaphor consistent across the whole family, including the less prominent controls. A text arrow or multiplication sign is a poor substitute for a navigation or close icon.
 - **One style per surface:** outline or filled, one stroke weight, and one corner style. Use the filled variant only for a state, such as a selected tab.
 - **Match the text.** Choose the stroke weight to match the weight of the text beside it, size the icon to about the text's line height, and center it on the text's line.
 - **Add an icon only where it speeds recognition:** navigation, repeated actions, status, and file or item types. A heading, a paragraph, or a list of benefits does not need one.

@@ -1,13 +1,15 @@
 ---
 name: brainstorming
-description: Explores user intent, requirements, and design through collaborative dialogue before implementation. Use when the work needs design before code, especially for new features, behavior changes, or unclear requirements. Not for bug fixes whose expected behavior is already clear.
+description: Explores user intent, requirements and design through collaborative dialogue before implementation. Use when asked to brainstorm or compare approaches, or when new features, behavior changes or unclear requirements need a joint decision. Excludes clear bug fixes and direct requests to build a page or UI when only visual choices remain.
 metadata:
   short-description: Turn ideas into approved designs before coding
 ---
 
 # Brainstorming Ideas Into Designs
 
-Turn ideas into designs through collaborative dialogue: understand the project, ask simple, direct questions, then present a design and get it approved.
+First check whether the work needs a joint decision. A direct request to build a page or interface from a project delegates ordinary visual choices, even when the user says “make it great” or “ask if needed”. If the goal and behavior are clear and only the presentation is open, skip this workflow. Respect explicit requests for exploration and any project approval requirements.
+
+For collaborative work, understand the project, ask focused questions, then present a design and get it approved.
 
 Do not invoke any implementation skill, write code, scaffold a project, or take any other implementation action until the user has approved a design. The one exception is a throwaway prototype the user agreed to in step 3, built only to compare options and never kept as the implementation. Design approval does not approve documentation, planning, or implementation; see After the Design for the handoff.
 
@@ -22,7 +24,7 @@ For trivial, low-risk work with one obvious shape, keep it light: confirm the go
 Track these stages when the environment supports task tracking.
 
 1. **Explore the project.** Inspect enough of it to understand current patterns and constraints: relevant files, docs, or recent commits. If the request describes several independent subsystems, such as "a platform with chat, file storage, billing, and analytics", inspect only enough to confirm that, then decompose: split it into sub-projects, recommend the first, get agreement on that slice, and run this flow on it. Do not refine details of a project that needs decomposing first.
-2. **Ask questions.** Focus on purpose, constraints, and success criteria. For user-facing work, also settle product opinion (who uses it daily, what workflow behavior the interface should encourage or discourage, and what stays hidden by default), visual reference anchors (1–3 real products or screens with exact traits to adopt or avoid), target density and shell topology, and responsiveness or latency expectations. Prefer multiple choice. Group closely related easy questions; ask a complex, high-impact, or contested one by itself.
+2. **Ask questions.** Resolve what the project and references already answer first. Ask promptly about remaining decisions that change the audience, offer, primary action, behavior or scope. For example, an unconfirmed launch may change where a purchase link leads. Explain the consequence and recommend an option. For a screen, inspect relevant examples yourself and propose the layout, density and interaction choices. Ask for a visual reference only when a specific missing example matters. Group closely related easy questions and ask a complex or contested one by itself.
 3. **Propose options.** When there are materially different reasonable approaches, present 2-3 with their trade-offs, leading with your recommendation and why. Otherwise state the single approach and why it is sufficient. For novel or contested interaction surfaces, offer 2-3 small interactive throwaway prototypes, built only with the user's agreement, to test feel before locking in the full architecture.
 4. **Present the design.** Simple work: one concise design, one approval. Complex work: present it in sections scaled to their complexity, from a few sentences up to 200-300 words, and ask after each whether it looks right. Track every partial approval and deferral and revisit it, then summarize only what changed since the sections were approved and ask for one final approval. The design is not approved until that final approval. Cover architecture, components, data flow, error handling, and testing for complex work; only the parts that matter for simple work.
 5. **Revise or hand off.** If the user does not approve, revise and continue; go back and clarify whenever something does not make sense. Once approved, follow After the Design.

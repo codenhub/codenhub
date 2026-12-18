@@ -1,77 +1,46 @@
 ---
 title: Como criar interfaces mais ricas
-description: Combine skills com hábitos de fluxo de trabalho, referências visuais reais e checagens visuais automatizadas para entregar interfaces mais precisas.
+description: Crie um site ou app a partir de um pedido curto, use referências visuais se quiser e confira o resultado.
 order: 5
-source: 6257b3294244502636d6cd0c1978f584114f5ee7
+source: 1e7eae9007b69ea11abc83f050230dccbb845726
 ---
 
 # Como criar interfaces mais ricas
 
-As skills estabelecem padrões sólidos e evitam erros comuns, mas instruções sozinhas não substituem critério de produto, referências visuais nem a inspeção das telas renderizadas. Combinar as skills certas com alguns hábitos repetíveis produz interfaces visivelmente mais precisas, rápidas e coesas.
+Se o produto já funciona e os objetivos estão claros, o próprio projeto pode fornecer boa parte do contexto. Experimente um pedido direto.
 
-## Combine as skills certas
+> Crie uma landing page para este projeto. Consulte o repositório, pergunte se precisar de algo e capriche.
 
-Cada etapa do trabalho de interface usa uma skill diferente:
+A skill `design` trata da pesquisa, das escolhas visuais e da conferência do resultado. A skill `coding` cuida da implementação e do comportamento. Use `brainstorming` quando quiser ajuda para decidir o que construir, por exemplo, se os clientes devem comprar pelo site ou pedir um orçamento.
 
-- **`brainstorming`:** defina a opinião de produto antes de construir — quem usa a tela todo dia, quais fluxos a interface deve incentivar e o que permanece oculto até ser necessário.
-- **`design`:** raciocine sobre hierarquia, densidade, acabamento de superfícies, ergonomia de teclado, cor e movimento, e depois verifique o resultado renderizado.
-- **`coding`:** implemente estado otimista, cancelamento de requisições, atualizações ao vivo sem interrupções, registros unificados de atalhos e comportamento acessível no DOM.
-- **`audit`:** revise uma alteração concluída em busca de defeitos reais de teclado, estado e contraste, separando-os de preferências estéticas.
+## O que o agente pode descobrir no projeto
 
-## Trabalhe em duas passagens
+Uma rota que já funciona pode indicar qual ação oferecer. Um arquivo gerado pelo produto pode ser o destaque visual da página. A biblioteca de componentes pode definir a tipografia, o espaçamento e os estados. Se o README promete um período de teste grátis, mas o produto só oferece uma lista de espera, espere uma pergunta antes que o agente faça essa promessa na página.
 
-Pedir a um agente para inventar a arquitetura do produto, implementar a lógica e polir cada detalhe de interação em uma única passagem faz com que detalhes sejam deixados de lado. Divida o trabalho em duas passagens focadas:
+No **site de uma empresa**, procure um exemplo de trabalho real, a decisão da equipe e o que ela muda para quem pensa em contratar o serviço. Um projeto próprio pode demonstrar isso com honestidade. Na **página de um produto**, procure o momento em que fica claro o que ele resolve no dia a dia de quem o usa. Em uma **interface de trabalho**, execute a tarefa mais frequente com conteúdo realista, saia e volte. A seleção, a posição na tela e o trabalho em andamento devem continuar fazendo sentido.
 
-1. **Opinião e funcionamento:** defina de três a cinco opiniões concretas de produto (para quem serve, o que fica oculto por padrão, densidade alvo e fluxos principais) e construa a interface funcional e local-first com todos os estados vazios, de carregamento e de erro.
-2. **Sessão de qualidade:** faça uma segunda passagem dedicada exclusivamente a pequenos atritos — navegação por teclado, retorno de foco, aquecimento de tooltips, estabilidade de seletores, bordas finas no modo escuro, contenção de movimento e inspeção visual.
+## Referências opcionais
 
-## Ancore com referências reais
+Você pode enviar uma captura de tela, indicar um produto ou pedir que o resultado siga uma referência de perto. Se já souber quais características importam, diga quais são. Por exemplo, “Use o alinhamento à esquerda e o ritmo desta página. Mantenha nossa paleta clara e evite degradês.” O agente pode buscar exemplos relevantes mesmo que você não envie nenhum. Quando a aparência exata importa e a fonte está inacessível, uma captura de tela ajuda.
 
-Anexe de uma a três capturas de tela de produtos reais que você admira e nomeie o traço exato a adotar ou evitar, como "siga esta camada de superfícies em carvão escuro e pílulas compactas de metadados, sem copiar o destaque roxo". Âncoras visuais concretas comunicam espaçamento, contraste e densidade com muito mais precisão do que adjetivos.
+Compare em duas escalas. De relance, veja o que chama a atenção primeiro e como a página muda ao rolar. Em tamanho de leitura, compare a tipografia, o enquadramento, o alinhamento, os controles e os estados. A mesma paleta pode disfarçar um layout completamente diferente.
 
-## Prototipe interações inéditas em código
+## Crie e confira em duas passagens
 
-Quando uma tela introduzir um fluxo pouco comum — como uma bancada multipainel para agentes, um layout próprio de revisão ou um editor especializado — construa dois ou três pequenos protótipos interativos em HTML e clique neles antes de fechar uma arquitetura. Pequenos problemas de tempo, foco e ponteiro aparecem na hora no código e passam despercebidos em mockups estáticos.
+Um único pedido pode cobrir as duas passagens. Primeiro, implemente o fluxo principal com conteúdo real e inclua os estados de carregamento, vazio e erro quando couberem. Para uma interação pouco familiar, um protótipo pequeno pode ajudar a escolher entre alternativas. Use os componentes acessíveis do projeto para controles complexos, como menus e caixas de diálogo.
 
-## Automatize checagens visuais e de acessibilidade
+Depois, confira o que as pessoas de fato veem e usam. Corrija o problema mais importante, renderize de novo e verifique se a correção funciona em outros tamanhos.
 
-Execute o script de inspeção incluído na skill `design` a partir do diretório da skill instalada, como `.claude/skills/design/` (`node scripts/inspect-ui.mjs <url-ou-arquivo-html>`; se o seu projeto não tiver Playwright, rode antes `npm install --prefix scripts playwright` nesse diretório), para gerar folhas de contato em modo claro, escuro e `prefers-contrast: more` junto com checagens automáticas de fontes carregadas, estouro horizontal, texto pequeno, tamanho de alvos, nomes acessíveis, contraste de bordas de controles sem texto, imagens quebradas, recorte e contraste de foco, e adaptação de tema. Inspecione o arquivo `contact-sheet.png` gerado diretamente, corrija os defeitos por ordem de gravidade e mantenha as asserções recorrentes de contraste e teclado na sua suíte de testes.
+Confira a primeira tela e percorra a página inteira no celular e no computador. Dá para ler a parte da captura do produto que comprova o que o texto afirma? A seção seguinte acrescenta algo? Teste a ação principal, a navegação por teclado, as telas estreitas, a recuperação de erros e os temas disponíveis. Mesmo sem apontar problemas, um relatório automático não responde a essas perguntas.
 
-## Mantenha um contrato `DESIGN.md` de uma página
+A skill `design` inclui um script de inspeção no navegador. Com o Playwright e o Chromium disponíveis no projeto, execute o script na raiz do projeto usando o caminho da skill instalada. Este exemplo pressupõe um site já rodando na porta 3000 e uma instalação no workspace em `.agents/skills`. Para uma instalação no workspace do Claude, use `.claude/skills`.
 
-Skills em prosa definem padrões fortes, mas sem um contrato estético no nível do projeto o agente escolhe novas opacidades de borda, pesos de sombra e densidades a cada pull request. Mantenha um `DESIGN.md` curto na raiz do aplicativo (ao lado de `AGENTS.md`) que fixe:
-
-```md
-# Design contract
-
-- **Product opinion & density:** Daily-use workbench; compact 32–36px rows; rare fields hidden in menus until set.
-- **Tokens (OKLCH):** Light canvas `oklch(0.97 0.004 250)`, raised `#fff` + `0 0 0 1px oklch(0 0 0 / 0.06)`. Dark canvas `oklch(0.14 0.006 250)`, raised `oklch(0.18 0.006 250)` + `1px solid oklch(1 0 0 / 0.09)`. Single accent `oklch(0.62 0.16 255)` for primary actions and focus.
-- **Typography:** Variable sans (`...`) for UI + `tabular-nums` for counts/dates; monospace strictly for IDs, branches, and code.
-- **Visual anchors:** Match [Product A]'s 4-column split shell and monochrome-first chrome; avoid [Product B]'s saturated sidebar badges.
-- **Forbidden patterns:** No gradient hero blobs, no cards nested inside bordered panes, no `font-weight` change on hover, no modal `confirm()`.
+```sh
+node .agents/skills/design/scripts/inspect-ui.mjs http://localhost:3000 --out ui-check
 ```
 
-## Combine skills com primitivas headless e fontes variáveis
+Abra `ui-check/contact-sheet.png` e `ui-check/report.json`. Use `--themes light` ou `--themes dark` para um único tema e `--full-page` para uma página longa. O script pode apontar conteúdo que ultrapassa os limites da tela, imagens ausentes, texto pequeno e problemas de contraste, tamanho das áreas de toque e foco. Examine cada captura em tamanho de leitura e confira as correções nos estados afetados.
 
-Não peça ao agente para recriar do zero comboboxes complexos com tabindex itinerante, armadilhas de foco ou submenus aninhados com elementos `<div>` quando já existe uma primitiva acessível consolidada. Combine as skills `design` e `coding` com primitivas headless sem estilo (como Radix, Base UI, React Aria ou `@codenhub/components` quando aplicável) e fontes variáveis reais com suporte a `tabular-nums`, e gaste o orçamento do agente em hierarquia, densidade, acabamento de superfícies e fluxos específicos do produto.
+## Registre as decisões importantes
 
-## Receitas de prompts prontas para copiar
-
-### Passagem 1 — Opinião de produto, shell e âncora
-
-> Use `brainstorming`, `design` e `coding`. Antes de escrever código, defina 4 opiniões de produto (usuário diário, densidade alvo, o que fica oculto até ser necessário e fluxo principal) e siga os traços visuais das capturas de referência anexadas sem copiar a cor de destaque da marca. Construa a interface funcional local-first com primeira renderização síncrona e estados vazio, de carregamento, de erro, com estouro e apenas teclado.
-
-### Passagem 2 — Sessão de qualidade e pequenos atritos
-
-> Faça uma passagem dedicada ao acabamento de UI nesta tela usando `design` e `coding`. Verifique e corrija cada item abaixo sem adicionar recursos:
->
-> 1. Estados hover/selecionado nunca alteram `font-weight` ou espessura de borda; itens adjacentes de menu ou lista têm zero zonas mortas de clique.
-> 2. Elementos de controle usam `user-select: none` e `touch-action: manipulation`; camadas decorativas e ícones de campos usam `pointer-events: none`; painéis roláveis mantêm `scrollbar-gutter: stable`.
-> 3. Pressionar `Escape` dispensa apenas a camada ativa superior (tooltip/popover → edição inline → menu aninhado → diálogo).
-> 4. Tooltips usam atraso inicial de ~500ms com aquecimento de `0ms` entre controles irmãos e dicas `<kbd>`; seletores múltiplos agrupam os itens selecionados apenas ao abrir e permanecem no lugar durante a alternância.
-> 5. Cabeçalhos fixos revelam linhas de `1px` ou translucidez apenas depois que o conteúdo rola por baixo; o modo escuro usa elevação em tons obsidiana com realces superiores `inset 0 1px 0`; o modo claro usa anéis ópticos e sombras de contato.
-> 6. Metadados estáticos nunca parecem pílulas clicáveis; totais filtrados sinalizam com honestidade o ruído excluído; rascunhos não salvos e preferências de visualização persistem entre recarregamentos.
-
-### Passagem 3 — Renderizar, inspecionar e corrigir
-
-> Execute `node scripts/inspect-ui.mjs <url-ou-arquivo>` a partir do diretório instalado da skill `design`, abra `contact-sheet.png` e `report.json`, liste cada defeito visual, de contraste, tamanho de alvo, foco e estouro do mais grave ao menor, corrija-os e execute `inspect-ui.mjs` novamente até zerar os erros.
+Em um projeto existente, reutilize o sistema de design. Se você toma as mesmas decisões com frequência, registre os motivos junto aos componentes relevantes ou em um guia de design curto do projeto. Inclua a tarefa principal, as restrições, os padrões recorrentes e os exemplos que os definem. Assim, quem contribuir depois saberá quais detalhes foram intencionais.
