@@ -27,7 +27,7 @@ Every view and component that shows data has more states than the one in the moc
 
 - **Feedback and cross-modal cues:** every action gets a visible response within about 100ms: a pressed state, a spinner in the button, or the result itself. Subtle tactile cues (a micro-press scale, or crisp haptics/audio on consumer, playful, or media-control surfaces) reinforce perceived quality when they can be muted and respect OS preferences; keep daily work tools quiet by default.
 - **Signifier-behavior honesty:** never style static metadata like a clickable pill or button, and always give clickable rows unmistakable hover and focus affordance.
-- **Layout stability on interaction:** never change `font-weight` or border width on hover, active, or selected states, which causes adjacent labels and siblings to jitter sideways.
+- **Layout stability on interaction:** keep hover, active and selected states from moving text, changing a line break or shifting neighbors. Keep font weight and border widths stable unless the component reserves the space. Test with a label near its wrapping point.
 - **Visual state differentiation:** define distinct, predictable styles across `rest`, `hover`, `active/pressed`, `focus-visible`, `selected`, `invalid`, `read-only`, and `disabled` (including compound states such as `selected + hover`), rather than reusing the same subtle tint for every state.
 - **Immediate toggles:** reversible switches and toggles take effect immediately on press without a separate Save button or confirmation modal outside explicit multi-field forms; confirm a toggle whose effect cannot be undone, such as publishing private data.
 - Put feedback where the person is looking. A success message in a corner toast is missed when the change happened in the middle of the page; update the thing itself, and use a toast only for results with no visible place, such as "Link copied".
@@ -58,7 +58,7 @@ Every view and component that shows data has more states than the one in the moc
 - Show where the person is: the current item in the navigation is marked, and the page title matches the item that led there.
 - Keep the structure stable. Navigation that reorders, hides items by usage, or changes between pages forces people to search every time.
 - Back returns to the previous view with its scroll position, filters, and selection intact.
-- State a person would share or return to, such as a search, a filter, a tab, an open item, or a page of results, lives in the address so a link or a reload restores it.
+- For shareable, non-sensitive views, use the product's existing URL conventions. Without an established pattern, put safe shareable state, such as the selected tab, in the URL when a link or reload should restore it. For transient or private state, restore the view locally without exposing content or adding persistence. Closing a detail view returns focus to its opener or a logical neighbor if the item is gone.
 - Seven or fewer top-level destinations. Past that, group them, or the navigation becomes a list people scan instead of a map they know.
 
 ## Targets And Input
@@ -93,7 +93,7 @@ Every view and component that shows data has more states than the one in the moc
 - Use native form controls before custom ones; style them instead of rebuilding them. A custom select, date picker, or combobox must implement the full keyboard and screen-reader pattern, which is easy to get wrong.
 - Add ARIA only where no native element expresses the role. Wrong ARIA is worse than none.
 - Give inputs the right `type`, `inputmode`, and `autocomplete` values, such as `type="email"` and `autocomplete="one-time-code"`, wrap forms in `<form>` so `Enter` submits naturally, and disable `spellcheck`, `autocorrect`, and `autocapitalize` on code, IDs, slugs, and search inputs.
-- Keep native browser feel clean: apply `user-select: none` on interactive chrome (buttons, tabs, drag handles), `touch-action: manipulation` on controls, `-webkit-tap-highlight-color: transparent` paired with explicit `:active` feedback, and `scrollbar-gutter: stable` on scrollable panes so scrollbars never shift layout.
+- Keep native browser feel clean: apply `user-select: none` on interactive chrome (buttons, tabs, drag handles), `touch-action: manipulation` on controls, `-webkit-tap-highlight-color: transparent` paired with explicit `:active` feedback, and reserve scrollbar space where overflow would shift the layout. Check the ends of row dividers, fills and header columns with and without a visible scrollbar. A reserved gutter can create an unintended gap on one side.
 - Style focus with `:focus-visible`. Never remove the outline without a replacement at least 2px thick that meets 3:1 contrast against its surroundings.
 - Never disable zoom in the viewport meta tag.
 - Respect `prefers-reduced-motion` and `prefers-color-scheme` when the product supports a dark theme, and set `color-scheme` so native controls and scrollbars match.

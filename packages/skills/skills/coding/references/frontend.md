@@ -1,6 +1,8 @@
 # Frontend And UI Architecture
 
-Load this file only when building or changing browser UI, components, or client-side interaction.
+Load this file only when building or changing browser UI, components, or client-side interaction. Apply patterns to behavior the project needs. A public page with links may need no client-side state, action registry or new dependencies.
+
+Before implementing, inspect the existing components, actual content, relevant references and the route or task each action serves. Preserve the product's visual system and the scope of its actions. Write tests first for observable outcomes such as a link's destination, keyboard access, focus return or reflow without clipping. Avoid coupling them to incidental CSS classes. Inspect wide and narrow renders for hierarchy, readable media, wrapping and interaction states. Look at a busy component at actual size. Check the endpoints of lines, how labels pair with values and whether selection and focus are distinct. Use the project's icon components or coherent vector assets for symbols in controls. Prefer text labels to improvised character icons.
 
 ## Contents
 
@@ -26,7 +28,7 @@ When a view streams logs, polls status, or applies real-time patches:
 - **Preserve scroll position:** auto-scroll only when the container is already pinned near the bottom; pause auto-scroll immediately when the user scrolls up, and offer a quiet jump-to-latest cue.
 - **Preserve focus, selection, and drafts:** never replace an entire DOM subtree or remount inputs on a background refresh when patching changed nodes keeps keyboard focus, active text selection, and unsaved input intact.
 - **Label stale slow data:** when remote data lags behind local state, surface its age or sync status rather than pretending it is fresh.
-- **Session and view-preference persistence:** persist active workspace state (open tabs/panes, filters, collapsed panels, dismissed banners, annotations) in the URL or local storage, and keep unsaved drafts out of URLs (use local storage or another client store) so reloads and accidental closes do not destroy user context.
+- **Keep context:** preserve the current selection, scroll position, focus and drafts on a return trip. Use the existing navigation and state model. Only persist across reloads when required, following the product’s privacy and retention rules. Keep private data out of URLs and avoid introducing storage for a temporary view.
 
 ## Unified Action Registry
 
@@ -40,7 +42,8 @@ When a view streams logs, polls status, or applies real-time patches:
 - Tear down every DOM listener, timer, `AbortController`, `ResizeObserver`, `IntersectionObserver`, and live stream when a component or view unmounts.
 - Prevent pre-paint theme flash by applying the initial theme class/attribute and `color-scheme` before first paint when supporting light and dark themes (following `@media (prefers-color-scheme: dark)` until overridden), and reserve layout dimensions for async media or panels to avoid layout shift.
 - In standalone HTML files opened directly via `file://` without a dev server or bundler, avoid ES module `<script type="module">` imports across local files because browsers block `file://` module loads under CORS.
-- Keep interactive chrome jitter-free: never change `font-weight` or border thickness on hover/selected, reserve width with `tabular-nums` for live counters/timers, set `user-select: none` on buttons/tabs/handles, `touch-action: manipulation` on controls, `pointer-events: none` on decorative layers and non-interactive input icons, `scrollbar-gutter: stable` on scrollable panes, and disable `spellcheck` on technical/ID inputs.
+- Keep interactive chrome jitter-free: avoid weight and border changes that move content on hover or selection, reserve width with `tabular-nums` for live counters/timers, set `user-select: none` on buttons/tabs/handles, `touch-action: manipulation` on controls, `pointer-events: none` on decorative layers and non-interactive input icons, and disable `spellcheck` on technical/ID inputs.
+- Where scrollbars would shift content, reserve room for them. Compare the client area with its fixed header and pane boundary. Check both ends of separators and selected fills with a long scrolling list and a short list. Keep scrollbars available.
 
 ## Baseline Accessibility Floor
 

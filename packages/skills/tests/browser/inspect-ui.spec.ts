@@ -38,7 +38,7 @@ const inspect = async (body: string, head = ""): Promise<Capture[]> => {
     await run(
       process.execPath,
       [scriptPath, page, "--out", out, "--viewports", "1280x800", "--no-contrast", "--no-sheet", "--wait-ms", "0"],
-      { cwd: packageDir },
+      { cwd: packageDir, timeout: 15_000 },
     );
     const report = JSON.parse(await fs.readFile(path.join(out, "report.json"), "utf8")) as { captures: Capture[] };
     return report.captures;
@@ -160,13 +160,27 @@ test("points a host and port without a scheme to http", async () => {
 });
 
 test.describe("inspect-ui hardened checks", () => {
-  test("flags unloaded Inter webfont declarations and unchanged dark themes", async () => {
+  test("loads offscreen lazy images and reports only the broken one", async () => {
     const captures = await inspect(
-      `<p style="color:#111">Static light page</p>`,
+      `<div style="height:10000px"></div>
+      <img loading="lazy" id="valid" alt="Valid" width="40" height="40" src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='40'%20height='40'/%3E">
+      <img loading="lazy" id="missing" alt="Missing" width="40" height="40" src="does-not-exist.png">`,
+    );
+    for (const capture of captures) {
+      expect(issuesOf([capture], "errors", "broken-image")).toEqual([expect.stringContaining("#missing")]);
+    }
+  });
+
+  test("flags unverified font declarations and unchanged dark themes", async () => {
+    const captures = await inspect(
+      `<p style="color:#111">Static light page</p><p style="font-family:system-ui">System text</p>`,
       `<style>body{font-family:"Inter",sans-serif;background:#fff}</style>`,
     );
     expect(issuesOf(captures, "warnings", "font-not-loaded")).toEqual(
-      expect.arrayContaining([expect.stringContaining("Inter")]),
+      expect.arrayContaining([expect.stringMatching(/Inter.*web fonts.*system font/)]),
+    );
+    expect(issuesOf(captures, "warnings", "font-not-loaded")).not.toEqual(
+      expect.arrayContaining([expect.stringContaining("system-ui")]),
     );
     expect(issuesOf(captures, "warnings", "theme-unchanged")).toEqual([
       expect.stringContaining("dark capture rendered the same root background and text luminance as light"),

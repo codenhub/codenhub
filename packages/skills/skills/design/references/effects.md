@@ -15,9 +15,9 @@
 
 ## Before Building
 
-This applies to expressive campaign and editorial effects (entrance sequences, scroll choreography, pointer spotlights, shaders, dramatic texture and bleed) once a direction has passed its checks. Everyday surface craft for working apps (elevation tiers, translucent hairlines, crisp shadows) does not require a direction.
+This applies to expressive campaign and editorial effects (entrance sequences, scroll choreography, pointer spotlights, shaders, dramatic texture and bleed) once a direction is chosen. Everyday surface craft for working apps (elevation tiers, translucent hairlines, crisp shadows) does not require a direction.
 
-- Keep the idea's sentence in front of you, and say which part of it each effect carries. Cut an effect that carries none.
+- Identify which part of the composition or story each effect supports. Cut an effect that carries none.
 - Choose the one or two means the idea needs and push them far. Several mild effects together read as a template.
 - Build the plain version first: real content in its final layout, readable, with no effects. Layer the effects on top of it. That version is what people get with a failed script or an unsupported browser, so it must be a finished page. Reduced motion keeps the composition and drops the movement, as Cost And Fallbacks describes.
 - Use means you can define exactly: type, CSS, SVG geometry, drawing code, and real images or video. When the idea needs imagery you cannot produce, such as a photograph, an illustration, or a 3D model, ask for the asset, or use an image model when one is available. A crude substitute costs more than the plain version.
@@ -91,7 +91,7 @@ Most of the force in expressive work comes from scale, crop, and placement, befo
 
 ## Checking Effects
 
-- Describe what the render shows before comparing it with the idea's sentence. Someone who has not read the sentence should be able to say it from the render.
+- Describe what the render shows before comparing it with the intended effect. Check what dominates, where the eye goes and what a viewer would remember.
 - Capture the first view at the end of its sequence and in the middle of it, and capture several scroll positions, including one in the middle of a transition. A capture of the full page must show no blank sections.
 - Load the page with scripts off, with reduced motion on, and in a browser without the newest feature used. Each must give a finished page, and reduced motion must still show the composition.
 - Measure text contrast against the worst part of the background behind it, not the average.
