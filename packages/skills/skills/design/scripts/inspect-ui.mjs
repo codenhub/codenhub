@@ -1064,23 +1064,39 @@ const probeFocus = async (page, theme) => {
 };
 
 const waitForAssets = async (page, ms) => {
-  await page.evaluate(async () => {
-    if (document.fonts && document.fonts.ready) {
-      await document.fonts.ready;
+  await page.evaluate(async (timeout) => {
+    const pending = [...document.images].filter((img) => !img.complete);
+    // Offscreen lazy images may never start while the viewport stays at the top.
+    const lazy = pending.filter((img) => img.loading === "lazy");
+    for (const img of lazy) {
+      img.loading = "eager";
     }
-    const imgs = [...document.images];
-    await Promise.all(
-      imgs.map((img) => {
-        if (img.complete) {
-          return Promise.resolve();
-        }
-        return new Promise((resolve) => {
-          img.addEventListener("load", resolve, { once: true });
-          img.addEventListener("error", resolve, { once: true });
-        });
-      }),
-    );
-  });
+    let timer;
+    try {
+      const loaded = pending.map(
+        (img) =>
+          new Promise((resolve) => {
+            if (img.complete) {
+              resolve();
+              return;
+            }
+            img.addEventListener("load", resolve, { once: true });
+            img.addEventListener("error", resolve, { once: true });
+          }),
+      );
+      await Promise.race([
+        Promise.all([document.fonts?.ready, ...loaded]),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("Timed out waiting for page fonts and images")), timeout);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+      for (const img of lazy) {
+        img.loading = "lazy";
+      }
+    }
+  }, timeoutMs);
   if (ms > 0) {
     await page.waitForTimeout(ms);
   }
@@ -1279,7 +1295,10 @@ try {
       });
     }
     for (const font of audit.unloadedDeclaredFonts) {
-      warnings.push({ type: "font-not-loaded", detail: `declared primary font "${font}" not loaded` });
+      warnings.push({
+        type: "font-not-loaded",
+        detail: `"${font}" is absent from loaded web fonts. Check the rendered face for a system font or fallback.`,
+      });
     }
     for (const item of audit.clippedText ?? []) {
       warnings.push({
