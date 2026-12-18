@@ -55,10 +55,13 @@ docs/plans
 **/.codenhub-assets.json
 /apps/www/public/assets/
 /apps/www/public/favicon.ico
+/apps/www/public/apple-touch-icon.png
 /apps/docs/public/assets/
 /apps/docs/public/favicon.ico
+/apps/docs/public/apple-touch-icon.png
 /apps/demo/public/assets/
 /apps/demo/public/favicon.ico
+/apps/demo/public/apple-touch-icon.png
 /apps/dev/client/public/assets/
 /packages/*/demo/public/assets/
 /packages/*/demo/public/favicon.ico

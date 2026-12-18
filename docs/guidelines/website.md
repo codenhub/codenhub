@@ -27,14 +27,14 @@ The standards come from the `www` add-on of the project template, codenhub/templ
 ## Assets
 
 - **Images a page uses are imported,** through `astro:assets` for a raster image, so the build optimizes them and names each after its content, which lets them be cached for good.
-- **The brand's own files are read from where the brand keeps them.** `hub assets` copies the logos, the favicon, and fonts listed in each site's `codenhub.assets` into its `public/` before a build; the copies are ignored by git, so there is one source to update.
+- **The brand's own files are read from where the brand keeps them.** `hub assets` copies the logos, the favicon, the Apple touch icon, and fonts listed in each site's `codenhub.assets` into its `public/` before a build; the copies are ignored by git, so there is one source to update.
   - Departure, permanent: those copies keep fixed names, so they are revalidated on every visit instead of kept for good, and they are not optimized. A changed file is never served stale, and the cost is a small `304 Not Modified` response per file and page view. Hashing them through the bundler would need `hub assets` to place them under `src/` and the shared shell to import them, which that cost does not justify (codenhub/codenhub#1119).
 
 ## Every page
 
 The shared layout gives every page:
 
-- `lang` on `<html>`, a title and a description in the page's language, `color-scheme`, and the favicon.
+- `lang` on `<html>`, a title and a description in the page's language, `color-scheme`, the favicon, and the brand's `apple-touch-icon.png`, which Apple's devices use on the home screen, since they take no SVG or ICO icon.
 - A canonical address, the page's own unless it shows another page's content, such as an untranslated page under a locale prefix, which names the English page. A not-found page has none, and has `noindex`.
 - An alternate address for each language the page exists in, with `x-default`, from the site's own layout.
 - Open Graph and Twitter tags, and JSON-LD naming the site.
@@ -60,8 +60,6 @@ The build writes these from the routes and the text, never by hand:
 | `/.well-known/security.txt` | Where to report a vulnerability, as `SECURITY.md` says, expiring a year after each build (RFC 9116).    | all           |
 | `404.html` in each language | Not found, in that language, which Cloudflare serves for a missing address under the language's prefix. | `www`, `docs` |
 
-Known gap, temporary: no site serves `/apple-touch-icon.png`, the PNG icon Apple's devices use on the home screen, since they take no SVG or ICO icon.
-
 ## Search and sharing
 
 - A title and description per page and language, written for a person reading a search result.
@@ -85,8 +83,6 @@ The template's policy also limits scripts, styles, images, and connections to th
 
 No third parties: no analytics, cookies set without a visitor's choice, embeds, font services, or tracking pixels. The only cookie is the language a visitor picks in the menu. Adding a third party is a decision the site's documentation records, with what it collects.
 
-- Known gap, temporary: the styles demo, which the demo site serves, loads a font from Google Fonts.
-
 ## Accessibility
 
 - WCAG 2.2 AA: contrast, a visible focus, landmarks, one `<h1>`, and every control usable by keyboard and screen reader.
@@ -101,6 +97,7 @@ No third parties: no analytics, cookies set without a visitor's choice, embeds, 
 ## Delivery
 
 - **Static assets on a Worker.** Each site's `wrangler.jsonc` serves `dist/` with its `404.html` pages. A request for a built file runs no code.
+- **One public address.** `workers_dev: false` keeps a site off its `*.workers.dev` address, a second copy without the custom domain; `preview_urls: true` keeps the per-version addresses [hosted previews](../tooling.md#hosted-previews) print.
 - **Deploying** is Cloudflare's Workers Builds, started by deploy hooks from `.github/workflows/deploy.yml` and, for the main and documentation sites, after a release, as [CI](../ci.md#deployments) describes.
 
 ## Tests

@@ -22,7 +22,7 @@ The header, footer, theme, language menu, and documentation search come from [`@
 | `public/_headers`                            | The security and cache headers for every response.                                                                      |
 | `wrangler.jsonc`                             | The Worker that serves `dist/`.                                                                                         |
 
-`public/assets/`, `public/favicon.ico`, and `public/logos/` are not in the repository: `hub` copies the brand's files there from the `codenhub.assets` list in `package.json` before a build, and the build copies each package's logo from its release tag.
+`public/assets/`, `public/favicon.ico`, `public/apple-touch-icon.png`, and `public/logos/` are not in the repository: `hub` copies the brand's files there from the `codenhub.assets` list in `package.json` before a build, and the build copies each package's logo from its release tag.
 
 ## Scripts
 

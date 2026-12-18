@@ -2,6 +2,10 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "codenhub-demo",
   "compatibility_date": "2026-08-08",
+  // The site answers only at its custom domain. Preview URLs stay on for
+  // `hub preview:deploy`: left unset, they follow `workers_dev` (wrangler 4.173).
+  "workers_dev": false,
+  "preview_urls": true,
   "assets": {
     "directory": "./dist",
     "html_handling": "auto-trailing-slash",

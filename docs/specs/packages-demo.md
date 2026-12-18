@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-02
+last_updated: 2026-12-17
 scope: General contract for package demos and the app that aggregates them into one deployed surface.
 ---
 
@@ -25,11 +25,11 @@ Nothing else is constrained. A package's `demo/` may use vanilla TypeScript and 
 
 ## URL scheme
 
-| Path                                                        | Owner                                                                                                              |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `{DEMO_BASE_URL}/`                                          | the aggregator's own shell: a redirect to `codenhub.dev/packages/` (via `_redirects`), `robots.txt`, `sitemap.xml` |
-| `{DEMO_BASE_URL}/favicon.ico`, `{DEMO_BASE_URL}/assets/...` | `codenhub.assets` entries placed at build time, see "Assets boundary" below                                        |
-| `{DEMO_BASE_URL}/<package>/`                                | that package's own `demo/` build output, mounted verbatim                                                          |
+| Path                                                                                                | Owner                                                                                                              |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `{DEMO_BASE_URL}/`                                                                                  | the aggregator's own shell: a redirect to `codenhub.dev/packages/` (via `_redirects`), `robots.txt`, `sitemap.xml` |
+| `{DEMO_BASE_URL}/favicon.ico`, `{DEMO_BASE_URL}/apple-touch-icon.png`, `{DEMO_BASE_URL}/assets/...` | `codenhub.assets` entries placed at build time, see "Assets boundary" below                                        |
+| `{DEMO_BASE_URL}/<package>/`                                                                        | that package's own `demo/` build output, mounted verbatim                                                          |
 
 `{DEMO_BASE_URL}` is itself a dedicated subdomain for demos, so a package mounts directly at its own path segment rather than under a redundant `/demo/` prefix. A package's slug therefore MUST NOT collide with a path the aggregator's own shell owns (`assets`, `favicon.ico`, `robots.txt`, `sitemap.xml`, `_redirects`, `_headers`).
 

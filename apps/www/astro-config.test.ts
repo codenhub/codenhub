@@ -8,7 +8,7 @@ describe("Astro configuration", () => {
     expect(config.site).toBe(siteConfig.siteUrl);
   });
 
-  it("delivers icons in CSS mode so the shared shell's markup resolves", () => {
+  it("delivers icons as inline SVG so the shared shell's markup resolves", () => {
     const iconsPlugin = (config.vite?.plugins as { name?: string }[] | undefined)?.find(
       (plugin) => plugin?.name === "codenhub-icons",
     );
