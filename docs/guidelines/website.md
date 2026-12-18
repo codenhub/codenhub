@@ -83,8 +83,6 @@ The template's policy also limits scripts, styles, images, and connections to th
 
 No third parties: no analytics, cookies set without a visitor's choice, embeds, font services, or tracking pixels. The only cookie is the language a visitor picks in the menu. Adding a third party is a decision the site's documentation records, with what it collects.
 
-- Known gap, temporary: the styles demo, which the demo site serves, loads a font from Google Fonts.
-
 ## Accessibility
 
 - WCAG 2.2 AA: contrast, a visible focus, landmarks, one `<h1>`, and every control usable by keyboard and screen reader.
