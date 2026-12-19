@@ -10,11 +10,13 @@ A project with a working product and clear goals can supply most of the brief. T
 
 > Build a landing page for this project. Use the repo, ask if you need anything and make it great.
 
-The `design` skill covers discovery, visual decisions and checking the result. The `coding` skill covers implementation and behavior. Use `brainstorming` when you want help deciding what to build, such as whether customers should buy online or request a quote.
+The `design` skill covers discovery, visual decisions and checking the result. For a new page it studies published work in the same category, plans the page around one idea, finishes the first view before the rest and has the render critiqued with fresh eyes, so expect a longer run than a single pass. The `coding` skill covers implementation and behavior. Use `brainstorming` when you want help deciding what to build, such as whether customers should buy online or request a quote.
 
 ## What the project can tell the agent
 
 A working route can settle which action to offer. A real output file can become the main visual. A component library can supply the typography, spacing and states. If the README promises a free trial but the product only offers a waiting list, expect a question before the agent makes that promise on the page.
+
+When the product cannot run where the agent works, such as a desktop app, it rebuilds the screen for the page from the project's own styles, components and interface text. Current source files give it a faithful picture. A screenshot or recording you supply is better still.
 
 For a **company website**, look for a sample of real work, what the team decided and why it matters to a buyer. An in-house project can show this honestly. For a **product page**, look for the moment the product earns its place in someone's workflow. For a **working UI**, try the frequent task with realistic content, then leave it and return. The selection, position and work in progress should still make sense.
 
@@ -38,7 +40,7 @@ The `design` skill includes a browser inspection script. With Playwright and Chr
 node .agents/skills/design/scripts/inspect-ui.mjs http://localhost:3000 --out ui-check
 ```
 
-Open `ui-check/contact-sheet.png` and `ui-check/report.json`. Use `--themes light` or `--themes dark` for a single theme, and `--full-page` for a long page. The script can flag overflow, missing images, small text, contrast, target size and focus issues. Inspect the individual screenshots at reading size and verify corrections in the affected states.
+Open `ui-check/contact-sheet.png` and `ui-check/report.json`. Use `--themes light` or `--themes dark` for a single theme, and `--full-page` for a long page, which scrolls through first so sections that appear on scroll are captured. A page that scrolls an inner element, or hides content again once it leaves the viewport, needs viewport captures at several scroll positions instead. The script can flag overflow, missing images, small text, contrast, target size and focus issues. Inspect the individual screenshots at reading size and verify corrections in the affected states.
 
 ## Keep the decisions that matter
 

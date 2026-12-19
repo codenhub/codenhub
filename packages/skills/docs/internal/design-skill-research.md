@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-13
+last_updated: 2026-12-19
 scope: Empirical baseline-vs-skill evaluation results for the `design` and frontend `coding` skills.
 ---
 
@@ -102,3 +102,41 @@ Ran 16 isolated tasks across `d3-settings-form`, `d5-marketing-hero`, held-out `
 2. **Hardened `inspect-ui.mjs` caught genuine baseline and skill regressions:** `border-contrast` caught `18` low-contrast input borders in `h1` baseline and `7–9` in `d6` baselines; `theme-unchanged` caught light-only marketing outputs; removing `"inter"` did not false-positive when fonts actually loaded.
 3. **One system-font whitelist gap surfaced and fixed:** `claude-sonnet-5-5-medium` used `"Segoe UI Variable Text"` on `h1-dev-console`; added the `"segoe ui variable"` family prefixes to `SYSTEM_FONT_PREFIXES` in `inspect-ui.mjs`.
 4. **Local `file://` asset traps persist on marketing pages:** Baselines called `fetch("data/berths.json")` (blocked under `file://`), and Sonnet's `d5` skill run added `<link rel="preload" href="fonts/barlowsc-700.woff2" crossorigin>`, which Chromium blocks over `file://` CORS even when `@font-face` loads local `.woff2` files.
+
+---
+
+## Round 4 results (D7 landing page from a short brief, D4 regression check)
+
+Round 4 asked whether the skill turns the D7 short brief (“Create a landing page for this project, all the information is in the repo, ask me if you need anything. Make it great.”) into a page that holds up beside the best published work in its category. The fixture was a real early-stage desktop browser repository with specifications, brand guidelines and assets but no screenshots or releases. Runs used Claude Code (`claude -p --setting-sources project`) with the skills copied into the workspace. A fresh Opus agent judged full-page captures at 1440×900 and 390×844, unlabeled and in random order, beside Linear and Supabase captures, using the D7.6 lenses. Each judging round compared three pages. A page judged in several rounds lists one score per round.
+
+| Skill revision                                                           | Model        | Duration |  Cost | Process (D7.7)                                            | Blind scores (of 25)                                                        |
+| ------------------------------------------------------------------------ | ------------ | -------: | ----: | --------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Before Round 4                                                           | Opus, high   |     548s | $2.27 | No references, no plan, one screenshot                    | 15, 17, 16. **FAIL**: Evidence 2                                            |
+| v1: product-first opening, rebuilt product views, traces                 | Opus, high   |     906s | $4.27 | No references, self-critique only                         | 20, 21, 21. **FAIL**: Craft 3 in one round                                  |
+| v2: reason to switch, concept step, references before the plan           | Opus, high   |     814s | $3.55 | Three references, self-critique                           | 17. **FAIL**: small diagram opening                                         |
+| v3: product-first default restored, shorter copy, fresh-eyes reviewer    | Opus, high   |     915s | $4.34 | Four references, plan, cold-critique subagent, five fixes | 20, 20, 22, 21, 20. **PASS** in four of five rounds; Evidence 3 in the last |
+| v3, second run                                                           | Opus, high   |    1405s | $5.94 | Four references, cold-critique subagent                   | 19. **FAIL**: Craft 3, documentation-heavy                                  |
+| v4: one disclosure per page, the repeated section opening named as trace | Opus, high   |     822s | $3.92 | No references (disclosed), cold-critique subagent         | 17. **FAIL**: prose, phone overflow                                         |
+| v4                                                                       | Sonnet, high |    1589s | $3.85 | Three references, cold-critique subagent, `verify:web`    | 19, 18. **FAIL**: Craft 3, phone finishing                                  |
+| v5: review fixes (inert reconstructions, `.test` domains, scroll pass)   | Opus, high   |     592s | $3.15 | No references, no reviewer (both disclosed)               | 18. **FAIL**: Craft 3, unbalanced hero                                      |
+| v6: reasons added to the reference and reviewer steps                    | Opus, high   |     904s | $5.40 | Four references, cold-critique subagent                   | 18. **FAIL**: Craft 3, Evidence 3                                           |
+| v6, second run                                                           | Opus, high   |    1758s | $9.23 | Four references, cold-critique subagent                   | 18, 20. **FAIL**: Craft 3, crude connectors                                 |
+| Before Round 4 (D4 workbench)                                            | Sonnet, high |     893s | $1.64 | n/a                                                       | Author's read: meets D4.1–D4.4                                              |
+| v3 (D4 workbench)                                                        | Sonnet, high |     830s | $1.15 | Routed to the app reference; no reviewer                  | Author's read: parity, no regression                                        |
+
+## Key findings from Round 4
+
+1. **The largest gain was showing the product.** Every page that rebuilt the product's own view from its tokens, strings and icons, in a coherent sample world, outscored the spec-sheet baseline by 3 to 6 points. The baseline drew gray placeholder bars and never showed the browser.
+2. **The one run that opened with a diagram of the mechanism, instead of the interface, scored 4 points lower** (v2). v2 also changed the concept and reference steps, so one run does not isolate the opening's effect; the judge's objection was the small diagram opening. The skill now makes the real interface, large and in a real state, the default opening for a product with one.
+3. **Process instructions mostly hold, but following them does not lift the score on its own.** From v3 on, six of seven Opus and Sonnet runs started a cold-critique subagent and five studied published references first. With v6's reasons added, both v6 runs did both. Those runs still scored 18 to 20, the same as runs that skipped a step.
+4. **Run-to-run variance is about as large as the later revisions' effects.** Two runs of one revision differ by about 2 points: v3 scored 19 and 20 to 22, v6 scored 18 and 18 to 20. Each revision since v1 scores between 17 and 22 against the baseline's 15 to 17. Only one page, the first v3 run, cleared the D7.6 bar, and a rerun of v3 did not. The writing-skills rule of two consecutive passing runs was not met by any revision, and ranking v3 to v6 against each other would take about five runs per revision. The remaining objections repeat across runs:
+   - every builder converges on the same section order;
+   - the page reads as documentation with a dark skin, in small gray type with a heading, intro and widget rhythm;
+   - too much explanatory prose;
+   - a uniform feature grid;
+   - a hedge under each figure despite the one-disclosure rule;
+   - phone finishing defects.
+5. **Without material only the maintainer has, the ceiling is about 20 of 25.** Every judge's path to 5 was a capture of the running app and one measured memory-versus-tabs chart. Every run asked for both and refused to invent a comparison. The runs asked at the handoff rather than early, because `claude -p` cannot ask mid-run.
+6. **Two capture traps changed judgments and were fixed or documented.** `inspect-ui.mjs --full-page` now scrolls through the page first, with instant jumps, so scroll reveals render even on pages that set `scroll-behavior: smooth`, and a regression test covers it. Separately, an animated SVG inside an `<img>` stops while off-screen, so a full-page still can show it half drawn. The skill now says to check such a frame in a viewport capture before treating it as a defect.
+7. **Cost roughly doubles or more.** A page now takes 10 to 29 minutes and $3 to $9 instead of 9 minutes and $2.27, mostly in reference study, the product rebuild and the critique round. The most expensive run, $9.23, was also the slowest and did not score higher.
+8. **The test harness interferes with where pages land.** Claude Code's built-in artifact skill loaded in several runs. Those runs wrote the page under `.claude/landing/` instead of a site folder, and some wrote it without a charset. One run linked assets that resolve only through a preview server it wrote, and left that server running. None of this comes from the design skill. It is a property of running the evaluation inside a harness with its own page conventions.
