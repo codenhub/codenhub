@@ -1274,11 +1274,18 @@ try {
     // oxlint-disable-next-line no-await-in-loop
     await page.goto(targetUrl, { waitUntil: "load", timeout: timeoutMs });
     if (values["full-page"]) {
+      // Wait first, so sections a page renders after load exist before the scroll pass visits them; the
+      // asset wait after it covers images that scrolling introduces.
+      // oxlint-disable-next-line no-await-in-loop
+      await page.waitForTimeout(waitMs);
       // oxlint-disable-next-line no-await-in-loop
       await scrollThrough(page);
+      // oxlint-disable-next-line no-await-in-loop
+      await waitForAssets(page, 0);
+    } else {
+      // oxlint-disable-next-line no-await-in-loop
+      await waitForAssets(page, waitMs);
     }
-    // oxlint-disable-next-line no-await-in-loop
-    await waitForAssets(page, waitMs);
 
     // oxlint-disable-next-line no-await-in-loop
     const audit = await page.evaluate(inPageAudit, {

@@ -212,6 +212,29 @@ test.describe("inspect-ui hardened checks", () => {
     }
   });
 
+  test("scrolls a full-page capture after the wait, so sections a page adds late are revealed too", async () => {
+    // An app shell renders its sections after load; the pass must not finish on the empty shell.
+    const captures = await inspect(
+      `<main id="app"></main>
+      <script>
+        setTimeout(() => {
+          document.getElementById("app").innerHTML = '<div style="height:3000px"></div><section id="late"></section>';
+          const late = document.getElementById("late");
+          new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting) {
+              late.innerHTML = '<img id="revealed" alt="Revealed" width="40" height="40" src="does-not-exist.png">';
+            }
+          }).observe(late);
+        }, 300);
+      </script>`,
+      `<style>body{background:#fff}</style>`,
+      ["--full-page", "--wait-ms", "600"],
+    );
+    for (const capture of captures) {
+      expect(issuesOf([capture], "errors", "broken-image")).toEqual([expect.stringContaining("#revealed")]);
+    }
+  });
+
   test("scrolls a page that sets smooth scrolling all the way down instead of mid-animation", async () => {
     // With scroll-behavior: smooth, a plain scrollTo animates, and the pass moves on before arriving.
     const captures = await inspect(
