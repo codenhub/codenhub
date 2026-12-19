@@ -17,8 +17,11 @@ interface Issue {
 }
 interface Capture {
   id: string;
+  screenshot: string;
   errors: Issue[];
   warnings: Issue[];
+  // Read from the PNG header, since the report does not record the captured page height.
+  height?: number;
 }
 
 test.beforeEach(({ browserName }) => {
@@ -26,7 +29,7 @@ test.beforeEach(({ browserName }) => {
 });
 
 // Runs the real script on one page at 1280x800 in light and dark, plus its 320x640 reflow capture.
-const inspect = async (body: string, head = ""): Promise<Capture[]> => {
+const inspect = async (body: string, head = "", extraArgs: string[] = []): Promise<Capture[]> => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "inspect-ui-browser-"));
   try {
     const page = path.join(dir, "index.html");
@@ -37,10 +40,26 @@ const inspect = async (body: string, head = ""): Promise<Capture[]> => {
     const out = path.join(dir, "out");
     await run(
       process.execPath,
-      [scriptPath, page, "--out", out, "--viewports", "1280x800", "--no-contrast", "--no-sheet", "--wait-ms", "0"],
+      [
+        scriptPath,
+        page,
+        "--out",
+        out,
+        "--viewports",
+        "1280x800",
+        "--no-contrast",
+        "--no-sheet",
+        "--wait-ms",
+        "0",
+        ...extraArgs,
+      ],
       { cwd: packageDir, timeout: 15_000 },
     );
     const report = JSON.parse(await fs.readFile(path.join(out, "report.json"), "utf8")) as { captures: Capture[] };
+    for (const capture of report.captures) {
+      // oxlint-disable-next-line no-await-in-loop -- a handful of small reads.
+      capture.height = (await fs.readFile(path.join(out, capture.screenshot))).readUInt32BE(20);
+    }
     return report.captures;
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
@@ -168,6 +187,117 @@ test.describe("inspect-ui hardened checks", () => {
     );
     for (const capture of captures) {
       expect(issuesOf([capture], "errors", "broken-image")).toEqual([expect.stringContaining("#missing")]);
+    }
+  });
+
+  test("scrolls a full-page capture so content revealed on scroll is inspected", async () => {
+    // A late section fills in only once it intersects the viewport, as scroll-reveal effects do.
+    const captures = await inspect(
+      `<div style="height:3000px"></div>
+      <section id="late" style="opacity:0;transition:opacity 400ms"></section>
+      <script>
+        const late = document.getElementById("late");
+        new IntersectionObserver(([entry]) => {
+          if (entry.isIntersecting) {
+            late.innerHTML = '<img id="revealed" alt="Revealed" width="40" height="40" src="does-not-exist.png">';
+            late.style.opacity = "1";
+          }
+        }).observe(late);
+      </script>`,
+      `<style>body{background:#fff}</style>`,
+      ["--full-page"],
+    );
+    for (const capture of captures) {
+      expect(issuesOf([capture], "errors", "broken-image")).toEqual([expect.stringContaining("#revealed")]);
+    }
+  });
+
+  test("scrolls a full-page capture after the wait, so sections a page adds late are revealed too", async () => {
+    // An app shell renders its sections after load; the pass must not finish on the empty shell.
+    const captures = await inspect(
+      `<main id="app"></main>
+      <script>
+        setTimeout(() => {
+          document.getElementById("app").innerHTML = '<div style="height:3000px"></div><section id="late"></section>';
+          const late = document.getElementById("late");
+          new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting) {
+              late.innerHTML = '<img id="revealed" alt="Revealed" width="40" height="40" src="does-not-exist.png">';
+            }
+          }).observe(late);
+        }, 300);
+      </script>`,
+      `<style>body{background:#fff}</style>`,
+      ["--full-page", "--wait-ms", "600"],
+    );
+    for (const capture of captures) {
+      expect(issuesOf([capture], "errors", "broken-image")).toEqual([expect.stringContaining("#revealed")]);
+    }
+  });
+
+  test("scrolls a page that sets smooth scrolling all the way down instead of mid-animation", async () => {
+    // With scroll-behavior: smooth, a plain scrollTo animates, and the pass moves on before arriving.
+    const captures = await inspect(
+      `<div style="height:3000px"></div>
+      <section id="late"></section>
+      <script>
+        const late = document.getElementById("late");
+        new IntersectionObserver(([entry]) => {
+          if (entry.isIntersecting) {
+            late.innerHTML = '<img id="revealed" alt="Revealed" width="40" height="40" src="does-not-exist.png">';
+          }
+        }).observe(late);
+      </script>`,
+      `<style>html{scroll-behavior:smooth}body{background:#fff}</style>`,
+      ["--full-page"],
+    );
+    for (const capture of captures) {
+      expect(issuesOf([capture], "errors", "broken-image")).toEqual([expect.stringContaining("#revealed")]);
+    }
+  });
+
+  test("reveals a section that a whole-viewport step would skip past", async () => {
+    // A negative bottom rootMargin shrinks the observed area, so a section just below the first
+    // viewport is never inside it when the pass jumps one full viewport at a time.
+    const captures = await inspect(
+      `<div style="height:750px"></div>
+      <section id="late" style="height:40px"></section>
+      <div style="height:3000px"></div>
+      <script>
+        const late = document.getElementById("late");
+        new IntersectionObserver(([entry]) => {
+          if (entry.isIntersecting) {
+            late.innerHTML = '<img id="revealed" alt="Revealed" width="40" height="40" src="does-not-exist.png">';
+          }
+        }, { rootMargin: "0px 0px -100px 0px" }).observe(late);
+      </script>`,
+      `<style>body{background:#fff;margin:0}</style>`,
+      ["--full-page"],
+    );
+    for (const capture of captures) {
+      expect(issuesOf([capture], "errors", "broken-image")).toEqual([expect.stringContaining("#revealed")]);
+    }
+  });
+
+  test("stops a full-page pass at the page's starting height so an endless feed cannot grow it", async () => {
+    // Each time the sentinel at the bottom comes into view, the feed appends another screen of items.
+    const captures = await inspect(
+      `<main id="feed"><div style="height:2000px"></div></main><div id="sentinel" style="height:1px"></div>
+      <script>
+        const feed = document.getElementById("feed");
+        new IntersectionObserver(([entry]) => {
+          if (entry.isIntersecting) {
+            const more = document.createElement("div");
+            more.style.height = "2000px";
+            feed.append(more);
+          }
+        }).observe(document.getElementById("sentinel"));
+      </script>`,
+      `<style>body{background:#fff;margin:0}</style>`,
+      ["--full-page"],
+    );
+    for (const capture of captures) {
+      expect(capture.height).toBeLessThan(10_000);
     }
   });
 

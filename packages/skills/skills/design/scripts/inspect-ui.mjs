@@ -1102,6 +1102,54 @@ const waitForAssets = async (page, ms) => {
   }
 };
 
+// Steps down the page half a viewport at a time, up to its starting height, so scroll-triggered reveals
+// and lazy sections run, then returns to the top and lets finite animations and transitions end. A
+// full-page screenshot never scrolls, so without this pass revealed content stays blank in the image and
+// hidden from the audit. Only the window scrolls: a page that scrolls an inner element is not revealed.
+const MAX_SCROLL_STEPS = 120;
+const SCROLL_STEP_PAUSE_MS = 60;
+const MAX_SETTLE_MS = 3000;
+const scrollThrough = async (page) => {
+  await page.evaluate(
+    async ({ maxSteps, pauseMs, maxSettleMs }) => {
+      const pause = () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, pauseMs)));
+        });
+      const root = document.scrollingElement ?? document.documentElement;
+      // "instant" overrides a page's scroll-behavior: smooth, which would leave each jump mid-animation.
+      const jump = (top) => window.scrollTo({ top, behavior: "instant" });
+      // Half-viewport steps keep an element inside an observer whose rootMargin shrinks the viewport,
+      // and stopping at the starting height keeps an endless feed from growing the capture without bound.
+      const end = root.scrollHeight;
+      const stride = Math.max(1, Math.floor(window.innerHeight / 2));
+      for (let step = 0, y = 0; step < maxSteps && y < end; step += 1, y += stride) {
+        jump(y);
+        // oxlint-disable-next-line no-await-in-loop -- each position must render before the next.
+        await pause();
+      }
+      jump(end);
+      await pause();
+      jump(0);
+      await pause();
+      // Infinite and scroll-driven animations have no finite end, so only time-based ones are awaited.
+      const finite = document.getAnimations().filter((animation) => {
+        const end = animation.effect?.getComputedTiming().endTime;
+        return typeof end === "number" && Number.isFinite(end);
+      });
+      let timer;
+      await Promise.race([
+        Promise.all(finite.map((animation) => animation.finished.catch(() => {}))),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, maxSettleMs);
+        }),
+      ]);
+      clearTimeout(timer);
+    },
+    { maxSteps: MAX_SCROLL_STEPS, pauseMs: SCROLL_STEP_PAUSE_MS, maxSettleMs: MAX_SETTLE_MS },
+  );
+};
+
 const renderContactSheet = async (browser, captures, outPath) => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   const cards = [];
@@ -1225,8 +1273,19 @@ try {
     await page.emulateMedia({ colorScheme: step.theme, contrast: step.contrast });
     // oxlint-disable-next-line no-await-in-loop
     await page.goto(targetUrl, { waitUntil: "load", timeout: timeoutMs });
-    // oxlint-disable-next-line no-await-in-loop
-    await waitForAssets(page, waitMs);
+    if (values["full-page"]) {
+      // Wait first, so sections a page renders after load exist before the scroll pass visits them; the
+      // asset wait after it covers images that scrolling introduces.
+      // oxlint-disable-next-line no-await-in-loop
+      await page.waitForTimeout(waitMs);
+      // oxlint-disable-next-line no-await-in-loop
+      await scrollThrough(page);
+      // oxlint-disable-next-line no-await-in-loop
+      await waitForAssets(page, 0);
+    } else {
+      // oxlint-disable-next-line no-await-in-loop
+      await waitForAssets(page, waitMs);
+    }
 
     // oxlint-disable-next-line no-await-in-loop
     const audit = await page.evaluate(inPageAudit, {
