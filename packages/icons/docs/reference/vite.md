@@ -41,6 +41,7 @@ export interface ViteIconsOptions {
     defaultPrefix?: string;
     registry?: IconRegistry;
     strokeWidth?: number | string;
+    colorOverride?: boolean;
     mode: "svg";
     attribution?: AttributionMode;
 }
@@ -57,6 +58,14 @@ attribution?: AttributionMode;
 How license notices for the families used reach the build output.
 
 Inline SVG has no stylesheet to carry a comment, so `"auto"` and `"file"` both emit `icons-attribution.txt` as an asset, and `"off"` emits nothing and warns when a used family still requires a notice. Defaults to `"auto"`.
+
+#### ViteIconsOptions › colorOverride
+
+```ts
+colorOverride?: boolean;
+```
+
+Whether `--ic-color` can repaint brand marks and multicolor logos, which takes a `style` attribute on each. Set it to `false` under a Content Security Policy that blocks style attributes, to inline icons without any. Defaults to `true`.
 
 #### ViteIconsOptions › defaultPrefix
 

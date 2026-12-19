@@ -767,6 +767,45 @@ describe("viteIcons in svg mode", () => {
     });
   });
 
+  describe("with colorOverride off", () => {
+    const brand: IconFamilyData = {
+      ...createFamily(),
+      icons: { mark: { body: '<path d="mark" />', color: "#181717" } },
+      prefix: "brand",
+    };
+    const logos: IconFamilyData = {
+      ...createFamily(),
+      icons: { google: { body: '<path fill="#ea4335" d="g" />' } },
+      info: { ...createFamily().info, multicolor: true },
+      prefix: "logos",
+    };
+    const options: ViteIconsOptions = { colorOverride: false, families: [createFamily(), brand, logos], mode: "svg" };
+
+    it("inlines brand marks and multicolor logos in HTML without a style attribute", () => {
+      const { transformIndexHtml } = createPlugin(options);
+
+      const html = transformIndexHtml('<i class="ic-brand-mark"></i><i class="ic-logos-google"></i>', {}) as string;
+
+      expect(html).toContain('<g color="#181717"><path d="mark" /></g>');
+      expect(html).toContain('<g fill="#000"><path fill="#ea4335" d="g" /></g>');
+      expect(html).not.toContain("style=");
+    });
+
+    it("inlines them in JSX and markup files without a style attribute", () => {
+      const { transform } = createPlugin(options);
+      const tags = '<i class="ic-brand-mark"></i><i class="ic-logos-google"></i>';
+
+      expect(transform(`---\n---\n${tags}`, "page.astro")?.code).not.toContain("style=");
+      expect(transform(`export const App = () => <div>${tags}</div>;`, "app.tsx")?.code).not.toContain("style=");
+    });
+
+    it("serves an icon module without a style attribute", () => {
+      const { load } = createPlugin(options);
+
+      expect(load("\0virtual:@codenhub/icons/brand/mark")).not.toContain("style=");
+    });
+  });
+
   it("replaces an icon tag written inside a template literal", () => {
     const { transform } = createPlugin({ mode: "svg" });
 

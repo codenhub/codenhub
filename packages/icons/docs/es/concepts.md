@@ -2,7 +2,7 @@
 title: Conceptos
 description: Familias, resolución de nombres, nombres reservados, grosor de trazo y las formas del marcado — el modelo que comparte cada método de entrega.
 order: 1
-source: 0cd76f0c896a994d9609cf6f385172a481833da7
+source: f1feb82870359c23fda7405ff77c0d33257eb481
 ---
 
 # Cómo encaja el sistema de iconos
@@ -213,7 +213,7 @@ Algunos colores de marca son casi negros — entre ellos GitHub, X y Vercel — 
 }
 ```
 
-Con un `prefix` de clase personalizado, cada nombre de custom property coincide con él: `--ux-color` bajo `prefix: "ux"`. El `color` normal de CSS por sí solo no recolorea un icono de marca, porque su propio color de marca va por delante de `currentColor`; define `--ic-color` en su lugar, o `--<prefix>-color` bajo un prefijo personalizado. Todo esto funciona igual en cada método de entrega CSS y en el [SVG en línea](delivery/vite.md), donde los colores de marca viajan dentro del propio `<svg>`. Allí aplica una excepción: bajo una Content Security Policy que bloquee atributos `style`, un icono de marca en línea conserva sus colores de marca, pero `--ic-color` (o `--<prefix>-color`) ya no puede sobrescribirlos.
+Con un `prefix` de clase personalizado, cada nombre de custom property coincide con él: `--ux-color` bajo `prefix: "ux"`. El `color` normal de CSS por sí solo no recolorea un icono de marca, porque su propio color de marca va por delante de `currentColor`; define `--ic-color` en su lugar, o `--<prefix>-color` bajo un prefijo personalizado. Todo esto funciona igual en cada método de entrega CSS y en el [SVG en línea](delivery/vite.md), donde los colores de marca viajan dentro del propio `<svg>`. Allí aplica una excepción: bajo una Content Security Policy que bloquee atributos `style`, un icono de marca en línea conserva sus colores de marca, pero `--ic-color` (o `--<prefix>-color`) ya no puede sobrescribirlos. La opción `colorOverride: false` del plugin omite esos atributos, así que la política no informa nada; consulta [Content Security Policy](delivery/vite.md#content-security-policy).
 
 ## Accesibilidad
 
