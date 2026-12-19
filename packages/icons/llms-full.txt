@@ -398,7 +398,7 @@ Some brand colors are near-black — GitHub, X, and Vercel among them — and va
 }
 ```
 
-With a custom class `prefix`, every custom property name matches: `--ux-color` under `prefix: "ux"`. Plain CSS `color` alone does not recolor a brand icon, because its own brand color sits ahead of `currentColor`; set `--ic-color` instead, or `--<prefix>-color` under a custom prefix. All of this works the same across every CSS delivery method and in [inline SVG](docs/delivery/vite.md), where the brand colors travel inside the `<svg>` itself. One exception applies there: under a Content Security Policy that blocks `style` attributes, an inlined brand icon keeps its brand colors, but `--ic-color` (or `--<prefix>-color`) can no longer override them.
+With a custom class `prefix`, every custom property name matches: `--ux-color` under `prefix: "ux"`. Plain CSS `color` alone does not recolor a brand icon, because its own brand color sits ahead of `currentColor`; set `--ic-color` instead, or `--<prefix>-color` under a custom prefix. All of this works the same across every CSS delivery method and in [inline SVG](docs/delivery/vite.md), where the brand colors travel inside the `<svg>` itself. One exception applies there: under a Content Security Policy that blocks `style` attributes, an inlined brand icon keeps its brand colors, but `--ic-color` (or `--<prefix>-color`) can no longer override them. The plugin's `colorOverride: false` leaves those attributes out, so the policy reports nothing; see [Content Security Policy](docs/delivery/vite.md#content-security-policy).
 
 ## Accessibility
 
@@ -841,6 +841,7 @@ export default defineConfig({
 | `defaultPrefix` | Family an unqualified name resolves against. There is no default.                |
 | `prefix`        | Class prefix. Defaults to `ic`.                                                  |
 | `strokeWidth`   | Default for stroke-based families whose classes carry no modifier.               |
+| `colorOverride` | `false` leaves out the `--ic-color` styles. See [CSP](#content-security-policy). |
 | `attribution`   | `auto`, `file`, or `off`. See [Licensing](docs/licensing.md).                      |
 | `registry`      | A prepared `IconRegistry`, replacing `families`.                                 |
 
@@ -864,6 +865,18 @@ One limitation is new to logos. About 400 `logos` icons draw with gradients, mas
 Rewriting covers `.html`, `.js`, `.jsx`, `.ts`, `.tsx`, `.vue`, `.svelte`, and `.astro`. An `.astro` file is rewritten in both halves, its frontmatter escaped as JavaScript and its template left as markup; `.vue` and `.svelte` files split the same way, with the template read as markup and `<script>` as JavaScript. An icon written as a JSX element receives React's attribute names, such as `strokeWidth`, and a `style` object when the project uses `@vitejs/plugin-react` or `@vitejs/plugin-react-swc`; Solid, Preact, and Vue JSX receive the HTML names, which they pass straight to the DOM.
 
 Write every icon class out in full as a literal string so the plugin can spot it: a class assembled at runtime, such as `` `ic-${name}` ``, is invisible at build time, and with no stylesheet to fall back on, the element renders nothing. Whenever the icon name comes from state or data at runtime, use [one module per icon](#one-module-per-icon).
+
+## Content Security Policy
+
+`--ic-color` reaches a brand mark or a multicolor logo through a `style` attribute on the inlined markup, which a Content Security Policy blocks unless it allows `style-src-attr 'unsafe-inline'`. Under such a policy the icon still shows its own colors, from the presentation attributes beside each `style`, but the browser reports every blocked attribute as a violation.
+
+Set `colorOverride: false` to leave those `style` attributes out:
+
+```ts
+viteIcons({ mode: "svg", families: [simpleIcons, logos], colorOverride: false });
+```
+
+Brand marks and multicolor logos then always render in their own colors, and `--ic-color` no longer recolors them; icons without colors of their own still follow it. A stylesheet rule can still repaint a brand mark, whose color sits on a `<g color="#hex">` around its body: `.nav g[color] { color: inherit; }` paints the marks in `.nav` in the text color. About 40 `logos` and `line-md` icons carry `style` attributes in their own artwork, such as `mix-blend-mode` or `transform-origin`, and keep them; the same policy drops those declarations. `renderSvg` takes the same option.
 
 ## Attribution
 
@@ -1319,7 +1332,7 @@ The base rules sized and colored the element, so it appears as a box — but no 
 
 ## The color does not change
 
-Set `--ic-color` on the icon or an ancestor, or `--<prefix>-color` under a custom class prefix. Plain `color` reaches only icons without a color of their own: a brand icon keeps its brand color until `--ic-color` overrides it. Setting `background-color` on the icon element itself replaces its paint, because CSS mask icons paint through their `background`. With inline SVG under a Content Security Policy that blocks `style` attributes, a brand icon keeps its brand color and ignores `--ic-color`. See [Color](docs/concepts.md#color).
+Set `--ic-color` on the icon or an ancestor, or `--<prefix>-color` under a custom class prefix. Plain `color` reaches only icons without a color of their own: a brand icon keeps its brand color until `--ic-color` overrides it. Setting `background-color` on the icon element itself replaces its paint, because CSS mask icons paint through their `background`. With inline SVG under a Content Security Policy that blocks `style` attributes, or with `colorOverride: false`, a brand icon keeps its brand color and ignores `--ic-color`. See [Color](docs/concepts.md#color).
 
 ## A brand icon is invisible in dark mode
 
@@ -1336,6 +1349,10 @@ Return to the [Overview](docs/index.md) for the full reading path, or look up in
 <!-- Source: docs/changelog/0.9.0.md -->
 
 # 0.9.0
+
+## Added
+
+- `colorOverride`, on the Vite plugin and `renderSvg`. Set to `false`, it inlines brand marks and multicolor logos without the `style` attributes that let `--ic-color` recolor them, so a site whose Content Security Policy blocks style attributes reports no violations. Those icons then keep their own colors. The default, `true`, renders as before. See Inline SVG, Content Security Policy. [codenhub/codenhub#1111](https://github.com/codenhub/codenhub/issues/1111)
 
 ## Changed
 

@@ -137,11 +137,11 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1550,
+              "bytes": 1648,
               "declarations": {
-                "renderSvg": 438,
+                "renderSvg": 490,
                 "overridePaintAttributes": 343,
-                "overridePaint": 182,
+                "overridePaint": 228,
                 "escapeAttributeValue": 110,
                 "renderAttributes": 100,
                 "setStrokeWidth": 77,
@@ -196,8 +196,8 @@
               }
             }
           },
-          "gzip": 3273,
-          "minified": 7789
+          "gzip": 3320,
+          "minified": 7887
         },
         "generateIconSetCss": {
           "files": {
@@ -233,11 +233,11 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1550,
+              "bytes": 1648,
               "declarations": {
-                "renderSvg": 438,
+                "renderSvg": 490,
                 "overridePaintAttributes": 343,
-                "overridePaint": 182,
+                "overridePaint": 228,
                 "escapeAttributeValue": 110,
                 "renderAttributes": 100,
                 "setStrokeWidth": 77,
@@ -282,8 +282,8 @@
               }
             }
           },
-          "gzip": 3860,
-          "minified": 9939
+          "gzip": 3905,
+          "minified": 10037
         },
         "getIconCssProps": {
           "files": {
@@ -296,11 +296,11 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1550,
+              "bytes": 1648,
               "declarations": {
-                "renderSvg": 438,
+                "renderSvg": 490,
                 "overridePaintAttributes": 343,
-                "overridePaint": 182,
+                "overridePaint": 228,
                 "escapeAttributeValue": 110,
                 "renderAttributes": 100,
                 "setStrokeWidth": 77,
@@ -344,8 +344,8 @@
               "bytes": 52
             }
           },
-          "gzip": 2002,
-          "minified": 4602
+          "gzip": 2049,
+          "minified": 4700
         },
         "getIconMaskUrl": {
           "files": {
@@ -358,11 +358,11 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1550,
+              "bytes": 1648,
               "declarations": {
-                "renderSvg": 438,
+                "renderSvg": 490,
                 "overridePaintAttributes": 343,
-                "overridePaint": 182,
+                "overridePaint": 228,
                 "escapeAttributeValue": 110,
                 "renderAttributes": 100,
                 "setStrokeWidth": 77,
@@ -404,8 +404,8 @@
               "bytes": 51
             }
           },
-          "gzip": 1842,
-          "minified": 4147
+          "gzip": 1890,
+          "minified": 4245
         },
         "renderAttributionBanner": {
           "files": {
@@ -453,11 +453,11 @@
         "renderSvg": {
           "files": {
             "dist/core/render.js": {
-              "bytes": 1550,
+              "bytes": 1648,
               "declarations": {
-                "renderSvg": 438,
+                "renderSvg": 490,
                 "overridePaintAttributes": 343,
-                "overridePaint": 182,
+                "overridePaint": 228,
                 "escapeAttributeValue": 110,
                 "renderAttributes": 100,
                 "setStrokeWidth": 77,
@@ -476,8 +476,8 @@
               "bytes": 23
             }
           },
-          "gzip": 862,
-          "minified": 1573
+          "gzip": 911,
+          "minified": 1671
         },
         "resolveIconClassName": {
           "files": {
@@ -578,11 +578,11 @@
           }
         },
         "dist/core/render.js": {
-          "bytes": 1554,
+          "bytes": 1652,
           "declarations": {
-            "renderSvg": 438,
+            "renderSvg": 490,
             "overridePaintAttributes": 344,
-            "overridePaint": 184,
+            "overridePaint": 230,
             "escapeAttributeValue": 110,
             "renderAttributes": 100,
             "setStrokeWidth": 77,
@@ -650,9 +650,9 @@
           }
         }
       },
-      "gzip": 5653,
-      "minified": 15391,
-      "sha256": "def5e6df10222aed2b225aecf7ed6bf4bdb1c73f2d44f3860bc43fafb092d964"
+      "gzip": 5697,
+      "minified": 15489,
+      "sha256": "efd83f4cba595ee98fab408c3d09d5b1da3cba49fd6c588e5d69485c11c25a98"
     },
     "./tailwind": {
       "exports": {
@@ -789,11 +789,11 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1550,
+              "bytes": 1648,
               "declarations": {
-                "renderSvg": 438,
+                "renderSvg": 490,
                 "overridePaintAttributes": 343,
-                "overridePaint": 182,
+                "overridePaint": 228,
                 "escapeAttributeValue": 110,
                 "renderAttributes": 100,
                 "setStrokeWidth": 77,
@@ -863,8 +863,8 @@
               }
             }
           },
-          "gzip": 8768816,
-          "minified": 29096149
+          "gzip": 8768905,
+          "minified": 29096247
         }
       },
       "files": {
@@ -999,11 +999,11 @@
           }
         },
         "dist/core/render.js": {
-          "bytes": 1550,
+          "bytes": 1648,
           "declarations": {
-            "renderSvg": 438,
+            "renderSvg": 490,
             "overridePaintAttributes": 343,
-            "overridePaint": 182,
+            "overridePaint": 228,
             "escapeAttributeValue": 110,
             "renderAttributes": 100,
             "setStrokeWidth": 77,
@@ -1073,25 +1073,25 @@
           }
         }
       },
-      "gzip": 8768816,
-      "minified": 29096149,
-      "sha256": "88bb70dd1bcca6e1392aacf019a0b6e45471137f8eaa2c0b5c2c2c93128c71af"
+      "gzip": 8768905,
+      "minified": 29096247,
+      "sha256": "139b6f8301837e73b51a0d254cd926a3c8005883e831d3193feb4abd8e292e72"
     },
     "./frisket": {
       "exports": {
         "default": {
           "files": {
             "dist/frisket.js": {
-              "bytes": 12744,
+              "bytes": 12842,
               "declarations": {
                 "IconRegistry": 1992,
-                "iconSetCss": 1171,
+                "iconSetCss": 1170,
                 "VARIANTS": 948,
                 "(top level)": 746,
                 "ICON_MOTIONS": 680,
                 "baseRules": 652,
                 "icons": 622,
-                "renderSvg": 440,
+                "renderSvg": 491,
                 "overridePaintAttributes": 344,
                 "generateIconCss": 316,
                 "describeFamilyNotice": 293,
@@ -1100,25 +1100,25 @@
                 "escapeSelectorClass": 255,
                 "variantSource": 239,
                 "resolveIconClassName": 233,
+                "overridePaint": 230,
                 "onHoverRules": 216,
                 "keyframes": 208,
-                "overridePaint": 184,
                 "paintOf": 168,
                 "motionRestSelector": 157,
                 "motionRule": 156,
                 "parseIconClass": 143,
                 "collectAttributedFamilies": 132,
-                "splitIconCandidate": 113,
                 "renderAttributionNotice": 112,
+                "splitIconCandidate": 112,
                 "escapeAttributeValue": 110,
                 "parseName": 106,
                 "renderAttributes": 101,
                 "renderMaskSvg": 92,
-                "setStrokeWidth": 77,
+                "setStrokeWidth": 78,
                 "inIconsLayer": 69,
+                "UNPAINTED_CONTAINERS": 67,
                 "renderBrandPaint": 67,
                 "SIZES": 66,
-                "UNPAINTED_CONTAINERS": 66,
                 "escapeRegExp": 61,
                 "isMotionName": 61,
                 "LAYERS": 59,
@@ -1135,9 +1135,9 @@
                 "VALID_ATTRIBUTE_NAME": 33,
                 "LAYER_STATEMENTS": 30,
                 "OBLIGATION_ORDER": 29,
+                "STROKE_WIDTH_ATTRIBUTE": 27,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_MODIFIER": 26,
-                "STROKE_WIDTH_ATTRIBUTE": 26,
                 "RESERVED_MOTION_NAMES": 25,
                 "ICONS_LAYER": 20,
                 "PACKAGE": 20,
@@ -1148,22 +1148,22 @@
               "bytes": 1140
             }
           },
-          "gzip": 5289,
-          "minified": 13884
+          "gzip": 5337,
+          "minified": 13982
         },
         "icons": {
           "files": {
             "dist/frisket.js": {
-              "bytes": 12744,
+              "bytes": 12842,
               "declarations": {
                 "IconRegistry": 1992,
-                "iconSetCss": 1171,
+                "iconSetCss": 1170,
                 "VARIANTS": 948,
                 "(top level)": 746,
                 "ICON_MOTIONS": 680,
                 "baseRules": 652,
                 "icons": 622,
-                "renderSvg": 440,
+                "renderSvg": 491,
                 "overridePaintAttributes": 344,
                 "generateIconCss": 316,
                 "describeFamilyNotice": 293,
@@ -1172,25 +1172,25 @@
                 "escapeSelectorClass": 255,
                 "variantSource": 239,
                 "resolveIconClassName": 233,
+                "overridePaint": 230,
                 "onHoverRules": 216,
                 "keyframes": 208,
-                "overridePaint": 184,
                 "paintOf": 168,
                 "motionRestSelector": 157,
                 "motionRule": 156,
                 "parseIconClass": 143,
                 "collectAttributedFamilies": 132,
-                "splitIconCandidate": 113,
                 "renderAttributionNotice": 112,
+                "splitIconCandidate": 112,
                 "escapeAttributeValue": 110,
                 "parseName": 106,
                 "renderAttributes": 101,
                 "renderMaskSvg": 92,
-                "setStrokeWidth": 77,
+                "setStrokeWidth": 78,
                 "inIconsLayer": 69,
+                "UNPAINTED_CONTAINERS": 67,
                 "renderBrandPaint": 67,
                 "SIZES": 66,
-                "UNPAINTED_CONTAINERS": 66,
                 "escapeRegExp": 61,
                 "isMotionName": 61,
                 "LAYERS": 59,
@@ -1207,9 +1207,9 @@
                 "VALID_ATTRIBUTE_NAME": 33,
                 "LAYER_STATEMENTS": 30,
                 "OBLIGATION_ORDER": 29,
+                "STROKE_WIDTH_ATTRIBUTE": 27,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_MODIFIER": 26,
-                "STROKE_WIDTH_ATTRIBUTE": 26,
                 "RESERVED_MOTION_NAMES": 25,
                 "ICONS_LAYER": 20,
                 "PACKAGE": 20,
@@ -1220,22 +1220,22 @@
               "bytes": 1138
             }
           },
-          "gzip": 5289,
-          "minified": 13882
+          "gzip": 5337,
+          "minified": 13980
         }
       },
       "files": {
         "dist/frisket.js": {
-          "bytes": 12745,
+          "bytes": 12843,
           "declarations": {
             "IconRegistry": 1992,
-            "iconSetCss": 1171,
+            "iconSetCss": 1170,
             "VARIANTS": 948,
             "(top level)": 746,
             "ICON_MOTIONS": 680,
             "baseRules": 652,
             "icons": 621,
-            "renderSvg": 441,
+            "renderSvg": 492,
             "overridePaintAttributes": 344,
             "generateIconCss": 316,
             "describeFamilyNotice": 293,
@@ -1244,25 +1244,25 @@
             "escapeSelectorClass": 255,
             "variantSource": 239,
             "resolveIconClassName": 233,
+            "overridePaint": 231,
             "onHoverRules": 216,
             "keyframes": 208,
-            "overridePaint": 184,
             "paintOf": 168,
             "motionRestSelector": 157,
             "motionRule": 156,
             "parseIconClass": 143,
             "collectAttributedFamilies": 132,
-            "splitIconCandidate": 113,
             "renderAttributionNotice": 112,
+            "splitIconCandidate": 112,
             "escapeAttributeValue": 110,
             "parseName": 106,
             "renderAttributes": 101,
-            "renderMaskSvg": 93,
-            "setStrokeWidth": 77,
+            "renderMaskSvg": 92,
+            "setStrokeWidth": 78,
             "inIconsLayer": 69,
+            "UNPAINTED_CONTAINERS": 67,
             "renderBrandPaint": 67,
             "SIZES": 66,
-            "UNPAINTED_CONTAINERS": 66,
             "escapeRegExp": 61,
             "isMotionName": 61,
             "LAYERS": 59,
@@ -1279,9 +1279,9 @@
             "VALID_ATTRIBUTE_NAME": 33,
             "LAYER_STATEMENTS": 30,
             "OBLIGATION_ORDER": 29,
+            "STROKE_WIDTH_ATTRIBUTE": 27,
             "STYLE_ATTRIBUTE": 27,
             "STROKE_MODIFIER": 26,
-            "STROKE_WIDTH_ATTRIBUTE": 26,
             "RESERVED_MOTION_NAMES": 25,
             "ICONS_LAYER": 20,
             "PACKAGE": 20,
@@ -1292,9 +1292,9 @@
           "bytes": 1150
         }
       },
-      "gzip": 5294,
-      "minified": 13895,
-      "sha256": "f287e54e704e349d364dc1cf13024ad66f4aac2bf51d6e8f6d4ecfe3874fb464"
+      "gzip": 5343,
+      "minified": 13993,
+      "sha256": "8e8726df3f048ee5cf70c6a99a07962aad8d1669918cb9a08e07d5a8b974004e"
     },
     "./play": {
       "exports": {
@@ -1360,10 +1360,10 @@
         "default": {
           "files": {
             "dist/vite/plugin.js": {
-              "bytes": 7461,
+              "bytes": 7591,
               "declarations": {
-                "viteIcons": 2666,
-                "replaceIconTagsWithSvg": 812,
+                "viteIcons": 2777,
+                "replaceIconTagsWithSvg": 844,
                 "createStringScanner": 737,
                 "replaceIconTagsInTemplate": 264,
                 "toJsxStyle": 264,
@@ -1371,10 +1371,10 @@
                 "resolveIconTagClasses": 237,
                 "canStartExpression": 235,
                 "stringQuoteAt": 185,
-                "renderIconModule": 174,
                 "findRegexEnd": 173,
                 "resolveIconModule": 172,
                 "EXPRESSION_KEYWORDS": 170,
+                "renderIconModule": 161,
                 "createRegistry": 148,
                 "ICON_TAG": 124,
                 "replaceIconTagsInAstro": 124,
@@ -1415,15 +1415,15 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1552,
+              "bytes": 1650,
               "declarations": {
-                "renderSvg": 438,
-                "overridePaintAttributes": 343,
-                "overridePaint": 183,
+                "renderSvg": 490,
+                "overridePaintAttributes": 344,
+                "overridePaint": 229,
                 "escapeAttributeValue": 110,
                 "renderAttributes": 100,
                 "setStrokeWidth": 77,
-                "UNPAINTED_CONTAINERS": 67,
+                "UNPAINTED_CONTAINERS": 66,
                 "isSafeAttributeName": 48,
                 "OPENING_OR_CLOSING_TAG": 43,
                 "PAINT_ATTRIBUTE": 36,
@@ -1474,16 +1474,16 @@
               "bytes": 99
             }
           },
-          "gzip": 6070,
-          "minified": 14991
+          "gzip": 6136,
+          "minified": 15219
         },
         "viteIcons": {
           "files": {
             "dist/vite/plugin.js": {
-              "bytes": 7461,
+              "bytes": 7591,
               "declarations": {
-                "viteIcons": 2666,
-                "replaceIconTagsWithSvg": 812,
+                "viteIcons": 2777,
+                "replaceIconTagsWithSvg": 844,
                 "createStringScanner": 737,
                 "replaceIconTagsInTemplate": 264,
                 "toJsxStyle": 264,
@@ -1491,10 +1491,10 @@
                 "resolveIconTagClasses": 237,
                 "canStartExpression": 235,
                 "stringQuoteAt": 185,
-                "renderIconModule": 174,
                 "findRegexEnd": 173,
                 "resolveIconModule": 172,
                 "EXPRESSION_KEYWORDS": 170,
+                "renderIconModule": 161,
                 "createRegistry": 148,
                 "ICON_TAG": 124,
                 "replaceIconTagsInAstro": 124,
@@ -1535,15 +1535,15 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1552,
+              "bytes": 1650,
               "declarations": {
-                "renderSvg": 438,
-                "overridePaintAttributes": 343,
-                "overridePaint": 183,
+                "renderSvg": 490,
+                "overridePaintAttributes": 344,
+                "overridePaint": 229,
                 "escapeAttributeValue": 110,
                 "renderAttributes": 100,
                 "setStrokeWidth": 77,
-                "UNPAINTED_CONTAINERS": 67,
+                "UNPAINTED_CONTAINERS": 66,
                 "isSafeAttributeName": 48,
                 "OPENING_OR_CLOSING_TAG": 43,
                 "PAINT_ATTRIBUTE": 36,
@@ -1594,16 +1594,16 @@
               "bytes": 101
             }
           },
-          "gzip": 6070,
-          "minified": 14993
+          "gzip": 6135,
+          "minified": 15221
         },
         "viteIconsPlugin": {
           "files": {
             "dist/vite/plugin.js": {
-              "bytes": 7473,
+              "bytes": 7603,
               "declarations": {
-                "viteIcons": 2666,
-                "replaceIconTagsWithSvg": 812,
+                "viteIcons": 2777,
+                "replaceIconTagsWithSvg": 844,
                 "createStringScanner": 737,
                 "replaceIconTagsInTemplate": 264,
                 "toJsxStyle": 264,
@@ -1611,10 +1611,10 @@
                 "resolveIconTagClasses": 237,
                 "canStartExpression": 235,
                 "stringQuoteAt": 185,
-                "renderIconModule": 174,
                 "findRegexEnd": 173,
                 "resolveIconModule": 172,
                 "EXPRESSION_KEYWORDS": 170,
+                "renderIconModule": 161,
                 "createRegistry": 148,
                 "ICON_TAG": 124,
                 "replaceIconTagsInAstro": 124,
@@ -1656,15 +1656,15 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1552,
+              "bytes": 1650,
               "declarations": {
-                "renderSvg": 438,
-                "overridePaintAttributes": 343,
-                "overridePaint": 183,
+                "renderSvg": 490,
+                "overridePaintAttributes": 344,
+                "overridePaint": 229,
                 "escapeAttributeValue": 110,
                 "renderAttributes": 100,
                 "setStrokeWidth": 77,
-                "UNPAINTED_CONTAINERS": 67,
+                "UNPAINTED_CONTAINERS": 66,
                 "isSafeAttributeName": 48,
                 "OPENING_OR_CLOSING_TAG": 43,
                 "PAINT_ATTRIBUTE": 36,
@@ -1715,16 +1715,16 @@
               "bytes": 107
             }
           },
-          "gzip": 6079,
-          "minified": 15011
+          "gzip": 6144,
+          "minified": 15239
         }
       },
       "files": {
         "dist/vite/plugin.js": {
-          "bytes": 7471,
+          "bytes": 7601,
           "declarations": {
-            "viteIcons": 2665,
-            "replaceIconTagsWithSvg": 812,
+            "viteIcons": 2776,
+            "replaceIconTagsWithSvg": 844,
             "createStringScanner": 737,
             "replaceIconTagsInTemplate": 264,
             "toJsxStyle": 264,
@@ -1732,10 +1732,10 @@
             "resolveIconTagClasses": 237,
             "canStartExpression": 235,
             "stringQuoteAt": 185,
-            "renderIconModule": 174,
             "findRegexEnd": 173,
             "resolveIconModule": 172,
             "EXPRESSION_KEYWORDS": 170,
+            "renderIconModule": 161,
             "createRegistry": 148,
             "ICON_TAG": 124,
             "replaceIconTagsInAstro": 124,
@@ -1777,15 +1777,15 @@
           }
         },
         "dist/core/render.js": {
-          "bytes": 1554,
+          "bytes": 1652,
           "declarations": {
-            "renderSvg": 438,
+            "renderSvg": 491,
             "overridePaintAttributes": 344,
-            "overridePaint": 184,
+            "overridePaint": 230,
             "escapeAttributeValue": 110,
             "renderAttributes": 100,
             "setStrokeWidth": 77,
-            "UNPAINTED_CONTAINERS": 67,
+            "UNPAINTED_CONTAINERS": 66,
             "isSafeAttributeName": 48,
             "OPENING_OR_CLOSING_TAG": 43,
             "PAINT_ATTRIBUTE": 36,
@@ -1836,9 +1836,9 @@
           "bytes": 135
         }
       },
-      "gzip": 6088,
-      "minified": 15039,
-      "sha256": "ece50fc5db2416714c7b8f5bb7aeff5dd275297e8bbfd00db1ae5a01b64bbd09"
+      "gzip": 6154,
+      "minified": 15267,
+      "sha256": "107a4cb47b78c5eaac415d52bb972e2bfe03161be9326d3759a15f731f68c699"
     }
   }
 }

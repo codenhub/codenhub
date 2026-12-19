@@ -207,12 +207,12 @@ The element carries a namespace, a viewBox, a `1em` box, and `fill="currentColor
 
 An icon with a color of its own, such as a brand mark, is painted in it unless `--ic-color` is set on the element or an ancestor. The color sits on a `<g>` around the body rather than on the `<svg>`, so it never collides with a `style` attribute a caller or the markup puts on the element. The `<g>` also carries the color as a presentation attribute: a Content Security Policy that blocks style attributes drops the `style`, and the icon keeps its own color, though `--ic-color` no longer reaches it.
 
-A multicolor icon keeps the colors its artwork is drawn in, and `--ic-color` repaints every fill and stroke as a one-color silhouette. Each painted element carries its own `style` declaration for this, beside the attribute it falls back to, so the same Content Security Policy leaves the logo in full color.
+A multicolor icon keeps the colors its artwork is drawn in, and `--ic-color` repaints every fill and stroke as a one-color silhouette. Each painted element carries its own `style` declaration for this, beside the attribute it falls back to, so the same Content Security Policy leaves the logo in full color. `RenderSvgOptions.colorOverride` set to `false` leaves out every one of these `style` attributes.
 
 **Parameters**
 
 - `icon` — Icon to render.
-- `options` — Stroke width, extra element attributes, and class prefix.
+- `options` — Stroke width, extra element attributes, class prefix, and whether the color override is written.
 
 **Returns** — SVG markup.
 
@@ -1083,6 +1083,7 @@ export interface RenderSvgOptions {
     strokeWidth?: number | string;
     attributes?: Record<string, string>;
     prefix?: string;
+    colorOverride?: boolean;
 }
 ```
 
@@ -1095,6 +1096,16 @@ attributes?: Record<string, string>;
 ```
 
 Extra attributes to place on the `<svg>` element, such as `aria-hidden`.
+
+#### RenderSvgOptions › colorOverride
+
+```ts
+colorOverride?: boolean;
+```
+
+Whether `--<prefix>-color` can repaint an icon that has colors of its own, such as a brand mark or a multicolor logo. Defaults to `true`.
+
+The override is written as `style` attributes, which a Content Security Policy without `style-src-attr 'unsafe-inline'` blocks. With `false`, those colors are written as presentation attributes only, so the output adds no `style` attribute and `--<prefix>-color` has no effect on them; a stylesheet rule, such as `g[color] { color: inherit }`, can still repaint a brand mark. A `style` attribute the artwork itself carries stays.
 
 #### RenderSvgOptions › prefix
 
