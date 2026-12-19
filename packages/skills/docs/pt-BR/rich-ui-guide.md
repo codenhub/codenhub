@@ -2,7 +2,7 @@
 title: Como criar interfaces mais ricas
 description: Crie um site ou app a partir de um pedido curto, use referências visuais se quiser e confira o resultado.
 order: 5
-source: 1e7eae9007b69ea11abc83f050230dccbb845726
+source: f671f68929e6219cea514f98b3601ef40da01a43
 ---
 
 # Como criar interfaces mais ricas
@@ -11,11 +11,13 @@ Se o produto já funciona e os objetivos estão claros, o próprio projeto pode 
 
 > Crie uma landing page para este projeto. Consulte o repositório, pergunte se precisar de algo e capriche.
 
-A skill `design` trata da pesquisa, das escolhas visuais e da conferência do resultado. A skill `coding` cuida da implementação e do comportamento. Use `brainstorming` quando quiser ajuda para decidir o que construir, por exemplo, se os clientes devem comprar pelo site ou pedir um orçamento.
+A skill `design` trata da pesquisa, das escolhas visuais e da conferência do resultado. Para uma página nova, ela estuda trabalhos publicados da mesma categoria, planeja a página em torno de uma ideia, termina a primeira tela antes do resto e submete o resultado a um olhar novo, então o trabalho leva mais que uma única passagem. A skill `coding` cuida da implementação e do comportamento. Use `brainstorming` quando quiser ajuda para decidir o que construir, por exemplo, se os clientes devem comprar pelo site ou pedir um orçamento.
 
 ## O que o agente pode descobrir no projeto
 
 Uma rota que já funciona pode indicar qual ação oferecer. Um arquivo gerado pelo produto pode ser o destaque visual da página. A biblioteca de componentes pode definir a tipografia, o espaçamento e os estados. Se o README promete um período de teste grátis, mas o produto só oferece uma lista de espera, espere uma pergunta antes que o agente faça essa promessa na página.
+
+Quando o produto não pode rodar onde o agente trabalha, como um aplicativo de desktop, o agente reconstrói a tela para a página a partir dos estilos, dos componentes e dos textos da interface do próprio projeto. Com arquivos-fonte atualizados, o resultado é fiel. Uma captura ou gravação fornecida por você é ainda melhor.
 
 No **site de uma empresa**, procure um exemplo de trabalho real, a decisão da equipe e o que ela muda para quem pensa em contratar o serviço. Um projeto próprio pode demonstrar isso com honestidade. Na **página de um produto**, procure o momento em que fica claro o que ele resolve no dia a dia de quem o usa. Em uma **interface de trabalho**, execute a tarefa mais frequente com conteúdo realista, saia e volte. A seleção, a posição na tela e o trabalho em andamento devem continuar fazendo sentido.
 
@@ -39,7 +41,7 @@ A skill `design` inclui um script de inspeção no navegador. Com o Playwright e
 node .agents/skills/design/scripts/inspect-ui.mjs http://localhost:3000 --out ui-check
 ```
 
-Abra `ui-check/contact-sheet.png` e `ui-check/report.json`. Use `--themes light` ou `--themes dark` para um único tema e `--full-page` para uma página longa. O script pode apontar conteúdo que ultrapassa os limites da tela, imagens ausentes, texto pequeno e problemas de contraste, tamanho das áreas de toque e foco. Examine cada captura em tamanho de leitura e confira as correções nos estados afetados.
+Abra `ui-check/contact-sheet.png` e `ui-check/report.json`. Use `--themes light` ou `--themes dark` para um único tema e `--full-page` para uma página longa, que primeiro percorre a página para capturar as seções que aparecem com a rolagem. O script pode apontar conteúdo que ultrapassa os limites da tela, imagens ausentes, texto pequeno e problemas de contraste, tamanho das áreas de toque e foco. Examine cada captura em tamanho de leitura e confira as correções nos estados afetados.
 
 ## Registre as decisões importantes
 
