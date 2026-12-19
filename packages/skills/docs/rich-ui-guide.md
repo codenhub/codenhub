@@ -40,7 +40,7 @@ The `design` skill includes a browser inspection script. With Playwright and Chr
 node .agents/skills/design/scripts/inspect-ui.mjs http://localhost:3000 --out ui-check
 ```
 
-Open `ui-check/contact-sheet.png` and `ui-check/report.json`. Use `--themes light` or `--themes dark` for a single theme, and `--full-page` for a long page, which scrolls through first so sections that appear on scroll are captured. The script can flag overflow, missing images, small text, contrast, target size and focus issues. Inspect the individual screenshots at reading size and verify corrections in the affected states.
+Open `ui-check/contact-sheet.png` and `ui-check/report.json`. Use `--themes light` or `--themes dark` for a single theme, and `--full-page` for a long page, which scrolls through first so sections that appear on scroll are captured. A page that scrolls an inner element, or hides content again once it leaves the viewport, needs viewport captures at several scroll positions instead. The script can flag overflow, missing images, small text, contrast, target size and focus issues. Inspect the individual screenshots at reading size and verify corrections in the affected states.
 
 ## Keep the decisions that matter
 

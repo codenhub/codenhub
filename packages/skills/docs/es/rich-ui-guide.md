@@ -2,7 +2,7 @@
 title: Cómo lograr interfaces más ricas
 description: Crea un sitio web o una aplicación a partir de una petición breve, usa referencias visuales si quieres y comprueba el resultado.
 order: 5
-source: f671f68929e6219cea514f98b3601ef40da01a43
+source: d61281f5760652976250b43c77d931dc828aa738
 ---
 
 # Cómo lograr interfaces más ricas
@@ -41,7 +41,7 @@ La skill `design` incluye un script de inspección en el navegador. Con Playwrig
 node .agents/skills/design/scripts/inspect-ui.mjs http://localhost:3000 --out ui-check
 ```
 
-Abre `ui-check/contact-sheet.png` y `ui-check/report.json`. Usa `--themes light` o `--themes dark` para un solo tema y `--full-page` para una página larga, que primero recorre la página para capturar las secciones que aparecen al desplazarse. El script puede detectar desbordamientos, imágenes ausentes, texto pequeño y problemas de contraste, tamaño de las zonas pulsables y foco. Examina cada captura al tamaño de lectura y comprueba las correcciones en los estados afectados.
+Abre `ui-check/contact-sheet.png` y `ui-check/report.json`. Usa `--themes light` o `--themes dark` para un solo tema y `--full-page` para una página larga, que primero recorre la página para capturar las secciones que aparecen al desplazarse. Una página que se desplaza dentro de un elemento interno, o que vuelve a ocultar el contenido cuando sale de la ventana, necesita en su lugar capturas de la ventana en varias posiciones de desplazamiento. El script puede detectar desbordamientos, imágenes ausentes, texto pequeño y problemas de contraste, tamaño de las zonas pulsables y foco. Examina cada captura al tamaño de lectura y comprueba las correcciones en los estados afectados.
 
 ## Conserva las decisiones importantes
 

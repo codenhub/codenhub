@@ -2,7 +2,7 @@
 title: Como criar interfaces mais ricas
 description: Crie um site ou app a partir de um pedido curto, use referências visuais se quiser e confira o resultado.
 order: 5
-source: f671f68929e6219cea514f98b3601ef40da01a43
+source: d61281f5760652976250b43c77d931dc828aa738
 ---
 
 # Como criar interfaces mais ricas
@@ -41,7 +41,7 @@ A skill `design` inclui um script de inspeção no navegador. Com o Playwright e
 node .agents/skills/design/scripts/inspect-ui.mjs http://localhost:3000 --out ui-check
 ```
 
-Abra `ui-check/contact-sheet.png` e `ui-check/report.json`. Use `--themes light` ou `--themes dark` para um único tema e `--full-page` para uma página longa, que primeiro percorre a página para capturar as seções que aparecem com a rolagem. O script pode apontar conteúdo que ultrapassa os limites da tela, imagens ausentes, texto pequeno e problemas de contraste, tamanho das áreas de toque e foco. Examine cada captura em tamanho de leitura e confira as correções nos estados afetados.
+Abra `ui-check/contact-sheet.png` e `ui-check/report.json`. Use `--themes light` ou `--themes dark` para um único tema e `--full-page` para uma página longa, que primeiro percorre a página para capturar as seções que aparecem com a rolagem. Uma página que rola dentro de um elemento interno, ou que volta a ocultar o conteúdo quando ele sai da janela, precisa em vez disso de capturas da janela em várias posições de rolagem. O script pode apontar conteúdo que ultrapassa os limites da tela, imagens ausentes, texto pequeno e problemas de contraste, tamanho das áreas de toque e foco. Examine cada captura em tamanho de leitura e confira as correções nos estados afetados.
 
 ## Registre as decisões importantes
 
