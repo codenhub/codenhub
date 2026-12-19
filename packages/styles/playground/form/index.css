@@ -4,6 +4,12 @@
   gap: 1rem;
 }
 
+/* The slug's fixed prefix reads as part of the value, so it sits flush
+   against the input. */
+.slug-group {
+  --input-group-gap: 0;
+}
+
 /* A radio option with a multi-line description is this screen's own
    composition, not something `.cluster`'s always-`items-center` has an
    opinion on -- align the input with the option's title line instead of the

@@ -59,6 +59,17 @@ describe("findBlockedInline", () => {
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
+  it("reports a style attribute only when the policy does not apply them", () => {
+    const body = '<p>text</p><span style="color: red">x</span>';
+
+    expect(findBlockedInline(page("style-src 'self'", body))).toEqual(['a style attribute: <span style="color: red">']);
+    expect(findBlockedInline(page("default-src 'self'", body))).toHaveLength(1);
+    expect(findBlockedInline(page("style-src 'self' 'unsafe-inline' 'sha256-abc='", body))).toHaveLength(1);
+    expect(findBlockedInline(page("style-src 'self'; style-src-attr 'unsafe-inline'", body))).toEqual([]);
+    expect(findBlockedInline(page("style-src 'self' 'unsafe-inline'", body))).toEqual([]);
+    expect(findBlockedInline(page("script-src 'self'", body))).toEqual([]);
+  });
+
   it("reports a page with no policy", () => {
     expect(findBlockedInline("<script>run();</script>")).toEqual(["no content security policy"]);
   });

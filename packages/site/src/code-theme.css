@@ -1,0 +1,64 @@
+/* Highlighted code, painted through classes rather than the `style` attributes
+   Shiki writes, so a page's content security policy can keep `style-src 'self'`.
+   `codeStyleClasses` in `code-theme.ts` swaps each attribute for these classes,
+   and its `CODE_COLORS` lists the same colors as the rules below. The colors are
+   Shiki's `github-dark-default`, so a block stays dark in either site theme.
+   Astro puts `data-language` on every block; the attribute lifts the rule
+   above a site's own `.markdown-content pre`, as the inline style it replaces
+   was. */
+
+.astro-code[data-language] {
+  overflow-x: auto;
+  background-color: #0d1117;
+  color: #e6edf3;
+}
+
+.code-color-79c0ff {
+  color: #79c0ff;
+}
+.code-color-7ee787 {
+  color: #7ee787;
+}
+.code-color-8b949e {
+  color: #8b949e;
+}
+.code-color-a5d6ff {
+  color: #a5d6ff;
+}
+.code-color-d2a8ff {
+  color: #d2a8ff;
+}
+.code-color-e6edf3 {
+  color: #e6edf3;
+}
+.code-color-f0f6fc {
+  color: #f0f6fc;
+}
+.code-color-ff7b72 {
+  color: #ff7b72;
+}
+.code-color-ffa198 {
+  color: #ffa198;
+}
+.code-color-ffa657 {
+  color: #ffa657;
+}
+.code-color-161b22 {
+  color: #161b22;
+}
+
+.code-italic {
+  font-style: italic;
+}
+.code-bold {
+  font-weight: bold;
+}
+.code-underline {
+  text-decoration: underline;
+}
+.code-strike {
+  text-decoration: line-through;
+}
+.code-unselectable {
+  user-select: none;
+}

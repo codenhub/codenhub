@@ -16,6 +16,8 @@
     "./package-grid": "./src/package-grid.ts",
     "./package-links": "./src/package-links.ts",
     "./copy-feedback": "./src/copy-feedback.ts",
+    "./code-theme": "./src/code-theme.ts",
+    "./code-theme.css": "./src/code-theme.css",
     "./csp": "./src/csp.ts",
     "./popover-menu": "./src/popover-menu.ts",
     "./remark-alerts": "./src/remark-alerts.ts",
