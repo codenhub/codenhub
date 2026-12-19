@@ -5,6 +5,7 @@ import type { AttributionMode } from "../catalog/attribution.js";
 import { parseIconClass, resolveIconClassName, splitIconCandidate } from "../core/class-names.js";
 import { IconRegistry } from "../core/registry.js";
 import { renderSvg } from "../core/render.js";
+import type { RenderSvgOptions } from "../core/render.js";
 import type { IconFamilyData, ResolvedIcon } from "../core/types.js";
 import { scanIconClasses } from "../scanner/class-scanner.js";
 
@@ -42,6 +43,14 @@ export interface ViteIconsOptions {
    * modifier of their own, as in `ic-heart/1.5`.
    */
   strokeWidth?: number | string;
+
+  /**
+   * Whether `--ic-color` can repaint brand marks and multicolor logos, which
+   * takes a `style` attribute on each. Set it to `false` under a Content
+   * Security Policy that blocks style attributes, to inline icons without any.
+   * Defaults to `true`.
+   */
+  colorOverride?: boolean;
 
   /**
    * Delivery mode. `"svg"` replaces `<i class="ic-...">` tags with inline SVG
@@ -84,14 +93,13 @@ function resolveIconModule(registry: IconRegistry, request: string): ResolvedIco
   return icon;
 }
 
-function renderIconModule(icon: ResolvedIcon, strokeWidth: number | string | undefined, prefix: string): string {
+function renderIconModule(icon: ResolvedIcon, options: RenderSvgOptions & { prefix: string }): string {
   // The qualified class, as svg mode keeps on an `<svg>` it inlines: the base
   // stylesheet reaches an inlined icon only through `svg[class^="ic-"]` and
   // `svg[class*=" ic-"]`, so without it `--ic-size` and `--ic-color` miss.
   const svg = renderSvg(icon, {
-    attributes: { class: `${prefix}-${icon.prefix}-${icon.iconName}` },
-    prefix,
-    strokeWidth,
+    ...options,
+    attributes: { class: `${options.prefix}-${icon.prefix}-${icon.iconName}` },
   });
   return `export const icon = ${JSON.stringify(icon)};
 export const svg = ${JSON.stringify(svg)};
@@ -287,6 +295,7 @@ function createStringScanner(code: string): (offset: number) => string | null {
 interface ReplaceIconTagsOptions {
   prefix: string;
   strokeWidth?: number | string;
+  colorOverride?: boolean;
   isJsContext?: boolean;
   /** Whether the source is JSX, where markup outside a string is a JSX element. */
   isJsx?: boolean;
@@ -457,7 +466,15 @@ function removeIconTags(source: string, registry: IconRegistry, prefix: string):
 }
 
 function replaceIconTagsWithSvg(source: string, registry: IconRegistry, options: ReplaceIconTagsOptions): string {
-  const { isJsContext = false, isJsx = false, isReactJsx = false, onFamilyUsed, prefix, strokeWidth } = options;
+  const {
+    isJsContext = false,
+    isJsx = false,
+    isReactJsx = false,
+    onFamilyUsed,
+    prefix,
+    strokeWidth,
+    colorOverride,
+  } = options;
 
   const quoteAt = isJsContext ? createStringScanner(source) : undefined;
 
@@ -487,7 +504,7 @@ function replaceIconTagsWithSvg(source: string, registry: IconRegistry, options:
       }
 
       const effectiveStrokeWidth = resolved.strokeWidth ?? strokeWidth;
-      let svg = renderSvg(icon, { prefix, strokeWidth: effectiveStrokeWidth });
+      let svg = renderSvg(icon, { colorOverride, prefix, strokeWidth: effectiveStrokeWidth });
 
       const passthroughAttrs = [before.trim(), after.trim()].filter(Boolean).join(" ");
       const passthroughStr = passthroughAttrs ? ` ${passthroughAttrs}` : "";
@@ -746,7 +763,11 @@ export function viteIcons(options: ViteIconsOptions): Plugin {
         const icon = resolveIconModule(registry, id.slice(RESOLVED_ICON_MODULE_PREFIX.length));
         const family = registry.getFamily(icon.prefix);
         rememberFamilies(id, family ? [family] : []);
-        return renderIconModule(icon, options.strokeWidth, prefix);
+        return renderIconModule(icon, {
+          colorOverride: options.colorOverride,
+          prefix,
+          strokeWidth: options.strokeWidth,
+        });
       }
       // Matched by the exact same fixed ids `resolveId` claims above, not by
       // the `\0virtual:` convention alone: that prefix is a generic Vite/Rollup
@@ -771,6 +792,7 @@ export function viteIcons(options: ViteIconsOptions): Plugin {
         ctx.filename ?? "index.html",
         (onFamilyUsed) =>
           replaceIconTagsWithSvg(html, registry, {
+            colorOverride: options.colorOverride,
             isJsContext: false,
             onFamilyUsed,
             prefix,
@@ -803,7 +825,13 @@ export function viteIcons(options: ViteIconsOptions): Plugin {
         const replaced = inlineIcons(
           id,
           (onFamilyUsed) => {
-            const replaceOptions = { isReactJsx, onFamilyUsed, prefix, strokeWidth: options.strokeWidth };
+            const replaceOptions = {
+              colorOverride: options.colorOverride,
+              isReactJsx,
+              onFamilyUsed,
+              prefix,
+              strokeWidth: options.strokeWidth,
+            };
             if (ASTRO_FILE.test(id)) {
               return replaceIconTagsInAstro(code, registry, replaceOptions);
             }

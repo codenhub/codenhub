@@ -16,12 +16,12 @@
 Generated work either leaves imagery out or fills the gap with whatever it can make on the spot. Decide where each image comes from before laying out around it, in this order:
 
 1. The person's own assets: product photos, screenshots, team and place photos, brand illustration.
-2. The product itself: real screens, real data, and real output, cropped to the part that matters.
+2. The product itself: real screens, real data, and real output, cropped to the part that matters. When the product cannot run where you work, rebuild the view from its source: its tokens, fonts, icons, layout, and strings, filled with coherent sample content. That reconstruction counts as the product, not as a drawing of it.
 3. An image model, when the environment offers one.
 4. A photo library whose terms cover the use: the license for the medium and purpose, the attribution it asks for, and a model or property release where people, private places, or trademarks are recognizable.
 5. Type alone, with no image.
 
-Do not stand in a hand-drawn SVG or CSS picture of the subject, such as a person, a device, a dish, or a building, for an image you do not have. Keep a drawing only when it reads as the thing at a glance at its viewing size; one that does not costs more than no image. Geometry you can define exactly, such as a chart, a diagram, a pattern, or a shape from the brand, is not this.
+Do not stand in a hand-drawn SVG or CSS picture of a physical subject, such as a person, a device, a dish, or a building, for an image you do not have. Gray bars and empty frames standing in for an interface fail the same way. Keep a drawing only when it reads as the thing at a glance at its viewing size; one that does not costs more than no image. Geometry you can define exactly, such as a chart, a diagram, a pattern, or a shape from the brand, is not this.
 
 If a key picture is missing, look for an equivalent way to show the subject. Run the product with safe sample content, crop a telling detail, show real output or construct an accurate visual explanation. For a required photograph or unavailable brand asset, ask for the specific missing material and explain where it will appear. Use a type-led composition when the words themselves carry the idea.
 

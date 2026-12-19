@@ -2,7 +2,7 @@
 title: Solución de problemas
 description: Por qué un icono no renderiza nada, sale como un cuadrado sólido, tiene el grosor incorrecto o pierde su aviso de licencia, y cómo resolver cada caso.
 order: 6
-source: 0903bfeab942a0ed853de67c4927ee04878fcd23
+source: d7056619edcf97144a5a8cab96692354100b5ed6
 ---
 
 # Solución de problemas
@@ -37,7 +37,7 @@ Las reglas base dieron tamaño y color al elemento, así que aparece como una ca
 
 ## El color no cambia
 
-Define `--ic-color` en el icono o en un ancestro, o `--<prefix>-color` bajo un prefijo de clase personalizado. El `color` normal llega solo a los iconos sin color propio: un icono de marca conserva su color de marca hasta que `--ic-color` lo sobrescribe. Definir `background-color` en el propio elemento del icono sustituye su pintura, porque los iconos con máscara CSS se pintan a través de su `background`. Con SVG en línea bajo una Content Security Policy que bloquee atributos `style`, un icono de marca conserva su color de marca e ignora `--ic-color`. Consulta [Color](concepts.md#color).
+Define `--ic-color` en el icono o en un ancestro, o `--<prefix>-color` bajo un prefijo de clase personalizado. El `color` normal llega solo a los iconos sin color propio: un icono de marca conserva su color de marca hasta que `--ic-color` lo sobrescribe. Definir `background-color` en el propio elemento del icono sustituye su pintura, porque los iconos con máscara CSS se pintan a través de su `background`. Con SVG en línea bajo una Content Security Policy que bloquee atributos `style`, o con `colorOverride: false`, un icono de marca conserva su color de marca e ignora `--ic-color`. Consulta [Color](concepts.md#color).
 
 ## Un icono de marca es invisible en modo oscuro
 

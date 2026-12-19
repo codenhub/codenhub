@@ -70,6 +70,12 @@ describe("renderSvg for a multicolor icon", () => {
     expect(renderSvg(logo, { prefix: "icon" })).toContain("var(--icon-color, #ea4335)");
   });
 
+  it("keeps the artwork's colors and default black fill without a style attribute when colorOverride is off", () => {
+    expect(renderSvg(logo, { colorOverride: false })).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor"><g fill="#000"><path fill="#ea4335" d="M0 0" /><path fill="none" stroke="#34a853" style="stroke-width: 2" d="M1 1" /></g></svg>',
+    );
+  });
+
   it("leaves a one-color icon's paint as written", () => {
     expect(renderSvg({ ...logo, multicolor: undefined })).not.toContain("var(--ic-color");
   });
@@ -141,6 +147,12 @@ describe("renderSvg", () => {
   it("paints a colored icon in its own color unless --ic-color says otherwise", () => {
     expect(renderSvg({ ...offsetIcon, color: "#181717" })).toContain(
       '<g color="#181717" style="color: var(--ic-color, #181717)"><path d="M0 0" /></g></svg>',
+    );
+  });
+
+  it("paints a colored icon in its own color without a style attribute when colorOverride is off", () => {
+    expect(renderSvg({ ...offsetIcon, color: "#181717" }, { colorOverride: false })).toContain(
+      '<g color="#181717"><path d="M0 0" /></g></svg>',
     );
   });
 

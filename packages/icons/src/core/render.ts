@@ -28,6 +28,19 @@ export interface RenderSvgOptions {
    * color. Defaults to `"ic"`.
    */
   prefix?: string;
+
+  /**
+   * Whether `--<prefix>-color` can repaint an icon that has colors of its own,
+   * such as a brand mark or a multicolor logo. Defaults to `true`.
+   *
+   * The override is written as `style` attributes, which a Content Security
+   * Policy without `style-src-attr 'unsafe-inline'` blocks. With `false`, those
+   * colors are written as presentation attributes only, so the output adds no
+   * `style` attribute and `--<prefix>-color` has no effect on them; a stylesheet
+   * rule, such as `g[color] { color: inherit }`, can still repaint a brand mark.
+   * A `style` attribute the artwork itself carries stays.
+   */
+  colorOverride?: boolean;
 }
 
 function isSafeAttributeName(name: string): boolean {
@@ -83,7 +96,8 @@ function overridePaintAttributes(attributes: string, prefix: string): string {
 }
 
 /**
- * Lets `--<prefix>-color` repaint full-color artwork as a silhouette.
+ * Lets `--<prefix>-color` repaint full-color artwork as a silhouette, or, with
+ * no prefix, only keeps SVG's default black fill.
  *
  * A presentation attribute cannot read a custom property, so each `fill` and
  * `stroke` gains a `style` declaration that falls back to its own value. The
@@ -92,7 +106,10 @@ function overridePaintAttributes(attributes: string, prefix: string): string {
  * that does the same for SVG's default black fill, which the `<svg>` element's
  * `fill="currentColor"` would otherwise replace with the text color.
  */
-function overridePaint(body: string, prefix: string): string {
+function overridePaint(body: string, prefix: string | undefined): string {
+  if (prefix === undefined) {
+    return `<g fill="${DEFAULT_FILL}">${body}</g>`;
+  }
   let unpaintedDepth = 0;
   const rewritten = body.replace(
     OPENING_OR_CLOSING_TAG,
@@ -146,9 +163,12 @@ function overridePaint(body: string, prefix: string): string {
  * repaints every fill and stroke as a one-color silhouette. Each painted element
  * carries its own `style` declaration for this, beside the attribute it falls
  * back to, so the same Content Security Policy leaves the logo in full color.
+ * {@link RenderSvgOptions.colorOverride} set to `false` leaves out every one of
+ * these `style` attributes.
  *
  * @param icon - Icon to render.
- * @param options - Stroke width, extra element attributes, and class prefix.
+ * @param options - Stroke width, extra element attributes, class prefix, and
+ * whether the color override is written.
  * @returns SVG markup.
  */
 export function renderSvg(icon: ResolvedIcon, options?: RenderSvgOptions): string {
@@ -156,12 +176,14 @@ export function renderSvg(icon: ResolvedIcon, options?: RenderSvgOptions): strin
     icon.strokeWidth !== undefined && options?.strokeWidth !== undefined
       ? setStrokeWidth(icon.body, options.strokeWidth)
       : icon.body;
-  const prefix = options?.prefix ?? DEFAULT_PREFIX;
-  const painted = icon.multicolor ? overridePaint(stroked, escapeAttributeValue(prefix)) : stroked;
+  const override = options?.colorOverride ?? true;
+  const prefix = escapeAttributeValue(options?.prefix ?? DEFAULT_PREFIX);
+  const painted = icon.multicolor ? overridePaint(stroked, override ? prefix : undefined) : stroked;
+  const color = icon.color === undefined ? undefined : escapeAttributeValue(icon.color);
   const body =
-    icon.color === undefined
+    color === undefined
       ? painted
-      : `<g color="${escapeAttributeValue(icon.color)}" style="color: var(--${escapeAttributeValue(prefix)}-color, ${escapeAttributeValue(icon.color)})">${painted}</g>`;
+      : `<g color="${color}"${override ? ` style="color: var(--${prefix}-color, ${color})"` : ""}>${painted}</g>`;
   const extra = renderAttributes({ width: "1em", height: "1em", fill: "currentColor", ...options?.attributes });
 
   return `<svg xmlns="${SVG_NAMESPACE}" viewBox="${icon.left} ${icon.top} ${icon.width} ${icon.height}"${extra}>${body}</svg>`;

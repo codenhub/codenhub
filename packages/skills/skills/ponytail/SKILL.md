@@ -66,6 +66,7 @@ Example: "Add a cache for these API responses."
 
 - Input validation at trust boundaries, error handling that prevents data loss, security measures, and accessibility and interaction ergonomics.
 - Anything explicitly requested. When the user insists on the full version, build it without re-arguing.
+- The quality a visible result asks for. When the request is a page, screen, or visual, its design, real content, imagery, and states are the requirement, not extras. Keep the code simple while delivering them.
 - Understanding the problem. The ladder shortens the solution, never the reading; skipping comprehension to ship a small diff ships a confident wrong fix.
 - Calibration for physical systems. Clocks drift and sensors read off; leave the tuning knob.
 - Tests. When the project or another loaded instruction sets a testing workflow, follow it. Otherwise, non-trivial logic leaves one runnable check behind: a branch, loop, parser, or money or security path gets the smallest test or assertion that fails if the logic breaks. A script the request itself calls one-off or throwaway needs none, unless it deletes, moves, or overwrites files or data.

@@ -30,6 +30,7 @@ export default defineConfig({
 | `defaultPrefix` | Family an unqualified name resolves against. There is no default.                |
 | `prefix`        | Class prefix. Defaults to `ic`.                                                  |
 | `strokeWidth`   | Default for stroke-based families whose classes carry no modifier.               |
+| `colorOverride` | `false` leaves out the `--ic-color` styles. See [CSP](#content-security-policy). |
 | `attribution`   | `auto`, `file`, or `off`. See [Licensing](../licensing.md).                      |
 | `registry`      | A prepared `IconRegistry`, replacing `families`.                                 |
 
@@ -53,6 +54,18 @@ One limitation is new to logos. About 400 `logos` icons draw with gradients, mas
 Rewriting covers `.html`, `.js`, `.jsx`, `.ts`, `.tsx`, `.vue`, `.svelte`, and `.astro`. An `.astro` file is rewritten in both halves, its frontmatter escaped as JavaScript and its template left as markup; `.vue` and `.svelte` files split the same way, with the template read as markup and `<script>` as JavaScript. An icon written as a JSX element receives React's attribute names, such as `strokeWidth`, and a `style` object when the project uses `@vitejs/plugin-react` or `@vitejs/plugin-react-swc`; Solid, Preact, and Vue JSX receive the HTML names, which they pass straight to the DOM.
 
 Write every icon class out in full as a literal string so the plugin can spot it: a class assembled at runtime, such as `` `ic-${name}` ``, is invisible at build time, and with no stylesheet to fall back on, the element renders nothing. Whenever the icon name comes from state or data at runtime, use [one module per icon](#one-module-per-icon).
+
+## Content Security Policy
+
+`--ic-color` reaches a brand mark or a multicolor logo through a `style` attribute on the inlined markup, which a Content Security Policy blocks unless it allows `style-src-attr 'unsafe-inline'`. Under such a policy the icon still shows its own colors, from the presentation attributes beside each `style`, but the browser reports every blocked attribute as a violation.
+
+Set `colorOverride: false` to leave those `style` attributes out:
+
+```ts
+viteIcons({ mode: "svg", families: [simpleIcons, logos], colorOverride: false });
+```
+
+Brand marks and multicolor logos then always render in their own colors, and `--ic-color` no longer recolors them; icons without colors of their own still follow it. A stylesheet rule can still repaint a brand mark, whose color sits on a `<g color="#hex">` around its body: `.nav g[color] { color: inherit; }` paints the marks in `.nav` in the text color. About 40 `logos` and `line-md` icons carry `style` attributes in their own artwork, such as `mix-blend-mode` or `transform-origin`, and keep them; the same policy drops those declarations. `renderSvg` takes the same option.
 
 ## Attribution
 
