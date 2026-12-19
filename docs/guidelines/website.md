@@ -78,7 +78,8 @@ The build writes these from the routes and the text, never by hand:
 
 The template's policy also limits scripts, styles, images, and connections to the site's own files, and so forbids anything inline.
 
-- Exception, temporary: `style` attributes are still allowed, since inlined icons paint brand marks and multicolor logos through them (codenhub/codenhub#1111). Highlighted code uses none: [`@codenhub/site/code-theme`](../../packages/site/src/code-theme.ts) turns Shiki's into classes. The build test reports a `style` attribute only once a page's policy stops allowing them. Images and connections are not limited.
+- `style` attributes are blocked too. Icons are inlined with `@codenhub/icons`' `colorOverride: false`, so a brand mark or logo keeps its own colors and a stylesheet rule on its `<g color>` recolors it, and highlighted code uses none: [`@codenhub/site/code-theme`](../../packages/site/src/code-theme.ts) turns Shiki's into classes. The build test fails on any `style` attribute. About 40 `logos` and `line-md` icons draw with `style` in their own artwork, and fail it.
+- Exception: images and connections are not limited.
 - Exception, temporary: the package demos the demo site serves are built by Vite, not Astro, so they carry no `<meta>` policy; some use inline scripts and styles.
 
 ## Privacy

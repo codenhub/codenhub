@@ -51,6 +51,8 @@ export default defineConfig({
         mode: "svg",
         families: [lucide, simpleIcons],
         defaultPrefix: "lucide",
+        // The page policy blocks `style` attributes, which `--ic-color` needs.
+        colorOverride: false,
       }),
     ],
   },

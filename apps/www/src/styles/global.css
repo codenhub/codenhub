@@ -334,11 +334,16 @@ body {
   --ic-size: 1rem;
 }
 
-/* `--ic-color` drops the brand colors for the link's own, so the marks stay
-   quiet next to the card's text. */
+/* The link's own color replaces the brand colors, so the marks stay quiet
+   next to the card's text. The site inlines icons with `colorOverride: false`,
+   so a brand mark's color sits on its `<g color>`, which `--ic-color` no
+   longer reaches. */
 .package-card-brand {
   --ic-size: 0.875rem;
-  --ic-color: currentcolor;
+}
+
+.package-card-brand g[color] {
+  color: inherit;
 }
 
 .package-card-updated {

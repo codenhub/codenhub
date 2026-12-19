@@ -21,13 +21,14 @@ export function scriptHash(code: string): ScriptHash {
  * script it bundles and of each inline script a component registers with
  * {@link scriptHash}, so a script injected into a page does not run.
  *
- * `style=` attributes are still allowed: inlined icons paint brand marks and
- * multicolor logos through them. `<style>` elements are limited like
- * scripts. `public/_headers` carries the directives a `<meta>` cannot, such as
+ * `style=` attributes are blocked: icons are inlined with
+ * `colorOverride: false` and highlighted code uses the classes of
+ * `@codenhub/site/code-theme`, so a page carries none. `<style>` elements are
+ * limited like scripts. `public/_headers` carries the directives a `<meta>` cannot, such as
  * `frame-ancestors`.
  */
 export const contentSecurityPolicy = {
-  styleDirective: { resources: ["'self'", { resource: "'unsafe-inline'", kind: "attribute" as const }] },
+  styleDirective: { resources: ["'self'"] },
 };
 
 /** The `<meta>` policy Astro writes into a built page. */
