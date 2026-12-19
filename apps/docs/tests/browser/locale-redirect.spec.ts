@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // Each test opens its own context: the shared one in ./fixtures keeps cookies
 // between tests, and these set the locale cookie and the browser's language.
