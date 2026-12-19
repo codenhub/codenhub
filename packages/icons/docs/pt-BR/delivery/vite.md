@@ -2,7 +2,7 @@
 title: SVG inline
 description: O plugin do Vite, que reescreve tags de ícone em SVG inline em tempo de build e serve um módulo por ícone.
 order: 4
-source: a69ac874e1d360846a1fe934b31fb37f9decc462
+source: eee4b61a45c7edc6f8f164cae92766b0a52f0750
 ---
 
 # SVG inline
@@ -31,6 +31,7 @@ export default defineConfig({
 | `defaultPrefix` | Família contra a qual um nome sem qualificação é resolvido. Não há padrão.            |
 | `prefix`        | Prefixo de classe. Padrão é `ic`.                                                     |
 | `strokeWidth`   | Padrão para famílias baseadas em traço cujas classes não carregam modificador.        |
+| `colorOverride` | `false` omite os estilos de `--ic-color`. Veja [CSP](#content-security-policy).       |
 | `attribution`   | `auto`, `file` ou `off`. Veja [Licenciamento](../licensing.md).                       |
 | `registry`      | Um `IconRegistry` preparado, substituindo `families`.                                 |
 
@@ -54,6 +55,18 @@ Uma limitação é nova para logotipos. Cerca de 400 ícones de `logos` desenham
 A reescrita cobre `.html`, `.js`, `.jsx`, `.ts`, `.tsx`, `.vue`, `.svelte` e `.astro`. Um arquivo `.astro` é reescrito nas duas metades, com seu frontmatter escapado como JavaScript e seu template mantido como markup; arquivos `.vue` e `.svelte` se dividem da mesma forma, com o template lido como markup e `<script>` como JavaScript. Um ícone escrito como elemento JSX recebe os nomes de atributo do React, como `strokeWidth`, e um objeto `style` quando o projeto usa `@vitejs/plugin-react` ou `@vitejs/plugin-react-swc`; Solid, Preact e Vue JSX recebem os nomes do HTML, que passam direto para o DOM.
 
 Escreva cada classe de ícone por extenso como string literal para que o plugin possa enxergá-la: uma classe montada em tempo de execução, como `` `ic-${name}` ``, é invisível em tempo de build, e, sem folha de estilos para recorrer, o elemento não renderiza nada. Sempre que o nome do ícone vier de estado ou dados em tempo de execução, use [um módulo por ícone](#um-módulo-por-ícone).
+
+## Content Security Policy
+
+`--ic-color` alcança um ícone de marca ou um logo multicolorido por meio de um atributo `style` no markup inline, que uma Content Security Policy bloqueia a menos que permita `style-src-attr 'unsafe-inline'`. Sob essa política o ícone continua mostrando as próprias cores, graças aos atributos de apresentação ao lado de cada `style`, mas o navegador relata cada atributo bloqueado como uma violação.
+
+Defina `colorOverride: false` para deixar esses atributos `style` de fora:
+
+```ts
+viteIcons({ mode: "svg", families: [simpleIcons, logos], colorOverride: false });
+```
+
+Ícones de marca e logos multicoloridos passam então a renderizar sempre nas próprias cores, e `--ic-color` não os recolore mais; ícones sem cores próprias continuam seguindo-o. Uma regra de folha de estilos ainda pode repintar um ícone de marca, cuja cor fica em um `<g color="#hex">` em volta do corpo: `.nav g[color] { color: inherit; }` pinta os ícones de marca em `.nav` na cor do texto. Cerca de 40 ícones de `logos` e `line-md` carregam atributos `style` na própria arte, como `mix-blend-mode` ou `transform-origin`, e os mantêm; a mesma política descarta essas declarações. `renderSvg` aceita a mesma opção.
 
 ## Atribuição
 

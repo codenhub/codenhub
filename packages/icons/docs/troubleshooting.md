@@ -36,7 +36,7 @@ The base rules sized and colored the element, so it appears as a box — but no 
 
 ## The color does not change
 
-Set `--ic-color` on the icon or an ancestor, or `--<prefix>-color` under a custom class prefix. Plain `color` reaches only icons without a color of their own: a brand icon keeps its brand color until `--ic-color` overrides it. Setting `background-color` on the icon element itself replaces its paint, because CSS mask icons paint through their `background`. With inline SVG under a Content Security Policy that blocks `style` attributes, a brand icon keeps its brand color and ignores `--ic-color`. See [Color](concepts.md#color).
+Set `--ic-color` on the icon or an ancestor, or `--<prefix>-color` under a custom class prefix. Plain `color` reaches only icons without a color of their own: a brand icon keeps its brand color until `--ic-color` overrides it. Setting `background-color` on the icon element itself replaces its paint, because CSS mask icons paint through their `background`. With inline SVG under a Content Security Policy that blocks `style` attributes, or with `colorOverride: false`, a brand icon keeps its brand color and ignores `--ic-color`. See [Color](concepts.md#color).
 
 ## A brand icon is invisible in dark mode
 

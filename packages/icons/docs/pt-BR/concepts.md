@@ -2,7 +2,7 @@
 title: Conceitos
 description: Famílias, resolução de nomes, nomes reservados, espessura do traço e as formas de markup — o modelo compartilhado por todo método de entrega.
 order: 1
-source: 0cd76f0c896a994d9609cf6f385172a481833da7
+source: f1feb82870359c23fda7405ff77c0d33257eb481
 ---
 
 # Como o sistema de ícones se encaixa
@@ -213,7 +213,7 @@ Algumas cores de marca são quase pretas — GitHub, X e Vercel estão entre ela
 }
 ```
 
-Com um `prefix` de classe personalizado, todo nome de custom property acompanha: `--ux-color` sob `prefix: "ux"`. O `color` comum do CSS sozinho não recolore um ícone de marca, porque a própria cor da marca fica na frente de `currentColor`; defina `--ic-color` no lugar, ou `--<prefix>-color` com um prefixo personalizado. Tudo isso funciona igual em todos os métodos de entrega CSS e no [SVG inline](delivery/vite.md), onde as cores da marca viajam dentro do próprio `<svg>`. Há uma exceção lá: sob uma Content Security Policy que bloqueia atributos `style`, um ícone de marca inline mantém suas cores de marca, mas `--ic-color` (ou `--<prefix>-color`) não consegue mais sobrescrevê-las.
+Com um `prefix` de classe personalizado, todo nome de custom property acompanha: `--ux-color` sob `prefix: "ux"`. O `color` comum do CSS sozinho não recolore um ícone de marca, porque a própria cor da marca fica na frente de `currentColor`; defina `--ic-color` no lugar, ou `--<prefix>-color` com um prefixo personalizado. Tudo isso funciona igual em todos os métodos de entrega CSS e no [SVG inline](delivery/vite.md), onde as cores da marca viajam dentro do próprio `<svg>`. Há uma exceção lá: sob uma Content Security Policy que bloqueia atributos `style`, um ícone de marca inline mantém suas cores de marca, mas `--ic-color` (ou `--<prefix>-color`) não consegue mais sobrescrevê-las. A opção `colorOverride: false` do plugin deixa esses atributos de fora, então a política não relata nada; veja [Content Security Policy](delivery/vite.md#content-security-policy).
 
 ## Acessibilidade
 
