@@ -136,9 +136,9 @@ export function cloudflareKvDriver(options: CloudflareKvDriverOptions): StoreDri
         return;
       }
       // KV checks the expiration against its own clock, in whole seconds, when the write arrives, and a
-      // Worker's clock stands still from its last I/O on, so rounding down here was a second short
-      // whenever a second began on the way. Rounding up allows a second or more for that.
-      const soonest = Math.ceil(Date.now() / 1000) + MIN_EXPIRATION_SECONDS;
+      // Worker's clock stands still from its last I/O on, so the current second alone was a second short
+      // whenever a second began on the way (#1084). The next second allows at least one for that.
+      const soonest = Math.floor(Date.now() / 1000) + 1 + MIN_EXPIRATION_SECONDS;
       const expiration = Math.max(Math.ceil(expiresAt / 1000), soonest);
       const metadata = { expiresAt };
       await namespace.put(key, value, expiration > MAX_EXPIRATION_SECONDS ? { metadata } : { expiration, metadata });

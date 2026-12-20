@@ -212,7 +212,8 @@ describe("cloudflareKvDriver", () => {
     it("keeps a short expiry 60 seconds ahead of KV's clock when a second begins before the write arrives", async () => {
       // KV rejects an expiration under 60 seconds past its own clock, in whole seconds (#1084).
       vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(NOW + 999);
+      // A clock on a whole second leaves the least room; rounding it up would add none.
+      vi.setSystemTime(NOW);
       const namespace = fakeNamespace();
       const put = namespace.put.getMockImplementation();
       namespace.put.mockImplementation(async (key, value, options) => {
