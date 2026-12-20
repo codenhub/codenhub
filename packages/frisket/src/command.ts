@@ -59,6 +59,7 @@ import {
   stylesheetOf,
 } from "./source.ts";
 import { stampOf } from "./stamp.ts";
+import { readText } from "./text.ts";
 import { eachSelector, parse } from "./tree.ts";
 import { kindsOf } from "./unreferenced.ts";
 import { folderOf, isSame, watch } from "./watch.ts";
@@ -1266,20 +1267,16 @@ function* walkedContent({
 
   try {
     for (file of walkProject({ root, skip: new Set() })) {
-      if (
-        skipped.has(file) ||
-        (!isMentioning && STYLESHEET.test(file)) ||
-        isExcluded(exclude, root, file) ||
-        isBinary(file)
-      ) {
+      if (skipped.has(file) || (!isMentioning && STYLESHEET.test(file)) || isExcluded(exclude, root, file)) {
         continue;
       }
 
       const walked = file;
 
+      // A binary file is read for nothing, checked only when the scan reads it, so a watch checks no file it kept.
       yield onDisk(walked, startedAt, () => {
         try {
-          return readOne(walked);
+          return isBinary(walked) ? undefined : readText(walked);
         } catch (error) {
           throw unreadableIn(root, walked, error);
         }
@@ -1305,15 +1302,6 @@ function unreadableIn(root: string, file: string, error: unknown): Error {
 // A file on disk, stamped when a watch's scan started at `startedAt`, read when the scan asks for it.
 function onDisk(file: string, startedAt: number | undefined, read: () => string | undefined): FileContent {
   return { file, stamp: startedAt === undefined ? undefined : stampOf(file, startedAt), read };
-}
-
-// A file's text, decoded as the scanner decodes content, or nothing when it is gone.
-function readOne(file: string, cwd?: string): string | undefined {
-  for (const text of readFiles([file], { cwd, failOnUnreadable: true })) {
-    return text;
-  }
-
-  return undefined;
 }
 
 // The files with their text, each on disk read now.
@@ -1657,8 +1645,7 @@ function* readContent(
       throw error instanceof UnmatchedEntryError ? new Error(`--content ${error.message}`) : error;
     }
 
-    const content =
-      output === undefined ? matched : matched.filter((file) => path.relative(realPathOf(file), output) !== "");
+    const content = output === undefined ? matched : matched.filter((file) => !isOutput(file, output));
 
     if (content.length === 0) {
       throw new Error(
@@ -1678,7 +1665,7 @@ function* readContent(
 
   // One file at a time, each named, so its language picks its reader.
   for (const file of files) {
-    yield onDisk(file, startedAt, () => readOne(file, cwd));
+    yield onDisk(file, startedAt, () => readText(path.resolve(cwd, file)));
   }
 }
 

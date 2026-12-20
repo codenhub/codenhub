@@ -6,13 +6,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { readFiles } from "@codenhub/file-scanner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { build as buildCss, run } from "./command.ts";
 import type * as MinifyModule from "./minify.ts";
 import { minify, NOT_MINIFIED } from "./minify.ts";
 import { css as cssFile, defineConfig } from "./source.ts";
+import { readText } from "./text.ts";
 
 /* The tests read what was trimmed, so the stylesheet is left as the sources
    wrote it unless a test asks Lightning CSS for it. */
@@ -22,16 +22,15 @@ vi.mock(import("./minify.ts"), async (actual) => ({
 }));
 
 // Read as before, and counted, so a test can tell how often the project was read.
-vi.mock(import("@codenhub/file-scanner"), async (actual) => {
-  const scanner = await actual();
+vi.mock(import("./text.ts"), async (actual) => {
+  const text = await actual();
 
-  return { ...scanner, readFiles: vi.fn(scanner.readFiles) };
+  return { ...text, readText: vi.fn(text.readText) };
 });
 
 // How many times the command read each file named `name`.
 const readsOf = (name: string) =>
-  vi.mocked(readFiles).mock.calls.filter(([entries]) => [...entries].some((entry) => path.basename(entry) === name))
-    .length;
+  vi.mocked(readText).mock.calls.filter(([file]) => path.basename(file) === name).length;
 
 const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as {
   version: string;
@@ -92,7 +91,7 @@ const canSymlink = await (async () => {
 
 beforeEach(async () => {
   vi.mocked(minify).mockClear();
-  vi.mocked(readFiles).mockClear();
+  vi.mocked(readText).mockClear();
   root = await mkdtemp(path.join(tmpdir(), "frisket-command-"));
   project = path.join(root, "project");
   await mkdir(path.join(project, "app", "views"), { recursive: true });
@@ -1597,7 +1596,7 @@ describe("--watch", () => {
     try {
       writeNow(path.join("app", "views", "show.html"), '<p class="primary">x</p>\n');
       await vi.waitFor(() => expect(builds()).toBe(2));
-      vi.mocked(readFiles).mockClear();
+      vi.mocked(readText).mockClear();
       writeNow(path.join("app", "views", "show.html"), '<p class="data-table">x</p>\n');
       await vi.waitFor(async () => expect(await readOutput("app.css")).toContain(".data-table"));
     } finally {
@@ -1652,7 +1651,7 @@ describe("--watch", () => {
     await settled();
     expect(builds()).toBe(3);
     expect(readsOf("layout.html")).toBe(1);
-    vi.mocked(readFiles).mockClear();
+    vi.mocked(readText).mockClear();
     writeNow(path.join("app", "views", "show.html"), '<p class="later">x</p>\n');
     await vi.waitFor(async () => {
       expect(await readOutput(path.join("static", "a.css"))).toContain(".later{color:blue}");

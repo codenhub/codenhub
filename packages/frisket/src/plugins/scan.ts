@@ -7,7 +7,6 @@ import {
   isBinary,
   isInside,
   isWalked,
-  readFiles,
   UnmatchedEntryError,
   UnreadablePathError,
   waitUntilWritten,
@@ -23,6 +22,7 @@ import { GLOB_CHARACTERS, STYLESHEET } from "../core/files.ts";
 import { addReads } from "../modules.ts";
 import { css, type Source } from "../source.ts";
 import { stampOf } from "../stamp.ts";
+import { readText } from "../text.ts";
 import type { Inside } from "../tree.ts";
 import { cannotRead, pluginError } from "./errors.ts";
 
@@ -544,11 +544,7 @@ function toWalkedPath({ root, viteRoot }: Pick<ScanOptions, "root" | "viteRoot">
 // A file a `content` entry names, read as the command reads it, or nothing when it was deleted since.
 function readNamed(label: string, file: string): string | undefined {
   try {
-    for (const text of readFiles([file], { failOnUnreadable: true })) {
-      return text;
-    }
-
-    return undefined;
+    return readText(file);
   } catch (error) {
     throw cannotRead({ label, file, error, remedy: "remove it from content" });
   }
@@ -560,13 +556,10 @@ function readWalked(label: string, file: string): string | undefined {
     if (isBinary(file)) {
       return undefined;
     }
-    // Decoded as the command decodes content. An existing path is read as it is, never as a glob.
-    for (const text of readFiles([file], { failOnUnreadable: true })) {
-      return text;
-    }
-
-    return undefined;
+    // Decoded as the command decodes content.
+    return readText(file);
   } catch (error) {
+    // The binary check reads the file too.
     if ((error as { code?: string }).code === "ENOENT") {
       return undefined;
     }
