@@ -56,7 +56,6 @@ Documentation for one package or one app lives with it, in its README and its ow
 | [Package lifecycle](specs/packages-lifecycle.md)                 | Package metadata, scripts, exports, builds, dependencies, and versioning.                              |
 | [Package releases](specs/packages-releases.md)                   | Cutting, authorizing, and publishing a release, and release readiness.                                 |
 | [Bundle size](specs/packages-bundle-size.md)                     | What a release's `size.json` measures and records, and when it is compared.                            |
-| [Package optimization](specs/packages-optimization.md)           | How to compare bundle savings with startup and runtime costs (draft).                                  |
 | [Package metadata](specs/packages-metadata.md)                   | Package identity and presentation metadata in package.json#codenhub.                                   |
 | [Package documentation](specs/packages-documentation.md)         | Consumer and maintainer documentation surfaces, ownership, completeness, and publication.              |
 | [Package README](specs/packages-readme.md)                       | Public package README requirements.                                                                    |

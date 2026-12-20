@@ -249,7 +249,7 @@ For a selected combination, `last adds` measures how much the last import adds t
 
 Use `pnpm hub optimize validation --browser` to run the package's workloads in headless Chromium, Firefox and WebKit. The command checks the Playwright cache and installs missing engines. The default run uses Node. A browser fixture must work as a self-contained ESM module without Node imports. Browser launches can take several minutes. Add `--json` to keep each engine's version and raw samples. A browser that cannot load the emitted module or resolve a timing leaves that evidence inconclusive.
 
-The JSON result includes a versioned report per measured package. Each entry holds the sizes, import changes and candidate measurements. Its timings include fresh-process controls and paired samples when a workload's emitted code changed. A successful command means the analysis ran. A candidate can still be rejected or have inconclusive evidence. [Package optimization](specs/packages-optimization.md) explains how to interpret the measurements and their limits.
+The JSON result includes a versioned report per measured package. Each entry holds the sizes, import changes and candidate measurements. Its timings include fresh-process controls and paired samples when a workload's emitted code changed. A successful command means the analysis ran. A candidate can still be rejected or have inconclusive evidence. [Package optimization](../packages/optimizer/docs/internal/optimization.md) explains how to interpret the measurements and their limits.
 
 ## Package info
 
