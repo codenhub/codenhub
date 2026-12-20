@@ -331,27 +331,6 @@ const OTHER_ROUTES = (Object.keys(ROUTES) as RouteName[]).filter((route) => rout
    dropped, or moved does. */
 const normalized = (css: string): string => format(parse(css.replace(/^\/\*! frisket \*\/\n/, "")));
 
-/* DRIFT: the Vite plugin lists a selector once per source however many rules
-   dropped it (`#writeReport` in src/vite/builder.ts, meant for a source
-   delivering several entries), where every other route lists each rule; the
-   report is one format for every route (docs/configuration.md#report, `Report`
-   in src/core/report.ts). */
-function oncePerSource(report: Report): Report {
-  const seen = new Set<string>();
-  const selectors = report.selectors.filter(({ source, selector, missing }) => {
-    const key = JSON.stringify([source, selector, missing]);
-    const isNew = !seen.has(key);
-
-    seen.add(key);
-
-    return isNew;
-  });
-
-  return reportOf(selectors, report.unreferenced);
-}
-
-const REPORT_DRIFT: Partial<Record<RouteName, (report: Report) => Report>> = { "frisket/vite": oncePerSource };
-
 let root: string;
 
 beforeAll(async () => {
@@ -427,8 +406,6 @@ describe.each(FIXTURES.map((fixture, index) => ({ ...fixture, index })))("$name"
   it.each(OTHER_ROUTES)("%s writes the command's report", (route) => {
     const expected = outputOf("command").report;
 
-    expect(outputOf(route).report).toEqual(
-      fixture.drift?.[route]?.report ?? REPORT_DRIFT[route]?.(expected) ?? expected,
-    );
+    expect(outputOf(route).report).toEqual(fixture.drift?.[route]?.report ?? expected);
   });
 });

@@ -8,7 +8,7 @@ import { realPathOf } from "../host.ts";
 import { claimedBy, type FileEvent, type ProjectScan } from "../plugins/scan.ts";
 import type { Positions } from "../positions.ts";
 import { fileOf } from "../rebase.ts";
-import { type DroppedSelector, reportOf, writeReport } from "../report.ts";
+import { type DroppedSelector, writeReport } from "../report.ts";
 import type { Kept } from "../savings.ts";
 import { type Source, stylesheetOf } from "../source.ts";
 import type { Dropped } from "../unreferenced.ts";
@@ -419,24 +419,9 @@ export class Builder {
     return changed;
   }
 
-  // The report of every source, in the configuration's order, each selector once though a source writes several entries.
+  // The report of every source, as each last wrote it.
   async #writeReport(file: string): Promise<void> {
-    const selectors = this.#options.engine.sources.flatMap((source) => {
-      const seen = new Set<string>();
-
-      return (this.#droppedBy.get(source) ?? []).filter((dropped) => {
-        const key = `${dropped.selector}\n${dropped.missing.join(" ")}`;
-
-        if (seen.has(key)) {
-          return false;
-        }
-        seen.add(key);
-
-        return true;
-      });
-    });
-
-    await writeReport(file, reportOf(selectors, this.#unreferenced));
+    await writeReport(file, this.#options.engine.report([this.#droppedBy], this.#unreferenced));
   }
 }
 
