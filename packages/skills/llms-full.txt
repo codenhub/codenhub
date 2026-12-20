@@ -201,7 +201,7 @@ From 1.0, the version of a release says what changes for someone who has the ski
 - **Minor:** a skill is added, or an existing skill's triggers, rules, or workflow change.
 - **Patch:** editorial changes to a skill, such as wording, formatting, or links, with no intended change in behavior.
 
-The CLI follows SemVer as usual. Rejected: treating every change to a skill's behavior as breaking. Nearly every skill change alters what an agent does, so that rule would make almost every release a major one, and the version would no longer tell consumers which upgrades need their attention.
+The CLI follows SemVer as usual.
 
 Use the installed `SKILL.md` and accompanying assets as the authoritative skill content for the installed package version.
 

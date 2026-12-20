@@ -2,7 +2,7 @@
 title: Skills incluidas
 description: Elige flujos de trabajo del catálogo y conoce el formato, la calidad y el versionado de las skills.
 order: 1
-source: 4e6fad97c8c69abab14de0a654e3089b3eda6910
+source: b4bb4fc042da54a9531812109c06c7399c5d698d
 ---
 
 # Elige tus skills
@@ -99,7 +99,7 @@ A partir de 1.0, el número de versión de una publicación indica qué cambia p
 - **Menor:** se añade una skill o cambian las condiciones de activación, las reglas o el flujo de trabajo de una existente.
 - **Parche:** cambios editoriales en una skill, como redacción, formato o enlaces, sin intención de cambiar su comportamiento.
 
-La CLI sigue SemVer como de costumbre. Se descartó tratar todos los cambios de comportamiento de una skill como incompatibles. Casi todos los cambios de una skill alteran lo que hace un agente, así que esa regla convertiría casi todas las publicaciones en versiones mayores y la versión dejaría de indicar a quienes usan el paquete qué actualizaciones necesitan su atención.
+La CLI sigue SemVer como de costumbre.
 
 El `SKILL.md` instalado y los recursos que lo acompañan son el contenido que prevalece para la versión del paquete instalada.
 

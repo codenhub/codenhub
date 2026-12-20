@@ -28,6 +28,9 @@ Beyond the code flow, the package also covers:
 - **Back-channel logout**, which lets the app tell each client a user signed into that the session ended, and lets a client verify what it is told. See [Provider](provider.md#back-channel-logout) and [Client](client.md#receiving-back-channel-logout).
 - **Client credentials** (RFC 6749 §4.4), which gives a service client a token for itself, with no user. See [Client](client.md#client-credentials).
 - **JWT access tokens** (RFC 9068), as an option in place of the opaque default. See [Provider](provider.md#jwt-access-tokens).
+- **Token revocation** (RFC 7009), which ends the whole sign-in from either kind of token. See [Client](client.md#revoking-tokens) and [Provider](provider.md#token-revocation).
+- **Resource indicators** (RFC 8707), which restrict a token to the APIs a client names, and `authenticate`, which lets an API on the same store check a request's token, audience and scopes. See [Provider](provider.md#resource-indicators) and [Client](client.md#resource-servers).
+- **Pairwise subjects**, which the app derives so that each client sees its own identifier for a user, and which discovery advertises when `subjectTypes` lists `pairwise`. See [Provider](provider.md#pairwise-subjects).
 
 ## Which entrypoint to import
 

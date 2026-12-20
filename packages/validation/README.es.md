@@ -5,8 +5,8 @@
 Validación para datos que no controlas: el cuerpo de una solicitud, una query string, un formulario, un mensaje de otro origen. Un validador te da el valor tipado o las razones por las que no lo es, y está hecho para una entrada que puede ser hostil:
 
 - **Los formatos devuelven lo que leyó un parser.** `url()` e `internationalEmail()` producen lo que ve el parser de URL de la plataforma, así que el valor que guardas es el que usará una solicitud o un servidor de correo.
-- **Lo que reporta una entrada que falla está acotado.** Cada colección deja de reportar en 1000 problemas, como explica [Límites](docs/es/limits.md#una-entrada-que-falla-tiene-un-costo-acotado), y una entrada anidada demasiado profundo es un solo problema, no un desbordamiento de pila, siempre que el límite de profundidad de un esquema recursivo, [`maxDepth`](docs/es/limits.md#maxdepth), quepa en la pila.
-- **Los problemas nunca contienen un valor de la entrada**, así que registrar una validación fallida no puede registrar una contraseña que se envió. Sí contienen aquello con lo que se configuró el esquema, como los valores que acepta un `oneOf` o el prefijo de un `startsWith`, y las claves de la entrada, en `path`, como explica [El problema](docs/es/errors.md#el-problema).
+- **Lo que reporta una entrada que falla está acotado.** Cada colección deja de reportar en 1000 problemas, como explica [Límites](docs/limits.md#a-failing-input-has-a-bounded-cost), y una entrada anidada demasiado profundo es un solo problema, no un desbordamiento de pila, siempre que el límite de profundidad de un esquema recursivo, [`maxDepth`](docs/limits.md#maxdepth), quepa en la pila.
+- **Los problemas nunca contienen un valor de la entrada**, así que registrar una validación fallida no puede registrar una contraseña que se envió. Sí contienen aquello con lo que se configuró el esquema, como los valores que acepta un `oneOf` o el prefijo de un `startsWith`, y las claves de la entrada, en `path`, como explica [El problema](docs/errors.md#the-issue).
 
 Cada validador es una función que importas por separado, así que un programa empaqueta solo los validadores que usa. Sin dependencias, así que el único código que auditar es el nuestro.
 
@@ -43,14 +43,16 @@ if (result.ok) {
 }
 ```
 
-Una entrada inválida no lanza excepciones: el resultado dice por qué falló. `signup` también es un [Standard Schema](docs/es/standard-schema.md), así que una biblioteca de formularios o un router que acepte uno lo acepta directamente.
+Una entrada inválida no lanza excepciones: el resultado dice por qué falló. `signup` también es un [Standard Schema](docs/standard-schema.md), así que una biblioteca de formularios o un router que acepte uno lo acepta directamente.
 
 ## Documentación
 
-- [Visión general de la documentación](docs/es/index.md), con el orden de lectura desde un primer validador hasta los límites de la entrada no confiable
-- [Primeros pasos](docs/es/getting-started.md)
-- [Formularios](docs/es/forms.md) y [Cuerpos de solicitud](docs/es/request-bodies.md)
-- [Problemas y mensajes](docs/es/errors.md)
+La documentación de este paquete está en inglés.
+
+- [Visión general de la documentación](docs/index.md), con el orden de lectura desde un primer validador hasta los límites de la entrada no confiable
+- [Primeros pasos](docs/getting-started.md)
+- [Formularios](docs/forms.md) y [Cuerpos de solicitud](docs/request-bodies.md)
+- [Problemas y mensajes](docs/errors.md)
 - [Referencia de la API](docs/reference/index.md)
 - [Registro de cambios](docs/changelog/index.md)
 
@@ -62,11 +64,11 @@ Una entrada inválida no lanza excepciones: el resultado dice por qué falló. `
 
 ## Notas
 
-- **Una entrada inválida nunca lanza excepciones.** Una opción incorrecta, como `string({ min: -1 })`, lanza una excepción cuando se crea el validador. Las excepciones de tus propios callbacks se propagan, y también las de un getter o un trap de `Proxy` en la entrada, salvo con `objectLike`. [Leer el resultado](docs/es/getting-started.md#leer-el-resultado) tiene los detalles.
-- **Los valores cambian solo cuando lo pides**, con `trim`, `case` o `clamp`, o cuando un formato tiene varias formas de escribir un mismo valor. `url()` e `internationalEmail()` producen lo que leyó el parser de URL, `email()` pasa el dominio a minúsculas, e `ip()`, `uuid()`, `phone()` y los demás producen una única escritura canónica. Consulta [Formatos](docs/es/formats.md).
-- **`email()` y `url()` aceptan solo nombres de host públicos**, no `localhost`, direcciones IP ni nombres como `db.internal`. `url({ host: hostname() })` acepta cualquier host. Ninguno de los dos resuelve el nombre. Consulta [`url`](docs/es/formats.md#url).
-- **La validación es síncrona hasta que una regla devuelve una promesa**, y entonces los tipos indican que hay que esperar el resultado con `await`. Consulta [Síncrono y asíncrono](docs/es/getting-started.md#síncrono-y-asíncrono).
-- **La entrada que pasa se revisa completa.** Limita el tamaño de la entrada no confiable, dale un `max` a cada colección y usa `audit(validator)` en una prueba para ver qué deja abierto un esquema. Un mensaje recibido por structured clone, como desde `postMessage`, puede contener millones de elementos en unos pocos bytes, y solo `max` lo acota. [Límites](docs/es/limits.md) tiene los detalles, y también [lo que logra una entrada hostil](docs/es/limits.md#lo-que-logra-una-entrada-hostil).
+- **Una entrada inválida nunca lanza excepciones.** Una opción incorrecta, como `string({ min: -1 })`, lanza una excepción cuando se crea el validador. Las excepciones de tus propios callbacks se propagan, y también las de un getter o un trap de `Proxy` en la entrada, salvo con `objectLike`. [Leer el resultado](docs/getting-started.md#reading-the-result) tiene los detalles.
+- **Los valores cambian solo cuando lo pides**, con `trim`, `case` o `clamp`, o cuando un formato tiene varias formas de escribir un mismo valor. `url()` e `internationalEmail()` producen lo que leyó el parser de URL, `email()` pasa el dominio a minúsculas, e `ip()`, `uuid()`, `phone()` y los demás producen una única escritura canónica. Consulta [Formatos](docs/formats.md).
+- **`email()` y `url()` aceptan solo nombres de host públicos**, no `localhost`, direcciones IP ni nombres como `db.internal`. `url({ host: hostname() })` acepta cualquier host. Ninguno de los dos resuelve el nombre. Consulta [`url`](docs/formats.md#url).
+- **La validación es síncrona hasta que una regla devuelve una promesa**, y entonces los tipos indican que hay que esperar el resultado con `await`. Consulta [Síncrono y asíncrono](docs/getting-started.md#sync-and-async).
+- **La entrada que pasa se revisa completa.** Limita el tamaño de la entrada no confiable, dale un `max` a cada colección y usa `audit(validator)` en una prueba para ver qué deja abierto un esquema. Un mensaje recibido por structured clone, como desde `postMessage`, puede contener millones de elementos en unos pocos bytes, y solo `max` lo acota. [Límites](docs/limits.md) tiene los detalles, y también [lo que logra una entrada hostil](docs/limits.md#what-hostile-input-gets).
 
 ## Licencia
 
