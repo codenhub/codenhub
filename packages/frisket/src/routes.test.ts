@@ -217,24 +217,6 @@ button{cursor:pointer;gap:var(--kit-gap)}`,
         { kind: "font-face", name: "Ghost Font" },
       ],
     ),
-    drift: {
-      /* DRIFT: the plugin reports the kit, which src/app.css imports, before
-         the stylesheet, where every other route reports in the order of
-         `sources`, the order their CSS is written (docs/configuration.md#sources). */
-      "frisket/postcss after an import inliner": {
-        report: reportOf(
-          [dropped("dialog", ["dialog"], "fixture-kit"), dropped(".unused", [".unused"])],
-          [
-            { kind: "property", name: "--kit-unused" },
-            { kind: "property", name: "--unused" },
-            { kind: "property", name: "--accent" },
-            { kind: "property", name: "--spare" },
-            { kind: "keyframes", name: "fade" },
-            { kind: "font-face", name: "Ghost Font" },
-          ],
-        ),
-      },
-    },
   },
 ];
 

@@ -3,21 +3,8 @@ import type { Paths } from "./core/paths.ts";
 import { REPORT_HEAD } from "./core/report.ts";
 import { type CheckedConfig, type Config, type Source, stylesheetOf } from "./core/stylesheet.ts";
 import { addReads, camelCaseOf, isModuleFile, type ModuleReads, readImports } from "./modules.ts";
-import type { Positions } from "./positions.ts";
 import { type LanguageTable, languagesOf, readWith } from "./readers.ts";
-import {
-  type Found,
-  type Inside,
-  lineAt,
-  locate,
-  missingFinder,
-  NestingError,
-  type OnDrop,
-  parseFile,
-  serialize,
-  trimFound,
-  unescapeIdent,
-} from "./tree.ts";
+import { type Found, type Inside, NestingError, unescapeIdent } from "./tree.ts";
 import { mentionsIn, UNREFERENCED_KINDS } from "./unreferenced.ts";
 import { formOf, type VariantTable, variantTable } from "./variants.ts";
 
@@ -676,45 +663,6 @@ export function foundIn(names: ReadonlySet<string>, patterns: readonly RegExp[] 
     attributes: { has: (name) => has(`[${name}`, name) },
     inside,
   };
-}
-
-/**
- * A source's CSS for the classes it claimed, checked to be a string, without the rules whose
- * elements, ids, or attributes the project does not show.
- */
-export async function cssOf(
-  source: Source,
-  classes: ReadonlySet<string>,
-  found: Found,
-  entry?: string,
-  onDrop?: OnDrop,
-  positions?: Positions,
-): Promise<string> {
-  const stylesheet = stylesheetOf(source);
-  /* The class pass lists every name a selector it drops lacks, its elements,
-     ids, and attributes too, which the pass after it would never see. */
-  const missing = missingFinder(classes, found);
-  const onClassDrop: OnDrop | undefined =
-    onDrop && ((selector, _, resolved) => onDrop(selector, missing(resolved), resolved));
-  const css = await askAsync(source, () =>
-    stylesheet === undefined
-      ? source.css(classes, entry)
-      : stylesheet.cssFor(classes, found.inside, onClassDrop, positions?.pass()),
-  );
-
-  if (typeof css !== "string") {
-    throw new Error(`${source.name}: its CSS is ${css === null ? "null" : typeof css}, not a string.`);
-  }
-
-  const nodes = parseFile(source.name, css);
-
-  return serialize(
-    locate(
-      () => trimFound(nodes, found, onDrop, positions?.pass(), stylesheet !== undefined),
-      (at) => lineAt(css, at),
-      source.name,
-    ),
-  );
 }
 
 // A stylesheet's failure at a line names its file already, as `app.css:18: …`, and is left as it is.

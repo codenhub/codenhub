@@ -15,22 +15,21 @@ import type {
   Stringifier,
 } from "postcss";
 
-import { builtNotices } from "../built.ts";
-import { Claims, cssOf, foundIn } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
 import { loadConfig } from "../config.ts";
 import { splitContent } from "../content.ts";
 import { blocksOf } from "../core/conditions.ts";
+import { Engine, type Usage } from "../core/engine.ts";
 import { COMPILED_NAME } from "../core/files.ts";
-import { realPathOf } from "../host.ts";
+import { NODE_HOST } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
 import { claimedBy, globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
 import { Edits, type Positions } from "../positions.ts";
-import { fileOf, NODE_PATHS, rebase } from "../rebase.ts";
-import { collectInto, type DroppedSelector, reportOf, type Report, writeReport } from "../report.ts";
-import { assertReadable, type Config, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
-import { type Dropped, dropUnreferenced, mentionsIn, type UnreferencedKind } from "../unreferenced.ts";
+import { fileOf, NODE_PATHS } from "../rebase.ts";
+import { type DroppedSelector, type Report, writeReport } from "../report.ts";
+import { assertReadable, type Config, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
+import { type Dropped, mentionsIn } from "../unreferenced.ts";
 import { variantTable } from "../variants.ts";
 import { resolveImport, withoutPrefix } from "./resolve.ts";
 
@@ -108,7 +107,7 @@ export const frisket = (config?: Config): Plugin => {
           skip: [],
           content: setup.content,
           keep: setup.keep,
-          claims: setup.claims,
+          claims: setup.engine.claims,
         }),
       };
     }
@@ -201,7 +200,7 @@ export const frisket = (config?: Config): Plugin => {
     {
       entries: ReadonlySet<Replaced>;
       sheets: readonly string[];
-      selectors: readonly DroppedSelector[];
+      selectors: ReadonlyMap<Source, readonly DroppedSelector[]>;
       dropped: readonly Dropped[];
     }
   >();
@@ -233,79 +232,64 @@ export const frisket = (config?: Config): Plugin => {
     }
     if (first.size > 0) {
       await oneAtATime(async () => {
-        const { sources, report, claims } = setup;
+        const { sources, report, engine } = setup;
         const wasLoaded = loaded.has(root);
 
-        await loadOrFail(() => loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" })));
+        await loadOrFail(() => engine.load(warnTo(result)));
         loaded.add(root);
         if (self !== undefined) {
-          await loadOrFail(() => stylesheetOf(self)!.load(sources, undefined, handedOver.get(root)));
+          await loadOrFail(() => engine.update(self, { text: handedOver.get(root) }));
         }
-        claims.forget();
 
         // Read before each listed stylesheet takes the text written in, as `Once` reads it, so only the files changed since are read again.
         const scan = await scanned(setup);
         const reads = new Map<Replaced, ReturnType<typeof originsOf>>();
 
         for (const [entry, nodes] of first) {
-          const sheet = stylesheetOf(entry.source);
-
-          if (sheet !== undefined) {
+          if (stylesheetOf(entry.source) !== undefined) {
             const read = originsOf(postcss.root().append(nodes.map((node) => node.clone())), postcss.stringify);
 
             reads.set(entry, read);
             // oxlint-disable-next-line no-await-in-loop -- one stylesheet at a time, so a failure names the first that failed
-            await loadOrFail(() => sheet.load(sources, undefined, read.text));
+            await loadOrFail(() => engine.update(entry.source, { text: read.text }));
           }
         }
-        claims.forget();
 
         const cwd = process.cwd();
-        const classes = claims.split(scan.classes(), scan.patterns(), scan.modules());
-        const found = foundIn(scan.names(), scan.patterns(), scan.inside());
 
-        for (const notice of builtNotices(scan.built(), sources, classes, scan.inside(), cwd)) {
+        engine.use(usageOf(scan));
+        for (const notice of engine.notices(cwd)) {
           warnOnce(result, notice);
-        }
-
-        const selectors: DroppedSelector[] = [];
-        const written: string[] = [];
-        const positions: (Positions | undefined)[] = [];
-
-        for (const entry of first.keys()) {
-          const map = reads.has(entry) ? stylesheetOf(entry.source)!.positions() : undefined;
-          const onDrop = report === undefined ? undefined : collectInto(selectors, entry.source.name);
-
-          positions.push(map);
-          // oxlint-disable-next-line no-await-in-loop -- as above
-          written.push(await cssOf(entry.source, classes.get(entry.source)!, found, entry.specifier, onDrop, map));
         }
 
         // Judged with what `Once` wrote and what each listed stylesheet neither writes mentions.
         const writers = new Set([self, ...[...(before?.entries ?? []), ...first.keys()].map(({ source }) => source)]);
-        const names = withMentionsOf(
-          sources.filter((source) => !writers.has(source)),
-          scan.names(),
+        const { outputs, selectors, unreferenced } = await engine.emit(
+          [...first.keys()].map((entry) => ({ source: entry.source, entry: entry.specifier, isMapped: true })),
+          {
+            isNoting: report !== undefined,
+            read: () => {
+              const names = mentionsOf(sources.filter((source) => !writers.has(source)));
+
+              for (const sheet of before?.sheets ?? []) {
+                mentionsIn(sheet, names);
+              }
+
+              return names;
+            },
+          },
         );
-
-        for (const sheet of before?.sheets ?? []) {
-          mentionsIn(sheet, names);
-        }
-
-        const { sheets, dropped } = claims.isMentioning
-          ? dropUnreferenced(written, names, scan.patterns(), setup.kinds, positions)
-          : { sheets: written, dropped: [] };
 
         if (report !== undefined) {
           await writeReportOrFail(
             path.resolve(cwd, report),
-            reportOf([...(before?.selectors ?? []), ...selectors], [...(before?.dropped ?? []), ...dropped]),
+            engine.report([before?.selectors ?? new Map(), selectors], [...(before?.dropped ?? []), ...unreferenced]),
           );
         }
         for (const [index, [entry, nodes]] of [...first].entries()) {
           const read = reads.get(entry);
-          const map = positions[index];
-          const sheet = postcss.parse(sheets[index]!, { from: nodes[0]!.source?.input.file });
+          const { css, positions: map } = outputs[index]!;
+          const sheet = postcss.parse(css, { from: nodes[0]!.source?.input.file });
 
           sheet.walk((node) => {
             if (read !== undefined) {
@@ -344,7 +328,7 @@ export const frisket = (config?: Config): Plugin => {
       handedOver.set(root, root.toString());
 
       const setup = await ready();
-      const { sources, kinds, report, claims, replaced, own } = setup;
+      const { sources, report, replaced, own } = setup;
 
       if (setup.isUnsourced && sources.length === 0) {
         warnOnce(
@@ -379,84 +363,68 @@ export const frisket = (config?: Config): Plugin => {
       }
       assertReplaceable(imports, matched);
       await oneAtATime(async () => {
+        const { engine } = setup;
+
         // A plain stylesheet may have changed since the run before, and with it the classes it claims.
-        await loadOrFail(() => loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" })));
+        await loadOrFail(() => engine.load(warnTo(result)));
         loaded.add(root);
         /* The stylesheet being processed is trimmed as PostCSS hands it over,
            with what earlier plugins changed, rather than as the file reads. */
         const read = self === undefined ? undefined : originsOf(root, postcss.stringify);
 
         if (self !== undefined) {
-          await loadOrFail(() => stylesheetOf(self)!.load(sources, undefined, read!.text));
+          await loadOrFail(() => engine.update(self, { text: read!.text }));
         }
-        claims.forget();
 
         const cwd = process.cwd();
         const scan = await scanned(setup);
 
-        const classes = claims.split(scan.classes(), scan.patterns(), scan.modules());
-        const found = foundIn(scan.names(), scan.patterns(), scan.inside());
-
-        for (const notice of builtNotices(scan.built(), sources, classes, scan.inside(), cwd)) {
+        engine.use(usageOf(scan));
+        for (const notice of engine.notices(cwd)) {
           warnOnce(result, notice);
-        }
-
-        const written: string[] = [];
-        const positions = matched.map(({ match }) => stylesheetOf(match.source)?.positions());
-        const ownMap = self === undefined ? undefined : stylesheetOf(self)!.positions();
-        const selectors: DroppedSelector[] = [];
-        const onDropOf = (source: Source) => (report === undefined ? undefined : collectInto(selectors, source.name));
-
-        if (self !== undefined) {
-          // Its own relative paths already start from where it is.
-          written.push(await cssOf(self, classes.get(self)!, found, undefined, onDropOf(self), ownMap));
-        }
-        for (const [index, { match }] of matched.entries()) {
-          const map = positions[index];
-          // oxlint-disable-next-line no-await-in-loop -- one import at a time, so a failure names the first that failed
-          const css = await cssOf(
-            match.source,
-            classes.get(match.source)!,
-            found,
-            match.specifier,
-            onDropOf(match.source),
-            map,
-          );
-
-          written.push(
-            match.file === undefined || from === undefined ? css : rebase(css, match.file, from, map?.pass()),
-          );
-        }
-        for (const source of appended) {
-          // oxlint-disable-next-line no-await-in-loop -- as above
-          written.push(await cssOf(source, classes.get(source)!, found, undefined, onDropOf(source)));
         }
 
         /* Judged together, so a custom property one source declares and another reads stays,
            with what each listed stylesheet this run does not write mentions. */
         const writtenHere = new Set([self, ...matched.map(({ match }) => match.source)]);
-        const { sheets, dropped } = claims.isMentioning
-          ? dropUnreferenced(
-              written,
-              withMentionsOf(
-                sources.filter((source) => !writtenHere.has(source)),
-                scan.names(),
-              ),
-              scan.patterns(),
-              kinds,
-              self === undefined ? positions : [ownMap, ...positions],
-            )
-          : { sheets: written, dropped: [] };
+        const {
+          outputs,
+          selectors,
+          unreferenced,
+          report: written,
+        } = await engine.emit(
+          [
+            // Its own relative paths already start from where it is.
+            ...(self === undefined ? [] : [{ source: self, isMapped: true }]),
+            ...matched.map(({ match }) => ({
+              source: match.source,
+              entry: match.specifier,
+              isMapped: true,
+              ...(match.file === undefined || from === undefined ? {} : { rebase: { from: match.file, to: from } }),
+            })),
+            ...appended.map((source) => ({ source })),
+          ],
+          {
+            isNoting: report !== undefined,
+            read: () => mentionsOf(sources.filter((source) => !writtenHere.has(source))),
+          },
+        );
 
         if (report !== undefined) {
-          await writeReportOrFail(path.resolve(cwd, report), reportOf(selectors, dropped));
+          await writeReportOrFail(path.resolve(cwd, report), written);
         }
-        wroteIn.set(root, { entries: new Set(matched.map(({ match }) => match)), sheets, selectors, dropped });
+        wroteIn.set(root, {
+          entries: new Set(matched.map(({ match }) => match)),
+          sheets: outputs.map(({ css }) => css),
+          selectors,
+          dropped: unreferenced,
+        });
 
-        let rest = sheets;
+        let rest = outputs;
 
         if (self !== undefined) {
-          const sheet = postcss.parse(rest[0]!, { from });
+          const { css, positions: ownMap } = rest[0]!;
+          const sheet = postcss.parse(css, { from });
 
           // Each node keeps the source of the node it came from, in the file or from an earlier plugin.
           sheet.walk((node) => {
@@ -473,8 +441,8 @@ export const frisket = (config?: Config): Plugin => {
           ? matched
           : matchesIn(importsOf(root))
         ).entries()) {
-          const sheet = postcss.parse(rest[index]!, { from });
-          const map = positions[index];
+          const { css, positions: map } = rest[index]!;
+          const sheet = postcss.parse(css, { from });
 
           trimmedInputs.add(sheet.source!.input);
           if (map) {
@@ -509,7 +477,7 @@ export const frisket = (config?: Config): Plugin => {
             ?.append(sheet.nodes);
           imported.rule.replaceWith(blocks[0] ?? sheet.nodes);
         }
-        for (const css of rest.slice(matched.length)) {
+        for (const { css } of rest.slice(matched.length)) {
           const sheet = postcss.parse(css, { from });
 
           trimmedInputs.add(sheet.source!.input);
@@ -574,8 +542,7 @@ export const frisket = (config?: Config): Plugin => {
         expanded = await oneAtATime(async () => {
           // A run that only composes loaded nothing, and a plain stylesheet may have changed since the run before.
           if (!loaded.has(root)) {
-            await loadOrFail(() => loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" })));
-            setup.claims.forget();
+            await loadOrFail(() => setup.engine.load(warnTo(result)));
           }
 
           // The composed classes under a variant the project names, read only when a source gives variants.
@@ -660,11 +627,13 @@ function endShiftOf(postcss: Postcss): number {
   return postcss.parse(probe).first!.source!.end!.offset - (probe.length - 1);
 }
 
-/* `names`, with what each plain stylesheet among `sources` mentions, as this
-   run read it, for `dropUnreferenced`: a bundler processes a listed stylesheet
-   in a run of its own, so what it reads stays. A compiled one's own file is
-   read by the scan already. */
-function withMentionsOf(sources: readonly Source[], names: Set<string>): Set<string> {
+/* What each plain stylesheet among `sources` mentions, as this run read it,
+   for `dropUnreferenced`: a bundler processes a listed stylesheet in a run of
+   its own, so what it reads stays. A compiled one's own file is read by the
+   scan already. */
+function mentionsOf(sources: readonly Source[]): Set<string> {
+  const names = new Set<string>();
+
   for (const source of sources) {
     const sheet = stylesheetOf(source);
 
@@ -674,6 +643,16 @@ function withMentionsOf(sources: readonly Source[], names: Set<string>): Set<str
   }
 
   return names;
+}
+
+// What the project uses, as the scan read it, for the engine.
+function usageOf(scan: ProjectScan): Usage {
+  return { classes: scan.classes(), names: scan.names(), modules: scan.modules(), built: scan.built() };
+}
+
+// The notices of loading the sources' stylesheets, as warnings of the stylesheet processed.
+function warnTo(result: Result): (notice: string) => void {
+  return (notice) => result.warn(notice, { plugin: "frisket" });
 }
 
 // The config file's setup, failing as the plugin does.
@@ -694,10 +673,8 @@ interface Setup {
   sources: readonly Source[];
   content: readonly string[];
   keep: ReturnType<typeof readOptions>["keep"];
-  // The kinds `dropUnreferenced` drops; none when it is off.
-  kinds: ReadonlySet<UnreferencedKind>;
   report: string | undefined;
-  claims: Claims;
+  engine: Engine;
   replaced: Replaced[];
   own: Source[];
   // No sources given, so the project's own stylesheets stand in for them.
@@ -714,15 +691,8 @@ function setupOf(config: Config): Setup {
     sources,
     content,
     keep,
-    kinds,
     report,
-    claims: new Claims(sources, {
-      isMentioning: kinds.size > 0,
-      languages,
-      kept: keep.classes,
-      paths: path,
-      realPath: realPathOf,
-    }),
+    engine: new Engine({ sources, keep, kinds, languages, host: NODE_HOST }),
     replaced: sources.flatMap((source) =>
       "replaces" in source.delivery
         ? source.delivery.replaces.map((specifier) => {
