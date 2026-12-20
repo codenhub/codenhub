@@ -75,6 +75,11 @@ export interface ScriptCommandOptions {
    * of them than the pool has workers.
    */
   workerPool?: WorkerPool;
+  /**
+   * Runs the package scripts, but not the builds before them, under a lock, such as the one that
+   * keeps browser suites to one run per machine.
+   */
+  exclusive?<T>(root: string, work: () => Promise<T>): Promise<T>;
 }
 
 function withWorkerCount(spec: CommandSpec, variable: string, count: number): CommandSpec {
@@ -589,7 +594,12 @@ async function runScriptCommand(
   // Builds run at the requested width; only the script itself draws on the pool.
   const runBatch = async (): Promise<SummaryRow[]> =>
     runPackageBatch(context, script, runs, { ...settings, concurrency: share.concurrency });
-  const rows = script === BUILD_SCRIPT ? await withBuildLock(root, runBatch) : await runBatch();
+  const rows =
+    script === BUILD_SCRIPT
+      ? await withBuildLock(root, runBatch)
+      : options.exclusive === undefined
+        ? await runBatch()
+        : await options.exclusive(root, runBatch);
   const hasFailure = rows.some(({ status }) => status === "failed" || status === "timed-out");
 
   reporter.blank();
