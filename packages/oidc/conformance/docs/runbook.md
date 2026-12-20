@@ -1,12 +1,12 @@
 ---
 status: DRAFT
-last_updated: 2026-11-26
+last_updated: 2026-12-20
 scope: How to deploy packages/oidc/conformance, run the OpenID conformance suite's Basic OP and Config OP plans against it and its Basic RP and Config RP plans against the client, read the results, and record them.
 ---
 
 # Conformance host runbook
 
-`packages/oidc/conformance` is a Cloudflare Worker that serves `@codenhub/oidc` for the [OpenID Foundation's conformance suite](https://www.certification.openid.net). The plans need an OpenID Provider reachable from the suite's runner, and `packages/oidc/docs/internal/roadmap.md` ("The OpenID conformance suite") and `packages/oidc/docs/internal/scope.md` decisions 30, 39 and 52 say why the run is the 0.1 criterion. Nothing here is deployed by the repository: the maintainer runs the steps below, because a deploy is outward-facing. The client's RP plans need no deploy; [The client's RP plans](#the-clients-rp-plans) runs them from any machine.
+`packages/oidc/conformance` is a Cloudflare Worker that serves `@codenhub/oidc` for the [OpenID Foundation's conformance suite](https://www.certification.openid.net). The plans need an OpenID Provider reachable from the suite's runner; `packages/oidc/docs/internal/roadmap.md` records the current results. Nothing here is deployed by the repository: the maintainer runs the steps below, because a deploy is outward-facing. The client's RP plans need no deploy; [The client's RP plans](#the-clients-rp-plans) runs them from any machine.
 
 ## What the host is
 
@@ -130,24 +130,24 @@ The `browser` section lets the suite's own headless browser drive every module, 
 - **Login.** The browser signs in on `/login`. On the second login of `oidcc-prompt-login` and `oidcc-max-age-1`, it first hands the page to the suite as their screenshot. On every other login there is no screenshot to give, and `-optional` skips it.
 - **Verify Complete.** The suite's callback page ends the module.
 
-Create the plan with the alias in the configuration, then run every module, one at a time: starting a module while another with the same alias still runs interrupts the first. The suite's API runs a module with `POST /api/runner?test=<module>&plan=<planId>&variant=<the module's variant from GET /api/plan/<planId>>` and a token from the suite's Tokens page, which is how the first run was driven.
+Create the plan with the alias in the configuration, then run every module, one at a time: starting a module while another with the same alias still runs interrupts the first. The suite's API runs a module with `POST /api/runner?test=<module>&plan=<planId>&variant=<the module's variant from GET /api/plan/<planId>>` and a token from the suite's Tokens page.
 
 The Basic OP plan has modules that wait 30 seconds or more (`oidcc-codereuse-30seconds`, `oidcc-max-age-1`). Do not redeploy during a run.
 
 ## What to expect
 
-What the first run, on 2026-11-26, showed. A result other than these is a finding: copy the module name, the log URL, and the host's `wrangler tail` lines.
+A result other than these is a finding: copy the module name, the log URL, and the host's `wrangler tail` lines.
 
-| Module                                                                                  | Result  | Why                                                                                                                                                                                                                                                                |
-| --------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `oidcc-ensure-request-without-nonce-succeeds-for-code-flow`                             | FAILED  | The request sends neither PKCE nor a `nonce`. The provider refuses it with `invalid_request` for a client with `requirePkce: false` (scope.md decision 52). See the argument below.                                                                                |
-| `oidcc-prompt-login`, `oidcc-max-age-1`                                                 | REVIEW  | The browser hands the suite the second login page; a reviewer checks it.                                                                                                                                                                                           |
-| `oidcc-ensure-registered-redirect-uri`, `oidcc-ensure-request-object-with-redirect-uri` | REVIEW  | The browser hands the suite the provider's error page for the unregistered redirect URI; a reviewer checks it.                                                                                                                                                     |
-| `oidcc-userinfo-post-body`                                                              | WARNING | The provider reads the userinfo access token only from the `Authorization` header and answers `401` for one in the body. RFC 6750 §2.2 makes the body method optional, and the suite warns.                                                                        |
-| `oidcc-ensure-request-with-acr-values-succeeds`                                         | WARNING | The ID token has no `acr`, which the module says a provider SHOULD return when `acr_values` was sent. The provider writes the `acr` the app passes to `completeAuthorization`, and this host passes none, because its one-button login reaches no assurance level. |
-| `oidcc-claims-essential`                                                                | WARNING | It asks for `name` with the `claims` parameter and scope `openid` alone. Discovery says `claims_parameter_supported` is `false`, so userinfo releases only what the scopes release.                                                                                |
-| `oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported`          | SKIPPED | The provider answers `request_not_supported`, which the suite accepts and skips on.                                                                                                                                                                                |
-| Every other Basic OP module (26) and the Config OP plan                                 | PASSED  |                                                                                                                                                                                                                                                                    |
+| Module                                                                                  | Result  | Why                                                                                                                               |
+| --------------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `oidcc-ensure-request-without-nonce-succeeds-for-code-flow`                             | FAILED  | It sends neither PKCE nor a `nonce`, which a `requirePkce: false` client must not (scope.md decision 52). See the argument below. |
+| `oidcc-prompt-login`, `oidcc-max-age-1`                                                 | REVIEW  | A reviewer checks the second login page's screenshot.                                                                             |
+| `oidcc-ensure-registered-redirect-uri`, `oidcc-ensure-request-object-with-redirect-uri` | REVIEW  | A reviewer checks the provider's error page for the unregistered redirect URI.                                                    |
+| `oidcc-userinfo-post-body`                                                              | WARNING | Userinfo reads the token only from the `Authorization` header; RFC 6750 §2.2 makes the body method optional.                      |
+| `oidcc-ensure-request-with-acr-values-succeeds`                                         | WARNING | No `acr` in the ID token: this host's one-button login passes none to `completeAuthorization`.                                    |
+| `oidcc-claims-essential`                                                                | WARNING | It uses the `claims` parameter, which discovery says is unsupported, so userinfo releases only what the scopes release.           |
+| `oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported`          | SKIPPED | The provider answers `request_not_supported`.                                                                                     |
+| Every other Basic OP module and the Config OP plan                                      | PASSED  |                                                                                                                                   |
 
 ### The argument for `oidcc-ensure-request-without-nonce-succeeds-for-code-flow`
 
@@ -174,7 +174,7 @@ The plans are `oidcc-client-basic-certification-test-plan` with `client_registra
 
 ### What to expect from the RP plans
 
-What the first run, on 2026-11-27, showed. In a module that sends a token the client must refuse, the suite passes it when the client calls nothing after the token endpoint; the client's issue in the script's output is what shows it refused for the right reason.
+In a module that sends a token the client must refuse, the suite passes it when the client calls nothing after the token endpoint; the client's issue in the script's output is what shows it refused for the right reason.
 
 | Module                                                           | Result  | The client's outcome                                                                                                                                                                           |
 | ---------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -195,6 +195,5 @@ What the first run, on 2026-11-27, showed. In a module that sends a token the cl
 For each plan, after the last module ends:
 
 1. Note the plan's URL, the date, the `@codenhub/oidc` version and commit the host was built from, and each module's result. The suite's "Publish" and log-export buttons make the evidence a link and a file.
-2. Edit `packages/oidc/docs/internal/roadmap.md`, "The OpenID conformance suite": state which plans ran and which modules did not pass, each with its cause and whether it is a provider fix or an argued exception. Keep the PKCE paragraph, and replace the Notes bullet about `oidcc-userinfo-post-body` with what the run showed.
-3. A module that fails for a reason the host cannot fix is a provider defect: file it as `CONTRIBUTING.md` describes, and do not work around it in the host. A decision it changes goes in `scope.md`, as a new decision that names the one it reverses.
-4. When the provider's plans pass or fail only the modules argued above, and the RP plans pass or skip only `alg: none`, the 0.1 criterion of decision 39 is met, and the roadmap item can leave the list of work to do.
+2. When the outcome differs from "What to expect", update those tables and the conformance line of `packages/oidc/docs/internal/roadmap.md`.
+3. A module that fails for a reason the host cannot fix is a provider defect: file it as `CONTRIBUTING.md` describes, and do not work around it in the host. A decision it changes is edited in `scope.md`, naming what the decision did not weigh.
