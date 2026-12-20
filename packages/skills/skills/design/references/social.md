@@ -9,6 +9,7 @@
 - Text Over Images
 - Carousels
 - Series And Templates
+- Text In Video And Motion
 - Rendering
 - Social Failures
 - Checking A Post
@@ -78,6 +79,16 @@ A carousel is a sequence read by swiping. The first slide decides whether anyone
 ## Series And Templates
 
 When the work is a template or a recurring series, such as a weekly schedule, a quote, or a product announcement, design the system: which parts are fixed, which change, and the longest and shortest content each slot must hold. Test it with the real extremes, such as the longest class name, a week with one class and a week with twelve, before calling it done. Seen together on a profile grid, the posts should read as one account through fixed placement, type, and a small palette, while each post differs in its focal element.
+
+## Text In Video And Motion
+
+- **Size for the smallest view.** A social image is judged as a feed thumbnail on a phone; a video frame on a phone held at arm's length. Text must stay readable with the image shrunk to about a quarter of its width. That usually means few words, large and heavy.
+- **Few words per frame or slide.** One idea per frame. A headline over about seven words becomes a paragraph nobody reads in time.
+- **Reading time.** After text has fully arrived, hold it for the longer of 1 second plus about 0.3 seconds per word, or about 15 characters per second, so long words and identifiers get their time. Viewers read slower in motion than on a page.
+- **Survive compression and motion.** Heavier weights and large x-heights hold up; hairline strokes, fine serifs, and small text shimmer, blur, and break up in compressed video.
+- **Legibility over busy footage.** Put text where the background is calm, or behind a solid or semi-opaque band. Do not add a glow or heavy outline.
+- **Safe zones.** Vertical-video platforms cover the frame with the account name at the top, the caption and sound at the bottom, and a column of action buttons on the right. Keep text and faces clear of the margins under Canvas, scaled in proportion at other resolutions. These are working margins, not platform specifications; when the target platform publishes a safe-zone template, such as for ads, use it instead.
+- **Animate readable units.** Animate whole words or lines that are meant to be read. Letter-by-letter animation is for short titles where the motion itself is the point.
 
 ## Rendering
 
