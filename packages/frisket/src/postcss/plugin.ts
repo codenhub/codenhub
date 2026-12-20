@@ -19,12 +19,12 @@ import { expandCompose, hasCompose } from "../compose.ts";
 import { loadConfig } from "../config.ts";
 import { splitContent } from "../content.ts";
 import { blocksOf } from "../core/conditions.ts";
-import { Engine, type Usage } from "../core/engine.ts";
+import { Engine } from "../core/engine.ts";
 import { COMPILED_NAME } from "../core/files.ts";
 import { NODE_HOST } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
-import { claimedBy, globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
+import { globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
 import { Edits, type Positions } from "../positions.ts";
 import { fileOf, NODE_PATHS } from "../rebase.ts";
 import { type DroppedSelector, type Report, writeReport } from "../report.ts";
@@ -111,7 +111,7 @@ export const frisket = (config?: Config): Plugin => {
         }),
       };
     }
-    await kept.scan.scanAll({ isStartup: true, claimed: claimedBy(setup.sources) });
+    await kept.scan.scanAll({ isStartup: true });
 
     return kept.scan;
   };
@@ -271,7 +271,7 @@ export const frisket = (config?: Config): Plugin => {
 
         const cwd = process.cwd();
 
-        engine.use(usageOf(scan));
+        engine.use(scan.usage());
         for (const notice of engine.notices(cwd)) {
           warnOnce(result, notice);
         }
@@ -402,7 +402,7 @@ export const frisket = (config?: Config): Plugin => {
         const cwd = process.cwd();
         const scan = await scanned(setup);
 
-        engine.use(usageOf(scan));
+        engine.use(scan.usage());
         for (const notice of engine.notices(cwd)) {
           warnOnce(result, notice);
         }
@@ -674,11 +674,6 @@ function mentionsOf(sources: readonly Source[]): Set<string> {
   }
 
   return names;
-}
-
-// What the project uses, as the scan read it, for the engine.
-function usageOf(scan: ProjectScan): Usage {
-  return { classes: scan.classes(), names: scan.names(), modules: scan.modules(), built: scan.built() };
 }
 
 // The notices of loading the sources' stylesheets, as warnings of the stylesheet processed.

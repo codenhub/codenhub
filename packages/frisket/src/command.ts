@@ -18,6 +18,7 @@ import { assetsFolderOf, copyAssets } from "./assets.ts";
 import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check.ts";
 import {
   ask,
+  type Candidates,
   checkConfig,
   checkContent,
   checkOptions,
@@ -35,11 +36,13 @@ import {
   COMPILES_NOTHING,
   type Content,
   type CopyAssets,
+  type FileContent,
   type ScanOptions as CoreScanOptions,
   scanProject,
 } from "./core/build.ts";
 import { PREPROCESSED, STYLESHEET } from "./core/files.ts";
 import { stylesheetsReached } from "./core/place.ts";
+import { Reads } from "./core/reads.ts";
 import { NODE_HOST, realPathOf } from "./host.ts";
 import { fileOfHref, stylesheetHrefs } from "./links.ts";
 import { minify } from "./minify.ts";
@@ -55,6 +58,7 @@ import {
   type Source,
   stylesheetOf,
 } from "./source.ts";
+import { stampOf } from "./stamp.ts";
 import { eachSelector, parse } from "./tree.ts";
 import { kindsOf } from "./unreferenced.ts";
 import { folderOf, isSame, watch } from "./watch.ts";
@@ -179,33 +183,34 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   }
 }
 
-// Builds each config, returning the files each one's bundle read.
+// Builds each config, returning the files each one's bundle read, with what a watch keeps of each one's read, when it keeps one.
 async function buildAndTell(
   options: CommandOptions,
   { entries, read }: Entries,
   io: CliIo,
+  readsOf?: (entry: Entry) => Reads,
 ): Promise<(readonly string[])[]> {
   const bundled: (readonly string[])[] = [];
 
   for (const entry of entries) {
     // oxlint-disable-next-line no-await-in-loop -- one config at a time, so its lines stay together and a failure stops the rest
-    bundled.push(await buildEntryAndTell(options, entry, io, read));
+    bundled.push(await buildEntryAndTell(options, entry, io, { read, reads: readsOf?.(entry) }));
   }
 
   return bundled;
 }
 
-/* Builds one config, from `read` when given, returning the files its bundle
-   read or copied, with its stylesheets, which a config that lists no sources
-   finds anew each build. */
+/* Builds one config, from `scan.read` when given, returning the files its
+   bundle read or copied, with its stylesheets, which a config that lists no
+   sources finds anew each build. */
 async function buildEntryAndTell(
   options: CommandOptions,
   entry: Entry,
   io: CliIo,
-  read?: readonly Content[],
+  scan: Pick<ScanOptions, "read" | "reads"> = {},
 ): Promise<readonly string[]> {
   const { output, report, notices, kept, bundled } = await within(entry, () =>
-    buildFile(optionsFor(options, entry), entry.config, io, read),
+    buildFile(optionsFor(options, entry), entry.config, io, scan),
   );
   const { size } = await fs.stat(output);
 
@@ -249,6 +254,19 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
   const readBy = (index: number): string[] =>
     builtBy(index).flatMap((each) => [...stylesheetFiles(entries[each]!.config), ...bundled[each]!]);
   const tell = (error: unknown): void => io.stderr(`${BIN}: ${error instanceof Error ? error.message : String(error)}`);
+  // What each config's last build read, by the config and its output, so a build again reads only the files changed since.
+  const reads = new Map<string, Reads>();
+  const readsOf = (entry: Entry): Reads => {
+    const key = JSON.stringify([entry.label, entry.output ?? options.output ?? entry.config.output]);
+    let kept = reads.get(key);
+
+    if (kept === undefined) {
+      kept = new Reads();
+      reads.set(key, kept);
+    }
+
+    return kept;
+  };
   // The configs again, as the first build loaded them, with their stylesheets read afresh, and the project read once.
   const buildAgain = async (indexes: readonly number[]): Promise<void> => {
     let again: Entries;
@@ -270,7 +288,7 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
 
       try {
         // oxlint-disable-next-line no-await-in-loop -- one stylesheet at a time, so its lines stay together
-        bundled[index] = await buildEntryAndTell(options, entry, io, again.read);
+        bundled[index] = await buildEntryAndTell(options, entry, io, { read: again.read, reads: readsOf(entry) });
       } catch (error) {
         tell(error);
       }
@@ -299,7 +317,7 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
         builtBy(index).flatMap((each) => stylesheetFiles(entries[each]!.config).map((file) => path.dirname(file))),
       );
     }
-    bundled = await buildAndTell(options, first, io);
+    bundled = await buildAndTell(options, first, io, readsOf);
   } catch (error) {
     for (const watching of watches) {
       watching.close();
@@ -454,8 +472,8 @@ function entriesOf(configs: Configs, options: CommandOptions, io: CliIo): Entrie
   }
 
   const { config, label } = configs.linked;
-  const read = [
-    ...fromDisk({
+  const read = textsOf(
+    fromDisk({
       entries: [...(config.content ?? []), ...options.content],
       files: [],
       cwd: io.cwd,
@@ -464,7 +482,7 @@ function entriesOf(configs: Configs, options: CommandOptions, io: CliIo): Entrie
       walk: walkOf(config, reportOf(options, config, io.cwd)),
       nodeVersion: io.nodeVersion,
     }).contents(),
-  ];
+  );
   const folder = options.output ?? config.output?.trim();
   const { found, inside } = stylesheetsLinked(config, read, io, folder);
 
@@ -832,7 +850,7 @@ async function buildFile(
   options: CommandOptions,
   config: CheckedConfig,
   io: CliIo,
-  read?: readonly Content[],
+  { read, reads }: Pick<ScanOptions, "read" | "reads"> = {},
 ): Promise<{
   output: string;
   report: { file: string; summary: string } | undefined;
@@ -870,6 +888,7 @@ async function buildFile(
     entries,
     files: [],
     read,
+    reads,
     cwd: io.cwd,
     output: resolved,
     given,
@@ -1106,6 +1125,8 @@ interface ScanOptions {
   files: readonly { file: string; text: string }[];
   /** The project as one read found it, read in place of the entries and the walk, but for the output. */
   read?: readonly Content[];
+  /** What the last build of the same config read, for a watch, which this build reuses and replaces. */
+  reads?: Reads;
   cwd: string;
   /** The output, resolved, which is never read, or nothing when there is none. */
   output: string | undefined;
@@ -1136,11 +1157,12 @@ function reportOf(options: CommandOptions, config: CheckedConfig, cwd: string): 
 /* The shared scan's options for files on disk: the content entries, read one
    file at a time, then the files held in memory. */
 function fromDisk(options: ScanOptions): CoreScanOptions {
-  const { entries, files, read, cwd, output, given, walk } = options;
+  const { entries, files, read, reads, cwd, output, given, walk } = options;
 
   return {
     cwd,
     host: NODE_HOST,
+    reads,
     contents: () => {
       if (read !== undefined) {
         return output === undefined ? read : read.filter(({ file }) => !isOutput(file, output));
@@ -1157,9 +1179,12 @@ function fromDisk(options: ScanOptions): CoreScanOptions {
       }
       assertNoFolder(exclude, cwd);
 
+      // Stamped only for a watch, which reuses what a file showed while its stamp holds.
+      const startedAt = reads === undefined ? undefined : Date.now();
+
       return isEmpty && walk !== undefined
-        ? walkedContent(cwd, exclude, [output, walk.report], walk.isMentioning)
-        : contentOf({ include, exclude }, files, cwd, output, given);
+        ? walkedContent({ cwd, exclude, written: [output, walk.report], isMentioning: walk.isMentioning, startedAt })
+        : contentOf({ include, exclude }, files, { cwd, output, given, startedAt });
     },
   };
 }
@@ -1222,12 +1247,19 @@ function isFile(file: string): boolean {
    every file under the working directory but what `.gitignore` leaves out,
    `node_modules`, `.git`, stylesheets, which are read only for what they
    mention, binaries, a `!` entry's files, and what the build writes. */
-function* walkedContent(
-  cwd: string,
-  exclude: readonly string[],
-  written: readonly (string | undefined)[],
-  isMentioning: boolean,
-): Generator<{ file: string; text: string }, void, undefined> {
+function* walkedContent({
+  cwd,
+  exclude,
+  written,
+  isMentioning,
+  startedAt,
+}: {
+  cwd: string;
+  exclude: readonly string[];
+  written: readonly (string | undefined)[];
+  isMentioning: boolean;
+  startedAt: number | undefined;
+}): Generator<FileContent, void, undefined> {
   const root = NODE_HOST.realPath(cwd);
   const skipped = new Set(written.flatMap((file) => (file === undefined ? [] : [NODE_HOST.realPath(file)])));
   let file = root;
@@ -1242,20 +1274,59 @@ function* walkedContent(
       ) {
         continue;
       }
-      for (const text of readFiles([file], { failOnUnreadable: true })) {
-        yield { file, text };
-      }
+
+      const walked = file;
+
+      yield onDisk(walked, startedAt, () => {
+        try {
+          return readOne(walked);
+        } catch (error) {
+          throw unreadableIn(root, walked, error);
+        }
+      });
     }
   } catch (error) {
-    const unreadable = error instanceof UnreadablePathError ? error : undefined;
-    const cause = unreadable?.cause ?? error;
-    const { code } = cause as { code?: unknown };
-
-    throw new Error(
-      `cannot read "${path.relative(root, unreadable?.path ?? file)}"${typeof code === "string" ? ` (${code})` : ""}; fix its permissions or ${unreadable?.isIgnoreFile === true ? "remove it" : "add it to .gitignore"}.`,
-      { cause },
-    );
+    throw unreadableIn(root, file, error);
   }
+}
+
+// A file the walk cannot read, or one it found and cannot read, in the command's words.
+function unreadableIn(root: string, file: string, error: unknown): Error {
+  const unreadable = error instanceof UnreadablePathError ? error : undefined;
+  const cause = unreadable?.cause ?? error;
+  const { code } = cause as { code?: unknown };
+
+  return new Error(
+    `cannot read "${path.relative(root, unreadable?.path ?? file)}"${typeof code === "string" ? ` (${code})` : ""}; fix its permissions or ${unreadable?.isIgnoreFile === true ? "remove it" : "add it to .gitignore"}.`,
+    { cause },
+  );
+}
+
+// A file on disk, stamped when a watch's scan started at `startedAt`, read when the scan asks for it.
+function onDisk(file: string, startedAt: number | undefined, read: () => string | undefined): FileContent {
+  return { file, stamp: startedAt === undefined ? undefined : stampOf(file, startedAt), read };
+}
+
+// A file's text, decoded as the scanner decodes content, or nothing when it is gone.
+function readOne(file: string, cwd?: string): string | undefined {
+  for (const text of readFiles([file], { cwd, failOnUnreadable: true })) {
+    return text;
+  }
+
+  return undefined;
+}
+
+// The files with their text, each on disk read now.
+function textsOf(contents: Iterable<Content | FileContent>): Content[] {
+  return [...contents].flatMap((content) => {
+    if ("text" in content) {
+      return [content];
+    }
+
+    const text = content.read();
+
+    return text === undefined ? [] : [{ file: content.file, text }];
+  });
 }
 
 /* Whether a change to `file` starts no build when the command reads the
@@ -1308,14 +1379,7 @@ async function explainQuery(
   assertNodeVersion(io.nodeVersion);
 
   const given = options.output ?? config.output?.trim();
-  const shown: FileShown[] = [];
-  // Whether the query is a class no source claims, which the scan does not look for, so each file is read for it again.
-  let isUnclaimed: boolean | undefined;
-  const unclaimed = (): boolean =>
-    (isUnclaimed ??=
-      query.kind === "name" &&
-      query.name.role === "class" &&
-      !config.sources.some((source) => ask(source, () => source.isClass(query.name.name))));
+  const found: [file: string, candidates: Candidates][] = [];
   const languages = languagesOf(config.languages ?? {}, "the config");
   const engine = await scanProject(
     config,
@@ -1329,14 +1393,18 @@ async function explainQuery(
       walk: walkOf(config, reportOf(options, config, io.cwd)),
       nodeVersion: io.nodeVersion,
     }),
-    async (file, text, seen) => {
-      shown.push({
-        file,
-        shown: seen,
-        showsUnclaimed: unclaimed() && (await showsUnclaimed(query, file, text, seen, languages)),
-      });
-    },
+    (file, candidates) => found.push([file, candidates]),
   );
+  // Whether the query is a class no source claims, which the scan does not look for, so each file's runs of text are read for it again.
+  const isUnclaimed =
+    query.kind === "name" &&
+    query.name.role === "class" &&
+    !config.sources.some((source) => ask(source, () => source.isClass(query.name.name)));
+  const shown: FileShown[] = found.map(([file, candidates]) => {
+    const seen = engine.claims.shown(file, candidates);
+
+    return { file, shown: seen, showsUnclaimed: isUnclaimed && showsUnclaimed(query, candidates, seen) };
+  });
   const sources: SourceOutcome[] = [];
   // A stylesheet as the command line or the config named it, relative to the folder the command runs in.
   const nameOf = (source: Source): string => {
@@ -1555,20 +1623,24 @@ function kindOf(stats: { isDirectory(): boolean; isFIFO(): boolean; isSocket(): 
 function* contentOf(
   entries: ContentEntries,
   files: readonly { file: string; text: string }[],
-  cwd: string,
-  output: string | undefined,
-  given: string | undefined,
-): Generator<{ file: string; text: string }, void, undefined> {
-  yield* readContent(entries, cwd, output, given);
+  read: ContentRead,
+): Generator<Content | FileContent, void, undefined> {
+  yield* readContent(entries, read);
   yield* files;
+}
+
+// How the content is read: from where, never the output, which messages name as given, and stamped for a watch from when.
+interface ContentRead {
+  readonly cwd: string;
+  readonly output: string | undefined;
+  readonly given: string | undefined;
+  readonly startedAt: number | undefined;
 }
 
 function* readContent(
   { include, exclude }: ContentEntries,
-  cwd: string,
-  output: string | undefined,
-  given: string | undefined,
-): Generator<{ file: string; text: string }, void, undefined> {
+  { cwd, output, given, startedAt }: ContentRead,
+): Generator<FileContent, void, undefined> {
   const files = new Set<string>();
 
   for (const entry of include) {
@@ -1606,9 +1678,7 @@ function* readContent(
 
   // One file at a time, each named, so its language picks its reader.
   for (const file of files) {
-    for (const text of readFiles([file], { cwd, failOnUnreadable: true })) {
-      yield { file, text };
-    }
+    yield onDisk(file, startedAt, () => readOne(file, cwd));
   }
 }
 

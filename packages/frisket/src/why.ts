@@ -7,10 +7,10 @@ import path from "node:path";
 import { readFiles } from "@codenhub/file-scanner";
 
 import { addBuilt, type Built, keepName } from "./built.ts";
-import { NOTHING, type Shown, shownByKeep } from "./claims.ts";
-import { findClasses } from "./classes.ts";
+import { type Candidates, NO_CANDIDATES, type Shown, shownByKeep } from "./claims.ts";
+import { findClasses, findTokenClasses } from "./classes.ts";
 import { camelCaseOf, type ModuleReads } from "./modules.ts";
-import { type LanguageTable, type Reading, readBuiltIn, readWith } from "./readers.ts";
+import { type LanguageTable, type Reading, readBuiltIn } from "./readers.ts";
 import type { DroppedSelector } from "./report.ts";
 import {
   ALWAYS,
@@ -122,24 +122,23 @@ export interface FileShown {
 }
 
 /**
- * Whether `text` shows `query`'s class where `shown`, what the scan found in it, does not hold it
- * because no source claims it. Only the queried class is added to what counts, so the file's
- * other words split as they did in the scan.
+ * Whether a file shows `query`'s class where `shown`, what the scan found in it once the sources
+ * claimed its words, does not hold it because no source claims it, from `candidates`, what the
+ * scan read in it. Only the queried class is added to what counts, so the file's other words
+ * split as they did in the scan.
  */
-export async function showsUnclaimed(
-  query: Query,
-  file: string,
-  text: string,
-  shown: Shown,
-  languages: LanguageTable,
-): Promise<boolean> {
-  if (query.kind !== "name" || query.name.role !== "class" || shown === NOTHING) {
+export function showsUnclaimed(query: Query, candidates: Candidates, shown: Shown): boolean {
+  if (query.kind !== "name" || query.name.role !== "class" || candidates === NO_CANDIDATES) {
     return false;
   }
 
   const { name } = query.name;
+  const known: ClassSet = { has: (word) => word === name || shown.classes.has(word) };
 
-  return !shown.classes.has(name) && showsIn(await readWith(languages, file, text), query.name, shown.classes);
+  return (
+    !shown.classes.has(name) &&
+    [...candidates.tokens].some((token) => [...findTokenClasses(token, known)].includes(name))
+  );
 }
 
 // Whether `reading` shows `name` in its role, a class counting when it is `name` or among `classes`.

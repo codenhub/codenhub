@@ -5,7 +5,7 @@ import { waitUntilWritten } from "@codenhub/file-scanner";
 import type { RemovedSelector } from "../check.ts";
 import type { Engine, Target } from "../core/engine.ts";
 import { realPathOf } from "../host.ts";
-import { claimedBy, type FileEvent, type ProjectScan } from "../plugins/scan.ts";
+import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import type { Positions } from "../positions.ts";
 import { fileOf } from "../rebase.ts";
 import { type DroppedSelector, writeReport } from "../report.ts";
@@ -102,8 +102,6 @@ export class Builder {
   readonly #trimmed = new Map<Source, Trimmed>();
   // The listed sources each source's copies import, which reach the page wherever that source does.
   readonly #imported = new Map<Source, Set<Source>>();
-  // What the sources claimed when every file was last read, which decides the classes read from each.
-  #claimed: string | undefined;
 
   private constructor(options: BuilderOptions) {
     this.#options = options;
@@ -126,7 +124,7 @@ export class Builder {
     const builder = new Builder(options);
 
     await options.engine.load(options.warn);
-    await builder.#readAll(true);
+    await options.scan.scanAll({ isStartup: true });
     await builder.#write();
 
     return builder;
@@ -157,7 +155,7 @@ export class Builder {
         this.#writtenFor.delete(source);
       }
 
-      return this.#readIfClaimsChanged();
+      return this.#options.scan.reclaim();
     });
   }
 
@@ -176,37 +174,15 @@ export class Builder {
       this.#compiledText.set(source, css);
       this.#writtenFor.delete(source);
 
-      return this.#readIfClaimsChanged();
+      return this.#options.scan.reclaim();
     });
 
     return { trimmed: this.#trimmed.get(source)!, written };
   }
 
-  /* Whether reading every file again changed the classes or names, when what
-     the sources claim changed since the last read; a stylesheet edit that
-     leaves the classes it claims, as a new color, reads no file. */
-  async #readIfClaimsChanged(): Promise<boolean> {
-    if (claimedBy(this.#options.engine.sources) === this.#claimed) {
-      return false;
-    }
-
-    return this.#readAll(false);
-  }
-
-  /* Whether reading every file changed the classes or names. A file read before
-     under the same claims, whose stamp is the same, keeps what it showed. */
-  async #readAll(isStartup: boolean): Promise<boolean> {
-    const claimed = claimedBy(this.#options.engine.sources);
-    const isChanged = await this.#options.scan.scanAll({ isStartup, claimed });
-
-    this.#claimed = claimed;
-
-    return isChanged;
-  }
-
   // What reading the project again rewrote, which finds a file created where nothing watches.
   rescan(): Promise<Written> {
-    return this.#enqueue(() => this.#readAll(false));
+    return this.#enqueue(() => this.#options.scan.scanAll({ isStartup: false }));
   }
 
   // Every file the project's classes were read from.

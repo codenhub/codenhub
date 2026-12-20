@@ -1271,6 +1271,29 @@ describe("frisket/postcss: a run after another", () => {
     expect(read).toEqual([`<b class="btn card"></b>`]);
   });
 
+  it("reads again a file a source took for a copy of its own, which shows its classes once it is not one", async () => {
+    await writeFiles({ "a.html": `<b class="btn"></b>` });
+
+    let isCopy = true;
+    const source: Source = {
+      ...kit(),
+      isCopy: (text) => {
+        read.push(text);
+        return isCopy;
+      },
+    };
+    const { first, second } = await twice(
+      async () => {
+        isCopy = false;
+      },
+      { sources: [source] },
+    );
+
+    expect(first).toBe("");
+    expect(second).toBe(".btn{color:red}");
+    expect(read).toEqual([`<b class="btn"></b>`]);
+  });
+
   it("reads nothing again when no file changed", async () => {
     await writeFiles({ "a.html": `<b class="btn"></b>` });
 
@@ -1323,7 +1346,7 @@ describe("frisket/postcss: a run after another", () => {
     expect((await postcss([plugin]).process(input, { from })).css).toBe(`.widget{color:red}.badge{color:teal}`);
   });
 
-  it("reads no file again for a stylesheet edit that leaves its classes, and every file for one that adds a class", async () => {
+  it("reads no file again for a stylesheet edit, whether it leaves its classes or adds one a file shows", async () => {
     const page = `<p class="widget badge">Hi</p>`;
 
     await writeFiles({ "index.html": page, "src/vendor/widgets.css": ".widget{color:red}" });
@@ -1343,7 +1366,7 @@ describe("frisket/postcss: a run after another", () => {
     expect(await runAfter(".widget{color:teal}")).toBe(".widget{color:teal}");
     expect(read).toEqual([]);
     expect(await runAfter(".widget{color:teal}.badge{color:gray}")).toBe(".widget{color:teal}.badge{color:gray}");
-    expect(read).toEqual([page]);
+    expect(read).toEqual([]);
   });
 
   it("reads again a file changed close to the scan that read it, whose edit its time may not show", async () => {

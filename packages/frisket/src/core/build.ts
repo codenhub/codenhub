@@ -4,15 +4,14 @@
    from disk and the browser reads only what it is given. */
 
 import type { RemovedSelector } from "../check.ts";
-import { type Claims, HEAD, type Shown, shownByKeep } from "../claims.ts";
-import { addReads } from "../modules.ts";
+import { type Candidates, type Claims, HEAD, type Shown, shownByKeep, type Usage } from "../claims.ts";
 import { languagesOf } from "../readers.ts";
 import type { Kept } from "../savings.ts";
 import { format, parse } from "../tree.ts";
 import { kindsOf, mentionsIn } from "../unreferenced.ts";
-import { addBuilt, type Built } from "./built.ts";
-import { Engine, type Host, type Usage } from "./engine.ts";
+import { Engine, type Host } from "./engine.ts";
 import { type Bundled, bundle, place } from "./place.ts";
+import type { Reads } from "./reads.ts";
 import { rebase } from "./rebase.ts";
 import type { Report } from "./report.ts";
 import { type CheckedConfig, loadStylesheets, type Source, stylesheetOf } from "./stylesheet.ts";
@@ -36,16 +35,27 @@ export interface Content {
   readonly text: string;
 }
 
+/** A file on disk, read only when the scan's `reads` hold nothing for it under `stamp`. */
+export interface FileContent {
+  readonly file: string;
+  /** What the file's metadata says of its content, or nothing when a write may yet change it unseen. */
+  readonly stamp: string | undefined;
+  /** The file's text, or nothing when it is gone. */
+  readonly read: () => string | undefined;
+}
+
 export interface ScanOptions {
   /** The folder files are named relative to, in notices. */
   cwd: string;
   /** The files to read, asked for once the stylesheets are loaded, so a stylesheet's failure comes first. */
-  contents: () => Iterable<Content>;
+  contents: () => Iterable<Content | FileContent>;
   host: Host;
+  /** What the last scan of the same files found, which this scan reuses and replaces. */
+  reads?: Reads;
 }
 
-/** Told what each file a scan read showed, with its text. */
-export type OnFile = (file: string, text: string, shown: Shown) => void | Promise<void>;
+/** Told what each file a scan read showed, before any source is asked about a word. */
+export type OnFile = (file: string, candidates: Candidates) => void;
 
 /** Minifies the stylesheet, or returns it with the notice to report. */
 export type Minify = (css: string) => Promise<{ css: string; notice: string | undefined }>;
@@ -295,39 +305,44 @@ export async function scanProject(
     host: options.host,
   });
 
-  engine.use(await findUsed(engine.claims, contents, keep, onFile));
+  engine.use(await findUsed(engine.claims, { contents, keep, reads: options.reads, onFile }));
 
   return engine;
 }
 
 /* The classes each source claimed in the files, and the elements, ids, and
-   attributes they name. A
-   file that starts with this command's head, which an earlier build wrote, or
-   that a source takes for a copy of its own, names every class it holds, so it
-   is not read. */
-async function findUsed(claims: Claims, contents: Iterable<Content>, keep: Shown, onFile?: OnFile): Promise<Usage> {
-  const classes = new Set(keep.classes);
-  const names = new Set(keep.names);
-  const built: Built = new Map();
-  const modules = new Map<Source, Set<string> | "all">();
+   attributes they name, each run of class-role text claimed once however many
+   files hold it. A file that starts with this command's head, which an earlier
+   build wrote, or that a source takes for a copy of its own, names every class
+   it holds, so it is not read. */
+async function findUsed(
+  claims: Claims,
+  options: { contents: Iterable<Content | FileContent>; keep: Shown; reads?: Reads; onFile?: OnFile },
+): Promise<Usage> {
+  const { reads, onFile } = options;
+  const found: [file: string, stamp: string | undefined, candidates: Candidates][] = [];
 
-  // One file at a time, so a broad glob holds only the file being read and what was found so far.
-  for (const { file, text } of contents) {
-    // oxlint-disable-next-line no-await-in-loop -- one file at a time, as the loop reads them
-    const shown = await claims.read(file, text);
+  // One file at a time, so a broad glob holds only the text of the file being read.
+  for (const content of options.contents) {
+    const stamp = "stamp" in content ? content.stamp : undefined;
+    let candidates = reads?.reuse(content.file, stamp);
 
-    // oxlint-disable-next-line no-await-in-loop -- as above
-    await onFile?.(file, text, shown);
+    if (candidates === undefined) {
+      const text = "text" in content ? content.text : content.read();
 
-    for (const name of shown.classes) {
-      classes.add(name);
+      if (text === undefined) {
+        continue;
+      }
+      // oxlint-disable-next-line no-await-in-loop -- one file at a time, as the loop reads them
+      candidates = await claims.read(content.file, text);
     }
-    for (const name of shown.names) {
-      names.add(name);
-    }
-    addBuilt(built, file, shown.prefixes);
-    addReads(modules, shown.modules);
+    onFile?.(content.file, candidates);
+    found.push([content.file, stamp, candidates]);
   }
+  reads?.replace(found);
 
-  return { classes, names, modules, built };
+  return claims.usage(
+    found.map(([file, , candidates]) => [file, candidates] as const),
+    options.keep,
+  );
 }

@@ -6,12 +6,12 @@
    (packages/frisket/docs/internal/architecture.md#the-engine). */
 
 import type { RemovedSelector } from "../check.ts";
-import { askAsync, Claims, foundIn, type ModuleUses, type Shown } from "../claims.ts";
+import { askAsync, Claims, foundIn, type Shown, type Usage } from "../claims.ts";
 import type { Positions } from "../positions.ts";
 import { type LanguageTable, languagesOf } from "../readers.ts";
 import { type Found, lineAt, locate, missingFinder, type OnDrop, parseFile, serialize, trimFound } from "../tree.ts";
 import { type Dropped, dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
-import { type Built, builtNotices } from "./built.ts";
+import { builtNotices } from "./built.ts";
 import type { Paths } from "./paths.ts";
 import { rebase } from "./rebase.ts";
 import { type DroppedSelector, type Report, reportOf } from "./report.ts";
@@ -41,15 +41,6 @@ export interface EngineOptions {
   readonly kinds: ReadonlySet<UnreferencedKind>;
   readonly languages?: LanguageTable;
   readonly host: Host;
-}
-
-/** What the project's files show, `keep`'s classes and names among them, as a scan finds it. */
-export interface Usage {
-  readonly classes: ReadonlySet<string>;
-  /** The elements, ids, and attributes, marked as `Shown` marks them. */
-  readonly names: ReadonlySet<string>;
-  readonly modules: ModuleUses;
-  readonly built: Built;
 }
 
 /** One stylesheet to write: a source's CSS, for one import it replaces when `entry` names it. */

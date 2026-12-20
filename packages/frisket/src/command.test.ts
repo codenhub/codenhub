@@ -1585,6 +1585,33 @@ describe("--watch", () => {
     expect(stderr).toEqual([]);
   });
 
+  it("reads again only the files changed since the build before", async () => {
+    writeNow(path.join("app", "views", "index.html"), '<p class="btn">x</p>\n');
+    const { stop, done } = await watching("-c", "app/views/*.html", "-o", "app.css");
+
+    await settled();
+    /* A file changed this close to the build that read it is read again, so
+       the clock runs ahead of the files written, once the watch has started. */
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 60_000);
+    try {
+      writeNow(path.join("app", "views", "show.html"), '<p class="primary">x</p>\n');
+      await vi.waitFor(() => expect(builds()).toBe(2));
+      vi.mocked(readFiles).mockClear();
+      writeNow(path.join("app", "views", "show.html"), '<p class="data-table">x</p>\n');
+      await vi.waitFor(async () => expect(await readOutput("app.css")).toContain(".data-table"));
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(readsOf("show.html")).toBe(1);
+    expect(readsOf("index.html")).toBe(0);
+    expect(await readOutput("app.css")).toContain(".btn");
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
   it("builds each stylesheet a page links again, into its own file, when a page changes", async () => {
     await rm(path.join(project, "frisket.config.mjs"));
     writeNow("a.css", ".btn{color:red}.later{color:blue}");

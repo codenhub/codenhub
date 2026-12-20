@@ -1993,7 +1993,7 @@ import "./view.js";
     );
   });
 
-  it("reads no file again for a change to a plain stylesheet that leaves its classes, and every file for one that adds a class", async () => {
+  it("reads no file again for a change to a plain stylesheet, whether it leaves its classes or adds one a file shows", async () => {
     const view = VIEW(`<p class="widget badge">Hi</p>`);
     // The texts the plugin read, as a source that tells a copy of its files is handed each one, past the watcher's probes.
     const read: string[] = [];
@@ -2031,7 +2031,7 @@ import "./view.js";
         const css = await change(".widget{color:green}.gadget{color:blue}.badge{color:teal}");
 
         expect(hasRuleFor(css, "badge")).toBe(true);
-        expect(readSince()).toContain(view);
+        expect(readSince()).toEqual([]);
       },
       { sources: [counting, cssFile("vendor/widgets.css")] },
     );

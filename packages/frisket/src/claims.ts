@@ -1,4 +1,5 @@
-import { findClasses } from "./classes.ts";
+import { findTokenClasses, tokensOf } from "./classes.ts";
+import { addBuilt, type Built } from "./core/built.ts";
 import type { Paths } from "./core/paths.ts";
 import { REPORT_HEAD } from "./core/report.ts";
 import { type CheckedConfig, type Config, type Source, stylesheetOf } from "./core/stylesheet.ts";
@@ -42,6 +43,30 @@ export interface Shown {
 /** What the project's files read from each CSS module they import, by the module's source. */
 export type ModuleUses = ReadonlyMap<Source, ModuleReads>;
 
+/* What a project file shows before any source is asked about a word, so it
+   holds while the file is unchanged, whatever the stylesheets come to define:
+   each run of text in the class role, which claiming reads whole or by its
+   parts, and the names it shows in the other roles, marked as `Shown` marks
+   them, with the words it mentions for `dropUnreferenced`. */
+export interface Candidates {
+  readonly tokens: ReadonlySet<string>;
+  readonly names: ReadonlySet<string>;
+  readonly prefixes?: ReadonlySet<string>;
+  // What it reads from each listed CSS module it imports, by the specifier that names the module.
+  readonly imports?: ReadonlyMap<string, ModuleReads>;
+}
+
+export const NO_CANDIDATES: Candidates = { tokens: new Set(), names: new Set() };
+
+/** What the project's files show, `keep`'s classes and names among them, as a scan finds it. */
+export interface Usage {
+  readonly classes: ReadonlySet<string>;
+  /** The elements, ids, and attributes, marked as `Shown` marks them. */
+  readonly names: ReadonlySet<string>;
+  readonly modules: ModuleUses;
+  readonly built: Built;
+}
+
 // A listed CSS module: its source, its file as the system resolves it, and its file name.
 interface ListedModule {
   readonly source: Source;
@@ -54,11 +79,15 @@ export const NOTHING: Shown = { classes: new Set(), names: new Set(), patterns: 
 export const MIN_NODE_MAJOR = 24;
 
 /* Which sources claim each word a project's files hold, asked of every source
-   once. A word no source claims is read again by its parts, which
-   `findClasses` does, and a word two sources claim goes to both. */
+   once, and what a file shows before they are asked. A run of class-role text
+   no source claims is read again by its parts, which `findTokenClasses` does,
+   once per run however many files hold it, and a word two sources claim goes
+   to both. */
 export class Claims {
   readonly sources: readonly Source[];
   readonly #claims = new Map<string, Source[]>();
+  // The classes each run of class-role text names, as the sources claim them now.
+  readonly #tokenClasses = new Map<string, readonly string[]>();
   /** Whether a file's mentions of custom properties and words count, for `dropUnreferenced`. */
   readonly isMentioning: boolean;
   // The files `css()` sources read, whose own mentions keep nothing of theirs.
@@ -67,7 +96,7 @@ export class Claims {
   #modules: readonly ListedModule[] | undefined;
   // The classes `keep` names, which a module keeps whatever its importers read.
   readonly #kept: ReadonlySet<string>;
-  /** The words any source claims, and each {@link isUnclaimedForm}, as `findClasses` asks. */
+  /** The words any source claims, and each {@link isUnclaimedForm}, as `findTokenClasses` asks. */
   readonly known = { has: (word: string) => this.claimants(word).length > 0 || this.isUnclaimedForm(word) };
   // Every source's variants, merged, read the first time a word is.
   #variants: VariantTable | undefined;
@@ -106,6 +135,7 @@ export class Claims {
   /** Forgets which sources claim which words, after a source's classes changed. */
   forget(): void {
     this.#claims.clear();
+    this.#tokenClasses.clear();
     this.#ownFiles = undefined;
     this.#modules = undefined;
   }
@@ -144,10 +174,10 @@ export class Claims {
    * custom properties and words it mentions, or nothing when `dropUnreferenced` is off or a `css()`
    * source reads the file.
    */
-  mentions(file: string, text: string): Shown {
+  mentions(file: string, text: string): Candidates {
     return this.isMentioning && !isOwnOutput(text) && !this.isOwnFile(file)
-      ? { classes: new Set(), names: mentionsIn(text), patterns: [] }
-      : NOTHING;
+      ? { tokens: new Set(), names: mentionsIn(text) }
+      : NO_CANDIDATES;
   }
 
   /**
@@ -196,16 +226,17 @@ export class Claims {
   }
 
   /**
-   * What `text`, the file `file`'s, shows, read by its language, or nothing for a file this
-   * package wrote or a source takes for a copy of its own.
+   * What `text`, the file `file`'s, shows, read by its language, before any source is asked about
+   * a word, or nothing for a file this package wrote or a source takes for a copy of its own.
    */
-  async read(file: string, text: string): Promise<Shown> {
+  async read(file: string, text: string): Promise<Candidates> {
     if (isOwnOutput(text) || (await this.#isCopy(text))) {
-      return NOTHING;
+      return NO_CANDIDATES;
     }
 
     const reading = await readWith(this.#languages, file, text);
     const names = new Set<string>();
+    const tokens = new Set<string>();
 
     for (const element of reading.elements) {
       names.add(`<${element}`);
@@ -217,27 +248,102 @@ export class Claims {
     for (const attribute of reading.attributes) {
       names.add(`[${attribute.toLowerCase()}`);
     }
-
     if (this.isMentioning && !this.isOwnFile(file)) {
       mentionsIn(text, names);
     }
+    for (const classText of reading.classText) {
+      for (const token of tokensOf(classText)) {
+        tokens.add(token);
+      }
+    }
 
-    return {
-      classes: new Set(findClasses(reading.classText.join("\n"), this.known)),
-      names,
-      patterns: [],
-      prefixes: reading.prefixes,
-      modules: this.#readModules(file, text),
-    };
+    return { tokens, names, prefixes: reading.prefixes, imports: this.#readImports(file, text) };
   }
 
-  // What the file reads from each listed module it imports, or nothing when it imports none.
-  #readModules(file: string, text: string): ModuleUses | undefined {
+  /* What the file reads from each listed module it imports, by the specifier,
+     or nothing when it imports none. Which modules are listed is the
+     configuration's, not their classes', so it holds while the file does. */
+  #readImports(file: string, text: string): ReadonlyMap<string, ModuleReads> | undefined {
     if (this.#listedModules().length === 0 || !/\.module\.css/i.test(text)) {
       return undefined;
     }
 
-    const reads = readImports(text, (specifier) => this.#modulesNamed(specifier, this.#paths.resolve(file)));
+    const from = this.#paths.resolve(file);
+    const reads = readImports(text, (specifier) => (this.#modulesNamed(specifier, from).length > 0 ? [specifier] : []));
+
+    return reads.size === 0 ? undefined : reads;
+  }
+
+  /** The classes the sources claim in one run of class-role text, whole or by its parts. */
+  classesOf(token: string): readonly string[] {
+    let classes = this.#tokenClasses.get(token);
+
+    if (classes === undefined) {
+      classes = [...new Set(findTokenClasses(token, this.known))];
+      this.#tokenClasses.set(token, classes);
+    }
+
+    return classes;
+  }
+
+  /** The classes the sources claim in `tokens`, runs of class-role text, added to `into`. */
+  classesIn(tokens: Iterable<string>, into = new Set<string>()): Set<string> {
+    for (const token of tokens) {
+      for (const name of this.classesOf(token)) {
+        into.add(name);
+      }
+    }
+
+    return into;
+  }
+
+  /** What one file shows once the sources claim its words, `file` naming it as the scan read it. */
+  shown(file: string, candidates: Candidates): Shown {
+    return {
+      classes: this.classesIn(candidates.tokens),
+      names: candidates.names,
+      patterns: [],
+      prefixes: candidates.prefixes,
+      modules: this.modulesRead(file, candidates.imports),
+    };
+  }
+
+  /**
+   * What `files` show together once the sources claim their words, with `keep`'s classes and
+   * names, each run of class-role text asked about once however many files hold it.
+   */
+  usage(files: Iterable<readonly [file: string, candidates: Candidates]>, keep: Shown): Usage {
+    const tokens = new Set<string>();
+    const names = new Set(keep.names);
+    const built: Built = new Map();
+    const modules = new Map<Source, Set<string> | "all">();
+
+    for (const [file, candidates] of files) {
+      for (const token of candidates.tokens) {
+        tokens.add(token);
+      }
+      for (const name of candidates.names) {
+        names.add(name);
+      }
+      addBuilt(built, file, candidates.prefixes);
+      addReads(modules, this.modulesRead(file, candidates.imports));
+    }
+
+    return { classes: this.classesIn(tokens, new Set(keep.classes)), names, modules, built };
+  }
+
+  /** What `file` reads from each listed CSS module, by the module's source, given what it reads by specifier. */
+  modulesRead(file: string, imports: ReadonlyMap<string, ModuleReads> | undefined): ModuleUses | undefined {
+    if (imports === undefined) {
+      return undefined;
+    }
+
+    const from = this.#paths.resolve(file);
+    const reads = new Map<Source, Set<string> | "all">();
+
+    for (const [specifier, read] of imports) {
+      addReads(reads, new Map(this.#modulesNamed(specifier, from).map((module) => [module, read])));
+    }
 
     return reads.size === 0 ? undefined : reads;
   }

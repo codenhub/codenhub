@@ -16,12 +16,13 @@ import {
 } from "@codenhub/file-scanner";
 
 import { addBuilt, type Built } from "../built.ts";
-import { ask, type Claims, type ModuleUses, NOTHING, type Shown } from "../claims.ts";
+import { type Candidates, type Claims, type ModuleUses, NO_CANDIDATES, type Shown, type Usage } from "../claims.ts";
 import { composedNames, expandCompose, hasCompose } from "../compose.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "../content.ts";
 import { GLOB_CHARACTERS, STYLESHEET } from "../core/files.ts";
 import { addReads } from "../modules.ts";
-import { css, type Source, stylesheetOf } from "../source.ts";
+import { css, type Source } from "../source.ts";
+import { stampOf } from "../stamp.ts";
 import type { Inside } from "../tree.ts";
 import { cannotRead, pluginError } from "./errors.ts";
 
@@ -46,20 +47,30 @@ export interface ScanOptions {
 
 export type FileEvent = "create" | "update" | "delete";
 
-/* What each file shows, and how many files show each class and word, so a
-   change re-reads that file alone and still knows whether the project as a
-   whole gained or lost one. */
+// What reading a file found, and whether that depends on the sources, which a change to them reads again.
+interface Read {
+  readonly candidates: Candidates;
+  readonly isDependent: boolean;
+}
+
+/* What each file shows before any source is asked about a word, how many
+   files show each run of class-role text and each name, and how many of those
+   runs name each class the sources claim, so a change reads that file alone,
+   a change to the sources reads no file, and either still knows whether the
+   project as a whole gained or lost a class or a name. */
 export class ProjectScan {
   readonly #options: ScanOptions;
   readonly #skip: ReadonlySet<string>;
   readonly #content: ContentEntries;
   #named: Set<string> = new Set();
-  #byFile = new Map<string, Shown>();
-  // Each file's stamp when it was read, and what the sources claimed then, for a scan that reuses what a file showed.
-  #stamps = new Map<string, Stamp>();
-  #claimed: string | undefined;
-  #classes = new Map<string, number>();
+  #byFile = new Map<string, Candidates>();
+  // Each file's stamp when it was read, for a scan that reuses what a file showed.
+  #stamps = new Map<string, string>();
+  // The files whose read depends on the sources: a copy of one, and a stylesheet that composes.
+  #dependent = new Set<string>();
+  #tokens = new Map<string, number>();
   #names = new Map<string, number>();
+  #classes = new Map<string, number>();
 
   constructor(options: ScanOptions) {
     this.#options = options;
@@ -71,33 +82,36 @@ export class ProjectScan {
      that matches no file fails startup; once running, it matches nothing, as
      when its last file is deleted.
 
-     Given `claimed`, which names what the sources claim, a file read by the
-     scan before under the same `claimed` keeps what it showed then while its
-     stamp is the same, and every other file is read: the PostCSS plugin has no
+     A file read by the scan before keeps what it showed then while its stamp
+     is the same, and every other file is read: the PostCSS plugin has no
      watcher to say what changed, and a Vite build in watch mode walks the
-     project again at each rebuild. */
-  async scanAll({ isStartup, claimed }: { isStartup: boolean; claimed?: string }): Promise<boolean> {
+     project again at each rebuild. What a file shows holds whatever the
+     sources come to claim, but for a file whose read depends on them, which
+     is read again. */
+  async scanAll({ isStartup }: { isStartup: boolean }): Promise<boolean> {
     // Taken before the walk, and every map replaced rather than changed, so a scan running alongside reuses only what one scan recorded.
     const startedAt = Date.now();
-    const before = { named: this.#named, byFile: this.#byFile, stamps: this.#stamps };
-    const isReusing = claimed !== undefined && claimed === this.#claimed;
+    const before = { named: this.#named, byFile: this.#byFile, stamps: this.#stamps, dependent: this.#dependent };
     const named = this.#findNamed(isStartup);
-    const byFile = new Map<string, Shown>();
-    const stamps = new Map<string, Stamp>();
-    const readOrReuse = async (file: string, readIt: () => Promise<Shown>): Promise<void> => {
+    const byFile = new Map<string, Candidates>();
+    const stamps = new Map<string, string>();
+    const dependent = new Set<string>();
+    const readOrReuse = async (file: string, isNamed: boolean): Promise<void> => {
       // Taken before reading, so a write while it is read changes the stamp the next scan compares.
-      const stamp = claimed === undefined ? undefined : stampOf(file, startedAt);
-      const recorded = before.stamps.get(file);
-      const shown =
-        isReusing &&
+      const stamp = stampOf(file, startedAt);
+      const reused =
         stamp !== undefined &&
-        recorded !== undefined &&
-        isUnchanged(recorded, stamp) &&
-        before.named.has(file) === named.has(file)
+        before.stamps.get(file) === stamp &&
+        !before.dependent.has(file) &&
+        before.named.has(file) === isNamed
           ? before.byFile.get(file)
           : undefined;
+      const read = reused === undefined ? await this.#read(file, isNamed) : { candidates: reused, isDependent: false };
 
-      byFile.set(file, shown ?? (await readIt()));
+      byFile.set(file, read.candidates);
+      if (read.isDependent) {
+        dependent.add(file);
+      }
       if (stamp !== undefined) {
         stamps.set(file, stamp);
       }
@@ -105,27 +119,43 @@ export class ProjectScan {
 
     for (const file of named) {
       // oxlint-disable-next-line no-await-in-loop -- one file at a time, so a large project holds one file's text
-      await readOrReuse(file, () => this.#read(file, readNamed(this.#options.label, file)));
+      await readOrReuse(file, true);
     }
     for (const file of walk(this.#options.label, { root: this.#options.root, skip: this.#skip })) {
       if (!named.has(file) && this.#isRead(file) && !this.#isExcluded(file)) {
         // oxlint-disable-next-line no-await-in-loop -- as above
-        await readOrReuse(file, () => this.#readWalked(file));
+        await readOrReuse(file, false);
       }
     }
 
-    const classes = countAll([...byFile.values()].map((shown) => shown.classes));
-    const names = countAll([...byFile.values()].map((shown) => shown.names));
-    const isChanged = !isSameKeys(classes, this.#classes) || !isSameKeys(names, this.#names);
+    const names = countAll([...byFile.values()].map((candidates) => candidates.names));
+    const isNameChanged = !isSameKeys(names, this.#names);
 
     this.#named = named;
     this.#byFile = byFile;
     this.#stamps = stamps;
-    this.#claimed = claimed;
-    this.#classes = classes;
+    this.#dependent = dependent;
+    this.#tokens = countAll([...byFile.values()].map((candidates) => candidates.tokens));
     this.#names = names;
 
-    return isChanged;
+    return this.#countClasses() || isNameChanged;
+  }
+
+  /* Whether what the sources claim now, once they changed, changes the
+     classes or names the project shows. Only the files whose read depends on
+     the sources are read again; every other file's runs of text are claimed
+     again as they were read. */
+  async reclaim(): Promise<boolean> {
+    let isNameChanged = false;
+
+    for (const file of this.#dependent) {
+      // oxlint-disable-next-line no-await-in-loop -- one file at a time, as a scan reads them
+      const read = await this.#read(file, this.#named.has(file));
+
+      isNameChanged = this.#replace(file, read).isNameChanged || isNameChanged;
+    }
+
+    return this.#countClasses() || isNameChanged;
   }
 
   /* Whether a file created, changed, or deleted since changes the classes or
@@ -152,14 +182,14 @@ export class ProjectScan {
       this.#named.add(file);
       await waitUntilWritten(file);
 
-      return this.#record(file, await this.#read(file, readNamed(this.#options.label, file)));
+      return this.#record(file, await this.#read(file, true));
     }
     if (!this.#isRead(file) || !isWalkedOrFail(this.#options.label, { root, skip: this.#skip }, file)) {
       return false;
     }
     await waitUntilWritten(file);
 
-    return this.#record(file, await this.#readWalked(file));
+    return this.#record(file, await this.#read(file, false));
   }
 
   classes(): Set<string> {
@@ -175,8 +205,8 @@ export class ProjectScan {
   modules(): ModuleUses {
     const modules = new Map<Source, Set<string> | "all">();
 
-    for (const shown of this.#byFile.values()) {
-      addReads(modules, shown.modules);
+    for (const [file, { imports }] of this.#byFile) {
+      addReads(modules, this.#options.claims.modulesRead(file, imports));
     }
 
     return modules;
@@ -186,11 +216,16 @@ export class ProjectScan {
   built(): Built {
     const built: Built = new Map();
 
-    for (const [file, shown] of this.#byFile) {
-      addBuilt(built, file, shown.prefixes);
+    for (const [file, candidates] of this.#byFile) {
+      addBuilt(built, file, candidates.prefixes);
     }
 
     return built;
+  }
+
+  // What the project uses, as the engine takes it.
+  usage(): Usage {
+    return { classes: this.classes(), names: this.names(), modules: this.modules(), built: this.built() };
   }
 
   // The folder the scan reads, which the notices name files from.
@@ -268,23 +303,85 @@ export class ProjectScan {
     return files;
   }
 
-  // Whether what the file shows now, or nothing once it is gone, adds a class or word no other file shows or removes the last file showing one.
-  #record(file: string, shown: Shown | undefined): boolean {
-    const before = this.#byFile.get(file) ?? NOTHING;
-    const after = shown ?? NOTHING;
-    // Both are counted, so neither `||` may skip the second.
-    const isClassChanged = recount(this.#classes, before.classes, after.classes);
+  // Whether what the file shows now, or nothing once it is gone, adds a class or name no other file shows or removes the last file showing one.
+  #record(file: string, read: Read | undefined): boolean {
+    const { isNameChanged, gained, lost } = this.#replace(file, read);
+    const { claims } = this.#options;
+    let isClassChanged = false;
+
+    // Gained first, so a class one run of text gives up and another names stays counted.
+    for (const token of gained) {
+      for (const name of claims.classesOf(token)) {
+        const count = (this.#classes.get(name) ?? 0) + 1;
+
+        isClassChanged ||= count === 1;
+        this.#classes.set(name, count);
+      }
+    }
+    for (const token of lost) {
+      for (const name of claims.classesOf(token)) {
+        const count = (this.#classes.get(name) ?? 1) - 1;
+
+        isClassChanged ||= count === 0;
+        if (count === 0) {
+          this.#classes.delete(name);
+        } else {
+          this.#classes.set(name, count);
+        }
+      }
+    }
+
+    return isClassChanged || isNameChanged;
+  }
+
+  /* Puts what the file shows now, or nothing once it is gone, in place of what
+     it showed, with whether a name was gained or lost by the project as a
+     whole, and the runs of class-role text it gained or lost. */
+  #replace(
+    file: string,
+    read: Read | undefined,
+  ): { isNameChanged: boolean; gained: readonly string[]; lost: readonly string[] } {
+    const before = this.#byFile.get(file) ?? NO_CANDIDATES;
+    const after = read?.candidates ?? NO_CANDIDATES;
+    const gained: string[] = [];
+    const lost: string[] = [];
+
+    recount(this.#tokens, before.tokens, after.tokens, { gained, lost });
+
     const isNameChanged = recount(this.#names, before.names, after.names);
 
     // A file changed here is read again by a scan that reuses the others.
     this.#stamps.delete(file);
-    if (shown === undefined) {
+    if (read === undefined) {
       this.#byFile.delete(file);
     } else {
-      this.#byFile.set(file, shown);
+      this.#byFile.set(file, read.candidates);
+    }
+    if (read?.isDependent === true) {
+      this.#dependent.add(file);
+    } else {
+      this.#dependent.delete(file);
     }
 
-    return isClassChanged || isNameChanged;
+    return { isNameChanged, gained, lost };
+  }
+
+  // Counts the runs of class-role text naming each class as the sources claim them now, and whether that gained or lost a class.
+  #countClasses(): boolean {
+    const { claims } = this.#options;
+    const classes = new Map<string, number>();
+
+    for (const token of this.#tokens.keys()) {
+      for (const name of claims.classesOf(token)) {
+        classes.set(name, (classes.get(name) ?? 0) + 1);
+      }
+    }
+
+    const isChanged = !isSameKeys(classes, this.#classes);
+
+    this.#classes = classes;
+
+    return isChanged;
   }
 
   /* Whether the walk reads a file: a stylesheet only for what `dropUnreferenced`
@@ -294,37 +391,39 @@ export class ProjectScan {
     return this.#options.claims.isMentioning || !STYLESHEET.test(file);
   }
 
-  async #read(file: string, text: string | undefined): Promise<Shown> {
-    return text === undefined ? NOTHING : this.#withComposed(file, text, await this.#options.claims.read(file, text));
+  /* What a file shows, a `content` entry's as the command reads it and one
+     the walk found as the walk reads it: a stylesheet the walk found shows only
+     what `dropUnreferenced` keeps. A file a source takes for a copy of its own
+     shows nothing while it is one, so its read depends on the sources. */
+  async #read(file: string, isNamed: boolean): Promise<Read> {
+    const { claims, label } = this.#options;
+    const text = isNamed ? readNamed(label, file) : readWalked(label, file);
+
+    if (text === undefined) {
+      return { candidates: NO_CANDIDATES, isDependent: false };
+    }
+
+    const isMentionOnly = !isNamed && STYLESHEET.test(file);
+    const candidates = isMentionOnly ? claims.mentions(file, text) : await claims.read(file, text);
+
+    if (candidates === NO_CANDIDATES) {
+      return { candidates, isDependent: !isMentionOnly };
+    }
+
+    return this.#withComposed(file, text, candidates);
   }
 
-  // A file the walk found: a stylesheet shows only what `dropUnreferenced` keeps.
-  async #readWalked(file: string): Promise<Shown> {
-    const text = readWalked(this.#options.label, file);
-
-    return text !== undefined && STYLESHEET.test(file)
-      ? this.#withComposed(file, text, this.#options.claims.mentions(file, text))
-      : this.#read(file, text);
-  }
-
-  /* `shown`, what a file shows, with what the rules each `@compose` in it
+  /* `candidates`, what a file shows, with what the rules each `@compose` in it
      copies mention, which `dropUnreferenced` keeps as the stylesheet the
-     plugin expands reads them. A file that shows nothing, as a copy of a
-     source's stylesheet, shows nothing more. When the whole file fails to
-     expand, as for a class composed in a file it imports, each class is
-     expanded alone, and one that fails shows nothing more: the plugin
-     fails on it where it expands it. */
-  async #withComposed(file: string, text: string, shown: Shown): Promise<Shown> {
+     plugin expands reads them, and which depends on the sources. When the
+     whole file fails to expand, as for a class composed in a file it imports,
+     each class is expanded alone, and one that fails shows nothing more: the
+     plugin fails on it where it expands it. */
+  async #withComposed(file: string, text: string, candidates: Candidates): Promise<Read> {
     const { claims } = this.#options;
 
-    if (
-      shown === NOTHING ||
-      !claims.isMentioning ||
-      !STYLESHEET.test(file) ||
-      claims.isOwnFile(file) ||
-      !hasCompose(text)
-    ) {
-      return shown;
+    if (!claims.isMentioning || !STYLESHEET.test(file) || claims.isOwnFile(file) || !hasCompose(text)) {
+      return { candidates, isDependent: false };
     }
 
     const expand = (css: string) => expandCompose(css, { file, sources: claims.sources });
@@ -338,60 +437,11 @@ export class ProjectScan {
       expanded = each.map((result) => (result.status === "fulfilled" ? result.value : "")).join("");
     }
 
-    return { ...shown, names: new Set([...shown.names, ...claims.mentions(file, expanded).names]) };
+    return {
+      candidates: { ...candidates, names: new Set([...candidates.names, ...claims.mentions(file, expanded).names]) },
+      isDependent: true,
+    };
   }
-}
-
-/* How much older than the scan that read it a file's last change must be for
-   a scan to trust its stamp. A file rewritten in the same tick of its
-   system's clock, to the same size, keeps its times; once its times are older
-   than the scan by more than any common filesystem's tick, FAT's two seconds,
-   a write after the read shows in them. A file written that close to a scan
-   is read again on the next. */
-const SETTLED_MS = 2000;
-
-// What a file's metadata says of its content: any write changes its change time, or its size.
-interface Stamp {
-  size: bigint;
-  mtimeNs: bigint;
-  ctimeNs: bigint;
-  ino: bigint;
-  // Whether it was last changed long enough before the scan for a later write to show.
-  isSettled: boolean;
-}
-
-function stampOf(file: string, startedAt: number): Stamp | undefined {
-  let stats: fs.BigIntStats | undefined;
-
-  try {
-    stats = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
-  } catch {
-    // Reading it says why, as it does today.
-    return undefined;
-  }
-  if (stats === undefined) {
-    return undefined;
-  }
-
-  const changedAt = Number((stats.mtimeNs > stats.ctimeNs ? stats.mtimeNs : stats.ctimeNs) / 1_000_000n);
-
-  return {
-    size: stats.size,
-    mtimeNs: stats.mtimeNs,
-    ctimeNs: stats.ctimeNs,
-    ino: stats.ino,
-    isSettled: changedAt < startedAt - SETTLED_MS,
-  };
-}
-
-function isUnchanged(recorded: Stamp, now: Stamp): boolean {
-  return (
-    recorded.isSettled &&
-    recorded.size === now.size &&
-    recorded.mtimeNs === now.mtimeNs &&
-    recorded.ctimeNs === now.ctimeNs &&
-    recorded.ino === now.ino
-  );
 }
 
 function countAll(sets: Iterable<ReadonlySet<string>>): Map<string, number> {
@@ -410,8 +460,14 @@ function isSameKeys(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, numbe
   return a.size === b.size && [...a.keys()].every((name) => b.has(name));
 }
 
-// Moves `counts` from `before` to `after`, and says whether a name was gained or lost by the project as a whole.
-function recount(counts: Map<string, number>, before: ReadonlySet<string>, after: ReadonlySet<string>): boolean {
+/* Moves `counts` from `before` to `after`, and says whether a name was gained
+   or lost by the project as a whole, noting each in `crossed` when given. */
+function recount(
+  counts: Map<string, number>,
+  before: ReadonlySet<string>,
+  after: ReadonlySet<string>,
+  crossed?: { gained: string[]; lost: string[] },
+): boolean {
   let isChanged = false;
 
   for (const name of before) {
@@ -420,6 +476,7 @@ function recount(counts: Map<string, number>, before: ReadonlySet<string>, after
 
       isChanged ||= count === 0;
       if (count === 0) {
+        crossed?.lost.push(name);
         counts.delete(name);
       } else {
         counts.set(name, count);
@@ -431,6 +488,9 @@ function recount(counts: Map<string, number>, before: ReadonlySet<string>, after
       const count = (counts.get(name) ?? 0) + 1;
 
       isChanged ||= count === 1;
+      if (count === 1) {
+        crossed?.gained.push(name);
+      }
       counts.set(name, count);
     }
   }
@@ -513,19 +573,6 @@ function readWalked(label: string, file: string): string | undefined {
 
     throw unreadable(label, file, error);
   }
-}
-
-/* What decides which words the sources claim, beyond their code: the classes each `css()`
-   stylesheet takes for its own, as last loaded. A change to its text that leaves them as they
-   were, as a new color, changes what no file shows. */
-export function claimedBy(sources: readonly Source[]): string {
-  return JSON.stringify(
-    sources.map((source) => {
-      const stylesheet = stylesheetOf(source);
-
-      return stylesheet === undefined ? null : [...ask(source, () => stylesheet.claimed())].toSorted();
-    }),
-  );
 }
 
 /**
