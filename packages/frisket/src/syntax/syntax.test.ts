@@ -235,6 +235,16 @@ describe("parseSelectors", () => {
     expect(complex!.compounds[0]!.simples).toMatchObject([{ kind: "class", name: "2xl:p-4" }]);
   });
 
+  it.each([
+    [".a:hov\\65r", "hov\\65r"],
+    [".a:hövr", "hövr"],
+    [".a:\\6eot(.b)", "\\6eot"],
+  ])("reads the pseudo-class name of %s whole, as written", (selector, name) => {
+    const [complex] = parseSelectors(selector).complexes;
+
+    expect(complex!.compounds[0]!.simples).toMatchObject([{ kind: "class" }, { kind: "pseudo", name }]);
+  });
+
   it("reads a pseudo-class's argument as a list, and a nested selector's leading combinator", () => {
     const [complex] = parseSelectors("> :is(.a, & .b)").complexes;
     const pseudo = complex!.compounds[0]!.simples[0]!;

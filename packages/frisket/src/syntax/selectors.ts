@@ -12,7 +12,7 @@ import type { Rule } from "./tree.ts";
 export const IDENT = /^(?:\\[0-9a-fA-F]{1,6}\s?|\\.|[\w-]|\P{ASCII})+/u;
 
 const IDENT_AT = /(?:\\[0-9a-fA-F]{1,6}\s?|\\.|[\w-]|\P{ASCII})+/uy;
-const PSEUDO_AT = /::?([\w-]+)(\()?/y;
+const PSEUDO_AT = /::?((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[\w-]|\P{ASCII})+)(\()?/uy;
 
 /** Returns the index just past the string or comment that starts at `index`, or `index` when none does. */
 export function skipInert(css: string, index: number): number {

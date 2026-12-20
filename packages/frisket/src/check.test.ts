@@ -11,6 +11,8 @@ describe("forMatching", () => {
     [".a:HOVER:focus-visible", ".a"],
     [".a:checked", ".a"],
     [".a:future-state(x)", ".a"],
+    // An escape in its name, as CSS reads it.
+    [".a:hov\\65r", ".a"],
     // A compound left empty matches any element.
     [":hover", "*"],
     [".a > :hover", ".a > *"],
