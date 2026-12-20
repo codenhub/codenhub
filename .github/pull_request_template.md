@@ -6,9 +6,8 @@ Fixes #
 
 ## Checks
 
-- [ ] The delivery gate `CONTRIBUTING.md` names passes, `pnpm verify` by default, or the skipped steps are listed here
+- [ ] The delivery gate `CONTRIBUTING.md` names passes, `pnpm verify --changed` by default, or the skipped steps are listed here
 - [ ] Documentation affected by behavior, API, or convention changes is updated in this pull request
-
 - [ ] Derived files are regenerated (`pnpm generate <target>`) if a package README or `docs/` changed
 
 ## Security
