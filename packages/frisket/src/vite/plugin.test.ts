@@ -3660,12 +3660,13 @@ describe("frisket/vite: the configuration", () => {
 
 // What Rollup's and Rolldown's watchers share, as much of it as the tests use.
 interface BuildWatcher {
-  on: (name: "event", listener: (event: { code: string; error?: Error }) => void) => unknown;
+  on: ((name: "event", listener: (event: { code: string; error?: Error }) => void) => unknown) &
+    ((name: "change", listener: (id: string) => void) => unknown);
   close: () => Promise<void>;
 }
 
 interface WatchedBuild {
-  // Makes a change, repeating it until a build starts, and returns the CSS the build after it emits.
+  // Makes a change, repeating it until the watcher reports one, and returns the CSS the build after it emits.
   rebuild: (change: () => Promise<void>) => Promise<string>;
   // How many builds have started, the first among them.
   builds: () => number;
@@ -3687,8 +3688,13 @@ async function withWatchedBuild(
   })) as unknown as BuildWatcher;
   let starts = 0;
   let ends = 0;
+  // How many changes the watcher has reported, each before the build it starts.
+  let changes = 0;
   let failure: Error | undefined;
 
+  watcher.on("change", () => {
+    changes += 1;
+  });
   watcher.on("event", (event) => {
     starts += event.code === "START" ? 1 : 0;
     ends += event.code === "END" ? 1 : 0;
@@ -3709,12 +3715,17 @@ async function withWatchedBuild(
     await use({
       rebuild: async (change) => {
         const before = starts;
+        const reported = changes;
 
-        // The watcher takes a moment to watch a file after the build that added it, so a change it missed is made again.
+        /* The watcher takes a moment to watch a file after the build that added it, so a change it missed is made
+           again. Only one it has not reported: a busy machine can take longer than the interval to start the build
+           for a change it saw, and making that change again starts a second build. */
         await vi.waitFor(
           async () => {
             if (starts === before) {
-              await change();
+              if (changes === reported) {
+                await change();
+              }
               throw new Error("no build started");
             }
           },
