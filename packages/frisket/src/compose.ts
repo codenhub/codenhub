@@ -2,7 +2,7 @@
    takes the rules of the classes it names, which the sources give through
    `compose`, with that class for `&` (packages/frisket/docs/internal/design.md#compose). */
 import { askAsync } from "./claims.ts";
-import type { Source } from "./core/stylesheet.ts";
+import { type Source, stylesheetOf } from "./core/stylesheet.ts";
 import type { Edits } from "./positions.ts";
 import {
   classSelector,
@@ -27,15 +27,6 @@ const VARIANT = /^(?:\\[\s\S]|[^\\:])*:/u;
 const NAME = /(?:\\[0-9a-fA-F]{1,6}\s?|\\[\s\S]|[^\s\\])+/gu;
 // Whitespace and comments alone.
 const BLANK = /^(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*$/;
-
-/* Each plain stylesheet's source, with its file as `compose` reads it, so the classes a rule
-   composes from one file compose together, where `compose` takes one class at a time. */
-const plainFiles = new WeakMap<Source, () => readonly Node[]>();
-
-/** Marks `source` as a plain stylesheet whose `compose` gives `rulesNaming` of `nodes()`, its file. */
-export function markPlain(source: Source, nodes: () => readonly Node[]): void {
-  plainFiles.set(source, nodes);
-}
 
 interface ComposeOptions {
   /** Named in messages, as the project wrote it. */
@@ -253,7 +244,7 @@ export async function expandParts(
     const fromSource =
       set === undefined
         ? (answer?.rules ?? "")
-        : (rulesNaming(plainFiles.get(set.source)!(), unescapeIdent(name), together) ?? "");
+        : (rulesNaming(stylesheetOf(set.source)!.originalNodes(), unescapeIdent(name), together) ?? "");
     const fromOwn = sets?.own.includes(name) ? (ownRules(name, sets.own) ?? "") : (own ?? "");
 
     return rebased(fromSource, answer?.source, name) + rebased(fromOwn, undefined, name);
@@ -338,7 +329,9 @@ export async function expandParts(
       // oxlint-disable-next-line no-await-in-loop -- in the order written, as each class is composed
       const answer = await answerOf(name);
 
-      if (answer !== undefined && plainFiles.has(answer.source)) {
+      /* A plain stylesheet's classes a rule composes compose together, from
+         its file, where `compose` takes one class at a time. */
+      if (answer !== undefined && stylesheetOf(answer.source) !== undefined) {
         const set = bySource.get(answer.source) ?? [];
 
         bySource.set(answer.source, set.includes(name) ? set : [...set, name]);

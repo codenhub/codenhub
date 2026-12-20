@@ -5,7 +5,7 @@ import { findFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
 import { checkOptions } from "./claims.ts";
 import { GLOB_CHARACTERS, PREPROCESSED } from "./core/files.ts";
-import { type Config, type Source, stylesheet } from "./core/stylesheet.ts";
+import { type Config, type Source, Stylesheet, stylesheetOf } from "./core/stylesheet.ts";
 import { NODE_PATHS } from "./rebase.ts";
 
 export { loadStylesheets, rebaseComposed, stylesheetOf } from "./core/stylesheet.ts";
@@ -80,16 +80,21 @@ export function css(file: string, options: CssOptions = {}): Source {
       );
     }
 
-    return checkedBy(stylesheet(file, path.resolve(file), undefined, NODE_PATHS), () => {
-      try {
-        closeSync(openSync(path.resolve(file), "r"));
-      } catch (error) {
-        throw cannotRead(file, error);
-      }
+    return new Stylesheet(file, {
+      resolved: path.resolve(file),
+      readText: undefined,
+      paths: NODE_PATHS,
+      check() {
+        try {
+          closeSync(openSync(path.resolve(file), "r"));
+        } catch (error) {
+          throw cannotRead(file, error);
+        }
+      },
     });
   }
   if (given !== undefined) {
-    return stylesheet(file, path.resolve(file), () => given, NODE_PATHS);
+    return new Stylesheet(file, { resolved: path.resolve(file), readText: () => given, paths: NODE_PATHS });
   }
 
   const read = (): string => {
@@ -100,16 +105,7 @@ export function css(file: string, options: CssOptions = {}): Source {
     }
   };
 
-  return checkedBy(stylesheet(file, path.resolve(file), read, NODE_PATHS), read);
-}
-
-// How each `css()` source fails when its file cannot be read: every one but `css(file, { text })`, which reads none.
-const checks = new WeakMap<Source, () => unknown>();
-
-function checkedBy(source: Source, check: () => unknown): Source {
-  checks.set(source, check);
-
-  return source;
+  return new Stylesheet(file, { resolved: path.resolve(file), readText: read, paths: NODE_PATHS, check: read });
 }
 
 /* The failure for `file`, a path in `sources`, that cannot be read, which
@@ -131,7 +127,7 @@ function cannotRead(file: string, error: unknown): Error {
  */
 export function assertReadable(sources: readonly Source[]): void {
   for (const source of sources) {
-    checks.get(source)?.();
+    stylesheetOf(source)?.check();
   }
 }
 

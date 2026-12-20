@@ -9,7 +9,7 @@ import { checkConfig, checkOptions } from "./claims.ts";
 import { buildCss, checkFiles, checkOutput, type Host } from "./core/build.ts";
 import { posix } from "./core/paths.ts";
 import type { Report } from "./core/report.ts";
-import { type Config as RootConfig, type Source, stylesheet } from "./core/stylesheet.ts";
+import { type Config as RootConfig, type Source, Stylesheet } from "./core/stylesheet.ts";
 
 export type { DroppedSelector, Report } from "./core/report.ts";
 export type { Delivery, Source } from "./core/stylesheet.ts";
@@ -155,5 +155,5 @@ export function css(file: string, options: CssOptions): Source {
     );
   }
 
-  return stylesheet(file, posix.resolve(file), () => text, posix);
+  return new Stylesheet(file, { resolved: posix.resolve(file), readText: () => text, paths: posix });
 }
