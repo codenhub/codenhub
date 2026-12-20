@@ -244,3 +244,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }),
   );
 });
+
+/* Opens the dialog a `data-show-dialog` button names. A listener rather than an
+   `onclick` attribute, which the demo site's content security policy blocks. */
+document.addEventListener("click", (event) => {
+  const trigger = event.target instanceof Element ? event.target.closest("[data-show-dialog]") : null;
+  const dialog = trigger ? document.getElementById(trigger.getAttribute("data-show-dialog") ?? "") : null;
+  if (dialog instanceof HTMLDialogElement) {
+    dialog.showModal();
+  }
+});

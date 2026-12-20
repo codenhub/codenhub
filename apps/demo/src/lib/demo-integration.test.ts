@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { scriptHash } from "@codenhub/site/csp";
 import { describe, expect, it, vi } from "vitest";
 
 import { createDemoIntegration, discoverBuiltDemos } from "./demo-integration";
@@ -26,7 +27,7 @@ describe("discoverBuiltDemos", () => {
 describe("createDemoIntegration", () => {
   it("copies every discovered demo's dist/ into dist/<slug>/", async () => {
     const demoDist = await mkdtemp(path.join(tmpdir(), "codenhub-demo-source-"));
-    await writeFile(path.join(demoDist, "index.html"), "<p>icons demo</p>");
+    await writeFile(path.join(demoDist, "index.html"), "<html><head></head><body>icons demo</body></html>");
     const outputRoot = await mkdtemp(path.join(tmpdir(), "codenhub-demo-output-"));
     const integration = createDemoIntegration({
       discoverBuiltDemos: () => [{ distPath: demoDist, slug: "icons" }],
@@ -69,7 +70,7 @@ describe("createDemoIntegration", () => {
 
   it("refuses a demo whose slug would overwrite a file the app itself writes", async () => {
     const demoDist = await mkdtemp(path.join(tmpdir(), "codenhub-demo-source-"));
-    await writeFile(path.join(demoDist, "index.html"), "<p>demo</p>");
+    await writeFile(path.join(demoDist, "index.html"), "<html><head></head><body>demo</body></html>");
     const outputRoot = await mkdtemp(path.join(tmpdir(), "codenhub-demo-output-"));
     await mkdir(path.join(outputRoot, "assets"));
     await writeFile(path.join(outputRoot, "assets", "logo.svg"), "<svg/>");
@@ -87,9 +88,9 @@ describe("createDemoIntegration", () => {
 
   it("writes a sitemap listing every page each demo builds", async () => {
     const demoDist = await mkdtemp(path.join(tmpdir(), "codenhub-demo-source-"));
-    await writeFile(path.join(demoDist, "index.html"), "<p>styles</p>");
+    await writeFile(path.join(demoDist, "index.html"), "<html><head></head><body>styles</body></html>");
     await mkdir(path.join(demoDist, "forms"));
-    await writeFile(path.join(demoDist, "forms", "index.html"), "<p>forms</p>");
+    await writeFile(path.join(demoDist, "forms", "index.html"), "<html><head></head><body>forms</body></html>");
     await mkdir(path.join(demoDist, "assets"));
     await writeFile(path.join(demoDist, "assets", "chrome-abc.js"), "");
     const outputRoot = await mkdtemp(path.join(tmpdir(), "codenhub-demo-output-"));
@@ -106,5 +107,40 @@ describe("createDemoIntegration", () => {
       "<loc>https://demo.example/styles/</loc>",
       "<loc>https://demo.example/styles/forms/</loc>",
     ]);
+  });
+
+  it("writes the site's policy into every demo page, naming its inline scripts by hash", async () => {
+    const demoDist = await mkdtemp(path.join(tmpdir(), "codenhub-demo-source-"));
+    await writeFile(path.join(demoDist, "index.html"), "<html><head><script>boot()</script></head></html>");
+    const outputRoot = await mkdtemp(path.join(tmpdir(), "codenhub-demo-output-"));
+    const integration = createDemoIntegration({
+      discoverBuiltDemos: () => [{ distPath: demoDist, slug: "theme" }],
+      packagesRoot: "C:/repo/packages",
+      siteUrl: "https://demo.example",
+    });
+
+    await integration.hooks["astro:build:done"]!({ dir: pathToFileURL(`${outputRoot}/`) } as never);
+
+    const html = await readFile(path.join(outputRoot, "theme", "index.html"), "utf8");
+    expect(html).toContain(`content="script-src 'self' '${scriptHash("boot()")}'; style-src 'self'"`);
+  });
+
+  it("fails the build on a demo page with inline code no hash allows, naming the page", async () => {
+    const demoDist = await mkdtemp(path.join(tmpdir(), "codenhub-demo-source-"));
+    await mkdir(path.join(demoDist, "forms"));
+    await writeFile(
+      path.join(demoDist, "forms", "index.html"),
+      '<html><head></head><body style="margin: 0"></body></html>',
+    );
+    const outputRoot = await mkdtemp(path.join(tmpdir(), "codenhub-demo-output-"));
+    const integration = createDemoIntegration({
+      discoverBuiltDemos: () => [{ distPath: demoDist, slug: "styles" }],
+      packagesRoot: "C:/repo/packages",
+      siteUrl: "https://demo.example",
+    });
+
+    await expect(
+      integration.hooks["astro:build:done"]!({ dir: pathToFileURL(`${outputRoot}/`) } as never),
+    ).rejects.toThrow('/styles/forms/ a style attribute: <body style="margin: 0">');
   });
 });

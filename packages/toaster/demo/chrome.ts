@@ -35,13 +35,10 @@ function iconLink(href: string, label: string, svg: string): string {
 
 /**
  * Restyle the playground's plain toggle button into the shell's sliding
- * pill. The floating button carries its own inline `style` (size, circular
- * background, border) from `playground/index.html`; an inline style beats
- * any class-based rule regardless of specificity, so it has to be cleared
- * for `.shell-theme-switch`'s own look to actually apply.
+ * pill. Replacing its classes drops the floating button's `.theme-toggle` look
+ * from `playground/style.css`, so `.shell-theme-switch`'s own applies.
  */
 function toPill(button: HTMLElement): void {
-  button.removeAttribute("style");
   button.className = "shell-theme-switch";
   button.setAttribute("role", "switch");
   button.innerHTML =

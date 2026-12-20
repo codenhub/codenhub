@@ -3,3 +3,9 @@
   grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
   gap: 1rem;
 }
+
+/* A class rather than a `style` attribute, which the demo site's content
+   security policy blocks. */
+.custom-control {
+  padding: 0.5rem 0.75rem;
+}

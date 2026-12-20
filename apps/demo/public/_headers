@@ -1,8 +1,7 @@
 # Every response. The policy forbids framing, plugins, and a changed base URL.
-# The site's own pages limit scripts and styles through the policy Astro writes
-# into each page's `<meta>` (`@codenhub/site/csp`); the package demos, built by
-# Vite rather than Astro, do not yet, since some run inline scripts and set
-# style attributes.
+# Every page also limits scripts and styles through a `<meta>` policy
+# (`@codenhub/site/csp`): Astro writes it into the site's own pages, and the
+# demo integration into each package demo page it copies in.
 /*
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff

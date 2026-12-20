@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import { findBlockedInline, scriptHash } from "./csp.ts";
+import { addContentSecurityPolicy, findBlockedInline, scriptHash } from "./csp.ts";
 
 describe("scriptHash", () => {
   it("hashes the text as the browser does, as base64 SHA-256 of its UTF-8 bytes", () => {
@@ -72,5 +72,43 @@ describe("findBlockedInline", () => {
 
   it("reports a page with no policy", () => {
     expect(findBlockedInline("<script>run();</script>")).toEqual(["no content security policy"]);
+  });
+});
+
+describe("addContentSecurityPolicy", () => {
+  const built = [
+    '<!doctype html><html><head><meta charset="utf-8">',
+    '<script>boot()</script><script type="module" src="/a.js"></script>',
+    '<script type="application/ld+json">{}</script><style>p{color:red}</style>',
+    "</head><body><script>boot()</script></body></html>",
+  ].join("");
+
+  it("writes a policy the page's inline scripts and styles pass, first in its head", () => {
+    const html = addContentSecurityPolicy(built);
+
+    expect(html).toMatch(/^<!doctype html><html><head><meta http-equiv="content-security-policy" content="/);
+    expect(findBlockedInline(html)).toEqual([]);
+  });
+
+  it("names each inline script once, and no external script or data block", () => {
+    const html = addContentSecurityPolicy(built);
+
+    expect(html).toContain(
+      `content="script-src 'self' '${scriptHash("boot()")}'; style-src 'self' '${scriptHash("p{color:red}")}'"`,
+    );
+  });
+
+  it("leaves event handler and style attributes blocked", () => {
+    const html = addContentSecurityPolicy('<html><head></head><body><b style="x" onclick="y()"></b></body></html>');
+
+    expect(findBlockedInline(html)).toEqual([
+      "an event handler attribute",
+      'a style attribute: <b style="x" onclick="y()">',
+    ]);
+  });
+
+  it("refuses a page with no head or with a policy of its own", () => {
+    expect(() => addContentSecurityPolicy("<p>bare</p>")).toThrow("no <head>");
+    expect(() => addContentSecurityPolicy(addContentSecurityPolicy(built))).toThrow("already carries");
   });
 });

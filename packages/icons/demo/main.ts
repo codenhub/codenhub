@@ -41,9 +41,10 @@ const state = {
   strokeWidth: DEFAULT_STROKE_WIDTH,
 };
 
-const iconStyleElement = document.createElement("style");
-iconStyleElement.id = "demo-icon-styles";
-document.head.appendChild(iconStyleElement);
+/* A constructed stylesheet rather than a `<style>` element, which the demo
+   site's content security policy blocks. */
+const iconStyleSheet = new CSSStyleSheet();
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, iconStyleSheet];
 
 function element<T extends HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null;
@@ -129,7 +130,7 @@ function injectPageStyles(entries: IconEntry[]): void {
     registry,
     { injectBase: false, prefix: CLASS_PREFIX, strokeWidth: state.strokeWidth },
   );
-  iconStyleElement.textContent = css;
+  iconStyleSheet.replaceSync(css);
 }
 
 function readItemsPerPage(grid: HTMLElement): number {

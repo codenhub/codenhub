@@ -89,3 +89,9 @@
   background: color-mix(in srgb, var(--color-background) 60%, transparent);
   backdrop-filter: blur(2px);
 }
+
+/* The seats used, 12 of 25. A class rather than a `style` attribute, which the
+   demo site's content security policy blocks. */
+.seats-progress {
+  --progress-value: 48%;
+}

@@ -72,6 +72,37 @@ function allowsStyleAttributes(policy: string): boolean {
   );
 }
 
+const HEAD_START = /<head\b[^>]*>/i;
+
+/**
+ * Writes into a page that was not built by Astro, such as a package demo Vite
+ * builds, the `<meta>` policy Astro writes into its own pages: `script-src` and
+ * `style-src` limited to the site's own files and the hash of each inline
+ * script and `<style>` the page carries. It does not make the page pass
+ * {@link findBlockedInline}: event handler and `style` attributes stay blocked.
+ *
+ * @param html A built page with a `<head>` and no policy of its own.
+ * @returns The page with the policy as the first element of its `<head>`.
+ * @throws When the page has no `<head>` or already carries a policy.
+ */
+export function addContentSecurityPolicy(html: string): string {
+  const head = HEAD_START.exec(html);
+  if (head === null) {
+    throw new Error("The page has no <head> to write a content security policy into.");
+  }
+  if (POLICY_META.test(html)) {
+    throw new Error("The page already carries a content security policy.");
+  }
+  const hashes = (codes: string[]) => [...new Set(codes.map((code) => ` '${scriptHash(code)}'`))].join("");
+  const scripts = [...html.matchAll(INLINE_SCRIPT)]
+    .filter(([, attributes = ""]) => !/\bsrc\s*=/i.test(attributes) && !DATA_BLOCK.test(attributes))
+    .map(([, , code = ""]) => code);
+  const styles = [...html.matchAll(STYLE_ELEMENT)].map(([, code = ""]) => code);
+  const policy = `script-src 'self'${hashes(scripts)}; style-src 'self'${hashes(styles)}`;
+  const end = head.index + head[0].length;
+  return `${html.slice(0, end)}<meta http-equiv="content-security-policy" content="${policy}">${html.slice(end)}`;
+}
+
 /**
  * Lists what in a built page its own content security policy would block: an
  * inline script or `<style>` whose hash the policy does not name, an event

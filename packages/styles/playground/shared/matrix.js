@@ -291,7 +291,13 @@ const buildCell = (key, component, intent, presentation, state) => {
   element.dataset.testid = `${key}-${slug(presentation)}-${intent}${state === "rest" ? "" : `-${state}`}`;
 
   for (const [name, value] of Object.entries(component.attrs?.(intent) ?? {})) {
-    element.setAttribute(name, value);
+    /* Through the CSSOM: the demo site's content security policy blocks a
+       `style` attribute set as markup, but not declarations set by script. */
+    if (name === "style") {
+      element.style.cssText = value;
+    } else {
+      element.setAttribute(name, value);
+    }
   }
 
   for (const [name, value] of Object.entries(stateSpec)) {
