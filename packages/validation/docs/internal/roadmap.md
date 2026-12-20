@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-03
+last_updated: 2026-12-20
 scope: What `@codenhub/validation` builds toward, what its next releases are for, and the decisions it keeps.
 ---
 
@@ -22,13 +22,9 @@ This records what `@codenhub/validation` is building toward, what its next relea
 
 ## Current Focus
 
-**0.6.0 is the API.** It rewrote the core as one pass over the input, for size, and what a caller of 0.5.1 changes is in the [0.6.0 changelog](../changelog/0.6.0.md). 0.7.0 broke only the Node.js floor, raised to the pinned line as the lifecycle spec asks of a package's next breaking release, and changed no API. What follows it is 0.7.x: fixes, new validators, new checks, new options, better messages. A change that would break a caller means the design missed something, such as no type for what a validator accepts, values passed or failed wrongly, or a core that makes every schema carry what it does not use; it is the next minor and a signal to revisit [architecture.md](architecture.md), not a routine event. What counts as breaking for a format is set by [Compatibility of a format](validators.md#compatibility-of-a-format).
+**The API is settled.** What follows is 0.7.x: fixes, new validators, new checks, new options, better messages. A change that would break a caller means the design missed something, such as no type for what a validator accepts, values passed or failed wrongly, or a core that makes every schema carry what it does not use; it is the next minor and a signal to revisit [architecture.md](architecture.md), not a routine event. What counts as breaking for a format is set by [Compatibility of a format](validators.md#compatibility-of-a-format).
 
 ## Decisions
-
-- **The keys an `object` does not list, validated.** `objectWithRest(shape, rest)` validates each key the shape does not list with `rest`, as zod's `catchall` and valibot's `objectWithRest` do. `intersection(object, record)` is no way to write it, since the `record` validates the listed keys too. Rejected: an `unknownKeys` option that accepts a validator, since every `object` would carry the ways it is not asked for, as [One pass](size-and-speed.md#one-pass) says.
-- **`transform` typed as it runs.** A `convert` that returns a value with a callable `then` makes the result asynchronous at run time, since `await` treats it as a promise, and the type says so too, even where the value is not typed as `PromiseLike`. A program it changes was already given a promise where its type promised a result.
-- **Size saved without changing what any validator returns.** `string` checks its length with the helpers of the collections' size.
 
 ### No comparison with other libraries
 
@@ -38,15 +34,15 @@ The package publishes no comparison with other validation libraries, and its rel
 - **It is a commitment to compete.** A published comparison sets the package against those libraries before its own future is settled.
 - **It is upkeep paid on their schedule.** Keeping it true means following each library's releases and running their benchmarks again, for a package with no real-world use yet.
 
-The measurements in [the 0.4.0 design](https://github.com/codenhub/codenhub/blob/143373b0bc5bb928766e5bd0f8033435ae53c077/packages/validation/docs/internal/0.4.0.md) are the evidence for the steps they led to, not a claim about those libraries today. A comparison may come back once the package has been used for real. Until then, measuring against those libraries stays internal, as the bar for size and speed: [measurements.md](measurements.md) holds the current release's figures. Rejected: keeping the page with a note that it may be out of date, which keeps the upkeep and the claim.
+The measurements in [the 0.4.0 design](https://github.com/codenhub/codenhub/blob/143373b0bc5bb928766e5bd0f8033435ae53c077/packages/validation/docs/internal/0.4.0.md) are the evidence for the steps they led to, not a claim about those libraries today. A comparison may come back once the package has been used for real. Until then, measuring against those libraries stays internal, as the bar for size and speed, by the method of [measurements.md](measurements.md). Rejected: keeping the page with a note that it may be out of date, which keeps the upkeep and the claim.
 
 ## Later / Possible
 
 Each is additive, so it fits a 0.7.x release.
 
-- **The speed of a `union` past its first option, of a `record`, and of a `lazy` tree.** In 0.6.0 a `union` that accepts its second option ran at half its speed in 0.5.1, since each option that fails reports its issue before the next is tried, and a `record` of ten numbers at two thirds, since it runs through the code it shares with `map` ([One pass](size-and-speed.md#one-pass)). Both were accepted for the size. 0.7.0 made the `record` 1.4 times as fast as 0.6.0's, level with zod/mini's within the noise, and the `union` runs about twice as fast as zod/mini's; a `lazy` tree runs at half zod/mini's speed ([measurements.md](measurements.md)). Each is worth work once a schema someone uses is shown to be held by it, and only for bytes that the schemas without one do not pay.
+- **The speed of a `union` past its first option, of a `record`, and of a `lazy` tree.** Each option of a `union` that fails reports its issue before the next is tried, and a `record` runs through the code it shares with `map` ([One pass](size-and-speed.md#one-pass)), both accepted for the size; a `lazy` tree runs at about half zod/mini's speed. Each is worth work once a schema someone uses is shown to be held by it, and only for bytes that the schemas without one do not pay.
 
-- **The typical form with English messages.** It is about 1.5 kB gzipped over zod/mini's, and the difference is the English map ([The bar for size](dependencies-and-adoption.md#the-bar-for-size)). The form itself is under the bar, since `email` reads ASCII domains.
+- **The typical form with English messages.** It is over zod/mini's with its English locale, and the difference is the English map ([The bar for size](dependencies-and-adoption.md#the-bar-for-size)). The form itself is under the bar, since `email` reads ASCII domains.
 
 - **A page on accepting a validator.** What a package that takes one from its caller declares, `Validator<T>` or a Standard Schema, how it reports a failure, and what it costs when the caller passes none.
 
