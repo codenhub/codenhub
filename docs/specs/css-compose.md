@@ -193,7 +193,7 @@ The maintainer decided on 2026-12-06:
 - **`@compose` belongs to `frisket`**, with the optional `compose` method on a source. This reverses the decision of the same day to make it an option of `@codenhub/styles`' source with a `Source.watch?()` hook, which rejected a general directive as the largest change and one no other source needs. That decision did not weigh three things: that the project would keep a list of files by hand; that every route already passes the project's CSS through `frisket`, so the general directive needs neither the option nor the hook; and that `frisket` is meant to be a CSS generator on its own, with serving this repository's packages a consequence of its design, not its purpose.
 - **Composing a composed class is allowed**, carried over from the first design.
 - **A composed class is written on the plugins whether or not a page names it**, in the first version, as [Not in the first version](#not-in-the-first-version) records: trimming it needs the stylesheet rebuilt whenever the scan first finds one of its classes, for a few KB on a page that composes.
-- **`@codenhub/styles` ships its table expanded**, 219.2 KB as JSON and 13.0 KB gzipped in the tarball, as measured in [its design](../../packages/styles/docs/internal/compose.md#cost). Rejected for now: keeping shared bodies unexpanded to shrink it, which adds an expansion step to the source; it can come later without breaking anything.
+- **`@codenhub/styles` ships its table expanded**, as [its design](../../packages/styles/docs/internal/compose.md#cost) records. Rejected for now: keeping shared bodies unexpanded to shrink it, which adds an expansion step to the source; it can come later without breaking anything.
 
 The maintainer decided on 2026-12-14:
 

@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-22
+last_updated: 2026-12-20
 scope: The generated, flat `./palette` output of `@codenhub/styles`' composed colors, for consumers that cannot depend on the Tailwind pipeline that produces them.
 ---
 
@@ -55,7 +55,7 @@ Between them, the dark values are declared a second time under `@media (prefers-
 
 Last, under `@media print`, every selector that reads dark reads the light values again, the system setting's included. `theme.css`'s print rule makes the package's own tokens light on paper, so a palette that stayed dark there printed near-white `--palette-text` on a light page.
 
-Rejected, on 2026-11-22 before 0.11.0 shipped: each value as one `light-dark(light, dark)` pair on `:root`. It fixed the same case, but changed the file's format for every reader: `getPropertyValue` returned the unresolved pair rather than a color, which broke a script that reads the values, and a page that loads only `/palette` and sets `data-theme="dark"` resolved light, since nothing there sets `color-scheme`. The blocks keep the 0.10.0 format and fix the default-setup case with one more block.
+Rejected: each value as one `light-dark(light, dark)` pair on `:root`, because it changes the file's format for every reader: `getPropertyValue` returns the unresolved pair rather than a color, which breaks a script that reads the values, and a page that loads only `/palette` and sets `data-theme="dark"` resolves light, since nothing there sets `color-scheme`. The blocks keep the format and fix the default-setup case with one more block.
 
 ## Verifying the output
 

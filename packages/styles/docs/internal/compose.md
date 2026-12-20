@@ -1,16 +1,16 @@
 ---
-status: APPROVED
-last_updated: 2026-12-06
+status: IMPLEMENTED
+last_updated: 2026-12-20
 scope: How `@codenhub/styles`' frisket source makes the package's classes composable with `frisket`'s `@compose`.
 ---
 
 # Composing the package's classes
 
-[Composing classes](../../../../docs/specs/css-compose.md) adds `@compose` to `frisket`, so a project on the canonical route writes `.btn-save { @compose btn primary soft sm; }` where a Tailwind project writes `@utility btn-save { @apply btn primary soft sm; }`. `frisket` asks each source for a class's own rules through the source's `compose` method. This document is what that method returns for this package's classes. [The roadmap](./roadmap.md#the-canonical-route-without-tailwind) rejects leaving composition to Tailwind, since the canonical route would then be a way to use this design system and not to build one on it.
+[Composing classes](../../../../docs/specs/css-compose.md) adds `@compose` to `frisket`, so a project on the canonical route writes `.btn-save { @compose btn primary soft sm; }` where a Tailwind project writes `@utility btn-save { @apply btn primary soft sm; }`. `frisket` asks each source for a class's own rules through the source's `compose` method. This document is what that method returns for this package's classes. Rejected: leaving composition to Tailwind, because the canonical route would then be a way to use this design system and not to build one on it.
 
 ## What a composed class must hold
 
-Under Tailwind, with `/tw`, `@apply btn primary soft sm` in `.btn-save` compiles to 21 rules, 177 declarations, about 11.2 KB minified, measured on Tailwind 4.3.4 and 0.13.0:
+Under Tailwind, with `/tw`, `@apply btn primary soft sm` in `.btn-save` compiles to:
 
 - every rule of each utility's body, with the utility's class replaced by `.btn-save` where it is the subject, as `&` is: `.btn-save:disabled,.btn-save.disabled,…`, `@media (hover:hover){.btn-save:not(…):hover{…}}`, and `.btn-save>*`;
 - the zero-specificity resets `btn` carries, with the class inside `:not()` kept: `:where(.btn-save:not(.btn,.primary,…))`;
@@ -35,15 +35,4 @@ Only the classes that are `@utility` in `/tw` are composable: the components, th
 
 Each composed class costs what Tailwind's `@apply` writes, about 11 KB minified for a button recipe, paid only by a project that writes one.
 
-The table ships in every install. Measured on 2026-12-06 with a prototype of `scripts/build-compose.mjs`, which compiles `@utility probe { @apply <name>; }` against `tw/index.css` for each of the 88 utilities in `tw/` outside the aesthetics and keeps the rules that name the probe, with `&` for its class (Tailwind 4.3.4, the 0.14.0 source):
-
-| What                                     | Size     |
-| ---------------------------------------- | -------- |
-| The table, as JSON                       | 219.2 KB |
-| The table, gzip, as the tarball holds it | 13.0 KB  |
-| The table, Brotli                        | 9.1 KB   |
-| `btn`, `primary`, `soft`, `sm` together  | 11.0 KB  |
-| For scale: `dist/classes.json`           | 146.2 KB |
-| For scale: `dist/index.css`              | 243.6 KB |
-
-The last of the four agrees with the 11.2 KB Tailwind writes for the recipe, so the prototype finds the same rules. Most of the table is `box`, `surface`, and `text-control` written out again under every component that composes them; the largest entries are `input-group` (13.7 KB), `data-table`, `switch`, and `checkbox`. Kept unexpanded, as `@compose box` is in `src/`, and expanded when `compose` is called, the table would be smaller, at the cost of an expansion step in the source; it is not measured. The maintainer chose on 2026-12-06 to ship the table expanded, as measured, since the smaller form can come later without breaking anything.
+The table, `dist/compose.json`, ships in every install, expanded: `box`, `surface`, and `text-control` are written out again under every component that composes them. Rejected for now: a table kept unexpanded, as `@compose box` is in `src/`, and expanded when `compose` is called, because it adds an expansion step to the source for a saving not measured; it can come later without breaking anything.
