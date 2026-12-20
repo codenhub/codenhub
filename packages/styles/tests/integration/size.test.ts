@@ -11,7 +11,7 @@ import { compile, optimize, POLYFILLS_ALL } from "./tailwind";
    what was measured when it was set, in minified bytes, which are fixed by their
    input; gzipped lengths are never compared, because zlib output can differ
    between machines for the same bytes
-   (`docs/specs/packages-lifecycle.md`, "Bundle size"). A change that grows past a
+   (`docs/specs/packages-bundle-size.md`). A change that grows past a
    ceiling raises it in the same change, with the reason in its message.
    `docs/internal/tests.md` records the measurements. */
 

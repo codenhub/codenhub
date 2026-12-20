@@ -53,7 +53,7 @@ Rejected: the Tailwind plugin as the main route, with the command a fallback, wh
 
 ## Versioning
 
-Release authorization, tagging, and the version a breaking change takes follow `docs/specs/packages-lifecycle.md`. The package is on `0.x`, so a necessary breaking correction stays explicit and cheap.
+Release authorization and tagging follow `docs/specs/packages-releases.md`, and the version a breaking change takes `docs/specs/packages-lifecycle.md`. The package is on `0.x`, so a necessary breaking correction stays explicit and cheap.
 
 Documentation status remains `active`: supported for normal consumer use, not frozen against future breaking changes.
 

@@ -213,8 +213,7 @@ const isTaggedLocally = async (tag: string, cwd: string): Promise<boolean> => (a
  * The manifest is written before the package is built and measured so a build
  * that inlines `package.json.version` measures the new version, and restored if
  * the build fails, leaving the working tree as it was. `size.json` is what the
- * publish check later compares against (`docs/specs/packages-lifecycle.md`,
- * "Bundle size").
+ * publish check later compares against (`docs/specs/packages-bundle-size.md`).
  *
  * Asking for the version the manifest already declares re-cuts it: while that
  * version has no release tag, only `size.json` is measured and rewritten, so a

@@ -101,7 +101,7 @@ Stating a shared body once is a separate step, kept in [Possible](#possible), as
 
 ## Versioning
 
-Release authorization and tagging follow `docs/specs/packages-lifecycle.md`. The package stays on `0.x` while the public contract is young, so a necessary breaking correction stays explicit and cheap.
+Release authorization and tagging follow `docs/specs/packages-releases.md`. The package stays on `0.x` while the public contract is young, so a necessary breaking correction stays explicit and cheap.
 
 A change is a minor when it adds public surface (a class, a token, an entrypoint, an aesthetic) or changes what a default renders or what beats what for consumers already using the package, including a token or class removed without an alias. It is a patch only when it fixes rendering to match documented behavior without changing a documented default and adds no surface.
 

@@ -238,7 +238,7 @@ async function checkTarball(
   }
   if (packed.has(SIZE_FILE)) {
     // It describes the published code rather than being part of it
-    // (`docs/specs/packages-lifecycle.md`, "Bundle size").
+    // (`docs/specs/packages-bundle-size.md`).
     return { detail: `${SIZE_FILE} would be packed; leave it out of "files"`, name: "tarball", status: "blocked" };
   }
   const missing = listEntryTargets(workspacePackage.manifest).filter((target) => !isEntryTargetPacked(target, packed));

@@ -401,7 +401,7 @@ Rejected: **warning under PostCSS when a Sass file loads a listed stylesheet by 
 
 A project moves in two lines: install `frisket` and write its configuration, and replace `chs build`/`chi build` with one `frisket build`, or `viteStyles()`/`postcssIcons()` and the mask mode of `viteIcons()` with one `frisket()`.
 
-- **`frisket` 0.1.0** is published first and by hand, as [Who publishes](./packages-lifecycle.md#who-publishes) requires of a new name. Its Node.js floor is 24, the lowest line CI tests.
+- **`frisket` 0.1.0** is published first and by hand, as [Who publishes](./packages-releases.md#who-publishes) requires of a new name. Its Node.js floor is 24, the lowest line CI tests.
 - **`@codenhub/styles` 0.13.0**, breaking, the same day: removes `chs` and `/vite`, adds `/frisket`. Its stylesheets and `/tw` do not change.
 - **`@codenhub/icons` 0.6.0**, breaking, the same day: removes `chi`, `/postcss`, and the mask mode of `/vite`, adds `/frisket`, and removes `scanFiles` and `scanIconClasses` from its JavaScript API. A project that used the Vite plugin's mask mode also gets the new reading rule:
   - an icon named only in a module loaded from outside the Vite root, such as a linked workspace package, is missing until `content` names that folder;
