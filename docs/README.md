@@ -37,12 +37,12 @@ Documentation for one package or one app lives with it, in its README and its ow
 
 ## Repository references
 
-| Document                  | Contains                                                                                                         |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| [Workspace](workspace.md) | The root scripts and what each guarantees, the shared tool configurations, and dependency versions.              |
-| [Tooling](tooling.md)     | How the scripts are implemented, the TypeScript and Vitest configuration, narrowing a run, and adding a package. |
-| [CI](ci.md)               | The pinned toolchain, the verification jobs, and dependency updates.                                             |
-| [AI review](ai-review.md) | The AI reviewers a pull request can ask for, and which one fits a change.                                        |
+| Document                  | Contains                                                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| [Workspace](workspace.md) | The root scripts and what each guarantees, the shared tool configurations, and dependency versions.           |
+| [Tooling](tooling.md)     | The `hub` CLI: selecting packages, build order, reporting, compliance checks, generated files, and releasing. |
+| [CI](ci.md)               | The verification jobs, dependency updates, branch protection, deployments, and publishing.                    |
+| [AI review](ai-review.md) | The AI reviewers a pull request can ask for, and which one fits a change.                                     |
 
 ## Specifications
 
