@@ -32,7 +32,7 @@ function isActive(workspacePackage: WorkspacePackage): boolean {
 /**
  * Reports what an `active` package has not translated. Whether people use an
  * experimental package is a judgment, so only `active` is checked for certain,
- * as "Leaving experimental" in `docs/specs/packages-lifecycle.md` asks.
+ * as "Leaving experimental" in `docs/specs/packages-releases.md` asks.
  */
 function checkCompleteness(workspacePackage: WorkspacePackage, files: readonly string[]): Finding[] {
   if (!isActive(workspacePackage)) {

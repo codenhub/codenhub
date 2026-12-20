@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-16
+last_updated: 2026-12-20
 scope: Package identity and presentation metadata declared in `package.json#codenhub`.
 ---
 
@@ -49,9 +49,10 @@ Status has these meanings:
 
 ## Why identity is not under `docs`
 
-Identity does not sit inside `codenhub.docs`, because the documentation site is not the only surface that presents packages: `apps/www` is the package list at `codenhub.dev/packages/` and `apps/demo` also lists packages, and both read a package's label and status without having anything to do with its documentation, and `status` also drives the README notice the `readme` check enforces. Identity describes the package, so it sits on `codenhub` beside the other package-level fields. `codenhub.docs` keeps what is genuinely about the documentation site: whether the package opts in, and how its reference is generated.
+Identity describes the package, and `apps/www`, `apps/demo`, and the README `status` notice read it without involving the documentation site, so it sits on `codenhub`; `codenhub.docs` keeps only the documentation opt-in and reference settings.
 
-Two alternatives were weighed. A nested `codenhub.package` object would group identity, but adds a level every reader and author goes through for no separation `codenhub` itself does not already give. One object per site (`codenhub.docs`, `codenhub.www`, …) would let each site evolve independently, but `label` and `status` would be declared once per site and drift apart.
+- Rejected: a nested `codenhub.package` object, which adds a level for no separation `codenhub` does not already give.
+- Rejected: one object per site, such as `codenhub.docs` and `codenhub.www`, which declares `label` and `status` once per site so they drift apart.
 
 ## Pre-migration manifests
 

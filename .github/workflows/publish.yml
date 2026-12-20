@@ -3,7 +3,7 @@ name: Publish
 # A release is authorized by pushing its tag. The tag names one package and the
 # version it releases — `@codenhub/error@0.3.0` — and `hub publish` refuses to
 # run when that version disagrees with the package manifest at the tagged
-# commit. `docs/specs/packages-lifecycle.md` owns the rule; `docs/ci.md`
+# commit. `docs/specs/packages-releases.md` owns the rule; `docs/ci.md`
 # explains why this workflow exists at all.
 #
 # An unscoped package is listed by name, one pattern each, so a tag nobody

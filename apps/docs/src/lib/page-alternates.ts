@@ -13,7 +13,7 @@ export interface PageAlternate {
  * The `hreflang` alternates every version of a translated page carries: each
  * version, itself included, then `x-default` on the English page, the default
  * for readers whose language is not offered
- * (`docs/specs/packages-translations.md`, "Documentation site").
+ * (`apps/docs/docs/internal/package-content.md`, "Locales").
  * @param english The English page.
  * @param translations Its translations.
  * @returns The alternates, or none for a page without a translation.

@@ -10,10 +10,11 @@ The header, footer, theme, search, and language menu come from [`@codenhub/site`
 
 What it publishes is defined by these specifications:
 
-- [Package documentation](../../docs/specs/packages-documentation.md): the surfaces, `llms.txt`, and `catalog.json`.
+- [Package documentation](../../docs/specs/packages-documentation.md): the surfaces and `llms.txt`.
 - [Documentation versions](../../docs/specs/packages-docs-versions.md): which past versions are kept, and their URLs.
-- [Package translations](../../docs/specs/packages-translations.md): the locale prefixes, untranslated pages, and the language redirect.
+- [Package translations](../../docs/specs/packages-translations.md): which documents are translated.
 - [API reference](../../docs/specs/packages-reference.md): the generated reference pages.
+- [Package content on the site](docs/internal/package-content.md): how the site publishes the LLM files, page Markdown, `catalog.json`, locales, archived versions, and reference pages.
 
 | Path              | Holds                                                                                                                |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------- |

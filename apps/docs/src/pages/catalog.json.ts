@@ -20,7 +20,7 @@ const versionSource = (publicPackage: PublicPackage): CatalogVersionSource[] =>
 
 /**
  * Emits the site's machine-readable catalog of packages, served versions, pages,
- * and translations (`docs/specs/packages-documentation.md`, "Catalog").
+ * and translations (`apps/docs/docs/internal/package-content.md`, "Catalog").
  */
 export const GET: APIRoute = () =>
   Response.json(

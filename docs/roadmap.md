@@ -12,7 +12,7 @@ Durable direction for the workspace: what is being worked on now, what is intend
 
 ## Current Focus
 
-- **Per-package landing pages.** Each package's page at `codenhub.dev/packages/<slug>/` becomes the place a consumer goes for everything about it, closer to a commercial page than a docs page: it makes the case for why to reach for the package. The page already shows what the index derives from release tags (`docs/specs/packages-metadata.md`; bundle size in `docs/specs/packages-lifecycle.md`, "Bundle size"). Left:
+- **Per-package landing pages.** Each package's page at `codenhub.dev/packages/<slug>/` becomes the place a consumer goes for everything about it, closer to a commercial page than a docs page: it makes the case for why to reach for the package. The page already shows what the index derives from release tags (`docs/specs/packages-metadata.md`; bundle size in `docs/specs/packages-bundle-size.md`). Left:
   - **Index filters** beyond the name search and sort.
   - **Per-page metadata** for search and sharing beyond the title and description.
   - **Package-provided sections.** A package-owned directory, such as `site/`, beside `docs/` and `demo/`, holding sections its landing page renders, such as `@codenhub/validation` comparing itself with zod, valibot, and yup. Landing pages are composed of sections so these slot in without a redesign.
@@ -41,7 +41,7 @@ Durable direction for the workspace: what is being worked on now, what is intend
 ## Not Planned
 
 - **Changesets.** It brings its own versioning model, file format, and release-PR bot next to a `hub release` that already knows this workspace. `hub release --cut` raises the version and scaffolds the changelog entry; a `changelog` check makes skipping it impossible.
-- **Publish-on-merge.** A merge is a decision to change `main`, not to release, and a version bump has to stay revertible until someone tags it (`docs/specs/packages-lifecycle.md`).
+- **Publish-on-merge.** A merge is a decision to change `main`, not to release, and a version bump has to stay revertible until someone tags it (`docs/specs/packages-releases.md`).
 
 ## Notes
 
@@ -49,13 +49,14 @@ Durable direction for the workspace: what is being worked on now, what is intend
   - **One build tool for both packages** reverses the rejection `@codenhub/icons` recorded beside its own build command, removed in 0.6.0, of one engine for both. That rejection weighed the variants, layer order, and providers such an engine needs; it did not weigh that the `@codenhub/styles` generator had since built them, nor the project that uses both packages and paid for two reads of its files and two configurations.
   - **`apps/docs` stays on Tailwind**, by the maintainer's decision of 2026-12-06, so the `@codenhub/styles/tw` adapter, a supported route, stays exercised by a first-party app; `apps/www` and `apps/demo` build through `frisket/vite`.
 - **Delivery split.** All three deploy surfaces build from Cloudflare dashboard state — the `codenhub`, `codenhub-docs`, and `codenhub-demo` Workers Builds projects. The repository carries build configuration (`apps/*/wrangler.jsonc`) and a deploy-hook secret per project, which can only start a build: `deploy.yml` calls the hooks of the sites a push changes, read from the workspace dependency graph by `hub deploy:affected`, and `publish.yml` calls the main and documentation sites' hooks after a release (`docs/ci.md`, "Deployments" and "Credentials"). No Cloudflare API token is kept here; moving the builds into Actions with one is the option to revisit once the sites have a Cloudflare account of their own.
-- **Release model.** A maintainer authorizes a release by pushing a `<package name>@<version>` tag; `.github/workflows/publish.yml` publishes through trusted publishing (OIDC, provenance), refusing a tag whose version disagrees with the manifest. The first release of a name is manual, because npm cannot configure a trusted publisher for a name that does not exist yet. `docs/specs/packages-lifecycle.md` and `docs/ci.md` own the rules.
+- **Release model.** A maintainer authorizes a release by pushing a `<package name>@<version>` tag; `.github/workflows/publish.yml` publishes through trusted publishing (OIDC, provenance), refusing a tag whose version disagrees with the manifest. The first release of a name is manual, because npm cannot configure a trusted publisher for a name that does not exist yet. `docs/specs/packages-releases.md` and `docs/ci.md` own the rules.
 - **Unlisted packages.** The plugins are internal, WIP, or evaluated separately, and have no package roadmap by intent.
 
 ## References
 
 - `docs/ci.md` — pinned toolchain, pull-request workflow, deployments.
-- `docs/specs/packages-lifecycle.md` — metadata, scripts, publishing, versioning.
+- `docs/specs/packages-lifecycle.md` — metadata, scripts, dependencies, versioning.
+- `docs/specs/packages-releases.md` — cutting, publishing, and release readiness.
 - `docs/specs/packages-reference.md` — generated API reference contract.
 - `docs/specs/packages-demo.md` — package demo and aggregator contract.
 - `docs/specs/roadmaps.md` — how this file is structured.

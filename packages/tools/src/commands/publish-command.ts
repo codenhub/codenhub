@@ -112,7 +112,7 @@ function reportPreflight(context: CommandContext, readiness: PackageReadiness): 
  * This is the one command in the repository that does something irreversible, so
  * it is deliberately hard to invoke by accident: it publishes what a release tag
  * names, or what an explicit selector names, and refuses an implicit selection
- * outright. `docs/specs/packages-lifecycle.md` owns the rule it implements —
+ * outright. `docs/specs/packages-releases.md` owns the rule it implements —
  * a person authorizes a release by pushing its tag, and CI performs it.
  *
  * Every published version has a tag. A manual publish refuses to run unless

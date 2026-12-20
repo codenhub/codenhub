@@ -78,7 +78,7 @@ const readmeModules = import.meta.env.PROD
     })
   : import.meta.glob<string>("../../../../packages/**/README.md", { eager: true, import: "default", query: "?raw" });
 // `README.<locale>.md`, which the snapshot keeps for each listed locale
-// (docs/specs/packages-translations.md, "Publishing", "Main site").
+// (docs/specs/packages-translations.md, "Publishing").
 const translatedReadmeModules = import.meta.env.PROD
   ? import.meta.glob<string>("../../.codenhub-published/packages/**/README.*.md", {
       eager: true,
@@ -86,7 +86,7 @@ const translatedReadmeModules = import.meta.env.PROD
       query: "?raw",
     })
   : import.meta.glob<string>("../../../../packages/**/README.*.md", { eager: true, import: "default", query: "?raw" });
-// A release's `size.json`, written by `hub release --cut` (docs/specs/packages-lifecycle.md, "Bundle size").
+// A release's `size.json`, written by `hub release --cut` (docs/specs/packages-bundle-size.md).
 const sizeModules = import.meta.env.PROD
   ? import.meta.glob<string>("../../.codenhub-published/packages/**/size.json", {
       eager: true,

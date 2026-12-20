@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-16
+last_updated: 2026-12-20
 scope: Documentation for public workspace packages.
 ---
 
@@ -62,7 +62,7 @@ Packages MUST export only values, types, files, and subpaths intended for consum
 
 Public docs MUST cover the whole package end to end, as defined under "Completeness" below. Source JSDoc/TSDoc remains responsible for detailed per-symbol behavior as required by `docs/guidelines/code.md`.
 
-Hand-authored docs and a reference do different jobs. A reference is where a consumer looks up deterministic, structured facts about one symbol, laid out the same way for every similar symbol; it should be generated (`docs/specs/packages-reference.md`). Hand-authored docs explain: what the package is for, how its parts fit together, how to use them, and everything that can go wrong. They do not enumerate symbols in a reference layout, and a reference page, generated or hand-authored, does not count toward the coverage they owe. Hand-authored docs MUST NOT shrink to a stub that links to the reference.
+A reference is where a consumer looks up structured facts about one symbol; `docs/specs/packages-reference.md` owns it. Hand-authored docs explain what the package is for, how its parts fit together, how to use them, and what can go wrong. A reference page does not count toward the coverage they owe, and they MUST NOT shrink to a stub that links to the reference.
 
 For packages covered by this spec, `hub check` reports `undocumented-export/missing-jsdoc` errors when top-level declarations exposed through typed `exports` lack JSDoc/TSDoc, following re-exports to their original declarations; class and interface members remain outside this check's scope.
 
@@ -78,7 +78,7 @@ Organize public docs around consumer tasks, concepts, domains, or entrypoints. U
 
 Prefer focused documents over one oversized reference. Prefer grouping related APIs by domain or entrypoint over separating them mechanically into files such as `methods.md` and `types.md`.
 
-A package MAY additionally carry a generated API reference under `docs/reference/`, compiled from its TypeScript declarations and source TSDoc by `pnpm generate` and governed by `docs/specs/packages-reference.md`. That area is not the mechanical hand-authored split this section discourages: it is derived, never hand-edited, and regenerated in the same change as the code it documents. It supplements the hand-authored docs: it satisfies the per-symbol catalogue, while the hand-authored docs keep the concept, task, domain, and failure-mode coverage described above.
+A package MAY also carry a generated API reference under `docs/reference/`, per `docs/specs/packages-reference.md`. It is not the mechanical split this section discourages, since it is derived and never hand-edited.
 
 These structures are examples, not required names or checklists. The first is for a package that has not opted into generated reference; the second shows a package that has:
 
@@ -106,7 +106,7 @@ Packages SHOULD adapt their structure when another organization better matches t
 Public documentation paths MUST be deterministic and portable:
 
 - Markdown file and directory names MUST use kebab-case, except version-named files in a package `changelog/` folder, which follow `docs/specs/packages-changelog.md`, and a `docs/<locale>/` translation area such as `docs/pt-BR/`, which follows `docs/specs/packages-translations.md`.
-- For a package opted into generated reference, `docs/reference/` is owned end to end by `pnpm generate`, per `docs/specs/packages-reference.md`. Its pages MUST NOT be hand-authored or hand-edited, and a sibling hand-authored `docs/reference.md` is invalid. A package that has not opted in MAY keep its hand-authored `docs/reference.md`; opting in is what transfers reference ownership to the generator. The reason and rejected immediate conversion are recorded in that spec's "Structure" section.
+- `docs/reference/` and a hand-authored `docs/reference.md` follow `docs/specs/packages-reference.md`.
 - An `index.md` represents its containing documentation area.
 - Publishing tools MUST place the package-root `docs/index.md` before every other package page, and a folder's `index.md` before the other pages in that folder.
 - Sibling pages otherwise order by their frontmatter `order`, ascending, with pages that set none keeping their path order after those that do.
@@ -141,11 +141,9 @@ A consumer MUST NOT need the package's source, tests, issues, or a maintainer to
 
 Before writing or reviewing public docs, check the package's tests, `docs/internal/`, and scoped `AGENTS.md` files for behavior a consumer could hit. Such knowledge MUST also appear in public docs, explained for consumers. Maintainer reasoning, internal design, and planned work stay in `docs/internal/`.
 
-Write for a consumer using the package, or a package like it, for the first time. Do not assume familiarity with the package's domain or with general ecosystem conventions it touches — module resolution, semantic versioning, build tooling, and similar background — unless linking to an explanation. Prefer spelling out a step that looks obvious over omitting it: an experienced reader skips a sentence in a second, but an inexperienced one is blocked by its absence and comes away thinking the package, not the doc, is unfinished.
+Write for a consumer new to the package and to the ecosystem conventions it touches, such as module resolution or semantic versioning, unless linking to an explanation, and give each fact the explanation a first-time reader needs to act on it, as [Writing](../guidelines/documentation.md#writing) describes. Each fact keeps one canonical explanation; a short reminder with a link is part of a reading path, not repetition.
 
-Length follows the material. A fact needs as much explanation as a first-time reader needs to act on it correctly: what it is, why it is that way when the reason helps, an example when one helps, and what to do about it. Listing several behaviors in one sentence so each is mentioned is not explaining them. The README stays a concise entrypoint under `docs/specs/packages-readme.md`, and each fact keeps one canonical explanation, but returning to an earlier concept with a short reminder and a link is part of a reading path, not repetition.
-
-Rejected: measuring completeness by entrypoint and capability, with a warning that completeness "does not license padding" and "is not about length", and leaving per-symbol behavior to source docs. A package complies with that rule while its docs stay unusable without the source, by mentioning each export, default, and failure once, such as six distinct path failures compressed into one sentence with no example or fix: compression is the easiest way to comply.
+Rejected: measuring completeness by entrypoint and capability, because docs that mention each export, default, and failure once, compressed into a sentence, comply and stay unusable without the source.
 
 ### Reading path
 
@@ -155,15 +153,15 @@ Public docs MUST read as a guided path through the package, not a collection of 
 - Each page MUST open by saying what it covers and why a consumer would want it, and MUST end by pointing to the next page on the path, or to the pages a reader commonly needs next.
 - Each page SHOULD move from the common case to the edge cases: the smallest working example first, then realistic use, then limits, failures, and workarounds.
 
-How to build that path, including running examples and page order, is described in `docs/guidelines/public-docs-writing.md`.
+[Documents that teach](../guidelines/documentation.md#documents-that-teach) and `docs/guidelines/public-docs-writing.md` describe how to build it.
 
 ### Tone
 
-Public docs SHOULD have a playful voice: an aside, a pun, or a dry remark that earns a small smile, while the docs stay serious about the package. A package with a distinctive voice is memorable; one that reads like a form is not. `docs/guidelines/public-docs-writing.md` describes the voice and where it fits.
+Public docs SHOULD have a playful voice while staying serious about the package, because a distinctive voice makes a package memorable; [Voice](../guidelines/documentation.md#voice) and `docs/guidelines/public-docs-writing.md` describe it. Humor MUST NOT replace precision and MUST NOT appear in warnings, security notes, or code meant to be copied, or be aimed at the reader. Marketing copy that does not help usage stays out, as in the README (`docs/specs/packages-readme.md`).
 
-Humor MUST NOT replace precision. A joke never substitutes for the exact behavior, constraint, or failure mode a consumer needs, it MUST NOT appear in warnings, security notes, or code meant to be copied, and it MUST NOT be aimed at the reader. Marketing copy that does not help usage is still out of place here, the same as in the README under `docs/specs/packages-readme.md`: personality that helps a reader is not marketing copy, and marketing copy dressed up as personality is still marketing copy.
+Rejected: tone as a MAY, because an optional voice is rarely used and the docs then read like forms.
 
-Tone is a SHOULD rather than a MAY: an optional voice is rarely used, so the docs read like forms, and as a SHOULD, leaving it out is a choice an author makes for a reason.
+### Frontmatter
 
 Every public package `docs/**/*.md` file outside `docs/internal/` MUST start with portable presentation frontmatter. Its schema is closed and contains only:
 
@@ -171,14 +169,14 @@ Every public package `docs/**/*.md` file outside `docs/internal/` MUST start wit
 - `description`: OPTIONAL non-empty page summary for metadata, previews, or search. A changelog version page MUST set it, per `docs/specs/packages-changelog.md`.
 - `order`: OPTIONAL non-negative integer placing the page among its siblings, lowest first. It is invalid on the package `index.md`, which is always first. A folder's `index.md` `order` places that folder's whole section among its siblings.
 - `group`: OPTIONAL non-empty section label for a folder, valid only on that folder's `index.md`. Publishing tools that render folders as a labelled section MUST use it as the section label, independent of the index page's own `title`; absent it, the section label derives from the folder name.
-- `curated`: OPTIONAL boolean, valid only on a folder's `index.md`. When `true`, that page's links decide what the folder publishes: publishing tools MUST treat only the sibling documents it links to, in that link order, as published for that folder, and MUST NOT publish, navigate to, or index a sibling it does not link. Unlinked siblings remain ordinary public documents for every other purpose, including this spec's other requirements and link validation. A site that gives pages routes MUST also publish the curated index as the folder's overview page, showing each linked sibling with its `date` and `description`, each only when the sibling sets it; it SHOULD leave that page out of search, since every entry on it repeats a sibling's own search result. A compilation of document bodies, such as `llms-full.txt`, MUST leave the curated index out, since its link list adds nothing the compiled siblings do not already carry.
+- `curated`: OPTIONAL boolean, valid only on a folder's `index.md`. When `true`, that page's links decide what the folder publishes: publishing tools MUST treat only the sibling documents it links to, in that link order, as published for that folder, and MUST NOT publish, navigate to, or index a sibling it does not link. Unlinked siblings remain ordinary public documents for every other purpose, including this spec's other requirements and link validation. A site that gives pages routes MUST publish the curated index as the folder's overview page, showing each linked sibling's `date` and `description` when set, and SHOULD leave it out of search, since each entry repeats a sibling's search result. `llms-full.txt` MUST leave the curated index out, since its links add nothing the compiled siblings do not carry.
 - `date`: ISO `YYYY-MM-DD` string, valid only on a changelog version page, which MUST set it: a non-index Markdown file directly under a package `changelog/` folder, per `docs/specs/packages-changelog.md`. It records the release date of the version the page documents. It does not affect ordering; a curated changelog `index.md` still controls order through its link list.
 - `since`: OPTIONAL non-empty string, valid only on a generated `docs/reference/` page, per `docs/specs/packages-reference.md`. It records the version the documented entrypoint first became available. It is an opaque label, not validated as a version format, and does not affect ordering.
 - `source`: git blob ID, valid only on a translated document under `docs/<locale>/`, which MUST set it. It records the English document the translation was made from, per `docs/specs/packages-translations.md`.
 
 Unknown fields, including repository governance fields, are invalid. Every public document MUST contain exactly one H1, but its text is unrestricted and independent from the frontmatter title. Frontmatter controls presentation metadata; Markdown controls article markup. Publishing tools MUST render the Markdown body as authored and MUST NOT inject titles, descriptions, package identifiers, status notices, or other metadata into the article body. There are two exceptions. The first is a generated `docs/reference/` page (per `docs/specs/packages-reference.md`): a publishing tool MAY render that page's `description` and `since` frontmatter as a deck immediately after the page H1, since both are generator-derived and read as part of the entrypoint heading they sit under. The second exception is a `curated: true` index page: a publishing tool MAY add each linked sibling's `date` and `description` to that sibling's link, because the index only names what to publish and authors are told not to repeat that metadata in it (`docs/specs/packages-changelog.md`). Site chrome outside the article body MAY present package metadata, navigation, breadcrumbs, or status. Browser titles MUST add the package label between the page title and site title so pages with common titles remain distinguishable.
 
-Deprecated packages MUST state their status near the top of `README.md` and point to a replacement when one exists. Experimental packages MUST identify what remains unstable in `README.md`. Supporting tools MAY use `codenhub.status` to present the same package-wide status in site chrome without requiring public documents to repeat it. Documentation chrome MUST show warning status for experimental and deprecated packages and MUST NOT show a status badge for active packages.
+The README carries the deprecated and experimental notices, per `docs/specs/packages-readme.md`; public documents need not repeat them. Documentation chrome MAY present `codenhub.status`, and MUST show a warning status for experimental and deprecated packages and no status badge for active ones.
 
 ## Internal documentation
 
@@ -210,37 +208,11 @@ Prefer package-relative links so the published artifact remains self-contained. 
 
 `llms-full.txt` MUST contain the package README, `docs/index.md`, and then all remaining public Markdown documentation in deterministic order. It MUST preserve authored Markdown bodies despite the `.txt` extension. It MUST omit public-page presentation frontmatter and exclude `docs/internal/`, a generated `docs/reference/` area (per `docs/specs/packages-reference.md`), translations (per `docs/specs/packages-translations.md`), source code, tests, generated declarations, and raw JSDoc/TSDoc extraction.
 
-Of a changelog (`docs/specs/packages-changelog.md`), `llms-full.txt` MUST carry only the page of the version the manifest names; the other version pages stay published, in the tarball and on the site, where the curated index links them. The compilation describes the release it ships with, and every earlier page repeats what that release has already superseded: in `@codenhub/styles` 0.11.0, leaving out its eleven earlier pages took the file from 452 KB to 388 KB, and `@codenhub/validation`'s from 362 KB to 279 KB, for a reader who mostly needs what this version does and what it changed. A reader upgrading across several releases follows the changelog link the README carries. Rejected: no changelog at all, which loses what changed in this release, the part an LLM asked to upgrade a project needs first; and every page, which is what the compilation carried before.
+Of a changelog (`docs/specs/packages-changelog.md`), `llms-full.txt` MUST carry only the page of the version the manifest names; the other version pages stay published, in the tarball and on the site, where the curated index links them. The compilation describes the release it ships with, which supersedes every earlier page; a reader upgrading across several releases follows the README's changelog link. Rejected: no changelog page, which loses what changed in this release, the part an LLM upgrading a project needs first. Rejected: every page, which mostly repeats what this release superseded.
 
 `llms-full.txt` is generated by `pnpm generate`, as defined by `docs/tooling.md`, and MUST NOT be edited by hand. Generated content identifies each source document with a `<!-- Source: ... -->` marker and MUST NOT become a competing contract. The generator rebases relative link destinations so they resolve from `llms-full.txt`; this is the only allowed change to copied Markdown bodies. Regenerate it in the same change as its inputs.
 
-### Site publication
-
-The documentation site publishes both files as plain text at `https://docs.codenhub.dev/<slug>/llms.txt` and `https://docs.codenhub.dev/<slug>/llms-full.txt`, from the same release-tag snapshot as the package's pages. An LLM can then read a package's purpose and documentation with one request, without installing the package or crawling rendered HTML.
-
-The published copies differ from the package files in one way: each package-relative link or image target that the site publishes becomes an absolute site URL. `docs/concepts.md#errors` becomes `https://docs.codenhub.dev/<slug>/concepts/#errors`, and `LICENSE` becomes `https://docs.codenhub.dev/<slug>/LICENSE`. Absolute URLs are used because these files are often read without the URL they came from, such as pasted into a prompt, where a relative link resolves to nothing. Targets the site does not publish, such as `README.md`, stay as authored, and code blocks and inline code are left alone. The package files themselves keep package-relative links, as required above, so the npm tarball stays self-contained.
-
-The site root also publishes `https://docs.codenhub.dev/llms.txt`, generated from the catalog. It links each package's `llms.txt` under `Packages` and each `llms-full.txt` under `Optional`, following the llms.txt convention that crawlers look for the file at the root.
-
-The files are hosted on the documentation site rather than `codenhub.dev` because the documentation site already serves every package under `/<slug>/` from the same snapshot, so the files sit next to the pages they link to. Serving them from the main site would add a second consumer of the snapshot's link layout for no gain. Linking to the files on GitHub was rejected because GitHub serves them inside an HTML page unless the reader knows to request the raw URL, and their relative links resolve to source files rather than documentation pages.
-
-### Page Markdown
-
-The documentation site also publishes each hosted public document's Markdown at `index.md` inside the page's own route: `docs/guides/setup.md`, served at `https://docs.codenhub.dev/<slug>/guides/setup/`, has its Markdown at `https://docs.codenhub.dev/<slug>/guides/setup/index.md`. Each page offers to copy, view, or download it. The file is the document's Markdown body without its frontmatter, from the same release-tag snapshot as the page, and its link and image targets follow the rule above for `llms-full.txt`: each package-relative target the site publishes becomes an absolute site URL, and code is left alone. Readers copy this text to paste it elsewhere, often into a prompt, where a relative link resolves to nothing. A generated reference page's Markdown carries no `description`/`since` deck, which the site adds only to the rendered page. A page published untranslated under a locale (`docs/specs/packages-translations.md`, "Documentation site") is the one whose Markdown starts with something the document does not hold: a blockquote line with the notice the page shows, in the locale's language, and the English page's URL. Without it, a copy of the file presents English as the locale's translation, since the file has no page around it to carry the notice.
-
-### Catalog
-
-The documentation site publishes `https://docs.codenhub.dev/catalog.json`, the one place a program finds what the site serves without reading its HTML: every documented package, the versions the site keeps of it (`docs/specs/packages-docs-versions.md`), the pages of each version, and which locales translate each page (`docs/specs/packages-translations.md`). The root `llms.txt` links it.
-
-- `locales`: every page language, `en` first. Every other locale is a URL prefix: a page at `/<slug>/<path>/` is at `/<locale>/<slug>/<path>/` in that locale, its Markdown included.
-- `packages`: each package in catalog order, with its `name`, `slug`, `label`, `status`, `description` when it sets one, and:
-  - `current`: the version served at the unversioned URL.
-  - `versions`: the current version first, then each archived version that built, newest first. Each has its `version`, the `url` of its documentation index, its `llms` and `llmsFull` URLs when it publishes those files (an archived release from before a package shipped them has neither), and its `pages`, in the order the site sorts them, `index.md` first. A page has its route `path` inside the version (`""` for the index), `title`, `description` when it sets one, `section` (`guides`, `reference`, or `changelog`, as the site's tabs divide them), the `url` and `markdown` URLs of its English page, and `translations`, the locales that translate it. Under any other locale the page shows its English body.
-  - `redirects`: each other stable release, mapped to the served version its URLs redirect to (`docs/specs/packages-docs-versions.md`, "URLs"). The site performs those redirects in the browser, so a program that runs no script resolves them from here.
-
-Every URL is absolute. The catalog lists only what the site serves, so it makes no claim about a release the package does not keep. A field can be added to it without breaking a reader; removing or renaming one is a breaking change to the site, and is recorded here with its reason.
-
-Rejected: putting versions and locales in the root `llms.txt`. Its readers are language models that follow links, and a version and locale list for every page would bury the package list it exists to show.
+`apps/docs/docs/internal/package-content.md` describes how the documentation site publishes these files, each page's Markdown, and a catalog of what it serves.
 
 ## Consumer and maintainer truth
 
@@ -254,7 +226,7 @@ Changes to public exports, behavior, constraints, or failure behavior MUST updat
 
 Published package tarballs MUST include `README.md`, public `docs/`, `llms.txt`, and `llms-full.txt`. They MUST exclude `docs/internal/`.
 
-Documentation sites MUST publish non-hidden, non-Markdown files under public `docs/` at the same path relative to the package documentation root. Packaging control files such as `docs/.npmignore` are not public resources. Sites MUST also publish a package-root `NOTICE` or `LICENSE` file when present, and `llms.txt` and `llms-full.txt` as described under "Site publication". These resources retain their package-relative names: for example, `docs/assets/diagram.svg` is available as `assets/diagram.svg` and `NOTICE` is available as `NOTICE` within that package's documentation route.
+Documentation sites MUST publish non-hidden, non-Markdown files under public `docs/` at the same path relative to the package documentation root. Packaging control files such as `docs/.npmignore` are not public resources. Sites MUST also publish a package-root `NOTICE` or `LICENSE` file when present, and `llms.txt` and `llms-full.txt` as `apps/docs/docs/internal/package-content.md`, "LLM files", describes. These resources retain their package-relative names: for example, `docs/assets/diagram.svg` is available as `assets/diagram.svg` and `NOTICE` is available as `NOTICE` within that package's documentation route.
 
 Public documents MAY link outside `docs/` only to package-root `NOTICE` and `LICENSE` resources. Other paths escaping public `docs/`, all paths escaping the package root, and all links into `docs/internal/` are invalid. Every linked local resource in a hosted public document MUST exist in the documentation site output. Every local target on any validation surface MUST exist in the package tarball.
 

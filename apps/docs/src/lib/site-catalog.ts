@@ -77,7 +77,7 @@ export interface CatalogPackage {
   versions: CatalogVersion[];
 }
 
-/** The site's `catalog.json` (`docs/specs/packages-documentation.md`, "Catalog"). */
+/** The site's `catalog.json` (`apps/docs/docs/internal/package-content.md`, "Catalog"). */
 export interface SiteCatalog {
   /** Every page language, English first; any other is a URL prefix. */
   locales: Locale[];

@@ -16,4 +16,4 @@ A way to make a published `@codenhub/*` package break a guarantee its documentat
 
 Fixes ship in a new version of the affected package. Only the latest published version of each package receives them; upgrade to it to pick up a fix.
 
-Every version after a package's first is published from this repository's release workflow through npm trusted publishing, so its provenance on npm names the commit it was built from. A first version is published from a maintainer's machine and carries none; `docs/specs/packages-lifecycle.md` explains why.
+Every version after a package's first is published from this repository's release workflow through npm trusted publishing, so its provenance on npm names the commit it was built from. A first version is published from a maintainer's machine and carries none; `docs/specs/packages-releases.md` explains why.

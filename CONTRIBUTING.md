@@ -194,7 +194,7 @@ Weigh a finding like any review comment: fix it, or answer why not, and resolve 
 
 Releasing is a maintainer action, separate from merging: merging changes `main`, while a release puts a version where people install or reach it, and a published version can be superseded but rarely taken back. Pushing a release tag and deploying are outward-facing; an agent asks first and never does either on its own initiative.
 
-A release publishes one package to npm, where a version can be deprecated but never replaced. First, an ordinary pull request bumps the version and writes the changelog entry, going through the "Release readiness" list in [`docs/specs/packages-lifecycle.md`](docs/specs/packages-lifecycle.md#release-readiness). Then check the package is ready and push a tag on that merge commit, which authorizes the release:
+A release publishes one package to npm, where a version can be deprecated but never replaced. First, an ordinary pull request bumps the version and writes the changelog entry, going through the "Release readiness" list in [`docs/specs/packages-releases.md`](docs/specs/packages-releases.md#release-readiness). Then check the package is ready and push a tag on that merge commit, which authorizes the release:
 
 ```sh
 pnpm hub release error
@@ -214,7 +214,7 @@ pnpm hub publish kbd
 git push origin "@codenhub/kbd@0.1.0"
 ```
 
-[`docs/specs/packages-lifecycle.md`](docs/specs/packages-lifecycle.md) owns the rules and [CI](docs/ci.md) the workflow. [Tooling](docs/tooling.md#trying-a-fix-before-its-release) describes how an app can try a merged fix before its release, from a tarball or a pre-release.
+[`docs/specs/packages-releases.md`](docs/specs/packages-releases.md) owns the rules and [CI](docs/ci.md) the workflow. [Tooling](docs/tooling.md#trying-a-fix-before-its-release) describes how an app can try a merged fix before its release, from a tarball or a pre-release.
 
 ## Hooks
 

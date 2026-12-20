@@ -2,8 +2,8 @@
  * The site's languages, shared with the main site (`@codenhub/site/locales`):
  * English at the root and each other locale under its own prefix. Every page
  * exists in every locale; an untranslated one shows its English body inside
- * that locale's interface (`docs/specs/packages-translations.md`,
- * "Documentation site").
+ * that locale's interface (`apps/docs/docs/internal/package-content.md`,
+ * "Locales").
  */
 import { DEFAULT_LOCALE, type SiteLocale } from "@codenhub/site/locales";
 

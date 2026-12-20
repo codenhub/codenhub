@@ -197,7 +197,7 @@ export type RegistryReader = (workspacePackage: WorkspacePackage, timeoutMs?: nu
 /**
  * Reads back the version npm serves for a package.
  *
- * `docs/specs/packages-lifecycle.md` asks for this confirmation after every
+ * `docs/specs/packages-releases.md` asks for this confirmation after every
  * publish. It is a report and never a gate: registry metadata propagates
  * eventually, and npm's automated review can hold a new version for minutes,
  * so a version that has not appeared yet means "check again later", not "the
