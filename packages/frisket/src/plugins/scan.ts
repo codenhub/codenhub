@@ -6,6 +6,7 @@ import {
   ignoreFilesAbove,
   isInside,
   isWalked,
+  readText,
   UnmatchedEntryError,
   UnreadablePathError,
   waitUntilWritten,
@@ -22,7 +23,6 @@ import { readAhead } from "../core/reads.ts";
 import { addReads } from "../modules.ts";
 import { css, type Source } from "../source.ts";
 import { stampOfAsync } from "../stamp.ts";
-import { readTextAsync, readTextUnlessBinary } from "../text.ts";
 import type { Inside } from "../tree.ts";
 import { cannotRead, pluginError } from "./errors.ts";
 
@@ -562,7 +562,7 @@ function toWalkedPath({ root, viteRoot }: Pick<ScanOptions, "root" | "viteRoot">
 // A file a `content` entry names, read as the command reads it, or nothing when it was deleted since.
 async function readNamed(label: string, file: string): Promise<string | undefined> {
   try {
-    return await readTextAsync(file);
+    return await readText(file, { skipMissing: true });
   } catch (error) {
     throw cannotRead({ label, file, error, remedy: "remove it from content" });
   }
@@ -572,7 +572,7 @@ async function readNamed(label: string, file: string): Promise<string | undefine
 async function readWalked(label: string, file: string): Promise<string | undefined> {
   try {
     // Decoded as the command decodes content.
-    return await readTextUnlessBinary(file);
+    return await readText(file, { skipBinary: true, skipMissing: true });
   } catch (error) {
     throw unreadable(label, file, error);
   }

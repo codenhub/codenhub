@@ -22,9 +22,98 @@ export function isBinary(file: string): boolean {
     fs.closeSync(handle);
   }
 
+  return isBinaryHead(head.subarray(0, length));
+}
+
+function isBinaryHead(head: Buffer): boolean {
   const isUtf16 = (head[0] === 0xff && head[1] === 0xfe) || (head[0] === 0xfe && head[1] === 0xff);
 
-  return !isUtf16 && head.subarray(0, length).includes(0);
+  return !isUtf16 && head.includes(0);
+}
+
+/** How {@link readText} reads a file. */
+export interface ReadTextOptions {
+  /**
+   * Give nothing for a binary file, by {@link isBinary}'s rule, reading only its first 8,000 bytes,
+   * in the same open as its text.
+   */
+  skipBinary?: boolean;
+  /** Give nothing for a file that is gone, or is a folder, as one deleted since a walk found it. */
+  skipMissing?: boolean;
+}
+
+/**
+ * The text of one file, decoded as `readFiles` decodes it: UTF-16 after a UTF-16 byte order mark,
+ * and UTF-8 otherwise, without the mark. Nothing only where `options` says. Throws Node.js's error
+ * for a file that cannot be read, naming the file when Node.js does not.
+ */
+export async function readText(file: string, options: ReadTextOptions = {}): Promise<string | undefined> {
+  try {
+    if (options.skipBinary !== true) {
+      return decode(await fs.promises.readFile(file));
+    }
+
+    const handle = await fs.promises.open(file, "r");
+
+    try {
+      // Read from where the file is, so `readFile` goes on from there.
+      const { buffer, bytesRead } = await handle.read(Buffer.alloc(BINARY_PROBE), 0, BINARY_PROBE, null);
+      const head = buffer.subarray(0, bytesRead);
+
+      if (isBinaryHead(head)) {
+        return undefined;
+      }
+
+      return decode(bytesRead < BINARY_PROBE ? head : Buffer.concat([head, await handle.readFile()]));
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    const { code } = error as { code?: unknown };
+
+    if (options.skipMissing === true && (code === "ENOENT" || code === "EISDIR")) {
+      return undefined;
+    }
+
+    throw namingFile(error, file);
+  }
+}
+
+/** {@link readText} of a whole file, waiting on the disk. */
+export function readTextSync(file: string): string {
+  try {
+    return decode(fs.readFileSync(file));
+  } catch (error) {
+    throw namingFile(error, file);
+  }
+}
+
+/* A file is UTF-8 unless it starts with a UTF-16 byte order mark, which
+   Windows PowerShell 5.1 writes for `"card" > safelist.txt`: read as UTF-8,
+   every other byte of that is a NUL, and no word in it is found. The mark is
+   dropped, as UTF-8's is. Without one, a file is UTF-8. */
+function decode(bytes: Buffer): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return bytes.toString("utf16le", 2);
+  }
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    // Node.js has no UTF-16 BE decoder, so the pairs are swapped to LE; an odd last byte is dropped, as LE drops it.
+    const body = Buffer.from(bytes.subarray(2, bytes.length - (bytes.length % 2)));
+
+    return body.swap16().toString("utf16le");
+  }
+
+  return bytes.toString("utf8", bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0);
+}
+
+/* Node.js names the path in a system error, such as ENOENT or EACCES, but not
+   in the one for a file too long for a string, which would leave a reader of a
+   broad glob unable to tell which file to leave out. */
+function namingFile(error: unknown, file: string): unknown {
+  if (!(error instanceof Error) || error.message.includes(file)) {
+    return error;
+  }
+  return new Error(`${file}: ${error.message}`, { cause: error });
 }
 
 /**

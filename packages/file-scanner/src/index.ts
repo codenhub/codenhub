@@ -5,6 +5,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { readTextSync } from "./read.ts";
+
 /** How entries are resolved and read. */
 export interface ScanOptions {
   /** The folder relative entries are read from. Defaults to the working directory. */
@@ -134,43 +136,15 @@ function* readEach(files: readonly string[], failOnUnreadable: boolean): Generat
     let text: string;
 
     try {
-      text = decode(fs.readFileSync(file));
+      text = readTextSync(file);
     } catch (error) {
       if (failOnUnreadable) {
-        throw namingFile(error, file);
+        throw error;
       }
       continue;
     }
     yield text;
   }
-}
-
-/* A file is UTF-8 unless it starts with a UTF-16 byte order mark, which
-   Windows PowerShell 5.1 writes for `"card" > safelist.txt`: read as UTF-8,
-   every other byte of that is a NUL, and no word in it is found. The mark is
-   dropped, as UTF-8's is. Without one, a file is UTF-8. */
-function decode(bytes: Buffer): string {
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
-    return bytes.toString("utf16le", 2);
-  }
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
-    // Node.js has no UTF-16 BE decoder, so the pairs are swapped to LE; an odd last byte is dropped, as LE drops it.
-    const body = Buffer.from(bytes.subarray(2, bytes.length - (bytes.length % 2)));
-
-    return body.swap16().toString("utf16le");
-  }
-
-  return bytes.toString("utf8", bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0);
-}
-
-/* Node.js names the path in a system error, such as ENOENT or EACCES, but not
-   in the one for a file too long for a string, which would leave a reader of a
-   broad glob unable to tell which file to leave out. */
-function namingFile(error: unknown, file: string): unknown {
-  if (!(error instanceof Error) || error.message.includes(file)) {
-    return error;
-  }
-  return new Error(`${file}: ${error.message}`, { cause: error });
 }
 
 function resolveEntry(
@@ -329,7 +303,8 @@ function isFileOrUnknown(file: string): boolean {
   }
 }
 
-export { isBinary, waitUntilWritten } from "./read.ts";
+export { isBinary, readText, readTextSync, waitUntilWritten } from "./read.ts";
+export type { ReadTextOptions } from "./read.ts";
 export { splitWords } from "./words.ts";
 export { ignoreFilesAbove, isInside, isWalked, UnreadablePathError, walkProject } from "./walk.ts";
 export type { WalkOptions } from "./walk.ts";

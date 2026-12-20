@@ -8,6 +8,7 @@ import {
   isInside,
   isWalked,
   readFiles,
+  readText,
   UnmatchedEntryError,
   UnreadablePathError,
   walkProject,
@@ -58,7 +59,6 @@ import {
   stylesheetOf,
 } from "./source.ts";
 import { stampOf } from "./stamp.ts";
-import { readTextAsync, readTextUnlessBinary } from "./text.ts";
 import { eachSelector, parse } from "./tree.ts";
 import { kindsOf } from "./unreferenced.ts";
 import { folderOf, isSame, watch } from "./watch.ts";
@@ -1275,7 +1275,7 @@ function* walkedContent({
       // A binary file is read for nothing, checked only when the scan reads it, so a watch checks no file it kept.
       yield onDisk(walked, startedAt, async () => {
         try {
-          return await readTextUnlessBinary(walked);
+          return await readText(walked, { skipBinary: true, skipMissing: true });
         } catch (error) {
           throw unreadableIn(root, walked, error);
         }
@@ -1667,7 +1667,7 @@ function* readContent(
 
   // One file at a time, each named, so its language picks its reader.
   for (const file of files) {
-    yield onDisk(file, startedAt, () => readTextAsync(path.resolve(cwd, file)));
+    yield onDisk(file, startedAt, () => readText(path.resolve(cwd, file), { skipMissing: true }));
   }
 }
 
