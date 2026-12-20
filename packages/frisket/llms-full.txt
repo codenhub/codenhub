@@ -37,7 +37,7 @@ node_modules/bootstrap/dist/css/bootstrap.css: kept 14751 of 228949 bytes, 93% t
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
+  stylesheets: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
 };
@@ -50,7 +50,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 ## Documentation
 
 - [Documentation overview](docs/index.md): what `frisket` does and the reading path.
-- [Configuration](docs/configuration.md): the config file, `sources`, `content`, `keep`, and `css(file)`.
+- [Configuration](docs/configuration.md): the config file, `stylesheets`, `presets`, `content`, `keep`, and `css(file)`.
 - [Finding classes](docs/finding-classes.md): how each file is read by its language, and which files each route reads.
 - [The command](docs/command.md): `frisket build`, its options, and its errors, with `build()` from code and `frisket/browser` in a web page.
 - [Vite plugin](docs/vite.md) and [PostCSS plugin](docs/postcss.md): setup, import rules, and live update.
@@ -78,7 +78,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 
 - Classes, elements, ids, and attributes are found by reading each file by its language, never by running it. A class name built at runtime, such as `"btn-" + kind`, is never found; write the whole name somewhere the project's files hold it, or name it in `keep`. The build warns when such code lost a stylesheet's rules, and gives the `keep` entry.
 - A stylesheet passed to `css(file)` is trimmed, never extended: it writes no variant the stylesheet does not already compile, and judges a nested rule with its parent's selector, as the browser reads it.
-- `frisket` finds no sources on its own. Installing a package does nothing until the configuration lists its source.
+- `frisket` finds no sources on its own. Installing a package does nothing until the configuration lists its source in `presets`.
 
 ## License
 
@@ -132,7 +132,7 @@ Before you ship it, add [Bootstrap's `keep` list](docs/frameworks/bootstrap.md):
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
+  stylesheets: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
   keep: [".show", ".fade", ".collapsing"], // and the rest of the list
@@ -159,7 +159,7 @@ Any stylesheet works the same way, your own included; Bootstrap only makes the n
 
 Read these in order the first time, and skip around after that, as everyone does. Each page builds on the one before it:
 
-1. [Configuration](docs/configuration.md): the config file, the `sources` and `content` it lists, and `css(file)` for a stylesheet of your own or a third party's.
+1. [Configuration](docs/configuration.md): the config file, the `stylesheets`, `presets`, and `content` it lists, and `css(file)` for a stylesheet of your own or a third party's.
 2. [Finding classes](docs/finding-classes.md): how `frisket` reads each file by its language, which words count, and which files each route reads and skips.
 3. [The command](docs/command.md): `frisket build`, every option, what it writes, and when it refuses to write.
 4. [Vite plugin](docs/vite.md): setup, how imports are replaced, a source's own stylesheet, live update, and `vite build --watch`.
@@ -185,7 +185,7 @@ The command reads the first of `frisket.config.js`, `frisket.config.mjs`, `frisk
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/widgets.css"],
+  stylesheets: ["./src/widgets.css"],
   content: ["../shared/templates/**/*.html"],
 };
 ```
@@ -199,7 +199,7 @@ A TypeScript config, `frisket.config.ts` or `.mts`, loads the same way: Node.js 
 import { defineConfig } from "frisket";
 
 export default defineConfig({
-  sources: ["./src/widgets.css"],
+  stylesheets: ["./src/widgets.css"],
   content: ["templates/**/*.html"],
 });
 ```
@@ -224,13 +224,13 @@ import config from "./frisket.config.mjs";
 export default defineConfig({ plugins: [frisket(config)] });
 ```
 
-Or write it inline, as `frisket({ sources: ["./src/widgets.css"] })`. A project that uses only a plugin needs no config file at all.
+Or write it inline, as `frisket({ stylesheets: ["./src/widgets.css"] })`. A project that uses only a plugin needs no config file at all.
 
 For the command, the file can also export a list of configurations, one for each stylesheet to write, as [Several stylesheets](#several-stylesheets) shows.
 
-## `sources`
+## `stylesheets` and `presets`
 
-`sources` lists the inputs, in the order their CSS is written: a stylesheet by its path, or a package's source. The command and the plugins can do without it, as [With no sources](#with-no-sources) explains; `build()`, `frisket/browser`, and each config of a [list](#several-stylesheets) need at least one.
+`stylesheets` lists the stylesheets to trim, each by its path or as [`css(file)`](#a-stylesheet-of-your-own-cssfile). `presets` lists the packages' sources, which write CSS for the classes your files use, as `styles()` does. The command and the plugins can do without either, as [With no stylesheets or presets](#with-no-stylesheets-or-presets) explains; `build()`, `frisket/browser`, and each config of a [list](#several-stylesheets) need at least one entry in one of them.
 
 ```js
 import icons from "@codenhub/icons/frisket";
@@ -238,35 +238,38 @@ import lucide from "@codenhub/icons/data/lucide";
 import styles from "@codenhub/styles/frisket";
 
 export default {
-  sources: [styles(), icons({ defaultPrefix: "lucide", families: [lucide] }), "./src/app.css"],
+  presets: [styles(), icons({ defaultPrefix: "lucide", families: [lucide] })],
+  stylesheets: ["./src/app.css"],
 };
 ```
 
 Each package's source takes that package's own options: `styles()` takes `aesthetics`, and `icons()` takes `families`, `defaultPrefix`, `prefix`, `strokeWidth`, `injectBase`, and `attribution`. Those packages' docs explain each one; `frisket` passes nothing to them and knows none of their names.
 
-The order matters only where CSS lands in one file, as in the stylesheet the command writes. The packages of this repository write into cascade layers, so their order in the file changes no rule's weight. A stylesheet of your own that uses no layers wins over layered rules whatever its place, and among unlayered rules the later one wins, as anywhere in CSS.
+A path or a `css(file)` in `presets` fails, naming `stylesheets`, and a package's source in `stylesheets` fails, naming `presets`. `sources`, the one list of 0.7, fails too, saying how it was split.
+
+The CSS is written presets first, each in the order `presets` lists them, then the stylesheets, in the order `stylesheets` lists them, whichever key comes first in the config. A preset that a listed stylesheet imports is written once, where that import is. The order matters only where CSS lands in one file, as in the stylesheet the command writes. The packages of this repository write into cascade layers, so their order in the file changes no rule's weight. A stylesheet of your own that uses no layers wins over layered rules whatever its place, and among unlayered rules the later one wins, as anywhere in CSS.
 
 A word two sources both claim as a class goes to both, so each writes its rules for it.
 
-### With no sources
+### With no stylesheets or presets
 
-With `sources` missing or empty, your project's own stylesheets are trimmed, and packages' are left alone.
+With `stylesheets` and `presets` both missing or empty, your project's own stylesheets are trimmed, and packages' are left alone.
 
 - **The command** trims each stylesheet named on its command line, as `frisket build src/app.css`, and keeps their imports. With [`bundle`](#bundle), it also trims each `.css` file those imports reach by a path, as `./base.css`, outside `node_modules`, right where its import was, and on every build, so `--watch` picks up a new import. A package's stylesheet, imported by its name, as `bootstrap`, is written whole, even when a workspace links it from another folder. With no stylesheet named either, it builds each stylesheet of the project your pages link, into the folder `-o` names, as [The command](docs/command.md) shows, and fails, naming the stylesheet to give and `--bundle`, when no page links one.
-- **The plugins** list each `.css` file of the project when they start, under the Vite root, or under the working directory for PostCSS, and trim each one an import reaches, or PostCSS processes, right where it was. The Vite plugin leaves the build's output and Vite's cache folder out of that list, so a stylesheet a build wrote is never listed. A Sass, Less, or Stylus stylesheet is not one of them, since only `.css` files are listed for you: it ships whole until you list it in `sources`, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows. A `.css` file nothing reaches is left alone, with no warning. A stylesheet you add while the dev server runs ships whole until you start it again. When the build trimmed none, the plugin says so in one line, as [Troubleshooting](docs/troubleshooting.md#a-build-says-nothing-was-trimmed) shows.
+- **The plugins** list each `.css` file of the project when they start, under the Vite root, or under the working directory for PostCSS, and trim each one an import reaches, or PostCSS processes, right where it was. The Vite plugin leaves the build's output and Vite's cache folder out of that list, so a stylesheet a build wrote is never listed. A Sass, Less, or Stylus stylesheet is not one of them, since only `.css` files are listed for you: it ships whole until you list it in `stylesheets`, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows. A `.css` file nothing reaches is left alone, with no warning. A stylesheet you add while the dev server runs ships whole until you start it again. When the build trimmed none, the plugin says so in one line, as [Troubleshooting](docs/troubleshooting.md#a-build-says-nothing-was-trimmed) shows.
 
 A package's stylesheet is trimmed only once you list it. Its classes are often written by its own scripts inside `node_modules`, which no route reads, as a date picker's are, so trimming it unasked would break its widgets on the first build.
 
 ## `content`
 
-`content` lists extra files to read for classes, as paths or globs. It is to `frisket` what `@source` is to Tailwind CSS: where to look for class names. `sources`, despite the name, is something else: the stylesheets and packages to write CSS from. It is optional, and what it adds depends on the route:
+`content` lists extra files to read for classes, as paths or globs. It is to `frisket` what `@source` is to Tailwind CSS: where to look for class names. It is optional, and it adds to the project's files on every route:
 
-- **The command** reads only the files `content` and its `--content` option name. With no entry from either place, or only `!` entries, it reads the project instead, as the plugins do, from the folder it runs in. Naming files replaces that walk rather than adding to it.
-- **The plugins** read every file in the project already: under the Vite root, or under the working directory for PostCSS. `content` adds files outside it, such as a template folder shared by several apps in a monorepo, or a component library linked from another folder.
+- **Every route reads the project's files**: the command under the folder it runs in, `build()` under its `cwd`, the Vite plugin under the Vite root, and the PostCSS plugin under the working directory. They leave out what `.gitignore` names, `node_modules`, `.git`, binaries, and what the build writes; a stylesheet is read only for the custom properties and names it mentions, for [`dropUnreferenced`](#dropunreferenced).
+- **`content` adds files** the project's files leave out, such as a template folder shared by several apps in a monorepo, a component library linked from another folder, or a file `.gitignore` names. A file both name is read once.
 
 ```js
 export default {
-  sources: [css("./src/widgets.css")],
+  stylesheets: [css("./src/widgets.css")],
   content: ["../shared/templates/**/*.html", "node_modules/@acme/ui/dist/**/*.js"],
 };
 ```
@@ -281,16 +284,30 @@ An entry that starts with `!` leaves out every file its glob matches, on every r
 
 ```js
 export default {
-  sources: ["./src/app.css"],
+  stylesheets: ["./src/app.css"],
   content: ["!**/*.stories.*", "!**/*.{test,spec}.*", "!src/fixtures/**"],
 };
 ```
 
 The glob is matched against each file's path from the folder entries are read from, so `!src/fixtures/**` leaves out that folder of the project and `!**/*.stories.*` every story in it. The order of the entries does not matter, and no entry brings back a file a `!` entry leaves out. `*` and `**` do not match a name that starts with a dot, as in the other entries.
 
-A `!` entry names no file to read, so with only `!` entries the command reads the project, as the plugins do, and leaves out the files they match. An entry whose every file a `!` entry leaves out fails, naming it, as does a `!` entry that names a folder, since a glob names files: write `!stories/**`, not `!stories`. A `!` entry that matches no file is fine, so one config file serves projects that have no stories yet. On the command line, quote a `!` entry with single quotes, as `-c '!**/*.stories.*'`, since an interactive Bash or Zsh reads `!` inside double quotes as its history.
+A `!` entry names no file to read: it leaves out the files it matches from the project's files too. An entry whose every file a `!` entry leaves out fails, naming it, as does a `!` entry that names a folder, since a glob names files: write `!stories/**`, not `!stories`. A `!` entry that matches no file is fine, so one config file serves projects that have no stories yet. On the command line, quote a `!` entry with single quotes, as `-c '!**/*.stories.*'`, since an interactive Bash or Zsh reads `!` inside double quotes as its history.
 
 `content` must be an array of strings, and none may be empty; anything else fails, and a plugin's error shows the right form. A `!` with no glob after it, or a second `!`, fails too.
+
+### `scan`
+
+`scan: false` reads only the files `content` names, not the rest of the project, for a project whose classes all sit in a few folders of a large tree. The command's `--no-scan` does the same for every config it builds. It is `true` by default, and every route but `frisket/browser` reads it, which refuses it, since it reads only the `files` it is given.
+
+```js
+export default {
+  stylesheets: ["./src/app.css"],
+  content: ["templates/**/*.html"],
+  scan: false,
+};
+```
+
+With `scan: false`, `content` must name a file to read, not only `!` entries, and fails saying so; `build()` takes its `files` in its place.
 
 ## `keep`
 
@@ -298,7 +315,7 @@ A `!` entry names no file to read, so with only `!` entries the command reads th
 
 ```js
 export default {
-  sources: [css("./src/widgets.css")],
+  stylesheets: [css("./src/widgets.css")],
   keep: ["table", ".prose", "#app", "[data-theme]"],
 };
 ```
@@ -309,7 +326,7 @@ For a class built at runtime, give the parts that vary in braces:
 
 ```js
 export default {
-  sources: [css("./src/widgets.css")],
+  stylesheets: [css("./src/widgets.css")],
   keep: [".btn-{primary,danger}", ".col-{1..12}", ".gap-{x,y}-{0..4}"],
 };
 ```
@@ -320,7 +337,7 @@ For markup written somewhere you cannot list, as an article a CMS puts inside `<
 
 ```js
 export default {
-  sources: [css("./src/widgets.css")],
+  stylesheets: [css("./src/widgets.css")],
   keep: [".prose *"],
 };
 ```
@@ -331,7 +348,7 @@ An entry may also be a regular expression, for names a script adds at runtime, s
 
 ```js
 export default {
-  sources: [css("./vendor/bootstrap.css")],
+  stylesheets: [css("./vendor/bootstrap.css")],
   keep: [/^modal-/, /^collaps/],
 };
 ```
@@ -379,7 +396,7 @@ A rule only a script uses can be kept where it is written, beside its reason, in
 
 ```js
 export default {
-  sources: [css("./src/widgets.css")],
+  stylesheets: [css("./src/widgets.css")],
   languages: { ".tpl": "HTML", ".dat": "words", ".pug": readPug },
 };
 ```
@@ -409,24 +426,24 @@ A key that is not an ending, as `"tpl"` or `".TPL"`, or a value that names no la
 
 ## `dropUnreferenced`
 
-`dropUnreferenced: true` also drops the custom properties, `@property`, `@keyframes`, and `@font-face` rules nothing reads. It is off by default, and every route reads it.
+`dropUnreferenced` drops the custom properties, `@property`, `@keyframes`, and `@font-face` rules nothing reads. It is on by default, and every route reads it. `dropUnreferenced: false` keeps them all:
 
 ```js
 export default {
-  sources: [css("./vendor/bootstrap.css")],
-  dropUnreferenced: true,
+  stylesheets: [css("./vendor/bootstrap.css")],
+  dropUnreferenced: false,
 };
 ```
 
 One stays when a project file mentions it, or CSS that stays reads it: `var(--brand)` or the name `--brand` anywhere keeps `--brand`, and the word `spin` keeps `@keyframes spin`, as does a kept `.loader { animation: spin 1s }`. What stays reads in turn, so `--brand: var(--blue-600)` keeps `--blue-600`. The project's own stylesheets and `<style>` blocks count, for this and not for classes, a stylesheet's [`@compose`](docs/composing.md) counting as the rules it becomes, and every source's CSS is judged together, so a token one source declares and another reads stays.
 
-What reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds, as `` `--${tone}` ``. Name those in `keep`, as `"--tone-info"` or `/^--tone-/`, a keyframes name or a font family as a plain word, as `"spin"`, or leave the option off. A family of several words needs each, as `"fira", "code"` for `"Fira Code"`, or a pattern, as `/^Fira Code$/`.
+What reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds, as `` `--${tone}` ``. Name those in `keep`, as `"--tone-info"` or `/^--tone-/`, a keyframes name or a font family as a plain word, as `"spin"`, or set the option to `false`. A family of several words needs each, as `"fira", "code"` for `"Fira Code"`, or a pattern, as `/^Fira Code$/`.
 
 A list drops only the kinds it names, and keeps every rule of the others: `"property"` for custom properties and `@property` rules, `"keyframes"` for `@keyframes`, and `"font-face"` for `@font-face`, the same names the [report](#report) gives each `kind`. A project whose script builds token names but whose animations all sit in its files drops only those:
 
 ```js
 export default {
-  sources: [css("./vendor/bootstrap.css")],
+  stylesheets: [css("./vendor/bootstrap.css")],
   dropUnreferenced: ["keyframes", "font-face"],
 };
 ```
@@ -460,7 +477,7 @@ A package source, such as `@codenhub/styles`, writes only the classes it was ask
 
 ```js
 export default {
-  sources: [css("./src/widgets.css")],
+  stylesheets: [css("./src/widgets.css")],
   content: ["templates/**/*.html"],
   output: "static/app.css",
 };
@@ -488,7 +505,7 @@ The plugins write no file of their own, so they ignore `output`, and one config 
 
 ```js
 export default {
-  sources: ["./src/app.css"],
+  stylesheets: ["./src/app.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
   bundle: true,
@@ -497,7 +514,7 @@ export default {
 
 `static/app.css` then holds `base.css`, then `normalize.css` inside `@layer reset { … }`, then what `app.css` kept of its own rules.
 
-- **It trims only what `sources` lists.** `app.css` is trimmed, as always. `base.css` and `normalize.css` are written whole, since you never asked `frisket` to trim them; list one in `sources` and it is trimmed right where its import was. With no `sources`, and `app.css` named on the command line, `base.css` is trimmed too, being yours, and `normalize.css` still written whole, as [With no sources](#with-no-sources) explains. Their relative paths are rewritten to reach the same files from the output, as a listed stylesheet's are.
+- **It trims only what `stylesheets` lists.** `app.css` is trimmed, as always. `base.css` and `normalize.css` are written whole, since you never asked `frisket` to trim them; list one in `stylesheets` and it is trimmed right where its import was. With no `stylesheets` or `presets`, and `app.css` named on the command line, `base.css` is trimmed too, being yours, and `normalize.css` still written whole, as [With no stylesheets or presets](#with-no-stylesheets-or-presets) explains. Their relative paths are rewritten to reach the same files from the output, as a listed stylesheet's are.
 - **A file is resolved as the [PostCSS plugin](docs/postcss.md) resolves it.** A path is relative to the stylesheet that imports it, and a package's name is looked up in `node_modules`, by its `exports` with the `style` condition, then its `style` field. Webpack's `~`, Parcel's `npm:`, and Sass's `pkg:` before a package's name are dropped, so `@import "npm:bootstrap/dist/css/bootstrap.css"` reaches the file `@import "bootstrap/dist/css/bootstrap.css"` does.
 - **An import's conditions wrap what it brings in**, as the browser would apply them: `layer(reset)` as `@layer reset { … }`, a media query as `@media`, `supports(…)` as `@supports`.
 - **A file two imports reach goes in once**, at the first.
@@ -517,7 +534,7 @@ The plugins ignore `bundle`, as they ignore `output`: Vite and a PostCSS pipelin
 
 ```js
 export default {
-  sources: ["./src/widgets.css"],
+  stylesheets: ["./src/widgets.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
   pages: ["dist/**/*.html"],
@@ -531,14 +548,14 @@ A site that ships one stylesheet to its public pages and another to its admin pa
 ```js
 // frisket.config.mjs
 export default [
-  { sources: ["./src/site.css"], content: ["templates/site/**/*.html"], output: "static/site.css" },
-  { sources: ["./src/admin.css"], content: ["templates/admin/**/*.html"], output: "static/admin.css" },
+  { stylesheets: ["./src/site.css"], content: ["templates/site/**/*.html"], output: "static/site.css" },
+  { stylesheets: ["./src/admin.css"], content: ["templates/admin/**/*.html"], output: "static/admin.css" },
 ];
 ```
 
 `defineConfig` takes the list too, as `export default defineConfig([{ … }, { … }])`.
 
-- **One config, one file.** Two stylesheets in one config's `sources` are trimmed into one output. Two configs write two files, each trimmed for its own `content`. Pick by what the pages load, not by how the source files are split.
+- **One config, one file.** Two stylesheets in one config's `stylesheets` are trimmed into one output. Two configs write two files, each trimmed for its own `content`. Pick by what the pages load, not by how the source files are split.
 - **Each config names its own `output`**, and its `report` when it has one. Two configs that write the same file fail, and so does `--output` or `--report` on the command line, or a stylesheet named after `build`, since none of them says which config it belongs to. `--content` and the other options apply to every config.
 - **Each config's messages carry its place in the list**, counted from 1, as `frisket.config.mjs, config 2 has no output; each config of a list writes its own stylesheet, so name it, as in output: "dist/admin.css".` A config the file gets wrong, as one with no `output`, stops the command with `1` before any config is built; a config whose build fails stops it with `1` after the configs before it have written their files, and those after it are not built.
 
@@ -546,11 +563,11 @@ export default [
 
 ## A stylesheet of your own: `css(file)`
 
-A path in `sources` lists a plain stylesheet: your own, or a third party's you copied into the project. It is short for `css(file)`, which `frisket` exports, and which the rest of these pages name it by. It claims every class the stylesheet's selectors name and, given the classes found, writes the rules that can match what the project's files show.
+A path in `stylesheets` lists a plain stylesheet: your own, or a third party's you copied into the project. It is short for `css(file)`, which `frisket` exports, and which the rest of these pages name it by. It claims every class the stylesheet's selectors name and, given the classes found, writes the rules that can match what the project's files show.
 
 ```js
 export default {
-  sources: ["./src/vendor/widgets.css"],
+  stylesheets: ["./src/vendor/widgets.css"],
 };
 ```
 
@@ -577,7 +594,7 @@ cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed b
 
 A Sass, Less, or Stylus file is listed the same way, and only the plugins trim it, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) explains.
 
-A path in `sources` can be a glob, read the way [`content`](#content) reads one. It lists each stylesheet it matches, in path order, as its own `css(file)`, so `"./src/**/*.module.css"` lists every CSS module in `src`. A path that names an existing file is that file, even with `[` and `]` in its name, as `./src/[slug]/page.css`. A glob that matches nothing stops the build and names it, as an unmatched `content` entry does. `css()` itself still takes one file.
+A path in `stylesheets` can be a glob, read the way [`content`](#content) reads one. It lists each stylesheet it matches, in path order, as its own `css(file)`, so `"./src/**/*.module.css"` lists every CSS module in `src`. A path that names an existing file is that file, even with `[` and `]` in its name, as `./src/[slug]/page.css`. A glob that matches nothing stops the build and names it, as an unmatched `content` entry does. `css()` itself still takes one file.
 
 Write `css(file)` itself, imported from `frisket`, only to pass it an option. `css(file, { text })` takes the stylesheet as text instead, for one held in memory, as a playground or a test has it. The file is never read and need not exist; it still names the source, the imports a plugin replaces, and where the stylesheet's relative paths start:
 
@@ -591,7 +608,7 @@ Elements, ids, and attributes are judged the same way in every source's CSS, a p
 
 A stylesheet's source _replaces_ the stylesheet: wherever it would have shipped, the trimmed copy ships instead.
 
-- **The command** writes the trimmed copy into its one output file, where another listed stylesheet imports it, or else at the source's place in `sources`.
+- **The command** writes the trimmed copy into its one output file, where another listed stylesheet imports it, or else at its place in `stylesheets`, after the presets.
 - **The Vite plugin** resolves each import of the file, from JavaScript or from CSS, to the trimmed copy. An import is matched by the file it reaches, so `./vendor/widgets.css` from one folder and `../vendor/widgets.css` from another both get it, while a different file that happens to be named `widgets.css` is left alone.
 - **The PostCSS plugin** trims the file in place when PostCSS processes it directly. It also replaces each `@import` that reaches the file from another stylesheet with the trimmed rules.
 
@@ -603,7 +620,7 @@ The [Vite](docs/vite.md#a-sass-less-or-stylus-stylesheet) and [PostCSS](docs/pos
 
 ```js
 export default {
-  sources: ["./src/styles.scss"],
+  stylesheets: ["./src/styles.scss"],
 };
 ```
 
@@ -619,7 +636,7 @@ The plugin trims the CSS your build compiles from the file, where the build hand
   For the command, list the `.css` file the preprocessor writes, or the package's compiled stylesheet.
 
 - **[`@compose`](docs/composing.md) in it** composes the sources' classes and its own, as in a `.css` file: its own come from the CSS the build compiled, together when one rule names two of them, and under a variant too. On Vite, listing the file is what gives `@compose` its own classes, since an unlisted Sass stylesheet offers none there. No other stylesheet can compose its classes, since whether the build has compiled it yet depends on the order the build runs in.
-- **A CSS module written in Sass, Less, or Stylus, as `card.module.scss`, is refused.** Leave it out of `sources`, and it ships whole.
+- **A CSS module written in Sass, Less, or Stylus, as `card.module.scss`, is refused.** Leave it out of `stylesheets`, and it ships whole.
 - **`css(file, { text })` takes CSS**, so it refuses one of these names. Name the stylesheet held in memory by a `.css` file.
 - **With [`dropUnreferenced`](#dropunreferenced)**, the file's own text counts as mentions, as any project stylesheet's does. A custom property that another listed stylesheet declares and this one reads only by a name Sass builds, as `var(--#{$prefix}primary)`, can be dropped from that other stylesheet. Name it in `keep`.
 
@@ -631,7 +648,7 @@ A stylesheet whose name ends in `.module.css` is judged by the files that import
 
 ```js
 export default {
-  sources: ["./src/**/*.module.css"],
+  stylesheets: ["./src/**/*.module.css"],
 };
 ```
 
@@ -748,7 +765,7 @@ function readPug(text, file) {
 }
 
 export default {
-  sources: ["./src/app.css"],
+  stylesheets: ["./src/app.css"],
   languages: { ".pug": readPug },
 };
 ```
@@ -804,13 +821,13 @@ Laravel's `$users->links()` renders its pagination from views in `vendor/laravel
 
 ## The routes read different files
 
-The command reads only what you name, or the whole project when you name nothing. The plugins read the whole project and let you name more.
+Every route reads the whole project and lets you name more in `content`. `scan: false`, or the command's `--no-scan`, reads only what you name.
 
 ### The command
 
-`frisket build` reads the files its `--content` entries and the configuration's `content` name, less those a `!` entry leaves out, and nothing else. An entry that matches no file, or a file it cannot read, fails the build, naming it.
+`frisket build` reads the files its `--content` entries and the configuration's `content` name, less those a `!` entry leaves out. An entry that matches no file, or a file it cannot read, fails the build, naming it.
 
-With no entry from either place, or only `!` entries, it reads the project instead: every file under the folder it runs in, with the same files left out as [the plugins](#the-plugins) leave out, and its own output and report too. The report names every selector the build removed, so reading it would keep them all. Like the PostCSS plugin, it knows no build output but its own: ignore yours in `.gitignore`, as Django's `STATIC_ROOT`, or its classes keep their rules. A file or folder it cannot read stops the build the same way, naming it. Name any file and the command reads only what you named, so a configuration that lists its templates reads the same files it always has. `frisket why` and `frisket check` read what `build` reads.
+It reads the project too: every file under the folder it runs in, with the same files left out as [the plugins](#the-plugins) leave out, and its own output and report too. The report names every selector the build removed, so reading it would keep them all. Like the PostCSS plugin, it knows no build output but its own: ignore yours in `.gitignore`, as Django's `STATIC_ROOT`, or its classes keep their rules. A file or folder it cannot read stops the build the same way, naming it. A file both name is read once. With `scan: false` in the configuration, or `--no-scan`, it reads only the files `content` names, which must name one. `frisket why` and `frisket check` read what `build` reads.
 
 ### The plugins
 
@@ -818,7 +835,7 @@ With no entry from either place, or only `!` entries, it reads the project inste
 
 - **What `.gitignore` excludes**, with git's own rules: the `.gitignore` in the root, in every folder below it, and in every folder above it up to the one that holds `.git`, each relative to its own folder; the last matching line wins, and a deeper file overrides a higher one. The root itself is always read, even when a `.gitignore` above it ignores its folder. `.git/info/exclude` and your global excludes file are not read, so a build writes the same stylesheet on every machine. Matching is case-sensitive everywhere.
 - **`node_modules` and `.git`**, at any depth.
-- **Stylesheets**: `.css`, `.less`, `.sass`, `.scss`, `.styl`, `.stylus`, `.pcss`, `.postcss`, and `.sss`. A property value is a word too, and `border: 1px solid` would keep a `.solid` rule. The `<style>` block of a Vue or Svelte file is skipped for the same reason. With [`dropUnreferenced`](docs/configuration.md#dropunreferenced), both are read too, for the custom properties and animation and font names they mention, never for classes.
+- **Stylesheets**: `.css`, `.less`, `.sass`, `.scss`, `.styl`, `.stylus`, `.pcss`, `.postcss`, and `.sss`. A property value is a word too, and `border: 1px solid` would keep a `.solid` rule. The `<style>` block of a Vue or Svelte file is skipped for the same reason. With [`dropUnreferenced`](docs/configuration.md#dropunreferenced), on by default, both are read too, for the custom properties and animation and font names they mention, never for classes.
 - **Binary files**: a file with a NUL byte in its first 8,000 bytes, unless it starts with a UTF-16 byte order mark. Only those bytes are read, so a video in `public/` costs nothing.
 - **Under Vite only, the build output and the cache**: `build.outDir` (and each environment's on Vite 6 and newer), Vite's cache folder, and the plugin's own. The PostCSS plugin has no way to know your build output, so it leaves it out only when `.gitignore` does. Ignore your build output, or its classes keep their rules.
 
@@ -843,19 +860,19 @@ A copy that a source does not recognize, such as a stylesheet you edited after c
 
 # The command
 
-`frisket build` is for a project with no bundler to plug into: a Django, Rails, or plain static site that serves a stylesheet from a folder. It reads the files you name, or the whole project when you name none, asks the sources in your [configuration](docs/configuration.md) for their CSS, and writes one stylesheet. Run it before you deploy, or from a `package.json` script.
+`frisket build` is for a project with no bundler to plug into: a Django, Rails, or plain static site that serves a stylesheet from a folder. It reads the whole project and the files you name, asks the sources in your [configuration](docs/configuration.md) for their CSS, and writes one stylesheet. Run it before you deploy, or from a `package.json` script.
 
 ```sh
 npx frisket build --content "templates/**/*.html" --output static/app.css
 ```
 
-A stylesheet named on the command line is a source too, trimmed after the configuration's, as `css(file)` would be. With one named, the configuration is optional:
+A stylesheet named on the command line is listed too, trimmed after the configuration's `stylesheets`, as `css(file)` would be. With one named, the configuration is optional:
 
 ```sh
 npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -c "templates/**/*.html" -o static/app.css
 ```
 
-With no `sources` in the configuration, or no configuration, add `--bundle` and the stylesheets of your project it imports are trimmed too, each where its import was, while a package's is written whole ([With no sources](docs/configuration.md#with-no-sources)):
+With no `stylesheets` or `presets` in the configuration, or no configuration, add `--bundle` and the stylesheets of your project it imports are trimmed too, each where its import was, while a package's is written whole ([With no stylesheets or presets](docs/configuration.md#with-no-stylesheets-or-presets)):
 
 ```sh
 npx frisket build src/app.css --bundle -o static/app.css
@@ -871,10 +888,16 @@ With `index.html` linking `css/site.css`, that writes `dist/css/site.css`. A pag
 
 An argument is taken for a stylesheet only when it ends in `.css`, so a `--content` glob your shell expanded still fails, as [Errors](#errors) shows.
 
-`--content` is optional too. With none, and no `content` in the configuration, the command reads every file in the folder it runs in, as the plugins do, less what `.gitignore` excludes, `node_modules`, stylesheets, binaries, and its own output and report. [Finding classes](docs/finding-classes.md#the-command) has the rules. Name the files when the project holds pages this stylesheet never serves:
+`--content` is optional too. The command reads every file in the folder it runs in, as the plugins do, less what `.gitignore` excludes, `node_modules`, stylesheets, binaries, and its own output and report, and the files `--content` and `content` name besides. [Finding classes](docs/finding-classes.md#the-command) has the rules:
 
 ```sh
 npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -o static/app.css
+```
+
+When the project holds pages this stylesheet never serves, pass `--no-scan`, or set [`scan: false`](docs/configuration.md#scan) in the configuration, and the command reads only the files you name:
+
+```sh
+npx frisket build node_modules/bootstrap/dist/css/bootstrap.css --no-scan -c "templates/**/*.html" -o static/app.css
 ```
 
 Both options can live in the [configuration](docs/configuration.md#output) instead, as `content` and `output`, which leaves the command bare:
@@ -945,7 +968,8 @@ frisket.config.mjs, config 2:
 
 | Option                   | What it does                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. One that starts with `!` leaves files out, as `-c '!**/*.test.*'` ([Leaving files out](docs/configuration.md#leaving-files-out)). With none here or in the configuration, the command reads the project.                                                                   |
+| `-c`, `--content <glob>` | A file or glob to read for classes, added to the configuration's `content`. Repeat it for more: `-c "templates/**/*.html" -c "app/**/*.py"`. One that starts with `!` leaves files out, as `-c '!**/*.test.*'` ([Leaving files out](docs/configuration.md#leaving-files-out)). The command reads the project besides, unless `--no-scan` is given.                                                                      |
+| `--no-scan`              | Read only the files `--content` and the configuration's `content` name, not the rest of the project, as [`scan: false`](docs/configuration.md#scan) in each config does.                                                                                                                                                                                                                                                |
 | `--keep <name>`          | A name to keep though no file shows it, added to the configuration's [`keep`](docs/configuration.md#keep) and written as an entry there is: `table`, `.show`, `#app`, `[data-theme]`, or `--brand`, with `" *"` after it or braces for several, as `--keep ".col-{1..12}"`. Repeat it for more: `--keep .show --keep .fade`. A regular expression goes in the configuration, since the shell hands `frisket` only text. |
 | `--pages <glob>`         | Built HTML to check, for each config that names no `pages`. `check` needs one of the two; `build` refuses it. Repeat it for more globs.                                                                                                                                                                                                                                                                            |
 | `-o`, `--output <file>`  | The stylesheet to write, in place of the configuration's `output`, or the folder to write the stylesheets your pages link to. `build` requires one of the two. Missing parent folders are created.                                                                                                                                                                                                                 |
@@ -999,7 +1023,7 @@ It tests the selectors in [the report](docs/configuration.md#report), with nesti
 The output holds, in order:
 
 1. **The head comment `/*! frisket */`.** It marks the file as one this command wrote, so a later build may replace it, and so no route reads it back for classes. The `!` keeps a minifier from removing it.
-2. **Each source's CSS**, in the order `sources` lists them. A source that a listed stylesheet imports is written once, where that `@import` was, as the plugins place it: a listed stylesheet trimmed, inside the blocks its import's conditions name, as `@layer vendor { … }` for `@import "./vendor.css" layer(vendor)`, and a package's source as it writes its CSS. So `@import "./vendor.css"` or `@import "bootstrap"` in your `app.css`, with or without webpack's `~`, Parcel's `npm:`, or Sass's `pkg:` before the package's name, loads no second, untrimmed copy, and `@import "@codenhub/styles"` doesn't ship to a browser that would go looking for it at `/@codenhub/styles` and find a 404. With [`bundle`](docs/configuration.md#bundle), every other `@import` that reaches a file goes the same way, the file written whole when `sources` doesn't list it, so only an import of a URL is left.
+2. **Each source's CSS**: the presets in the order `presets` lists them, then the stylesheets in the order `stylesheets` lists them. A source that a listed stylesheet imports is written once, where that `@import` was, as the plugins place it: a listed stylesheet trimmed, inside the blocks its import's conditions name, as `@layer vendor { … }` for `@import "./vendor.css" layer(vendor)`, and a package's source as it writes its CSS. So `@import "./vendor.css"` or `@import "bootstrap"` in your `app.css`, with or without webpack's `~`, Parcel's `npm:`, or Sass's `pkg:` before the package's name, loads no second, untrimmed copy, and `@import "@codenhub/styles"` doesn't ship to a browser that would go looking for it at `/@codenhub/styles` and find a 404. With [`bundle`](docs/configuration.md#bundle), every other `@import` that reaches a file goes the same way, the file written whole when `stylesheets` doesn't list it, so only an import of a URL is left.
 
 It writes nothing else, and no cascade layer order of its own, so trimming a stylesheet leaves its layers as it ordered them. A package source that writes into layers states their order in its own CSS, as `@codenhub/styles` and `@codenhub/icons` do.
 
@@ -1062,7 +1086,7 @@ To start both from one npm script on any system, use a runner such as [`concurre
 - With the stylesheets your pages link, it builds again those the first build found, each into its own file. A link you add while it watches is followed when you start it again.
 - `Ctrl+C` ends it, with `0`.
 
-It watches the folder each `content` entry starts from, such as `templates` for `templates/**/*.html`, with every folder in it, and with `bundle` the folder of each file the last build bundled or copied, a package's in `node_modules` included, so a file you start importing is watched from the build that reaches it. An entry from the project root, as `**/*.html`, watches the whole project, `node_modules` included; name the folders your templates live in instead. With no `content`, it watches the folder it runs in and builds again only for a file the build reads, so a change in `node_modules` or in a folder `.gitignore` excludes builds nothing.
+It watches the folder each `content` entry starts from, such as `templates` for `templates/**/*.html`, with every folder in it, and with `bundle` the folder of each file the last build bundled or copied, a package's in `node_modules` included, so a file you start importing is watched from the build that reaches it. An entry from the project root, as `**/*.html`, watches the whole project, `node_modules` included; name the folders your templates live in instead. Unless `scan` is off, it also watches the folder it runs in and builds again only for a file the build reads, so a change in `node_modules` or in a folder `.gitignore` excludes builds nothing.
 
 ## Linking the stylesheet
 
@@ -1109,13 +1133,13 @@ console.log(report.summary);
 
 It takes the configuration the command reads, checked the same way, and options in place of the command's:
 
-| Option    | What it does                                                                                                                                                                                                                                             |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is. Unlike the command, `build()` never reads the project on its own: with neither `content` nor `files`, it fails.                                           |
-| `files`   | Files held in memory, as `[{ path: "page.html", text: "<b class=\"btn\">" }]`, read for classes beside `content`. Each `path` picks how its `text` is read, as a file's extension does. With `files`, `content` may be left out.                         |
-| `cwd`     | The folder `content`, `files`, `output`, and each path in the configuration's `sources` are read from. The working directory by default. A `css(file)` path is still read from the working directory.                                                    |
-| `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, the configuration's `output` is used, and without either, they stay as written. |
-| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true`, the default, minifies it with Lightning CSS when it is installed.                                                                                              |
+| Option    | What it does                                                                                                                                                                                                                                                                  |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is. Like the command, `build()` reads the project under `cwd` besides, unless the configuration sets `scan: false`, which reads only `content` and `files` and fails with neither. |
+| `files`   | Files held in memory, as `[{ path: "page.html", text: "<b class=\"btn\">" }]`, read for classes beside `content`. Each `path` picks how its `text` is read, as a file's extension does. With `files`, `content` may be left out.                                              |
+| `cwd`     | The folder `content`, `files`, `output`, and each path in the configuration's `stylesheets` are read from. The working directory by default. A `css(file)` path is still read from the working directory.                                                                     |
+| `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, the configuration's `output` is used, and without either, they stay as written.                      |
+| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true`, the default, minifies it with Lightning CSS when it is installed.                                                                                                                   |
 
 It returns an object with three fields:
 
@@ -1128,7 +1152,7 @@ With `files`, and each stylesheet given as `css(file, { text })` as [Configurati
 ```js
 import { build, css } from "frisket";
 
-const { css: trimmed } = await build({ sources: [css("widgets.css", { text: ".card{padding:1rem}.unused{margin:0}" })] }, { files: [{ path: "page.html", text: '<div class="card"></div>' }] });
+const { css: trimmed } = await build({ stylesheets: [css("widgets.css", { text: ".card{padding:1rem}.unused{margin:0}" })] }, { files: [{ path: "page.html", text: '<div class="card"></div>' }] });
 // trimmed holds .card{padding:1rem} after the head comment.
 ```
 
@@ -1141,10 +1165,10 @@ const { css: trimmed } = await build({ sources: [css("widgets.css", { text: ".ca
 ```js
 import { build, css } from "frisket/browser";
 
-const { css: trimmed, report } = await build({ sources: [css("widgets.css", { text: stylesheet })] }, { files: [{ path: "page.html", text: markup }] });
+const { css: trimmed, report } = await build({ stylesheets: [css("widgets.css", { text: stylesheet })] }, { files: [{ path: "page.html", text: markup }] });
 ```
 
-- **It takes text only.** `files` is required, and `content` is not an option; `css(file)` needs its `text`. A configuration whose `content` names files, one with `bundle: true`, or a source given as a file name, fails, since there is no file to read. Each path still names its file in every message, and `output` still rewrites a stylesheet's relative paths, read as POSIX paths, as `dist/app.css`. An `output` that ends in `/` or `\` throws, as in `build()`.
+- **It takes text only.** `files` is required, and `content` is not an option; `css(file)` needs its `text`. A configuration whose `content` names files, one with `bundle: true` or any `scan`, or a stylesheet given as a file name, fails, since there is no file to read or project to walk. Each path still names its file in every message, and `output` still rewrites a stylesheet's relative paths, read as POSIX paths, as `dist/app.css`. An `output` that ends in `/` or `\` throws, as in `build()`.
 - **It does not minify.** The stylesheet comes out as `minify: false` lays it out, one declaration to a line, and `minify` is not an option: a minifier would add megabytes to the page, and a playground shows what was kept, which reads better unminified.
 - **A source runs in the browser when its own code does.** A package source that reads its files with Node.js fails there with its own error.
 - **It returns what `build()` returns**: `css`, `report`, and `notices`.
@@ -1174,19 +1198,19 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 
 **The configuration**
 
-- `no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/site; write one that lists the sources, name it with --config, or name a stylesheet, as in frisket build app.css.` — you ran it from another folder, or have not written one yet.
+- `no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/site; write one that lists the stylesheets, name it with --config, or name a stylesheet, as in frisket build app.css.` — you ran it from another folder, or have not written one yet.
 - `--config build/frisket.mjs names no file in /home/me/site.`
 - `cannot load frisket.config.mjs: …` — Node.js could not import it, followed by Node.js's reason: a syntax error, an import it cannot resolve, or ES module syntax in a `.js` file of a project without `"type": "module"`. Rename it `.mjs` for the last.
-- `frisket.config.mjs exports no default object; export default { sources: [...] }, or a list of them.`
-- `frisket.config.mjs exports an empty list; export default [{ sources: [...], output: "..." }, ...], one config for each stylesheet to write.`
-- `frisket.config.mjs, config 2 is no object; export default [{ sources: [...], output: "..." }, ...].`
+- `frisket.config.mjs exports no default object; export default { stylesheets: [...] }, or a list of them.`
+- `frisket.config.mjs exports an empty list; export default [{ stylesheets: [...], output: "..." }, ...], one config for each stylesheet to write.`
+- `frisket.config.mjs, config 2 is no object; export default [{ stylesheets: [...], output: "..." }, ...].`
 - `frisket.config.mjs, config 2 has no output; each config of a list writes its own stylesheet, so name it, as in output: "dist/admin.css".`
 - `frisket.config.mjs, config 1 and config 2 both write static/site.css, as their output; give each its own output, or list their stylesheets in one config to write them as one.` — and `… as their report; give each file its own name.` for a shared `report`.
 - `frisket.config.mjs exports a list of configs, so --output names no one config's file; set output in each config instead.` — and the same for `--report`. A stylesheet named on the command line reads `… so extra.css belongs to no one config; list it in the sources of the config it is for.`
 - Any other message from one config of a list starts with its label, as `frisket.config.mjs, config 2: cannot read ./src/admin.css: ENOENT: …`.
 - `frisket.config.mjs: unknown key "keeps"; did you mean "keep"?` — a key the configuration does not hold, usually misspelled. Rename it. When no key is close, the message lists the keys a config holds instead, as `… unknown key "minify"; a config holds sources, content, keep, languages, dropUnreferenced, report, output, bundle, and pages.`
-- `frisket.config.mjs lists no sources, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.` — nothing names a stylesheet: not the configuration, the command line, or a page's link. With no configuration, it starts `no stylesheet is named`.
-- `the stylesheets the project's pages link need a folder to be written to; name it, as in frisket build -o dist.` and `--report names one file, and the project's pages link 2 stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle.` — the stylesheets your pages link are written each to its own file, so `-o` names a folder, and a report, which names one file, needs one stylesheet. A config of a list, which takes none from the command line, reads `frisket.config.mjs, config 2 lists no sources; export default [{ sources: [...], output: "..." }, ...], as in sources: ["./app.css"].`
+- `frisket.config.mjs lists no stylesheets or presets, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.` — nothing names a stylesheet: not the configuration, the command line, or a page's link. With no configuration, it starts `no stylesheet is named`.
+- `the stylesheets the project's pages link need a folder to be written to; name it, as in frisket build -o dist.` and `--report names one file, and the project's pages link 2 stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle.` — the stylesheets your pages link are written each to its own file, so `-o` names a folder, and a report, which names one file, needs one stylesheet. A config of a list, which takes none from the command line, reads `frisket.config.mjs, config 2 lists no sources; export default [{ stylesheets: [...], output: "..." }, ...], as in stylesheets: ["./app.css"].`
 - `the project's pages link css/app.css, which lies inside the output folder css; name another folder with -o.` — every stylesheet your pages link lies inside the folder `-o` names, and writing one there would replace the file it reads. Name a folder that holds none of them, as `-o dist`.
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
 - `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-source.md#delivery).
@@ -1197,8 +1221,9 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 
 **The files**
 
-- `missing --content; name the files to read, …, or list them as content in the config.` — a `--content` entry is empty, as when `-c "$TEMPLATES"` expands an unset variable, or, from [`build()`](#from-code-build), neither `content` nor `files` names a file.
-- `cannot read "data/db" (EACCES); fix its permissions or add it to .gitignore.` — with no `content`, the command reads the whole project, and a file or folder in it cannot be read, such as a database volume a container left behind. For an unreadable `.gitignore`, the advice is to remove it.
+- `missing --content; name the files to read, …, or list them as content in the config.` — a `--content` entry is empty, as when `-c "$TEMPLATES"` expands an unset variable.
+- `scan is off, so only content is read, and nothing names a file; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.` — with `--no-scan` or `scan: false`, neither `--content` nor `content` names a file to read. From [`build()`](#from-code-build), the message is `build(): scan is false, so only content and files are read, and neither is given; …`.
+- `cannot read "data/db" (EACCES); fix its permissions or add it to .gitignore.` — the command reads the whole project, and a file or folder in it cannot be read, such as a database volume a container left behind. For an unreadable `.gitignore`, the advice is to remove it.
 - `--content "templates/**/*.htm" matches no file in /home/me/site; check the path, or run from the project root.` — and, when it can tell, a likelier cause instead: the entry is a folder (name the files in it, as `"templates/**/*"`), a wildcard that would match only inside `node_modules` (name that folder in the entry), or a `[` in a file name, which a glob reads as the start of a set (write `[[]` for it).
 - `--content "static/**/*" matches only --output static/app.css, which is never read for classes; name the files to read.`
 - A file the command cannot read fails with Node.js's reason, such as `EACCES: permission denied, open '…'`. Fix its permissions, or narrow the glob that reaches it.
@@ -1221,7 +1246,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - A package's source that fails while it writes its CSS is named first, as in `@acme/ui: …`. Fix the option the message names, or report it to its package.
 - A package's source that rejects its options fails earlier, while the config loads, so its message follows `cannot load frisket.config.mjs:`, as in `cannot load frisket.config.mjs: unknown aesthetic "glas"; choose from …`.
 - `@acme/ui: its CSS is undefined, not a string.` — a source returned something other than CSS text, which is a bug in that source; report it to its package.
-- `./src/app.css: @import "./other.css" would follow the rules of ./src/vendor.css in the output, where browsers ignore it; list ./src/app.css before ./src/vendor.css in sources.` — a browser ignores an `@import` after a rule, so the command stops rather than write one it would skip. List the stylesheet that imports first, or list the file it imports in `sources` too.
+- `./src/app.css: @import "./other.css" would follow the rules of ./src/vendor.css in the output, where browsers ignore it; list ./src/app.css before ./src/vendor.css in stylesheets.` — a browser ignores an `@import` after a rule, so the command stops rather than write one it would skip. List the stylesheet that imports first, or list the file it imports in `stylesheets` too. Presets come before every stylesheet, so when the rules are a preset's, the message says to import the stylesheet before it instead.
 - `./src/app.css: @import "./other.css" follows @import "./vendor.css", which frisket replaces with rules, …` and `@import "@codenhub/styles" has conditions (layer(base)), which frisket cannot keep; import it plainly.` — an import a source replaces becomes its rules, as in the [PostCSS plugin](docs/postcss.md), so the same two rules hold. A listed stylesheet takes its import's conditions, written as the blocks they name, as `@layer base { … }`; a package's source orders its own layers, which those blocks would nest.
 - `./src/app.css: @import "./vendor.css" has conditions (layer(base)), which frisket cannot write around the @import "./reset.css" in ./src/vendor.css; list that file in sources too, or import "./vendor.css" plainly.` — an `@import` inside the block a condition writes is ignored by browsers. Listing `reset.css` writes its rules there instead.
 - `./src/app.css: @import "./bsae.css" names no file frisket can find to bundle; fix the path, or install the package it names.` — with `bundle`, an import must reach a file to be written in its place. Fix a typo in the path, or install the package, as `npm install normalize.css`.
@@ -1259,7 +1284,7 @@ export default defineConfig({
 });
 ```
 
-`frisket(config)` takes the same object a [config file](docs/configuration.md) exports, imported as above or written inline. `content` is optional here: the plugin reads the whole project already, and `content` adds files outside the Vite root, each entry read relative to that root. So is `sources`: with none, the plugin trims each `.css` file of your project an import reaches, as [With no sources](docs/configuration.md#with-no-sources) explains, while a Sass, Less, or Stylus stylesheet ships whole until you list it, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows.
+`frisket(config)` takes the same object a [config file](docs/configuration.md) exports, imported as above or written inline. `content` is optional here: the plugin reads the whole project already, and `content` adds files outside the Vite root, each entry read relative to that root. So are `stylesheets` and `presets`: with neither, the plugin trims each `.css` file of your project an import reaches, as [With no stylesheets or presets](docs/configuration.md#with-no-stylesheets-or-presets) explains, while a Sass, Less, or Stylus stylesheet ships whole until you list it, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows.
 
 `frisket()` with no argument reads the config file itself: the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the folder you run Vite from. Vite needs its plugins before it starts, so the file is loaded as `require()` loads an ES module, which Node.js 24 does. That rules out one thing: a config file that uses `await` at its top level fails with `cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead`. Import it and pass it, as above, and the `await` is fine.
 
@@ -1270,7 +1295,7 @@ Then import your stylesheets exactly as you did before. Nothing in your code cha
 import "./vendor/widgets.css";
 ```
 
-With `css("./src/vendor/widgets.css")` among the sources, that import now loads the trimmed copy. `frisket` and `vite` both have to be installed in the project; `vite` 5.0.0 or newer works, on Node.js 24 or newer.
+With `css("./src/vendor/widgets.css")` among the stylesheets, that import now loads the trimmed copy. `frisket` and `vite` both have to be installed in the project; `vite` 5.0.0 or newer works, on Node.js 24 or newer.
 
 A second argument holds what only the Vite plugin reads. Today that is `guard`, which [catches what a script adds](#catching-what-a-script-adds) in `vite dev`, on unless you pass `frisket(config, { guard: false })`.
 
@@ -1280,7 +1305,7 @@ A source that replaces imports, as `css(file)` and `@codenhub/styles` do, lists 
 
 **A package's import** is matched by its exact name, through `resolve.alias`. `@codenhub/styles` is replaced and `@codenhub/styles/tw` is not, unless the source lists it too. A query, as in `@codenhub/styles?inline`, is kept.
 
-**A stylesheet's import** is matched by the file it reaches, however the import spells it. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` in `sources`, each of these loads the trimmed copy:
+**A stylesheet's import** is matched by the file it reaches, however the import spells it. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` in `stylesheets`, each of these loads the trimmed copy:
 
 ```js
 // src/main.js
@@ -1305,7 +1330,7 @@ A relative path, as `./vendor/widgets.css` from `src/main.js` or `../vendor/widg
 
 Another file is left whole, even one with the same name or the same rules. That includes another copy of the listed stylesheet: with `bootstrap.css` listed, `import "bootstrap/dist/css/bootstrap.min.css"` loads the whole minified file. List the file your code imports, or import the file you listed.
 
-The trimmed copy's relative `@import` and `url()` paths are rewritten to reach the same files from the cache folder, so its fonts and images still resolve and Vite still bundles them. An `@import` of another stylesheet `sources` lists reaches that stylesheet's trimmed copy instead, so with `app.css` and `base.css` listed, `@import "./base.css"` in `app.css` ships `base.css` trimmed too, at any depth. An `@import` of a package, as `@import "bootstrap-icons/font/bootstrap-icons.css"`, stays as written, and the original's `sourceMappingURL` comment is dropped, since that map describes the untrimmed file.
+The trimmed copy's relative `@import` and `url()` paths are rewritten to reach the same files from the cache folder, so its fonts and images still resolve and Vite still bundles them. An `@import` of another stylesheet `stylesheets` lists reaches that stylesheet's trimmed copy instead, so with `app.css` and `base.css` listed, `@import "./base.css"` in `app.css` ships `base.css` trimmed too, at any depth. An `@import` of a package, as `@import "bootstrap-icons/font/bootstrap-icons.css"`, stays as written, and the original's `sourceMappingURL` comment is dropped, since that map describes the untrimmed file.
 
 ### When no import reaches a listed stylesheet
 
@@ -1315,12 +1340,12 @@ After a build, the plugin warns for each `css(file)` stylesheet that no import r
 frisket/vite: no import reached node_modules/bootstrap/dist/css/bootstrap.css, so nothing was trimmed for it; import the file sources lists, as an import of another copy of it, such as a .min.css, ships whole.
 ```
 
-Either the project imports another copy, as above, and ships it whole, or it imports none and the stylesheet is not part of the build at all. Import the file `sources` lists, or remove it from `sources`. A package source no import reached gets its own line, `no import of "@codenhub/styles" reached the build, so none of its CSS was written.` A server-side build, as a framework's SSR pass, warns of nothing, since the client build makes the imports; neither does a source whose import [your own alias](#your-own-alias-wins) keeps, which was warned of when Vite started.
+Either the project imports another copy, as above, and ships it whole, or it imports none and the stylesheet is not part of the build at all. Import the file `stylesheets` lists, or remove it from `stylesheets`. A package source no import reached gets its own line, `no import of "@codenhub/styles" reached the build, so none of its CSS was written.` A server-side build, as a framework's SSR pass, warns of nothing, since the client build makes the imports; neither does a source whose import [your own alias](#your-own-alias-wins) keeps, which was warned of when Vite started.
 
-With no `sources`, a stylesheet of the project that no import reaches gets no line. A build that reached none of them prints one:
+With no `stylesheets` or `presets`, a stylesheet of the project that no import reaches gets no line. A build that reached none of them prints one:
 
 ```text
-frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in sources.
+frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in stylesheets.
 ```
 
 ### Source maps in development
@@ -1352,7 +1377,7 @@ List the stylesheet your code imports by its own path, and keep the import:
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/styles.scss"],
+  stylesheets: ["./src/styles.scss"],
 };
 ```
 
@@ -1448,9 +1473,9 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 
 - `frisket/vite: this plugin needs Node.js 24 or newer; this is Node.js 18.20.4.` — thrown when your Vite config calls `frisket()`. Upgrade Node.js.
 - `frisket/vite: guard must be true or false, as in frisket(config, { guard: false }); it is "false".` and `frisket/vite: the second argument must be an object, as in frisket(config, { guard: false }).`
-- `frisket/vite: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the sources, or pass frisket({ sources: [...] }).` — `frisket()` was called with no configuration, and the folder Vite runs from has no config file. Run Vite from the project root, or pass the configuration.
+- `frisket/vite: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the stylesheets, or pass frisket({ stylesheets: [...] }).` — `frisket()` was called with no configuration, and the folder Vite runs from has no config file. Run Vite from the project root, or pass the configuration.
 - `frisket/vite: cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead` — import the file in your Vite config and pass what it exports, as in [Setup](#setup). Any other reason the file cannot load follows `cannot load frisket.config.mjs:` in Node.js's words.
-- `frisket/vite: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ sources: [...] }).` — a [list of configs](docs/configuration.md#several-stylesheets) is for the command. Pass the plugin one of them, as `frisket(configs[0])`, or one config that lists every stylesheet the build imports.
+- `frisket/vite: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ stylesheets: [...] }).` — a [list of configs](docs/configuration.md#several-stylesheets) is for the command. Pass the plugin one of them, as `frisket(configs[0])`, or one config that lists every stylesheet the build imports.
 - `frisket/vite: the configuration: unknown key "keeps"; did you mean "keep"?` — a key the configuration does not hold, usually misspelled; when none is close, the message lists the keys it holds. `guard` is not one of them: pass it in the second argument, as `frisket(config, { guard: false })`.
 - `frisket/vite: the configuration: source 1 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it.
 - `frisket/vite: the configuration: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-source.md#delivery).
@@ -1494,12 +1519,12 @@ export default {
 
 **It goes before `postcss-import`.** `postcss-import` inlines every `@import` it can resolve, so after it runs there is no import left for `frisket` to replace, and the full stylesheet ships. `postcss-import` itself is optional: without it, the imports `frisket` does not replace stay as `@import` rules for the browser or the next tool to load.
 
-If your JavaScript imports `./app.css`, list `css("./src/app.css")` in `sources` and keep that import. The plugin trims `src/app.css` in place. With the PostCSS API, pass the file's path as `from` so the plugin knows which file it has.
+If your JavaScript imports `./app.css`, list `css("./src/app.css")` in `stylesheets` and keep that import. The plugin trims `src/app.css` in place. With the PostCSS API, pass the file's path as `from` so the plugin knows which file it has.
 
-With no `sources`, the plugin lists each `.css` file of the project outside `node_modules` when it starts, and trims each one it processes or an import reaches, as [With no sources](docs/configuration.md#with-no-sources) explains. The CSS compiled from a Sass, Less, or Stylus file is not one of them: it passes through whole until you list that file, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows. When the project holds no `.css` file, the plugin adds one warning to `result.warnings()`:
+With no `stylesheets` or `presets`, the plugin lists each `.css` file of the project outside `node_modules` when it starts, and trims each one it processes or an import reaches, as [With no stylesheets or presets](docs/configuration.md#with-no-stylesheets-or-presets) explains. The CSS compiled from a Sass, Less, or Stylus file is not one of them: it passes through whole until you list that file, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows. When the project holds no `.css` file, the plugin adds one warning to `result.warnings()`:
 
 ```text
-the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.
+the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in stylesheets.
 ```
 
 The stylesheet can itself import another listed file.
@@ -1513,7 +1538,7 @@ The stylesheet can itself import another listed file.
 }
 ```
 
-With `css("./src/vendor/widgets.css")` among the sources, the `@import` becomes the rules of `widgets.css` that your files use. List both files and the plugin trims each once, keeping `.page` only if your files use it or `keep` names it.
+With `css("./src/vendor/widgets.css")` among the stylesheets, the `@import` becomes the rules of `widgets.css` that your files use. List both files and the plugin trims each once, keeping `.page` only if your files use it or `keep` names it.
 
 ### A framework that names plugins
 
@@ -1535,7 +1560,7 @@ A build that compiles Sass, Less, or Stylus runs PostCSS on the compiled CSS and
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/styles.scss"],
+  stylesheets: ["./src/styles.scss"],
 };
 ```
 
@@ -1544,7 +1569,7 @@ Its classes are read from the CSS each run hands over, never from the Sass. So a
 ## Which imports it replaces
 
 - **A package's import** by its exact name: `@import "@codenhub/styles";` is replaced, `@import "@codenhub/styles/tw";` is not, unless the source lists it too. Both `@import "…"` and `@import url("…")` count, and so do webpack's `~`, as `@import "~@codenhub/styles"`, Parcel's `npm:`, as `@import "npm:@codenhub/styles"`, and Sass's `pkg:`, as `@import "pkg:@codenhub/styles"`.
-- **A stylesheet's import** by the file it reaches from the importing stylesheet, however it spells it. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` in `sources`, each of these is replaced:
+- **A stylesheet's import** by the file it reaches from the importing stylesheet, however it spells it. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` in `stylesheets`, each of these is replaced:
 
   ```css
   @import "bootstrap/dist/css/bootstrap.css";
@@ -1649,11 +1674,11 @@ The configuration is checked when `frisket(config)` is called, with the same mes
 
 The rest stop the processing of the stylesheet:
 
-- with no `config`, no config file in the working directory, as `frisket/postcss: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the sources, or pass frisket({ sources: [...] }).`;
+- with no `config`, no config file in the working directory, as `frisket/postcss: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the stylesheets, or pass frisket({ stylesheets: [...] }).`;
 - with no `config`, a config file that fails a check above, named by the file, as `frisket/postcss: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?`;
-- with no `config`, a config file that exports a list, as `frisket/postcss: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ sources: [...] }).`;
+- with no `config`, a config file that exports a list, as `frisket/postcss: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ stylesheets: [...] }).`;
 - the two import-order errors above;
-- a `css(file)` stylesheet that cannot be read, as `frisket/postcss: cannot read ./app/global.scss: ENOENT: …`. The plugin checks each listed file on its first run, a Sass, Less, or Stylus one too, so a typo in `sources` stops the build even when no stylesheet imports the file, as on the other routes. After a failure it checks again on the next run, so creating the file needs no restart. `css(file, { text })` reads no file, so it is not checked. A path that starts with a name rather than `./`, `../` or `/` adds a hint when `node_modules` holds that file, as `frisket/postcss: cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …`, since a package name in `css()` is read as a folder of the project;
+- a `css(file)` stylesheet that cannot be read, as `frisket/postcss: cannot read ./app/global.scss: ENOENT: …`. The plugin checks each listed file on its first run, a Sass, Less, or Stylus one too, so a typo in `stylesheets` stops the build even when no stylesheet imports the file, as on the other routes. After a failure it checks again on the next run, so creating the file needs no restart. `css(file, { text })` reads no file, so it is not checked. A path that starts with a name rather than `./`, `../` or `/` adds a hint when `node_modules` holds that file, as `frisket/postcss: cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …`, since a package name in `css()` is read as a folder of the project;
 - `frisket/postcss: cannot write the report /home/me/app/dist/frisket.json: …`, followed by the reason, when `report` names a file it cannot write;
 - `frisket/postcss: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the working directory.`, or a likelier cause, as in [Troubleshooting](docs/troubleshooting.md#a-content-entry-matches-no-file);
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;
@@ -1697,7 +1722,7 @@ A project on Bootstrap, or on a stylesheet of its own, lists it as a source and 
 // frisket.config.js
 import { css } from "frisket";
 
-export default { sources: [css("node_modules/bootstrap/dist/css/bootstrap.css")] };
+export default { stylesheets: [css("node_modules/bootstrap/dist/css/bootstrap.css")] };
 ```
 
 ```css
@@ -1767,7 +1792,7 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
   }
   ```
 
-  `.btn-save` gets Bootstrap's `.btn` rules, then `border-radius: 0`, so it is as square as every `class="btn"` button. When two sources compose the class, the first in `sources` gives the source's part. On the command, where your stylesheet is listed too, its rules come once, after the other sources', wherever the list puts it. Under a variant, `@compose md:btn` wraps both.
+  `.btn-save` gets Bootstrap's `.btn` rules, then `border-radius: 0`, so it is as square as every `class="btn"` button. When two presets compose the class, the first in `presets` gives the source's part. On the command, where your stylesheet is listed too, its rules come once, after the other sources', wherever the list puts it. Under a variant, `@compose md:btn` wraps both.
 
 - **The stylesheet itself, as you wrote it.** A class of a file it `@import`s does not compose; list that file as a [`css(file)`](docs/configuration.md#a-stylesheet-of-your-own-cssfile) source, which composes on every route. A `@compose` in a file another stylesheet imports reaches the classes of the stylesheet that imports it.
 - **On Vite, a stylesheet in CSS, or one you list.** A Sass, Less, or Stylus stylesheet offers no classes of its own, since `frisket` reads it as you wrote it, unless you [list it as a source](docs/configuration.md#a-sass-less-or-stylus-stylesheet): then its classes come from the CSS Vite compiles, and compose as a listed `.css` file's do. On PostCSS, `frisket` reads the stylesheet as PostCSS hands it over, after the plugins before it, so one an earlier step compiled works, listed or not.
@@ -1842,7 +1867,7 @@ Most packages need no source at all. If your package ships a plain stylesheet, a
 
 ## The shape of a source
 
-A source is a plain object. Your package exports a function that takes its options and returns one, as `icons({ families: [lucide] })` does, and the project lists the result in `sources`.
+A source is a plain object. Your package exports a function that takes its options and returns one, as `icons({ families: [lucide] })` does, and the project lists the result in `presets`.
 
 ```js
 // @acme/badges/frisket.js
@@ -1884,7 +1909,7 @@ Where your CSS goes. It is one of two shapes, and the [Vite](docs/vite.md) and [
 - **`{ replaces: [...] }`**: your CSS takes the place of each import listed. In Vite, each import resolves to a file holding your CSS for it; under PostCSS, each `@import` becomes your rules. A package import is matched by its exact name, so list every entry point you want trimmed, as `["@acme/badges", "@acme/badges/dark"]`. An entry that names a file that exists, as `./src/x.css`, resolved from the working directory, is matched by the file an import reaches instead, which is how `css(file)` works.
 - **`{ module, after }`**: your CSS is a stylesheet of its own, next to an import that stays. Vite serves it as the virtual module `module`, such as `virtual:badges.css`, and links it from every page; a name without `.css` gets it added, since Vite treats a module as CSS by its extension. PostCSS appends it to each stylesheet that imports `after`, such as `@acme/badges`, which the project still imports and which you keep shipping as your base rules.
 
-`frisket build` writes either kind into its one output file, at the source's place in `sources`.
+`frisket build` writes either kind into its one output file, at the source's place in `presets`, before the stylesheets.
 
 ### `isClass(word)`
 
@@ -2037,9 +2062,9 @@ Something shipped that should not have, or did not ship that should. This page s
 
 Start with [`frisket why .card`](docs/command.md#why-a-rule-stayed-or-went), giving it the same config, stylesheets and content as your build. It shows who claimed the class and what each dropped selector lacked. If the rule never made it that far, check, in order:
 
-1. **Is the file read?** The command reads only the files `--content` and `content` name, or the whole project when they name none; a template folder you forgot is invisible to it. The plugins read the project root but skip what `.gitignore` excludes, `node_modules`, stylesheets, and everything outside the root. Add the file or its folder to `content`. [Finding classes](docs/finding-classes.md#the-routes-read-different-files) lists every rule.
+1. **Is the file read?** Every route reads the project root but skips what `.gitignore` excludes, `node_modules`, stylesheets, and everything outside the root, and reads what `content` names besides; with `scan: false` or `--no-scan`, it reads only what `content` names, and a template folder you forgot is invisible to it. Add the file or its folder to `content`. [Finding classes](docs/finding-classes.md#the-routes-read-different-files) lists every rule.
 2. **Is the name written out whole?** A class assembled at runtime, such as `` `btn-${size}` ``, is never found, because `frisket` reads text and runs nothing. The build says so when it sees such code, as [Finding classes](docs/finding-classes.md#names-built-at-runtime) shows, and `frisket why .btn-lg` names the file. Name the sizes in [`keep`](docs/configuration.md#keep), as `keep: [".btn-{sm,lg}"]`, or write each full name in your files.
-3. **Is the source in `sources`?** Installing a package does nothing until the configuration lists its source.
+3. **Is the source in `presets`?** Installing a package does nothing until the configuration lists its source.
 4. **Is it a variant `css(file)` cannot write?** `md:card` gets a rule from a plain stylesheet only when that stylesheet compiles `.md\:card` itself. [Configuration](docs/configuration.md#what-it-does-not-do) explains why.
 5. **Is it inside a nested rule?** A rule nested in another needs the outer rule's classes too: `.card { .title { … } }` is `.card .title`, so a template naming only `title` keeps nothing. That is what the browser does too; the rule could never apply.
 6. **Under PostCSS, is the import there when `frisket` runs?** If `postcss-import` runs first, it inlines the full stylesheet and `frisket` finds nothing to replace. Put `frisket(config)` first in `plugins`.
@@ -2053,7 +2078,7 @@ A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships
 
 ## A rule is missing only on the built site
 
-If a CMS or a component writes HTML your templates never mention, [check the built pages](docs/command.md#checking-the-built-pages). With `sources` and `content` in your config, run:
+If a CMS or a component writes HTML your templates never mention, [check the built pages](docs/command.md#checking-the-built-pages). With `stylesheets` and `content` in your config, run:
 
 ```sh
 npm install -D htmlparser2 css-select
@@ -2081,7 +2106,7 @@ Start with [`frisket why .card`](docs/command.md#why-a-rule-stayed-or-went) with
 frisket/vite: no import reached node_modules/bootstrap/dist/css/bootstrap.css, so nothing was trimmed for it; import the file sources lists, as an import of another copy of it, such as a .min.css, ships whole.
 ```
 
-The plugin trims the file `sources` lists and nothing else. An import of `bootstrap.min.css` with `bootstrap.css` listed reaches another file, which ships whole. Import the file you list, and let Vite minify it. If nothing imports the stylesheet at all, it was never part of the build: remove it from `sources`. [The Vite plugin](docs/vite.md#when-no-import-reaches-a-listed-stylesheet) has the rest. Under PostCSS, the same import ships whole without a warning, so check which file the stylesheet imports.
+The plugin trims the file `stylesheets` lists and nothing else. An import of `bootstrap.min.css` with `bootstrap.css` listed reaches another file, which ships whole. Import the file you list, and let Vite minify it. If nothing imports the stylesheet at all, it was never part of the build: remove it from `stylesheets`. [The Vite plugin](docs/vite.md#when-no-import-reaches-a-listed-stylesheet) has the rest. Under PostCSS, the same import ships whole without a warning, so check which file the stylesheet imports.
 
 ```text
 frisket/vite: no import reached src/scss/_buttons.scss, so nothing was trimmed for it; list the stylesheet a script or page imports, which Sass, Less, or Stylus compiles the files it uses into.
@@ -2092,18 +2117,18 @@ A Sass partial is compiled into the stylesheet that `@use`s it, and only that st
 ## A build says nothing was trimmed
 
 ```text
-frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in sources.
+frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in stylesheets.
 ```
 
-With no `sources`, the plugins trim the stylesheets of your project an import reaches, and this build reached none. Look at how the stylesheet arrives:
+With no `stylesheets` or `presets`, the plugins trim the stylesheets of your project an import reaches, and this build reached none. Look at how the stylesheet arrives:
 
-- **It comes from a package,** as Bootstrap's does. A package's stylesheet is trimmed only once listed: add it to `sources` by its path, as `"./node_modules/bootstrap/dist/css/bootstrap.css"`.
+- **It comes from a package,** as Bootstrap's does. A package's stylesheet is trimmed only once listed: add it to `stylesheets` by its path, as `"./node_modules/bootstrap/dist/css/bootstrap.css"`.
 - **It sits in `public/`,** which Vite copies as it is, without an import. Move it beside your scripts and import it, as `import "./app.css";`.
-- **It is Sass, Less, or Stylus.** With no `sources`, only a `.css` file is trimmed. List your stylesheet, as `sources: [css("./src/app.scss")]`, and the plugin trims the CSS it compiles to, as [A Sass, Less, or Stylus stylesheet](docs/configuration.md#a-sass-less-or-stylus-stylesheet) describes.
+- **It is Sass, Less, or Stylus.** With no `stylesheets` or `presets`, only a `.css` file is trimmed. List your stylesheet, as `stylesheets: [css("./src/app.scss")]`, and the plugin trims the CSS it compiles to, as [A Sass, Less, or Stylus stylesheet](docs/configuration.md#a-sass-less-or-stylus-stylesheet) describes.
 
-PostCSS never learns that a build ended, so it says `the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.` only when the folder it runs in holds no `.css` file, leaving out `node_modules` and what `.gitignore` excludes. Run the build from the project root, or list the stylesheet.
+PostCSS never learns that a build ended, so it says `the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in stylesheets.` only when the folder it runs in holds no `.css` file, leaving out `node_modules` and what `.gitignore` excludes. Run the build from the project root, or list the stylesheet.
 
-## A stylesheet in sources is refused or cannot be read
+## A stylesheet in stylesheets is refused or cannot be read
 
 ```text
 css(./src/app.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.
@@ -2115,7 +2140,7 @@ The command and `build()` read a stylesheet as it is on disk, and a Sass, Less, 
 css(./src/card.module.scss): frisket trims a CSS module only as a .module.css file; leave this one out of sources, and it ships whole.
 ```
 
-The step that compiles a CSS module written in Sass, Less, or Stylus also renames its classes, before any plugin sees them. Leave it out of `sources`.
+The step that compiles a CSS module written in Sass, Less, or Stylus also renames its classes, before any plugin sees them. Leave it out of `stylesheets`.
 
 ```text
 css(./src/app.scss): text is CSS, so it names a .css file; the CSS of a Sass, Less, or Stylus file is the one its build compiles.
@@ -2127,15 +2152,15 @@ css(./src/app.scss): text is CSS, so it names a .css file; the CSS of a Sass, Le
 cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …
 ```
 
-A path in `sources` is read from the working directory, not resolved as a package name. Write it from the project root, starting with `./node_modules/`.
+A path in `stylesheets` is read from the working directory, not resolved as a package name. Write it from the project root, starting with `./node_modules/`.
 
-## A config lists no sources
+## A config lists no stylesheets or presets
 
 ```text
-frisket.config.mjs lists no sources, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.
+frisket.config.mjs lists no stylesheets or presets, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.
 ```
 
-The command found no stylesheet to trim: the config's `sources` is missing or empty, none was named after `build`, and no page it read links a `.css` file of the project by a written-out path. A link written with template code, as Django's `{% static 'app.css' %}`, names no file the command can find, nor does a page it does not read, outside `content`. Name the stylesheet your layout links, and add `--bundle` to trim the stylesheets of your project it imports as well. A package's stylesheet is trimmed only once listed in `sources`, as [With no sources](docs/configuration.md#with-no-sources) explains. `build()` and `frisket/browser` fail with `build() lists no sources` instead, since nothing names them a stylesheet: pass `sources`.
+The command found no stylesheet to trim: the config's `stylesheets` and `presets` are missing or empty, none was named after `build`, and no page it read links a `.css` file of the project by a written-out path. A link written with template code, as Django's `{% static 'app.css' %}`, names no file the command can find, nor does a page it does not read, outside `content`. Name the stylesheet your layout links, and add `--bundle` to trim the stylesheets of your project it imports as well. A package's stylesheet is trimmed only once listed in `stylesheets`, as [With no stylesheets or presets](docs/configuration.md#with-no-stylesheets-or-presets) explains. `build()` and `frisket/browser` fail with `build() lists no stylesheets or presets` instead, since nothing names them a stylesheet: pass `stylesheets`.
 
 ## The command will not build what a page links
 
@@ -2143,7 +2168,7 @@ The command found no stylesheet to trim: the config's `sources` is missing or em
 the stylesheets the project's pages link need a folder to be written to; name it, as in frisket build -o dist.
 ```
 
-With no stylesheet named and no `sources`, the command builds each stylesheet your pages link, each to its own file, so `-o` names the folder that holds them, as `-o dist`, rather than one file. Set `output` in the configuration to that folder to stop passing it.
+With no stylesheet named and no `stylesheets` or `presets`, the command builds each stylesheet your pages link, each to its own file, so `-o` names the folder that holds them, as `-o dist`, rather than one file. Set `output` in the configuration to that folder to stop passing it.
 
 ```text
 --report names one file, and the project's pages link 2 stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle.
@@ -2254,7 +2279,7 @@ frisket/vite: src/app.css:4: no source gives the variant "sm" in "sm:primary"
 frisket/vite: src/app.css:4: @compose takes one variant per class, not "md:hover:btn"
 ```
 
-A class inside `@compose` takes the variants your sources list in their `variants` table, one per class. For the first, check the spelling, and that the source that lists `sm` is in `sources`: a [`css(file)`](docs/configuration.md#a-stylesheet-of-your-own-cssfile) stylesheet lists none. For the second, compose `hover:btn` into a class of its own and compose that one under `md`. [Composing classes](docs/composing.md#errors) lists every `@compose` error.
+A class inside `@compose` takes the variants your sources list in their `variants` table, one per class. For the first, check the spelling, and that the source that lists `sm` is in `presets`: a [`css(file)`](docs/configuration.md#a-stylesheet-of-your-own-cssfile) stylesheet lists none. For the second, compose `hover:btn` into a class of its own and compose that one under `md`. [Composing classes](docs/composing.md#errors) lists every `@compose` error.
 
 ## The command will not write the output
 
@@ -2264,7 +2289,7 @@ A class inside `@compose` takes the variants your sources list in their `variant
 
 `follows @import …, which frisket replaces with rules` and `has conditions (…), which frisket cannot keep` are the plugin protecting you from CSS's own rule that an `@import` after a rule is silently ignored. [PostCSS plugin](docs/postcss.md#the-import-order-rules) shows each with its fix: move the other import above, and drop the condition from a package's import.
 
-`which frisket cannot write around the @import "…"` means a listed stylesheet you import with a condition, such as `layer(vendor)`, starts with an `@import` of its own, which would land inside `@layer vendor { … }`, where browsers ignore it. On the command, list that file in `sources` too, so its rules go there instead. On PostCSS, import the stylesheet plainly, or import the file it imports yourself, above it, with the same condition.
+`which frisket cannot write around the @import "…"` means a listed stylesheet you import with a condition, such as `layer(vendor)`, starts with an `@import` of its own, which would land inside `@layer vendor { … }`, where browsers ignore it. On the command, list that file in `stylesheets` too, so its rules go there instead. On PostCSS, import the stylesheet plainly, or import the file it imports yourself, above it, with the same condition.
 
 ## A bundle stops at an import
 
@@ -2286,7 +2311,7 @@ A class inside `@compose` takes the variants your sources list in their `variant
 
 ## An error names a file frisket cannot read
 
-`cannot read "…" (EACCES); fix its permissions or add it to .gitignore.` The plugins read the whole project, and so does the command when no `content` names its files, so an unreadable file anywhere in it, such as a database volume or a socket a container left behind, stops the build rather than leave its classes out silently. Fix its permissions, or add it to `.gitignore` so it is not read. For a `content` file the advice is to remove it from `content`, and for an unreadable `.gitignore`, which is read before any rule applies, to remove the file.
+`cannot read "…" (EACCES); fix its permissions or add it to .gitignore.` Every route reads the whole project unless `scan` is off, so an unreadable file anywhere in it, such as a database volume or a socket a container left behind, stops the build rather than leave its classes out silently. Fix its permissions, or add it to `.gitignore` so it is not read. For a `content` file the advice is to remove it from `content`, and for an unreadable `.gitignore`, which is read before any rule applies, to remove the file.
 
 ## Node.js is too old
 
@@ -2349,7 +2374,7 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/widgets.css"],
+  stylesheets: ["./src/widgets.css"],
 };
 ```
 
@@ -2424,7 +2449,7 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/widgets.css"],
+  stylesheets: ["./src/widgets.css"],
 };
 ```
 
@@ -2498,7 +2523,7 @@ List your stylesheet in `frisket.config.mjs`, at the project root. The path is r
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./app/assets/widgets.css"],
+  stylesheets: ["./app/assets/widgets.css"],
 };
 ```
 
@@ -2543,7 +2568,7 @@ Run `npm run build`. The stylesheet under `.output/public/_nuxt/`, named `entry.
 
 ```js
 export default {
-  sources: ["./app/assets/widgets.css"],
+  stylesheets: ["./app/assets/widgets.css"],
   content: ["../shared/**/*.ts"],
 };
 ```
@@ -2577,7 +2602,7 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./app/widgets.css"],
+  stylesheets: ["./app/widgets.css"],
 };
 ```
 
@@ -2639,7 +2664,7 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/widgets.css"],
+  stylesheets: ["./src/widgets.css"],
 };
 ```
 
@@ -2698,7 +2723,7 @@ List the global stylesheet in `frisket.config.mjs` at the project root. Put the 
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./app/globals.css"],
+  stylesheets: ["./app/globals.css"],
 };
 ```
 
@@ -2764,7 +2789,7 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/widgets.css"],
+  stylesheets: ["./src/widgets.css"],
 };
 ```
 
@@ -2826,7 +2851,7 @@ Run `npx webpack --mode production`. `dist/main.css` holds the `.widget` rule an
 
 **Write the [report](docs/configuration.md#report) where the watch does not look.** The plugin writes it after each stylesheet it changes, and a report under the project that `.gitignore` does not exclude starts the next build, which writes it again: a `report` of `frisket-report.json` or `src/frisket-report.json` rebuilt hundreds of times in half a minute. Name a folder `.gitignore` excludes, as `report: "node_modules/.cache/frisket/report.json"`.
 
-**A Sass stylesheet is listed by its own path.** Put `sass-loader` after `postcss-loader`, so that Sass compiles first, and list `"./src/styles.scss"` in `sources`. The plugin trims the CSS Sass compiles from it, as [the PostCSS plugin](docs/postcss.md#a-sass-less-or-stylus-stylesheet) explains. Tried with `sass-loader` 17.1.1 and `sass` 1.109.0:
+**A Sass stylesheet is listed by its own path.** Put `sass-loader` after `postcss-loader`, so that Sass compiles first, and list `"./src/styles.scss"` in `stylesheets`. The plugin trims the CSS Sass compiles from it, as [the PostCSS plugin](docs/postcss.md#a-sass-less-or-stylus-stylesheet) explains. Tried with `sass-loader` 17.1.1 and `sass` 1.109.0:
 
 ```js
 {
@@ -2860,7 +2885,7 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/widgets.css"],
+  stylesheets: ["./src/widgets.css"],
 };
 ```
 
@@ -2928,7 +2953,7 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/widgets.css"],
+  stylesheets: ["./src/widgets.css"],
 };
 ```
 
@@ -2945,7 +2970,7 @@ export default {
 };
 ```
 
-Import the stylesheet directly from your JavaScript. To trim the template's `src/index.css` too, add `css("./src/index.css")` to `sources` and keep its usual import.
+Import the stylesheet directly from your JavaScript. To trim the template's `src/index.css` too, add `css("./src/index.css")` to `stylesheets` and keep its usual import.
 
 ```js
 // src/index.js
@@ -2981,7 +3006,7 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/widgets.css"],
+  stylesheets: ["./src/widgets.css"],
 };
 ```
 
@@ -3056,7 +3081,7 @@ List the global stylesheet in `frisket.config.mjs`, at the workspace root, next 
 import { css } from "frisket";
 
 export default {
-  sources: [css("./src/styles.css")],
+  stylesheets: [css("./src/styles.css")],
 };
 ```
 
@@ -3122,7 +3147,7 @@ List your stylesheet in `frisket.config.mjs`, at the project root. The plugin re
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/widgets.css"],
+  stylesheets: ["./src/widgets.css"],
 };
 ```
 
@@ -3181,7 +3206,7 @@ Keep the stylesheet you trim out of the folders Django serves, as in `assets/`, 
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./assets/widgets.css"],
+  stylesheets: ["./assets/widgets.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
 };
@@ -3273,7 +3298,7 @@ Read your templates and write the stylesheet outside the folder Eleventy writes,
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./assets/widgets.css"],
+  stylesheets: ["./assets/widgets.css"],
   content: ["src/**/*.{njk,md,html}"],
   output: "public/app.css",
 };
@@ -3388,7 +3413,7 @@ Bootstrap's scripts add a class or an attribute for every state a component pass
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
+  stylesheets: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
   keep: [
@@ -3421,7 +3446,7 @@ export default {
 };
 ```
 
-With a plugin, `sources` names the file your code imports, and only that one. Bootstrap ships its stylesheet both as `bootstrap.css` and as the minified `bootstrap.min.css`. List `bootstrap.css` and import `bootstrap.min.css`, and the plugin leaves that import alone, so the whole minified file ships; the [Vite plugin](docs/vite.md#when-no-import-reaches-a-listed-stylesheet) also warns that no import reached `bootstrap.css`. Import the file you list, as `import "bootstrap/dist/css/bootstrap.css"`, and let your bundler minify it.
+With a plugin, `stylesheets` names the file your code imports, and only that one. Bootstrap ships its stylesheet both as `bootstrap.css` and as the minified `bootstrap.min.css`. List `bootstrap.css` and import `bootstrap.min.css`, and the plugin leaves that import alone, so the whole minified file ships; the [Vite plugin](docs/vite.md#when-no-import-reaches-a-listed-stylesheet) also warns that no import reached `bootstrap.css`. Import the file you list, as `import "bootstrap/dist/css/bootstrap.css"`, and let your bundler minify it.
 
 The list is the same on every route: the command, as here, the [Vite plugin](docs/vite.md), and the [PostCSS plugin](docs/postcss.md). An entry keeps a rule only when the page already uses everything else the rule needs, so `.show` keeps `.dropdown-menu.show` on a page with a dropdown, and nothing of the carousel on a page without one.
 
@@ -3480,7 +3505,7 @@ A project that compiles Bootstrap from its Sass, to set its variables, lists its
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/styles.scss"],
+  stylesheets: ["./src/styles.scss"],
   keep: [".show", ".showing" /* and the rest of the list above */],
 };
 ```
@@ -3510,7 +3535,7 @@ Then you need no list. The script writes `classList.toggle("is-active")`, the st
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./node_modules/bulma/css/bulma.css"],
+  stylesheets: ["./node_modules/bulma/css/bulma.css"],
   content: ["templates/**/*.html", "src/**/*.js"],
   output: "static/app.css",
 };
@@ -3525,7 +3550,7 @@ A script `frisket` does not read shows nothing: one served from a CDN, a Bulma e
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./node_modules/bulma/css/bulma.css"],
+  stylesheets: ["./node_modules/bulma/css/bulma.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
   keep: [".is-{active,clipped}"],
@@ -3543,15 +3568,14 @@ Other state classes, such as `.is-loading` on a button that waits for a request,
 
 ## Its custom properties
 
-Most of a trimmed Bulma is custom properties. Bulma 1 declares hundreds of `--bulma-*` tokens on `:root`, and `:root` always stays, so they ship whether or not a kept rule reads them. Add [`dropUnreferenced`](docs/configuration.md#dropunreferenced) to drop the ones nothing reads:
+Most of a trimmed Bulma is custom properties. Bulma 1 declares hundreds of `--bulma-*` tokens on `:root`, and `:root` always stays, so they would ship whether or not a kept rule reads them. [`dropUnreferenced`](docs/configuration.md#dropunreferenced), on by default, drops the ones nothing reads:
 
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./node_modules/bulma/css/bulma.css"],
+  stylesheets: ["./node_modules/bulma/css/bulma.css"],
   content: ["templates/**/*.html", "src/**/*.js"],
   output: "static/app.css",
-  dropUnreferenced: true,
 };
 ```
 
@@ -3568,7 +3592,7 @@ Bulma 1 ships its Sass too, to set its variables with `@use … with`. List your
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/styles.scss"],
+  stylesheets: ["./src/styles.scss"],
   content: ["templates/**/*.html", "src/**/*.js"],
 };
 ```
@@ -3687,7 +3711,7 @@ Each command run 15 times, alternating between the two, counting the whole proce
 A fair comparison owes the other side a section. This is PurgeCSS's:
 
 - **It plugs into more tools.** PurgeCSS publishes plugins for PostCSS, webpack, Rollup, Gulp, Grunt, and Vue CLI, and from 9.1.0 its webpack plugin runs under Rspack and its Rollup plugin under Rolldown and Vite 8. `frisket` has a Vite plugin, a PostCSS plugin, and a command, and reaches webpack, Rspack, and Next.js through PostCSS, as [Build tools](docs/build-tools/index.md) shows.
-- **It trims CSS modules unlisted.** From 9.1.0, PurgeCSS keeps the classes of a CSS module that the code uses, when its PostCSS plugin runs after `postcss-modules`, as in Vite, or through its webpack plugin. `frisket` trims only the stylesheets you list, so a component's `.module.css` ships whole until `sources` lists it, as `"./src/**/*.module.css"` does. A listed module is then judged by the files that import it, as [CSS modules](docs/configuration.md#css-modules) describes.
+- **It trims CSS modules unlisted.** From 9.1.0, PurgeCSS keeps the classes of a CSS module that the code uses, when its PostCSS plugin runs after `postcss-modules`, as in Vite, or through its webpack plugin. `frisket` trims only the stylesheets you list, so a component's `.module.css` ships whole until `stylesheets` lists it, as `"./src/**/*.module.css"` does. A listed module is then judged by the files that import it, as [CSS modules](docs/configuration.md#css-modules) describes.
 - **It publishes extractors.** An extractor is a function you give PurgeCSS for a file type, and it publishes extractors for HTML, Pug, JSX, and TSX. `frisket` reads the languages [Finding classes](docs/finding-classes.md) lists, and takes a reader of your own for any other through [`languages`](docs/configuration.md#languages), but publishes none, so a Pug project writes its own, as [A language of your own](docs/finding-classes.md#a-language-of-your-own) shows.
 - **Its safelist does more.** PurgeCSS's `safelist` keeps any selector a pattern matches anywhere in it (`greedy`), and `blocklist` removes selectors even when they are used. `frisket`'s `keep` takes names, patterns of names, braces that expand to names, as `.col-{1..12}`, and a name with ` *` after it, as `.prose *`, which keeps everything inside it much as PurgeCSS's `deep` does, as [Configuration](docs/configuration.md#keep) describes. It leaves out the other two on purpose: a pattern over the whole selector keeps rules whose other names no file shows, and a blocklist removes rules a page uses.
 - **It checks attribute values.** PurgeCSS drops `[type=submit]` when no file writes `submit`; `frisket` keeps it whenever a `type` attribute appears, on purpose, since a script can change the value.
@@ -3717,14 +3741,17 @@ Each case runs in an empty folder with the packages installed:
 npm install -D frisket purgecss@9.1.0 bootstrap@5.3.9 bulma@1.0.4
 ```
 
-and a `frisket.config.mjs` naming the stylesheet, as `css("./node_modules/bootstrap/dist/css/bootstrap.css")` for Bootstrap:
+and a `frisket.config.mjs` naming the stylesheet, as `css("./node_modules/bootstrap/dist/css/bootstrap.css")` for Bootstrap, and keeping every custom property, keyframes, and font, as PurgeCSS does by default:
 
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
+  stylesheets: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
+  dropUnreferenced: false,
 };
 ```
+
+Each `frisket build` below passes `--no-scan`, so it reads only the files named, as PurgeCSS does.
 
 ### Bootstrap inputs
 
@@ -3800,7 +3827,7 @@ export default {
 ```
 
 ```sh
-npx frisket build -c index.html -o frisket.css
+npx frisket build --no-scan -c index.html -o frisket.css
 npx purgecss --css node_modules/bootstrap/dist/css/bootstrap.css --content index.html --output purgecss.css
 ```
 
@@ -3850,7 +3877,7 @@ npx purgecss --css node_modules/bootstrap/dist/css/bootstrap.css --content index
 ```
 
 ```sh
-npx frisket build -c index.html -o frisket.css
+npx frisket build --no-scan -c index.html -o frisket.css
 npx purgecss --css edge.css --content index.html --output purgecss.css
 ```
 
@@ -3938,11 +3965,11 @@ document.addEventListener("DOMContentLoaded", () => {
 ```
 
 ```sh
-npx frisket build -c index.html -c app.js -o frisket.css
+npx frisket build --no-scan -c index.html -c app.js -o frisket.css
 npx purgecss --css node_modules/bulma/css/bulma.css --content index.html app.js --output purgecss.css
 ```
 
-For the second size, `frisket.config.mjs` adds `dropUnreferenced: true`, and PurgeCSS takes `--variables --keyframes --font-face`.
+For the second size, `frisket.config.mjs` sets `dropUnreferenced: true`, and PurgeCSS takes `--variables --keyframes --font-face`.
 
 ### Timing script
 
@@ -3953,9 +3980,9 @@ import { writeFileSync } from "node:fs";
 
 const [runs, sheet, ...content] = [Number(process.argv[2]), process.argv[3], ...process.argv.slice(4)];
 // Both tools trim the same stylesheet: frisket reads it from a config, PurgeCSS from --css.
-writeFileSync("time.config.mjs", `import { css } from "frisket";\nexport default { sources: [css(${JSON.stringify(`./${sheet}`)})] };\n`);
+writeFileSync("time.config.mjs", `import { css } from "frisket";\nexport default { stylesheets: [css(${JSON.stringify(`./${sheet}`)})], dropUnreferenced: false };\n`);
 const commands = {
-  frisket: ["node_modules/frisket/dist/cli.js", "build", "--config", "time.config.mjs", ...content.flatMap((file) => ["-c", file]), "-o", "frisket.css"],
+  frisket: ["node_modules/frisket/dist/cli.js", "build", "--no-scan", "--config", "time.config.mjs", ...content.flatMap((file) => ["-c", file]), "-o", "frisket.css"],
   purgecss: ["node_modules/purgecss/bin/purgecss.js", "--css", sheet, "--content", ...content, "--output", "purgecss.css"],
 };
 const times = { frisket: [], purgecss: [] };
@@ -3989,9 +4016,9 @@ node time.mjs 15 node_modules/bulma/css/bulma.css index.html app.js
 
 ## Added
 
-- **Sass, Less, and Stylus on the plugins.** List a `.scss`, `.sass`, `.less`, `.styl`, or `.stylus` file, as `sources: ["./src/styles.scss"]`, and the Vite and PostCSS plugins trim the CSS your build compiles from it, where 0.7.0 refused the file when the config loaded. Its classes are read from that CSS on every compile, and its `@compose` composes them. Under PostCSS, the name Next.js's Turbopack hands over, as `app/globals.scss.css`, counts as the listed file. `frisket build`, `why`, `check`, and `build()` compile nothing, so they still refuse such a file, now when they build, naming the plugins, and `frisket build src/app.scss` names them too, where it failed with `unexpected argument`; a CSS module written in one, as `card.module.scss`, is refused on every route. [A Sass, Less, or Stylus stylesheet](docs/configuration.md#a-sass-less-or-stylus-stylesheet) describes it.
-- **A bundle on the command.** `bundle: true`, or `--bundle`, makes `frisket build` write each file an `@import` reaches in the import's place, a stylesheet of your own or a package's, inside the blocks its conditions name, so the page links one file. A file `sources` does not list is written whole, an import of a URL or of a path from the site's root stays, and an import that reaches no file fails the build. Each font or image a kept rule's `url()` or `image-set()` names is copied to `assets/` beside the output, named by its bytes, as `assets/dot-1a2b3c4d.png`, and the path points at the copy. A package's stylesheet reaches only files in its own package, the rules `@compose` takes from it included, and only `.css` files are bundled; otherwise the build stops before it writes, as with `node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit; a package's stylesheet reaches only its own files.` The plugins ignore the key, and `frisket/browser` refuses it. [`bundle`](docs/configuration.md#bundle), [A bundle stops at an import](docs/troubleshooting.md#a-bundle-stops-at-an-import), and [A copy in assets/ is refused](docs/troubleshooting.md#a-copy-in-assets-is-refused) describe it.
-- **No `sources`, and no `content`.** With `sources` missing or empty, where 0.7.0 failed with `lists no sources`, your project's own stylesheets are trimmed and a package's are left whole: the plugins trim each `.css` file of the project an import reaches or PostCSS processes, and the command trims the stylesheets named after `build`, and with `--bundle` each `.css` file of the project their imports reach. With no stylesheet named either, the command builds each stylesheet your pages link with `<link rel="stylesheet">`, into the folder `-o` names. With no `content`, or only `!` entries, the command reads the project as the plugins do, where it failed with `missing --content`. `build()` and `frisket/browser` still need `sources`, and `build()` still needs `content` or `files`. [With no sources](docs/configuration.md#with-no-sources) and [`content`](docs/configuration.md#content) describe it.
+- **Sass, Less, and Stylus on the plugins.** List a `.scss`, `.sass`, `.less`, `.styl`, or `.stylus` file, as `stylesheets: ["./src/styles.scss"]`, and the Vite and PostCSS plugins trim the CSS your build compiles from it, where 0.7.0 refused the file when the config loaded. Its classes are read from that CSS on every compile, and its `@compose` composes them. Under PostCSS, the name Next.js's Turbopack hands over, as `app/globals.scss.css`, counts as the listed file. `frisket build`, `why`, `check`, and `build()` compile nothing, so they still refuse such a file, now when they build, naming the plugins, and `frisket build src/app.scss` names them too, where it failed with `unexpected argument`; a CSS module written in one, as `card.module.scss`, is refused on every route. [A Sass, Less, or Stylus stylesheet](docs/configuration.md#a-sass-less-or-stylus-stylesheet) describes it.
+- **A bundle on the command.** `bundle: true`, or `--bundle`, makes `frisket build` write each file an `@import` reaches in the import's place, a stylesheet of your own or a package's, inside the blocks its conditions name, so the page links one file. A file `stylesheets` does not list is written whole, an import of a URL or of a path from the site's root stays, and an import that reaches no file fails the build. Each font or image a kept rule's `url()` or `image-set()` names is copied to `assets/` beside the output, named by its bytes, as `assets/dot-1a2b3c4d.png`, and the path points at the copy. A package's stylesheet reaches only files in its own package, the rules `@compose` takes from it included, and only `.css` files are bundled; otherwise the build stops before it writes, as with `node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit; a package's stylesheet reaches only its own files.` The plugins ignore the key, and `frisket/browser` refuses it. [`bundle`](docs/configuration.md#bundle), [A bundle stops at an import](docs/troubleshooting.md#a-bundle-stops-at-an-import), and [A copy in assets/ is refused](docs/troubleshooting.md#a-copy-in-assets-is-refused) describe it.
+- **No stylesheets or presets, and no `content`.** With `stylesheets` and `presets` missing or empty, where 0.7.0 failed with `lists no sources`, your project's own stylesheets are trimmed and a package's are left whole: the plugins trim each `.css` file of the project an import reaches or PostCSS processes, and the command trims the stylesheets named after `build`, and with `--bundle` each `.css` file of the project their imports reach. With no stylesheet named either, the command builds each stylesheet your pages link with `<link rel="stylesheet">`, into the folder `-o` names. With no `content`, or only `!` entries, the command reads the project as the plugins do, where it failed with `missing --content`, and so does `build()`, from its `cwd`. `build()` and `frisket/browser` still need a stylesheet or a preset, and `frisket/browser` still needs `files`. [With no stylesheets or presets](docs/configuration.md#with-no-stylesheets-or-presets) and [`content`](docs/configuration.md#content) describe it.
 - **A variant inside `@compose`.** `.btn-save { @compose btn md:primary; }`, which failed with `@compose takes no variant`, gives `.btn-save` the rules `md:primary` gets in your markup, from your sources' `variants` table. Each class takes one variant, so `md:hover:btn` fails. [What a rule may hold](docs/composing.md#what-a-rule-may-hold) describes it.
 - **`@compose` of your stylesheet's own classes on the plugins.** `.card { padding: 1rem; } .panel { @compose card; }` failed on Vite and PostCSS with `no source composes "card"` unless the stylesheet was listed; a class your stylesheet defines now composes in that stylesheet on every route, with nothing to list. [Your stylesheet's own classes](docs/composing.md#your-stylesheets-own-classes) describes it.
 - **`--keep` on the command.** `frisket build bootstrap.css -c "templates/**/*.html" --keep .show -o app.css` keeps `.show` with no config file. Each value is one [`keep`](docs/configuration.md#keep) entry, braces and `" *"` included, added to the config's, for `build`, `why`, and `check`. A regular expression is refused there, since only the config can hold one. [Options](docs/command.md#options) lists it.
@@ -4002,11 +4029,14 @@ node time.mjs 15 node_modules/bulma/css/bulma.css index.html app.js
 
 ## Changed
 
+- **Breaking.** `sources` is split in two: `stylesheets` lists the stylesheets to trim, by path or `css(file)`, and `presets` lists the packages' sources, as `styles()`. `export default { sources: [styles(), "./src/app.css"] }` now fails with `frisket.config.mjs: sources was split in 0.8: list stylesheets in "stylesheets" and package sources such as styles() in "presets".` Write `export default { presets: [styles()], stylesheets: ["./src/app.css"] }`. A path in `presets`, or a package's source in `stylesheets`, fails naming the other key. The CSS is written presets first, then the stylesheets, whichever key comes first, and a preset a listed stylesheet imports is still written where the import is. The command's stylesheets named after `build` are listed in `stylesheets`. [`stylesheets` and `presets`](docs/configuration.md#stylesheets-and-presets) describes it.
+- **Breaking.** `content` adds to the project's files on every route, where the command and `build()` read only the files it named. With `-c "templates/**/*.html"`, the command now reads the rest of the project too, as the plugins do, leaving out what `.gitignore` names and `node_modules`, so a class only a script or a component outside `templates` names now stays. To read only `content`, set `scan: false` in the config, or pass `--no-scan` to the command; with it, `content` must name a file. `build(config)` with no `content` or `files` reads the project from its `cwd`, and `files` add to it. `frisket/browser` refuses `scan`, since it reads only `files`. [`content`](docs/configuration.md#content) and [`scan`](docs/configuration.md#scan) describe it.
+- **Breaking.** `dropUnreferenced` is on by default: a custom property, `@property`, `@keyframes`, or `@font-face` rule that no CSS that stays reads and no project file mentions is dropped, where 0.7.0 kept every one unless `dropUnreferenced: true` was set. A theme token a script sets by a built name, as `` `--${tone}` ``, is dropped unless `keep` names it, as `keep: [/^--tone-/]`. Set `dropUnreferenced: false` to keep them all, as before. [`dropUnreferenced`](docs/configuration.md#dropunreferenced) describes it.
 - **Breaking.** A key the configuration does not hold fails on every route, the command, `build()`, and both plugins, naming it and the key you likely meant, as `frisket.config.mjs: unknown key "keeps"; did you mean "keep"?`. 0.7.0 ignored it, so a misspelled `keep` kept nothing without a word. Rename or remove the key. `guard` goes in the Vite plugin's second argument, as `frisket(config, { guard: false })`, and the message says so. An option `build()` or `css()` does not take fails the same way, from `frisket` and `frisket/browser`: `build(config, { minfy: false })` minified anyway, and now throws `build(): unknown option "minfy"; did you mean "minify"?`. [The config file](docs/configuration.md#the-config-file) and [`build()`](docs/command.md#from-code-build) describe it.
 - **Breaking.** A class a source composes and the composing stylesheet styles too gets the source's rules, then the stylesheet's, as an element with that class does in markup. With Bootstrap listed and `.btn { border-radius: 0; }` beside `.btn-save { @compose btn; }`, `.btn-save` got Bootstrap's rounded `.btn` alone while every `class="btn"` button was square; it is square now. On the command, a stylesheet listed before that source got its own rules alone, and now gets both, the source's first. An override written beside `@compose` to make up for this can go; to keep a source's rules alone, rename the stylesheet's rule, or write the composed class by hand. [Your stylesheet's own classes](docs/composing.md#your-stylesheets-own-classes) describes it.
 - **Breaking.** The classes one `@compose` takes from the same stylesheet, a `css(file)` source or your own, compose together, so a rule that names two of them works as in markup. With Bulma listed, `.btn-save { @compose button is-primary; }` turned `.button.is-primary` into `.button.btn-save` and `.btn-save.is-primary`, which an element with `btn-save` alone never matches, and `.button:not(.is-primary)` into `.btn-save:not(.is-primary)`, which styled the save button as one that is not primary. It now writes `.btn-save.btn-save`, which weighs what `.button.is-primary` does, and `.btn-save:not(.btn-save)`, which matches nothing, each once, with the rules of the class `@compose` names last. A class another source gives, one under a variant, and one that itself holds `@compose` each compose alone, as before. A rule written by hand to make up for the old result can go. [A plain stylesheet](docs/composing.md#a-plain-stylesheet) describes it.
 - **Breaking.** Composing a class that itself holds `@compose` brings every rule that class has, as `class="btn-primary"` would: its `:hover`, a rule inside `@media`, a compound selector naming it. 0.7.0 brought only its rule that holds `@compose`, so `.btn-save { @compose btn-primary; }` stayed blue on hover where `.btn-primary:hover` turned a primary button navy. A composed class written under a variant in your markup, as `md:btn-save`, now brings its other rules too, under the variant. A stylesheet whose composed classes have no other rules writes what it wrote. [What a rule may hold](docs/composing.md#what-a-rule-may-hold) and [Under a variant](docs/composing.md#under-a-variant) describe it.
-- **Breaking.** The PostCSS plugin checks each file `sources` lists on its first run, and stops with `cannot read …` when one cannot be read. 0.7.0 read a listed file only when the stylesheet it processed reached it, so a typo, as `./app/global.css` for `./app/globals.css`, shipped the stylesheet whole without a word. Fix the path or remove the entry; the Vite plugin and the command already stopped on it. [Errors](docs/postcss.md#errors) lists the message.
+- **Breaking.** The PostCSS plugin checks each file `stylesheets` lists on its first run, and stops with `cannot read …` when one cannot be read. 0.7.0 read a listed file only when the stylesheet it processed reached it, so a typo, as `./app/global.css` for `./app/globals.css`, shipped the stylesheet whole without a word. Fix the path or remove the entry; the Vite plugin and the command already stopped on it. [Errors](docs/postcss.md#errors) lists the message.
 - **Breaking.** An output that ends in a slash is refused. `frisket build src/app.css -o dist/` wrote a file named `dist`, and now exits 1 with `frisket: --output dist/ is a folder, not a file; name a stylesheet to write.`; `build(config, { output: "dist/" })` rewrote each `url()` for a file named `dist`, and now throws. Name the file, as `-o dist/app.css`. [Errors](docs/command.md#errors) lists the message.
 - **A stylesheet nested more than 1,000 levels deep, or a nested selector longer than 1,000,000 characters with its parents written in, fails** on every route, naming the file and line, as `frisket: src/widgets.css:18: a nested selector, with its parents written in, passes 1,000,000 characters`. 0.7.0 trimmed such a stylesheet slowly, 16 s for `.a,.b{` nested in itself 18 times, and the time doubles at each level after. No stylesheet written by hand comes near either limit. [A stylesheet nests too deep](docs/troubleshooting.md#a-stylesheet-nests-too-deep) and [A nested selector is too long](docs/troubleshooting.md#a-nested-selector-is-too-long) describe them.
 - **Faster on large projects.** `frisket check` tests a removed selector only on the pages that name its classes, where it tested each on every page, about two minutes per 1,000 pages with Bootstrap. `vite dev` and the PostCSS plugin read no file again for an edit to a listed stylesheet, even one that changes its classes, and each rebuild of `vite build --watch` reads only the files that changed.
@@ -4022,17 +4052,17 @@ node time.mjs 15 node_modules/bulma/css/bulma.css index.html app.js
 - **The command's first build into an output folder not made yet rewrote paths the long way round**, as `../../..` back to the root and down again, where the system spells one folder two ways, as a Windows short name, a link, or macOS's `/var`. The first build now writes the paths every later one does. [Where its CSS goes](docs/configuration.md#where-its-css-goes) describes the rewriting.
 - **A composed class written with an escape was not found.** `.half { @compose w-1\/2; }`, with `.w-1\/2 { @compose p-4; }` in the same stylesheet, failed with `no source composes "w-1\/2"`, and `@compose w-1\2f 2` was read as two names. The forms of a composed class whose name holds an escaped colon, as `.md\:p-4`, no longer read the colon as a variant. A package source is asked for the class the escape names, so `@compose w-1\/2` reaches the `w-1/2` it offers, and a source of your own gets `w-1/2` in `compose(name)`, where it got `w-1\/2`. [What a rule may hold](docs/composing.md#what-a-rule-may-hold) describes it.
 - **A class `@compose` reached twice was written twice.** `.x { @compose c c; }`, or two composed classes that both compose `c`, wrote `c`'s rules once for each, and a chain of composed classes 14 deep wrote 385 KB where one rule was enough. Each rule is now written once, where its last copy stood. When that copy is inside an `@layer` block whose layer no `@layer` statement names earlier, the layers can come in a new order, and the later layer wins; to keep the order you meant, name the layers once at the top, as `@layer base, theme;`. [What a rule may hold](docs/composing.md#what-a-rule-may-hold) describes it.
-- **`build()` ignored `output` in the config, and `cwd` for a source given as a path.** `build(config)` left `url(./img.png)` as written where `config.output` names `static/app.css`, and `build({ sources: ["./src/app.css"] }, { cwd: "site" })` failed with `cannot read`. Both now work as the command does. A script that writes the result somewhere other than `config.output` passes that path as `output`. [`build()`](docs/command.md#from-code-build) describes it.
+- **`build()` ignored `output` in the config, and `cwd` for a source given as a path.** `build(config)` left `url(./img.png)` as written where `config.output` names `static/app.css`, and `build({ stylesheets: ["./src/app.css"] }, { cwd: "site" })` failed with `cannot read`. Both now work as the command does. A script that writes the result somewhere other than `config.output` passes that path as `output`. [`build()`](docs/command.md#from-code-build) describes it.
 - **A path in `image-set()` was not rewritten.** With the output in another folder, `url("./a.png")` pointed at the image from there and `image-set("./a.png" 1x)` beside it did not. Both are rewritten now. [Where its CSS goes](docs/configuration.md#where-its-css-goes) describes it.
 - **Under PostCSS, with `dropUnreferenced`, a custom property one listed stylesheet defines and another reads was dropped**, as `--brand` from `tokens.css` when only `app.css` read it. It is kept now. [`dropUnreferenced`](docs/configuration.md#dropunreferenced) describes it.
 - **Under PostCSS, a stylesheet that composes from another was not rebuilt when that one changed**, so webpack, Next.js, and `postcss --watch` served the old rule until a restart. The plugin now reports the stylesheet `@compose` reads from as a dependency.
 - **Under PostCSS, with an import inliner such as `postcss-import` after frisket**, a listed stylesheet imported one level down shipped whole, and a package imported at two levels shipped twice. frisket now trims what the inliner writes in. [Setup](docs/postcss.md#setup) gives the order.
 - **Under PostCSS, with an import inliner after frisket, a listed stylesheet with a `@layer` statement above its `@import` shipped none of its rules.** With `@layer base, components;` before `@import "bootstrap"` in a listed `app.css` that a stylesheet reaches through another, the inliner writes `app.css` in two parts around Bootstrap, and the plugin kept the statement and removed the rest. Each rule is now trimmed and written where it was. [Setup](docs/postcss.md#setup) gives the order.
-- **Under PostCSS, the report did not follow the order of `sources`.** The stylesheet being processed came first, and after an import inliner, what the inliner wrote first, so with `app.css` listed before a package it imports, the package's dropped rules came first. It lists them in the order of `sources` now, as every other route does. [`report`](docs/configuration.md#report) describes it.
+- **Under PostCSS, the report did not follow the order of the configuration.** The stylesheet being processed came first, and after an import inliner, what the inliner wrote first, so with `app.css` listed before a package it imports, the package's dropped rules came first. It lists them in the order the CSS is written now, presets first, as every other route does. [`report`](docs/configuration.md#report) describes it.
 - **On Vite, the report listed a selector once per stylesheet, however many rules it dropped.** With `.gone` in three blocks of one stylesheet, the report listed it once and its summary counted one selector. Each rule is listed now, as on the command. [`report`](docs/configuration.md#report) describes it.
 - **`frisket build --watch` built over and over on Windows**, 60 times in 7 s after one edit, when the output lay inside a `--content` folder, since each write it made looked like a change. It also lost a file saved while the first build ran. It now ignores its own writes and builds again for that save. [Watching](docs/command.md#watching) describes it.
 - **On Vite, a trimmed stylesheet was emitted under a name of the plugin's**, as `assets/0-0-src_app-1a2b3c4d.css`, where Vite names it `assets/app-1a2b3c4d.css` without the plugin. It gets Vite's name now.
 - **Under PostCSS before 8.4.31, a source map put each rule's end one character late.** It points at the closing brace now.
 - **The guard printed a selector a script added as it came**, so a page could write characters a terminal reads as control codes, and an endless selector filled the terminal. Each part of its line is now cut at 300 characters, with those characters escaped. [Catching what a script adds](docs/vite.md#catching-what-a-script-adds) describes the guard.
 - **The command could fail on a `node_modules` folder its content never reaches.** With `--content "*/*/index.html"` and a `node_modules` folder it has no permission to list, `frisket build` failed with `EACCES`, though a `*` never reads inside `node_modules`. It no longer opens one.
-- **Messages.** An empty `content` entry, as `content: ["index.html", ""]`, fails with `content holds an empty entry; remove it or name a path or glob.`, not with `missing --content`. A stylesheet `sources` lists that cannot be read gets the hint to list a package's stylesheet by its `./node_modules/` path only when `node_modules` holds that file. On Windows, the command names files with `/` in its `kept` lines and bundle messages, as everywhere else.
+- **Messages.** An empty `content` entry, as `content: ["index.html", ""]`, fails with `content holds an empty entry; remove it or name a path or glob.`, not with `missing --content`. A stylesheet `stylesheets` lists that cannot be read gets the hint to list a package's stylesheet by its `./node_modules/` path only when `node_modules` holds that file. On Windows, the command names files with `/` in its `kept` lines and bundle messages, as everywhere else.

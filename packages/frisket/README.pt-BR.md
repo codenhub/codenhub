@@ -1,4 +1,4 @@
-<!-- source: a8d57e3cf2397b74f8772bb18df998f5abd0adce -->
+<!-- source: 2b026946bcdb2d625b100b62829cff78e96ff966 -->
 
 # frisket
 
@@ -37,7 +37,7 @@ node_modules/bootstrap/dist/css/bootstrap.css: kept 14751 of 228949 bytes, 93% t
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
+  stylesheets: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
 };
@@ -52,7 +52,7 @@ O comando se recusa a sobrescrever um arquivo que ele não escreveu, e todas as 
 A documentação deste pacote está em inglês.
 
 - [Visão geral da documentação](docs/index.md): o que o `frisket` faz e a ordem de leitura.
-- [Configuração](docs/configuration.md): o arquivo de configuração, `sources`, `content`, `keep` e `css(file)`.
+- [Configuração](docs/configuration.md): o arquivo de configuração, `stylesheets`, `presets`, `content`, `keep` e `css(file)`.
 - [Encontrando classes](docs/finding-classes.md): como cada arquivo é lido pela linguagem dele e quais arquivos cada rota lê.
 - [O comando](docs/command.md): o `frisket build`, as opções e os erros dele, com o `build()` a partir de código e o `frisket/browser` numa página web.
 - [Plugin de Vite](docs/vite.md) e [plugin de PostCSS](docs/postcss.md): configuração, regras de import e atualização ao vivo.
@@ -80,7 +80,7 @@ A documentação deste pacote está em inglês.
 
 - Classes, elementos, ids e atributos são encontrados lendo cada arquivo pela linguagem dele, nunca executando-o. Um nome de classe montado em tempo de execução, como `"btn-" + kind`, nunca é encontrado; escreva o nome inteiro em algum lugar que os arquivos do projeto guardem, ou nomeie-o no `keep`. O build avisa quando um código assim fez uma folha de estilos perder regras, e dá a entrada de `keep`.
 - Uma folha de estilos passada para `css(file)` é reduzida, nunca ampliada: ela não escreve nenhuma variante que a folha de estilos já não compile, e avalia uma regra aninhada com o seletor da regra-mãe, como o navegador a lê.
-- O `frisket` não encontra sources sozinho. Instalar um pacote não faz nada até a configuração listar o source dele.
+- O `frisket` não encontra sources sozinho. Instalar um pacote não faz nada até a configuração listar o source dele em `presets`.
 
 ## Licença
 

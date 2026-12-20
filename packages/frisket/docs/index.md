@@ -49,7 +49,7 @@ Before you ship it, add [Bootstrap's `keep` list](frameworks/bootstrap.md): its 
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
+  stylesheets: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
   keep: [".show", ".fade", ".collapsing"], // and the rest of the list
@@ -76,7 +76,7 @@ Any stylesheet works the same way, your own included; Bootstrap only makes the n
 
 Read these in order the first time, and skip around after that, as everyone does. Each page builds on the one before it:
 
-1. [Configuration](configuration.md): the config file, the `sources` and `content` it lists, and `css(file)` for a stylesheet of your own or a third party's.
+1. [Configuration](configuration.md): the config file, the `stylesheets`, `presets`, and `content` it lists, and `css(file)` for a stylesheet of your own or a third party's.
 2. [Finding classes](finding-classes.md): how `frisket` reads each file by its language, which words count, and which files each route reads and skips.
 3. [The command](command.md): `frisket build`, every option, what it writes, and when it refuses to write.
 4. [Vite plugin](vite.md): setup, how imports are replaced, a source's own stylesheet, live update, and `vite build --watch`.

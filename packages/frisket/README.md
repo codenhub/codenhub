@@ -35,7 +35,7 @@ node_modules/bootstrap/dist/css/bootstrap.css: kept 14751 of 228949 bytes, 93% t
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
+  stylesheets: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
 };
@@ -48,7 +48,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 ## Documentation
 
 - [Documentation overview](docs/index.md): what `frisket` does and the reading path.
-- [Configuration](docs/configuration.md): the config file, `sources`, `content`, `keep`, and `css(file)`.
+- [Configuration](docs/configuration.md): the config file, `stylesheets`, `presets`, `content`, `keep`, and `css(file)`.
 - [Finding classes](docs/finding-classes.md): how each file is read by its language, and which files each route reads.
 - [The command](docs/command.md): `frisket build`, its options, and its errors, with `build()` from code and `frisket/browser` in a web page.
 - [Vite plugin](docs/vite.md) and [PostCSS plugin](docs/postcss.md): setup, import rules, and live update.
@@ -76,7 +76,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 
 - Classes, elements, ids, and attributes are found by reading each file by its language, never by running it. A class name built at runtime, such as `"btn-" + kind`, is never found; write the whole name somewhere the project's files hold it, or name it in `keep`. The build warns when such code lost a stylesheet's rules, and gives the `keep` entry.
 - A stylesheet passed to `css(file)` is trimmed, never extended: it writes no variant the stylesheet does not already compile, and judges a nested rule with its parent's selector, as the browser reads it.
-- `frisket` finds no sources on its own. Installing a package does nothing until the configuration lists its source.
+- `frisket` finds no sources on its own. Installing a package does nothing until the configuration lists its source in `presets`.
 
 ## License
 

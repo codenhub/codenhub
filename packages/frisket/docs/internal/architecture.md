@@ -67,7 +67,7 @@ A scan of files on disk keeps each file's `Candidates` by its stamp (`src/stamp.
 Each route is an adapter that reads, scans, and delivers. `buildCss` (`src/core/build.ts`) places the CSS where imports reach it and bundles; `why` reads one emit that drops nothing unreferenced; the Vite `Builder` (`src/vite/builder.ts`) tracks which copies are stale and writes them; the PostCSS plugin matches imports and puts the trimmed nodes in place. `src/routes.test.ts` holds every route to the command's CSS and report on the same fixtures.
 
 - **One failure policy.** The first target that fails fails the emit, naming its source, and nothing is returned to write, so no route writes part of a pass. [Design](design.md) names no other, and the command already stopped at the first failure; the Vite plugin, which wrote the copies that succeeded beside one that failed, now writes none of that pass.
-- **A plain stylesheet is its own kind of input.** `Stylesheet` (`src/core/stylesheet.ts`) implements `Source`, so `sources` stays one list, and `stylesheetOf` tells it from a package's source by its class. It reads its file through the `readText` it is given, so `frisket/browser`'s `css()` makes one from text.
+- **A plain stylesheet is its own kind of input.** `Stylesheet` (`src/core/stylesheet.ts`) implements `Source`, so the checked configuration's `sources`, the presets then the stylesheets, stays one list for every route, and `stylesheetOf` tells it from a package's source by its class. It reads its file through the `readText` it is given, so `frisket/browser`'s `css()` makes one from text.
 - **One home per helper.** The stylesheet endings and glob characters are in `src/core/files.ts`, `realPathOf` in `src/host.ts`, and the elements a browser sets in `src/tree.ts`.
 
 ## The core and the browser
@@ -96,11 +96,11 @@ Everything under the Vite root, as Tailwind's source detection reads it, less:
 - **`node_modules` and `.git`**, at any depth.
 - **Each build output folder inside the root**, `build.outDir` and each environment's, resolved through the nearest existing folder so a root spelled other than its real path still leaves it out; a folder that is or holds the root never is. An output only another configuration names is read unless `.gitignore` excludes it. Rejected: recording each build's folder in the cache, a file to keep for a case `.gitignore` covers.
 - **Vite's cache folder and the plugin's.**
-- **Stylesheets**, every extension Vite processes as CSS, since `border: 1px solid` would keep `.solid`. A Vue or Svelte file's CSS is read with the file.
+- **Stylesheets**, every extension Vite processes as CSS, since `border: 1px solid` would keep `.solid`. With `dropUnreferenced` on, the default, they are read for their mentions alone: `ProjectScan`'s `#show` on the plugins, and on the command and `build()` a walked stylesheet marked `isMentionOnly`, which `findUsed` reads with `Claims.mentions`. A Vue or Svelte file's CSS is read with the file.
 - **Binary files**, by git's rule: a NUL in the first 8,000 bytes, unless the file starts with a UTF-16 byte order mark; only those bytes are read. Rejected: a list of binary extensions, never complete.
 - **Copies** a source's `isCopy` claims.
 
-A link to a file is read; a link to a folder is not followed, so a cycle cannot hang the scan. A file or folder the scan cannot read fails startup naming it rather than building without its classes. `content` entries resolve from the root as Vite resolves its own paths, and are read whatever the filters say, except copies.
+`scan: false` turns the walk off: `ProjectScan` takes `isScanning: false` and reads only `content`, and the command's `walkOf` returns no walk. A link to a file is read; a link to a folder is not followed, so a cycle cannot hang the scan. A file or folder the scan cannot read fails startup naming it rather than building without its classes. `content` entries resolve from the root as Vite resolves its own paths, and are read whatever the filters say, except copies.
 
 ### Live update
 

@@ -12,7 +12,7 @@ Most packages need no source at all. If your package ships a plain stylesheet, a
 
 ## The shape of a source
 
-A source is a plain object. Your package exports a function that takes its options and returns one, as `icons({ families: [lucide] })` does, and the project lists the result in `sources`.
+A source is a plain object. Your package exports a function that takes its options and returns one, as `icons({ families: [lucide] })` does, and the project lists the result in `presets`.
 
 ```js
 // @acme/badges/frisket.js
@@ -54,7 +54,7 @@ Where your CSS goes. It is one of two shapes, and the [Vite](vite.md) and [PostC
 - **`{ replaces: [...] }`**: your CSS takes the place of each import listed. In Vite, each import resolves to a file holding your CSS for it; under PostCSS, each `@import` becomes your rules. A package import is matched by its exact name, so list every entry point you want trimmed, as `["@acme/badges", "@acme/badges/dark"]`. An entry that names a file that exists, as `./src/x.css`, resolved from the working directory, is matched by the file an import reaches instead, which is how `css(file)` works.
 - **`{ module, after }`**: your CSS is a stylesheet of its own, next to an import that stays. Vite serves it as the virtual module `module`, such as `virtual:badges.css`, and links it from every page; a name without `.css` gets it added, since Vite treats a module as CSS by its extension. PostCSS appends it to each stylesheet that imports `after`, such as `@acme/badges`, which the project still imports and which you keep shipping as your base rules.
 
-`frisket build` writes either kind into its one output file, at the source's place in `sources`.
+`frisket build` writes either kind into its one output file, at the source's place in `presets`, before the stylesheets.
 
 ### `isClass(word)`
 

@@ -87,7 +87,7 @@ function readPug(text, file) {
 }
 
 export default {
-  sources: ["./src/app.css"],
+  stylesheets: ["./src/app.css"],
   languages: { ".pug": readPug },
 };
 ```
@@ -143,13 +143,13 @@ Laravel's `$users->links()` renders its pagination from views in `vendor/laravel
 
 ## The routes read different files
 
-The command reads only what you name, or the whole project when you name nothing. The plugins read the whole project and let you name more.
+Every route reads the whole project and lets you name more in `content`. `scan: false`, or the command's `--no-scan`, reads only what you name.
 
 ### The command
 
-`frisket build` reads the files its `--content` entries and the configuration's `content` name, less those a `!` entry leaves out, and nothing else. An entry that matches no file, or a file it cannot read, fails the build, naming it.
+`frisket build` reads the files its `--content` entries and the configuration's `content` name, less those a `!` entry leaves out. An entry that matches no file, or a file it cannot read, fails the build, naming it.
 
-With no entry from either place, or only `!` entries, it reads the project instead: every file under the folder it runs in, with the same files left out as [the plugins](#the-plugins) leave out, and its own output and report too. The report names every selector the build removed, so reading it would keep them all. Like the PostCSS plugin, it knows no build output but its own: ignore yours in `.gitignore`, as Django's `STATIC_ROOT`, or its classes keep their rules. A file or folder it cannot read stops the build the same way, naming it. Name any file and the command reads only what you named, so a configuration that lists its templates reads the same files it always has. `frisket why` and `frisket check` read what `build` reads.
+It reads the project too: every file under the folder it runs in, with the same files left out as [the plugins](#the-plugins) leave out, and its own output and report too. The report names every selector the build removed, so reading it would keep them all. Like the PostCSS plugin, it knows no build output but its own: ignore yours in `.gitignore`, as Django's `STATIC_ROOT`, or its classes keep their rules. A file or folder it cannot read stops the build the same way, naming it. A file both name is read once. With `scan: false` in the configuration, or `--no-scan`, it reads only the files `content` names, which must name one. `frisket why` and `frisket check` read what `build` reads.
 
 ### The plugins
 
@@ -157,7 +157,7 @@ With no entry from either place, or only `!` entries, it reads the project inste
 
 - **What `.gitignore` excludes**, with git's own rules: the `.gitignore` in the root, in every folder below it, and in every folder above it up to the one that holds `.git`, each relative to its own folder; the last matching line wins, and a deeper file overrides a higher one. The root itself is always read, even when a `.gitignore` above it ignores its folder. `.git/info/exclude` and your global excludes file are not read, so a build writes the same stylesheet on every machine. Matching is case-sensitive everywhere.
 - **`node_modules` and `.git`**, at any depth.
-- **Stylesheets**: `.css`, `.less`, `.sass`, `.scss`, `.styl`, `.stylus`, `.pcss`, `.postcss`, and `.sss`. A property value is a word too, and `border: 1px solid` would keep a `.solid` rule. The `<style>` block of a Vue or Svelte file is skipped for the same reason. With [`dropUnreferenced`](configuration.md#dropunreferenced), both are read too, for the custom properties and animation and font names they mention, never for classes.
+- **Stylesheets**: `.css`, `.less`, `.sass`, `.scss`, `.styl`, `.stylus`, `.pcss`, `.postcss`, and `.sss`. A property value is a word too, and `border: 1px solid` would keep a `.solid` rule. The `<style>` block of a Vue or Svelte file is skipped for the same reason. With [`dropUnreferenced`](configuration.md#dropunreferenced), on by default, both are read too, for the custom properties and animation and font names they mention, never for classes.
 - **Binary files**: a file with a NUL byte in its first 8,000 bytes, unless it starts with a UTF-16 byte order mark. Only those bytes are read, so a video in `public/` costs nothing.
 - **Under Vite only, the build output and the cache**: `build.outDir` (and each environment's on Vite 6 and newer), Vite's cache folder, and the plugin's own. The PostCSS plugin has no way to know your build output, so it leaves it out only when `.gitignore` does. Ignore your build output, or its classes keep their rules.
 

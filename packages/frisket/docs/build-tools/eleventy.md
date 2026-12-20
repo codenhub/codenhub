@@ -21,7 +21,7 @@ Read your templates and write the stylesheet outside the folder Eleventy writes,
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./assets/widgets.css"],
+  stylesheets: ["./assets/widgets.css"],
   content: ["src/**/*.{njk,md,html}"],
   output: "public/app.css",
 };

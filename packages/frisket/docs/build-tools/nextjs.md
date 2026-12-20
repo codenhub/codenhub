@@ -21,7 +21,7 @@ List the global stylesheet in `frisket.config.mjs` at the project root. Put the 
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./app/globals.css"],
+  stylesheets: ["./app/globals.css"],
 };
 ```
 

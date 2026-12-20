@@ -33,7 +33,7 @@ A project on Bootstrap, or on a stylesheet of its own, lists it as a source and 
 // frisket.config.js
 import { css } from "frisket";
 
-export default { sources: [css("node_modules/bootstrap/dist/css/bootstrap.css")] };
+export default { stylesheets: [css("node_modules/bootstrap/dist/css/bootstrap.css")] };
 ```
 
 ```css
@@ -103,7 +103,7 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
   }
   ```
 
-  `.btn-save` gets Bootstrap's `.btn` rules, then `border-radius: 0`, so it is as square as every `class="btn"` button. When two sources compose the class, the first in `sources` gives the source's part. On the command, where your stylesheet is listed too, its rules come once, after the other sources', wherever the list puts it. Under a variant, `@compose md:btn` wraps both.
+  `.btn-save` gets Bootstrap's `.btn` rules, then `border-radius: 0`, so it is as square as every `class="btn"` button. When two presets compose the class, the first in `presets` gives the source's part. On the command, where your stylesheet is listed too, its rules come once, after the other sources', wherever the list puts it. Under a variant, `@compose md:btn` wraps both.
 
 - **The stylesheet itself, as you wrote it.** A class of a file it `@import`s does not compose; list that file as a [`css(file)`](configuration.md#a-stylesheet-of-your-own-cssfile) source, which composes on every route. A `@compose` in a file another stylesheet imports reaches the classes of the stylesheet that imports it.
 - **On Vite, a stylesheet in CSS, or one you list.** A Sass, Less, or Stylus stylesheet offers no classes of its own, since `frisket` reads it as you wrote it, unless you [list it as a source](configuration.md#a-sass-less-or-stylus-stylesheet): then its classes come from the CSS Vite compiles, and compose as a listed `.css` file's do. On PostCSS, `frisket` reads the stylesheet as PostCSS hands it over, after the plugins before it, so one an earlier step compiled works, listed or not.

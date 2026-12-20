@@ -21,7 +21,7 @@ List your stylesheet in `frisket.config.mjs`, at the project root. The path is r
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./app/assets/widgets.css"],
+  stylesheets: ["./app/assets/widgets.css"],
 };
 ```
 
@@ -66,7 +66,7 @@ Run `npm run build`. The stylesheet under `.output/public/_nuxt/`, named `entry.
 
 ```js
 export default {
-  sources: ["./app/assets/widgets.css"],
+  stylesheets: ["./app/assets/widgets.css"],
   content: ["../shared/**/*.ts"],
 };
 ```

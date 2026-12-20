@@ -19,11 +19,11 @@ export declare const frisket: {
 };
 ```
 
-Returns a PostCSS plugin that writes the CSS of `config`'s sources for the classes the files under the working directory, and the files `content` names, use. A stylesheet listed as `css(file)` is trimmed in place when PostCSS processes that file, from the rules earlier plugins left. Each `@import` a source replaces becomes the CSS the source writes for it, a listed stylesheet's inside the blocks its conditions name, and a source with a stylesheet of its own has it appended to each stylesheet that imports the import it follows. Each `@compose` in a stylesheet becomes the rules of the classes it names, after every plugin's `Once`, so the files `postcss-import` inlines are expanded too. It goes before `postcss-import`, which reads the imports left.
+Returns a PostCSS plugin that writes the CSS of `config`'s presets and stylesheets for the classes the files under the working directory, and the files `content` names, use. A stylesheet listed as `css(file)` is trimmed in place when PostCSS processes that file, from the rules earlier plugins left. Each `@import` a source replaces becomes the CSS the source writes for it, a listed stylesheet's inside the blocks its conditions name, and a source with a stylesheet of its own has it appended to each stylesheet that imports the import it follows. Each `@compose` in a stylesheet becomes the rules of the classes it names, after every plugin's `Once`, so the files `postcss-import` inlines are expanded too. It goes before `postcss-import`, which reads the imports left.
 
 **Parameters**
 
-- `config` — The sources to write and, optionally, `content`: what a `frisket.config.js` exports. Without it, or given an empty object, as a host that names plugins in JSON passes, the plugin loads the config file the command reads from the working directory when it first runs, and fails the stylesheet's processing when there is none or it exports a list of configs, which only the command builds.
+- `config` — The presets and stylesheets to write and, optionally, `content`: what a `frisket.config.js` exports. Without it, or given an empty object, as a host that names plugins in JSON passes, the plugin loads the config file the command reads from the working directory when it first runs, and fails the stylesheet's processing when there is none or it exports a list of configs, which only the command builds.
 
 **Returns** — The PostCSS plugin.
 
@@ -40,11 +40,11 @@ export declare const module.exports: {
 };
 ```
 
-Returns a PostCSS plugin that writes the CSS of `config`'s sources for the classes the files under the working directory, and the files `content` names, use. A stylesheet listed as `css(file)` is trimmed in place when PostCSS processes that file, from the rules earlier plugins left. Each `@import` a source replaces becomes the CSS the source writes for it, a listed stylesheet's inside the blocks its conditions name, and a source with a stylesheet of its own has it appended to each stylesheet that imports the import it follows. Each `@compose` in a stylesheet becomes the rules of the classes it names, after every plugin's `Once`, so the files `postcss-import` inlines are expanded too. It goes before `postcss-import`, which reads the imports left.
+Returns a PostCSS plugin that writes the CSS of `config`'s presets and stylesheets for the classes the files under the working directory, and the files `content` names, use. A stylesheet listed as `css(file)` is trimmed in place when PostCSS processes that file, from the rules earlier plugins left. Each `@import` a source replaces becomes the CSS the source writes for it, a listed stylesheet's inside the blocks its conditions name, and a source with a stylesheet of its own has it appended to each stylesheet that imports the import it follows. Each `@compose` in a stylesheet becomes the rules of the classes it names, after every plugin's `Once`, so the files `postcss-import` inlines are expanded too. It goes before `postcss-import`, which reads the imports left.
 
 **Parameters**
 
-- `config` — The sources to write and, optionally, `content`: what a `frisket.config.js` exports. Without it, or given an empty object, as a host that names plugins in JSON passes, the plugin loads the config file the command reads from the working directory when it first runs, and fails the stylesheet's processing when there is none or it exports a list of configs, which only the command builds.
+- `config` — The presets and stylesheets to write and, optionally, `content`: what a `frisket.config.js` exports. Without it, or given an empty object, as a host that names plugins in JSON passes, the plugin loads the config file the command reads from the working directory when it first runs, and fails the stylesheet's processing when there is none or it exports a list of configs, which only the command builds.
 
 **Returns** — The PostCSS plugin.
 

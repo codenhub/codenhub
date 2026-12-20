@@ -15,7 +15,7 @@ Then you need no list. The script writes `classList.toggle("is-active")`, the st
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./node_modules/bulma/css/bulma.css"],
+  stylesheets: ["./node_modules/bulma/css/bulma.css"],
   content: ["templates/**/*.html", "src/**/*.js"],
   output: "static/app.css",
 };
@@ -30,7 +30,7 @@ A script `frisket` does not read shows nothing: one served from a CDN, a Bulma e
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./node_modules/bulma/css/bulma.css"],
+  stylesheets: ["./node_modules/bulma/css/bulma.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
   keep: [".is-{active,clipped}"],
@@ -48,15 +48,14 @@ Other state classes, such as `.is-loading` on a button that waits for a request,
 
 ## Its custom properties
 
-Most of a trimmed Bulma is custom properties. Bulma 1 declares hundreds of `--bulma-*` tokens on `:root`, and `:root` always stays, so they ship whether or not a kept rule reads them. Add [`dropUnreferenced`](../configuration.md#dropunreferenced) to drop the ones nothing reads:
+Most of a trimmed Bulma is custom properties. Bulma 1 declares hundreds of `--bulma-*` tokens on `:root`, and `:root` always stays, so they would ship whether or not a kept rule reads them. [`dropUnreferenced`](../configuration.md#dropunreferenced), on by default, drops the ones nothing reads:
 
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./node_modules/bulma/css/bulma.css"],
+  stylesheets: ["./node_modules/bulma/css/bulma.css"],
   content: ["templates/**/*.html", "src/**/*.js"],
   output: "static/app.css",
-  dropUnreferenced: true,
 };
 ```
 
@@ -73,7 +72,7 @@ Bulma 1 ships its Sass too, to set its variables with `@use … with`. List your
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/styles.scss"],
+  stylesheets: ["./src/styles.scss"],
   content: ["templates/**/*.html", "src/**/*.js"],
 };
 ```

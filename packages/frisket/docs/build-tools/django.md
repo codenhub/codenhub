@@ -22,7 +22,7 @@ Keep the stylesheet you trim out of the folders Django serves, as in `assets/`, 
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./assets/widgets.css"],
+  stylesheets: ["./assets/widgets.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
 };

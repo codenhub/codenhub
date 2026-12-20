@@ -127,7 +127,7 @@ In a `css(file)` stylesheet, `/* frisket keep */` keeps the rule or at-rule afte
 
 ## Unreferenced at-rules and tokens
 
-With `dropUnreferenced: true`, a custom property, `@property`, `@keyframes`, or `@font-face` goes when nothing reads it. It is opt-in, since a reader can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds.
+With `dropUnreferenced` on, the default, a custom property, `@property`, `@keyframes`, or `@font-face` goes when nothing reads it; `false` keeps them all, and a list drops only the kinds it names. On by default since the maintainer's decision of 2026-12-20, as Tailwind CSS v4 writes only the theme variables a project uses. A reader can be out of sight, as a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds, so `keep` names it, or `false` turns the option off. Rejected: opt-in, as through 0.7, which left the tokens of every project that never learned of the option.
 
 - A custom property is read by `var(--name)` or the name written in any project file; a keyframes name or font family by the word, in any case, in a project file or CSS that stays, every word of a multi-word family required.
 - CSS that stays reads too, until nothing changes; a dropped rule's declarations read nothing.
@@ -260,7 +260,15 @@ A package source's classes compose one at a time, since `compose(name)` takes on
 
 ## Configuration
 
-A configuration holds `sources`, `content`, `keep`, `languages`, `dropUnreferenced`, `report`, `output`, `bundle`, and `pages`. A string in `sources` is `css(file)` of it, so a project that only trims imports nothing into its config; an empty string fails.
+A configuration holds `stylesheets`, `presets`, `content`, `scan`, `keep`, `languages`, `dropUnreferenced`, `report`, `output`, `bundle`, and `pages`. A string in `stylesheets` is `css(file)` of it, so a project that only trims imports nothing into its config; an empty string fails.
+
+### Stylesheets and presets
+
+`stylesheets` lists what is trimmed, by path or `css(file)`, and `presets` lists the package sources that write CSS for the classes found, since the maintainer's decision of 2026-12-20. Each key holds one kind and fails on the other, naming the right key; `sources` fails, saying how it was split.
+
+- The CSS is written presets first, in their order, then the stylesheets, in theirs, whichever key the configuration writes first; a preset a listed stylesheet imports is written where the import is. A preset sets up what a stylesheet builds on, as `@codenhub/styles`' layers and tokens do.
+- Rejected: one `sources` list, as through 0.7, which named two inputs with different rules, one trimmed and one generated, under a word the documentation had to explain was not Tailwind CSS's `@source`.
+- A stylesheet with an `@import` that stays, as of a URL, and a preset it does not import fails, since the preset's rules come first and a browser ignores an `@import` after a rule. Through 0.7, listing the stylesheet first avoided it.
 
 ### A key no configuration holds
 
@@ -273,11 +281,11 @@ Every route refuses any other key, naming it and the closest known key (any case
 
 One rule, for every input on every route; only the starting point differs.
 
-- **The plugins read the project root** (Vite's root, or PostCSS's working directory) whole at startup and follow it, so the stylesheet is complete before the first page loads. [Architecture → Which files are read](architecture.md#which-files-are-read) records the walk. `content` adds files outside the root, and an entry naming no file fails startup.
-- **The command reads its `--content` entries**, a literal path before a glob, a wildcard not entering `node_modules` unless named; an entry naming no file or an unreadable file fails; it never reads its output.
-- **With no `content`, the command reads the project as the plugins do**, less the output and the report (which names every removed selector and would keep them). `content` or `-c` replaces the walk. Rejected: adding to the walk, which changes what every config that names content reads. `build()` reads no project. Rejected: walking `cwd`, files a calling tool never meant.
+- **Every route reads the project root** whole: Vite's root, PostCSS's working directory, the command's working directory, and `build()`'s `cwd`. The plugins read it at startup and follow it, so the stylesheet is complete before the first page loads. [Architecture → Which files are read](architecture.md#which-files-are-read) records the walk. The command and `build()` leave out their output and report (which names every removed selector and would keep them).
+- **`content` adds to the project's files on every route**, since the maintainer's decision of 2026-12-20: a literal path before a glob, a wildcard not entering `node_modules` unless named; an entry naming no file or an unreadable file fails; a file both name is read once; the command never reads its output. `build()`'s `files` add the same way, and one held in memory replaces the same file on disk. Rejected: `content` replacing the walk on the command and `build()`, as through 0.7, which read different files on different routes for one configuration and made `build()` with no `content` fail.
+- **`scan: false` reads `content` alone**, or `--no-scan` for every config of the command, for a large tree whose classes sit in a few folders; it then needs `content`, or `build()`'s `files`, to name a file. `frisket/browser` refuses `scan`, since it walks nothing. Rejected: a calling tool getting no walk of `cwd` unless it asks, which `scan: false` gives the tool that needs it.
 - **A `!` entry leaves files out, on every route** ([#1059](https://github.com/codenhub/codenhub/issues/1059)), matched with `path.matchesGlob` from the folder entries are read from, whatever its position. An entry whose every file it leaves out fails, as does one naming a folder; one matching nothing does not. Rejected: a key of its own, as PurgeCSS's `skippedContentGlobs`. Rejected: `.gitignore`'s order, where position changes meaning.
-- **A glob in `sources`** lists each file it matches, in path order, as its own `css(file)`, and fails when it matches none; a name that is a file is that file, as Next.js's `app/[slug]/page.module.css`. A trimmed module keeps its `.module.css` ending.
+- **A glob in `stylesheets`** lists each file it matches, in path order, as its own `css(file)`, and fails when it matches none; a name that is a file is that file, as Next.js's `app/[slug]/page.module.css`. A trimmed module keeps its `.module.css` ending.
 
 ### A Sass, Less, or Stylus stylesheet
 
@@ -291,7 +299,7 @@ Listed by its own path, it is trimmed only by the plugins, from the CSS the buil
 
 - It reads the first of `frisket.config.js`, `.mjs`, `.ts`, `.mts`, or `--config`. A config file, not flags, because a family is a JavaScript import. A file may export a list, one stylesheet per config, which the plugins refuse.
 - `-c` adds to each config's `content`. `-o` ending in `/` or `\` names a folder and fails as an existing folder does, rather than writing a file every `href` misses.
-- It writes a head comment, then each input's CSS in configuration order, and no layer statement of its own: each source states its order, and a project's stylesheet keeps its own. Rejected: stating the four layers atop every output, which imposes this repository's order on a project's own CSS.
+- It writes a head comment, then each input's CSS, the presets then the stylesheets, each in configuration order, and no layer statement of its own: each source states its order, and a project's stylesheet keeps its own. Rejected: stating the four layers atop every output, which imposes this repository's order on a project's own CSS.
 - It replaces an output only when it starts with a head this command, or the retired `chs build`, wrote, or holds only whitespace.
 - After a build it prints a kept line per `css(file)` stylesheet; both sizes are as the output writes it, paths rewritten, `@compose` expanded, and minified or laid out, so the share measures the trim alone, rounded down so a stylesheet that kept a rule never reads 100% trimmed. A package source gets none, having no original.
 - `--keep` adds entries after each config's `keep`, checked before any config loads; a value starting with `/` is refused, naming the configuration's `keep`. Rejected: `/…/` as a regular expression, a second pattern syntax with shell-specific escapes. Rejected: replacing the configuration's `keep`, which drops its framework entries.
@@ -308,7 +316,7 @@ The command minifies with Lightning CSS, an optional peer loaded from the projec
 
 ### Watching
 
-`frisket build --watch` rebuilds when a file it read changes, and with no `content` only for a file the walk reads: a `content` file, a `css(file)` stylesheet, a file the bundle read or copied, or a new file a glob matches. It watches each `content` entry's start folder and each stylesheet's folder recursively, and with `bundle` the folder of each file the last build read or copied, `node_modules` included, and waits for changes to settle. A failed build prints its error and keeps the last stylesheet; only a failure before the first build exits. Without `bundle` a stylesheet's `@import`s are rewritten, never read, so not watched. The config is loaded once, and a change to it asks for a restart; a change to a module it imports goes unseen, since Node.js does not say which a config imported. Its own output and report never trigger it. `Ctrl+C` exits 0.
+`frisket build --watch` rebuilds when a file it read changes, and unless `scan` is off only for a file the walk reads: a `content` file, a `css(file)` stylesheet, a file the bundle read or copied, or a new file a glob matches. It watches each `content` entry's start folder and each stylesheet's folder recursively, and with `bundle` the folder of each file the last build read or copied, `node_modules` included, and waits for changes to settle. A failed build prints its error and keeps the last stylesheet; only a failure before the first build exits. Without `bundle` a stylesheet's `@import`s are rewritten, never read, so not watched. The config is loaded once, and a change to it asks for a restart; a change to a module it imports goes unseen, since Node.js does not say which a config imported. Its own output and report never trigger it. `Ctrl+C` exits 0.
 
 A rebuild reads again only the files whose size, change times, or inode changed since the last read, and one changed within 2 seconds of that read, the coarsest common filesystem tick, since a write in the same tick leaves the times as they were. Rejected: a hash of each file's content, which costs the read it would save.
 
@@ -317,14 +325,14 @@ A rebuild reads again only the files whose size, change times, or inode changed 
 
 ### `build()`
 
-The command's build without the command line or the write, for a script or another tool's plugin. It takes `content`, `cwd`, `output`, `minify`, and `files` (`{ path, text }` read by their path's language), and returns `{ css, report, notices }`. It takes the configuration's `output` when not given, resolves string `sources` against `cwd`, and throws for an `output` ending in a separator. With `files` and each stylesheet as `css(file, { text })`, it reads nothing from disk.
+The command's build without the command line or the write, for a script or another tool's plugin. It takes `content`, `cwd`, `output`, `minify`, and `files` (`{ path, text }` read by their path's language), and returns `{ css, report, notices }`. It takes the configuration's `output` when not given, resolves string `stylesheets` against `cwd`, and throws for an `output` ending in a separator. With `files` and each stylesheet as `css(file, { text })`, it reads nothing from disk.
 
 - Rejected: files only, with stylesheets still read from disk.
 - Rejected: returning the stylesheet alone, which hides why a rule went or that it is unminified.
 
 ### In the browser
 
-`frisket/browser` exports `build()` and `css()` from text alone: `files` is required, `content` is no option, `css(file)` requires `text`, and a string in `sources` fails. It never minifies, since Lightning CSS's WebAssembly build weighs megabytes and a playground reads better unminified. A source runs when its own code can. It imports nothing from Node.js, which a test that bundles it holds.
+`frisket/browser` exports `build()` and `css()` from text alone: `files` is required, `content` and `scan` are no options, `css(file)` requires `text`, and a string in `stylesheets` fails. It never minifies, since Lightning CSS's WebAssembly build weighs megabytes and a playground reads better unminified. A source runs when its own code can. It imports nothing from Node.js, which a test that bundles it holds.
 
 - Rejected: a `browser` export condition on the root, whose Node.js types TypeScript would still show.
 - Rejected: the browser build as the root, making every Node.js caller pass text it has on disk.
@@ -333,9 +341,9 @@ The command's build without the command line or the write, for a script or anoth
 
 The aim is that a project hands `frisket` all its CSS: with Vite or PostCSS the plugin trims and the tool bundles; with neither, the command writes one stylesheet a page links. `frisket` bundles CSS only.
 
-- **A listed input goes where an import reaches it**, once, on every route. The command writes it at its place in `sources` only when no listed stylesheet imports it, and fails on an `@import` that would land after another input's rules.
+- **A listed input goes where an import reaches it**, once, on every route. The command writes it at its place, the presets before the stylesheets, only when no listed stylesheet imports it, and fails on an `@import` that would land after another input's rules.
 - **Bundling is asked for**: `bundle: true` or `--bundle` (for every config of a list) follows every `@import` the output writes, resolved as the PostCSS plugin resolves one, inside the blocks its conditions name. The plugins ignore it, as their tools bundle; `frisket/browser` refuses it. Rejected: bundling by default, which changes every project's output to save one line.
-- A bundle trims only what `sources` lists; an unlisted file it reaches is written whole, its paths rewritten, and with `dropUnreferenced` counts as a reader. It follows each file it writes, so a file two imports reach is written once, at the first. A package source's CSS keeps its `@import`s as written.
+- A bundle trims only what `stylesheets` lists; an unlisted file it reaches is written whole, its paths rewritten, and with `dropUnreferenced` counts as a reader. It follows each file it writes, so a file two imports reach is written once, at the first. A package source's CSS keeps its `@import`s as written.
 - An import of a URL or a root path stays an `@import` and keeps the placement rules. Rejected: fetching a URL, a build depending on the network. Rejected: moving it to the top, as `postcss-import` does, which reorders the cascade silently.
 - An import that names no file fails, naming the stylesheet and the import.
 
@@ -359,19 +367,19 @@ With `bundle`, the command copies each file a kept rule's `url()` names to `asse
 - A `url()` naming no file stays, with a notice, since a framework may serve the path from elsewhere. Rejected: failing, which breaks a build for a path that works deployed. Rejected: silence, which ships a broken image unannounced.
 - `--watch` watches the folders of copied files. `build()` copies nothing, and each `url()` reaches the file from `output`.
 
-### With no `sources`
+### With no stylesheets or presets
 
 **A project's own stylesheets are trimmed**, and a package's only once listed, since every file using a project stylesheet is read while a package's stylesheet often serves classes its own unread scripts write. A build that trims nothing says so in one line. Rejected: trimming every stylesheet an import reaches, which breaks a component library's widgets on the first build.
 
-- "No `sources`" is a missing or empty list. A stylesheet named on the command line counts as trimmed but not as listed, so `frisket build src/app.css --bundle` also trims the project stylesheets it imports.
+- "No stylesheets or presets" is both keys missing or empty. A stylesheet named on the command line counts as trimmed but not as listed, so `frisket build src/app.css --bundle` also trims the project stylesheets it imports.
 - The plugins list each `.css` file their walk finds as `css(file)` at startup, so one an import reaches is trimmed and one none reaches stays unwarned; a stylesheet added while a dev server runs is listed from the next start. Rejected: listing a new stylesheet as it appears, which rebuilds every source's claims for a case a restart covers.
 - Vite says nothing was trimmed after a build that delivered no listed stylesheet, and its dev server never says so. PostCSS, which never learns a build ended, says it once, on its first run, when the project holds no `.css` file outside `node_modules`. Rejected: saying it on each PostCSS run, which fires for every package stylesheet.
 - The command with `bundle` follows each given stylesheet's imports before the scan, on every build, and lists each project file they reach: a `.css` file named by its path outside `node_modules`. An import by package name is a package's stylesheet even when a workspace links it from elsewhere. Rejected: judging by where the link leads, which trims a workspace package unasked.
-- Without `bundle`, the command trims the stylesheets it is named and keeps their imports; with none named, it follows links (below), then fails naming a stylesheet and `--bundle`. `build()` and `frisket/browser` still require sources.
+- Without `bundle`, the command trims the stylesheets it is named and keeps their imports; with none named, it follows links (below), then fails naming a stylesheet and `--bundle`. `build()` and `frisket/browser` still require a stylesheet or a preset.
 
 ### Following the pages' links
 
-With no stylesheet named, no `sources`, and one config, each stylesheet the project's pages link is built as if named.
+With no stylesheet named, no stylesheets or presets, and one config, each stylesheet the project's pages link is built as if named.
 
 - A page is a file the build reads that `frisket` reads as markup. Rejected: every file read, which follows example `<link>`s in READMEs and strings in scripts.
 - A link is a `<link>` whose `rel` holds `stylesheet` and whose `href` is a written-out path, relative to the page or, starting with `/`, to the working directory, query and fragment dropped; a scheme, `//`, or template code names no file. Rejected: looking in served folders such as `public/`, a guess that can trim the wrong file.
