@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-10
+last_updated: 2026-12-20
 scope: Workspace packages that expose errors to consumers.
 ---
 
@@ -16,53 +16,17 @@ Packages that do not expose errors do not need to follow this spec.
 
 ## Overview
 
-`@codenhub/error` provides a normalized `AppError` shape, a registry system for classifying errors, and a `Result<T>` pattern for fallible operations. When packages expose errors using these conventions, consumers benefit from:
+`@codenhub/error` provides a normalized `AppError` shape, registries that classify errors, and a `Result<T>` pattern for fallible operations. Packages that follow these conventions give consumers one error shape, opt-in classification, translatable messages through `messageKey`, and retry signaling through `isRetryable`. The package's runtime guarantees, for constructing, serializing, traversing, and re-normalizing errors, are in its [runtime contract](../../packages/error/docs/internal/runtime-contract.md).
 
-- Consistent error shape across the codebase (`AppError.type`, `AppError.code`, `AppError.source`, `AppError.messageKey`)
-- Opt-in classifications — consumers pick what they classify; nothing is hidden in a global
-- i18n-ready error messages via `messageKey`
-- Retry signaling via `isRetryable`
-- Composable registry presets that consumers can merge into their own registry
-- Messages that say what happened and what to do next, written to the conventions below
-- Diagnostic access through `AppError.originalError` while default JSON serialization retains normalized fields without including raw input
+## Depending on `@codenhub/error`
 
-`isAppError()` recognizes `AppError` instances created by the current `@codenhub/error` package runtime. It is an identity guard, not a mechanism for recognizing serialized errors or instances created by another package copy or runtime.
-
-## `@codenhub/error` runtime contract
-
-`createAppError()` and `appErrorFromJSON()` MUST be the only ways to build an `AppError`: an instance MUST NOT expose the class that constructs it, and the prototype instances share MUST be frozen, so no code can build an `AppError` with fields neither a registry nor a serialized `AppError` supplied, or replace its serialization. Every own property of an `AppError` MUST be non-writable and non-configurable, so its classification cannot change or be removed after construction. The instance MUST stay extensible: frameworks add properties to the errors they catch, as Koa's `ctx.onerror` assigns `status` and hapi's `Boom.boomify` assigns `isBoom`, and on a frozen error that assignment throws inside the framework's own handler, which in Koa leaves the rejection unhandled and ends the process. Rejected: freezing the instance, for that reason; an added property cannot reach `toJSON()`, whose output is fixed. The referenced `originalError` value is diagnostic input and is not recursively frozen. Default JSON serialization MUST include `name`, `message`, `type`, `code`, `messageKey`, `source`, and `isRetryable`, and MUST omit diagnostic `cause` and `originalError` values. `appErrorFromJSON()` MUST rebuild an `AppError` from exactly that shape without consulting a registry, keep the parsed value as `originalError`, and normalize any other value as raw input, as `createAppError()` does. `appErrorFromJSON()` MUST set `isRetryable` to `false` whatever the value says: the flag describes a call the sender made, such as its own database call, not the request that carried the error back, which may already have run on the sender (see "`isRetryable` guidance"). Rejected: keeping the sender's flag, for that reason; a sender that means "repeat this request" says so through HTTP, such as `503` with `Retry-After`. A value whose fields `toJSON()` cannot produce together, such as an unknown error with a `code` or an empty `messageKey`, MUST be normalized as raw input. It is the one other way to obtain an `AppError`, and it exists for the receiving side of a JSON boundary, such as a client reading its own server's response. Whoever produced the value chooses the message, so it is for sources the application trusts to word its errors. Rejected: leaving the helper out. `Err` holds an `AppError` instance, so without it a failure sent by a server cannot be held in a `Result<T>` on the client, and passing the parsed object to `createAppError()` loses every name, message, prefix, and pattern match and keeps a code match only when the receiver holds the same registry. The argument for leaving it out, that the sender would choose the message, does not separate it from what any caller can already do with a `fallbackMessage`.
-
-`AppError.code` MUST be the registry identifier that classified the error: the matched code, or the matched name when no code matched. It MUST be `null` for message, prefix, and pattern matches and for unknown errors. It exists so consumers can branch on a specific failure without comparing message text. A mapping matched by message, prefix, or pattern has no identifier to expose, so one failure can carry a code from one source and `null` from another; consumers branch on `messageKey` there, which is why a preset's keys are public API (see "`messageKey` conventions"). Letting feedback carry its own identifier was weighed and deferred: it adds surface that no application has asked for yet.
-
-Wrapper traversal defaults to a maximum depth of `3`. At that depth a `cause` chain alone MUST be followed further, to a depth of `8`: the cap exists because every other wrapper field multiplies the candidates at each level, and a `cause` chain adds one, while an error wrapped once per layer of an application routinely sits deeper than `3`. A `maxDepth` below `3` stops every field, `cause` included, at that depth. A supplied `maxDepth` MUST be an integer from `0` through `3`; all other values are programmer errors and MUST throw `TypeError` before traversal begins, and before `attempt()` or `attemptAsync()` run their callback.
-
-`attempt()` MUST throw `TypeError` when its callback returns a promise or other thenable, and MUST NOT call `then` on a thenable that is not a native promise, since that would start it. For a callback that is not a function, `attempt()` MUST throw `TypeError` and `attemptAsync()` MUST return a promise rejected with one, before anything else runs; an async function reports every failure through its promise, invalid options included.
-
-Normalizing error text MUST take time linear in its length. Error messages routinely embed input an attacker controls, so no step that runs on every message may backtrack.
-
-Passing a `registry` to `createAppError()` with an existing `AppError` classifies the raw value it started from again, unwinding any earlier `AppError` first. Re-normalization MUST only upgrade: a heuristic result replaces only an unknown error, and a known result replaces anything it differs from. In every other case the same `AppError` MUST be returned. Without a `registry` option the same `AppError` MUST be returned whatever else is passed: a `fallbackMessage` or `maxDepth` MUST NOT change an `AppError`, so an error passed through several layers keeps the wording of the first one that named it. The same holds for an `AppError` nested in another value, as in `new Error("checkout failed", { cause: appError })`: without a `registry` option its own classification is a candidate and its raw value MUST NOT be looked into, and a supplied `registry` classifies that raw value under the same upgrade rule as for an `AppError` passed directly, so a known match from that registry replaces a nested known classification instead of the nested one ending the search. Rejected: looking into it without one, because one wrapper would then be enough for the global registry to replace an unknown or heuristic classification a per-service registry had made, and to mark as retryable a response body that had been classified against a registry holding no transport preset. Rejected too: classifying again against the global registry whenever any option is passed, because the error may have been classified by a per-service registry, as "Code namespacing" advises, and a later layer that only supplies a `fallbackMessage` would have the global registry's mapping for the same code replace it. Never replacing a known `AppError` was weighed and rejected, because an application that passes its own registry is asking for its wording.
-
-An `AppError` that a `defineErrors` definition raised with a `cause` MUST keep that value as its `cause` and `originalError`, and MUST still be classified from its code: the raw value a supplied `registry` classifies again, directly or nested, is `{ code }`, never the cause. The cause is the failure the application chose to name, such as a database error caught while saving, and a layer that passes its own registry, as `attemptAsync(run, { registry })` does, would otherwise replace the application's code with the cause's, such as `23505`. Rejected: keeping `originalError` as `{ code }` and setting only the standard `cause`, because error trackers and the reporting recipe read `originalError` for the real message and stack. Rejected too: no `cause` option, because a definition's error raised in a `catch` then lost the failure behind it.
-
-The `details` option MUST be a plain object, and MUST hold what `JSON.stringify` writes of it: a valid `Date` becomes its ISO text, a non-finite number becomes `null`, and a key whose value is `undefined` or a function is dropped. A value it cannot write, a bigint or a cycle, and anything nested past the depth limit MUST throw `TypeError`. Details are often built in a `catch` from what is at hand, and throwing for a `Date` there replaced the error being reported with a `TypeError`; what `JSON.stringify` writes is also what a client receives through `toJSON()`, and how `@codenhub/validation` leaves a `Date` in an issue's `params`. Rejected: rejecting everything but JSON values, for that reason. `appErrorFromJSON()` reads details as they arrive and keeps rejecting anything but JSON values, since parsed JSON holds nothing else.
-
-Raw strings passed to `err()` MUST be treated as untrusted error values. They MUST NOT become user-facing messages unless the caller explicitly supplies a safe `fallbackMessage`.
-
-`freezeRegistry()` MUST return an immutable snapshot rather than a live view. The returned registry and buckets MUST expose only their documented read methods at runtime. Reflection MUST NOT reveal mutation methods from the source or snapshot registry.
-
-Registry feedback MUST be copied into plain data before storage. Each feedback field MUST be read at most once, and inaccessible or invalid fields MUST produce a `TypeError` rather than allowing invalid data into a bucket.
-
-The registry MUST accept any non-empty string as a `messageKey` or `source`. The naming conventions below bind packages in this repository, not applications: an application registers the translation keys its catalog already has. Tests hold the built-in presets to the conventions.
+- **Definitions only: `devDependencies`.** A package that only exposes error definitions MUST NOT list `@codenhub/error` in `dependencies` or `peerDependencies`, and lists it in `devDependencies` to compile its `import type`.
+- **Classifying or returning its values: `peerDependencies`.** A package that classifies at runtime, by calling `createAppError()`, `err()`, `attempt()`, or `attemptAsync()`, or that returns `Result<T>` or `AppError` values, MUST list it in `peerDependencies`, not `dependencies`. The global registry and the `isAppError()` identity belong to one copy; a second copy, which a `dependencies` range installs whenever it disagrees with the application's version, has its own empty global registry and does not recognize the application's `AppError` values, so everything the package classifies resolves to an unknown error.
+- **Other runtime use.** A package that needs it for its own runtime logic, such as UI or feedback components, MAY carry it as a runtime dependency. A package that reads only constants or types is not affected by the copy problem above.
 
 ## Providing error mappings (not registries)
 
-Packages MUST NOT introduce a runtime dependency on `@codenhub/error` solely for the purpose of exposing their error definitions. Consequently, if a package only wants to publish error definitions, it MUST NOT create or export `ErrorRegistry` or `ReadonlyErrorRegistry` instances directly.
-
-However, if a package requires `@codenhub/error` for its own internal runtime logic or features (such as UI/feedback components), it is allowed to carry it as a runtime dependency and use it directly.
-
-A package that classifies at runtime, by calling `createAppError()`, `err()`, `attempt()`, or `attemptAsync()`, or that returns `Result<T>` or `AppError` values to its consumer, MUST list `@codenhub/error` in `peerDependencies`, not `dependencies`. The global registry and the `isAppError()` identity both belong to one copy of the package. A second copy, which a `dependencies` range installs whenever it disagrees with the application's version, has its own empty global registry and does not recognize the application's `AppError` values, so everything the package classifies resolves to an unknown error. A package that reads only constants or types from `@codenhub/error` is not affected.
-
-When avoiding a runtime dependency, the package SHOULD export a plain JavaScript object (dictionary) containing its error feedback definitions, importing type definitions via `import type`.
+A package that only exposes definitions SHOULD export a plain object of its feedback definitions, importing types with `import type`, never an `ErrorRegistry` or `ReadonlyErrorRegistry`, which [Anti-patterns](#anti-patterns) forbids:
 
 ```ts
 import type { ErrorFeedback } from "@codenhub/error"; // Erased at runtime
@@ -75,7 +39,9 @@ export const myPackageErrors: Record<string, ErrorFeedback> = {
 };
 ```
 
-**Naming convention:** `<camelCasePackageName>Errors` for a dictionary keyed by error code (e.g., `i18nErrors`, `routerErrors`). A dictionary keyed by another identifier names its bucket: `<camelCasePackageName>ErrorNames`, `<camelCasePackageName>ErrorMessages`. The built-in presets of `@codenhub/error` name the bucket for codes too (`supabaseErrorCodes`, `nodeErrorCodes`): they are named for the third party whose errors they map, not for a package, and each sits beside a names or patterns export it has to be told apart from.
+An application registers it itself, as in `getErrorRegistry().codes.addList(Object.entries(myPackageErrors))`.
+
+**Naming convention:** `<camelCasePackageName>Errors` for a dictionary keyed by error code (e.g., `i18nErrors`, `routerErrors`). A dictionary keyed by another identifier names its bucket: `<camelCasePackageName>ErrorNames`, `<camelCasePackageName>ErrorMessages`. The built-in presets of `@codenhub/error` name the bucket for codes too (`supabaseErrorCodes`, `nodeErrorCodes`): they are named for the third party whose errors they map, and each sits beside a names or patterns export it has to be told apart from.
 
 Every error the package throws or returns MUST carry the identifier its dictionary is keyed by: a `code` property equal to the key for a code dictionary, a `name` equal to the key for a name dictionary. A mapping whose key no error carries can never match.
 
@@ -88,22 +54,6 @@ The `names` bucket is flat in the same way, and a name matches any value that ca
 A package in this repository MUST prefix each code it defines with its unscoped package name and a dot: `i18n.locale_load_failed`, `router.not_found`.
 
 Codes that belong to a third party keep the spelling that party emits, because they have to match the raw error: `23505`, `invalid_credentials`, `ENOENT`. Presets of such codes cannot be namespaced, so a code two services share resolves to whichever was registered last. Consumers that merge presets for overlapping services SHOULD classify each service's errors against its own registry through the `registry` option.
-
-### Dependency Rules
-
-- **Runtime Dependencies**: `@codenhub/error` MUST NOT be listed in the `dependencies` or `peerDependencies` of the package if it is only needed to expose error definitions. It is allowed if needed for internal runtime logic, in `peerDependencies` when the package classifies errors or returns `Result<T>` or `AppError` values.
-- **Development Dependencies**: If the package does not use it at runtime, `@codenhub/error` MUST be listed in `devDependencies` to allow compiling the `import type` statement.
-
-### Integrating with Registries
-
-Since the package only exports raw mapping objects, applications or wrapper libraries that consume the package can easily register these definitions. For example:
-
-```ts
-import { getErrorRegistry } from "@codenhub/error";
-import { myPackageErrors } from "@codenhub/my-package";
-
-getErrorRegistry().codes.addList(Object.entries(myPackageErrors));
-```
 
 ## Choosing the right bucket
 
@@ -231,16 +181,14 @@ Generic browser fetch messages such as `Failed to fetch` or `Load failed` SHOULD
 
 ## Error-propagation pattern (throwing vs. returning Results)
 
-Packages that avoid runtime dependencies on `@codenhub/error` MUST NOT return `@codenhub/error`'s `Result<T>` or instantiate `AppError` at runtime.
-
-Instead, they should follow one of these patterns:
+A package without a runtime dependency on `@codenhub/error` MUST NOT return its `Result<T>` or instantiate `AppError`, and follows one of these patterns instead:
 
 1. **Standard Throwing**: Throw native `Error` instances or custom error subclasses.
 2. **Package-local Result**: Define a local, lightweight, plain-object result type.
 
 In both cases, the consumer application layer is responsible for catching or receiving the raw error and normalizing it via `createAppError()` using the package's exported error mappings.
 
-If a package is a high-level framework or app-integration package that _already_ carries a runtime dependency on `@codenhub/error`, it MAY return `@codenhub/error`'s `Result<T>` and use `ok()` and `err()` helpers directly.
+A framework or app-integration package that already depends on `@codenhub/error` at runtime, as [Depending on `@codenhub/error`](#depending-on-codenhuberror) allows, MAY return its `Result<T>` and use `ok()` and `err()` directly.
 
 Do NOT use `Result<T>` or throw domain errors for programmer errors (such as invalid arguments or assertion failures). Those MUST always throw immediately.
 
@@ -261,7 +209,7 @@ export const myPackageErrors = {
 };
 ```
 
-**Do not ship preset registries from general library packages.** Presets MUST NOT instantiate `createErrorRegistry()` or `freezeRegistry()` in packages that only expose error definitions, because doing so forces a runtime dependency. Export raw dictionary objects instead. `@codenhub/error` is the designated owner of built-in, opt-in presets and MAY export frozen registry snapshots alongside their raw mappings; those presets MUST NOT mutate the global registry on import. This exception is recorded in `docs/specs/packages-exceptions.md`.
+**Do not ship preset registries from general library packages.** Packages that only expose error definitions MUST NOT call `createErrorRegistry()` or `freezeRegistry()`, or export an `ErrorRegistry` or `ReadonlyErrorRegistry`, because doing so forces a runtime dependency. Export raw dictionary objects instead. `@codenhub/error` is the designated owner of built-in, opt-in presets and MAY export frozen registry snapshots alongside their raw mappings; those presets MUST NOT mutate the global registry on import. This exception is recorded in `docs/specs/packages-exceptions.md`.
 
 **Do not rely on message matching when a stable code or name exists.** Message strings change across library versions; codes and names are generally more stable.
 
