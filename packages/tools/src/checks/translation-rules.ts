@@ -1,7 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-
-import { createDocumentGraph, isValidationSurface } from "../documentation/document-graph.ts";
 import { listPackageFiles } from "../documentation/package-documentation.ts";
 import { parsePackageMetadata } from "../documentation/package-metadata.ts";
 import {
@@ -11,6 +7,7 @@ import {
   hashBlobs,
   listSourcedTranslations,
   listTranslations,
+  readTranslationSurfaces,
   validateTranslations,
   type BlobHasher,
 } from "../documentation/translations.ts";
@@ -52,19 +49,7 @@ async function run(workspacePackage: WorkspacePackage, hash: BlobHasher): Promis
   if (listTranslations(files).length === 0) {
     return missing;
   }
-  const sources = Object.fromEntries(
-    await Promise.all(
-      files
-        .filter((packagePath) => isValidationSurface(packagePath))
-        .map(async (packagePath) => [
-          packagePath,
-          await readFile(join(workspacePackage.directory, packagePath), "utf8"),
-        ]),
-    ),
-  );
-  const graph = createDocumentGraph(
-    Object.fromEntries(files.map((packagePath) => [packagePath, sources[packagePath] ?? ""])),
-  );
+  const { graph, sources } = await readTranslationSurfaces(workspacePackage.directory, files);
   const stale = await findStaleTranslations(
     workspacePackage.directory,
     listSourcedTranslations(graph.files, sources),

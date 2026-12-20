@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { execute } from "../process/execute.ts";
-import { resolveLocalPath, type DocumentGraph } from "./document-graph.ts";
+import { createDocumentGraph, isValidationSurface, resolveLocalPath, type DocumentGraph } from "./document-graph.ts";
 import {
   UnsupportedFrontmatterError,
   coercePublicDocumentCurated,
@@ -322,6 +322,38 @@ export function validateTranslations(
     addEnglishLinkIssues(graph, translation, issues);
   }
   return issues;
+}
+
+/** A package's validation surfaces, read once for the checks that compare translations with their English. */
+export interface TranslationSurfaces {
+  /** Parsed validation surfaces of the package and its file list. */
+  graph: DocumentGraph;
+  /** Raw contents of every validation surface, keyed by package-relative path. */
+  sources: Record<string, string>;
+}
+
+/**
+ * Reads a package's validation surfaces from disk and parses them.
+ * @param rootPath Absolute package directory.
+ * @param files Every package-relative file path.
+ * @returns The document graph and the raw contents it was parsed from.
+ * @throws When a surface cannot be read.
+ */
+export async function readTranslationSurfaces(
+  rootPath: string,
+  files: readonly string[],
+): Promise<TranslationSurfaces> {
+  const sources: Record<string, string> = Object.fromEntries(
+    await Promise.all(
+      files
+        .filter((packagePath) => isValidationSurface(packagePath))
+        .map(async (packagePath) => [packagePath, await readFile(join(rootPath, packagePath), "utf8")]),
+    ),
+  );
+  const graph = createDocumentGraph(
+    Object.fromEntries(files.map((packagePath) => [packagePath, sources[packagePath] ?? ""])),
+  );
+  return { graph, sources };
 }
 
 /** A translation whose recorded `source` can be compared with the English it translates. */
