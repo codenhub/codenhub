@@ -53,7 +53,7 @@ Shared packages, apps, and project standards for and by [coden.agency](https://c
 A pnpm workspace of packages, applications, and shared project standards:
 
 - `packages/`: libraries and primitives, including framework plugins under `packages/plugins/` and the `hub` CLI under `packages/tools/`.
-- `apps/`: the documentation site, package demo aggregator, and site index.
+- `apps/`: the main site, the documentation site, the package demo aggregator, and a local development dashboard.
 - `docs/`: repository-wide technical contracts, guidelines, and references.
 - Each package's `README.md` and `docs/`: consumer documentation and package-local maintainer knowledge.
 

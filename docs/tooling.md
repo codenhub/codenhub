@@ -12,6 +12,14 @@ scope: Repository-wide developer tooling and root workspace scripts.
 
 Before `hub`, root scripts fanned out with `pnpm -r --if-present <script>`. That made it impossible to narrow a run to one file, forced every package to chain its own `pnpm build &&` prefix, and let a single hanging package block the whole workspace. Those three problems are the tool's reason to exist; new commands should solve comparable repository-wide problems rather than wrap a tool that is already convenient on its own.
 
+## Setup
+
+Setup needs pnpm 10 or later on the `PATH`, installed apart from Node.js with the standalone script in [pnpm's installation guide](https://pnpm.io/installation): Node.js 25 and later do not ship Corepack, and a pnpm installed through `npm` belongs to the Node.js version it was installed under, so `nvm install` switching versions takes it off the `PATH`. Any such pnpm switches itself to the version `packageManager` pins before it runs, unless its `manage-package-manager-versions` setting is off; then install the pinned version itself.
+
+`nvm install` reads `.nvmrc`, downloads that version when missing, and switches to it. nvm for Windows does not read `.nvmrc`, and its `nvm install` and `nvm use` fail without a version, so name it; in PowerShell, `nvm install (Get-Content .nvmrc)`, then `nvm use (Get-Content .nvmrc)`. Checked with nvm for Windows 1.2.2, and in the source of 2.0.1, whose `install` requires the version.
+
+If lifecycle scripts were disabled during `pnpm install`, point git at the hooks by hand: `git config core.hooksPath .githooks`.
+
 ## Running it
 
 ```sh
