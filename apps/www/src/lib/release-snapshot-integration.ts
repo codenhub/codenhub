@@ -63,7 +63,7 @@ async function copyLogos(repoRoot: string, packagesBase: string, logosRoot: stri
  *
  * Every released public package, not only documented ones: a release cut
  * before `codenhub` metadata existed still belongs in the index
- * (docs/specs/packages-metadata.md, "Pre-migration manifests"). Such a tag
+ * (docs/specs/packages-metadata.md, "Releases without metadata"). Such a tag
  * cannot say `listed: false`, so for it alone the working tree's `listed`
  * decides; a package unlisted there stays out until a release says otherwise.
  * @param repoRoot Absolute repository root.

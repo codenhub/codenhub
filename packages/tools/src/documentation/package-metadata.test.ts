@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  buildPackageDefinitions,
-  buildPublicPackageSummaries,
-  parsePackageMetadata,
-  usesLegacyMetadata,
-} from "./package-metadata.ts";
+import { buildPackageDefinitions, buildPublicPackageSummaries, parsePackageMetadata } from "./package-metadata.ts";
 
 function createManifest(slug?: string) {
   return {
@@ -249,42 +244,6 @@ describe("package documentation catalog", () => {
         "package.json",
       ),
     ).toThrow("Invalid codenhub.demoUrl");
-  });
-
-  it("reads the pre-migration shape from codenhub.docs", () => {
-    const manifest = {
-      name: "@codenhub/example",
-      codenhub: { docs: { label: "Example", listed: false, reference: {}, status: "active" } },
-    };
-
-    expect(usesLegacyMetadata(manifest)).toBe(true);
-    expect(parsePackageMetadata(manifest, "package.json")).toMatchObject({
-      documented: true,
-      label: "Example",
-      listed: false,
-      status: "active",
-    });
-  });
-
-  it("names the pre-migration field in its errors", () => {
-    expect(() =>
-      parsePackageMetadata({ name: "@codenhub/example", codenhub: { docs: { label: "Example" } } }, "package.json"),
-    ).toThrow("Invalid codenhub.docs.status");
-  });
-
-  it("does not treat a reference-only codenhub.docs as the pre-migration shape", () => {
-    expect(usesLegacyMetadata({ codenhub: { label: "Example", status: "active", docs: { reference: {} } } })).toBe(
-      false,
-    );
-  });
-
-  it("rejects a manifest that mixes both shapes", () => {
-    expect(() =>
-      parsePackageMetadata(
-        { name: "@codenhub/example", codenhub: { label: "Example", docs: { status: "active" } } },
-        "package.json",
-      ),
-    ).toThrow("not inside codenhub.docs");
   });
 
   it("reads identity without opting into the documentation site", () => {

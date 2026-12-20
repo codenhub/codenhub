@@ -22,7 +22,6 @@ Durable direction for the workspace: what is being worked on now, what is intend
 
 ## Planned
 
-- **Stop reading pre-migration package metadata**, as [package metadata](specs/packages-metadata.md#pre-migration-manifests) lists, once every package's newest release tag uses the current shape.
 - **`CODEOWNERS`**, once more than one person reviews here.
 - **Backfill package demos.** `apps/demo` aggregates `packages/*/demo/`, and only `icons`, `styles`, `theme`, and `toaster` have one; every other public package is missing from the deployed surface.
 - **`@codenhub/crypto`.** Argon2id password hashing that gives the same bytes on Node.js, Bun, Deno, Workers and browsers, so Symbolon's database moves between Node.js and Workers in both directions without password resets. Released as experimental; what remains is the CPU time of one hash on a deployed Worker (`packages/crypto/docs/internal/measurement.md`), and moving Symbolon onto it. `packages/crypto/docs/internal/scope.md` holds its scope, invariants and decisions.

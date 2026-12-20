@@ -65,7 +65,7 @@ Archived versions are kept and served as [documentation versions](../../../../do
 
 - Each package page offers a version selector listing the current and archived versions, newest first, by exact version. Choosing one opens the same path in it, or its index when it has no such page.
 - An archived page carries a notice naming its version and linking the current version.
-- An archived version takes the package's identity (label, slug, status, logo) from the current version and never reads its own manifest for metadata, so a pre-migration manifest at an old tag (`docs/specs/packages-metadata.md`) never has to be parsed.
+- An archived version takes the package's identity (label, slug, status, logo) from the current version and never reads its own manifest for metadata, so a manifest at an old tag, which may still declare its identity inside `codenhub.docs`, never has to be parsed.
 - Locales follow the translations at that version's tag.
 - Search covers the current version only; archived pages are `noindex` and out of the sitemap, so a search engine sends readers to the docs for what they would install today.
 - `apps/www` does not version its package pages and links here for older versions.

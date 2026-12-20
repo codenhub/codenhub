@@ -4,9 +4,7 @@ import { isTranslationLocale, splitTranslatedDocsPath, type TranslationLocale } 
 
 const STATUSES = ["active", "experimental", "deprecated"] as const;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-// Identity fields `codenhub.docs` held before they moved to `codenhub` itself.
-const LEGACY_FIELDS = ["demoUrl", "description", "label", "listed", "order", "slug", "status"] as const;
-const IDENTITY_FIELDS = [...LEGACY_FIELDS, "logo"] as const;
+const IDENTITY_FIELDS = ["demoUrl", "description", "label", "listed", "logo", "order", "slug", "status"] as const;
 const DOCS_FIELDS = new Set(["reference", "versions"]);
 
 /** Package status declared by `codenhub.status`. */
@@ -113,24 +111,6 @@ function declaresAny(value: Record<string, unknown>, fields: readonly string[]):
   return fields.some((field) => value[field] !== undefined);
 }
 
-/**
- * Reports whether a manifest declares its identity in the pre-migration shape,
- * inside `codenhub.docs` instead of on `codenhub` itself.
- *
- * Only release tags cut before the migration still carry that shape. The reader
- * accepts it for them alone, and `hub check` rejects it in the working tree;
- * `docs/specs/packages-metadata.md` says when the shape stops being read.
- * @param manifest Parsed package manifest.
- * @returns `true` when `codenhub.docs` holds any identity field.
- */
-export function usesLegacyMetadata(manifest: unknown): boolean {
-  if (!isRecord(manifest) || !isRecord(manifest.codenhub)) {
-    return false;
-  }
-  const docs = manifest.codenhub.docs;
-  return isRecord(docs) && declaresAny(docs, LEGACY_FIELDS);
-}
-
 function getOptionalText(value: unknown, field: string, manifestPath: string): string | undefined {
   if (value === undefined) {
     return undefined;
@@ -185,12 +165,12 @@ function getLogo(value: unknown, manifestPath: string): string | undefined {
 /**
  * Reads a package's `codenhub` metadata.
  *
- * Identity lives on `codenhub` itself. A manifest from a release tag cut before
- * the migration keeps it inside `codenhub.docs` instead, and reads the same.
+ * Identity lives on `codenhub` itself; `codenhub.docs` holds only the
+ * documentation opt-in settings.
  * @param value Parsed package manifest.
  * @param manifestPath Manifest path used in error messages.
  * @returns Resolved metadata, or `null` when the package declares neither identity nor `codenhub.docs`.
- * @throws When the manifest or its metadata is malformed, or mixes both shapes.
+ * @throws When the manifest or its metadata is malformed.
  */
 export function parsePackageMetadata(value: unknown, manifestPath: string): PackageMetadata | null {
   if (!isRecord(value)) {
@@ -208,16 +188,10 @@ export function parsePackageMetadata(value: unknown, manifestPath: string): Pack
     throw new Error(`Invalid codenhub.docs in ${manifestPath}: expected an object.`);
   }
 
-  const legacy = usesLegacyMetadata(manifest);
-  const unknownDocsField = legacy ? undefined : Object.keys(docs ?? {}).find((field) => !DOCS_FIELDS.has(field));
+  const unknownDocsField = Object.keys(docs ?? {}).find((field) => !DOCS_FIELDS.has(field));
   if (unknownDocsField !== undefined) {
     throw new Error(
       `Invalid codenhub.docs.${unknownDocsField} in ${manifestPath}: codenhub.docs only holds "reference" and "versions".`,
-    );
-  }
-  if (legacy && declaresAny(codenhub, IDENTITY_FIELDS)) {
-    throw new Error(
-      `Invalid codenhub in ${manifestPath}: declare package metadata on codenhub, not inside codenhub.docs.`,
     );
   }
   if (docs === undefined && !declaresAny(codenhub, IDENTITY_FIELDS)) {
@@ -228,34 +202,31 @@ export function parsePackageMetadata(value: unknown, manifestPath: string): Pack
     throw new Error(`Invalid package name in ${manifestPath}: expected a non-empty string.`);
   }
 
-  const source = legacy ? (docs as Record<string, unknown>) : codenhub;
-  const prefix = legacy ? "codenhub.docs" : "codenhub";
-
-  if (typeof source.status !== "string" || !STATUSES.includes(source.status as PackageStatus)) {
-    throw new Error(`Invalid ${prefix}.status in ${manifestPath}: expected active, experimental, or deprecated.`);
+  if (typeof codenhub.status !== "string" || !STATUSES.includes(codenhub.status as PackageStatus)) {
+    throw new Error(`Invalid codenhub.status in ${manifestPath}: expected active, experimental, or deprecated.`);
   }
 
-  if (source.order !== undefined && (!Number.isInteger(source.order) || (source.order as number) < 0)) {
-    throw new Error(`Invalid ${prefix}.order in ${manifestPath}: expected a non-negative integer.`);
+  if (codenhub.order !== undefined && (!Number.isInteger(codenhub.order) || (codenhub.order as number) < 0)) {
+    throw new Error(`Invalid codenhub.order in ${manifestPath}: expected a non-negative integer.`);
   }
 
-  if (source.listed !== undefined && typeof source.listed !== "boolean") {
-    throw new Error(`Invalid ${prefix}.listed in ${manifestPath}: expected a boolean.`);
+  if (codenhub.listed !== undefined && typeof codenhub.listed !== "boolean") {
+    throw new Error(`Invalid codenhub.listed in ${manifestPath}: expected a boolean.`);
   }
 
-  const label = getOptionalText(source.label, `${prefix}.label`, manifestPath);
+  const label = getOptionalText(codenhub.label, "codenhub.label", manifestPath);
   if (label === undefined) {
-    throw new Error(`Invalid ${prefix}.label in ${manifestPath}: expected a non-empty string.`);
+    throw new Error(`Invalid codenhub.label in ${manifestPath}: expected a non-empty string.`);
   }
 
-  const demoUrl = getOptionalText(source.demoUrl, `${prefix}.demoUrl`, manifestPath);
+  const demoUrl = getOptionalText(codenhub.demoUrl, "codenhub.demoUrl", manifestPath);
   if (demoUrl !== undefined && !URL.canParse(demoUrl)) {
-    throw new Error(`Invalid ${prefix}.demoUrl in ${manifestPath}: expected an absolute URL.`);
+    throw new Error(`Invalid codenhub.demoUrl in ${manifestPath}: expected an absolute URL.`);
   }
 
-  const slug = getOptionalText(source.slug, `${prefix}.slug`, manifestPath) ?? manifest.name.split("/").at(-1);
+  const slug = getOptionalText(codenhub.slug, "codenhub.slug", manifestPath) ?? manifest.name.split("/").at(-1);
   if (slug === undefined || !SLUG_PATTERN.test(slug)) {
-    throw new Error(`Invalid ${prefix}.slug in ${manifestPath}: expected a kebab-case slug.`);
+    throw new Error(`Invalid codenhub.slug in ${manifestPath}: expected a kebab-case slug.`);
   }
 
   const packageDescription =
@@ -263,15 +234,15 @@ export function parsePackageMetadata(value: unknown, manifestPath: string): Pack
 
   return {
     demoUrl,
-    description: getOptionalText(source.description, `${prefix}.description`, manifestPath) ?? packageDescription,
-    docsVersions: legacy ? undefined : getDocsVersions(docs?.versions, manifestPath),
+    description: getOptionalText(codenhub.description, "codenhub.description", manifestPath) ?? packageDescription,
+    docsVersions: getDocsVersions(docs?.versions, manifestPath),
     documented: docs !== undefined,
     label,
-    listed: (source.listed as boolean | undefined) ?? true,
-    logo: legacy ? undefined : getLogo(codenhub.logo, manifestPath),
-    order: source.order as number | undefined,
+    listed: (codenhub.listed as boolean | undefined) ?? true,
+    logo: getLogo(codenhub.logo, manifestPath),
+    order: codenhub.order as number | undefined,
     slug,
-    status: source.status as PackageStatus,
+    status: codenhub.status as PackageStatus,
   };
 }
 
