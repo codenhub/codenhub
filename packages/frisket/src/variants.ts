@@ -1,5 +1,5 @@
 /* The variants a composed class takes: every source's `variants`, merged
-   (docs/specs/css-compose.md#a-composed-class-under-a-variant). */
+   (packages/frisket/docs/internal/design.md#a-composed-class-under-a-variant). */
 import type { Source } from "./core/stylesheet.ts";
 
 export interface VariantTable {

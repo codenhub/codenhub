@@ -1,5 +1,5 @@
 /* CSS modules: what a file reads from each module it imports, and what a
-   module's own rules keep. [Trimming CSS](../../../docs/specs/css-trim.md#css-modules)
+   module's own rules keep. [Design](../docs/internal/design.md#css-modules)
    settles both. */
 
 import { canMatch, hasNested, type Node, parse, splitTop } from "./tree.ts";

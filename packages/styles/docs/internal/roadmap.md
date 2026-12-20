@@ -82,4 +82,3 @@ Documentation status remains `active`: supported for normal consumer use, not fr
 - [Integrating](../integrating/index.md)
 - [Tests](./tests.md)
 - [The frisket source](./frisket.md)
-- [Vite plugin](./vite.md)

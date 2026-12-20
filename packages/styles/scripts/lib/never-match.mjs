@@ -11,7 +11,7 @@
  * carries no rule that cannot apply.
  *
  * Whether a selector can match is `frisket`'s `canMatch`, the check it makes
- * when it trims (docs/specs/css-trim.md, "A selector that can never match"),
+ * when it trims (packages/frisket/docs/internal/design.md, "What a selector needs"),
  * asked with every class present, so only a selector that excludes what it
  * requires fails. A rule whose every selector is dropped goes, and so does an
  * at-rule left empty by it.

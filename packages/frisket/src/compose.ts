@@ -1,6 +1,6 @@
 /* `@compose` in a project's stylesheet: a rule whose selector is one class
    takes the rules of the classes it names, which the sources give through
-   `compose`, with that class for `&` (docs/specs/css-compose.md). */
+   `compose`, with that class for `&` (packages/frisket/docs/internal/design.md#compose). */
 import { askAsync } from "./claims.ts";
 import type { Source } from "./core/stylesheet.ts";
 import type { Edits } from "./positions.ts";

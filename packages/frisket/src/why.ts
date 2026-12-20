@@ -1,5 +1,5 @@
 /* `frisket why`: what a build decided about the rules that name one name, or
-   about one whole selector, and why. [Trimming CSS](../../../docs/specs/css-trim.md#why-a-rule-stayed-or-went)
+   about one whole selector, and why. [Design](../docs/internal/design.md#why-a-rule-stayed-or-went)
    settles what it says. */
 
 import path from "node:path";
