@@ -106,6 +106,40 @@ export function readTranslationSource(translation: TranslationPath, contents: st
   }
 }
 
+const FRONTMATTER = /^(?<open>---\r?\n)(?<fields>[\s\S]*?)(?<close>\r?\n---(?:\r?\n|$))/;
+const SOURCE_FIELD = /^source:.*$/m;
+
+/**
+ * Rewrites the blob ID a translation records as its `source`, keeping the rest
+ * of the file, its line endings and any byte order mark included, as it was.
+ * @param translation Translation the contents belong to.
+ * @param contents Raw file contents.
+ * @param source Blob ID to record.
+ * @returns The rewritten contents, or `undefined` when the file has no `source`
+ * where {@link readTranslationSource} looks for one.
+ */
+export function replaceTranslationSource(
+  translation: TranslationPath,
+  contents: string,
+  source: string,
+): string | undefined {
+  const bom = contents.startsWith(BYTE_ORDER_MARK) ? BYTE_ORDER_MARK : "";
+  const text = contents.slice(bom.length);
+  let replaced: string | undefined;
+  if (translation.kind === "readme") {
+    replaced = README_SOURCE.test(text) ? text.replace(README_SOURCE, `<!-- source: ${source} -->`) : undefined;
+  } else {
+    const groups = FRONTMATTER.exec(text)?.groups;
+    if (groups !== undefined && SOURCE_FIELD.test(groups.fields!)) {
+      const fields = groups.fields!.replace(SOURCE_FIELD, `source: ${source}`);
+      replaced = `${groups.open}${fields}${groups.close}${text.slice(groups.open!.length + groups.fields!.length + groups.close!.length)}`;
+    }
+  }
+  // A value written in a YAML form the line rewrite does not reach, such as a
+  // block scalar, would leave the file unreadable or unchanged: leave it alone.
+  return replaced !== undefined && readTranslationSource(translation, replaced) === source ? bom + replaced : undefined;
+}
+
 /**
  * Reports whether a `source` value has the shape of a git blob ID.
  * @param source Value as written.
