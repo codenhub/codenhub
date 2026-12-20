@@ -1,6 +1,6 @@
 import { test as base, type BrowserContext } from "@playwright/test";
 
-export const test = base.extend<Record<string, unknown>, { sharedContext: BrowserContext }>({
+export const test = base.extend<Record<string, unknown>, { sharedContext: BrowserContext; warmBrowser: void }>({
   page: async ({ sharedContext }, use) => {
     const page = await sharedContext.newPage();
     await use(page);
@@ -20,6 +20,18 @@ export const test = base.extend<Record<string, unknown>, { sharedContext: Browse
       await context.close();
     },
     { scope: "worker" },
+  ],
+  // A freshly launched Firefox on Windows can take over 30 seconds to load and close its
+  // first pages (#1125), so each worker loads one page before its tests, under its own limit.
+  warmBrowser: [
+    async ({ browser }, use, workerInfo) => {
+      const context = await browser.newContext({ baseURL: workerInfo.project.use.baseURL });
+      const page = await context.newPage();
+      await page.goto("/oidc/reference/provider/");
+      await context.close();
+      await use();
+    },
+    { scope: "worker", auto: true, timeout: 120_000 },
   ],
 });
 
