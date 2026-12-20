@@ -416,7 +416,7 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   },
 };
 
-/** Runs one scenario and gives its outcome as text: `ok`, or the error's name and message. */
+/** Runs one scenario and gives its outcome as text: `ok`, or the name and message of the error and of each cause. */
 export async function runScenario(module: StoreModule, driver: DriverUnderTest, name: string): Promise<string> {
   const scenario = Object.hasOwn(scenarios, name) ? scenarios[name] : undefined;
   if (scenario === undefined) {
@@ -426,6 +426,17 @@ export async function runScenario(module: StoreModule, driver: DriverUnderTest, 
     await scenario(module, driver);
     return "ok";
   } catch (error) {
-    return error instanceof Error ? `${error.name}: ${error.message}` : `threw ${String(error)}`;
+    // The causes go in too: a StoreError's message alone does not say what the driver's backend answered.
+    let text = describeError(error);
+    let cause = error instanceof Error ? error.cause : undefined;
+    while (cause !== undefined) {
+      text += ` (caused by ${describeError(cause)})`;
+      cause = cause instanceof Error ? cause.cause : undefined;
+    }
+    return text;
   }
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : `threw ${String(error)}`;
 }
