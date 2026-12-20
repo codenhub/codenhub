@@ -1,12 +1,12 @@
 ---
 status: APPROVED
-last_updated: 2026-12-19
+last_updated: 2026-12-20
 scope: Icon data model, family catalog, generation pipeline, and resolution core of `@codenhub/icons`.
 ---
 
 # Icon registry architecture
 
-This document defines how `@codenhub/icons` stores, generates, licenses, and resolves icon families. It is the source of truth for the registry rewrite; the implementation that predates it is legacy.
+This document defines how `@codenhub/icons` stores, generates, licenses, and resolves icon families.
 
 ## Purpose
 
@@ -17,18 +17,6 @@ The package exists to make icons **easy, fast, and free of licensing worry**. Ev
 - **Free of worry**: a consumer using the core catalog has every license obligation satisfied by the default build, and a consumer opting into a credit-required family gets that credit produced for them too.
 
 Non-goals: being an Iconify wrapper, shipping a component library, or hosting an icon API. Brand and logo families are shipped, but outside the licensing promise above: see [Brand families](#brand-families).
-
-## Why the previous design could not scale
-
-Recorded so the constraints are not rediscovered:
-
-- `src/registry/providers/lucide/icons.ts` held ~1600 icons as a 644 KB TypeScript object literal committed inside the library source. Icon content and library code shared a build unit.
-- No generator existed. The dataset was produced once, by hand. There was no upstream version, no checksum, no way to re-sync Lucide, and no provenance for the four hand-written entries (`edit`, `filter`, `home`, `refresh`) appended to the end of the file, which duplicated Lucide names that already existed (`pencil`, `house`).
-- The package entrypoint and both bundler plugins imported that literal statically, so every consumer paid 680 KB whether or not they used one icon. Object literals do not tree-shake.
-- `IconProvider.getIcon()` was synchronous, which forbids lazy family chunks and any on-demand loading.
-- Icons stored complete `<svg>` strings, repeating ~200 bytes of identical attributes per icon and leaving no clean way to re-wrap an icon at a different size.
-- Alias resolution existed in three places: `IconDefinition.alt`, `IconSet.aliases`, and a map the Lucide provider built for itself.
-- No family metadata: no license, no upstream version, no tags, no variant model, so neither legal attribution nor catalog search could be built on it.
 
 ## Layers
 
@@ -50,7 +38,7 @@ src/vite/                     inline SVG and per-icon modules, attribution emiss
 src/tailwind/                 Tailwind v4 plugin, icons generated on demand
 ```
 
-Direction is one-way. The core never imports a family, an integration, or the catalog. Family data never imports code.
+Family data is generated and committed, never library source, because an object literal in source neither tree-shakes nor re-syncs from upstream. Direction is one-way. The core never imports a family, an integration, or the catalog. Family data never imports code.
 
 Reading a project's files is `frisket`'s, as [CSS build](../../../../docs/specs/css-build.md) designs it; the source only says which words are icon classes and what they write. `src/scanner/` keeps the icon-class pattern for the Vite plugin, which finds the icon classes inline SVG leaves unrendered.
 
@@ -88,7 +76,7 @@ Rules:
 - Every field Iconify defines and we do not use is simply absent; every family-level field we add lives under `info`, which Iconify treats as opaque. The per-icon `staticBody`, `tags`, and `color` are additions Iconify readers ignore. A third-party IconifyJSON set therefore loads through `adapters/iconify` with no transformation of icon bodies.
 - Icon names are the upstream project's own, unique within a prefix. An alias never points at another alias.
 
-Names are not normalised to kebab-case. Material Symbols writes `check_circle`, the name a consumer finds on fonts.google.com, and those names shipped in 0.2.x; rewriting them to `check-circle` would break every published class for consistency alone, and send a reader looking the name up upstream to a form that is not there. Simple Icons is the exception, its `_` mapped to `-` (see [Brand families](#brand-families)), because its slugs are not the brand's displayed name either way. Rejected: hyphenating every family, for the break above.
+Names are not normalised to kebab-case. Material Symbols writes `check_circle`, the name a consumer finds on fonts.google.com, and published classes use them; rewriting them to `check-circle` would break every published class for consistency alone, and send a reader looking the name up upstream to a form that is not there. Simple Icons is the exception, its `_` mapped to `-` (see [Brand families](#brand-families)), because its slugs are not the brand's displayed name either way. Rejected: hyphenating every family, for the break above.
 
 ### Family info
 
@@ -251,7 +239,7 @@ A CSS comment is a defensible notice medium but a consumer minifying with `legal
 
 ## Resolution
 
-The core has **no default prefix**. A name without a prefix resolves against the default the consumer configured; with none configured, an unprefixed name that is not a semantic alias does not resolve. Dropping the hardcoded `"lucide"` default is itself a breaking change for consumers who relied on unprefixed names resolving to Lucide: they must now configure `defaultPrefix: "lucide"` explicitly to keep that behavior. Making the default configurable is what lets a future replacement of Lucide happen without another breaking change.
+The core has **no default prefix**. A name without a prefix resolves against the default the consumer configured; with none configured, an unprefixed name that is not a semantic alias does not resolve. A project that wants unprefixed names configures `defaultPrefix`, such as `"lucide"`. Because the default is the consumer's, no family's replacement is a breaking change.
 
 Lookup order for `resolve(name)`, limited to families already loaded:
 
@@ -265,15 +253,13 @@ Lookup order for `resolve(name)`, limited to families already loaded:
 
 The registry names no default family and carries no curated map of semantic names. An unqualified name resolves against `defaultPrefix` or against nothing.
 
-Version 0.2.0 removed a 35-entry semantic map — `close` to `lucide:x`, and so on. It read as a package-wide feature but every entry pointed at Lucide, so for the other twelve families it silently fell through to the default prefix: the package advertised semantic resolution and honoured it for one family in thirteen. Curating it for every family is thirteen times the editorial work and a standing obligation on every upstream bump; leaving it in place meant one family's vocabulary was quietly the package's.
-
-It also could not survive the plugin-free path. A static family stylesheet has no alias layer, so a semantic name would have resolved under the plugins and silently failed without them — the inconsistency the entry-point work exists to remove.
+Rejected: a package-wide semantic map, such as `close` to `lucide:x`, because it would make one family's vocabulary the package's, curating it for every family is a standing obligation on every upstream bump, and a static family stylesheet has no alias layer, so a semantic name would resolve under the plugins and silently fail without them.
 
 A curated `core` family, with its own prefix and its own artwork, is the honest shape for this if it comes back. That is a family a project opts into, not a default it cannot see.
 
 ### Loaders
 
-`IconProvider`'s synchronous `getIcon` is replaced by a loader contract:
+Families register synchronously or load through a loader, because a synchronous-only lookup forbids lazy family chunks:
 
 ```ts
 registry.registerFamily(family); // sync, already-loaded data
@@ -284,17 +270,6 @@ await registry.resolveAsync(name); // loads the family if needed
 ```
 
 Build-time consumers — the scanner, the CSS generator, both plugins — stay on the synchronous path, because a build knows every family it needs before it starts. Runtime consumers get the async path and pay for one family chunk when they first touch it.
-
-## Breaking changes
-
-The package is pre-1.0. The rewrite breaks freely and documents what breaks; no compatibility shims are kept, per `docs/guidelines/code.md`.
-
-- `lucideIconSet` and `lucideProvider` are removed. Family data moves to `@codenhub/icons/data/lucide`.
-- `IconProvider` and `registerProvider` are removed in favor of `registerFamily`/`registerLoader`.
-- `IconSet`/`IconDefinition` are replaced by `IconFamilyData`/`IconData`; icons hold `body`, not a full `<svg>` string.
-- `IconDefinition.alt` is removed; aliases live in `aliases`.
-- `strokeConfigurable` per icon is replaced by `info.strokeWidth` per family.
-- The default prefix `"lucide"` is removed; consumers configure their own.
 
 ## References
 
