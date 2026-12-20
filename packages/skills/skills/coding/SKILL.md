@@ -25,12 +25,12 @@ Recommend the safest design, and prefer one that applies only when the new featu
 
 Where the project sets no convention, use these the same way across the whole change:
 
-- **Names:** the language's conventions, one style throughout. Name by domain meaning (`unpaidInvoices`, not `data`); functions are verb phrases, booleans read as questions (`isExpired`), and collections are plural.
-- **Functions:** one cohesive job each; an atomic operation such as `compareAndSwap` is one job. At most two parameters; past that, one options object, except for framework callbacks and parameters whose order is obvious from the name, such as `clamp(value, min, max)`. Return early instead of nesting. Replace a boolean parameter that switches between two behaviors sharing little code with two functions.
+- **Names:** the language's conventions, one style throughout.
+- **Functions:** one cohesive job each; an atomic operation such as `compareAndSwap` is one job. At most two parameters; past that, one options object, except for framework callbacks and parameters whose order is obvious from the name, such as `clamp(value, min, max)`. Replace a boolean parameter that switches between two behaviors sharing little code with two functions.
 - **Values:** a literal with domain meaning or more than one use gets a named constant (`MAX_RETRIES`). Protocol strings, one-off messages, and test fixtures stay inline.
 - **Dependencies:** pass I/O, clocks, randomness, locale, and configuration in as parameters instead of reading globals or creating a concrete client inside logic. Add no interface or container for a single implementation.
 - **Modules:** code that changes together lives together. A module that needs a second file gets a folder with one entry point exposing its public surface. Dependencies point one way: shared code never imports feature code, and imports never form a cycle.
-- **State:** immutable values and bindings over shared mutable state; composition over inheritance.
+- **State:** immutable values and bindings over shared mutable state.
 - **Duplication:** reuse what the codebase has. Extract shared logic once a second real copy exists and both change for the same reason.
 - **Async:** await or handle every promise, future, or task. Run independent work concurrently, bound it over input-sized collections, and pass cancellation to every call that accepts it; where a call cannot be cancelled, check for cancellation between operations.
 - **Errors:** handle an error where the code can act on it, otherwise propagate it with context. Catch only expected errors, branch on codes or types, never message text, and use the language's usual mechanism consistently.
@@ -39,8 +39,8 @@ Where the project sets no convention, use these the same way across the whole ch
 - **Determinism:** the same input and state give the same output. Keep input order and any order a contract defines. Sort output whose order is unspecified, such as a directory listing, a hash map, an unordered query, or results gathered as they complete, by a defined key with a tie-breaker.
 - **Messages to people:** one line saying what happened, why when known, and what to do next, in plain words; raw error text, stack traces, and internal names go to logs. Advise retrying only when it is safe.
 - **Logging:** log what an operator would act on, with context to find the cause, and never secrets or personal data. Logging an error is not handling it.
-- **Documentation:** each function and type in the public API (rule 7) gets a doc comment in the language's standard format saying what the signature does not: units and ranges, what empty results mean, side effects, and each error and when. Code used only inside the project, including a script's or app's functions exported between its own modules or only for its tests, gets no doc comment, JSDoc block, or docstring; at most a one-line comment saying why, under Comments. Update the README, help text, and docs the change affects.
-- **Comments:** explain why, never what. Delete commented-out code and comments the change made stale.
+- **Documentation:** each function and type in the public API (rule 7) gets a doc comment in the language's standard format saying what the signature does not: units and ranges, what empty results mean, side effects, and each error and when. Code used only inside the project, including a script's or app's functions exported between its own modules or only for its tests, gets no doc comment, JSDoc block, or docstring; at most a one-line comment saying why. Update the README, help text, and docs the change affects.
+- **Comments:** delete commented-out code and comments the change made stale.
 - **Portability:** use only APIs that exist in every environment the code runs in, and the platform's path and process APIs.
 
 ## Hard Rules
