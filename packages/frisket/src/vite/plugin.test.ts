@@ -3608,7 +3608,7 @@ describe("frisket/vite: no sources", () => {
 
     expect(hasRuleFor(css, "gadget")).toBe(true);
     expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([
-      "frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's source in presets.",
+      "frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in stylesheets.",
     ]);
   });
 
@@ -3639,7 +3639,7 @@ describe("frisket/vite: no sources", () => {
     expect(hasRuleFor(css, "card")).toBe(true);
     expect(hasRuleFor(css, "unused-app")).toBe(true);
     expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([
-      "frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's source in presets.",
+      "frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in stylesheets.",
     ]);
   });
 });

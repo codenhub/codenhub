@@ -662,7 +662,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         if (isUnsourced && !isSsrBuild && delivered.size === 0) {
           logger?.warn(
             pluginError(
-              "no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's source in presets.",
+              "no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in stylesheets.",
             ).message,
           );
         } else if (!isSsrBuild && !isUnsourced) {
