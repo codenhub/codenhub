@@ -2,7 +2,7 @@
 title: Skills incluídas
 description: Escolha fluxos de trabalho no catálogo e entenda o formato, a qualidade e o versionamento das skills.
 order: 1
-source: 4e6fad97c8c69abab14de0a654e3089b3eda6910
+source: b4bb4fc042da54a9531812109c06c7399c5d698d
 ---
 
 # Escolha suas skills
@@ -99,7 +99,7 @@ A partir da 1.0, a versão de uma release indica o que muda para quem tem as ski
 - **Minor:** uma skill é adicionada, ou os gatilhos, as regras ou o fluxo de trabalho de uma skill existente mudam.
 - **Patch:** mudanças editoriais em uma skill, como redação, formatação ou links, sem intenção de mudar o comportamento.
 
-A CLI segue SemVer normalmente. Opção rejeitada: tratar toda mudança de comportamento de uma skill como quebra de compatibilidade. Quase toda mudança em uma skill altera o que um agente faz, então essa regra tornaria quase toda release uma versão major, e a versão deixaria de indicar quais atualizações precisam da atenção de quem usa o pacote.
+A CLI segue SemVer normalmente.
 
 Use o `SKILL.md` instalado e os assets que o acompanham como conteúdo oficial da skill para a versão instalada do pacote.
 

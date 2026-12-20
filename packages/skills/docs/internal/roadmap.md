@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-13
+last_updated: 2026-12-20
 scope: `@codenhub/skills` direction.
 ---
 
@@ -27,5 +27,6 @@ Durable direction for `@codenhub/skills`. The repo-wide roadmap is `docs/roadmap
 
 ## Not Planned
 
+- **Treating every change to a skill's behavior as breaking.** Nearly every skill change alters what an agent does, so that rule would make almost every release a major one, and the version would no longer tell consumers which upgrades need their attention. The versioning rules in [Skills](../skills.md#versioning) keep a major for a removed or renamed skill.
 - **A programmatic API for installing skills.** A library export cannot reach the bundled skills. A repository that wants the skills in every harness without choosing one gets them from `--link` and a pinned development dependency run from a script ([CLI guide](../cli.md#set-up-a-shared-repository)); an API would only produce the same per-harness copies one level lower. Revisit when a tool needs to embed the installer rather than run it.
 - **A `writing-functions` skill.** `coding` covers it. A broad `coding` skill overlaps `ponytail`, `test-driven-development`, and `naming` and loads on every coding task, but the baseline runs in [coding-skill-research.md](coding-skill-research.md) show the gaps lie in inputs, failures, state, and tests, not in function design alone. The overlap with `ponytail` and `test-driven-development` is resolved by giving them one shared rule for tests, reports, and scope; `naming` overlaps only the one-line naming default. The load is cut by moving detail into references. The narrower `writing-functions` skill was rejected because it would miss those gaps.
