@@ -191,7 +191,7 @@ The rest stop the processing of the stylesheet:
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;
 - a `@compose` that cannot be expanded, as `frisket/postcss: src/app.css:4: no source composes "btn"`, which [Composing classes](composing.md#errors) lists;
 - a stylesheet nested past 1,000 levels, as `frisket/postcss: src/app.css:1002: nests more than 1000 levels deep`, which [Troubleshooting](troubleshooting.md#a-stylesheet-nests-too-deep) explains;
-- a nested selector past 1,000,000 characters with its parents written in, as `frisket/postcss: src/app.css:18: a nested selector, with its parents written in, passes 1,000,000 characters`, which [Troubleshooting](troubleshooting.md#a-nested-selector-is-too-long) explains;
+- with `report`, a removed nested selector past 1,000,000 characters with its parents written in, as `frisket/postcss: src/app.css: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out`, which [Troubleshooting](troubleshooting.md#a-nested-selector-is-too-long) explains;
 - a source that fails, named in the message.
 
 ## Next
