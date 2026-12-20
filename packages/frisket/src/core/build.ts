@@ -41,7 +41,7 @@ export interface FileContent {
   /** What the file's metadata says of its content, or nothing when a write may yet change it unseen. */
   readonly stamp: string | undefined;
   /** The file's text, or nothing when it is gone. */
-  readonly read: () => string | undefined;
+  readonly read: () => Promise<string | undefined>;
 }
 
 export interface ScanOptions {
@@ -310,6 +310,11 @@ export async function scanProject(
   return engine;
 }
 
+/* How many files a scan reads ahead of the one whose words it reads, so a
+   disk slow to open a file, as Windows with a virus scanner, opens several at
+   once; 2,000 small files read in a third of the time with 8. */
+const READ_AHEAD = 8;
+
 /* The classes each source claimed in the files, and the elements, ids, and
    attributes they name, each run of class-role text claimed once however many
    files hold it. A file that starts with this command's head, which an earlier
@@ -321,23 +326,47 @@ async function findUsed(
 ): Promise<Usage> {
   const { reads, onFile } = options;
   const found: [file: string, stamp: string | undefined, candidates: Candidates][] = [];
+  const contents = options.contents[Symbol.iterator]();
+  // The files asked for and not yet read for their words, in order: what the scan before found in one unchanged, or its text, being read.
+  const ahead: { file: string; stamp: string | undefined; kept?: Candidates; text?: Promise<string | undefined> }[] =
+    [];
+  let isAsked = false;
+  const askAhead = (): void => {
+    while (!isAsked && ahead.length < READ_AHEAD) {
+      const next = contents.next();
 
-  // One file at a time, so a broad glob holds only the text of the file being read.
-  for (const content of options.contents) {
-    const stamp = "stamp" in content ? content.stamp : undefined;
-    let candidates = reads?.reuse(content.file, stamp);
+      if (next.done === true) {
+        isAsked = true;
 
-    if (candidates === undefined) {
-      const text = "text" in content ? content.text : content.read();
-
-      if (text === undefined) {
-        continue;
+        return;
       }
-      // oxlint-disable-next-line no-await-in-loop -- one file at a time, as the loop reads them
-      candidates = await claims.read(content.file, text);
+
+      const content = next.value;
+      const stamp = "stamp" in content ? content.stamp : undefined;
+      const kept = reads?.reuse(content.file, stamp);
+      const text = kept !== undefined ? undefined : "text" in content ? Promise.resolve(content.text) : content.read();
+
+      // oxlint-disable-next-line promise/prefer-await-to-then -- awaited in its turn, which rethrows; one read ahead of a file that fails is never awaited
+      text?.catch(() => undefined);
+      ahead.push({ file: content.file, stamp, kept, text });
     }
-    onFile?.(content.file, candidates);
-    found.push([content.file, stamp, candidates]);
+  };
+
+  // A broad glob holds only the text of the files read ahead.
+  for (askAhead(); ahead.length > 0; askAhead()) {
+    const { file, stamp, kept, text } = ahead.shift()!;
+    // oxlint-disable-next-line no-await-in-loop -- one file at a time, in order, as the loop reads them
+    const read = kept === undefined ? await text : undefined;
+
+    if (kept === undefined && read === undefined) {
+      continue;
+    }
+
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    const candidates = kept ?? (await claims.read(file, read!));
+
+    onFile?.(file, candidates);
+    found.push([file, stamp, candidates]);
   }
   reads?.replace(found);
 

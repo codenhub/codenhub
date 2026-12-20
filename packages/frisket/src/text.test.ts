@@ -5,7 +5,7 @@ import path from "node:path";
 import { readFiles } from "@codenhub/file-scanner";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { readText } from "./text.ts";
+import { readText, readTextAsync } from "./text.ts";
 
 describe("readText", () => {
   const folder = mkdtempSync(path.join(tmpdir(), "frisket-text-"));
@@ -22,20 +22,25 @@ describe("readText", () => {
       Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(" card", "utf16le").swap16(), Buffer.from([0x41])]),
     ],
     ["nothing", Buffer.alloc(0)],
-  ])("decodes %s as the scanner's readFiles does", (_, bytes) => {
+  ])("decodes %s as the scanner's readFiles does", async (_, bytes) => {
     const file = path.join(folder, `${bytes.length}-${bytes[0] ?? "empty"}-${bytes.at(-1) ?? ""}.html`);
 
     writeFileSync(file, bytes);
 
-    expect(readText(file)).toBe([...readFiles([file])][0]);
+    const [read] = [...readFiles([file])];
+
+    expect(readText(file)).toBe(read);
+    expect(await readTextAsync(file)).toBe(read);
   });
 
-  it("reads nothing of a file that is gone, or of a folder", () => {
+  it("reads nothing of a file that is gone, or of a folder", async () => {
     const inner = path.join(folder, "inner");
 
     mkdirSync(inner);
 
     expect(readText(path.join(folder, "gone.html"))).toBeUndefined();
     expect(readText(inner)).toBeUndefined();
+    expect(await readTextAsync(path.join(folder, "gone.html"))).toBeUndefined();
+    expect(await readTextAsync(inner)).toBeUndefined();
   });
 });

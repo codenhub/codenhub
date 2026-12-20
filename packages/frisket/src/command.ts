@@ -59,7 +59,7 @@ import {
   stylesheetOf,
 } from "./source.ts";
 import { stampOf } from "./stamp.ts";
-import { readText } from "./text.ts";
+import { readTextAsync } from "./text.ts";
 import { eachSelector, parse } from "./tree.ts";
 import { kindsOf } from "./unreferenced.ts";
 import { folderOf, isSame, watch } from "./watch.ts";
@@ -173,7 +173,7 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     } else if (parsed.isWatching) {
       await watchAndBuild(parsed, io);
     } else {
-      await buildAndTell(parsed, entriesOf(await configsOf(parsed, io), parsed, io), io);
+      await buildAndTell(parsed, await entriesOf(await configsOf(parsed, io), parsed, io), io);
     }
 
     return 0;
@@ -273,7 +273,7 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
     let again: Entries;
 
     try {
-      again = entriesOf(await configsOf(options, io), options, io);
+      again = await entriesOf(await configsOf(options, io), options, io);
     } catch (error) {
       tell(error);
 
@@ -309,7 +309,7 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
   );
 
   try {
-    const first = entriesOf(configs, options, io);
+    const first = await entriesOf(configs, options, io);
 
     entries = first.entries;
     // Each stylesheet's folder, before the build reads the stylesheet, though only the read of the project found it.
@@ -467,13 +467,13 @@ async function configsOf(options: CommandOptions, io: CliIo): Promise<Configs> {
 /* The configs to build. For one whose stylesheets the pages link, reads the
    project once, finds them in what it read, and hands that read to each one's
    build, which reads nothing again. */
-function entriesOf(configs: Configs, options: CommandOptions, io: CliIo): Entries {
+async function entriesOf(configs: Configs, options: CommandOptions, io: CliIo): Promise<Entries> {
   if (configs.linked === undefined) {
     return { entries: configs.entries, read: undefined };
   }
 
   const { config, label } = configs.linked;
-  const read = textsOf(
+  const read = await textsOf(
     fromDisk({
       entries: [...(config.content ?? []), ...options.content],
       files: [],
@@ -924,7 +924,7 @@ async function buildFile(
 async function checkAndTell(options: CommandOptions, io: CliIo): Promise<number> {
   assertNodeVersion(io.nodeVersion);
 
-  const { entries, read } = entriesOf(await configsOf(options, io), options, io);
+  const { entries, read } = await entriesOf(await configsOf(options, io), options, io);
   // Each config's own pages, or --pages for one that names none; every config needs some.
   const pagesOf = entries.map((entry) =>
     within(entry, async () => {
@@ -1274,9 +1274,9 @@ function* walkedContent({
       const walked = file;
 
       // A binary file is read for nothing, checked only when the scan reads it, so a watch checks no file it kept.
-      yield onDisk(walked, startedAt, () => {
+      yield onDisk(walked, startedAt, async () => {
         try {
-          return isBinary(walked) ? undefined : readText(walked);
+          return isBinary(walked) ? undefined : await readTextAsync(walked);
         } catch (error) {
           throw unreadableIn(root, walked, error);
         }
@@ -1300,21 +1300,24 @@ function unreadableIn(root: string, file: string, error: unknown): Error {
 }
 
 // A file on disk, stamped when a watch's scan started at `startedAt`, read when the scan asks for it.
-function onDisk(file: string, startedAt: number | undefined, read: () => string | undefined): FileContent {
+function onDisk(file: string, startedAt: number | undefined, read: FileContent["read"]): FileContent {
   return { file, stamp: startedAt === undefined ? undefined : stampOf(file, startedAt), read };
 }
 
-// The files with their text, each on disk read now.
-function textsOf(contents: Iterable<Content | FileContent>): Content[] {
-  return [...contents].flatMap((content) => {
-    if ("text" in content) {
-      return [content];
+// The files with their text, each on disk read now, one at a time.
+async function textsOf(contents: Iterable<Content | FileContent>): Promise<Content[]> {
+  const read: Content[] = [];
+
+  for (const content of contents) {
+    // oxlint-disable-next-line no-await-in-loop -- one file at a time, in order
+    const text = "text" in content ? content.text : await content.read();
+
+    if (text !== undefined) {
+      read.push({ file: content.file, text });
     }
+  }
 
-    const text = content.read();
-
-    return text === undefined ? [] : [{ file: content.file, text }];
-  });
+  return read;
 }
 
 /* Whether a change to `file` starts no build when the command reads the
@@ -1340,7 +1343,7 @@ function isLeftOut(file: string, cwd: string, read: readonly string[]): boolean 
 
 /* Answers `frisket why` for each config, under its name when the file exports a list. */
 async function explainQueries(options: CommandOptions, query: Query, io: CliIo): Promise<string[]> {
-  const { entries, read } = entriesOf(await configsOf(options, io), options, io);
+  const { entries, read } = await entriesOf(await configsOf(options, io), options, io);
   const lines: string[] = [];
 
   for (const entry of entries) {
@@ -1665,7 +1668,7 @@ function* readContent(
 
   // One file at a time, each named, so its language picks its reader.
   for (const file of files) {
-    yield onDisk(file, startedAt, () => readText(path.resolve(cwd, file)));
+    yield onDisk(file, startedAt, () => readTextAsync(path.resolve(cwd, file)));
   }
 }
 
