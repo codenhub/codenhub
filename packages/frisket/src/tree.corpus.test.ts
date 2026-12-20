@@ -6,6 +6,7 @@ import postcss, { type ChildNode, type Container } from "postcss";
 import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
 
+import * as syntax from "./syntax/index.ts";
 import { hasNested, type Node, parse, serialize } from "./tree.ts";
 
 /* The parser is hand-written, so it is checked against PostCSS on stylesheets
@@ -139,6 +140,7 @@ describe("the parser against PostCSS", () => {
 
     expect(outline.length).toBeGreaterThan(5);
     expect(serialize(tree)).toBe(css);
+    expect(syntax.serialize(syntax.parse(css))).toBe(css);
     expect(outline).toEqual(theirs(postcss.parse(css)));
   });
 });
