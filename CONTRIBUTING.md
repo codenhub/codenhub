@@ -216,4 +216,4 @@ Three hooks run locally, all from `.githooks/`:
 
 `--no-verify` bypasses them: on `git commit` for the first two, on `git push` for the last. Use it only for a commit that genuinely has to land unfixed, and say so in the same breath; a hook is only worth having while skipping one is visible.
 
-`pre-commit` checks a partly staged file as it sits on disk and never rewrites it, so the parts left out of the commit stay out. A file formatted on disk after its changes were staged passes the hook and then fails CI: stage the formatted parts again and check `git diff --cached`. [Workspace](docs/workspace.md#why-each-hook-does-that-much-and-no-more) explains why each hook checks that much and no more.
+`pre-commit` checks a partly staged file as it sits on disk and never rewrites it, so the parts left out of the commit stay out. A file formatted on disk after its changes were staged passes the hook and then fails CI: stage the formatted parts again and check `git diff --cached`. [Workspace](docs/workspace.md#git-hooks) explains why each hook checks that much and no more.
