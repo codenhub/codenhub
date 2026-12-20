@@ -44,8 +44,7 @@
               <p class="text-label">12 / 25</p>
             </div>
             <div
-              class="progress"
-              style="--progress-value: 48%"
+              class="progress seats-progress"
               role="progressbar"
               aria-valuenow="48"
               aria-valuemin="0"
@@ -142,7 +141,7 @@
               class="btn destructive solid"
               type="button"
               data-testid="delete-workspace-trigger"
-              onclick="document.getElementById('delete-workspace-dialog').showModal()"
+              data-show-dialog="delete-workspace-dialog"
             >
               Delete workspace
             </button>

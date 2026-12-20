@@ -43,8 +43,7 @@
           </div>
           <p class="text-body text-text-secondary" data-testid="seats-used">13 seats remaining</p>
           <div
-            class="progress app-progress"
-            style="--progress-value: 48%"
+            class="progress app-progress seats-progress"
             role="progressbar"
             aria-valuenow="48"
             aria-valuemin="0"
@@ -140,7 +139,7 @@
                     type="button"
                     aria-label="Remove Dana Ferreira"
                     data-testid="row-remove-trigger"
-                    onclick="document.getElementById('remove-member-dialog').showModal()"
+                    data-show-dialog="remove-member-dialog"
                   >
                     <i class="ic-trash-2" aria-hidden="true"></i>
                   </button>
