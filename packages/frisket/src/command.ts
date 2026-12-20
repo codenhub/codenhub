@@ -1182,7 +1182,9 @@ interface Walk {
 }
 
 function walkOf(config: CheckedConfig, report: string | undefined): Walk | undefined {
-  return config.scan === false ? undefined : { report, isMentioning: kindsOf(config.dropUnreferenced).size > 0 };
+  return config.scan === false
+    ? undefined
+    : { report, isMentioning: kindsOf(config.dropUnreferenced ?? true).size > 0 };
 }
 
 function reportOf(options: CommandOptions, config: CheckedConfig, cwd: string): string | undefined {
@@ -1313,13 +1315,15 @@ function* walkedContent({
       const walked = file;
 
       // A binary file is read for nothing, checked only when the scan reads it, so a watch checks no file it kept.
-      yield onDisk(walked, startedAt, async () => {
+      const content = onDisk(walked, startedAt, async () => {
         try {
           return await readText(walked, { skipBinary: true, skipMissing: true });
         } catch (error) {
           throw unreadableIn(root, walked, error);
         }
       });
+
+      yield STYLESHEET.test(walked) ? { ...content, isMentionOnly: true } : content;
     }
   } catch (error) {
     throw unreadableIn(root, file, error);
@@ -1352,7 +1356,11 @@ async function textsOf(contents: Iterable<Content | FileContent>): Promise<Conte
     const text = "text" in content ? content.text : await content.read();
 
     if (text !== undefined) {
-      read.push({ file: content.file, text });
+      read.push(
+        content.isMentionOnly === true
+          ? { file: content.file, text, isMentionOnly: true }
+          : { file: content.file, text },
+      );
     }
   }
 

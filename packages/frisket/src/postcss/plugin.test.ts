@@ -351,8 +351,10 @@ describe("frisket/postcss: a plain stylesheet", () => {
     });
 
     expect(css).toBe(".widget{color:red}");
+    // `src` too: dropUnreferenced reads the project's stylesheets for what they mention.
     expect(messages).toEqual([
       { type: "dir-dependency", plugin: "frisket", dir: path.join(project, "templates"), glob: "**/*", parent: from },
+      { type: "dir-dependency", plugin: "frisket", dir: path.join(project, "src"), glob: "**/*", parent: from },
     ]);
   });
 

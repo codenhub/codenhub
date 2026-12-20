@@ -101,7 +101,8 @@ interface Fixture {
 const FIXTURES: readonly Fixture[] = [
   {
     name: "a plain stylesheet with keep and @compose",
-    options: `keep: [".pinned", "dialog", ".gap-{1,2}", ".prose *"]`,
+    // dropUnreferenced is off: the fixture after it exercises it.
+    options: `dropUnreferenced: false, keep: [".pinned", "dialog", ".gap-{1,2}", ".prose *"]`,
     // The layer statement comes before the import, since Vite's inliner moves one after it above the inlined rules.
     stylesheet: String.raw`@layer base, components;
 @import "fixture-kit";

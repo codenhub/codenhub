@@ -58,12 +58,14 @@ export function fixture(name, classes, layer, extra = {}) {
 `;
 
 /* The tests name the files to read with content, so the config reads nothing
-   else: the project's other files, the fixtures among them, name classes too. */
+   else: the project's other files, the fixtures among them, name classes too.
+   The fixtures' rules declare custom properties no file reads, kept as written. */
 const CONFIG = `
 import { fixture } from "./fixtures.mjs";
 
 export default {
   scan: false,
+  dropUnreferenced: false,
   presets: [
     fixture("styles", ["btn", "primary", "data-table", "px-1"], "components"),
     fixture("icons", ["ic-heart", "px-1.5"], "utilities"),
@@ -128,7 +130,7 @@ function readOutput(name = "app.css"): Promise<string> {
 async function writeConfig(name: string, presets: string, content?: string[]): Promise<string> {
   await writeFile(
     path.join(project, name),
-    `import { fixture } from "./fixtures.mjs";\nexport default { presets: [${presets}]${content === undefined ? "" : `, content: ${JSON.stringify(content)}`} };\n`,
+    `import { fixture } from "./fixtures.mjs";\nexport default { dropUnreferenced: false, presets: [${presets}]${content === undefined ? "" : `, content: ${JSON.stringify(content)}`} };\n`,
   );
 
   return name;
@@ -170,7 +172,7 @@ describe("build", () => {
     await writeFile(
       path.join(project, "languages.config.mjs"),
       `import { fixture } from "./fixtures.mjs";
-export default { presets: [fixture("styles", ["btn", "primary"], "components")], languages: { ".tpl": "HTML" } };
+export default { dropUnreferenced: false, presets: [fixture("styles", ["btn", "primary"], "components")], languages: { ".tpl": "HTML" } };
 `,
     );
 
@@ -208,7 +210,7 @@ export default {
     await writeFile(
       path.join(project, "braces.config.mjs"),
       'import { fixture } from "./fixtures.mjs";\n' +
-        'export default { presets: [fixture("kit", ["btn-primary", "btn-danger", "btn-other"], "components")], keep: [".btn-{primary,danger}"] };\n',
+        'export default { dropUnreferenced: false, presets: [fixture("kit", ["btn-primary", "btn-danger", "btn-other"], "components")], keep: [".btn-{primary,danger}"] };\n',
     );
 
     expect(
@@ -293,6 +295,54 @@ export default {
     expect(await readOutput()).toBe(
       "/*! frisket */\n:root{--brand:navy;--kept:teal;--mentioned:gray}@keyframes spin{to{rotate:1turn}}@font-face{font-family:Inter;src:url(./inter.woff2)}\n.btn{color:var(--brand);animation:spin 1s;font:1rem Inter}\n",
     );
+  });
+
+  describe("dropUnreferenced by default", () => {
+    // Writes tokens.css, a config trimming it with `options`, and a page using .btn; returns the output.
+    const trimmed = async (options: string, files: Record<string, string> = {}) => {
+      await writeFile(
+        path.join(project, "tokens.css"),
+        ":root{--brand:navy;--unused:red;--walked:teal;--styled:gray}.btn{color:var(--brand)}\n",
+      );
+      await writeFile(path.join(project, "app", "views", "page.html"), '<button class="btn">Save</button>\n');
+      await Promise.all(
+        Object.entries(files).map(async ([file, text]) => {
+          await mkdir(path.dirname(path.join(project, file)), { recursive: true });
+          await writeFile(path.join(project, file), text);
+        }),
+      );
+      await writeFile(
+        path.join(project, "default.config.mjs"),
+        `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+export default { stylesheets: [css(${JSON.stringify(path.join(project, "tokens.css"))})], ${options} };
+`,
+      );
+
+      expect(await build("build", "--config", "default.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+        0,
+      );
+
+      return readOutput();
+    };
+
+    it("drops a custom property nothing reads when the config leaves dropUnreferenced out", async () => {
+      expect(await trimmed("")).toBe("/*! frisket */\n:root{--brand:navy}.btn{color:var(--brand)}\n");
+    });
+
+    it("keeps every custom property with dropUnreferenced: false", async () => {
+      expect(await trimmed("dropUnreferenced: false")).toBe(
+        "/*! frisket */\n:root{--brand:navy;--unused:red;--walked:teal;--styled:gray}.btn{color:var(--brand)}\n",
+      );
+    });
+
+    it("keeps a custom property a project file mentions, though content does not name the file, a stylesheet included", async () => {
+      const output = await trimmed("", {
+        "scripts/theme.js": 'document.body.style.color = "var(--walked)";\n',
+        "styles/other.css": ".card{color:var(--styled)}\n",
+      });
+
+      expect(output).toBe("/*! frisket */\n:root{--brand:navy;--walked:teal;--styled:gray}.btn{color:var(--brand)}\n");
+    });
   });
 
   it.each([
@@ -725,7 +775,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
   it("writes the config's output when no --output is given, and --output over it", async () => {
     await writeFile(
       path.join(project, "output.config.mjs"),
-      'import { fixture } from "./fixtures.mjs";\nexport default { presets: [fixture("styles", ["btn"], "components")], content: ["app/views/**/*.html"], output: "static/app.css" };\n',
+      'import { fixture } from "./fixtures.mjs";\nexport default { dropUnreferenced: false, presets: [fixture("styles", ["btn"], "components")], content: ["app/views/**/*.html"], output: "static/app.css" };\n',
     );
 
     expect(await build("build", "--config", "output.config.mjs")).toBe(0);
@@ -872,7 +922,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     await rm(path.join(project, "frisket.config.mjs"));
     await writeFile(
       path.join(project, name),
-      'import { fixture } from "./fixtures.mjs";\nconst presets: unknown[] = [fixture("typed", ["btn"], "components")];\nexport default { presets };\n',
+      'import { fixture } from "./fixtures.mjs";\nconst presets: unknown[] = [fixture("typed", ["btn"], "components")];\nexport default { dropUnreferenced: false, presets };\n',
     );
 
     expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
@@ -884,7 +934,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     await writeFile(path.join(project, "config", "fixtures.mjs"), FIXTURES);
     await writeFile(
       path.join(project, "config", "build.mjs"),
-      'import { fixture } from "./fixtures.mjs";\nexport default { presets: [fixture("given", ["btn"], "components")] };\n',
+      'import { fixture } from "./fixtures.mjs";\nexport default { dropUnreferenced: false, presets: [fixture("given", ["btn"], "components")] };\n',
     );
 
     expect(await build("build", "--config", "config/build.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
@@ -1958,7 +2008,7 @@ describe("build()", () => {
 
   it("returns the stylesheet the command writes, and writes no file", async () => {
     const { css } = await buildCss(
-      { scan: false, presets: await sourcesOf("api") },
+      { scan: false, dropUnreferenced: false, presets: await sourcesOf("api") },
       { cwd: project, content: ["app/views/**/*.html"] },
     );
 
@@ -1975,7 +2025,7 @@ describe("build()", () => {
       attributes: [],
     });
     const { css } = await buildCss(
-      { scan: false, presets: await sourcesOf("api"), languages: { ".pug": pug } },
+      { scan: false, dropUnreferenced: false, presets: await sourcesOf("api"), languages: { ".pug": pug } },
       { cwd: project, files: [{ path: "views/page.pug", text: "p.primary Save the btn" }] },
     );
 
@@ -2017,7 +2067,7 @@ describe("build()", () => {
     await writeFile(path.join(project, "extra.html"), '<i class="px-1"></i>\n');
 
     const { css } = await buildCss(
-      { presets: await sourcesOf("api"), content: ["extra.html"] },
+      { dropUnreferenced: false, presets: await sourcesOf("api"), content: ["extra.html"] },
       { cwd: project, content: ["app/views/**/*.html"], minify: false },
     );
 
@@ -2093,7 +2143,7 @@ describe("build()", () => {
 
   it("reads the files it is given as text, each by the language its path names, with no content", async () => {
     const { css } = await buildCss(
-      { scan: false, presets: await sourcesOf("api") },
+      { scan: false, dropUnreferenced: false, presets: await sourcesOf("api") },
       {
         cwd: project,
         files: [
@@ -2108,7 +2158,7 @@ describe("build()", () => {
 
   it("reads the files it is given beside its content", async () => {
     const { css } = await buildCss(
-      { presets: await sourcesOf("api") },
+      { dropUnreferenced: false, presets: await sourcesOf("api") },
       { cwd: project, content: ["app/views/**/*.html"], files: [{ path: "x.html", text: '<i class="px-1">' }] },
     );
 
@@ -2262,7 +2312,7 @@ describe("build()", () => {
     const files = [{ path: "page.html", text: '<b class="btn card">' }];
 
     const { css } = await buildCss(
-      { scan: false, presets: [kit!], stylesheets: [app] },
+      { scan: false, dropUnreferenced: false, presets: [kit!], stylesheets: [app] },
       { cwd: project, files, output: "dist/app.css" },
     );
 
@@ -2275,7 +2325,12 @@ describe("build()", () => {
     await writeFile(path.join(project, "src", "app.css"), '@import "npm:kit";.card{padding:0}');
 
     const { css } = await buildCss(
-      { scan: false, presets: [kit!], stylesheets: [cssFile(path.join(project, "src", "app.css"))] },
+      {
+        scan: false,
+        dropUnreferenced: false,
+        presets: [kit!],
+        stylesheets: [cssFile(path.join(project, "src", "app.css"))],
+      },
       { cwd: project, files: [{ path: "page.html", text: '<b class="btn card">' }], output: "dist/app.css" },
     );
 
@@ -2496,14 +2551,17 @@ describe("build()", () => {
   });
 
   it("reads the project from cwd with neither content nor files", async () => {
-    const { css } = await buildCss({ presets: await sourcesOf("api") }, { cwd: path.join(project, "app") });
+    const { css } = await buildCss(
+      { dropUnreferenced: false, presets: await sourcesOf("api") },
+      { cwd: path.join(project, "app") },
+    );
 
     expect(css).toBe(`/*! frisket */\n@layer components{.btn{--api:1}.primary{--api:1}}`);
   });
 
   it("reads the files it is given beside the project", async () => {
     const { css } = await buildCss(
-      { presets: await sourcesOf("api") },
+      { dropUnreferenced: false, presets: await sourcesOf("api") },
       { cwd: path.join(project, "app"), files: [{ path: "extra.html", text: '<b class="px-1">' }] },
     );
 
@@ -2515,7 +2573,7 @@ describe("build()", () => {
     ["content", { content: ["views/show.html"] }],
   ])("reads a file held in memory in place of the same file in %s", async (_, given) => {
     const { css } = await buildCss(
-      { presets: await sourcesOf("api") },
+      { dropUnreferenced: false, presets: await sourcesOf("api") },
       { cwd: path.join(project, "app"), ...given, files: [{ path: "views/show.html", text: '<b class="px-1">' }] },
     );
 
@@ -2535,7 +2593,7 @@ describe("build()", () => {
 
   it("with scan: false, reads only the files it is given", async () => {
     const { css } = await buildCss(
-      { scan: false, presets: await sourcesOf("api") },
+      { scan: false, dropUnreferenced: false, presets: await sourcesOf("api") },
       { cwd: project, files: [{ path: "extra.html", text: '<b class="px-1">' }] },
     );
 
@@ -2572,7 +2630,7 @@ describe("build()", () => {
 
   it("takes an option it knows given as undefined", async () => {
     const { css } = await buildCss(
-      { scan: false, presets: await sourcesOf("api") },
+      { scan: false, dropUnreferenced: false, presets: await sourcesOf("api") },
       { cwd: project, content: ["app/views/**/*.html"], files: undefined, output: undefined, minify: undefined },
     );
 
@@ -3645,11 +3703,11 @@ describe("content ! entries", () => {
     const presets = [fixture("api", ["btn", "data-table", "px-1"], "components")];
 
     const fromDisk = await buildCss(
-      { scan: false, presets },
+      { scan: false, dropUnreferenced: false, presets },
       { cwd: project, content: ["app/views/**/*.html", "!**/*.stories.*"] },
     );
     const fromText = await buildCss(
-      { scan: false, presets },
+      { scan: false, dropUnreferenced: false, presets },
       { cwd: project, content: ["!**/*.stories.*"], files: [{ path: "a.stories.html", text: '<p class="px-1"></p>' }] },
     );
 
@@ -3863,7 +3921,7 @@ describe("--keep", () => {
     await writeFile(
       path.join(project, "more.config.mjs"),
       'import { fixture } from "./fixtures.mjs";\n' +
-        'export default { scan: false, presets: [fixture("kit", ["btn", "alpha", "beta", "gamma"], "components")], keep: [".alpha"] };\n',
+        'export default { dropUnreferenced: false, scan: false, presets: [fixture("kit", ["btn", "alpha", "beta", "gamma"], "components")], keep: [".alpha"] };\n',
     );
 
     expect(

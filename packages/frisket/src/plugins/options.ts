@@ -45,7 +45,7 @@ export function readOptions(
       isScanning: scan !== false,
       keep: shownByKeep(keep ?? [], "the configuration"),
       languages: languagesOf(languages ?? {}, "the configuration"),
-      dropUnreferenced: kindsOf(dropUnreferenced),
+      dropUnreferenced: kindsOf(dropUnreferenced ?? true),
       report: report?.trim(),
     };
   } catch (error) {

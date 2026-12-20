@@ -33,6 +33,8 @@ export interface Composed {
 export interface Content {
   readonly file: string;
   readonly text: string;
+  /** Whether the file is a stylesheet the project's walk found, read only for what `dropUnreferenced` keeps. */
+  readonly isMentionOnly?: boolean;
 }
 
 /** A file on disk, read only when the scan's `reads` hold nothing for it under `stamp`. */
@@ -42,6 +44,8 @@ export interface FileContent {
   readonly stamp: string | undefined;
   /** The file's text, or nothing when it is gone. */
   readonly read: () => Promise<string | undefined>;
+  /** Whether the file is a stylesheet the project's walk found, read only for what `dropUnreferenced` keeps. */
+  readonly isMentionOnly?: boolean;
 }
 
 export interface ScanOptions {
@@ -300,7 +304,7 @@ export async function scanProject(
   const engine = new Engine({
     sources: config.sources,
     keep,
-    kinds: kindsOf(config.dropUnreferenced),
+    kinds: kindsOf(config.dropUnreferenced ?? true),
     languages: languagesOf(config.languages ?? {}, "the config"),
     host: options.host,
   });
@@ -333,13 +337,15 @@ async function findUsed(
     return { stamp, text: "text" in content ? content.text : await content.read() };
   };
 
-  for await (const [{ file }, { stamp, kept, text }] of readAhead(options.contents, readOrReuse)) {
+  for await (const [{ file, isMentionOnly }, { stamp, kept, text }] of readAhead(options.contents, readOrReuse)) {
     if (kept === undefined && text === undefined) {
       continue;
     }
 
-    // oxlint-disable-next-line no-await-in-loop -- one file at a time, in order, as the scan reads them
-    const candidates = kept ?? (await claims.read(file, text!));
+    const candidates =
+      kept ??
+      // oxlint-disable-next-line no-await-in-loop -- one file at a time, in order, as the scan reads them
+      (isMentionOnly === true ? claims.mentions(file, text!) : await claims.read(file, text!));
 
     onFile?.(file, candidates);
     found.push([file, stamp, candidates]);

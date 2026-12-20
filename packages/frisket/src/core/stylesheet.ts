@@ -113,8 +113,8 @@ export interface Config {
   /**
    * Whether to drop the custom properties, `@property`, `@keyframes`, and `@font-face` rules
    * nothing reads: no CSS that stays, and no project file, stylesheets and `<style>` blocks
-   * included, mentions them. `true` drops every kind, and a list drops only the kinds it names,
-   * as `["keyframes", "font-face"]`. Defaults to `false`.
+   * included, mentions them. `true` drops every kind, a list drops only the kinds it names, as
+   * `["keyframes", "font-face"]`, and `false` drops none. Defaults to `true`.
    */
   readonly dropUnreferenced?: boolean | readonly UnreferencedKind[];
   /**
