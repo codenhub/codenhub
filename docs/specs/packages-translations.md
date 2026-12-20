@@ -12,7 +12,7 @@ This document defines how a package translates its README and public documentati
 
 CodenHub is meant for people who do not read English. A package people use MUST have its README and every public document translated into every supported locale, and kept current. Leaving `experimental` is where that is checked, since a package does not become `active` without its translations (`docs/specs/packages-releases.md`, "Leaving experimental").
 
-Before then translation is optional, per package and per document. An `experimental` package's guides are not translated, since its surface still changes and each translation would go stale with it; its README MAY be. The guides are translated when the package becomes `active`.
+Before then translation is optional, per package and per document. An `experimental` package's guides need not be translated, since its surface still changes and each translation would go stale with it; its README MAY be. Every one is translated when the package becomes `active`.
 
 Rejected: translation optional for `active` packages too, because a reader could not tell from the status whether docs in their language exist.
 
