@@ -18,7 +18,7 @@ The public documentation owns the consumer contract under `docs/specs/packages-d
 
 ## Current Focus
 
-Nothing is committed to a version after 0.6.0, which finishes [CSS build → Migration and versions](../../../../docs/specs/css-build.md#migration-and-versions) for this package: mask rules reach a project only through the `/frisket` source, so a project that uses both CSS packages reads its files once, under `frisket`'s rules, and the package's own command, PostCSS plugin, and the mask mode of its Vite plugin are gone.
+Nothing is committed to a version after 0.6.0, which finishes the move to [CSS build](../../../../docs/specs/css-build.md) for this package: mask rules reach a project only through the `/frisket` source, so a project that uses both CSS packages reads its files once, under `frisket`'s rules, and the package's own command, PostCSS plugin, and the mask mode of its Vite plugin are gone.
 
 ## Planned
 

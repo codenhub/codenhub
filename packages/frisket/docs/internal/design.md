@@ -1,0 +1,445 @@
+---
+status: IMPLEMENTED
+last_updated: 2026-12-20
+scope: "The design of `frisket`: how it judges which rules a project needs, how it reads files, `@compose`, the configuration, the command, `build()`, bundling, and the Vite and PostCSS plugins."
+---
+
+# Design
+
+The rules `frisket` follows and why, with the alternatives each rejected. The contract with package sources is [CSS build](../../../../docs/specs/css-build.md); the public pages explain each behavior to a user, with its messages and examples, and [Architecture](architecture.md) maps the code.
+
+**When `frisket` cannot tell, it keeps the rule.** It keeps more, never less: a rule nothing uses costs bytes, a rule dropped that a page uses breaks the page. Every rule below that says "keeps more" applies this.
+
+## Trimming
+
+### What a selector needs
+
+A rule stays when its selector can match what the project's files show:
+
+- **Elements**: each type selector, compared without case.
+- **Classes**: each class.
+- **Ids**: each id.
+- **Attributes**: the name of each attribute selector, compared without case as HTML does, so JSX's `readOnly` shows `[readonly]`. Its value is never required, since a script sets values.
+
+Nothing else is required, so it never removes a rule: `*`, `html`, `body`, `:root`, `:host`, the attribute `open` the browser sets itself, every pseudo-class and pseudo-element that takes no selector, and anything unrecognized. Inside `:not()` nothing is required; inside `:is()`, `:where()`, and `:has()`, one selector is enough.
+
+**Combinators are not checked**: `.menu > li` requires `menu` and `li`. Rejected: matching structure, which needs the rendered page, and the plugins trim before one exists.
+
+A compound that requires and excludes the same thing, where an argument of `:not()` is exactly one of the simple selectors the compound requires, as `.btn:not(.btn, .primary)`, matches nothing and goes.
+
+Rejected: trimming classes only, which kept `.table` for `<table>`, `.switch` for the keyword `switch`, and every element rule, and kept a nested rule whose own class no file names ([#869](https://github.com/codenhub/codenhub/issues/869)).
+
+### Nesting
+
+- A nested rule is judged with its parent's selector in place of `&`, or in front when it has no `&`. The parent keeps its declarations while it can match and loses each nested rule that cannot. A nested `@media` or `@supports` is judged by the rules inside it. A class only a nested selector names is claimed like any other.
+- A parent that keeps a nested rule keeps its whole selector list, since `&` takes the highest specificity in it. An escaped `\&` is part of a name. The output keeps the nesting as written.
+- **Depth limit: 1,000 levels.** Blocks, rules and at-rules alike, count together; selectors nested in one another's parentheses count on their own. Past it the build fails naming the file and line, rather than overflowing the stack. Rejected: any depth, which needs the parser and matching rewritten without recursion for stylesheets nobody writes. The file readers take no limit, since they never fail.
+- **Length limit: 1,000,000 characters** for a nested selector with its parents written in, failing naming the file and line, on every route. Selector lists nested in one another multiply their length, so hostile input, as a pasted stylesheet or a package's CSS, would otherwise take hours. Rejected: no limit, leaving only a playground's timeout as a bound. Rejected: judging without writing parents in, which rewrites the matching the trim, `check`, `why`, and the report share.
+- Rejected: flattening nesting first, with Lightning CSS (a native runtime dependency) or our own code; either way the output no longer looks like what the author wrote.
+
+### At-rules
+
+An unclosed block in a `css(file)` stylesheet is closed at the end of its file, on every route, with a notice naming the opening brace's line.
+
+`@keyframes`, `@font-face`, `@property`, and custom properties stay unless [`dropUnreferenced`](#unreferenced-at-rules-and-tokens) drops them. `@layer`, `@media`, `@supports`, and `@container` are kept, and each rule inside is judged on its own. An emptied `@layer` block stays where it first stands, since that fixes the layer's order.
+
+### Where the judging runs
+
+On every route, after a source returns its CSS, `frisket` drops the rules whose elements, ids, or attributes are not found. Classes stay the source's to judge, since only it knows which of its classes a script outside the project sets, as `dark` on the root element for `@codenhub/styles`. `css(file)` judges its own classes with `purge`. This needed no change to `Source`.
+
+## Reading files
+
+`frisket` reads each file by its language and counts a word only in the role it plays. Rejected: every word of every file as a class, which is how `<table>` kept `.table`.
+
+Each reader is a tolerant tokenizer: it never fails, and template syntax inside markup reads as text. Rejected: real parsers (parse5, a JavaScript parser, a Markdown parser), which add dependencies and fail on the template syntax projects mix into markup. `frisket check` is the exception: by the time pages are built the template syntax is gone, so a parser meets clean HTML, and its parsers are optional peers only `check` loads.
+
+| Files                                                                                                                                         | Reader   |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, `.razor`, `.cshtml`, `.heex`, `.eex`, `.leex`                                                   | Markup   |
+| `.njk`, `.hbs`, `.liquid`, `.erb`, `.twig`, `.php`, `.blade.php`, `.ejs`, `.jsp`, `.jinja`, `.jinja2`, `.j2`, `.mustache`, `.gohtml`, `.tmpl` | Markup   |
+| `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, `.tsx`                                                                                  | Script   |
+| `.md`, `.markdown`, `.mdx`                                                                                                                    | Markdown |
+| Anything else, `.json`, `.yaml`, `.pug`, `.haml`, `.slim`, `.py`, and `.rb` among them                                                        | Words    |
+
+### Markup
+
+- A tag name is an element; a component such as `<DataTable>` or HEEx's `<.input>` names none, but its attributes count.
+- A table's cell, row, or column shows the elements the HTML parser inserts around it: `<tr>` shows `tbody`, `<td>` and `<th>` show `tr` and `tbody`, `<col>` shows `colgroup`. A row in `<thead>` shows `tbody` too, which keeps more.
+- An attribute name is an attribute, and `id`'s value an id.
+- Class values hold classes: `class`, `className`, Vue's `:class`/`v-bind:class`, Astro's `class:list`, Angular's `[ngClass]` and `[class.name]`, and Svelte's `class:name`. An expression value is read by the script reader.
+- **Every other attribute's value holds classes too**, unless HTML, SVG, or JSX defines it as something else (`role`, `aria-*`, `href`, `src`, `alt`, `title`, `type`, `name`, `value`, `style`, `d`, ASP.NET's `asp-*`), since a component prop may carry classes under any name. Alpine's `x-transition:*` hold classes. Such a word keeps a rule only when a stylesheet defines the class. Rejected: only the named class attributes, which silently dropped every class a transition or active-link prop carried.
+- **A transition component shows the classes it builds from its name**: Vue's `<Transition>`/`<TransitionGroup>` (`-enter-from`, `-enter-active`, `-enter-to`, the `leave` set, `-move`, `v-` with no name, Vue 2's `-enter`/`-leave`) and React Transition Group's `<CSSTransition classNames>` (`-enter`, `-enter-active`, `-enter-done`, and the same for `appear` and `exit`), only when the name is written as text. Rejected: a configured list of components, which leaves every project to find the loss first.
+- **Template code is read as words, in every role, wherever it stands**, and a `>` or quote inside it ends nothing ([#960](https://github.com/codenhub/codenhub/issues/960)): `<% %>`, `<?php ?>`, `{{ }}`, `{% %}`, `{# #}` (with `{{- -}}`), Mustache's `{{{ }}}`, JSP's `<%-- --%>` and `${…}`, Blade's `{!! !!}` and directives with arguments, Razor's `@{…}`, `@(…)`, implicit expressions, blocks, and `@* *@`, and the `{…}` expressions of Vue, Svelte, Astro, and HEEx.
+- What a tag holds that no attribute syntax explains is read as words, and the tag goes on after it, since guessing where it ends would drop later classes.
+- `<script>` and Astro's `---` front matter hold script; a `<script>` whose `type` is not JavaScript is read as words. `<style>` is skipped, since a property value is a word too.
+- Event handlers and directives (`onclick`, `@click`, `v-if`, `x-data`, `(click)`, `*ngIf`) hold script.
+- Text between tags shows nothing.
+
+### Script
+
+- A string, and a template literal's text outside `${…}`, shows every role.
+- An object key, including a shorthand key, shows a class; an identifier passed or listed shows nothing.
+- A property after a dot shows a class, as `styles.card`.
+- `dataset.state` and `dataset["state"]` show `data-state` ([#895](https://github.com/codenhub/codenhub/issues/895)).
+- A property that sets an attribute shows it: `hidden`, `inert`, `className`/`classList` (`class`), `readOnly`, `popover`, and ARIA properties ([#892](https://github.com/codenhub/codenhub/issues/892)). `disabled` and `checked` are left out, since stylesheets match those with pseudo-classes, which need nothing.
+- A `<` where an expression starts, and every `</`, is read as a tag in every script file, since JSX appears in `.js`. A comparison read as a tag keeps more. An opening tag's children are JSX text, showing nothing, with each `{…}` read as script; an opening tag never closed is read alone.
+- A `/` where an expression starts opens a regular expression, which shows nothing.
+- Comments and other identifiers show nothing.
+
+### Markdown
+
+A Markdown file shows every element CommonMark and GitHub's tables, task lists, and strikethrough can render, since a fixed list is simpler and safer than reading which syntax each file uses. HTML, and in `.mdx` JSX, is read as markup; front matter as words; prose shows nothing.
+
+### Words
+
+Any other file: every word, and its parts around `:`, `.`, and `/`, counts in every role, with `dataset.*` and ARIA properties read as in a script, since data files, Pug, Haml, and server views write classes and elements in their own syntax. Rejected: plain text with no roles, which keeps no element they write.
+
+### `languages`
+
+Maps a file ending to a built-in language by name, `"words"`, or a project reader that returns, or resolves to, `{ classes, elements, ids, attributes }` (class-role text, then names), so a project's reader is judged exactly as the built-in ones are. Rejected: a list of words with no roles, as PurgeCSS's extractors return.
+
+- The longest matching ending wins, configured and built-in together, and a configured ending replaces the same built-in one. Endings are lowercase with their dot; anything else fails at startup, as an unknown language name does.
+- A reader that throws, rejects, or returns another shape fails the build, naming the file and ending, rather than read the file as words and hide the broken reader.
+- No reader for Pug, Haml, or Slim, since each needs its own parser, whose tokens change with its majors. Rejected: shipping those readers.
+
+## `keep`
+
+What `frisket` cannot see, a component in `node_modules`, HTML from a CMS, another package's script, is named in `keep`, as simple selectors.
+
+- An entry names one element, class, id, attribute, or custom property, or one of the first four with ` *` after it.
+- **Braces** expand as Tailwind's `@source inline` does: lists, integer ranges including both ends, in either direction with leading zeros kept, a step whose sign the ends override and that stops at the last number not past the far end, nesting, empty choices, and escapes. A malformed pair, a zero or fractional step, an invalid name, or more than 10,000 results from one entry fails at startup; the limit bounds the work of ranges multiplied together.
+- **`.prose *`** keeps the name and everything after a descendant or child combinator following a compound that holds it, including through an `:is()` or `:where()` branch ending in it. Sibling combinators are judged as usual. A package source is asked about the name alone, so the classes it writes inside are named in full. Only a space before the `*` counts, since a CMS's content is rarely one level deep.
+- **A regular expression** keeps every element, id, and attribute it matches, and every class a `css(file)` stylesheet defines that it matches, tested against the bare name. It keeps no class of a package source, which claims words rather than listing them.
+- Rejected: a pattern matched against the whole selector, as PurgeCSS's `greedy` safelist, which keeps `.nav .modal-open` for `/modal/` with no `nav` shown.
+- Rejected: a full selector per entry, which keeps one rule where a project means everything a missing name held back.
+- Rejected: a list per role, four keys for what `.`, `#`, and `[ ]` say.
+- Rejected: a blocklist, as PurgeCSS's, which removes a rule a file shows every name for and breaks the page that uses it.
+
+### Keeping a rule from its stylesheet
+
+In a `css(file)` stylesheet, `/* frisket keep */` keeps the rule or at-rule after it whole (only whitespace and comments between), and `/* frisket keep start */` … `/* frisket keep end */` keeps every rule between them at that level. A start with no end keeps to the end of its block; an end with no start does nothing; each is a notice with file and line. The trimmed comment text must be exactly one of the three. A kept rule keeps what it reads under `dropUnreferenced`, and `why` names the comment as the reason.
+
+- Rejected: a comment listing names to keep, `keep` in a second place with a second grammar.
+- Rejected: reading PurgeCSS's `ignore` comments until a project moving from PurgeCSS asks, which ties the syntax to another tool's.
+- Rejected: a comment inside the rule's block, which formatting or a preprocessor may move or drop.
+
+## Unreferenced at-rules and tokens
+
+With `dropUnreferenced: true`, a custom property, `@property`, `@keyframes`, or `@font-face` goes when nothing reads it. It is opt-in, since a reader can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds.
+
+- A custom property is read by `var(--name)` or the name written in any project file; a keyframes name or font family by the word, in any case, in a project file or CSS that stays, every word of a multi-word family required.
+- CSS that stays reads too, until nothing changes; a dropped rule's declarations read nothing.
+- Project stylesheets are read for this alone, for custom properties and words, never for classes, since `border: 1px solid` would keep `.solid`. The `css(file)` stylesheet's own declarations keep nothing of theirs.
+- Every source is judged together, so a token one package declares and another reads stays.
+- `keep` keeps one by name, and a pattern each it matches. A plain word keeps the keyframes and font family of that name, since a file would mention it the same way; a class or id entry does not. Rejected: an entry such as `"@keyframes spin"`, a sixth form for what the word already says.
+- A list of kinds drops only those: `"property"` (custom properties and `@property` together, since one registers the other), `"keyframes"`, `"font-face"`. An unknown, empty, or repeated kind fails. Rejected: an `"all"` kind, a second spelling of `true`; `true` takes in each kind added later, and a list does not.
+- An emptied rule goes with its last declaration; an emptied `@layer` block stays.
+
+## CSS modules
+
+A listed stylesheet ending in `.module.css` is judged by its importers, since its classes are local to them; only `.module.css` is a module, as a `.module.scss` reaches `frisket` compiled under another name.
+
+- An importer is a script with a static `import` of it, by a relative path that reaches it or any specifier whose last segment is its file name, which may count a same-named module and keeps more.
+- The importer shows a class by reading it from the imported object (`styles.primary`, `styles["btn-primary"]`, destructuring, a named import), and also the class whose dashes the name writes in camel case.
+- Any other use of the object (a computed key, passing, spreading, storing, `import * as`, dynamic `import()`, re-export, rest destructuring) keeps every class of the module.
+- A module no read file imports is judged against the whole project, since its importer may be unread.
+- `composes` keeps what it names, in the module or from another; `:global(.x)` is judged against the whole project, and elements, ids, and attributes as usual.
+- Rejected: judging every module by the whole project, which defeats modules' local names.
+- Rejected: trimming every module without listing it; listing is the opt-in, and a glob lists them all.
+- Rejected: following the import graph through the bundler alone, which would judge modules differently on the command and PostCSS.
+
+## Names built at runtime
+
+The readers note the start of a name that touches code: the text before a template literal's `${`, a string followed by `+`, and in markup the text before template code in a value. A start ends in `-`, `_`, or `:`. When classes of a `css(file)` stylesheet start with it, are longer, are not found, and the trim removed a selector naming them, every route warns once per message with the `keep` entry that brings them back (braces, or a pattern past eight classes); `why` says the same for a class not found. The warning asks what the trim removed, not which classes were not found, since a class not found can still keep its rule. The command prints it as a notice and never fails on it. Only `css(file)` stylesheets are checked, since a package source lists nothing it was not asked about.
+
+- Rejected: keeping every class that starts with a noted start, which keeps all of Bootstrap's `.col-` for one `` `col-${n}` ``.
+- Rejected: an option to silence the warning, which `keep` already does while stating the classes.
+
+## What a build reports
+
+### The report
+
+`report` writes what a build removed as JSON: each selector removed, its source, and every name in it the files do not show, plus what `dropUnreferenced` removed, with a summary line. A file, since trimming Bootstrap removes thousands of selectors. It starts with `"frisket": "report"`, so no route reads it back as content, and a build replaces only a file with that mark.
+
+- A name is listed when it was not found, whether or not finding it alone would keep the rule; a matched `:is()` leaves out its other branches' names, and `:not()` lists none. Rejected: one name per selector, which blames `.a` in `:is(.a,.b) td` while `td` is missing.
+- A package source's report lists what `frisket` trimmed from its CSS, never what it did not write. Rejected: asking each source what it left out, a new method for a list as long as its class list.
+
+### Why a rule stayed or went
+
+`frisket why <query>` takes `build`'s inputs, runs the same scan and trim, prints plain text, and writes nothing, an output only being left out of the files read. `--watch` is refused. Finding nothing exits 0; a bad query or failing input fails as a build does.
+
+- A single name, written as in a selector, gives up to three files that show it in that role with the first line in each and the count of the rest, or the `keep` entry, or `not found`, and for a class each source that claims it; then each selector naming it, including inside `:not()`. Anything else is a whole selector, matched after normalizing whitespace, in each `css(file)` stylesheet and each source's CSS.
+- Each selector gives its source, whether it stayed, the names it needed with their first file and line or `keep` entry, or the same missing names as the report, and whether it can never match. A query with no whitespace, combinator, or bracket that matches nothing says how to write it as a class, since `.md:flex` is a class with a pseudo-class.
+- Only `why` keeps what each file showed; the readers record no positions, and `why` rereads the few files it prints. Rejected: a `kept` list in the report, thousands of entries for Bootstrap and the cost of tracking origins in every build.
+
+### Checking the built pages
+
+`frisket check --pages <glob>` takes `build`'s inputs, runs the same trim in memory, and asks whether an element of a built page matches a selector the report lists, since HTML from a CMS or a component in `node_modules` reaches pages without appearing in a file the trim reads. It refuses `--output`, `--report`, `--watch`, and `--no-minify`; `build` refuses `--pages`. Pages follow `--content` rules, at least one is required, each entry must name a file, a page counts once, and pages are read one at a time.
+
+**How a removed selector is read**, here and by the Vite guard: nesting resolved; enclosing conditions (`@media`, `@container`, `@supports`) and pseudo-elements dropped; structure kept (combinators, attribute values, `:not()`, `:is()`, `:where()`, `:has()`, the `:nth-*`, `-child`, and `-of-type` pseudo-classes, `:empty`, `:root`, and form attributes the HTML holds such as `:disabled` and `:required`); every other pseudo-class, a state a reader can change or one not known, taken as true, and as false inside a negation, so `.note:not(:hover)` reads as `.note`. A state among the counted siblings of `:nth-child(… of …)` leaves the argument out whole. A selector the matcher cannot read counts as a match, with its reason. An extra match can be inspected; a missed one breaks a page silently. No script runs.
+
+Each match gives the selector, its source, the first page, the count of pages, and the missing names for `keep`; a match exits 1 so CI can stop a deploy. Only `check` loads the optional peers `htmlparser2` and `css-select`, failing with the install command without them, so a project that only trims installs no HTML parser.
+
+## `@compose`
+
+`.btn-save { @compose btn primary soft sm; }` in a project's stylesheet is replaced by the rules of each named class, in the order written, with `.btn-save` in place of that class wherever it is the subject, and the declarations beside `@compose` after them, so they override. It is the equivalent of Tailwind's `@utility … { @apply … }` for any source that composes. No option names the file; every route already passes the project's CSS through `frisket`. **Its aim is that an element with the composing class gets what an element with the composed classes gets**; the limit cases below are where it cannot.
+
+- Only a top-level rule whose selector is one class holds it, as `@utility` takes a name; anything else fails with file and line. Rejected: any selector, which needs `&` nesting and gives the copies `:is()`'s specificity.
+- A class composed in the same stylesheet can be composed, in any order, and comes with every rule it has there: its `@compose` expanded where its rule stands, the declarations beside it, and its other rules such as `.btn-save:hover` in stylesheet order. A cycle fails naming its classes and the closing rule; a class composed by two rules fails; a composed class from another stylesheet cannot be composed, since each is expanded alone. Rejected: the rule holding `@compose` alone, which loses `.btn-save:hover` ([#1100](https://github.com/codenhub/codenhub/pull/1100)).
+- A rule that reaches a composing class more than once is written once, at its last place, since the later copy wins every tie. Exception: a named layer takes its order where the page first names it, so dropping the earlier copy can reorder layers a page never declared. Rejected: a budget on expansion size, a limit to freeze for output that only repeats rules. Rejected: writing `@layer x;` where a layered copy was dropped, code for a case a declared order avoids.
+- A class no source composes fails, naming it and the file.
+
+### Where it is expanded
+
+- **Vite**: in a `transform` after Vite's CSS handling has compiled the stylesheet and inlined its imports, so imported files are expanded too, and an edit updates the page as any CSS edit does.
+- **PostCSS**: in each stylesheet the plugin runs on, after every plugin has run, so files `postcss-import` inlines are expanded whatever the order.
+- **The command**: a project stylesheet is a `css(file)` input, expanded before it is trimmed, so a composed class no page names is trimmed. Read alone, outside the command and plugins, a `css(file)` whose file holds `@compose` fails, having no sources to ask.
+- Rejected: an option of a package's source naming the files that compose, with a hook naming files to watch, a hand-kept list that composes only that package's classes.
+
+### A plain stylesheet's classes
+
+`css(file)` gives `compose(name)` every rule of its whole file, before any trim, whose selector names `.name` outside `:not()`, with `&` for each `.name`, in file order:
+
+- Every position counts: `.btn:hover`, `.btn-check:checked + .btn`, `.btn .icon`, `.form:has(.btn)`. Each selector of a list is judged alone, and inside `:is()`, `:where()`, and `:has()` an alternative not naming the class is dropped, so the copy never matches an element without it.
+- `:not()` is left alone, since `.card:not(.flush)` is not `flush`'s; a rule that also names the class outside `:not()` replaces it inside too.
+- At-rules come along in order (`@media`, `@supports`, `@container`, `@layer`, `@scope`), so a copy in a named layer weighs what the original does. A class in an `@scope` root counts as in each rule inside, one in its limit as inside `:not()`. A nested rule rides along with its parent; a class named only in a nested selector makes nothing composable.
+- Relative paths in a copied `url()` or `@import` are rewritten from its file to the stylesheet that composes, where `frisket` expands it, the one place that knows both; on Vite the plugin then resolves each as Vite would have.
+- What a copy reads counts as read by the project's stylesheet for `dropUnreferenced`.
+- A rule that holds `@compose` gives nothing; a class no rule names outside `:not()` gives `undefined`, so the next source is asked.
+
+### The stylesheet's own classes
+
+The stylesheet that holds `@compose` offers its own classes on every route, listed or not.
+
+- A class composed in the same stylesheet comes from its rules alone. Any other class gets the first composing source's rules, then the stylesheet's, as markup gives the framework's rules then the override. Rejected: the source's alone, which drops the project's override. Rejected: the stylesheet's first, which loses the source's rules.
+- A listed stylesheet is not asked in its place among the sources for its own classes; its rules come after the first source that composes the class, wherever the list puts it. Rejected: by its place in `sources`, which gives its rules alone or twice, and differs between routes for an unlisted file.
+- Under a variant, both parts are wrapped. Rejected: the source's part alone under a variant.
+- The stylesheet is read as the route is handed it, not as compiled, since the compiled text holds trimmed copies whose rules depend on the pages: so a class of a file it `@import`s is not its own (list that file instead), a `@compose` in an imported file reaches the importer's classes, and on Vite a Sass, Less, or Stylus stylesheet offers none unless listed. Its own copies keep their relative paths, resolved on Vite.
+
+### Classes of one stylesheet together
+
+The classes one rule composes, without a variant and not composed in the same stylesheet (which come from their own rules), from one plain stylesheet (a `css(file)` source, by which source answers each first, or the stylesheet's own, whether or not a source gives them too) compose together, so `.button.is-primary` gives `&&` and weighs what it weighs, and `.button:not(.is-primary)` gives `&:not(&)`. A selector comes once, with the last class of the set it names outside `:not()`. Copies still come class by class. Rejected: one `&` per compound, which weighs less than the rule copied. Rejected: one copy of the set in file order, which changes every two-class composition. Rejected: a set of classes under one variant, which a project's own class composed under the variant covers.
+
+A package source's classes compose one at a time, since `compose(name)` takes one class and no package writes a rule needing two; `@codenhub/styles` gives `@apply`'s rules, which name one class.
+
+### A composed class under a variant
+
+`md:btn-save` gets every rule of `btn-save` with `.md\:btn-save` for the class, wrapped as the variant says. A word is such a form when the text before its first `:` is a variant of any source's `variants` table and the rest a class composed in a stylesheet that takes part.
+
+- Only forms a page names are written, on every route, since writing every variant multiplies the cost; in Vite dev the composing stylesheet is expanded again when the scan first finds one.
+- Two tables that give one variant different CSS fail on use; a form the variant cannot wrap fails only when a page names it.
+- Forms come after the stylesheet's rules, in their rules' layers, in table order.
+- This is not the renaming [CSS build](../../../../docs/specs/css-build.md#a-css-file) rejects: a composed class's rules are exactly what composing gives.
+- Rejected: only the tables of the sources a class composes from, which gives a project-only class no variant. Rejected: a `variants` option in the configuration, a copy of tables packages hold.
+
+### A variant inside `@compose`
+
+`@compose btn md:primary` gives `primary`'s rules under `md`, from the same tables.
+
+- The variant is the text before the first unescaped `:`; `md\:p-4` is Tailwind's class with no variant. Rejected: splitting at any colon. A cycle through a variant is a cycle.
+- A variant no table gives fails. Rejected: composing without it, which applies `sm` rules from the smallest screen.
+- A rule the variant cannot wrap fails whether or not a page names the composing class, since the stylesheet asks for it.
+- One variant per class: `md:hover:btn` fails, since nothing records which wrapper goes inside; a project stacks them through a class of its own. Rejected: picking an order.
+
+### Where composing differs from markup
+
+- A selector needing two classes not composed together, as `.button.is-small` with `is-small` composed through another class, matches nothing; name both in one rule.
+- A selector naming the class twice, `.btn + .btn`, needs two composing elements.
+- A rule naming the class only inside `:not()` gives nothing.
+- Two classes setting one property tie by `@compose` order, not stylesheet order; name them in stylesheet order.
+- An `:is()` whose dropped alternatives were more specific weighs less.
+- A class a nested rule names stays as written.
+- A rule in an anonymous `@layer { }` lands in a new layer after every declared one; name the layer.
+
+### Not done
+
+- A package source's classes composed together, through an optional method taking the list, for a package that writes such a rule.
+- Trimming a plain composed class on the plugins, which write it whether or not a page names it: it needs the stylesheet rebuilt whenever the scan first finds one of its classes, for a few KB.
+
+## Configuration
+
+A configuration holds `sources`, `content`, `keep`, `languages`, `dropUnreferenced`, `report`, `output`, `bundle`, and `pages`. A string in `sources` is `css(file)` of it, so a project that only trims imports nothing into its config; an empty string fails.
+
+### A key no configuration holds
+
+Every route refuses any other key, naming it and the closest known key (any case, edit distance within a third of the known key's length and at least one), or listing the keys. An ignored key fails in the direction that breaks a page, as `keeps` keeping nothing. A key some route ignores is still a key, since routes share one file. `guard` is refused with a message saying it is the Vite plugin's second argument. An empty object, as Next.js and Angular pass, loads the config file. The options of `build()` and `css(file)` are checked the same way.
+
+- Rejected: a warning, which scrolls past while the page ships broken.
+- Rejected: listing every unknown key at once, for the one-typo case every other message of the check also names one mistake for.
+
+### Which files are read
+
+One rule, for every input on every route; only the starting point differs.
+
+- **The plugins read the project root** (Vite's root, or PostCSS's working directory) whole at startup and follow it, so the stylesheet is complete before the first page loads. [Architecture → Which files are read](architecture.md#which-files-are-read) records the walk. `content` adds files outside the root, and an entry naming no file fails startup.
+- **The command reads its `--content` entries**, a literal path before a glob, a wildcard not entering `node_modules` unless named; an entry naming no file or an unreadable file fails; it never reads its output.
+- **With no `content`, the command reads the project as the plugins do**, less the output and the report (which names every removed selector and would keep them). `content` or `-c` replaces the walk. Rejected: adding to the walk, which changes what every config that names content reads. `build()` reads no project. Rejected: walking `cwd`, files a calling tool never meant.
+- **A `!` entry leaves files out, on every route** ([#1059](https://github.com/codenhub/codenhub/issues/1059)), matched with `path.matchesGlob` from the folder entries are read from, whatever its position. An entry whose every file it leaves out fails, as does one naming a folder; one matching nothing does not. Rejected: a key of its own, as PurgeCSS's `skippedContentGlobs`. Rejected: `.gitignore`'s order, where position changes meaning.
+- **A glob in `sources`** lists each file it matches, in path order, as its own `css(file)`, and fails when it matches none; a name that is a file is that file, as Next.js's `app/[slug]/page.module.css`. A trimmed module keeps its `.module.css` ending.
+
+### A Sass, Less, or Stylus stylesheet
+
+Listed by its own path, it is trimmed only by the plugins, from the CSS the build compiles where the build hands it over; the source is never read. The command and `build()` compile nothing, so they refuse it when they build, naming the plugins or the compiled `.css` file.
+
+- Its classes are those of the CSS last compiled; trimmed before then, a stylesheet is trimmed without them, which keeps more. For `dropUnreferenced`, its source is read for the names it mentions. Rejected: reading the source as CSS, blind to imports, variables, and nesting.
+- Its `@compose` expands from the sources and its own compiled rules; no other stylesheet composes its classes, which would depend on build order.
+- `css(file, { text })` refuses it; a CSS module compiled from one (`card.module.scss`) is refused, since Vite renames a module's classes before plugins see them. Stylus is accepted on the same terms, untested beyond Sass, since every preprocessor reaches the plugins through the same hook. `frisket/browser` reads any `text` as CSS.
+
+## The command
+
+- It reads the first of `frisket.config.js`, `.mjs`, `.ts`, `.mts`, or `--config`. A config file, not flags, because a family is a JavaScript import. A file may export a list, one stylesheet per config, which the plugins refuse.
+- `-c` adds to each config's `content`. `-o` ending in `/` or `\` names a folder and fails as an existing folder does, rather than writing a file every `href` misses.
+- It writes a head comment, then each input's CSS in configuration order, and no layer statement of its own: each source states its order, and a project's stylesheet keeps its own. Rejected: stating the four layers atop every output, which imposes this repository's order on a project's own CSS.
+- It replaces an output only when it starts with a head this command, or the retired `chs build`, wrote, or holds only whitespace.
+- After a build it prints a kept line per `css(file)` stylesheet; both sizes are as the output writes it, paths rewritten, `@compose` expanded, and minified or laid out, so the share measures the trim alone, rounded down so a stylesheet that kept a rule never reads 100% trimmed. A package source gets none, having no original.
+- `--keep` adds entries after each config's `keep`, checked before any config loads; a value starting with `/` is refused, naming the configuration's `keep`. Rejected: `/…/` as a regular expression, a second pattern syntax with shell-specific escapes. Rejected: replacing the configuration's `keep`, which drops its framework entries.
+- Only `build`, `why`, and `check` exist; each other command, as `init`, waits for a consumer that needs it.
+
+### Minifying
+
+The command minifies with Lightning CSS, an optional peer loaded from the project only when it writes. Without it, each input's CSS is written as returned, with a one-line notice on every build naming the package. `--no-minify` lays out one declaration per line and skips the notice. The plugins never minify; Vite and PostCSS pipelines have their own.
+
+- Rejected: no minifier, which leaves a site with no build needing a second tool.
+- Rejected: Lightning CSS as a dependency, a native binary in every install, the plugin projects' included.
+- Rejected: minifying silently when installed, where two machines write different bytes with no reason given.
+- Rejected: minifying only when asked, an option named `minify` that is on by default.
+
+### Watching
+
+`frisket build --watch` rebuilds when a file it read changes, and with no `content` only for a file the walk reads: a `content` file, a `css(file)` stylesheet, a file the bundle read or copied, or a new file a glob matches. It watches each `content` entry's start folder and each stylesheet's folder recursively, and with `bundle` the folder of each file the last build read or copied, `node_modules` included, and waits for changes to settle. A failed build prints its error and keeps the last stylesheet; only a failure before the first build exits. Without `bundle` a stylesheet's `@import`s are rewritten, never read, so not watched. The config is loaded once, and a change to it asks for a restart; a change to a module it imports goes unseen, since Node.js does not say which a config imported. Its own output and report never trigger it. `Ctrl+C` exits 0.
+
+- Rejected: no watch mode, since a project without a bundler has no other watcher that knows what a build read.
+- Rejected: reloading the config, which reloads the file but not what it imports, so a source's options would silently stay stale.
+
+### `build()`
+
+The command's build without the command line or the write, for a script or another tool's plugin. It takes `content`, `cwd`, `output`, `minify`, and `files` (`{ path, text }` read by their path's language), and returns `{ css, report, notices }`. It takes the configuration's `output` when not given, resolves string `sources` against `cwd`, and throws for an `output` ending in a separator. With `files` and each stylesheet as `css(file, { text })`, it reads nothing from disk.
+
+- Rejected: files only, with stylesheets still read from disk.
+- Rejected: returning the stylesheet alone, which hides why a rule went or that it is unminified.
+
+### In the browser
+
+`frisket/browser` exports `build()` and `css()` from text alone: `files` is required, `content` is no option, `css(file)` requires `text`, and a string in `sources` fails. It never minifies, since Lightning CSS's WebAssembly build weighs megabytes and a playground reads better unminified. A source runs when its own code can. It imports nothing from Node.js, which a test that bundles it holds.
+
+- Rejected: a `browser` export condition on the root, whose Node.js types TypeScript would still show.
+- Rejected: the browser build as the root, making every Node.js caller pass text it has on disk.
+
+## Bundling
+
+The aim is that a project hands `frisket` all its CSS: with Vite or PostCSS the plugin trims and the tool bundles; with neither, the command writes one stylesheet a page links. `frisket` bundles CSS only.
+
+- **A listed input goes where an import reaches it**, once, on every route. The command writes it at its place in `sources` only when no listed stylesheet imports it, and fails on an `@import` that would land after another input's rules.
+- **Bundling is asked for**: `bundle: true` or `--bundle` (for every config of a list) follows every `@import` the output writes, resolved as the PostCSS plugin resolves one, inside the blocks its conditions name. The plugins ignore it, as their tools bundle; `frisket/browser` refuses it. Rejected: bundling by default, which changes every project's output to save one line.
+- A bundle trims only what `sources` lists; an unlisted file it reaches is written whole, its paths rewritten, and with `dropUnreferenced` counts as a reader. It follows each file it writes, so a file two imports reach is written once, at the first. A package source's CSS keeps its `@import`s as written.
+- An import of a URL or a root path stays an `@import` and keeps the placement rules. Rejected: fetching a URL, a build depending on the network. Rejected: moving it to the top, as `postcss-import` does, which reorders the cascade silently.
+- An import that names no file fails, naming the stylesheet and the import.
+
+### A package's stylesheet reaches only its own package
+
+The bundle publishes what a stylesheet names, and a dependency's CSS is code the project did not write: without a bound, a package's `url(../../.env)` copies the project's `.env` beside the public stylesheet, and its `@import "../../.env"` writes the file's text into it.
+
+- A file inside a package (its path, after links and junctions are followed, under a `node_modules` folder) may name in an `@import` or `url()` only files inside its own package, the folder after the last `node_modules`, as `node_modules/kit` or `node_modules/@acme/kit`. An import of a package by name may name any package, and must resolve inside the package it names, whether `style`, `exports`, or `main` names the file.
+- The same holds for a rule `@compose` copies out of a package's stylesheet: each `url()` may name, from the package file it was written in, only files inside that package; otherwise the copy would reach the output through a project file, which may name anything. The failure names both files.
+- The bundle follows an import only to a `.css` file, from any stylesheet.
+- Anything else fails the build before it writes the output, naming the stylesheet and the reference. A project's own stylesheets may name any file.
+- Rejected: documenting that a bundle publishes whatever a dependency names, as Vite does with `data:` URLs; a project without a bundler has nothing else between a dependency and its site.
+- Rejected: only the `.css` rule, which still copies any file a `url()` names. The cost, a package reaching into a sibling by relative path, has no case, since the sibling's folder depends on installation.
+
+### Assets
+
+With `bundle`, the command copies each file a kept rule's `url()` names to `assets/` beside the output and points the `url()` at the copy, since a deployed site does not serve `node_modules`. A query or fragment stays. A URL, `data:` URL, root path, or fragment alone stays as written.
+
+- A copy is named `<name>-<hash><ext>`, the first 8 hexadecimal digits of the SHA-256 of its bytes, so a site may cache it forever, an edit gets a new name, and same-named files with different bytes do not clash. Rejected: the file's own name, which clashes. Rejected: the hash alone, unreadable in a network panel. Rejected: a longer hash, which only has to separate files that share a name.
+- A copy never replaces a file holding other bytes; the build fails before writing, naming both, since the file may be the project's. The build never deletes from `assets/`, since it cannot tell its copies from the project's files.
+- A `url()` naming no file stays, with a notice, since a framework may serve the path from elsewhere. Rejected: failing, which breaks a build for a path that works deployed. Rejected: silence, which ships a broken image unannounced.
+- `--watch` watches the folders of copied files. `build()` copies nothing, and each `url()` reaches the file from `output`.
+
+### With no `sources`
+
+**A project's own stylesheets are trimmed**, and a package's only once listed, since every file using a project stylesheet is read while a package's stylesheet often serves classes its own unread scripts write. A build that trims nothing says so in one line. Rejected: trimming every stylesheet an import reaches, which breaks a component library's widgets on the first build.
+
+- "No `sources`" is a missing or empty list. A stylesheet named on the command line counts as trimmed but not as listed, so `frisket build src/app.css --bundle` also trims the project stylesheets it imports.
+- The plugins list each `.css` file their walk finds as `css(file)` at startup, so one an import reaches is trimmed and one none reaches stays unwarned; a stylesheet added while a dev server runs is listed from the next start. Rejected: listing a new stylesheet as it appears, which rebuilds every source's claims for a case a restart covers.
+- Vite says nothing was trimmed after a build that delivered no listed stylesheet, and its dev server never says so. PostCSS, which never learns a build ended, says it once, on its first run, when the project holds no `.css` file outside `node_modules`. Rejected: saying it on each PostCSS run, which fires for every package stylesheet.
+- The command with `bundle` follows each given stylesheet's imports before the scan, on every build, and lists each project file they reach: a `.css` file named by its path outside `node_modules`. An import by package name is a package's stylesheet even when a workspace links it from elsewhere. Rejected: judging by where the link leads, which trims a workspace package unasked.
+- Without `bundle`, the command trims the stylesheets it is named and keeps their imports; with none named, it follows links (below), then fails naming a stylesheet and `--bundle`. `build()` and `frisket/browser` still require sources.
+
+### Following the pages' links
+
+With no stylesheet named, no `sources`, and one config, each stylesheet the project's pages link is built as if named.
+
+- A page is a file the build reads that `frisket` reads as markup. Rejected: every file read, which follows example `<link>`s in READMEs and strings in scripts.
+- A link is a `<link>` whose `rel` holds `stylesheet` and whose `href` is a written-out path, relative to the page or, starting with `/`, to the working directory, query and fragment dropped; a scheme, `//`, or template code names no file. Rejected: looking in served folders such as `public/`, a guess that can trim the wrong file.
+- The file must be a `.css` file inside the working directory, outside `node_modules` and the output folder.
+- `-o` names a folder, each stylesheet written at its path from the working directory, so the same `href` finds it; each is built alone from one read of the project. Rejected: joining them into one file, which loads every page's rules everywhere. Rejected: a file for one and a folder for several, which changes `-o` when a page gains a link. With no folder, `build` fails; `why` and `check` need none. `report` fails with several stylesheets.
+- `--watch` builds the stylesheets the first build found. Rejected: starting an output for a link as it appears, a watcher per stylesheet for a case a restart covers.
+
+## The Vite plugin
+
+After a production build the plugin logs the kept line per `css(file)` stylesheet once, with paths from Vite's root; the dev server logs none.
+
+### A compiled stylesheet under Vite
+
+A listed Sass, Less, or Stylus file cannot be served through the alias a `.css` file uses, since Vite would compile the copy as Sass again. The plugin's own `transform`, with no `enforce`, takes the CSS after Vite has compiled it, run PostCSS, inlined imports, and resolved `url()`s, and returns the trimmed copy.
+
+- Each compile that differs is read again for classes, and the project reread when they change. `?raw`, `?url`, and worker imports are not CSS by then; `?inline` is trimmed.
+- In dev a change to a scanned file that changes its trimmed CSS updates its module; the copies, modules, and guard data a compile changes go through Vite's module graph.
+- A build trims it when Vite compiles it; a partial no import reached is warned of as an unreached `.css` file is.
+- Rejected: compiling ahead with `preprocessCSS`, which compiles twice, resolves no `url()`, and imports Vite itself.
+- Rejected: trimming in Vite's own PostCSS run, which needs `css.postcss` (replacing the project's config), does not run under `css.transformer: "lightningcss"`, and leaves the guard and report behind.
+
+### Catching what a script adds
+
+A class a script adds while a page runs, as Bootstrap's `show`, is written in no file, so its rules go. In `vite dev`, the guard reports an element that matches a selector the trim removed, with the `keep` entry, the first time the developer opens the dropdown rather than after a deploy.
+
+- It runs in dev alone and ships nothing; `frisket(config, { guard: false })` turns it off. The second argument holds what only the Vite plugin reads, so the shared configuration gains no ignored key.
+- It tests the report's selectors, read as [`check`](#checking-the-built-pages) reads them.
+- It tests at load and on each change (an element added, or an attribute set). A selector is tested once any missing name has appeared, then after each later change, throttled to once per 100 ms, since a match can follow from a change elsewhere in the selector; one whose missing names never appear is never tested.
+- Each selector is reported once across all dev servers one plugin serves, as Nuxt's two, through Vite's logger and the page's console. It changes nothing, so dev matches what a build ships.
+- It reaches every page that loads a trimmed stylesheet: imported by every stylesheet module Vite serves (a trimmed one often arrives inside another), and as a module script in each HTML page's `<head>` for a `<link>`.
+- When Vite forwards the page's console, as Vite 8 does for an AI agent, the plugin prints no line of its own, so each match shows once.
+- It sees only what someone does; `keep`, the framework pages, and `check` cover the rest.
+- Rejected: off by default, which never reaches the project that has not learned what its framework adds.
+- Rejected: putting a reported rule back, which works in dev and breaks in production.
+- Rejected: a `guard` key in the configuration, which other routes would accept and ignore.
+- Rejected: a guard for PostCSS or the command's `--watch`, which have no channel to a page; those projects run `check`.
+
+## The PostCSS plugin
+
+The options are the Vite plugin's. It goes before `postcss-import`, so the imports it replaces are still there.
+
+- It logs no kept line. Rejected: a PostCSS warning, which Next.js shows as a problem to fix.
+- A file PostCSS processes that is listed as `css(file)`, matched by real path, is trimmed in place from the rules PostCSS hands over, earlier plugins' changes included. A listed file and the listed files it imports share one scan, report, and `dropUnreferenced`.
+- A listed Sass, Less, or Stylus file is trimmed from the CSS `postcss-loader` hands over; it replaces no import. Turbopack names the processed file with `.css` appended, a file that does not exist, so a name ending in `.scss.css`, `.sass.css`, `.less.css`, `.styl.css`, or `.stylus.css` also matches the listed file without the last `.css`, after an exact match is tried. Rejected: telling Next.js projects to use `--webpack`.
+- Rejected: an option to trim every stylesheet PostCSS processes, as PurgeCSS's plugin does, which trims modules and dependencies nobody chose; listing is the opt-in.
+- A replaced import becomes plain CSS where it stood. An `@import` after a replaced one fails, naming it, since it would be ignored. Layers order packages, so moving an import below changes no weight.
+- An import inliner after the plugin inlines nested imports the plugin never saw, so at the end the plugin finds each listed input's rules by their PostCSS source file and replaces the first run with its trimmed rules, inside the inliner's blocks, removing the rest, so each input is written once. Rejected: documenting `postcssImport({ plugins: [frisket(config)] })`, which changes every setup and leaves the default shipping whole. Rejected: a warning, which ships the same CSS.
+- With no argument, or `{}`, it loads the config file on its first run, since Next.js and Angular pass options as JSON. `require("frisket/postcss")` returns the plugin.
+- On its first run it checks that each listed file can be read, failing on the first that cannot with `css(file)`'s message, since an unreferenced typo otherwise ships whole silently; a compiled stylesheet is opened, never read. It runs on the first run, not when `frisket(config)` is called, since a dev server may keep a config that failed to load. A failed check repeats on the next run; a passed one does not. Rejected: checking every run, for every stylesheet a bundler hands over. Rejected: a warning, which ships the stylesheet whole.
+- It keeps its scan across runs and rereads only files whose size, modification or change time, or inode changed, or that changed within two seconds of the scan (FAT's tick), since PostCSS says nothing of which file changed. A change to a listed stylesheet rereads the project only when the classes it defines change, here and in the Vite plugin, since with no `sources` every stylesheet is listed. It leaves out only what `.gitignore` does, knowing no output folder; a project should ignore its build output.
+- It reports each `content` folder and each top-level folder holding a file it read to the bundler as dependencies, never the root, which holds the output and `node_modules`.
+- **Import conditions.** A listed stylesheet's import with `layer()`, `supports()`, or a media query writes the trimmed rules inside `@media`, then `@supports`, then `@layer`, as `postcss-import` and Lightning CSS nest them and as a browser reads the native import; the command does the same. A package source's import with conditions fails, since nesting would change the layer order [CSS packages](../../../../docs/specs/css-packages.md#one-order-stated-first) settles. A listed stylesheet that keeps an `@import` fails under conditions, naming it. Rejected: moving the inner import above with merged conditions. A stylesheet two imports reach is written once, at the first.
+- Rejected: writing each replaced copy to a cache file and importing it, which ships an import into `node_modules/.cache` without an inliner.
+- Rejected: moving later imports above a replaced one, which lets an import's layers fix their order before the packages' statement.
+
+## Imports through a tool's prefix
+
+Parcel's `npm:` and a Sass `pkg:` URL name a package as a bare import does, so a source replaces them where the route sees them. PostCSS drops `npm:` as it drops webpack's `~`. The Vite plugin rewrites a `pkg:` URL before Sass compiles, to the file Sass's package importer would load, in the order Sass documents: by `exports`, the first of the `sass`, `style`, and `default` conditions the package lists; else its `sass` field, `style` field, or index file; else the file below the package, a Sass file of the same name first; one naming a `{ replaces }` package becomes that source's alias. Under PostCSS, Sass has already loaded a `pkg:` URL into the stylesheet, so a listed `.css` file it loads ships whole unless the Sass file itself is listed; the one `pkg:` URL that reaches PostCSS, a plain CSS `@import` of a `.css` file, is resolved as Sass would. A `pkg:` URL the Vite plugin does not resolve to the listed file leaves it unreached, with that warning.
+
+- Rejected: warning under PostCSS for a `pkg:` URL, which would read `.scss` files from disk for one spelling of a limit every Sass import shares.
+- Rejected: finding inlined stylesheets by the source map, which needs a map and checks every import.
+- Rejected: asking Sass's own importer, which makes `sass` a dependency.
+
+## Build tools
+
+Each tool named as supported has a public page with a working configuration, tested and naming the version it was tried with: through Vite, Astro, SvelteKit, Nuxt, Remix and React Router, Qwik, and Vite; through PostCSS, Next.js (Turbopack or webpack), webpack and Rspack through `postcss-loader`, Rsbuild, Angular, Parcel, and `postcss-cli`; through the command, Django and Eleventy. A tool without a page takes the route its build gives it.
+
+- Rejected: a webpack and Rspack plugin of its own, since `postcss-loader` already runs the PostCSS plugin and rebuilds on `dir-dependency` messages.
+- Rejected: `unplugin`, a first runtime dependency for bundlers the two plugins reach.
+
+## Out of scope
+
+- Theme, contrast, and motion settings a project never sets; telling an unused `[data-theme=dark]` from one a switcher sets is an option of the `@codenhub/styles` source.
+- What `@codenhub/styles` and `@codenhub/icons` ship; each package's issues cover it.
+- Reading built pages to trim, since they exist only after a build; only `check` reads them, to test the trim.

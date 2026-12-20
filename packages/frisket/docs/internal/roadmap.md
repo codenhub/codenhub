@@ -31,8 +31,8 @@ The bundler and the generator follow from `frisket` being the engine alone, whic
 ## Not Planned
 
 - **A Node.js floor below the `.node-floor` line.** [Node.js support](../../../../docs/specs/packages-lifecycle.md#nodejs-support) rejects the oldest maintained LTS as a floor, for a second CI runtime in every run, and Node.js 22 reaches its end of life in April 2027.
-- **Lightning CSS as a dependency**, which [CSS build](../../../../docs/specs/css-build.md#minifying) rejects for a native binary in every install.
-- **A plugin of its own for webpack, Rollup, or another build tool.** The Vite and PostCSS plugins reach every tool [CSS build → Build tools](../../../../docs/specs/css-build.md#build-tools) lists, and `build()` lets a tool's own plugin call `frisket`; each plugin of its own is one more surface to test against every release of its tool, for no project it serves that those two do not.
+- **Lightning CSS as a dependency**, which [Design](design.md#minifying) rejects for a native binary in every install.
+- **A plugin of its own for webpack, Rollup, or another build tool.** The Vite and PostCSS plugins reach every tool [Design → Build tools](design.md#build-tools) lists, and `build()` lets a tool's own plugin call `frisket`; each plugin of its own is one more surface to test against every release of its tool, for no project it serves that those two do not.
 - **Presets of `keep` entries**, as `keep: presets.bootstrap`. A preset is an export to keep in step with every release of the framework it names, and the framework pages, with brace expansion and `.prose *`, already give a project the entries in a few lines it can read and change.
 - **Trimming every stylesheet the PostCSS plugin is given**, as PurgeCSS's PostCSS plugin does. It trims CSS a project never chose to trim, such as a widget's stylesheet whose classes a script adds, while listing a stylesheet as `css(file)` costs one line.
 - **A blocklist**, as PurgeCSS's `blocklist`, that removes rules whose classes a file shows. It breaks the page that uses them, the one failure `frisket` is built to avoid, and a class a project wants gone is removed from its files instead.
@@ -45,9 +45,9 @@ The bundler and the generator follow from `frisket` being the engine alone, whic
 - **Source maps for the command's output.** Its rules are the sources' own, in their order, so a rule seen in the browser is found in its source by its selector, and `--no-minify` writes them readable; the plugins pass source maps through Vite and PostCSS.
 - **`check` fetching pages from a URL or a sitemap.** It reads the pages a build writes to disk; fetching them brings a network client, signing in, and pages a script renders, which a test in a browser covers better.
 - **A folder of its own for the PostCSS plugin to read**, for a workspace with several apps under one root. A `!` entry in `content`, as `"!projects/admin/**"`, leaves another app's files out, so the option would be a second way to say the same thing.
-- **Catching what a script adds outside Vite.** [CSS build](../../../../docs/specs/css-build.md#catching-what-a-script-adds) rejects a guard for the PostCSS plugin and the command's `--watch`, which have no channel to a page; a project on them runs `check` on its built pages.
+- **Catching what a script adds outside Vite.** [Design](design.md#catching-what-a-script-adds) rejects a guard for the PostCSS plugin and the command's `--watch`, which have no channel to a page; a project on them runs `check` on its built pages.
 
 ## References
 
-- [CSS build](../../../../docs/specs/css-build.md), [Trimming CSS](../../../../docs/specs/css-trim.md), [Composing classes](../../../../docs/specs/css-compose.md), and [CSS packages](../../../../docs/specs/css-packages.md) own the design.
+- [CSS build](../../../../docs/specs/css-build.md) and [CSS packages](../../../../docs/specs/css-packages.md) own the contract with sources, and [Design](design.md) the rest.
 - [Architecture](architecture.md) maps the code to them.

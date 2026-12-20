@@ -6,7 +6,7 @@ scope: How `@codenhub/styles`' frisket source makes the package's classes compos
 
 # Composing the package's classes
 
-[Composing classes](../../../../docs/specs/css-compose.md) adds `@compose` to `frisket`, so a project on the canonical route writes `.btn-save { @compose btn primary soft sm; }` where a Tailwind project writes `@utility btn-save { @apply btn primary soft sm; }`. `frisket` asks each source for a class's own rules through the source's `compose` method. This document is what that method returns for this package's classes. Rejected: leaving composition to Tailwind, because the canonical route would then be a way to use this design system and not to build one on it.
+[`frisket`'s design](../../../frisket/docs/internal/design.md#compose) adds `@compose` to `frisket`, so a project on the canonical route writes `.btn-save { @compose btn primary soft sm; }` where a Tailwind project writes `@utility btn-save { @apply btn primary soft sm; }`. `frisket` asks each source for a class's own rules through the source's `compose` method. This document is what that method returns for this package's classes. Rejected: leaving composition to Tailwind, because the canonical route would then be a way to use this design system and not to build one on it.
 
 ## What a composed class must hold
 
@@ -20,7 +20,7 @@ It does not hold rules written outside a utility that name the class, such as `:
 
 `compose` returns the same rules, with `&` for the subject, so that moving a project between the two routes changes nothing on the page. `tests/integration/compose.test.ts` holds that against the Tailwind release the package is built with: each composable class alone writes the bytes `@apply` writes, and so does `btn primary soft sm`. A recipe can differ in bytes and not on the page: Tailwind writes every class `@apply` names into one rule, and its minifier drops a declaration the rule repeats, as `ipt`'s `width: 100%`, which `field` sets again, where `@compose` keeps each class's rules apart. The test holds such recipes to the value each property ends with, for each selector.
 
-The order differs too. `@apply` writes the classes in the order Tailwind sorts them, whatever order they are named in; `@compose` writes them in the order named, as [Composing classes](../../../../docs/specs/css-compose.md) defines. The two give the same page whenever no two of the classes set one property on one selector in one layer, which holds for `btn primary soft sm` written in the two other orders checked, `sm soft primary btn` and `btn soft primary sm`.
+The order differs too. `@apply` writes the classes in the order Tailwind sorts them, whatever order they are named in; `@compose` writes them in the order named, as [`frisket`'s design](../../../frisket/docs/internal/design.md#compose) defines. The two give the same page whenever no two of the classes set one property on one selector in one layer, which holds for `btn primary soft sm` written in the two other orders checked, `sm soft primary btn` and `btn soft primary sm`.
 
 Only the classes that are `@utility` in `/tw` are composable: the components, the intent, presentation, and modifier classes, and the text and layout helpers. `compose` returns `undefined` for any other name.
 

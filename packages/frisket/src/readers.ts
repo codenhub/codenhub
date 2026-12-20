@@ -2,7 +2,7 @@
    a tag name is an element, a `class` value holds classes, and prose, comments,
    and identifiers show nothing. Each reader is a tolerant tokenizer, not a
    parser: it never fails, and template syntax it does not know reads as words,
-   in every role. [Trimming CSS](../../../docs/specs/css-trim.md#what-a-file-shows)
+   in every role. [Design](../docs/internal/design.md#reading-files)
    settles what each reads. */
 
 import { findWords, reflectedAttribute } from "./classes.ts";
