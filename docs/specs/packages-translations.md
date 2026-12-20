@@ -97,6 +97,8 @@ source: 3f9c2a1d8e7b6c5a4f3e2d1c0b9a8f7e6d5c4b3a
 
 `source` is the git blob ID of the English document the translation was made from, as `git hash-object docs/getting-started.md` prints it. Git computes it from the committed form of the file, so line-ending conversion does not change it.
 
+`hub translations:stamp` records the current value in a translation someone has brought up to date ([tooling](../tooling.md#stamping-translations)).
+
 A translated README cannot carry frontmatter, since GitHub and npm would render it as a table. It records the same value in an HTML comment on its first line instead:
 
 ```md
