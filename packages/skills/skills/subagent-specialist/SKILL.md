@@ -1,6 +1,6 @@
 ---
 name: subagent-specialist
-description: Coordinates work delegated to subagents, from deciding what to delegate through briefing, review, and integration. Use when a task splits into independent pieces, when several small fixes, type errors, or mechanical edits need doing, when a fully specified, isolated feature or module can be built separately, when exploring or gathering information across a large codebase, when a second review would help, or when the user mentions delegating, subagents, parallelizing, fanning out, or workers.
+description: Coordinates work delegated to subagents. Use when a task splits into independent pieces, when several small fixes, type errors, or mechanical edits need doing, when a fully specified, isolated feature or module can be built separately, when exploring or gathering information across a large codebase, when a second review would help, or when the user mentions delegating, subagents, parallelizing, fanning out, or workers.
 ---
 
 # Subagent Specialist
@@ -133,13 +133,3 @@ Move a task up when its requirements are ambiguous, it spans many interacting fi
 - **Workers never commit, push, install dependencies, or change configuration** outside the files they may edit. When one of those is needed, do it yourself under the user's normal approval.
 - **No secrets in briefs.** Never paste keys, tokens, or environment files.
 - **Out-of-scope observations are reported, not acted on.** You decide whether they become new tasks or get mentioned to the user; they are never written into the repository as reminders.
-
-## Red Flags
-
-Stop and correct course on any of these:
-
-- Delegating a task whose design is still open, or telling a worker to "fix everything" instead of naming the scope.
-- Running workers in parallel on the same files without an integration plan.
-- Running code-quality review before spec compliance is clear.
-- Accepting a worker's or reviewer's claim without checking the artifacts.
-- A third attempt at the same task by a worker.

@@ -1,6 +1,6 @@
 ---
 name: audit
-description: Audits and reviews code, packages, pull requests, and diffs for defects, vulnerabilities, API and contract problems, wrong design decisions, and readiness to merge, publish, or release, and classifies every finding the same way. Use when asked to audit or review something, to check whether it is ready, safe, or good enough to ship, to find bugs, issues, gaps, or vulnerabilities, or to write pull request review comments. Not for over-engineering or bloat reviews, or for auditing agent skills or AGENTS.md files.
+description: Audits code, packages, pull requests, and diffs for defects, vulnerabilities, API and contract problems, and wrong design decisions. Use when asked to audit or review something, to check whether it is ready, safe, or good enough to merge, publish, release, or ship, to find bugs, issues, gaps, or vulnerabilities, or to write pull request review comments. Not for over-engineering or bloat reviews, or for auditing agent skills or AGENTS.md files.
 metadata:
   short-description: Audit code and classify findings consistently
 ---
@@ -40,7 +40,7 @@ Ask every question of every entry point in scope, so two audits cover the same g
 6. **Do the docs tell the truth?** Claims match behavior, and examples run as shown.
 7. **Is what consumers rely on tested?** A relied-upon behavior with no test is a gap.
 
-When the target renders a user interface, also check rendered behavior, keyboard and focus flow (visible `:focus-visible` in every supported theme, focus moving into and returning from overlays, topmost-only `Escape` layering), non-happy states (empty, loading, error, overflowing), horizontal overflow and `320px` reflow breakage, undersized or crowded interactive targets (`<24px` desktop, `<44px` touch), missing `prefers-reduced-motion` handling, dark-mode visibility and contrast (including pages claiming dark support that stay light-only), destructive-action safety, hover or live-update layout shift, and WCAG contrast on composited painted colors—respecting exemptions for disabled controls, hover or pressed tints where text and focus hold, and decorative hairlines. Report only verified usability or accessibility failures with concrete user impact; never report ungrounded aesthetic preferences.
+When the target renders a user interface, read [references/ui.md](references/ui.md) for the checks it adds.
 
 Over-engineering and code that could be deleted are out of scope; leave them to a review for complexity.
 

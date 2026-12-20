@@ -1,6 +1,6 @@
 ---
 name: project-template
-description: Creates projects from the shared project template (codenhub/template), a stack-neutral core of docs-first guidelines, agent instructions, git hooks, and CI with a profile per stack, compares existing projects with it, and migrates projects off its earlier `.template/manifest.json` design. Use when starting a new project or repository from the template, when asked to sync, update, compare, or audit a project against the template, to adopt the template in an existing project, or to remove a project's template manifest, markers, or conformance check. Not for unrelated work in a project that happens to come from the template.
+description: Creates projects from the shared project template (codenhub/template) and compares existing projects with it. Use when starting a new project or repository from the template, when asked to sync, update, compare, or audit a project against the template, to adopt the template in an existing project, or to remove a project's template manifest (`.template/manifest.json`), markers, or conformance check. Not for unrelated work in a project that happens to come from the template.
 ---
 
 # Project Template
@@ -22,7 +22,8 @@ A project brings its own name, brand, and domain. Never carry a name, owner, or 
 
 ## When To Act
 
-- Starting a new project, comparing a project with the template, or migrating one: follow the matching section. A request to sync or update a project with the template is a comparison.
+- Starting a new project or comparing a project with the template: follow the matching section. A request to sync or update a project with the template is a comparison.
+- Migrating a project that still has `.template/manifest.json`, the template's earlier design: read [references/migrate.md](references/migrate.md) first.
 - Any other task in a project that came from the template: compare, migrate, or restructure nothing. When you notice the project still has `.template/manifest.json`, say once in your closing report that it can be migrated.
 
 ## Approval
@@ -59,7 +60,7 @@ The template's pre-push hook refuses any push to `main`, including the first pus
 
 ## Compare
 
-Follow "Comparing a project with the template" in the README, from the project's repository: one comparison with the core and one with the profile the project started from. A project created before the split into profiles started from `node-pnpm`. A project that still has `.template/manifest.json` is migrated first, as its own commit; see Migrate.
+Follow "Comparing a project with the template" in the README, from the project's repository: one comparison with the core and one with the profile the project started from. A project created before the split into profiles started from `node-pnpm`. A project that still has `.template/manifest.json` is migrated first, as its own commit, as [references/migrate.md](references/migrate.md) describes.
 
 - **Judge each hunk, not each file.** For each one, decide which side is better: the template's, the project's, or a difference that is the project's own, such as its name, its packages, or a rule only it needs. Judge on what each version does for this project, not on which is newer; the template's version of a file is not the correct one by default.
 - **Take the template's side on a branch.** Apply each hunk where the template is better, then rerun the project's own setup commands, as its contributor guide gives them, when a dependency manifest changed, and the gate. A hunk that would change the project's behavior, public contract, or a decision its documentation records is presented as a choice, with your recommendation, rather than taken.
@@ -69,12 +70,6 @@ Follow "Comparing a project with the template" in the README, from the project's
 A project that predates the template is compared the same way. The diff is large, and a file shown as removed is one the project never had: judge whether to add it. Present the result as a branch for review, never as a finished change, since it rewrites files the project has relied on. When no profile matches the project's stack, compare with the core only, and say so; when its tooling differs from its profile's at the root, adopting the profile is a restructuring decision: describe what would change and ask before starting. A project file that does the job of a template file under another name, such as a different hooks directory or lint config, is proposed for replacement, not replaced.
 
 Report per file, and per hunk where a file has more than one verdict, which side won and why, in a line each; leave out the placeholder values, which are not differences to judge. Then give one numbered list of everything that needs an answer: each choice left for the user, with what changes in the project under each option and your recommendation; each hunk taken or kept that a reader might reverse, in one line; and each upstream suggestion with its evidence. Each item carries its recommendation, so it can be answered with its number and a word. End with how to reply: "Reply 'go' to take every recommendation, or name the numbers to change." When nothing needs an answer, say so instead.
-
-## Migrate
-
-A project created before the template became a reference still has `.template/`, a manifest, `project:start`/`project:end` markers, and a "Template conformance" CI step. Follow "Projects from the manifest design" in the fetched README.
-
-Before deleting `.template/`, read its manifest's `exceptions`, if any, and list each one's path and reason in the report rather than in any file: they explain differences the next comparison will show again, and help judge them. Commit the migration on its own, before any comparison, so the removal of the ties is reviewable apart from any change in content. Migrating changes nothing the project's code does, but CI stops checking for template drift, which is the point; say so in the report. When the README's final `git grep` prints something, a document that describes the manifest, the markers, or the checker, such as a paragraph in `docs/ci.md` about the conformance step, is updated or removed in the same commit; report anything else it prints rather than deleting text you have not judged.
 
 ## Upstream
 

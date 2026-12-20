@@ -134,15 +134,6 @@ Do not change behavior during refactor. If behavior changes, start another RED c
 
 Move to the next behavior with a new failing test.
 
-## Test Quality Rules
-
-| Quality      | Good                                  | Bad                                      |
-| ------------ | ------------------------------------- | ---------------------------------------- |
-| Focus        | One behavior per test                 | Multiple behaviors in one test           |
-| Naming       | Describes expected behavior           | Vague names like `test1`                 |
-| Intent       | Validates externally visible behavior | Validates private implementation details |
-| Dependencies | Real collaborators when practical     | Heavy mocking without clear need         |
-
 ## Common Rationalizations
 
 | Excuse                                   | Reality                                                                 |
@@ -153,20 +144,9 @@ Move to the next behavior with a new failing test.
 | "Deleting work is wasteful."             | Keeping unverified code creates future bugs and rework.                 |
 | "Tests after are equivalent."            | Tests-after ask what code does; tests-first define what code should do. |
 | "TDD is dogmatic. I am being pragmatic." | Pragmatic delivery includes repeatable tests that fail first.           |
+| "Just this once."                        | Every exception is the user's to approve, never yours.                  |
 
-If these appear, stop and return to RED.
-
-## Red Flags
-
-Stop and restart the cycle when you see:
-
-- production code added before a failing test
-- tests written after implementation "for coverage"
-- tests that pass on first run when adding new behavior
-- inability to explain why the test failed
-- mock-heavy tests that do not validate real behavior
-- phrases like "just this once" or "I already manually tested it"
-- phrases that rationalize skipping fail-first behavior
+If these appear, or production code exists before a failing test, stop and return to RED.
 
 ## Bug Fix Pattern
 
@@ -186,8 +166,7 @@ When adding or changing tests, especially with mocks, review [references/testing
 
 Before marking work complete:
 
-- [ ] Every added or changed behavior has a test, except a prototype, one-off script, generated code, or bug fix the user approved shipping without one
-- [ ] Each new test was observed failing first, except characterization tests added before a refactor
+- [ ] Every added or changed behavior has a test that was observed failing first, unless When To Use or Bug Fix Pattern exempts it
 - [ ] Failures happened for the expected reason
 - [ ] Implementation was minimal for each GREEN step
 - [ ] All relevant tests are passing

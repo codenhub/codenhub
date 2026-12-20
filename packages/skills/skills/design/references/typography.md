@@ -9,7 +9,7 @@
 - Pairing
 - Type Scale
 - Setting Text
-- Text In Video, Motion, And Social Media
+- Checking Rendered Fonts
 
 ## Roles
 
@@ -82,12 +82,9 @@ Derive the scale from the hierarchy, not from a ratio picked in advance.
 - **Line breaks.** Balance headings so a single word is not stranded on the last line, with `text-wrap: balance` in CSS, and use `text-wrap: pretty` on paragraphs.
 - **Italic and bold** are for emphasis within text, not for whole paragraphs. Underline is for links.
 
-## Text In Video, Motion, And Social Media
+## Checking Rendered Fonts
 
-- **Size for the smallest view.** A social image is judged as a feed thumbnail on a phone; a video frame on a phone held at arm's length. Text must stay readable with the image shrunk to about a quarter of its width. That usually means few words, large and heavy.
-- **Few words per frame or slide.** One idea per frame. A headline over about seven words becomes a paragraph nobody reads in time.
-- **Reading time.** After text has fully arrived, hold it for the longer of 1 second plus about 0.3 seconds per word, or about 15 characters per second, so long words and identifiers get their time. Viewers read slower in motion than on a page.
-- **Survive compression and motion.** Heavier weights and large x-heights hold up; hairline strokes, fine serifs, and small text shimmer, blur, and break up in compressed video.
-- **Legibility over busy footage.** Put text where the background is calm, or behind a solid or semi-opaque band. Do not add a glow or heavy outline.
-- **Safe zones.** Vertical-video platforms cover the frame with the account name at the top, the caption and sound at the bottom, and a column of action buttons on the right. On a 1080×1920 frame, keep text and faces clear of about 250px at the top, 480px at the bottom, 140px on the right, and 60px on the left, and scale them in proportion at other resolutions. These are working margins, not platform specifications; when the target platform publishes a safe-zone template, such as for ads, use it instead.
-- **Animate readable units.** Animate whole words or lines that are meant to be read. Letter-by-letter animation is for short titles where the motion itself is the point.
+- Check the fonts actually rendered for real text in browser developer tools. Chromium automation can use `CSS.getPlatformFontsForNode` on a heading and body text.
+- The inspector's loaded list comes from `document.fonts` and can be empty for system fonts.
+- A loaded web font can still lack a required glyph.
+- Computed `font-family` only repeats the stylesheet, and `document.fonts.check()` can succeed for a nonexistent family.
