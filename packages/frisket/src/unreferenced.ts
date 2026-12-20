@@ -6,8 +6,7 @@
    stays. A file's mention is any occurrence, so a word in prose keeps a
    keyframes rule of that name: a kept rule costs bytes, a dropped one breaks a
    page with no error. */
-import type { Edits, Positions } from "./positions.ts";
-import { hasNested, type Node, parse, serialize, splitTop } from "./tree.ts";
+import { isBlock, type Leaf, type Node, parse, serialize, splitTop } from "./syntax/index.ts";
 
 /**
  * A kind of CSS `dropUnreferenced` can drop: `"property"` for custom properties and `@property`
@@ -77,9 +76,24 @@ export function dropUnreferenced(
   names: ReadonlySet<string>,
   patterns: readonly RegExp[],
   kinds: ReadonlySet<UnreferencedKind> = new Set(UNREFERENCED_KINDS),
-  positions?: readonly (Positions | undefined)[],
 ): { sheets: string[]; dropped: Dropped[] } {
-  const trees = sheets.map((css) => parse(css));
+  const { trees, dropped } = dropUnreferencedIn(
+    sheets.map((css) => parse(css)),
+    names,
+    patterns,
+    kinds,
+  );
+
+  return { sheets: dropped.length === 0 ? [...sheets] : trees.map((tree) => serialize(tree)), dropped };
+}
+
+/** {@link dropUnreferenced} of stylesheets read into trees, each given back as it was when nothing is dropped. */
+export function dropUnreferencedIn(
+  trees: readonly (readonly Node[])[],
+  names: ReadonlySet<string>,
+  patterns: readonly RegExp[],
+  kinds: ReadonlySet<UnreferencedKind> = new Set(UNREFERENCED_KINDS),
+): { trees: (readonly Node[])[]; dropped: Dropped[] } {
   const found: Found = { declarations: [], keyframes: new Set(), fonts: new Set(), properties: new Set() };
 
   for (const tree of trees) {
@@ -97,13 +111,7 @@ export function dropUnreferenced(
     ...[...found.fonts].filter((name) => !kept.isFont(name)).map((name) => ({ kind: "font-face" as const, name })),
   ];
 
-  return {
-    sheets:
-      dropped.length === 0
-        ? [...sheets]
-        : trees.map((tree, index) => serialize(without(tree, kept, positions?.[index]?.pass()))),
-    dropped,
-  };
+  return { trees: dropped.length === 0 ? [...trees] : trees.map((tree) => without(tree, kept)), dropped };
 }
 
 interface Kept {
@@ -165,7 +173,7 @@ function collect(nodes: readonly Node[], found: Found, keyframes?: string): void
         found.declarations.push({ property: undefined, value: read.join(" "), keyframes });
       }
       collect(node.children, found, keyframes);
-    } else if (node.kind === "statement") {
+    } else if (!isBlock(node)) {
       if (keyframes !== undefined || /:/.test(node.text)) {
         declarationsIn(node.text, found, keyframes);
       }
@@ -173,19 +181,19 @@ function collect(nodes: readonly Node[], found: Found, keyframes?: string): void
       const name = unquote(KEYFRAMES.exec(node.prelude)![1] ?? "");
 
       found.keyframes.add(name);
-      collect(parse(node.body), found, name);
+      collect(node.children, found, name);
     } else if (FONT_FACE.test(node.prelude)) {
-      const family = familyOf(node.body);
+      const family = familyOf(serialize(node.children));
 
       if (family !== undefined) {
         found.fonts.add(family);
       }
     } else if (AT_PROPERTY.test(node.prelude)) {
       found.properties.add(AT_PROPERTY.exec(node.prelude)![1]!);
-    } else if (hasNested(node.body)) {
-      collect(parse(node.body), found, keyframes);
+    } else if (node.children.some(isBlock)) {
+      collect(node.children, found, keyframes);
     } else {
-      declarationsIn(node.body, found, keyframes);
+      declarationsIn(serialize(node.children), found, keyframes);
     }
   }
 }
@@ -228,28 +236,35 @@ function unquote(name: string): string {
   return name.trim().replace(/^(["'])(.*)\1$/s, "$2");
 }
 
-function without(nodes: readonly Node[], kept: Kept, edits?: Edits, offset = 0, inBody = false): Node[] {
+/* `nodes` without what `kept` leaves out. In a rule's body, `inBody`, a
+   declaration of a custom property left out goes; one directly in an at-rule
+   nested in a rule stays, as does one outside any rule. */
+function without(nodes: readonly Node[], kept: Kept, inBody = false): Node[] {
   const left: Node[] = [];
 
   for (const node of nodes) {
-    const before = left.length;
-
     if (node.kind === "group") {
-      const children = without(node.children, kept, edits, offset + node.prelude.length + 1);
+      const children = without(node.children, kept);
       const isLayer = /^\s*@layer\b/i.test(node.prelude);
 
       // An emptied `@layer` stays, since where it first stands fixes the layer's place.
-      if (isLayer || children.some((child) => child.kind !== "statement" || child.text.trim() !== "")) {
+      if (isLayer || children.some((child) => isBlock(child) || child.text.trim() !== "")) {
         left.push({ ...node, children });
       }
-    } else if (node.kind === "statement") {
-      left.push(inBody ? { ...node, text: declarationsWithout(node.text, kept, edits, offset) } : node);
+    } else if (!isBlock(node)) {
+      const text = inBody ? declarationsWithout(node.text, kept) : node.text;
+
+      if (text === node.text) {
+        left.push(node);
+      } else if (text !== "") {
+        left.push({ ...node, text });
+      }
     } else if (KEYFRAMES.test(node.prelude)) {
       if (kept.isKeyframes(unquote(KEYFRAMES.exec(node.prelude)![1] ?? ""))) {
         left.push(node);
       }
     } else if (FONT_FACE.test(node.prelude)) {
-      const family = familyOf(node.body);
+      const family = familyOf(serialize(node.children));
 
       if (family === undefined || kept.isFont(family)) {
         left.push(node);
@@ -258,55 +273,69 @@ function without(nodes: readonly Node[], kept: Kept, edits?: Edits, offset = 0, 
       if (kept.isProperty(AT_PROPERTY.exec(node.prelude)![1]!)) {
         left.push(node);
       }
-    } else if (!node.isRule) {
+    } else if (node.kind !== "rule") {
       left.push(node);
     } else {
-      const start = offset + node.prelude.length + 1;
-      const body = hasNested(node.body)
-        ? serialize(without(parse(node.body), kept, edits, start, true))
-        : declarationsWithout(node.body, kept, edits, start);
+      const children = node.children.some(isBlock)
+        ? without(node.children, kept, true)
+        : declarationsLeft(node.children, kept);
 
-      if (body.trim() !== "") {
-        left.push({ ...node, body });
+      // A rule left with nothing but whitespace goes, as an empty one does.
+      if (children.some((child) => isBlock(child) || child.text.trim() !== "")) {
+        left.push({ ...node, children });
       }
-    }
-    if (edits) {
-      const length = serialize([node]).length;
-
-      if (left.length === before) {
-        edits.replace(offset, length);
-      }
-      offset += length;
     }
   }
 
   return left;
 }
 
-// A run of removed declarations takes the following semicolon, or the preceding one at the end.
-function declarationsWithout(text: string, kept: Kept, edits: Edits | undefined, offset: number): string {
-  let start = offset;
-  let end = offset;
-  const parts = splitTop(text, ";").filter((part) => {
-    const property = propertyOf(part);
-    const keep = property === undefined || kept.isProperty(property);
+/* The declarations of a body that holds no block, each with the comments
+   before it, without those of a custom property left out. A body that ends in
+   one left out, with no semicolon after it, loses the semicolon before it. */
+function declarationsLeft(nodes: readonly Node[], kept: Kept): Node[] {
+  const left: Node[] = [];
+  let part: Node[] = [];
+  let isLastLeft = true;
+  const end = (): void => {
+    const text = part.map((node) => (node as Leaf).text).join("");
+    const property = propertyOf(text.endsWith(";") ? text.slice(0, -1) : text);
 
-    if (keep && start < end) {
-      edits?.replace(start, end - start);
+    isLastLeft = property === undefined || kept.isProperty(property);
+    if (isLastLeft) {
+      left.push(...part);
     }
-    end += part.length + 1;
-    if (keep) {
-      start = end;
+    part = [];
+  };
+
+  for (const node of nodes) {
+    part.push(node);
+    if (node.kind !== "comment" && (node as Leaf).text.endsWith(";")) {
+      end();
+      isLastLeft = true;
     }
+  }
+  if (part.length > 0) {
+    end();
+    if (!isLastLeft) {
+      const last = left.at(-1);
 
-    return keep;
-  });
-
-  if (start < end) {
-    const from = Math.max(offset, start - 1);
-
-    edits?.replace(from, end - 1 - from);
+      if (last !== undefined && !isBlock(last) && last.text.endsWith(";")) {
+        left[left.length - 1] = { ...last, text: last.text.slice(0, -1) };
+      }
+    }
   }
 
-  return parts.join(";");
+  return left;
+}
+
+// A declaration's text without a custom property left out, with its semicolon.
+function declarationsWithout(text: string, kept: Kept): string {
+  return splitTop(text, ";")
+    .filter((part) => {
+      const property = propertyOf(part);
+
+      return property === undefined || kept.isProperty(property);
+    })
+    .join(";");
 }

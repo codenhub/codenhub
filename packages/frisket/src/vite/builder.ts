@@ -6,11 +6,11 @@ import type { RemovedSelector } from "../check.ts";
 import type { Engine, Target } from "../core/engine.ts";
 import { realPathOf } from "../host.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
-import type { Positions } from "../positions.ts";
 import { fileOf } from "../rebase.ts";
 import { type DroppedSelector, writeReport } from "../report.ts";
 import type { Kept } from "../savings.ts";
 import { type Source, stylesheetOf } from "../source.ts";
+import type { Mapping } from "../tree.ts";
 import type { Dropped } from "../unreferenced.ts";
 import type { GuardEntry } from "./guard-client.ts";
 import { GUARD_MODULE, guardEntriesOf } from "./guard.ts";
@@ -45,13 +45,13 @@ export interface Written {
 /** The CSS a stylesheet compiled from Sass, Less, or Stylus was trimmed to, mapped to the CSS compiled when Vite maps it. */
 export interface Trimmed {
   css: string;
-  positions?: Positions;
+  mapping?: Mapping;
 }
 
 /* Where a write delivers a stylesheet: a file an import resolves to, with the stylesheet a source
    map names, an own module's CSS, or the CSS a stylesheet compiled from Sass, Less, or Stylus is trimmed to. */
 type Destination = { file: string; from: string | undefined } | { id: string } | { compiled: Source };
-type Delivered = Destination & { css: string; positions: Positions | undefined };
+type Delivered = Destination & { css: string; mapping: Mapping | undefined };
 
 interface BuilderOptions {
   warn: (notice: string) => void;
@@ -322,7 +322,7 @@ export class Builder {
     const written: Delivered[] = targets.map(({ delivery }, index) => ({
       ...delivery,
       css: emitted.outputs[index]!.css,
-      positions: emitted.outputs[index]!.positions,
+      mapping: emitted.outputs[index]!.mapping,
     }));
 
     if (claims.isMentioning) {
@@ -331,8 +331,8 @@ export class Builder {
     for (const target of written) {
       if ("file" in target) {
         // CSS imports read the cache directly, bypassing Vite's load and transform hooks.
-        if (target.positions && target.from) {
-          const map = sourceMap(target.css, target.from, target.positions);
+        if (target.mapping && target.from) {
+          const map = sourceMap(target.css, target.from, target.mapping);
 
           const annotation = `/*# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString("base64")} */`;
 
@@ -350,7 +350,7 @@ export class Builder {
         if (file !== undefined && this.#trimmed.get(target.compiled)?.css !== target.css) {
           this.#changed.files.push(file);
         }
-        this.#trimmed.set(target.compiled, { css: target.css, positions: target.positions });
+        this.#trimmed.set(target.compiled, { css: target.css, mapping: target.mapping });
       } else if (this.#moduleCss.get(target.id) !== target.css) {
         this.#moduleCss.set(target.id, target.css);
         this.#changed.modules.push(target.id);

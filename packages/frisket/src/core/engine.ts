@@ -7,13 +7,22 @@
 
 import type { RemovedSelector } from "../check.ts";
 import { askAsync, Claims, foundIn, type Shown, type Usage } from "../claims.ts";
-import type { Positions } from "../positions.ts";
 import { type LanguageTable, languagesOf } from "../readers.ts";
-import { type Found, lineAt, locate, missingFinder, type OnDrop, parseFile, serialize, trimFound } from "../tree.ts";
-import { type Dropped, dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
+import {
+  type Found,
+  type Mapping,
+  missingFinder,
+  type Node,
+  type OnDrop,
+  parseFile,
+  print,
+  serialize,
+  trimFound,
+} from "../tree.ts";
+import { type Dropped, dropUnreferencedIn, type UnreferencedKind } from "../unreferenced.ts";
 import { builtNotices } from "./built.ts";
 import type { Paths } from "./paths.ts";
-import { rebase } from "./rebase.ts";
+import { rebase, rebaseTree } from "./rebase.ts";
 import { type DroppedSelector, type Report, reportOf } from "./report.ts";
 import { loadStylesheets, type Source, stylesheetOf } from "./stylesheet.ts";
 
@@ -65,7 +74,7 @@ export interface Output {
   /** The CSS before its paths were rewritten and `dropUnreferenced` dropped anything. */
   readonly trimmed: string;
   /** Where the CSS came from in the plain stylesheet, when the target is mapped. */
-  readonly positions: Positions | undefined;
+  readonly mapping: Mapping | undefined;
   /** A plain stylesheet before the trim, its paths rewritten as the target's are, to measure the trim against. */
   readonly untrimmed: (() => string) | undefined;
 }
@@ -175,29 +184,27 @@ export class Engine {
     const order = targets
       .map((target, index) => ({ target, index }))
       .toSorted((a, b) => (rank.get(a.target.source) ?? rank.size) - (rank.get(b.target.source) ?? rank.size));
-    const outputs: { css: string; trimmed: string; positions: Positions | undefined; target: Target }[] = [];
+    const outputs: { tree: readonly Node[]; trimmed: string; target: Target }[] = [];
     const noted = new Map<Source, DroppedSelector[][]>();
     const removed = new Map<Source, RemovedSelector[]>();
 
     for (const { target } of order) {
       const { source } = target;
-      const sheet = stylesheetOf(source);
-      const positions = target.isMapped === true ? sheet?.positions() : undefined;
       const selectors: DroppedSelector[] = [];
       const removedHere = removed.get(source) ?? [];
       const onDrop: OnDrop | undefined =
         options.isNoting === true
           ? (selector, missing, resolved) => {
               selectors.push({ source: source.name, selector, missing });
-              removedHere.push({ source: source.name, selector: resolved, missing });
+              removedHere.push({ source: source.name, selector: resolved.text.trim(), missing });
             }
           : undefined;
       // oxlint-disable-next-line no-await-in-loop -- one target at a time, so a failure names the first that failed
-      const trimmed = await cssOf(source, classes.get(source)!, found, target.entry, onDrop, positions);
+      const tree = await cssOf(source, classes.get(source)!, found, target.entry, onDrop);
 
       noted.set(source, [...(noted.get(source) ?? []), selectors]);
       removed.set(source, removedHere);
-      outputs.push({ css: this.#rebased(target, trimmed, positions), trimmed, positions, target });
+      outputs.push({ tree: this.#rebasedTree(target, tree), trimmed: serialize(tree), target });
     }
 
     const isDropping = (options.isDropping ?? true) && this.kinds.size > 0;
@@ -205,27 +212,28 @@ export class Engine {
     const at = new Map(order.map(({ index }, position) => [index, position]));
     const read = options.read?.(targets.map((_, index) => outputs[at.get(index)!]!.trimmed)) ?? [];
     const unreferenced = isDropping
-      ? dropUnreferenced(
-          outputs.map(({ css }) => css),
+      ? dropUnreferencedIn(
+          outputs.map(({ tree }) => tree),
           new Set([...this.#used().usage.names, ...read]),
           this.keep.patterns,
           this.kinds,
-          outputs.map(({ positions }) => positions),
         )
-      : { sheets: outputs.map(({ css }) => css), dropped: [] };
+      : { trees: outputs.map(({ tree }) => tree), dropped: [] };
     const selectors = new Map([...noted].map(([source, lists]) => [source, mergeNoted(lists)]));
 
     return {
       outputs: targets.map((_, index) => {
         const position = at.get(index)!;
-        const { trimmed, positions, target } = outputs[position]!;
+        const { trimmed, target } = outputs[position]!;
         const sheet = stylesheetOf(target.source);
+        const tree = unreferenced.trees[position]!;
+        const written = target.isMapped === true && sheet !== undefined ? print(tree, sheet.text()) : undefined;
 
         return {
-          css: unreferenced.sheets[position]!,
+          css: written?.css ?? serialize(tree),
           trimmed,
-          positions,
-          untrimmed: sheet === undefined ? undefined : () => this.#rebased(target, sheet.untrimmed(), undefined),
+          mapping: written?.mapping,
+          untrimmed: sheet === undefined ? undefined : () => this.#rebased(target, sheet.untrimmed()),
         };
       }),
       selectors,
@@ -259,12 +267,16 @@ export class Engine {
     return { usage: this.#usage, classes: this.#classes!, found: this.#found! };
   }
 
-  #rebased(target: Target, css: string, positions: Positions | undefined): string {
+  #rebased(target: Target, css: string): string {
     const { rebase: paths } = target;
 
-    return paths === undefined
-      ? css
-      : rebase(css, paths.from, paths.to, positions?.pass(), this.host.paths, paths.reach);
+    return paths === undefined ? css : rebase(css, paths.from, paths.to, this.host.paths, paths.reach);
+  }
+
+  #rebasedTree(target: Target, nodes: readonly Node[]): readonly Node[] {
+    const { rebase: paths } = target;
+
+    return paths === undefined ? nodes : rebaseTree(nodes, paths.from, paths.to, this.host.paths, paths.reach);
   }
 }
 
@@ -303,31 +315,24 @@ async function cssOf(
   found: Found,
   entry: string | undefined,
   onDrop: OnDrop | undefined,
-  positions: Positions | undefined,
-): Promise<string> {
+): Promise<readonly Node[]> {
   const stylesheet = stylesheetOf(source);
   /* The class pass lists every name a selector it drops lacks, its elements,
      ids, and attributes too, which the pass after it would never see. */
   const missing = missingFinder(classes, found);
   const onClassDrop: OnDrop | undefined =
     onDrop && ((selector, _, resolved) => onDrop(selector, missing(resolved), resolved));
-  const css = await askAsync(source, () =>
-    stylesheet === undefined
-      ? source.css(classes, entry)
-      : stylesheet.cssFor(classes, found.inside, onClassDrop, positions?.pass()),
-  );
+  if (stylesheet !== undefined) {
+    const nodes = await askAsync(source, () => stylesheet.treeFor(classes, found.inside, onClassDrop));
+
+    return trimFound(nodes, found, onDrop, true);
+  }
+
+  const css = await askAsync(source, () => source.css(classes, entry));
 
   if (typeof css !== "string") {
     throw new Error(`${source.name}: its CSS is ${css === null ? "null" : typeof css}, not a string.`);
   }
 
-  const nodes = parseFile(source.name, css);
-
-  return serialize(
-    locate(
-      () => trimFound(nodes, found, onDrop, positions?.pass(), stylesheet !== undefined),
-      (at) => lineAt(css, at),
-      source.name,
-    ),
-  );
+  return trimFound(parseFile(source.name, css), found, onDrop, false);
 }

@@ -1462,7 +1462,8 @@ async function explainQuery(
     const kept: { selector: string; resolved: string; comment?: string }[] = [];
     const byComment = stylesheetOf(source)?.keptByComment() ?? [];
 
-    eachSelector(parse(css), (selector, resolved) => {
+    eachSelector(parse(css), (selector, full) => {
+      const resolved = full.text;
       const by = byComment.find((entry) => entry.selector === selector && entry.resolved === resolved);
 
       kept.push({ selector, resolved, ...(by && { comment: `${by.comment} at ${nameOf(source)}:${by.line}` }) });

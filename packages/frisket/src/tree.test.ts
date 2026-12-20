@@ -119,7 +119,7 @@ describe("purge", () => {
   it("reads a comment after a newline as a comment, not as the next prelude", () => {
     const css = "/*! banner */\n/*! notice */@layer theme{.card{color:red}}@layer components{.btn{color:blue}}";
 
-    expect(parse(css).map((node) => node.kind)).toEqual(["statement", "statement", "group", "group"]);
+    expect(parse(css).map((node) => node.kind)).toEqual(["comment", "comment", "group", "group"]);
     expect(purged(css, "btn")).toBe("/*! banner */\n/*! notice */@layer theme{}@layer components{.btn{color:blue}}");
   });
 
@@ -588,7 +588,7 @@ describe("rules nested a thousand deep", () => {
     expect(
       serialize(
         purgeReporting(parse(nested(".gone{color:red}")), new Set(["a"]), (selector, missing, full) =>
-          seen.push([selector, missing, full]),
+          seen.push([selector, missing, full.text]),
         ),
       ),
     ).toBe("");
@@ -616,7 +616,7 @@ describe("rules nested a thousand deep", () => {
 
     expect(serialize(purgeWithin(parse(css), new Set(["a"]), new Set()))).toBe(css);
     eachKeepComment(parse(css), {
-      kept: (selector, full, comment, at) => kept.push([selector, full, comment, at]),
+      kept: (selector, full, comment, at) => kept.push([selector, full.text, comment, at]),
       unmatched: () => undefined,
     });
     expect(kept).toEqual([[".gone", resolved, "/* frisket keep */", 3000]]);
@@ -627,7 +627,7 @@ describe("rules nested a thousand deep", () => {
     const seen: string[] = [];
     const start = performance.now();
 
-    eachSelector(parse(nested(".gone{color:red}")), (_, full) => seen.push(full));
+    eachSelector(parse(nested(".gone{color:red}")), (_, full) => seen.push(full.text));
     expect(seen).toHaveLength(1001);
     expect(seen.at(-1)).toBe(resolved);
     expect(performance.now() - start).toBeLessThan(5000);
@@ -674,45 +674,48 @@ describe("a stylesheet nested more than a thousand levels deep", () => {
 });
 
 describe("a nested selector longer than a million characters with its parents written in", () => {
-  const TOO_LONG = "a nested selector, with its parents written in, passes 1,000,000 characters";
-  // Each level doubles the selectors under it: the 18th level's pass the limit.
+  // Each level doubles the selectors under it: written in, the 30th level's would take billions of characters.
   const lists = (levels: number, inner = "color:red") => `${".a,.b{\n".repeat(levels)}${inner}${"}".repeat(levels)}`;
 
-  it("trims selector lists nested 17 levels deep", () => {
-    expect(purged(lists(17), "a", "b")).toBe(lists(17));
-  });
-
-  it.each([18, 30])(
-    "fails to trim selector lists nested %i levels deep, naming the line of the 18th",
+  it.each([17, 30])(
+    "trims selector lists nested %i levels deep",
     (levels) => {
-      expect(() => purged(lists(levels), "a")).toThrow(`line 18: ${TOO_LONG}`);
+      expect(purged(lists(levels), "a", "b")).toBe(lists(levels));
+      expect(purged(lists(levels, "color:red;.c{color:blue}"), "a", "b")).toBe(lists(levels, "color:red;"));
     },
     5000,
   );
 
-  it("fails to report them, naming the line", () => {
-    expect(() => purgeReporting(parse(lists(30)), new Set(), () => undefined)).toThrow(`line 18: ${TOO_LONG}`);
+  it("reports them", () => {
+    const seen: string[] = [];
+
+    expect(serialize(purgeReporting(parse(lists(30)), new Set(), (selector) => seen.push(selector)))).toBe("");
+    expect(seen).toHaveLength(60);
   }, 5000);
 
-  it("fails to resolve each selector in them", () => {
-    expect(() => eachSelector(parse(lists(30)), () => undefined)).toThrow(TOO_LONG);
+  it("resolves each selector in them", () => {
+    let count = 0;
+
+    eachSelector(parse(lists(30)), () => count++);
+    expect(count).toBe(60);
   }, 5000);
 
-  it("fails to tell what a keep comment keeps in them", () => {
-    const visitor = { kept: () => undefined, unmatched: () => undefined };
+  it("tells what a keep comment keeps in them", () => {
+    const kept: string[] = [];
+    const visitor = { kept: (selector: string) => kept.push(selector), unmatched: () => undefined };
 
-    expect(() => eachKeepComment(parse(`/* frisket keep */\n${lists(30)}`), visitor)).toThrow(TOO_LONG);
-    expect(() => eachKeepComment(parse(lists(30, "/* frisket keep */.c{color:red}")), visitor)).toThrow(TOO_LONG);
+    eachKeepComment(parse(lists(30, "/* frisket keep */.c{color:red}")), visitor);
+    expect(kept).toEqual([".c"]);
   }, 5000);
 
-  // `:is(.a)` and a space before the selector, or `:is(.a)` in place of each `&`, make a million characters.
+  // `:is(.a)` and a space before the selector, or `:is(.a)` in place of each `&`, made a million characters.
   it.each([
     ["after its parent", ".b".padEnd(999_992, "b")],
     ["in place of &", "&.b".padEnd(999_994, "b")],
     ["after its parent, past an escaped &", String.raw`.b\&`.padEnd(999_992, "b")],
     ["in place of each &", `&.b${"&".repeat(10)}`.padEnd(999_934, "b")],
-  ])("trims a selector a million characters long with its parent written %s, and fails past it", (_, selector) => {
+  ])("trims a selector a million characters long or longer with its parent written %s", (_, selector) => {
     expect(purged(`.a{${selector}{color:red}}`, "a")).toBe("");
-    expect(() => purged(`.a{${selector}b{color:red}}`, "a")).toThrow(`line 1: ${TOO_LONG}`);
+    expect(purged(`.a{${selector}b{color:red}}`, "a")).toBe("");
   });
 });

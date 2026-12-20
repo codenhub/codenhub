@@ -3,14 +3,17 @@
    `compose`, with that class for `&` (packages/frisket/docs/internal/design.md#compose). */
 import { askAsync } from "./claims.ts";
 import { type Source, stylesheetOf } from "./core/stylesheet.ts";
-import type { Edits } from "./positions.ts";
 import {
   classSelector,
   IDENT,
+  isBlock,
+  type Mapping,
   nestScope,
   nestSelectors,
   type Node,
   parse,
+  parseAt,
+  print,
   serialize,
   splitTop,
   unescapeIdent,
@@ -32,7 +35,6 @@ interface ComposeOptions {
   /** Named in messages, as the project wrote it. */
   file: string;
   sources: readonly Source[];
-  edits?: Edits;
   /**
    * The rules `source` gives the class `name`, with their relative paths rewritten to read from the
    * stylesheet expanded; `source` is `undefined` for the stylesheet's own, which stay in their file.
@@ -52,11 +54,18 @@ interface ComposeOptions {
   asWritten?: string;
 }
 
-/** A stylesheet expanded: its rules, then the composed classes written under a variant, and the classes it composes. */
+/**
+ * A stylesheet expanded: its rules, then the composed classes written under a variant, and the
+ * classes it composes. `nodes` and `formNodes` are the same as trees, each node read from the
+ * stylesheet where it stands and each it was given where its rule or `@compose` stands, or none
+ * when the stylesheet holds no `@compose`.
+ */
 export interface Expanded {
   css: string;
   forms: string;
   composed: string[];
+  nodes?: Node[];
+  formNodes?: Node[];
 }
 
 interface Composed {
@@ -102,10 +111,17 @@ export async function expandCompose(css: string, options: ComposeOptions): Promi
   return rules + forms;
 }
 
+/** As {@link expandCompose}, with where each offset of the expansion comes from in `css`. */
+export async function expandMapped(css: string, options: ComposeOptions): Promise<{ css: string; mapping: Mapping }> {
+  const { nodes, formNodes = [] } = await expandParts(css, options);
+
+  return print([...(nodes ?? parse(css)), ...formNodes], css);
+}
+
 /** As {@link expandCompose}, with the composed classes under a variant apart, and the classes composed. */
 export async function expandParts(
   css: string,
-  { file, sources, edits, rebase, under, refuse, asWritten }: ComposeOptions,
+  { file, sources, rebase, under, refuse, asWritten }: ComposeOptions,
 ): Promise<Expanded> {
   const inert = blankInert(css);
   const directives = [...inert.matchAll(DIRECTIVE)].map((match) => match.index);
@@ -123,18 +139,14 @@ export async function expandParts(
   const composed = new Map<string, Composed>();
   const handled = new Set<number>();
   const byNode = new Map<Node, Composed>();
-  let offset = 0;
 
   for (const node of nodes) {
-    const start = offset;
-
-    offset += serialize([node]).length;
-    if (node.kind !== "block" || !node.isRule) {
+    if (node.kind !== "rule") {
       continue;
     }
 
-    const bodyStart = start + node.prelude.length + 1;
-    const parts = splitTop(node.body, ";");
+    const bodyStart = node.open + 1;
+    const parts = splitTop(serialize(node.children), ";");
     const names: string[] = [];
     let first: number | undefined;
     let at = bodyStart;
@@ -275,10 +287,9 @@ export async function expandParts(
     // That rule is at the top level, so the rules before and after it are in the nodes before and after it.
     const at = nodes.findIndex(
       (node) =>
-        node.kind === "block" &&
-        node.isRule &&
+        node.kind === "rule" &&
         unescapeIdent(ONE_CLASS.exec(node.prelude.trim())?.[1] ?? "") === name &&
-        hasCompose(node.body),
+        hasCompose(serialize(node.children)),
     );
     const around = (part: readonly Node[]): string => {
       const rules = rulesNaming(part, name);
@@ -400,16 +411,14 @@ export async function expandParts(
   };
 
   let written = "";
+  const writtenNodes: Node[] = [];
 
-  offset = 0;
   for (const node of nodes) {
     const own = byNode.get(node);
-    const text = serialize([node]);
-    const start = offset;
 
-    offset += text.length;
     if (own === undefined) {
-      written += text;
+      written += serialize([node]);
+      writtenNodes.push(node);
       continue;
     }
 
@@ -417,17 +426,19 @@ export async function expandParts(
     const whitespace = /^\s*/.exec(prelude)![0];
     // oxlint-disable-next-line no-await-in-loop -- in the stylesheet's order, so a failure names the first rule that failed
     const rules = await listRules(own, [unescapeIdent(ONE_CLASS.exec(own.selector)![1]!)]);
-    const before = written.length;
+    let text = `${whitespace}${withSubject(rules, own.selector)}`;
 
-    written += `${whitespace}${withSubject(rules, own.selector)}`;
     if (own.rest.trim() !== "") {
-      written += `${prelude.slice(whitespace.length)}{${own.rest}}`;
+      text += `${prelude.slice(whitespace.length)}{${own.rest}}`;
     }
-    edits?.replace(start, text.length, written.length - before, start + whitespace.length);
+    written += text;
+    // Each node of the rule's expansion comes from where its selector stands.
+    writtenNodes.push(...parseAt(text, node.start + whitespace.length));
   }
 
   // After every rule of the stylesheet, by the order of the variants, so `lg:` comes after `md:`.
   let forms = "";
+  const formNodes: Node[] = [];
 
   for (const variant of under === undefined ? [] : Object.keys(variants.table)) {
     for (const [name, own] of composed) {
@@ -459,12 +470,12 @@ export async function expandParts(
         refuse(candidate, at(own.at, message));
         continue;
       }
-      edits?.replace(css.length, 0, copy.length, own.at);
+      formNodes.push(...parseAt(copy, own.at));
       forms += copy;
     }
   }
 
-  return { css: written, forms, composed: [...composed.keys()] };
+  return { css: written, forms, composed: [...composed.keys()], nodes: writtenNodes, formNodes };
 }
 
 // The classes of a rule that compose together: each class of a source's set, by class, and the stylesheet's own set.
@@ -543,10 +554,9 @@ function copiedFor(
     }
     // A selector that holds neither the name nor an escape cannot name the class, so a large file is read quickly.
     if (
-      node.kind !== "block" ||
-      !node.isRule ||
+      node.kind !== "rule" ||
       (!scoped.has(name) && !node.prelude.includes(name) && !node.prelude.includes("\\")) ||
-      hasCompose(node.body)
+      hasCompose(serialize(node.children))
     ) {
       return [];
     }
@@ -577,10 +587,9 @@ function lastCopies(css: string): string {
       if (node.kind === "group" && node.children.length > 0) {
         collect(node.children, [...around, node.prelude.trim()]);
       } else {
-        const text =
-          node.kind === "statement"
-            ? [node.text.trim()]
-            : [node.prelude.trim(), node.kind === "block" ? node.body : ""];
+        const text = !isBlock(node)
+          ? [node.text.trim()]
+          : [node.prelude.trim(), node.kind === "group" ? "" : serialize(node.children)];
 
         keys.push(JSON.stringify([...around, node.kind, ...text]));
       }
@@ -611,9 +620,7 @@ function lastCopies(css: string): string {
       }
 
       // An at-rule left with whitespace and comments alone goes too.
-      return children.some((child) => child.kind !== "statement" || !BLANK.test(child.text))
-        ? [{ ...node, children }]
-        : [];
+      return children.some((child) => isBlock(child) || !BLANK.test(child.text)) ? [{ ...node, children }] : [];
     });
 
   return serialize(kept(nodes));
@@ -631,9 +638,7 @@ function withSubject(css: string, selector: string): string {
         return { ...node, prelude, children: rewrite(node.children) };
       }
 
-      return node.kind === "block" && node.isRule
-        ? { ...node, prelude: replaceAmpersand(node.prelude, selector) }
-        : node;
+      return node.kind === "rule" ? { ...node, prelude: replaceAmpersand(node.prelude, selector) } : node;
     });
 
   return serialize(rewrite(parse(css)));

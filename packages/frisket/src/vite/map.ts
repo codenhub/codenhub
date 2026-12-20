@@ -1,5 +1,4 @@
-import { type Positions, positionsIn } from "../positions.ts";
-import { type Node, parse } from "../tree.ts";
+import { headOf, isBlock, type Mapping, type Node, parse, positionsIn } from "../syntax/index.ts";
 
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -19,7 +18,7 @@ function vlq(value: number): string {
 }
 
 /** Map the starts Vite's CSS processing can carry forward, including declarations after rewritten URLs. */
-export function sourceMap(css: string, file: string, positions: Positions) {
+export function sourceMap(css: string, file: string, mapping: Mapping) {
   const generated = positionsIn(css);
   let line = 0;
   let column = 0;
@@ -29,7 +28,7 @@ export function sourceMap(css: string, file: string, positions: Positions) {
 
   const add = (offset: number) => {
     const next = generated(offset);
-    const original = positions.original(offset);
+    const original = mapping.original(offset);
 
     if (next.line !== line) {
       mappings += ";".repeat(next.line - line);
@@ -45,25 +44,22 @@ export function sourceMap(css: string, file: string, positions: Positions) {
     originalLine = original.line;
     originalColumn = original.column;
   };
-  const visit = (nodes: readonly Node[], start: number): number => {
-    let offset = start;
+  // Every node, in the order of the text; nested a thousand deep, so without recursion.
+  const pending: Node[] = parse(css).toReversed();
 
-    for (const node of nodes) {
-      const head = node.kind === "statement" ? node.text : node.prelude;
-      const space = head.length - head.trimStart().length;
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    const head = headOf(node);
+    const space = head.length - head.trimStart().length;
 
-      if (space < head.length) {
-        add(offset + space);
-      }
-      offset += head.length;
-      if (node.kind !== "statement") {
-        offset = visit(node.kind === "group" ? node.children : parse(node.body), offset + 1) + 1;
+    if (space < head.length) {
+      add(node.start + space);
+    }
+    if (isBlock(node)) {
+      for (let index = node.children.length - 1; index >= 0; index--) {
+        pending.push(node.children[index]!);
       }
     }
+  }
 
-    return offset;
-  };
-
-  visit(parse(css), 0);
-  return { version: 3, sources: [file.replaceAll("\\", "/")], sourcesContent: [positions.text], names: [], mappings };
+  return { version: 3, sources: [file.replaceAll("\\", "/")], sourcesContent: [mapping.text], names: [], mappings };
 }

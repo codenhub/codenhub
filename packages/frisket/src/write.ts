@@ -1,4 +1,4 @@
-import { classSelector, type Node, parse, splitTop } from "./tree.ts";
+import { classSelector, isBlock, type Node, parse, serialize, splitTop } from "./tree.ts";
 
 /** A rule to write into a layer, and the sort key that places it among the layer's own rules. */
 export interface KeyedRule {
@@ -122,7 +122,7 @@ const IDENT_CHAR = /[\w\-\\\u{80}-\u{10ffff}]/u;
 function writeUnder(nodes: readonly Node[], under: Under): string {
   return nodes
     .map((node) => {
-      if (node.kind === "statement") {
+      if (!isBlock(node)) {
         if (isBlank(node.text)) {
           return "";
         }
@@ -132,7 +132,7 @@ function writeUnder(nodes: readonly Node[], under: Under): string {
       if (node.kind === "group") {
         return `${node.prelude.trim()}{${writeUnder(node.children, under)}}`;
       }
-      if (!node.isRule) {
+      if (node.kind === "at-rule") {
         throw new RangeError(`${under.candidate} cannot be written from ${node.prelude.trim()}, which holds no rules.`);
       }
 
@@ -144,7 +144,7 @@ function writeUnder(nodes: readonly Node[], under: Under): string {
         /([^{}]*)\$s([^{]*)|\$b/g,
         (_match, prefix: string | undefined, suffix: string | undefined) =>
           suffix === undefined
-            ? node.body
+            ? serialize(node.children)
             : selectors.map((selector) => `${prefix}${withSuffix(selector, suffix)}`).join(","),
       );
     })

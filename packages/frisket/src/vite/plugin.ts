@@ -5,7 +5,7 @@ import path from "node:path";
 import { ignoreFilesAbove, isInside } from "@codenhub/file-scanner";
 import type { Alias, AliasOptions, HtmlTagDescriptor, Logger, Plugin, ViteDevServer } from "vite";
 
-import { expandCompose, hasCompose } from "../compose.ts";
+import { expandCompose, expandMapped, hasCompose } from "../compose.ts";
 import { loadConfigSync } from "../config.ts";
 import { splitContent } from "../content.ts";
 import { Engine } from "../core/engine.ts";
@@ -13,7 +13,6 @@ import { CSS_REQUEST } from "../core/files.ts";
 import { NODE_HOST, realPathOf } from "../host.ts";
 import { readOptions } from "../plugins/options.ts";
 import { type FileEvent, globBase, ProjectScan, projectStylesheets, type Walked } from "../plugins/scan.ts";
-import { Edits, Positions } from "../positions.ts";
 import { fileOf, NODE_PATHS } from "../rebase.ts";
 import { keptLine } from "../savings.ts";
 import { type Config, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
@@ -449,7 +448,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
 
           return {
             code: trimmed.css,
-            map: trimmed.positions ? sourceMap(trimmed.css, file, trimmed.positions) : null,
+            map: trimmed.mapping ? sourceMap(trimmed.css, file, trimmed.mapping) : null,
           };
         } catch (error) {
           throw pluginError(error instanceof Error ? error.message : String(error), error);
@@ -475,21 +474,23 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
           : `__VITE_ASSET__${this.emitFile({ type: "asset", name: path.basename(target), source: fs.readFileSync(target) })}__`;
 
       try {
-        const edits = maps ? new Edits() : undefined;
         const shown = started().classes();
-        const expanded = await expandCompose(code, {
+        const options = {
           file: root.vite === "" ? file : path.relative(root.vite, file),
           sources,
-          edits,
-          rebase: (rules, source) => resolveUrls(rebase(rules, source), path.dirname(file), assetUrl),
-          under: (candidate) => shown.has(candidate),
+          rebase: (rules: string, source: Source | undefined) =>
+            resolveUrls(rebase(rules, source), path.dirname(file), assetUrl),
+          under: (candidate: string) => shown.has(candidate),
           asWritten: textAsWritten.get(id),
-        });
-
-        return {
-          code: expanded,
-          map: edits ? sourceMap(expanded, file, new Positions(code, edits)) : null,
         };
+
+        if (!maps) {
+          return { code: await expandCompose(code, options), map: null };
+        }
+
+        const expanded = await expandMapped(code, options);
+
+        return { code: expanded.css, map: sourceMap(expanded.css, file, expanded.mapping) };
       } catch (error) {
         throw pluginError(error instanceof Error ? error.message : String(error), error);
       }
