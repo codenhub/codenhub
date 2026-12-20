@@ -29,10 +29,10 @@ describe("parseKeep", () => {
 });
 
 describe("buildConfig", () => {
-  it("passes the stylesheet as one source named app.css, with keep and dropUnreferenced", () => {
+  it("passes the stylesheet as one stylesheet named app.css, with keep and dropUnreferenced", () => {
     const config = buildConfig({ ...STATE, keep: ".show\n/^modal-/", dropUnreferenced: false });
 
-    expect(config.sources.map(({ name }) => name)).toEqual([STYLESHEET_PATH]);
+    expect(config.stylesheets?.map(({ name }) => name)).toEqual([STYLESHEET_PATH]);
     expect(config.keep).toEqual([".show", /^modal-/]);
     expect(config.dropUnreferenced).toBe(false);
   });

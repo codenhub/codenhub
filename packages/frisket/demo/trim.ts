@@ -53,11 +53,9 @@ export function parseKeep(text: string): (string | RegExp)[] {
   });
 }
 
-// API: frisket 0.8 renames `sources` to `stylesheets` for the stylesheets to trim, and makes
-// `dropUnreferenced` default to true. Rename the key here; `dropUnreferenced` is always passed.
 export function buildConfig(state: PlaygroundState): Config {
   return {
-    sources: [css(STYLESHEET_PATH, { text: state.css })],
+    stylesheets: [css(STYLESHEET_PATH, { text: state.css })],
     keep: parseKeep(state.keep),
     dropUnreferenced: state.dropUnreferenced,
   };

@@ -12,7 +12,7 @@ export default defineConfig({
     /* The page's own styles go through frisket too: `@codenhub/styles/native`
        is replaced with the rules the page's classes use, and the icons arrive
        through `virtual:icons.css`. */
-    frisket({ sources: [styles(), icons({ families: [lucide], defaultPrefix: "lucide" })] }),
+    frisket({ presets: [styles(), icons({ families: [lucide], defaultPrefix: "lucide" })] }),
   ],
   worker: {
     format: "es",
