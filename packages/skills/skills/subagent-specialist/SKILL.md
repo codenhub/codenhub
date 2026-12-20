@@ -1,6 +1,6 @@
 ---
 name: subagent-specialist
-description: Coordinates work delegated to subagents, from deciding what to delegate through briefing, review, and integration. Use when a task splits into independent pieces, when several small fixes, type errors, or mechanical edits need doing, when a fully specified, isolated feature or module can be built separately, when exploring or gathering information across a large codebase, when a second review would help, or when the user mentions delegating, subagents, parallelizing, fanning out, or workers.
+description: Coordinates work delegated to subagents. Use when a task splits into independent pieces, when several small fixes, type errors, or mechanical edits need doing, when a fully specified, isolated feature or module can be built separately, when exploring or gathering information across a large codebase, when a second review would help, or when the user mentions delegating, subagents, parallelizing, fanning out, or workers.
 ---
 
 # Subagent Specialist

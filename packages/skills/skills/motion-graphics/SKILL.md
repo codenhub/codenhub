@@ -1,6 +1,6 @@
 ---
 name: motion-graphics
-description: Creates motion graphics and animated videos built with web technology, such as explainers, product promos, animated social posts, kinetic typography, title cards, lower thirds, logo animations, and animated charts, with or without narration, sound effects, and music, rendered to MP4, WebM, GIF, or image sequences. Use when asked to make, storyboard, animate, time, render, or review a video or animation meant to be watched as video, or to add a voiceover, sound effects, music, or captions to one. Not for transitions or micro-interactions inside an app or website.
+description: Creates motion graphics and animated videos built with web technology, such as explainers, product promos, kinetic typography, and logo animations, rendered to MP4 or GIF. Use when asked to make, storyboard, animate, time, render, or review a video or animation meant to be watched as video, or to add a voiceover, sound effects, music, or captions to one. Not for transitions or micro-interactions inside an app or website.
 ---
 
 # Motion Graphics

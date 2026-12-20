@@ -1,6 +1,6 @@
 ---
 name: babysit-pr
-description: Sees a GitHub pull request through CI and code review until it is ready to merge, fixing failing checks and answering review comments from people and AI reviewers, then replying to and resolving their threads. Use when asked to monitor, watch, babysit, or shepherd a PR, fix its failing CI or checks, address its review comments, or reply to or resolve its review threads, and after opening a pull request as part of a task the user asked to see through to merge.
+description: Sees a GitHub pull request through CI and code review until it is ready to merge. Use when asked to monitor, watch, babysit, or shepherd a PR, fix its failing CI or checks, address its review comments from people or AI reviewers, or reply to or resolve its review threads, and after opening a pull request as part of a task the user asked to see through to merge.
 ---
 
 # Babysit PR

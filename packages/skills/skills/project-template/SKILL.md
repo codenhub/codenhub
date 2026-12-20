@@ -1,6 +1,6 @@
 ---
 name: project-template
-description: Creates projects from the shared project template (codenhub/template), a stack-neutral core of docs-first guidelines, agent instructions, git hooks, and CI with a profile per stack, compares existing projects with it, and migrates projects off its earlier `.template/manifest.json` design. Use when starting a new project or repository from the template, when asked to sync, update, compare, or audit a project against the template, to adopt the template in an existing project, or to remove a project's template manifest, markers, or conformance check. Not for unrelated work in a project that happens to come from the template.
+description: Creates projects from the shared project template (codenhub/template) and compares existing projects with it. Use when starting a new project or repository from the template, when asked to sync, update, compare, or audit a project against the template, to adopt the template in an existing project, or to remove a project's template manifest (`.template/manifest.json`), markers, or conformance check. Not for unrelated work in a project that happens to come from the template.
 ---
 
 # Project Template

@@ -1,6 +1,6 @@
 ---
 name: playful-tone
-description: Gives docs, READMEs, notes, changelogs, pull request descriptions, and other public text a relaxed, funny tone in any language, with real humor (dry, dark, dad jokes, a tired senior's asides) that leaves every fact intact. Load it only when the user asks for a playful, humorous, or lighter tone, or agrees to one when offered; a tone the user did not choose is worse than none. When such text is being written and no tone was set, it may be offered once per task instead of loaded.
+description: Gives docs, READMEs, notes, changelogs, pull request descriptions, and other public text a relaxed, funny tone in any language, with dry, dark, or dad jokes that leave every fact intact. Load it only when the user asks for a playful, humorous, or lighter tone, or agrees to one when offered. When such text is being written and no tone was set, it may be offered once per task instead of loaded.
 ---
 
 # Playful Tone

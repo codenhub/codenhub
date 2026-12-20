@@ -1,6 +1,6 @@
 ---
 name: ponytail-review
-description: Reviews code for over-engineering, finding what to delete, inline, or replace with the standard library or platform, and ledgers deferred work and shortcuts. Use when the user asks to review a diff or pull request for over-engineering or complexity, audit a codebase for bloat, asks what can be deleted or simplified, or wants the list of TODOs, shortcuts, skipped features, or technical debt. Not for correctness, security, or performance review.
+description: Reviews code for over-engineering and bloat. Use when the user asks to review a diff or pull request for over-engineering or complexity, audit a codebase for bloat, asks what can be deleted, inlined, simplified, or replaced with the standard library or platform, or wants the list of TODOs, shortcuts, skipped features, or technical debt. Not for correctness, security, or performance review.
 ---
 
 # Ponytail Review

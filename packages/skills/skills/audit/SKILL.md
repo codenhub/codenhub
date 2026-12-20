@@ -1,6 +1,6 @@
 ---
 name: audit
-description: Audits and reviews code, packages, pull requests, and diffs for defects, vulnerabilities, API and contract problems, wrong design decisions, and readiness to merge, publish, or release, and classifies every finding the same way. Use when asked to audit or review something, to check whether it is ready, safe, or good enough to ship, to find bugs, issues, gaps, or vulnerabilities, or to write pull request review comments. Not for over-engineering or bloat reviews, or for auditing agent skills or AGENTS.md files.
+description: Audits code, packages, pull requests, and diffs for defects, vulnerabilities, API and contract problems, and wrong design decisions. Use when asked to audit or review something, to check whether it is ready, safe, or good enough to merge, publish, release, or ship, to find bugs, issues, gaps, or vulnerabilities, or to write pull request review comments. Not for over-engineering or bloat reviews, or for auditing agent skills or AGENTS.md files.
 metadata:
   short-description: Audit code and classify findings consistently
 ---
