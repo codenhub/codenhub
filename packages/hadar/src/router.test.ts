@@ -4945,17 +4945,28 @@ describe("queries with many keys", () => {
   });
 
   it("builds an href that keeps every unknown key without parsing the query once per key", () => {
-    const tree = [
-      route("/", {
-        search: (query) => ({ ...Object.fromEntries(query), page: Number(query.get("page") ?? "1") }),
-      }),
-    ] as const;
-    const router = createRouter({ routes: tree });
-    const values = Object.fromEntries(Array.from({ length: KEYS }, (_, index) => [`k${index}`, String(index)]));
-    const start = performance.now();
-    const href = router.href("/", { search: { ...values, page: 1 } });
-    expect(performance.now() - start).toBeLessThan(BOUND_MS);
-    expect(href).toBe(`/?${manyKeys()}`);
+    // Counts the route's search function runs instead of timing them, so a slow machine cannot fail it: a
+    // parse per key runs it once more for each key added, while one pass over the query runs it as often at
+    // any size.
+    const parses = (keys: number): { calls: number; href: string } => {
+      let calls = 0;
+      const tree = [
+        route("/", {
+          search: (query) => {
+            calls += 1;
+            return { ...Object.fromEntries(query), page: Number(query.get("page") ?? "1") };
+          },
+        }),
+      ] as const;
+      const router = createRouter({ routes: tree });
+      const values = Object.fromEntries(Array.from({ length: keys }, (_, index) => [`k${index}`, String(index)]));
+      const href = router.href("/", { search: { ...values, page: 1 } });
+      return { calls, href };
+    };
+    const few = parses(10);
+    const many = parses(1_000);
+    expect(many.calls).toBe(few.calls);
+    expect(many.href).toBe(`/?${Array.from({ length: 1_000 }, (_, index) => `k${index}=${index}`).join("&")}`);
   });
 });
 
