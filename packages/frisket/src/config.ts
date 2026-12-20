@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 import { checkConfig } from "./claims.ts";
 import { realPathOf } from "./host.ts";
-import { type CheckedConfig, listedStylesheets } from "./source.ts";
+import { type CheckedConfig, type Config, listedStylesheets } from "./source.ts";
 
 /* A TypeScript config loads through Node.js's type stripping, on by default from Node.js 23.6. */
 export const CONFIG_FILES = ["frisket.config.js", "frisket.config.mjs", "frisket.config.ts", "frisket.config.mts"];
@@ -15,8 +15,9 @@ export const CONFIG_FILES = ["frisket.config.js", "frisket.config.mjs", "frisket
    exports what the plugins take, and is checked here, so a mistake in it reads
    as one rather than as a call to a missing method. A plugin delivers each
    stylesheet a page imports on its own, so it takes one config: a list, which
-   only the command builds, is refused. */
-export async function loadConfig(given: string | undefined, cwd: string, other: string): Promise<CheckedConfig> {
+   only the command builds, is refused. The config is returned as written, for
+   the plugin to check as it checks one passed to it. */
+export async function loadConfig(given: string | undefined, cwd: string, other: string): Promise<Config> {
   const { file, label } = configFileOf(given, cwd, other);
   const config = await importConfig(file, label, SHAPE);
 
@@ -26,14 +27,16 @@ export async function loadConfig(given: string | undefined, cwd: string, other: 
     );
   }
 
-  return checkConfig(config, label, SHAPE, listedStylesheets, true);
+  checkConfig(config, label, SHAPE, listedStylesheets, true);
+
+  return config as Config;
 }
 
 /**
  * `loadConfig` for a plugin that must have its config before it returns, as Vite's: the file is
  * read as `require()` reads it, which a config that awaits at its top level cannot be.
  */
-export function loadConfigSync(cwd: string, other: string): CheckedConfig {
+export function loadConfigSync(cwd: string, other: string): Config {
   const { file, label } = configFileOf(undefined, cwd, other);
   let config: unknown;
 
@@ -58,7 +61,9 @@ export function loadConfigSync(cwd: string, other: string): CheckedConfig {
     );
   }
 
-  return checkConfig(config, label, SHAPE, listedStylesheets, true);
+  checkConfig(config, label, SHAPE, listedStylesheets, true);
+
+  return config as Config;
 }
 
 /** One config of the file, checked, with its name for messages. */
@@ -145,8 +150,8 @@ export async function loadConfigs(given: string | undefined, cwd: string, other:
   return { entries, isList: true, file, label };
 }
 
-const SHAPE = "export default { sources: [...] }";
-const LIST_SHAPE = 'export default [{ sources: [...], output: "..." }, ...]';
+const SHAPE = "export default { stylesheets: [...] }";
+const LIST_SHAPE = 'export default [{ stylesheets: [...], output: "..." }, ...]';
 
 async function importConfig(file: string, label: string, shape: string): Promise<object> {
   let config: unknown;
@@ -176,7 +181,7 @@ export function configFileOf(given: string | undefined, cwd: string, other: stri
 
     if (name === undefined) {
       throw new Error(
-        `no ${CONFIG_FILES.slice(0, -1).join(", ")}, or ${CONFIG_FILES.at(-1)} in ${cwd}; write one that lists the sources, ${other}.`,
+        `no ${CONFIG_FILES.slice(0, -1).join(", ")}, or ${CONFIG_FILES.at(-1)} in ${cwd}; write one that lists the stylesheets, ${other}.`,
       );
     }
     file = path.join(cwd, name);

@@ -83,13 +83,13 @@ const USAGE = `Usage: ${BIN} build [<stylesheet.css> ...] [--content <glob> ...]
        ${BIN} why <query> [<stylesheet.css> ...] [--content <glob> ...] [options]
        ${BIN} check [<stylesheet.css> ...] --pages <glob> [--content <glob> ...] [options]
 
-build writes one stylesheet from the sources a config file lists, and the
-stylesheets the command names, holding only the classes the project's files
-name. With a stylesheet named, the config is optional, and so are its sources:
-with none, --bundle trims each stylesheet of the project the one named imports.
-With no stylesheet named and no sources, it builds each stylesheet the
-project's pages link, into the folder --output names, at its path in the
-project. A config file that exports a list of configs writes one stylesheet
+build writes one stylesheet from the presets and stylesheets a config file
+lists, and the stylesheets the command names, holding only the classes the
+project's files name. With a stylesheet named, the config is optional, and so
+are its stylesheets: with none, --bundle trims each stylesheet of the project
+the one named imports. With no stylesheet named and nothing in stylesheets or
+presets, it builds each stylesheet the project's pages link, into the folder
+--output names, at its path in the project. A config file that exports a list of configs writes one stylesheet
 for each, to its own output.
 
 why reads the same inputs and writes nothing. It says where the project shows
@@ -139,7 +139,7 @@ interface CommandOptions {
   query: Query | undefined;
   /** `--pages`, the built pages `check` reads. */
   pages: string[];
-  /** The stylesheets the command names, trimmed after the config's sources. */
+  /** The stylesheets the command names, trimmed after the config's stylesheets. */
   stylesheets: string[];
   content: string[];
   /** `--output`, which takes the place of the config's `output`. */
@@ -381,7 +381,7 @@ async function within<T>(entry: Entry, step: () => Promise<T>): Promise<T> {
 interface Configs {
   /** Each config, or none when the stylesheets to build are those the project's pages link. */
   readonly entries: readonly Entry[];
-  /** With no stylesheet named and no sources, the config whose stylesheets the pages link, and its name in messages. */
+  /** With no stylesheet named and nothing in stylesheets or presets, the config whose stylesheets the pages link, and its name in messages. */
   readonly linked?: { readonly config: CheckedConfig; readonly label: string | undefined };
   readonly file: string | undefined;
   readonly label: string | undefined;
@@ -424,7 +424,7 @@ async function configsOf(options: CommandOptions, io: CliIo): Promise<Configs> {
 
     if (options.stylesheets.length > 0) {
       throw new Error(
-        `${list} ${options.stylesheets[0]!} belongs to no one config; list it in the sources of the config it is for.`,
+        `${list} ${options.stylesheets[0]!} belongs to no one config; list it in the stylesheets of the config it is for.`,
       );
     }
     for (const [flag, value] of [
@@ -493,7 +493,7 @@ async function entriesOf(configs: Configs, options: CommandOptions, io: CliIo): 
   }
   if (found.length === 0) {
     throw new Error(
-      `${label === undefined ? "no stylesheet is named" : `${label} lists no sources`}, and no page of the project links one of its stylesheets; name the stylesheet to build, as in ${BIN} build src/app.css --bundle, which trims each stylesheet it imports too.`,
+      `${label === undefined ? "no stylesheet is named" : `${label} lists no stylesheets or presets`}, and no page of the project links one of its stylesheets; name the stylesheet to build, as in ${BIN} build src/app.css --bundle, which trims each stylesheet it imports too.`,
     );
   }
   if (folder === undefined && options.command === "build") {
@@ -522,7 +522,7 @@ async function entriesOf(configs: Configs, options: CommandOptions, io: CliIo): 
   };
 }
 
-/* A config that lists no sources trims the stylesheets named, and, when it
+/* A config that lists no stylesheets or presets trims the stylesheets named, and, when it
    bundles, each of the project's own that they import, as the plugins do. */
 function unsourced(config: CheckedConfig, stylesheets: readonly Source[]): CheckedConfig {
   const reached =
@@ -762,8 +762,8 @@ export interface BuildOptions {
   readonly files?: readonly BuildFile[];
   /**
    * The folder `content`, `files`, and `output` are relative to, with the configuration's
-   * `content`, `output`, and each path in its `sources`. A `css(file)` source still reads its file
-   * from the working directory. Defaults to the working directory.
+   * `content`, `output`, and each path in its `stylesheets`. A `css(file)` source still reads its
+   * file from the working directory. Defaults to the working directory.
    */
   readonly cwd?: string;
   /**
@@ -806,11 +806,11 @@ export interface BuildResult {
 /**
  * Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and
  * returns it rather than writing it, with what it removed: the head comment `/*! frisket *\/`, then
- * each source's CSS in the configuration's order, a listed stylesheet another imports written where
- * that import was. It writes no file, the report included. It fails as the command does, on a
- * `content` entry that matches no file or a file it cannot read.
+ * each preset's CSS, then each stylesheet's, in the configuration's order, a listed stylesheet or
+ * preset another imports written where that import was. It writes no file, the report included.
+ * It fails as the command does, on a `content` entry that matches no file or a file it cannot read.
  *
- * It reads the configuration as the command run from `options.cwd` does: each path in `sources`
+ * It reads the configuration as the command run from `options.cwd` does: each path in `stylesheets`
  * and `content` from there, and, without `options.output`, the configuration's `output`, so a
  * script can write the stylesheet it returns there.
  *
@@ -821,7 +821,7 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
   checkOptions(options, BUILD_OPTIONS, "build()");
 
   const cwd = options.cwd ?? process.cwd();
-  const checked = checkConfig(config, "build()", "build({ sources: [...] })", (entry, label) =>
+  const checked = checkConfig(config, "build()", "build({ stylesheets: [...] })", (entry, label) =>
     listedStylesheets(entry, label, cwd),
   );
 

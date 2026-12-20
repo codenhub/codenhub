@@ -226,7 +226,7 @@ describe("css", () => {
       const compiled = path.join(folder, name);
 
       expect(() => css(compiled)).toThrow(
-        `css(${compiled}): frisket trims a CSS module only as a .module.css file; leave this one out of sources, and it ships whole.`,
+        `css(${compiled}): frisket trims a CSS module only as a .module.css file; leave this one out of stylesheets, and it ships whole.`,
       );
     },
   );

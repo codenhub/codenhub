@@ -244,7 +244,7 @@ export function place(
           continue;
         }
         if (outer !== undefined) {
-          const fix = isUrl(pathOf(request)) ? "" : "list that file in sources too, or ";
+          const fix = isUrl(pathOf(request)) ? "" : "list that file in stylesheets too, or ";
 
           throw new Error(
             `${outer.name}: @import "${outer.request}" has conditions (${outer.conditions}), which frisket cannot write around the @import "${request}" in ${name}; ${fix}import "${outer.request}" plainly.`,
@@ -257,9 +257,12 @@ export function place(
         }
         if (ruleFrom !== undefined && ruleFrom !== index) {
           const before = names[ruleFrom]!;
+          // Presets come before stylesheets whatever their order, so only two of a kind can swap.
+          const kind = (at: number) =>
+            at < sources.length ? (stylesheetOf(sources[at]!) === undefined ? "presets" : "stylesheets") : undefined;
           const fix =
-            index < sources.length && ruleFrom < sources.length
-              ? `list ${name} before ${before} in sources`
+            kind(index) !== undefined && kind(index) === kind(ruleFrom)
+              ? `list ${name} before ${before} in ${kind(index)!}`
               : `import ${name} before ${before}`;
 
           throw new Error(

@@ -58,7 +58,7 @@ interface Import {
 const trimmedInputs = new WeakSet<Input>();
 
 /**
- * Returns a PostCSS plugin that writes the CSS of `config`'s sources for the
+ * Returns a PostCSS plugin that writes the CSS of `config`'s presets and stylesheets for the
  * classes the files under the working directory, and the files `content`
  * names, use. A stylesheet listed as `css(file)` is trimmed in place when
  * PostCSS processes that file, from the rules earlier plugins left. Each
@@ -76,7 +76,7 @@ const trimmedInputs = new WeakSet<Input>();
  *   entry that matches no file, a file the plugin cannot read, a report it
  *   cannot write, a source that fails, or a `@compose` it cannot expand.
  *
- * @param config - The sources to write and, optionally, `content`: what a
+ * @param config - The presets and stylesheets to write and, optionally, `content`: what a
  *   `frisket.config.js` exports. Without it, or given an empty object, as a
  *   host that names plugins in JSON passes, the plugin loads the config file
  *   the command reads from the working directory when it first runs, and fails
@@ -358,7 +358,7 @@ export const frisket = (config?: Config): Plugin => {
       if (setup.isUnsourced && sources.length === 0) {
         warnOnce(
           result,
-          "the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.",
+          "the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in stylesheets.",
         );
       }
       const from = root.source?.input.file;
@@ -688,7 +688,7 @@ async function loadSetup(): Promise<Setup> {
   let config: Config;
 
   try {
-    config = await loadConfig(undefined, process.cwd(), "or pass frisket({ sources: [...] })");
+    config = await loadConfig(undefined, process.cwd(), "or pass frisket({ stylesheets: [...] })");
   } catch (error) {
     throw pluginError(LABEL, error instanceof Error ? error.message : String(error), error);
   }

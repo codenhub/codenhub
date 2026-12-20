@@ -64,10 +64,19 @@ export interface Source {
 /** What a configuration file exports, and the plugins take. A key it does not declare fails the build, naming the key. */
 export interface Config {
   /**
-   * The inputs, in the order their CSS is written: a stylesheet's path, as `"./vendor/bootstrap.css"`,
-   * which reads as `css("./vendor/bootstrap.css")`, or a package's source.
+   * The stylesheets to trim, in the order their CSS is written after the presets': a path, as
+   * `"./vendor/bootstrap.css"`, which reads as `css("./vendor/bootstrap.css")`, a glob, which lists
+   * each file it matches in path order, or the result of `css(file, { text })`. A package's source
+   * goes in `presets`. With neither listing anything, the command and the plugins trim the
+   * project's own stylesheets.
    */
-  readonly sources: readonly (Source | string)[];
+  readonly stylesheets?: readonly (Source | string)[];
+  /**
+   * The package sources whose CSS is written for the classes found, as `styles()` or `icons()`,
+   * in order, before the stylesheets'. A preset that a listed stylesheet imports is written where
+   * the import is.
+   */
+  readonly presets?: readonly Source[];
   /** Files to read for classes, as paths or globs. */
   readonly content?: readonly string[];
   /**
@@ -123,8 +132,11 @@ export interface Config {
   readonly pages?: readonly string[];
 }
 
-/** A configuration once checked, each path in `sources` made the `css()` source it names. */
-export interface CheckedConfig extends Omit<Config, "sources"> {
+/**
+ * A configuration once checked: its presets, then its stylesheets, each path made the `css()`
+ * source it names, as one list in the order the build writes and asks them.
+ */
+export interface CheckedConfig extends Omit<Config, "stylesheets" | "presets"> {
   readonly sources: readonly Source[];
 }
 

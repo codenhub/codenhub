@@ -796,7 +796,8 @@ function isDelivery(delivery: unknown): boolean {
 /* Every key a configuration may hold, in the order a message lists them. Typed by `Config`, so a
    key added there and not here, or here and not there, fails to compile. */
 const CONFIG_KEYS: Readonly<Record<keyof Config, true>> = {
-  sources: true,
+  stylesheets: true,
+  presets: true,
   content: true,
   keep: true,
   languages: true,
@@ -816,6 +817,12 @@ function checkKeys(config: object, label: string): void {
 
   if (unknown === undefined) {
     return;
+  }
+  // The key 0.8 split, which a config written before then still holds.
+  if (unknown === "sources") {
+    throw new Error(
+      `${label}: sources was split in 0.8: list stylesheets in "stylesheets" and package sources such as styles() in "presets".`,
+    );
   }
   // The Vite plugin's own option, the likeliest key to land in the shared config by mistake.
   if (unknown === "guard") {
@@ -928,9 +935,10 @@ export function checkContent(content: unknown, label: string): void {
 }
 
 /**
- * Checks a configuration, making each path in `sources` the stylesheets `listed` lists for it,
- * which reads the file system where there is one. `sources` may be missing or empty only when
- * `isUnsourced` allows it, for a route that finds the stylesheets to trim itself.
+ * Checks a configuration, making each path in `stylesheets` the stylesheets `listed` lists for it,
+ * which reads the file system where there is one, and returns its presets and stylesheets as one
+ * list, presets first. Both may be missing or empty only when `isUnsourced` allows it, for a route
+ * that finds the stylesheets to trim itself.
  */
 export function checkConfig(
   config: unknown,
@@ -944,8 +952,20 @@ export function checkConfig(
   }
   checkKeys(config, label);
 
-  const { sources, content, output, pages, keep, languages, dropUnreferenced, report, bundle } = config as {
-    sources?: unknown;
+  const {
+    stylesheets: givenStylesheets,
+    presets: givenPresets,
+    content,
+    output,
+    pages,
+    keep,
+    languages,
+    dropUnreferenced,
+    report,
+    bundle,
+  } = config as {
+    stylesheets?: unknown;
+    presets?: unknown;
     content?: unknown;
     output?: unknown;
     pages?: unknown;
@@ -956,57 +976,43 @@ export function checkConfig(
     bundle?: unknown;
   };
 
-  const list = sources ?? [];
-
-  if (!Array.isArray(list) || (list.length === 0 && !isUnsourced)) {
-    throw new Error(`${label} lists no sources; ${shape}, as in sources: ["./app.css"].`);
+  for (const [key, list] of [
+    ["stylesheets", givenStylesheets],
+    ["presets", givenPresets],
+  ] as const) {
+    if (list !== undefined && !Array.isArray(list)) {
+      throw new Error(
+        `${label}: ${key} is not a list; write it as ${key === "stylesheets" ? 'stylesheets: ["./app.css"]' : "presets: [styles()]"}.`,
+      );
+    }
   }
-  const checked = list.flatMap((source: unknown, index): Source[] => {
-    if (typeof source === "string") {
-      if (source.trim() === "") {
-        throw new Error(`${label}: source ${index + 1} is an empty path; name a stylesheet, as in "./app.css".`);
+
+  const presets = ((givenPresets ?? []) as unknown[]).map((preset, index) => checkPreset(preset, index, label));
+  const stylesheets = ((givenStylesheets ?? []) as unknown[]).flatMap((entry, index): Source[] => {
+    if (typeof entry === "string") {
+      if (entry.trim() === "") {
+        throw new Error(`${label}: stylesheet ${index + 1} is an empty path; name a stylesheet, as in "./app.css".`);
       }
 
-      return listed(source, label);
+      return listed(entry, label);
+    }
+    if (stylesheetOf(entry as Source) !== undefined) {
+      return [entry as Source];
     }
 
-    const { name, isClass, css } = (source ?? {}) as Partial<Source>;
+    const { name } = (entry ?? {}) as Partial<Source>;
 
-    if (typeof name !== "string" || typeof isClass !== "function" || typeof css !== "function") {
-      throw new Error(
-        `${label}: source ${index + 1} is not a source; it needs a name, isClass, and css, or is the path of a stylesheet.`,
-      );
-    }
-    if (!isDelivery((source as Source).delivery)) {
-      throw new Error(
-        `${label}: source ${index + 1}, ${name}, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.`,
-      );
-    }
-
-    const { variants } = source as Source;
-
-    if (
-      variants !== undefined &&
-      (typeof variants !== "object" ||
-        variants === null ||
-        Array.isArray(variants) ||
-        !Object.values(variants).every((css) => typeof css === "string"))
-    ) {
-      throw new Error(
-        `${label}: source ${index + 1}, ${name}, has variants that are not CSS by name; give it { md: "@media (width >= 48rem){$s{$b}}" }.`,
-      );
-    }
-    // A class is written under a variant as `md:btn-save`, which no name with a colon or a space can be.
-    const unnamed = Object.keys(variants ?? {}).find((key) => key === "" || /[:\s]/.test(key));
-
-    if (unnamed !== undefined) {
-      throw new Error(
-        `${label}: source ${index + 1}, ${name}, has the variant ${JSON.stringify(unnamed)}, which no class can be written under; name it without a colon or a space, as "md".`,
-      );
-    }
-
-    return [source as Source];
+    throw new Error(
+      typeof name === "string"
+        ? `${label}: stylesheet ${index + 1}, ${name}, is a package's source; list it in presets, as in presets: [styles()].`
+        : `${label}: stylesheet ${index + 1} is neither a path nor css(); name a stylesheet, as in "./app.css" or css("./app.css", { text }).`,
+    );
   });
+  const sources = [...presets, ...stylesheets];
+
+  if (sources.length === 0 && !isUnsourced) {
+    throw new Error(`${label} lists no stylesheets or presets; ${shape}, as in stylesheets: ["./app.css"].`);
+  }
   if (content !== undefined) {
     checkContent(content, label);
   }
@@ -1045,5 +1051,56 @@ export function checkConfig(
     throw new Error(`${label}: output is not a file to write; name a stylesheet, as in output: "static/app.css".`);
   }
 
-  return { ...(config as CheckedConfig), sources: checked };
+  // The two lists live on as `sources`, which every route reads.
+  const rest = Object.fromEntries(Object.entries(config).filter(([key]) => key !== "stylesheets" && key !== "presets"));
+
+  return { ...(rest as Omit<CheckedConfig, "sources">), sources };
+}
+
+/* A package's source in `presets`: a `Source` with its delivery and variants
+   well formed, and not a stylesheet, which `stylesheets` lists. */
+function checkPreset(preset: unknown, index: number, label: string): Source {
+  if (typeof preset === "string") {
+    throw new Error(
+      `${label}: preset ${index + 1} is the path ${JSON.stringify(preset)}; a stylesheet to trim goes in stylesheets, as in stylesheets: [${JSON.stringify(preset)}].`,
+    );
+  }
+
+  const { name, isClass, css } = (preset ?? {}) as Partial<Source>;
+
+  if (stylesheetOf(preset as Source) !== undefined) {
+    throw new Error(`${label}: preset ${index + 1}, ${name!}, is a stylesheet from css(); list it in stylesheets.`);
+  }
+  if (typeof name !== "string" || typeof isClass !== "function" || typeof css !== "function") {
+    throw new Error(`${label}: preset ${index + 1} is not a source; it needs a name, isClass, and css.`);
+  }
+  if (!isDelivery((preset as Source).delivery)) {
+    throw new Error(
+      `${label}: preset ${index + 1}, ${name}, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.`,
+    );
+  }
+
+  const { variants } = preset as Source;
+
+  if (
+    variants !== undefined &&
+    (typeof variants !== "object" ||
+      variants === null ||
+      Array.isArray(variants) ||
+      !Object.values(variants).every((css) => typeof css === "string"))
+  ) {
+    throw new Error(
+      `${label}: preset ${index + 1}, ${name}, has variants that are not CSS by name; give it { md: "@media (width >= 48rem){$s{$b}}" }.`,
+    );
+  }
+  // A class is written under a variant as `md:btn-save`, which no name with a colon or a space can be.
+  const unnamed = Object.keys(variants ?? {}).find((key) => key === "" || /[:\s]/.test(key));
+
+  if (unnamed !== undefined) {
+    throw new Error(
+      `${label}: preset ${index + 1}, ${name}, has the variant ${JSON.stringify(unnamed)}, which no class can be written under; name it without a colon or a space, as "md".`,
+    );
+  }
+
+  return preset as Source;
 }

@@ -61,7 +61,7 @@ const CONFIG = `
 import { fixture } from "./fixtures.mjs";
 
 export default {
-  sources: [
+  presets: [
     fixture("styles", ["btn", "primary", "data-table", "px-1"], "components"),
     fixture("icons", ["ic-heart", "px-1.5"], "utilities"),
   ],
@@ -122,10 +122,10 @@ function readOutput(name = "app.css"): Promise<string> {
 
 /* Each config is imported once per process, as Node.js caches a module by its
    URL, so a test that needs another one writes it under a name of its own. */
-async function writeConfig(name: string, sources: string, content?: string[]): Promise<string> {
+async function writeConfig(name: string, presets: string, content?: string[]): Promise<string> {
   await writeFile(
     path.join(project, name),
-    `import { fixture } from "./fixtures.mjs";\nexport default { sources: [${sources}]${content === undefined ? "" : `, content: ${JSON.stringify(content)}`} };\n`,
+    `import { fixture } from "./fixtures.mjs";\nexport default { presets: [${presets}]${content === undefined ? "" : `, content: ${JSON.stringify(content)}`} };\n`,
   );
 
   return name;
@@ -143,7 +143,7 @@ describe("build", () => {
   it("drops the rules of an element, id, or attribute no file shows, and leaves classes to each source", async () => {
     await writeFile(
       path.join(project, "elements.config.mjs"),
-      `export default { sources: [{ name: "elements", delivery: { replaces: ["elements"] }, isClass: () => false, css: () => "button{color:red}table{color:blue}#main,[data-x]{color:green}.card{color:navy}" }] };\n`,
+      `export default { presets: [{ name: "elements", delivery: { replaces: ["elements"] }, isClass: () => false, css: () => "button{color:red}table{color:blue}#main,[data-x]{color:green}.card{color:navy}" }] };\n`,
     );
 
     expect(await build("build", "--config", "elements.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
@@ -158,7 +158,7 @@ describe("build", () => {
     await writeFile(
       path.join(project, "languages.config.mjs"),
       `import { fixture } from "./fixtures.mjs";
-export default { sources: [fixture("styles", ["btn", "primary"], "components")], languages: { ".tpl": "HTML" } };
+export default { presets: [fixture("styles", ["btn", "primary"], "components")], languages: { ".tpl": "HTML" } };
 `,
     );
 
@@ -173,7 +173,7 @@ export default { sources: [fixture("styles", ["btn", "primary"], "components")],
       path.join(project, "keep.config.mjs"),
       `import { fixture } from "./fixtures.mjs";
 export default {
-  sources: [
+  presets: [
     fixture("styles", ["btn", "prose", "md:flex"], "components", { css: (found) => [...found].sort().map((c) => "." + c + "{color:red}").join("") + "TABLE{color:blue}#app{color:green}[data-theme]{color:teal}#nav,[data-mode]{color:navy}" }),
   ],
   keep: ["table", " .prose ", ".md\\\\:flex", "#app", "[ Data-Theme ]"],
@@ -192,7 +192,7 @@ export default {
     await writeFile(
       path.join(project, "braces.config.mjs"),
       'import { fixture } from "./fixtures.mjs";\n' +
-        'export default { sources: [fixture("kit", ["btn-primary", "btn-danger", "btn-other"], "components")], keep: [".btn-{primary,danger}"] };\n',
+        'export default { presets: [fixture("kit", ["btn-primary", "btn-danger", "btn-other"], "components")], keep: [".btn-{primary,danger}"] };\n',
     );
 
     expect(await build("build", "--config", "braces.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
@@ -209,7 +209,7 @@ export default {
       path.join(project, "prose.config.mjs"),
       `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
 export default {
-  sources: [css(${JSON.stringify(path.join(project, "prose.css"))})],
+  stylesheets: [css(${JSON.stringify(path.join(project, "prose.css"))})],
   keep: [".col-{1..3}", ".prose *"],
 };
 `,
@@ -232,9 +232,11 @@ export default {
       `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
 import { fixture } from "./fixtures.mjs";
 export default {
-  sources: [
-    css(${JSON.stringify(path.join(project, "widgets.css"))}),
+  presets: [
     fixture("kit", ["modal-kit"], "components"),
+  ],
+  stylesheets: [
+    css(${JSON.stringify(path.join(project, "widgets.css"))}),
   ],
   keep: [/^modal-/g, /^data-modal$/],
 };
@@ -246,7 +248,7 @@ export default {
     );
 
     expect(await readOutput()).toBe(
-      `/*! frisket */\n.modal-open{color:red}.modal-backdrop{color:blue}.btn{color:navy}[data-modal]{color:teal}#modal-root{margin:0}\n@layer components{}`,
+      `/*! frisket */\n@layer components{}.modal-open{color:red}.modal-backdrop{color:blue}.btn{color:navy}[data-modal]{color:teal}#modal-root{margin:0}\n`,
     );
   });
 
@@ -261,7 +263,7 @@ export default {
       path.join(project, "unused.config.mjs"),
       `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
 export default {
-  sources: [css(${JSON.stringify(path.join(project, "tokens.css"))}), css(${JSON.stringify(path.join(project, "widgets.css"))})],
+  stylesheets: [css(${JSON.stringify(path.join(project, "tokens.css"))}), css(${JSON.stringify(path.join(project, "widgets.css"))})],
   keep: ["--kept"],
   dropUnreferenced: true,
 };
@@ -290,7 +292,7 @@ export default {
     await writeFile(
       path.join(project, "kinds.config.mjs"),
       `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
-export default { sources: [css(${JSON.stringify(path.join(project, "tokens.css"))})], dropUnreferenced: [${JSON.stringify(kind)}] };
+export default { stylesheets: [css(${JSON.stringify(path.join(project, "tokens.css"))})], dropUnreferenced: [${JSON.stringify(kind)}] };
 `,
     );
 
@@ -314,7 +316,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "tokens.css")
     await writeFile(
       path.join(project, "report.config.mjs"),
       `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
-export default { sources: [css(${JSON.stringify(path.join(project, "widgets.css"))})], dropUnreferenced: true, report: "reports/frisket.json" };
+export default { stylesheets: [css(${JSON.stringify(path.join(project, "widgets.css"))})], dropUnreferenced: true, report: "reports/frisket.json" };
 `,
     );
 
@@ -378,7 +380,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "widgets.css"
     await writeFile(
       path.join(project, "issue.config.mjs"),
       `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
-export default { sources: [css(${JSON.stringify(path.join(project, "app.css"))})] };
+export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.css"))})] };
 `,
     );
     await writeFile(
@@ -416,7 +418,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.css"))})
     await writeFile(widgets, "");
     await writeFile(
       path.join(project, "widgets.config.mjs"),
-      `export default { sources: [{ name: "widgets", delivery: { replaces: [${JSON.stringify(widgets)}] }, isClass: (word) => word === "btn", css: () => '@import "./reset.css";.btn{background:url(badge.svg)}' }] };
+      `export default { presets: [{ name: "widgets", delivery: { replaces: [${JSON.stringify(widgets)}] }, isClass: (word) => word === "btn", css: () => '@import "./reset.css";.btn{background:url(badge.svg)}' }] };
 `,
     );
 
@@ -506,7 +508,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.css"))})
       `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
 import { fixture } from "./fixtures.mjs";
 const rules = { btn: "@layer components{&{padding:1rem}}", primary: "&:hover{color:blue}" };
-export default { sources: [fixture("kit", [], "components", { compose: (name) => rules[name] }), css(${JSON.stringify(path.join(project, "app.src.css"))})] };
+export default { presets: [fixture("kit", [], "components", { compose: (name) => rules[name] })], stylesheets: [css(${JSON.stringify(path.join(project, "app.src.css"))})] };
 `,
     );
     await writeFile(path.join(project, "app", "views", "show.html"), '<button class="btn-save">Save</button>\n');
@@ -529,7 +531,7 @@ export default { sources: [fixture("kit", [], "components", { compose: (name) =>
       `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
 import { fixture } from "./fixtures.mjs";
 const variants = { md: "@media (width >= 48rem){$s{$b}}", lg: "@media (width >= 64rem){$s{$b}}" };
-export default { sources: [fixture("kit", [], "components", { compose: (name) => ({ btn: "&{padding:1rem}" })[name], variants }), css(${JSON.stringify(path.join(project, "app.src.css"))})] };
+export default { presets: [fixture("kit", [], "components", { compose: (name) => ({ btn: "&{padding:1rem}" })[name], variants })], stylesheets: [css(${JSON.stringify(path.join(project, "app.src.css"))})] };
 `,
     );
     await writeFile(path.join(project, "app", "views", "show.html"), '<button class="md:btn-save">Save</button>\n');
@@ -560,7 +562,7 @@ export default { sources: [fixture("kit", [], "components", { compose: (name) =>
     await writeFile(
       path.join(project, "kit.config.mjs"),
       `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
-export default { dropUnreferenced: true, sources: [css(${JSON.stringify(kit)}), css(${JSON.stringify(app)})] };
+export default { dropUnreferenced: true, stylesheets: [css(${JSON.stringify(kit)}), css(${JSON.stringify(app)})] };
 `,
     );
     await writeFile(path.join(project, "app", "views", "show.html"), '<button class="btn-save">Save</button>\n');
@@ -582,7 +584,7 @@ export default { dropUnreferenced: true, sources: [css(${JSON.stringify(kit)}), 
 import { fixture } from "./fixtures.mjs";
 const variants = { md: "@media (width >= 48rem){$s{$b}}" };
 const compose = () => "&{rotate:0}@keyframes spin{to{rotate:1turn}}";
-export default { sources: [fixture("kit", [], "components", { compose, variants }), css(${JSON.stringify(path.join(project, "app.src.css"))})] };
+export default { presets: [fixture("kit", [], "components", { compose, variants })], stylesheets: [css(${JSON.stringify(path.join(project, "app.src.css"))})] };
 `,
     );
     await writeFile(path.join(project, "app", "views", "show.html"), `${page}\n`);
@@ -611,7 +613,7 @@ export default { sources: [fixture("kit", [], "components", { compose, variants 
     await writeFile(
       path.join(project, "broken.config.mjs"),
       `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
-export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"))})] };
+export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.css"))})] };
 `,
     );
 
@@ -703,7 +705,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
   it("writes the config's output when no --output is given, and --output over it", async () => {
     await writeFile(
       path.join(project, "output.config.mjs"),
-      'import { fixture } from "./fixtures.mjs";\nexport default { sources: [fixture("styles", ["btn"], "components")], content: ["app/views/**/*.html"], output: "static/app.css" };\n',
+      'import { fixture } from "./fixtures.mjs";\nexport default { presets: [fixture("styles", ["btn"], "components")], content: ["app/views/**/*.html"], output: "static/app.css" };\n',
     );
 
     expect(await build("build", "--config", "output.config.mjs")).toBe(0);
@@ -722,7 +724,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
 
     await writeFile(
       path.join(project, name),
-      `import { fixture } from "./fixtures.mjs";\nexport default { sources: [fixture("styles", ["btn"], "components")], output: ${value} };\n`,
+      `import { fixture } from "./fixtures.mjs";\nexport default { presets: [fixture("styles", ["btn"], "components")], output: ${value} };\n`,
     );
 
     expect(await build("build", "--config", name, "-c", "app/views/**/*.html")).toBe(1);
@@ -811,7 +813,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     },
   );
 
-  it("adds each stylesheet the command names after the config's sources", async () => {
+  it("adds each stylesheet the command names after the config's presets and stylesheets", async () => {
     await writeFile(path.join(project, "site.css"), ".primary{color:green}");
 
     expect(await build("build", "site.css", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
@@ -820,7 +822,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
 
   it("trims a stylesheet the config already lists once, though the command names it too", async () => {
     await writeFile(path.join(project, "site.css"), ".primary{color:green}");
-    await writeFile(path.join(project, "frisket.config.mjs"), 'export default { sources: ["./site.css"] };\n');
+    await writeFile(path.join(project, "frisket.config.mjs"), 'export default { stylesheets: ["./site.css"] };\n');
 
     const cwd = process.cwd();
     process.chdir(project);
@@ -850,7 +852,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     await rm(path.join(project, "frisket.config.mjs"));
     await writeFile(
       path.join(project, name),
-      'import { fixture } from "./fixtures.mjs";\nconst sources: unknown[] = [fixture("typed", ["btn"], "components")];\nexport default { sources };\n',
+      'import { fixture } from "./fixtures.mjs";\nconst presets: unknown[] = [fixture("typed", ["btn"], "components")];\nexport default { presets };\n',
     );
 
     expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
@@ -862,7 +864,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     await writeFile(path.join(project, "config", "fixtures.mjs"), FIXTURES);
     await writeFile(
       path.join(project, "config", "build.mjs"),
-      'import { fixture } from "./fixtures.mjs";\nexport default { sources: [fixture("given", ["btn"], "components")] };\n',
+      'import { fixture } from "./fixtures.mjs";\nexport default { presets: [fixture("given", ["btn"], "components")] };\n',
     );
 
     expect(await build("build", "--config", "config/build.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
@@ -997,7 +999,7 @@ export default { sources: [css(${JSON.stringify(path.join(project, "app.src.css"
     await writeFile(
       path.join(project, "kept.config.mjs"),
       `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};\n` +
-        `export default { sources: [css(${JSON.stringify(path.join(project, "widgets.css"))})], keep: [".size-{lg,sm}"] };\n`,
+        `export default { stylesheets: [css(${JSON.stringify(path.join(project, "widgets.css"))})], keep: [".size-{lg,sm}"] };\n`,
     );
     stderr = [];
     expect([
@@ -1058,7 +1060,7 @@ describe("why", () => {
     await writeFile(path.join(project, "page.html"), '<!-- btn -->\r\n<p id="btn" class="other\r\n btn btn">');
     await writeFile(
       path.join(project, "site.mjs"),
-      CONFIG.replace("sources:", 'output: "out.css", report: "log.json", content: ["page.html"], sources:'),
+      CONFIG.replace("presets:", 'output: "out.css", report: "log.json", content: ["page.html"], presets:'),
     );
     const inputs = ["vendor.css", "--config", "site.mjs", "-c", "app/views/*.html"];
 
@@ -1107,7 +1109,7 @@ describe("why", () => {
   it("explains an element and a class kept by the config", async () => {
     await writeFile(
       path.join(project, "frisket.config.mjs"),
-      CONFIG.replace("sources:", 'keep: ["table", /^modal-/], sources:'),
+      CONFIG.replace("presets:", 'keep: ["table", /^modal-/], presets:'),
     );
     await writeFile(path.join(project, "vendor.css"), "TABLE.modal-open{color:red}");
 
@@ -1121,8 +1123,8 @@ describe("why", () => {
     await writeFile(
       path.join(project, "frisket.config.mjs"),
       CONFIG.replace(
-        "sources:",
-        'languages: { ".tpl": "HTML", ".pug": () => ({ classes: ["spare"], elements: [], ids: [], attributes: [] }) }, sources:',
+        "presets:",
+        'languages: { ".tpl": "HTML", ".pug": () => ({ classes: ["spare"], elements: [], ids: [], attributes: [] }) }, presets:',
       ),
     );
     await writeFile(path.join(project, "vendor.css"), ".card{color:red}");
@@ -1144,7 +1146,7 @@ describe("why", () => {
   it("explains what braces and a name followed by * keep", async () => {
     await writeFile(
       path.join(project, "frisket.config.mjs"),
-      CONFIG.replace("sources:", 'keep: [".btn-{primary,danger}", ".prose *"], sources:'),
+      CONFIG.replace("presets:", 'keep: [".btn-{primary,danger}", ".prose *"], presets:'),
     );
     await writeFile(path.join(project, "vendor.css"), ".btn-danger{color:red}.prose td .cell{color:blue}");
     await writeFile(path.join(project, "page.html"), '<article class="prose"></article>');
@@ -1290,7 +1292,7 @@ describe("why", () => {
   it("names no keep pattern for a package source's class, since patterns keep only css() stylesheets' classes", async () => {
     await writeFile(
       path.join(project, "own.mjs"),
-      'import { fixture } from "./fixtures.mjs";\nexport default { keep: [/^dark$/], sources: [fixture("styles", ["btn", "dark"], "components", { css: () => ".dark .btn{color:red}" })] };\n',
+      'import { fixture } from "./fixtures.mjs";\nexport default { keep: [/^dark$/], presets: [fixture("styles", ["btn", "dark"], "components", { css: () => ".dark .btn{color:red}" })] };\n',
     );
     expect(await build("why", ".dark", "--config", "own.mjs", "-c", "app/views/*.html")).toBe(0);
     expect(stdout).toEqual([
@@ -1332,7 +1334,7 @@ describe("check", () => {
     await writeFile(path.join(project, "dist", "post.html"), '<p class="note"></p><p class="note"></p>');
     await writeFile(
       path.join(project, "check-writes.mjs"),
-      CONFIG.replace("sources:", 'output: "out.css", report: "report.json", sources:'),
+      CONFIG.replace("presets:", 'output: "out.css", report: "report.json", presets:'),
     );
     const before = await readdir(project);
 
@@ -1356,8 +1358,8 @@ describe("check", () => {
     await writeFile(
       path.join(project, "frisket.config.mjs"),
       CONFIG.replace(
-        "sources:",
-        'languages: { ".pug": () => ({ classes: ["card", "prose"], elements: [], ids: [], attributes: [] }) }, keep: [".btn-{primary,danger}", ".prose *"], sources:',
+        "presets:",
+        'languages: { ".pug": () => ({ classes: ["card", "prose"], elements: [], ids: [], attributes: [] }) }, keep: [".btn-{primary,danger}", ".prose *"], presets:',
       ),
     );
     await writeFile(
@@ -1446,7 +1448,7 @@ describe("check", () => {
   it("succeeds when no removed selector matches, honoring keep and config content", async () => {
     await writeFile(
       path.join(project, "check-keeps.mjs"),
-      CONFIG.replace("sources:", 'keep: [".note"], content: ["app/views/**/*.html"], sources:'),
+      CONFIG.replace("presets:", 'keep: [".note"], content: ["app/views/**/*.html"], presets:'),
     );
     expect(await build("check", "site.css", "--config", "check-keeps.mjs", "--pages", "dist/*.html")).toBe(0);
     expect(stderr).toEqual([]);
@@ -1475,7 +1477,7 @@ describe("check", () => {
   it("reads the pages a single config names, given no --pages", async () => {
     await writeFile(
       path.join(project, "check-pages.mjs"),
-      `export default { sources: [${JSON.stringify(path.join(project, "site.css"))}], pages: ["dist/*.html"] };\n`,
+      `export default { stylesheets: [${JSON.stringify(path.join(project, "site.css"))}], pages: ["dist/*.html"] };\n`,
     );
 
     await writeFile(path.join(project, "dist", "gone.html"), '<p class="unused"></p>');
@@ -1487,7 +1489,7 @@ describe("check", () => {
   it("refuses pages that are not a list", async () => {
     await writeFile(
       path.join(project, "check-pages.mjs"),
-      `export default { sources: [${JSON.stringify(path.join(project, "site.css"))}], pages: "dist/*.html" };\n`,
+      `export default { stylesheets: [${JSON.stringify(path.join(project, "site.css"))}], pages: "dist/*.html" };\n`,
     );
 
     expect(await build("check", "--config", "check-pages.mjs")).toBe(1);
@@ -1497,7 +1499,7 @@ describe("check", () => {
   it("refuses an empty pages list, which would check no page", async () => {
     await writeFile(
       path.join(project, "check-pages.mjs"),
-      `export default { sources: [${JSON.stringify(path.join(project, "site.css"))}], pages: [] };\n`,
+      `export default { stylesheets: [${JSON.stringify(path.join(project, "site.css"))}], pages: [] };\n`,
     );
 
     expect(await build("check", "--config", "check-pages.mjs", "--pages", "dist/*.html")).toBe(1);
@@ -1805,7 +1807,7 @@ describe("--watch", () => {
     await writeFile(sheet, ".btn{color:red}\n");
     await writeFile(
       path.join(project, "sheet.config.mjs"),
-      `import { css } from ${JSON.stringify(source)};\nexport default { sources: [css(${JSON.stringify(sheet)})] };\n`,
+      `import { css } from ${JSON.stringify(source)};\nexport default { stylesheets: [css(${JSON.stringify(sheet)})] };\n`,
     );
     const { stop, done } = await watching("--config", "sheet.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css");
 
@@ -1922,9 +1924,13 @@ describe("--watch", () => {
 });
 
 describe("build()", () => {
-  async function sourcesOf(name: string): Promise<Parameters<typeof buildCss>[0]["sources"]> {
+  async function sourcesOf(name: string): Promise<NonNullable<Parameters<typeof buildCss>[0]["presets"]>> {
     const { fixture } = (await import(pathToFileURL(path.join(project, "fixtures.mjs")).href)) as {
-      fixture: (name: string, classes: string[], layer: string) => Parameters<typeof buildCss>[0]["sources"][number];
+      fixture: (
+        name: string,
+        classes: string[],
+        layer: string,
+      ) => NonNullable<Parameters<typeof buildCss>[0]["presets"]>[number];
     };
 
     return [fixture(name, ["btn", "primary", "px-1"], "components")];
@@ -1932,7 +1938,7 @@ describe("build()", () => {
 
   it("returns the stylesheet the command writes, and writes no file", async () => {
     const { css } = await buildCss(
-      { sources: await sourcesOf("api") },
+      { presets: await sourcesOf("api") },
       { cwd: project, content: ["app/views/**/*.html"] },
     );
 
@@ -1949,7 +1955,7 @@ describe("build()", () => {
       attributes: [],
     });
     const { css } = await buildCss(
-      { sources: await sourcesOf("api"), languages: { ".pug": pug } },
+      { presets: await sourcesOf("api"), languages: { ".pug": pug } },
       { cwd: project, files: [{ path: "views/page.pug", text: "p.primary Save the btn" }] },
     );
 
@@ -1964,7 +1970,7 @@ describe("build()", () => {
     }));
 
     const { notices } = await buildCss(
-      { sources: await sourcesOf("api") },
+      { presets: await sourcesOf("api") },
       { cwd: project, content: ["app/views/**/*.html"] },
     );
 
@@ -1976,7 +1982,7 @@ describe("build()", () => {
 
     const text = '/* } */\r\n.a{content:"{";background:url("}")}\r\n@media print {\r\n.gone {color:red';
     const { notices } = await buildCss(
-      { sources: [cssFile("src/widgets.css", { text })] },
+      { stylesheets: [cssFile("src/widgets.css", { text })] },
       { files: [{ path: "index.html", text: "<p></p>" }] },
     );
 
@@ -1991,7 +1997,7 @@ describe("build()", () => {
     await writeFile(path.join(project, "extra.html"), '<i class="px-1"></i>\n');
 
     const { css } = await buildCss(
-      { sources: await sourcesOf("api"), content: ["extra.html"] },
+      { presets: await sourcesOf("api"), content: ["extra.html"] },
       { cwd: project, content: ["app/views/**/*.html"], minify: false },
     );
 
@@ -2003,7 +2009,7 @@ describe("build()", () => {
     await writeFile(path.join(project, "app", "views", "built.html"), '<i class="px-1"></i>\n');
 
     const { css } = await buildCss(
-      { sources: await sourcesOf("api") },
+      { presets: await sourcesOf("api") },
       {
         cwd: project,
         content: ["app/views/**/*.html"],
@@ -2019,7 +2025,7 @@ describe("build()", () => {
     const { css: cssOf } = await import("./source.ts");
 
     const { css, report } = await buildCss(
-      { sources: [cssOf(path.join(project, "widgets.css"))] },
+      { stylesheets: [cssOf(path.join(project, "widgets.css"))] },
       { cwd: project, content: ["app/views/**/*.html"] },
     );
 
@@ -2047,11 +2053,11 @@ describe("build()", () => {
   it("reports every name a selector lacks, its classes and elements alike", async () => {
     await writeFile(path.join(project, "widgets.css"), "table.card{color:red}aside.btn{color:blue}\n");
     const { css: cssOf } = await import("./source.ts");
-    const sources = [cssOf(path.join(project, "widgets.css"))];
+    const stylesheets = [cssOf(path.join(project, "widgets.css"))];
 
-    const { report } = await buildCss({ sources }, { cwd: project, content: ["app/views/**/*.html"] });
+    const { report } = await buildCss({ stylesheets }, { cwd: project, content: ["app/views/**/*.html"] });
     const { report: kept } = await buildCss(
-      { sources, keep: [".card"] },
+      { stylesheets, keep: [".card"] },
       { cwd: project, content: ["app/views/**/*.html"] },
     );
 
@@ -2067,7 +2073,7 @@ describe("build()", () => {
 
   it("reads the files it is given as text, each by the language its path names, with no content", async () => {
     const { css } = await buildCss(
-      { sources: await sourcesOf("api") },
+      { presets: await sourcesOf("api") },
       {
         cwd: project,
         files: [
@@ -2082,7 +2088,7 @@ describe("build()", () => {
 
   it("reads the files it is given beside its content", async () => {
     const { css } = await buildCss(
-      { sources: await sourcesOf("api") },
+      { presets: await sourcesOf("api") },
       { cwd: project, content: ["app/views/**/*.html"], files: [{ path: "x.html", text: '<i class="px-1">' }] },
     );
 
@@ -2094,26 +2100,26 @@ describe("build()", () => {
     const { css: cssOf } = await import("./source.ts");
 
     const { css } = await buildCss(
-      { sources: [cssOf(path.join(project, "in-memory.css"), { text: ".btn{color:red}.gone{color:blue}" })] },
+      { stylesheets: [cssOf(path.join(project, "in-memory.css"), { text: ".btn{color:red}.gone{color:blue}" })] },
       { cwd: project, files: [{ path: "page.html", text: '<b class="btn">' }] },
     );
 
     expect(css).toBe("/*! frisket */\n.btn{color:red}");
   });
 
-  it("reads a path in sources as the stylesheet css() names", async () => {
+  it("reads a path in stylesheets as the stylesheet css() names", async () => {
     const file = path.join(project, "widgets.css");
     await writeFile(file, ".btn{color:red}.gone{color:blue}");
 
     const { css } = await buildCss(
-      { sources: [file] },
+      { stylesheets: [file] },
       { cwd: project, files: [{ path: "page.html", text: '<b class="btn">' }] },
     );
 
     expect(css).toBe("/*! frisket */\n.btn{color:red}");
   });
 
-  it("lists each stylesheet a glob in sources matches, in path order, and a file whose name holds brackets as itself", async () => {
+  it("lists each stylesheet a glob in stylesheets matches, in path order, and a file whose name holds brackets as itself", async () => {
     await mkdir(path.join(project, "styles", "[slug]"), { recursive: true });
     await writeFile(path.join(project, "styles", "b.css"), ".btn{color:red}.gone-b{color:red}");
     await writeFile(path.join(project, "styles", "a.css"), ".btn{color:blue}.gone-a{color:blue}");
@@ -2123,16 +2129,16 @@ describe("build()", () => {
 
     try {
       const files = [{ path: "page.html", text: '<b class="btn">' }];
-      const { css } = await buildCss({ sources: ["styles/*.css"] }, { cwd: project, files });
-      const { css: bracketed } = await buildCss({ sources: ["styles/[slug]/page.css"] }, { cwd: project, files });
+      const { css } = await buildCss({ stylesheets: ["styles/*.css"] }, { cwd: project, files });
+      const { css: bracketed } = await buildCss({ stylesheets: ["styles/[slug]/page.css"] }, { cwd: project, files });
 
       expect(css).toBe("/*! frisket */\n.btn{color:blue}.btn{color:red}");
       expect(bracketed).toBe("/*! frisket */\n.btn{color:green}");
-      await expect(buildCss({ sources: ["styles/*.scss"] }, { cwd: project, files })).rejects.toThrow(
-        'sources "styles/*.scss" matches no file',
+      await expect(buildCss({ stylesheets: ["styles/*.scss"] }, { cwd: project, files })).rejects.toThrow(
+        'stylesheets "styles/*.scss" matches no file',
       );
       await writeFile(path.join(project, "styles", "b.scss"), "$tone: red;\n.btn { color: $tone; }\n");
-      await expect(buildCss({ sources: ["styles/*.scss"] }, { cwd: project, files })).rejects.toThrow(
+      await expect(buildCss({ stylesheets: ["styles/*.scss"] }, { cwd: project, files })).rejects.toThrow(
         "css(styles/b.scss): the frisket command and build() compile no Sass, Less, or Stylus;",
       );
     } finally {
@@ -2160,7 +2166,7 @@ describe("build()", () => {
 
     it("takes the configuration's output, so each url() reaches its file from there", async () => {
       const { css } = await buildCss(
-        { sources: [cssFile(path.join(project, "src", "app.css"))], output: "static/app.css" },
+        { stylesheets: [cssFile(path.join(project, "src", "app.css"))], output: "static/app.css" },
         { cwd: project, content: ["app/views/**/*.html"] },
       );
 
@@ -2169,7 +2175,7 @@ describe("build()", () => {
 
     it("takes its own output over the configuration's", async () => {
       const { css } = await buildCss(
-        { sources: [cssFile(path.join(project, "src", "app.css"))], output: "static/app.css" },
+        { stylesheets: [cssFile(path.join(project, "src", "app.css"))], output: "static/app.css" },
         { cwd: project, content: ["app/views/**/*.html"], output: "app.css" },
       );
 
@@ -2179,25 +2185,25 @@ describe("build()", () => {
     it.each(["static/", "static\\"])(
       "refuses an output of %j, given or in the configuration, which names a folder",
       async (output) => {
-        const sources = [cssFile(path.join(project, "src", "app.css"))];
+        const stylesheets = [cssFile(path.join(project, "src", "app.css"))];
         const refused = new TypeError(
           `build(): output ${output} is a folder, not a file; name the stylesheet's file, as ${output}app.css.`,
         );
 
-        await expect(buildCss({ sources, output }, { cwd: project, content: ["app/views/**/*.html"] })).rejects.toThrow(
-          refused,
-        );
-        await expect(buildCss({ sources }, { cwd: project, content: ["app/views/**/*.html"], output })).rejects.toThrow(
-          refused,
-        );
+        await expect(
+          buildCss({ stylesheets, output }, { cwd: project, content: ["app/views/**/*.html"] }),
+        ).rejects.toThrow(refused);
+        await expect(
+          buildCss({ stylesheets }, { cwd: project, content: ["app/views/**/*.html"], output }),
+        ).rejects.toThrow(refused);
       },
     );
 
     it.each(["src/app.css", "./src/app.css", "src/*.css"])(
-      "reads %s in sources from cwd, as it reads content",
+      "reads %s in stylesheets from cwd, as it reads content",
       async (entry) => {
         const css = await fromAbove(
-          { sources: [entry], content: ["app/views/**/*.html"], output: "static/app.css" },
+          { stylesheets: [entry], content: ["app/views/**/*.html"], output: "static/app.css" },
           { cwd: "project" },
         );
 
@@ -2205,9 +2211,9 @@ describe("build()", () => {
       },
     );
 
-    it("names a path in sources read from cwd by its path from the working directory, when it cannot read it", async () => {
+    it("names a path in stylesheets read from cwd by its path from the working directory, when it cannot read it", async () => {
       await expect(
-        fromAbove({ sources: ["src/missing.css"] }, { cwd: "project", content: ["app/views/**/*.html"] }),
+        fromAbove({ stylesheets: ["src/missing.css"] }, { cwd: "project", content: ["app/views/**/*.html"] }),
       ).rejects.toThrow(/^cannot read project[\\/]src[\\/]missing\.css: /);
     });
   });
@@ -2221,29 +2227,26 @@ describe("build()", () => {
     await writeFile(path.join(project, "src", "app.css"), '@import "kit";.card{padding:0}');
 
     const { css } = await buildCss(
-      { sources: [cssFile(path.join(kit, "kit.css")), cssFile(path.join(project, "src", "app.css"))] },
+      { stylesheets: [cssFile(path.join(kit, "kit.css")), cssFile(path.join(project, "src", "app.css"))] },
       { cwd: project, files: [{ path: "page.html", text: '<b class="btn card">' }], output: "dist/app.css" },
     );
 
     expect(css).toBe("/*! frisket */\n.btn{color:red}.card{padding:0}");
   });
 
-  it("writes a package's source where a listed stylesheet imports it, once, in either order", async () => {
+  it("writes a preset where a listed stylesheet imports it, once, though presets come first", async () => {
     const [kit] = await sourcesOf("kit");
     await mkdir(path.join(project, "src"));
     await writeFile(path.join(project, "src", "app.css"), '@import "kit";@import "~kit";.card{padding:0}');
     const app = cssFile(path.join(project, "src", "app.css"));
     const files = [{ path: "page.html", text: '<b class="btn card">' }];
 
-    for (const sources of [
-      [kit!, app],
-      [app, kit!],
-    ]) {
-      // oxlint-disable-next-line no-await-in-loop -- one order at a time
-      const { css } = await buildCss({ sources }, { cwd: project, files, output: "dist/app.css" });
+    const { css } = await buildCss(
+      { presets: [kit!], stylesheets: [app] },
+      { cwd: project, files, output: "dist/app.css" },
+    );
 
-      expect(css).toBe("/*! frisket */\n@layer components{.btn{--kit:1}}.card{padding:0}");
-    }
+    expect(css).toBe("/*! frisket */\n@layer components{.btn{--kit:1}}.card{padding:0}");
   });
 
   it("writes a package's source where a listed stylesheet imports it through Parcel's npm:", async () => {
@@ -2252,7 +2255,7 @@ describe("build()", () => {
     await writeFile(path.join(project, "src", "app.css"), '@import "npm:kit";.card{padding:0}');
 
     const { css } = await buildCss(
-      { sources: [kit!, cssFile(path.join(project, "src", "app.css"))] },
+      { presets: [kit!], stylesheets: [cssFile(path.join(project, "src", "app.css"))] },
       { cwd: project, files: [{ path: "page.html", text: '<b class="btn card">' }], output: "dist/app.css" },
     );
 
@@ -2268,7 +2271,7 @@ describe("build()", () => {
     await writeFile(path.join(project, "src", "app.css"), '@import "npm:kit/kit.css";.card{padding:0}');
 
     const { css } = await buildCss(
-      { sources: [cssFile(path.join(project, "src", "app.css")), cssFile(path.join(kit, "kit.css"))] },
+      { stylesheets: [cssFile(path.join(project, "src", "app.css")), cssFile(path.join(kit, "kit.css"))] },
       { cwd: project, files: [{ path: "page.html", text: '<b class="btn card">' }], output: "dist/app.css" },
     );
 
@@ -2289,10 +2292,13 @@ describe("build()", () => {
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- one import at a time, rewriting the same file
       await writeFile(path.join(project, "src", "app.css"), `@import ${imported};.card{padding:0}`);
-      const sources = [cssFile(path.join(project, "src", "vendor.css")), cssFile(path.join(project, "src", "app.css"))];
+      const stylesheets = [
+        cssFile(path.join(project, "src", "vendor.css")),
+        cssFile(path.join(project, "src", "app.css")),
+      ];
 
       // oxlint-disable-next-line no-await-in-loop -- as above
-      built.push((await buildCss({ sources }, { cwd: project, files })).css);
+      built.push((await buildCss({ stylesheets }, { cwd: project, files })).css);
     }
 
     expect(built).toEqual([
@@ -2311,11 +2317,11 @@ describe("build()", () => {
 
     await expect(
       buildCss(
-        { sources: [cssFile(vendor!), cssFile(app!)] },
+        { stylesheets: [cssFile(vendor!), cssFile(app!)] },
         { cwd: project, files: [{ path: "page.html", text: '<b class="btn card">' }] },
       ),
     ).rejects.toThrow(
-      `${app}: @import "./vendor.css" has conditions (layer(vendor)), which frisket cannot write around the @import "./reset.css" in ${vendor}; list that file in sources too, or import "./vendor.css" plainly.`,
+      `${app}: @import "./vendor.css" has conditions (layer(vendor)), which frisket cannot write around the @import "./reset.css" in ${vendor}; list that file in stylesheets too, or import "./vendor.css" plainly.`,
     );
   });
 
@@ -2326,7 +2332,7 @@ describe("build()", () => {
 
     await expect(
       buildCss(
-        { sources: [kit!, cssFile(path.join(project, "src", "app.css"))] },
+        { presets: [kit!], stylesheets: [cssFile(path.join(project, "src", "app.css"))] },
         { cwd: project, files: [{ path: "page.html", text: '<b class="btn card">' }] },
       ),
     ).rejects.toThrow(
@@ -2342,7 +2348,7 @@ describe("build()", () => {
       await mkdir(path.dirname(file), { recursive: true });
       await writeFile(file, module);
       const { css } = await buildCss(
-        { sources: [file, ...extra.map((name) => path.join(project, "src", name))] },
+        { stylesheets: [file, ...extra.map((name) => path.join(project, "src", name))] },
         { cwd: project, files: Object.entries(files).map(([name, text]) => ({ path: name, text })) },
       );
 
@@ -2426,7 +2432,7 @@ describe("build()", () => {
       await mkdir(path.dirname(file), { recursive: true });
       await writeFile(file, module);
       const { css } = await buildCss(
-        { sources: [file], keep: [".icon-only"] },
+        { stylesheets: [file], keep: [".icon-only"] },
         {
           cwd: project,
           files: [
@@ -2445,7 +2451,7 @@ describe("build()", () => {
     const text = String.raw`.w-\[calc\(100\%-2rem\)\]{a:1}.bg-\(--brand\){a:2}.\!mt-0{a:3}.\@lg\:flex{a:4}.café{a:5}.\[\&\>svg\]\:size-4>svg{a:6}.gone-\[1px\]{a:7}`;
 
     const { css } = await buildCss(
-      { sources: [cssOf(path.join(project, "in-memory.css"), { text })] },
+      { stylesheets: [cssOf(path.join(project, "in-memory.css"), { text })] },
       {
         cwd: project,
         files: [
@@ -2465,19 +2471,19 @@ describe("build()", () => {
     [{ path: "a.html", text: "" }, "build(): files is not a list of { path, text }."],
   ])("refuses files of %j", async (files, message) => {
     await expect(
-      buildCss({ sources: await sourcesOf("api") }, { cwd: project, files: files as never }),
+      buildCss({ presets: await sourcesOf("api") }, { cwd: project, files: files as never }),
     ).rejects.toThrow(new TypeError(message));
   });
 
   it("still fails with neither content nor files", async () => {
-    await expect(buildCss({ sources: await sourcesOf("api") }, { cwd: project, files: [] })).rejects.toThrow(
+    await expect(buildCss({ presets: await sourcesOf("api") }, { cwd: project, files: [] })).rejects.toThrow(
       /^missing --content;/,
     );
   });
 
   it("fails on a content entry that matches no file", async () => {
     await expect(
-      buildCss({ sources: await sourcesOf("api") }, { cwd: project, content: ["missing/**/*.html"] }),
+      buildCss({ presets: await sourcesOf("api") }, { cwd: project, content: ["missing/**/*.html"] }),
     ).rejects.toThrow(/missing\/\*\*\/\*\.html/);
   });
 
@@ -2492,20 +2498,20 @@ describe("build()", () => {
       'build(): unknown option "purge"; build() takes content, files, cwd, output, and minify.',
     ],
   ])("refuses the unknown option of %j", async (options, message) => {
-    await expect(buildCss({ sources: await sourcesOf("api") }, { cwd: project, ...options } as never)).rejects.toThrow(
+    await expect(buildCss({ presets: await sourcesOf("api") }, { cwd: project, ...options } as never)).rejects.toThrow(
       new TypeError(message),
     );
   });
 
   it("refuses an unknown option before it reads a file the configuration names", async () => {
     await expect(
-      buildCss({ sources: ["missing/*.css"] }, { cwd: project, contnt: ["app/views/**/*.html"] } as never),
+      buildCss({ stylesheets: ["missing/*.css"] }, { cwd: project, contnt: ["app/views/**/*.html"] } as never),
     ).rejects.toThrow(new TypeError('build(): unknown option "contnt"; did you mean "content"?'));
   });
 
   it("takes an option it knows given as undefined", async () => {
     const { css } = await buildCss(
-      { sources: await sourcesOf("api") },
+      { presets: await sourcesOf("api") },
       { cwd: project, content: ["app/views/**/*.html"], files: undefined, output: undefined, minify: undefined },
     );
 
@@ -2518,7 +2524,7 @@ describe("build()", () => {
     ["its own content, beside a file", undefined, ["app/views/**/*.html", "  "]],
   ])("fails on an empty entry in %s, naming content", async (_, content, given) => {
     await expect(
-      buildCss({ sources: await sourcesOf("api"), content }, { cwd: project, content: given }),
+      buildCss({ presets: await sourcesOf("api"), content }, { cwd: project, content: given }),
     ).rejects.toThrow(new Error("build(): content holds an empty entry; remove it or name a path or glob."));
   });
 
@@ -2530,7 +2536,7 @@ describe("build()", () => {
 
   it("fails on a key no configuration holds", async () => {
     await expect(
-      buildCss({ sources: await sourcesOf("api"), dropUnrefrenced: true } as never, {
+      buildCss({ presets: await sourcesOf("api"), dropUnrefrenced: true } as never, {
         cwd: project,
         content: ["app/views/**/*.html"],
       }),
@@ -2558,7 +2564,7 @@ describe("no content", () => {
     );
     await writeFile(
       path.join(project, "walk.config.mjs"),
-      `export default { sources: [${JSON.stringify(path.join(project, "site.css"))}], output: "static/app.css", report: "frisket-report.json" };\n`,
+      `export default { stylesheets: [${JSON.stringify(path.join(project, "site.css"))}], output: "static/app.css", report: "frisket-report.json" };\n`,
     );
 
     expect(await build("build", "--config", "walk.config.mjs")).toBe(0);
@@ -2604,7 +2610,7 @@ describe("no content", () => {
   );
 });
 
-describe("no sources", () => {
+describe("no stylesheets or presets", () => {
   const src = (name: string) => path.join(project, "src", name);
   const content = ["-c", "app/views/**/*.html"];
 
@@ -2628,7 +2634,7 @@ describe("no sources", () => {
     );
   });
 
-  it("with bundle in a config that lists no sources, trims what the stylesheet named imports", async () => {
+  it("with bundle in a config that lists no stylesheets or presets, trims what the stylesheet named imports", async () => {
     await writeFile(
       path.join(project, "unsourced.config.mjs"),
       'export default { content: ["app/views/**/*.html"], output: "dist/app.css", bundle: true };\n',
@@ -2654,7 +2660,7 @@ describe("no sources", () => {
     );
   });
 
-  it("without bundle, trims the stylesheet named in a config that lists no sources, and keeps its imports", async () => {
+  it("without bundle, trims the stylesheet named in a config that lists no stylesheets or presets, and keeps its imports", async () => {
     await writeFile(
       path.join(project, "unbundled.config.mjs"),
       'export default { content: ["app/views/**/*.html"], output: "dist/app.css" };\n',
@@ -2666,7 +2672,7 @@ describe("no sources", () => {
     );
   });
 
-  it("keeps what --keep names in the stylesheet named, given a config that lists no sources", async () => {
+  it("keeps what --keep names in the stylesheet named, given a config that lists no stylesheets or presets", async () => {
     await writeFile(
       path.join(project, "unbundled.config.mjs"),
       'export default { content: ["app/views/**/*.html"], output: "dist/app.css" };\n',
@@ -2683,7 +2689,7 @@ describe("no sources", () => {
 
     expect(await build("build", "--config", "bare.config.mjs", ...content)).toBe(1);
     expect(stderr).toEqual([
-      "frisket: --config bare.config.mjs lists no sources, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.",
+      "frisket: --config bare.config.mjs lists no stylesheets or presets, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.",
     ]);
   });
 
@@ -2709,7 +2715,7 @@ describe("no sources", () => {
       expect(await readOutput("static/src/print.css")).toBe("/*! frisket */\n.btn{color:black}");
     });
 
-    it("keeps what --keep names in each stylesheet a page links, given a config that lists no sources", async () => {
+    it("keeps what --keep names in each stylesheet a page links, given a config that lists no stylesheets or presets", async () => {
       await page("layout.html", '<link rel="stylesheet" href="/src/app.css"><p class="widget">');
       await writeFile(
         path.join(project, "linked.config.mjs"),
@@ -2825,23 +2831,23 @@ describe("no sources", () => {
     });
   });
 
-  it("fails for a config of a list that lists no sources, since no stylesheet named belongs to it", async () => {
+  it("fails for a config of a list that lists no stylesheets or presets, since no stylesheet named belongs to it", async () => {
     await writeFile(path.join(project, "listed.config.mjs"), 'export default [{ output: "dist/app.css" }];\n');
 
     expect(await build("build", "--config", "listed.config.mjs", ...content)).toBe(1);
     expect(stderr).toEqual([
       expect.stringMatching(
-        /^frisket: --config listed\.config\.mjs, config 1 lists no sources; .*, as in sources: \["\.\/app\.css"\]\.$/,
+        /^frisket: --config listed\.config\.mjs, config 1 lists no stylesheets or presets; .*, as in stylesheets: \["\.\/app\.css"\]\.$/,
       ),
     ]);
   });
 
   it.each([
-    ["no sources", {}],
-    ["an empty list of sources", { sources: [] }],
+    ["no stylesheets or presets", {}],
+    ["an empty list of sources", { stylesheets: [] }],
   ])("fails from build() for a config with %s, which names no stylesheet", async (_, config) => {
     await expect(buildCss(config as never, { files: [{ path: "page.html", text: "<b>" }] })).rejects.toThrow(
-      'build() lists no sources; build({ sources: [...] }), as in sources: ["./app.css"].',
+      'build() lists no stylesheets or presets; build({ stylesheets: [...] }), as in stylesheets: ["./app.css"].',
     );
   });
 });
@@ -2882,7 +2888,7 @@ describe("a chain of 5000 stylesheets, each importing the next", () => {
 
   it("builds with build() bundling from the first one", async () => {
     const { css } = await buildCss(
-      { sources: [cssFile(path.join(project, files[0]!))], bundle: true },
+      { stylesheets: [cssFile(path.join(project, files[0]!))], bundle: true },
       { cwd: project, files: [{ path: "page.html", text: `<b class="${classes.join(" ")}">` }] },
     );
 
@@ -2908,7 +2914,7 @@ describe("bundle", () => {
     await writeFile(src("reset.css"), "*{margin:0}");
 
     const { css } = await buildCss(
-      { sources: [cssFile(src("app.css"))], bundle: true },
+      { stylesheets: [cssFile(src("app.css"))], bundle: true },
       { cwd: project, files: page, output: "dist/app.css" },
     );
 
@@ -2926,7 +2932,10 @@ describe("bundle", () => {
     await writeFile(path.join(kit, "extra.css"), ".gadget{color:blue}");
     await writeFile(src("app.css"), '@import "npm:kit";@import "~kit/extra.css";.card{padding:0}');
 
-    const { css } = await buildCss({ sources: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page });
+    const { css } = await buildCss(
+      { stylesheets: [cssFile(src("app.css"))], bundle: true },
+      { cwd: project, files: page },
+    );
 
     expect(css).toBe("/*! frisket */\n.widget{color:red}.gadget{color:blue}.card{padding:0}");
   });
@@ -2937,7 +2946,10 @@ describe("bundle", () => {
     await writeFile(src("b.css"), '@import "./shared.css" layer(b);.b{color:blue}');
     await writeFile(src("shared.css"), ".shared{color:green}");
 
-    const { css } = await buildCss({ sources: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page });
+    const { css } = await buildCss(
+      { stylesheets: [cssFile(src("app.css"))], bundle: true },
+      { cwd: project, files: page },
+    );
 
     expect(css).toBe("/*! frisket */\n.shared{color:green}.a{color:red}.b{color:blue}.card{padding:0}");
   });
@@ -2948,7 +2960,7 @@ describe("bundle", () => {
     await writeFile(src("vendor.css"), ".btn{color:red}.unused{color:blue}");
 
     const { css } = await buildCss(
-      { sources: [cssFile(src("vendor.css")), cssFile(src("app.css"))], bundle: true },
+      { stylesheets: [cssFile(src("vendor.css")), cssFile(src("app.css"))], bundle: true },
       { cwd: project, files: page },
     );
 
@@ -2962,7 +2974,10 @@ describe("bundle", () => {
     );
     await writeFile(src("base.css"), ".b{color:red}");
 
-    const { css } = await buildCss({ sources: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page });
+    const { css } = await buildCss(
+      { stylesheets: [cssFile(src("app.css"))], bundle: true },
+      { cwd: project, files: page },
+    );
 
     expect(css).toBe(
       '/*! frisket */\n@import url("https://fonts.example/css");@import "/static/print.css" print;.b{color:red}.card{padding:0}',
@@ -2974,7 +2989,7 @@ describe("bundle", () => {
     await writeFile(src("motion.css"), ".spinner{animation:spin 1s}@keyframes fade{to{opacity:0}}");
 
     const { css } = await buildCss(
-      { sources: [cssFile(src("app.css"))], bundle: true, dropUnreferenced: true },
+      { stylesheets: [cssFile(src("app.css"))], bundle: true, dropUnreferenced: true },
       { cwd: project, files: page },
     );
 
@@ -2990,7 +3005,7 @@ describe("bundle", () => {
 
       // oxlint-disable-next-line no-await-in-loop -- as above
       await expect(
-        buildCss({ sources: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
+        buildCss({ stylesheets: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
       ).rejects.toThrow(
         `${src("app.css")}: @import "${request}" names no file frisket can find to bundle; fix the path, or install the package it names.`,
       );
@@ -3002,7 +3017,7 @@ describe("bundle", () => {
     await writeFile(src("deep.css"), `${".b{\n".repeat(1002)}color:red${"}".repeat(1002)}`);
 
     await expect(
-      buildCss({ sources: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
+      buildCss({ stylesheets: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
     ).rejects.toThrow(`${path.join("src", "deep.css")}:1002: nests more than 1000 levels deep`);
   });
 
@@ -3013,7 +3028,7 @@ describe("bundle", () => {
     const [base, fonts] = [path.join("src", "base.css"), path.join("src", "fonts.css")];
 
     await expect(
-      buildCss({ sources: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
+      buildCss({ stylesheets: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
     ).rejects.toThrow(
       `${fonts}: @import "https://fonts.example/css" would follow the rules of ${base} in the output, where browsers ignore it; import ${fonts} before ${base}.`,
     );
@@ -3024,7 +3039,7 @@ describe("bundle", () => {
     await writeFile(src("fonts.css"), '@import url("https://fonts.example/css");.f{color:red}');
 
     await expect(
-      buildCss({ sources: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
+      buildCss({ stylesheets: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
     ).rejects.toThrow(
       `${src("app.css")}: @import "./fonts.css" has conditions (print), which frisket cannot write around the @import "https://fonts.example/css" in ${path.join("src", "fonts.css")}; import "./fonts.css" plainly.`,
     );
@@ -3040,7 +3055,7 @@ describe("bundle", () => {
     const config = async (name: string) => {
       await writeFile(
         path.join(project, name),
-        `export default { sources: [${JSON.stringify(src("app.css"))}], content: ["app/views/**/*.html"], output: "dist/app.css", bundle: true };\n`,
+        `export default { stylesheets: [${JSON.stringify(src("app.css"))}], content: ["app/views/**/*.html"], output: "dist/app.css", bundle: true };\n`,
       );
 
       return name;
@@ -3399,7 +3414,7 @@ describe("bundle", () => {
 
   it("is not true or false", async () => {
     await expect(
-      buildCss({ sources: [cssFile(src("app.css"))], bundle: "yes" } as never, { cwd: project, files: page }),
+      buildCss({ stylesheets: [cssFile(src("app.css"))], bundle: "yes" } as never, { cwd: project, files: page }),
     ).rejects.toThrow(
       "build(): bundle is not true or false; write bundle: true to write each stylesheet an @import reaches in its place.",
     );
@@ -3410,11 +3425,11 @@ describe("bundle", () => {
     await writeFile(src("base.css"), ".b{color:blue}");
     await writeFile(
       path.join(project, "bundle.config.mjs"),
-      `export default { sources: [${JSON.stringify(src("app.css"))}], content: ["app/views/**/*.html"], output: "dist/app.css" };\n`,
+      `export default { stylesheets: [${JSON.stringify(src("app.css"))}], content: ["app/views/**/*.html"], output: "dist/app.css" };\n`,
     );
     await writeFile(
       path.join(project, "bundles.config.mjs"),
-      `const entry = { sources: [${JSON.stringify(src("app.css"))}], content: ["app/views/**/*.html"] };\nexport default [{ ...entry, output: "dist/a.css", bundle: true }, { ...entry, output: "dist/b.css" }];\n`,
+      `const entry = { stylesheets: [${JSON.stringify(src("app.css"))}], content: ["app/views/**/*.html"] };\nexport default [{ ...entry, output: "dist/a.css", bundle: true }, { ...entry, output: "dist/b.css" }];\n`,
     );
 
     expect(await build("build", "--config", "bundle.config.mjs", "--no-minify")).toBe(0);
@@ -3516,13 +3531,17 @@ describe("content ! entries", () => {
 
   it("leaves out files from build()'s content, and never a file given as text", async () => {
     const { fixture } = (await import(pathToFileURL(path.join(project, "fixtures.mjs")).href)) as {
-      fixture: (name: string, classes: string[], layer: string) => Parameters<typeof buildCss>[0]["sources"][number];
+      fixture: (
+        name: string,
+        classes: string[],
+        layer: string,
+      ) => NonNullable<Parameters<typeof buildCss>[0]["presets"]>[number];
     };
-    const sources = [fixture("api", ["btn", "data-table", "px-1"], "components")];
+    const presets = [fixture("api", ["btn", "data-table", "px-1"], "components")];
 
-    const fromDisk = await buildCss({ sources }, { cwd: project, content: ["app/views/**/*.html", "!**/*.stories.*"] });
+    const fromDisk = await buildCss({ presets }, { cwd: project, content: ["app/views/**/*.html", "!**/*.stories.*"] });
     const fromText = await buildCss(
-      { sources },
+      { presets },
       { cwd: project, content: ["!**/*.stories.*"], files: [{ path: "a.stories.html", text: '<p class="px-1"></p>' }] },
     );
 
@@ -3541,7 +3560,7 @@ describe("keep comments", () => {
   const PAGE = [{ path: "index.html", text: "<p></p>" }];
 
   async function trimmed(text: string, extra: Partial<Parameters<typeof buildCss>[0]> = {}) {
-    return buildCss({ sources: [cssFile("src/widgets.css", { text })], ...extra }, { cwd: project, files: PAGE });
+    return buildCss({ stylesheets: [cssFile("src/widgets.css", { text })], ...extra }, { cwd: project, files: PAGE });
   }
 
   it("keeps the rule after /* frisket keep */ whole, with every selector and nested rule", async () => {
@@ -3657,7 +3676,7 @@ describe("keep comments", () => {
       isClass: () => false,
       css: () => "/* frisket keep */#nav{color:red}/* frisket keep start */table{color:blue}",
     };
-    const { css, notices } = await buildCss({ sources: [kit] }, { cwd: project, files: PAGE });
+    const { css, notices } = await buildCss({ presets: [kit] }, { cwd: project, files: PAGE });
 
     expect(css).not.toContain("#nav{");
     expect(css).not.toContain("table{");
@@ -3670,8 +3689,8 @@ describe("a nested selector longer than a million characters with its parents wr
   const PAGE = [{ path: "index.html", text: '<p class="a b"></p>' }];
   // `.a,.b{` nested in itself, one rule to a line: each level doubles the selectors under it.
   const lists = (levels: number) => `${".a,.b{\n".repeat(levels)}color:red${"}".repeat(levels)}`;
-  const trimmed = (...sources: Parameters<typeof buildCss>[0]["sources"]) =>
-    buildCss({ sources }, { cwd: project, files: PAGE });
+  const trimmed = (...stylesheets: NonNullable<Parameters<typeof buildCss>[0]["stylesheets"]>) =>
+    buildCss({ stylesheets }, { cwd: project, files: PAGE });
 
   it("trims selector lists nested 17 levels deep", async () => {
     const { css } = await trimmed(cssFile("src/widgets.css", { text: lists(17) }));
@@ -3736,7 +3755,7 @@ describe("--keep", () => {
     await writeFile(
       path.join(project, "more.config.mjs"),
       'import { fixture } from "./fixtures.mjs";\n' +
-        'export default { sources: [fixture("kit", ["btn", "alpha", "beta", "gamma"], "components")], keep: [".alpha"] };\n',
+        'export default { presets: [fixture("kit", ["btn", "alpha", "beta", "gamma"], "components")], keep: [".alpha"] };\n',
     );
 
     expect(
@@ -3766,21 +3785,21 @@ describe("--keep", () => {
 
 describe("defineConfig", () => {
   it("returns the configuration it is given", () => {
-    const config = { sources: [] };
+    const config = { stylesheets: [] };
 
     expect(defineConfig(config)).toBe(config);
   });
 
   it("returns a list of configurations as given, each typed", () => {
     const configs = [
-      { sources: [], output: "site.css" },
-      { sources: [], output: "admin.css" },
+      { stylesheets: [], output: "site.css" },
+      { stylesheets: [], output: "admin.css" },
     ];
     const typed: readonly { readonly output?: string }[] = defineConfig(configs);
 
     expect(typed).toBe(configs);
     // @ts-expect-error -- each entry of the list is a configuration, checked as one
-    defineConfig([{ sources: [], output: 1 }]);
+    defineConfig([{ stylesheets: [], output: 1 }]);
   });
 });
 
@@ -3929,7 +3948,7 @@ describe("failures", () => {
 
   it("refuses a Sass stylesheet, naming the plugins and the compiled .css file", async () => {
     await writeFile(path.join(project, "site.scss"), "$tone: green;\n.primary { color: $tone; }\n");
-    await writeFile(path.join(project, "sass.config.mjs"), 'export default { sources: ["./site.scss"] };\n');
+    await writeFile(path.join(project, "sass.config.mjs"), 'export default { stylesheets: ["./site.scss"] };\n');
 
     const message = await failureOf(
       "build",
@@ -4008,124 +4027,128 @@ describe("failures", () => {
   });
 
   it.each([
-    ["no default export", "export const sources = [];", "exports no default object"],
-    ["no sources", "export default {};", "lists no sources"],
-    ["an empty list of sources", "export default { sources: [] };", "lists no sources"],
-    ["an empty path in sources", 'export default { sources: [" "] };', "source 1 is an empty path"],
-    ["a source with no css method", 'export default { sources: [{ name: "x", isClass: () => true }] };', "source 1"],
+    ["no default export", "export const stylesheets = [];", "exports no default object"],
+    ["no stylesheets or presets", "export default {};", "lists no stylesheets or presets"],
+    ["an empty list of stylesheets", "export default { stylesheets: [] };", "lists no stylesheets or presets"],
+    ["an empty path in stylesheets", 'export default { stylesheets: [" "] };', "stylesheet 1 is an empty path"],
+    [
+      "a preset with no css method",
+      'export default { presets: [{ name: "x", isClass: () => true }] };',
+      "preset 1 is not a source",
+    ],
     [
       "a source with no delivery",
-      'export default { sources: [{ name: "x", isClass: () => true, css: () => "" }] };',
-      "source 1, x, has no delivery",
+      'export default { presets: [{ name: "x", isClass: () => true, css: () => "" }] };',
+      "preset 1, x, has no delivery",
     ],
     [
       "variants that are not CSS by name",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "", variants: { md: 1 } }] };',
-      "source 1, x, has variants that are not CSS by name",
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "", variants: { md: 1 } }] };',
+      "preset 1, x, has variants that are not CSS by name",
     ],
     [
       "a variant named with a colon",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "", variants: { "md:x": "$s{$b}" } }] };',
-      'source 1, x, has the variant "md:x", which no class can be written under',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "", variants: { "md:x": "$s{$b}" } }] };',
+      'preset 1, x, has the variant "md:x", which no class can be written under',
     ],
     [
       "a variant named with a space",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "", variants: { "md x": "$s{$b}" } }] };',
-      'source 1, x, has the variant "md x", which no class can be written under',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "", variants: { "md x": "$s{$b}" } }] };',
+      'preset 1, x, has the variant "md x", which no class can be written under',
     ],
     [
       "a variant named with nothing",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "", variants: { "": "$s{$b}" } }] };',
-      'source 1, x, has the variant "", which no class can be written under',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "", variants: { "": "$s{$b}" } }] };',
+      'preset 1, x, has the variant "", which no class can be written under',
     ],
     [
       "content that is not a list",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], content: "a.html" };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], content: "a.html" };',
       "content",
     ],
     [
       "keep that is not a list",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: "table" };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: "table" };',
       "keep is not a list",
     ],
     [
       "a keep entry that is a whole selector",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: ["table td"] };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: ["table td"] };',
       'keep holds "table td", which is not one element, class, id, attribute, or custom property name',
     ],
     [
       "a keep entry with an attribute value",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: ["[data-theme=dark]"] };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: ["[data-theme=dark]"] };',
       'keep holds "[data-theme=dark]"',
     ],
     [
       "a keep entry with unclosed braces",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: [".btn-{a,b"] };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: [".btn-{a,b"] };',
       'keep holds ".btn-{a,b"',
     ],
     [
       "a keep entry whose braces give too many names",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: [".x-{1..200}-{1..200}"] };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: [".x-{1..200}-{1..200}"] };',
       'keep holds ".x-{1..200}-{1..200}"',
     ],
     [
       "a report that is not a file name",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], report: 42 };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], report: 42 };',
       'report is not a file to write; name one, as in report: "frisket-report.json".',
     ],
     [
       "a dropUnreferenced that is neither a boolean nor a list",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: "yes" };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: "yes" };',
       'dropUnreferenced is not true, false, or a list of kinds; write it as dropUnreferenced: ["property", "keyframes", "font-face"].',
     ],
     [
       "a dropUnreferenced that is an empty list",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: [] };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: [] };',
       'dropUnreferenced lists no kinds; name one, as in dropUnreferenced: ["keyframes"], or write false.',
     ],
     [
       "a dropUnreferenced that lists an unknown kind",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: ["variables"] };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: ["variables"] };',
       'dropUnreferenced holds "variables", which is not a kind; name "property", "keyframes", or "font-face".',
     ],
     [
       "a dropUnreferenced that lists a kind that is not a string",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: [true] };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: [true] };',
       'dropUnreferenced holds true, which is not a kind; name "property", "keyframes", or "font-face".',
     ],
     [
       "a dropUnreferenced that lists a kind twice",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: ["keyframes", "keyframes"] };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], dropUnreferenced: ["keyframes", "keyframes"] };',
       'dropUnreferenced lists "keyframes" twice; name each kind once.',
     ],
     [
       "languages that is not an object",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], languages: [".tpl"] };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], languages: [".tpl"] };',
       'languages is not an object of file name endings; write it as languages: { ".tpl": "HTML" }.',
     ],
     [
       "a languages ending without its dot",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], languages: { tpl: "HTML" } };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], languages: { tpl: "HTML" } };',
       'languages names "tpl", which is not a file name ending; write one in lowercase with its dot, as ".tpl".',
     ],
     [
       "a languages name no language has",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], languages: { ".tpl": "Htm" } };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], languages: { ".tpl": "Htm" } };',
       'languages maps ".tpl" to "Htm", which is no language',
     ],
     [
       "an unknown key",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keeps: [".show"] };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keeps: [".show"] };',
       '--config an-unknown-key.mjs: unknown key "keeps"; did you mean "keep"?',
     ],
     [
       "an empty content entry",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], content: ["app/views/**/*.html", ""] };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], content: ["app/views/**/*.html", ""] };',
       "--config an-empty-content-entry.mjs: content holds an empty entry; remove it or name a path or glob.",
     ],
     [
       "a keep entry that is neither a name nor a pattern",
-      'export default { sources: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: [42] };',
+      'export default { presets: [{ name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" }], keep: [42] };',
       'keep holds 42, which is not one element, class, id, attribute, or custom property name; write each as "table", ".prose", "#app", "[data-theme]", or "--brand", with " *" after it to keep everything inside it too, as ".prose *", or as a pattern, as /^modal-/.',
     ],
   ])("rejects a config with %s", async (_, text, message) => {
@@ -4142,7 +4165,7 @@ describe("failures", () => {
       path.join(project, "pug-throws.config.mjs"),
       `import { fixture } from "./fixtures.mjs";
 export default {
-  sources: [fixture("styles", ["btn"], "components")],
+  presets: [fixture("styles", ["btn"], "components")],
   languages: { ".pug": () => { throw new Error("no parser"); } },
 };
 `,
@@ -4268,7 +4291,7 @@ export default {
   it("refuses a config's output that ends in /, which names a folder, and writes nothing", async () => {
     await writeFile(
       path.join(project, "folder.config.mjs"),
-      'import { fixture } from "./fixtures.mjs";\nexport default { sources: [fixture("styles", ["btn"], "components")], output: "dist/" };\n',
+      'import { fixture } from "./fixtures.mjs";\nexport default { presets: [fixture("styles", ["btn"], "components")], output: "dist/" };\n',
     );
 
     expect(await failureOf("build", "--config", "folder.config.mjs", "-c", "app/views/**/*.html")).toBe(
@@ -4363,8 +4386,8 @@ describe("a list of configs", () => {
   // The site's config and the admin's, each with `more` keys after its own.
   function siteAndAdmin(name: string, more = ["", ""]): Promise<string> {
     return listOf(name, [
-      `{ sources: [${sheet("site.css")}], content: ["app/views/**/*.html"], output: "dist/site.css"${more[0]} }`,
-      `{ sources: [${sheet("admin.css")}], content: ["admin/**/*.html"], output: "dist/admin.css"${more[1]} }`,
+      `{ stylesheets: [${sheet("site.css")}], content: ["app/views/**/*.html"], output: "dist/site.css"${more[0]} }`,
+      `{ stylesheets: [${sheet("admin.css")}], content: ["admin/**/*.html"], output: "dist/admin.css"${more[1]} }`,
     ]);
   }
 
@@ -4401,8 +4424,8 @@ describe("a list of configs", () => {
 
   it("adds --content to each config's content", async () => {
     const name = await listOf("content.mjs", [
-      `{ sources: [${sheet("site.css")}], output: "dist/site.css" }`,
-      `{ sources: [${sheet("admin.css")}], content: ["admin/**/*.html"], output: "dist/admin.css" }`,
+      `{ stylesheets: [${sheet("site.css")}], output: "dist/site.css" }`,
+      `{ stylesheets: [${sheet("admin.css")}], content: ["admin/**/*.html"], output: "dist/admin.css" }`,
     ]);
 
     expect(await build("build", "--config", name, "-c", "app/views/**/*.html", "--no-minify")).toBe(0);
@@ -4429,14 +4452,14 @@ describe("a list of configs", () => {
 
     expect(await build(command, ...query, "extra.css", "--config", name, ...pages)).toBe(1);
     expect(stderr).toEqual([
-      `frisket: --config ${name} exports a list of configs, so extra.css belongs to no one config; list it in the sources of the config it is for.`,
+      `frisket: --config ${name} exports a list of configs, so extra.css belongs to no one config; list it in the stylesheets of the config it is for.`,
     ]);
   });
 
   it("names the config whose build fails", async () => {
     const name = await listOf("failing.mjs", [
-      `{ sources: [${sheet("site.css")}], content: ["app/views/**/*.html"], output: "dist/site.css" }`,
-      `{ sources: [${sheet("admin.css")}], content: ["missing/*.html"], output: "dist/admin.css" }`,
+      `{ stylesheets: [${sheet("site.css")}], content: ["app/views/**/*.html"], output: "dist/site.css" }`,
+      `{ stylesheets: [${sheet("admin.css")}], content: ["missing/*.html"], output: "dist/admin.css" }`,
     ]);
 
     expect(await build("build", "--config", name)).toBe(1);
@@ -4449,8 +4472,8 @@ describe("a list of configs", () => {
     await writeFile(path.join(project, "admin", "size.js"), "export const size = (s) => `size-${s}`;\n");
     await writeFile(path.join(project, "styles", "admin.css"), ".size-sm{a:b}");
     const name = await listOf("notices.mjs", [
-      `{ sources: [${sheet("site.css")}], content: ["app/views/**/*.html"], output: "dist/site.css" }`,
-      `{ sources: [${sheet("admin.css")}], content: ["admin/**/*.js"], output: "dist/admin.css" }`,
+      `{ stylesheets: [${sheet("site.css")}], content: ["app/views/**/*.html"], output: "dist/site.css" }`,
+      `{ stylesheets: [${sheet("admin.css")}], content: ["admin/**/*.js"], output: "dist/admin.css" }`,
     ]);
 
     expect(await build("build", "--config", name)).toBe(0);
@@ -4649,7 +4672,7 @@ describe("the command", () => {
       `import { css } from ${JSON.stringify(pathToFileURL(path.join(dist, "index.js")).href)};
 import { fixture } from "./fixtures.mjs";
 export default {
-  sources: [fixture("kit", [], "components", { compose: (name) => (name === "btn" ? "&{padding:1rem}" : undefined) }), css("./app.css")],
+  presets: [fixture("kit", [], "components", { compose: (name) => (name === "btn" ? "&{padding:1rem}" : undefined) })], stylesheets: [css("./app.css")],
   content: ["page.html"],
   output: "out.css",
   report: "report.json",

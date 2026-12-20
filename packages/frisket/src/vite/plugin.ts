@@ -57,7 +57,7 @@ export interface ViteOptions {
 }
 
 /**
- * Returns a Vite plugin that writes the CSS of `config`'s sources for the
+ * Returns a Vite plugin that writes the CSS of `config`'s presets and stylesheets for the
  * classes the project's files under Vite's `root`, and the files `content`
  * names, use. A source that replaces imports has each import it names resolve
  * to the CSS it writes for it; a source with a stylesheet of its own has it
@@ -79,7 +79,7 @@ export interface ViteOptions {
  *   file, when the file exports a list of configs, which only the command
  *   builds, or when the file awaits at its top level.
  *
- * @param config - The sources to write and, optionally, `content`: what a
+ * @param config - The presets and stylesheets to write and, optionally, `content`: what a
  *   `frisket.config.js` exports. Without it, the plugin reads the config file
  *   the command reads from the working directory, at once, as `require` loads
  *   it.
@@ -90,7 +90,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   const options_ = readOptions(LABEL, config ?? configFile());
   const { content, keep, languages, dropUnreferenced, report } = options_;
   let { sources } = options_;
-  // With no sources, the project's own stylesheets, listed once the root is known.
+  // With no stylesheets or presets, the project's own stylesheets, listed once the root is known.
   const isUnsourced = sources.length === 0;
   const isGuarding = guardOption(options);
   const engineOf = (listed: readonly Source[]): Engine =>
@@ -661,7 +661,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         if (isUnsourced && !isSsrBuild && delivered.size === 0) {
           logger?.warn(
             pluginError(
-              "no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in sources.",
+              "no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's source in presets.",
             ).message,
           );
         } else if (!isSsrBuild && !isUnsourced) {
@@ -783,13 +783,13 @@ function undeliveredLine(source: Source, root: string): string {
 
   return stylesheet.isCompiled
     ? `${reached} list the stylesheet a script or page imports, which Sass, Less, or Stylus compiles the files it uses into.`
-    : `${reached} import the file sources lists, as an import of another copy of it, such as a .min.css, ships whole.`;
+    : `${reached} import the file stylesheets lists, as an import of another copy of it, such as a .min.css, ships whole.`;
 }
 
 // The config file in the working directory, as the command and the PostCSS plugin read it, for `frisket()`.
 function configFile(): Config {
   try {
-    return loadConfigSync(process.cwd(), "or pass frisket({ sources: [...] })");
+    return loadConfigSync(process.cwd(), "or pass frisket({ stylesheets: [...] })");
   } catch (error) {
     throw pluginError(error instanceof Error ? error.message : String(error), error);
   }

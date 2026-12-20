@@ -26,7 +26,7 @@ export function readOptions(
     const { sources, keep, languages, dropUnreferenced, report } = checkConfig(
       config,
       "the configuration",
-      "pass frisket({ sources: [...] })",
+      "pass frisket({ stylesheets: [...] })",
       listedStylesheets,
       // With none, the plugin lists the project's own stylesheets when it starts.
       true,

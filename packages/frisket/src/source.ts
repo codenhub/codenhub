@@ -13,14 +13,14 @@ export type { CheckedConfig, Config, Delivery, Source } from "./core/stylesheet.
 
 /**
  * Returns `config` as given, typed as a `Config`, so an editor checks a config file and completes
- * its keys: `export default defineConfig({ sources: [css("./src/app.css")] })`.
+ * its keys: `export default defineConfig({ stylesheets: [css("./src/app.css")] })`.
  */
 export function defineConfig(config: Config): Config;
 /**
  * Returns `configs` as given, each typed as a `Config`, for a config file whose entries the
- * `frisket` command builds each as its own stylesheet: `export default defineConfig([{ sources: ["./site.css"],
- * output: "dist/site.css" }, { sources: ["./admin.css"], output: "dist/admin.css" }])`. The plugins
- * take one config.
+ * `frisket` command builds each as its own stylesheet: `export default defineConfig([{
+ * stylesheets: ["./site.css"], output: "dist/site.css" }, { stylesheets: ["./admin.css"], output:
+ * "dist/admin.css" }])`. The plugins take one config.
  */
 export function defineConfig(configs: readonly Config[]): readonly Config[];
 export function defineConfig(config: Config | readonly Config[]): Config | readonly Config[] {
@@ -43,8 +43,8 @@ const CSS_OPTIONS: Readonly<Record<keyof CssOptions, true>> = { text: true };
  * compiles it, as `md:card` beside `card`.
  *
  * The file is read the first time it is needed, and again after the plugins see it change. The
- * command and the plugins expand each `@compose` in it from the configuration's sources; read
- * directly, a stylesheet that holds one fails. It composes its own classes too: for `@compose`,
+ * command and the plugins expand each `@compose` in it from the configuration's presets and
+ * stylesheets; read directly, a stylesheet that holds one fails. It composes its own classes too: for `@compose`,
  * a class is every rule of the whole file whose selector names it outside `:not()`, and every rule
  * inside an `@scope` whose root names it.
  *
@@ -71,7 +71,7 @@ export function css(file: string, options: CssOptions = {}): Source {
   if (PREPROCESSED.test(file)) {
     if (/\.module\.[^.]+$/i.test(file)) {
       throw new Error(
-        `css(${file}): frisket trims a CSS module only as a .module.css file; leave this one out of sources, and it ships whole.`,
+        `css(${file}): frisket trims a CSS module only as a .module.css file; leave this one out of stylesheets, and it ships whole.`,
       );
     }
     if (given !== undefined) {
@@ -108,7 +108,7 @@ export function css(file: string, options: CssOptions = {}): Source {
   return new Stylesheet(file, { resolved: path.resolve(file), readText: read, paths: NODE_PATHS, check: read });
 }
 
-/* The failure for `file`, a path in `sources`, that cannot be read, which
+/* The failure for `file`, a path in `stylesheets`, that cannot be read, which
    names the path to list when a package under node_modules holds it. */
 function cannotRead(file: string, error: unknown): Error {
   const reason = error instanceof Error ? error.message : String(error);
@@ -136,7 +136,7 @@ function isBare(file: string): boolean {
   return !/^(?:\.{0,2}|node_modules)[/\\]/.test(file) && !path.isAbsolute(file);
 }
 
-/* The stylesheets a path in `sources`, read from `cwd`, lists: the file it
+/* The stylesheets a path in `stylesheets`, read from `cwd`, lists: the file it
    names, or, when it names none and holds a glob, each file the glob matches,
    in path order. A glob that matches nothing fails, as a `content` entry does.
    Each is named by its path from the working directory, as `css()` reads it. */
@@ -163,7 +163,7 @@ export function listedStylesheets(entry: string, label: string, cwd = process.cw
       skipNodeModules: true,
     });
   } catch (error) {
-    throw error instanceof UnmatchedEntryError ? new Error(`${label}: sources ${error.message}`) : error;
+    throw error instanceof UnmatchedEntryError ? new Error(`${label}: stylesheets ${error.message}`) : error;
   }
 
   return files

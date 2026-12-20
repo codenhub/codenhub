@@ -12,7 +12,7 @@ import { type Case, stylesheetOf } from "./measure.ts";
 
 export async function runFrisket(item: Case): Promise<string> {
   const { css: output } = await build(
-    { sources: [css(stylesheetOf(item))], content: [...item.content], keep: [...item.keep] },
+    { stylesheets: [css(stylesheetOf(item))], content: [...item.content], keep: [...item.keep] },
     { cwd: item.dir, minify: false },
   );
 

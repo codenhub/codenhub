@@ -15,7 +15,7 @@ describe("frisket/browser", () => {
   it("trims a stylesheet from text, laid out as minify: false lays it out", async () => {
     const stylesheet = ".btn{color:red}.gone{color:blue}table td{margin:0}";
     const result = await build(
-      { sources: [css("widgets.css", { text: stylesheet })] },
+      { stylesheets: [css("widgets.css", { text: stylesheet })] },
       { files: [page('<b class="btn">')] },
     );
 
@@ -37,9 +37,9 @@ describe("frisket/browser", () => {
   it("writes what the root's build() writes with minify: false", async () => {
     const stylesheet = ".btn{color:red}.card .gone{margin:0}@media print{.btn{color:black}}";
     const options = { files: [page('<b class="btn card">')] };
-    const { css: trimmed } = await build({ sources: [css("widgets.css", { text: stylesheet })] }, options);
+    const { css: trimmed } = await build({ stylesheets: [css("widgets.css", { text: stylesheet })] }, options);
     const { css: expected } = await nodeBuild(
-      { sources: [nodeCss("widgets.css", { text: stylesheet })] },
+      { stylesheets: [nodeCss("widgets.css", { text: stylesheet })] },
       { ...options, minify: false },
     );
 
@@ -48,7 +48,7 @@ describe("frisket/browser", () => {
 
   it("names each file as its path gives it, in notices", async () => {
     const { notices } = await build(
-      { sources: [css("src/widgets.css", { text: ".size-sm{a:b}.size-lg{a:b}\n@media print {\n.x{a:b}" })] },
+      { stylesheets: [css("src/widgets.css", { text: ".size-sm{a:b}.size-lg{a:b}\n@media print {\n.x{a:b}" })] },
       { files: [{ path: "./src/App.js", text: "el.className = `size-${size}`;" }] },
     );
 
@@ -60,11 +60,11 @@ describe("frisket/browser", () => {
 
   it("rewrites a stylesheet's relative paths to reach the same files from output, as POSIX paths", async () => {
     const stylesheet = `@import "./reset.css";.a{background:url(img/a.png)}.b{background:url(/b.png)}`;
-    const sources = [css("src/vendor/widgets.css", { text: stylesheet })];
+    const stylesheets = [css("src/vendor/widgets.css", { text: stylesheet })];
     const files = [page('<b class="a b">')];
 
-    const { css: moved } = await build({ sources }, { files, output: "dist/app.css" });
-    const { css: kept } = await build({ sources }, { files });
+    const { css: moved } = await build({ stylesheets }, { files, output: "dist/app.css" });
+    const { css: kept } = await build({ stylesheets }, { files });
 
     expect(moved).toContain('@import "../src/vendor/reset.css";');
     expect(moved).toContain("url(../src/vendor/img/a.png)");
@@ -73,11 +73,11 @@ describe("frisket/browser", () => {
   });
 
   it("takes the config's output when it is given none, and its own over the config's", async () => {
-    const sources = [css("src/vendor/widgets.css", { text: ".a{background:url(img/a.png)}" })];
+    const stylesheets = [css("src/vendor/widgets.css", { text: ".a{background:url(img/a.png)}" })];
     const files = [page('<b class="a">')];
 
-    const { css: configured } = await build({ sources, output: "dist/app.css" }, { files });
-    const { css: own } = await build({ sources, output: "dist/app.css" }, { files, output: "app.css" });
+    const { css: configured } = await build({ stylesheets, output: "dist/app.css" }, { files });
+    const { css: own } = await build({ stylesheets, output: "dist/app.css" }, { files, output: "app.css" });
 
     expect(configured).toContain("url(../src/vendor/img/a.png)");
     expect(own).toContain("url(./src/vendor/img/a.png)");
@@ -86,21 +86,21 @@ describe("frisket/browser", () => {
   it.each(["dist/", "dist\\"])(
     "refuses an output of %j, given or in the config, which names a folder",
     async (output) => {
-      const sources = [css("src/vendor/widgets.css", { text: ".a{background:url(img/a.png)}" })];
+      const stylesheets = [css("src/vendor/widgets.css", { text: ".a{background:url(img/a.png)}" })];
       const files = [page('<b class="a">')];
       const refused = new TypeError(
         `build(): output ${output} is a folder, not a file; name the stylesheet's file, as ${output}app.css.`,
       );
 
-      await expect(build({ sources, output }, { files })).rejects.toThrow(refused);
-      await expect(build({ sources }, { files, output })).rejects.toThrow(refused);
+      await expect(build({ stylesheets, output }, { files })).rejects.toThrow(refused);
+      await expect(build({ stylesheets }, { files, output })).rejects.toThrow(refused);
     },
   );
 
   it("reads a file by the language its path names, and with the config's readers", async () => {
     const { css: trimmed } = await build(
       {
-        sources: [css("app.css", { text: ".primary{a:b}.btn{a:b}.ts{a:b}" })],
+        stylesheets: [css("app.css", { text: ".primary{a:b}.btn{a:b}.ts{a:b}" })],
         languages: { ".pug": () => ({ classes: ["primary"], elements: [], ids: [], attributes: [] }) },
       },
       {
@@ -121,7 +121,7 @@ describe("frisket/browser", () => {
     [[], "build(): files lists no file; pass the files to read, as in files: [{ path, text }]."],
     [[{ path: "a.html" }], "build(): files[0] needs a text, the file's content as a string."],
   ])("refuses files of %j", async (files, message) => {
-    await expect(build({ sources: [css("a.css", { text: ".a{}" })] }, { files } as never)).rejects.toThrow(
+    await expect(build({ stylesheets: [css("a.css", { text: ".a{}" })] }, { files } as never)).rejects.toThrow(
       new TypeError(message),
     );
   });
@@ -134,7 +134,7 @@ describe("frisket/browser", () => {
     [{ minify: true }, "build(): minify is not an option in the browser, which lays the stylesheet out unminified."],
   ])("refuses the option %j", async (option, message) => {
     await expect(
-      build({ sources: [css("a.css", { text: ".a{}" })] }, { files: [page("")], ...option } as never),
+      build({ stylesheets: [css("a.css", { text: ".a{}" })] }, { files: [page("")], ...option } as never),
     ).rejects.toThrow(new TypeError(message));
   });
 
@@ -143,14 +143,14 @@ describe("frisket/browser", () => {
     [{ purge: true }, 'build(): unknown option "purge"; build() takes files and output.'],
   ])("refuses the unknown option %j", async (option, message) => {
     await expect(
-      build({ sources: [css("a.css", { text: ".a{}" })] }, { files: [page("")], ...option } as never),
+      build({ stylesheets: [css("a.css", { text: ".a{}" })] }, { files: [page("")], ...option } as never),
     ).rejects.toThrow(new TypeError(message));
   });
 
   it("takes an option it knows given as undefined", async () => {
     await expect(
       build(
-        { sources: [css("a.css", { text: ".a{color:red}" })] },
+        { stylesheets: [css("a.css", { text: ".a{color:red}" })] },
         { files: [page('<b class="a">')], output: undefined },
       ),
     ).resolves.toMatchObject({ css: "/*! frisket */\n.a {\n  color: red;\n}\n" });
@@ -165,13 +165,13 @@ describe("frisket/browser", () => {
 
   it("refuses a key no configuration holds", async () => {
     await expect(
-      build({ sources: [css("a.css", { text: ".a{}" })], keeps: [".show"] } as never, { files: [page("")] }),
+      build({ stylesheets: [css("a.css", { text: ".a{}" })], keeps: [".show"] } as never, { files: [page("")] }),
     ).rejects.toThrow('build(): unknown key "keeps"; did you mean "keep"?');
   });
 
   it("refuses a config that names content, which it cannot read", async () => {
     await expect(
-      build({ sources: [css("a.css", { text: ".a{}" })], content: ["*.html"] }, { files: [page("")] }),
+      build({ stylesheets: [css("a.css", { text: ".a{}" })], content: ["*.html"] }, { files: [page("")] }),
     ).rejects.toThrow(
       "build(): content in the config names files to read, which the browser cannot; pass their text as files.",
     );
@@ -179,7 +179,7 @@ describe("frisket/browser", () => {
 
   it("refuses a config that bundles, which reads the files the stylesheets import", async () => {
     await expect(
-      build({ sources: [css("a.css", { text: ".a{}" })], bundle: true }, { files: [page("")] }),
+      build({ stylesheets: [css("a.css", { text: ".a{}" })], bundle: true }, { files: [page("")] }),
     ).rejects.toThrow(
       new TypeError(
         "build(): bundle in the config reads the files the stylesheets import, which the browser cannot; list each as a source, as css(file, { text }).",
@@ -187,10 +187,12 @@ describe("frisket/browser", () => {
     );
   });
 
-  it("refuses a string in sources, which names a file to read", async () => {
+  it("refuses a string in stylesheets, which names a file to read", async () => {
     // @ts-expect-error -- the type refuses it too, for a caller that checks types
-    await expect(build({ sources: ["app.css"] }, { files: [page("")] })).rejects.toThrow(
-      new TypeError('build(): sources names "app.css", a file the browser cannot read; pass css("app.css", { text }).'),
+    await expect(build({ stylesheets: ["app.css"] }, { files: [page("")] })).rejects.toThrow(
+      new TypeError(
+        'build(): stylesheets names "app.css", a file the browser cannot read; pass css("app.css", { text }).',
+      ),
     );
   });
 
@@ -253,12 +255,12 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
   it("is written once, trimmed, where the import was", async () => {
     const app = css("src/app.css", { text: '@import "./vendor.css";.card{padding:0}' });
 
-    for (const sources of [
+    for (const stylesheets of [
       [vendor, app],
       [app, vendor],
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- one order at a time
-      const { css: built } = await build({ sources }, { files, output: "dist/app.css" });
+      const { css: built } = await build({ stylesheets }, { files, output: "dist/app.css" });
 
       expect(built).toBe("/*! frisket */\n.btn {\n  color: red;\n}\n.card {\n  padding: 0;\n}\n");
     }
@@ -268,7 +270,7 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
     const base = css("src/base.css", { text: '@import url("./vendor");.base{margin:0}' });
     const app = css("src/app.css", { text: "@import url(./base.css);.card{padding:0}" });
     const { css: built } = await build(
-      { sources: [app, vendor, base] },
+      { stylesheets: [app, vendor, base] },
       { files: [page('<b class="btn base card">')] },
     );
 
@@ -279,14 +281,14 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
 
   it("leaves an import of a file no source lists as written", async () => {
     const app = css("src/app.css", { text: '@import "./other.css";.card{padding:0}' });
-    const { css: built } = await build({ sources: [app] }, { files, output: "dist/app.css" });
+    const { css: built } = await build({ stylesheets: [app] }, { files, output: "dist/app.css" });
 
     expect(built).toContain('@import "../src/other.css";');
   });
 
   it("is wrapped in the conditions of an import of it, as the browser applies them", async () => {
     const app = css("src/app.css", { text: '@import "./vendor.css" layer(base) print;.card{padding:0}' });
-    const { css: built } = await build({ sources: [vendor, app] }, { files });
+    const { css: built } = await build({ stylesheets: [vendor, app] }, { files });
 
     expect(built).toBe(
       "/*! frisket */\n@media print {\n  @layer base {\n    .btn {\n      color: red;\n    }\n  }\n}\n.card {\n  padding: 0;\n}\n",
@@ -303,7 +305,7 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
   ])("reads what %s names and the conditions it sets", async (statement, wrapped) => {
     const a = css("src/a.css", { text: ".btn{color:red}.unused{color:blue}" });
     const app = css("src/app.css", { text: `${statement}.card{padding:0}` });
-    const { css: built } = await build({ sources: [a, app] }, { files });
+    const { css: built } = await build({ stylesheets: [a, app] }, { files });
 
     expect(built).toBe(`/*! frisket */\n${wrapped}.card {\n  padding: 0;\n}\n`);
   });
@@ -312,7 +314,7 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
     const app = css("src/app.css", {
       text: '@import "./vendor.css" supports(content: "\u{1F600}") print;.card{padding:0}',
     });
-    const { css: built } = await build({ sources: [vendor, app] }, { files });
+    const { css: built } = await build({ stylesheets: [vendor, app] }, { files });
 
     expect(built).toBe(
       '/*! frisket */\n@media print {\n  @supports (content: "\u{1F600}") {\n    .btn {\n      color: red;\n    }\n  }\n}\n.card {\n  padding: 0;\n}\n',
@@ -328,9 +330,9 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
       const unread = css("src/app.css", { text: `@import url("./vendor.css"${spaces}x);.card{padding:0}` });
       const start = performance.now();
       // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
-      const { css: built } = await build({ sources: [vendor, wrapped] }, { files });
+      const { css: built } = await build({ stylesheets: [vendor, wrapped] }, { files });
       // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
-      const { css: left } = await build({ sources: [unread] }, { files });
+      const { css: left } = await build({ stylesheets: [unread] }, { files });
 
       expect(performance.now() - start).toBeLessThan(1000);
       expect(built).toBe(
@@ -343,7 +345,7 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
   it("refuses an import after it, which would follow its rules", async () => {
     const app = css("src/app.css", { text: '@import "./vendor.css";@import "./other.css";.card{padding:0}' });
 
-    await expect(build({ sources: [vendor, app] }, { files })).rejects.toThrow(
+    await expect(build({ stylesheets: [vendor, app] }, { files })).rejects.toThrow(
       'src/app.css: @import "./other.css" follows @import "./vendor.css", which frisket replaces with rules, and an @import after a rule is ignored; move it above @import "./vendor.css".',
     );
   });
@@ -351,22 +353,22 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
 
 describe("an @import after another source's rules", () => {
   it("fails naming both, since a browser ignores an @import after a rule", async () => {
-    const sources = [
+    const stylesheets = [
       css("src/vendor.css", { text: ".btn{color:red}" }),
       css("src/app.css", { text: '@import "./other.css";.card{padding:0}' }),
     ];
 
-    await expect(build({ sources }, { files: [page('<b class="btn card">')] })).rejects.toThrow(
-      'src/app.css: @import "./other.css" would follow the rules of src/vendor.css in the output, where browsers ignore it; list src/app.css before src/vendor.css in sources.',
+    await expect(build({ stylesheets }, { files: [page('<b class="btn card">')] })).rejects.toThrow(
+      'src/app.css: @import "./other.css" would follow the rules of src/vendor.css in the output, where browsers ignore it; list src/app.css before src/vendor.css in stylesheets.',
     );
   });
 
   it("is fine after a comment, @charset, or a @layer statement", async () => {
-    const sources = [
+    const stylesheets = [
       css("src/order.css", { text: '@charset "utf-8";/* order */@layer base, app;' }),
       css("src/app.css", { text: '@import "./other.css";.card{padding:0}' }),
     ];
-    const { css: built } = await build({ sources }, { files: [page('<b class="card">')] });
+    const { css: built } = await build({ stylesheets }, { files: [page('<b class="card">')] });
 
     expect(built).toContain('@import "./other.css";');
   });
@@ -374,7 +376,7 @@ describe("an @import after another source's rules", () => {
 
 describe("a stylesheet nested more than a thousand levels deep", () => {
   const files = [page('<b class="a b">')];
-  const trim = (text: string) => build({ sources: [css("app.css", { text })] }, { files });
+  const trim = (text: string) => build({ stylesheets: [css("app.css", { text })] }, { files });
 
   it.each([
     ["rules", `${".a{\n".repeat(3000)}color:red${"}".repeat(3000)}`, 1002],

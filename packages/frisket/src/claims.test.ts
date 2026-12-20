@@ -160,7 +160,12 @@ describe("everything inside in keep", () => {
 describe("a configuration's keys", () => {
   const source = { name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" };
   const check = (config: object): unknown =>
-    checkConfig({ sources: [source], ...config }, "frisket.config.mjs", "export default { sources: [...] }", () => []);
+    checkConfig(
+      { presets: [source], ...config },
+      "frisket.config.mjs",
+      "export default { stylesheets: [...] }",
+      () => [],
+    );
 
   it.each([
     ["keeps", "keep"],
@@ -175,7 +180,7 @@ describe("a configuration's keys", () => {
 
   it("fails on a key no known key is close to, naming the keys there are", () => {
     expect(() => check({ minify: false })).toThrow(
-      'frisket.config.mjs: unknown key "minify"; a config holds sources, content, keep, languages, dropUnreferenced, report, output, bundle, and pages.',
+      'frisket.config.mjs: unknown key "minify"; a config holds stylesheets, presets, content, keep, languages, dropUnreferenced, report, output, bundle, and pages.',
     );
   });
 
@@ -201,12 +206,88 @@ describe("a configuration's keys", () => {
   });
 });
 
+describe("a configuration's stylesheets and presets", () => {
+  const preset = {
+    name: "kit",
+    delivery: { module: "virtual:kit", after: "kit" },
+    isClass: (name: string) => name === "btn",
+    css: (found: ReadonlySet<string>) => (found.has("btn") ? ".btn{color:red}" : ""),
+  };
+  const check = (config: object): unknown =>
+    checkConfig(config, "frisket.config.mjs", "export default { stylesheets: [...] }", () => []);
+
+  it("fails on sources, saying which keys it was split into", () => {
+    expect(() => check({ sources: [preset] })).toThrow(
+      'frisket.config.mjs: sources was split in 0.8: list stylesheets in "stylesheets" and package sources such as styles() in "presets".',
+    );
+  });
+
+  it("fails on a path in presets, naming stylesheets", () => {
+    expect(() => check({ presets: ["./app.css"] })).toThrow(
+      'frisket.config.mjs: preset 1 is the path "./app.css"; a stylesheet to trim goes in stylesheets, as in stylesheets: ["./app.css"].',
+    );
+  });
+
+  it("fails on a css() result in presets, naming stylesheets", () => {
+    expect(() => check({ presets: [preset, css("app.css", { text: ".a{}" })] })).toThrow(
+      "frisket.config.mjs: preset 2, app.css, is a stylesheet from css(); list it in stylesheets.",
+    );
+  });
+
+  it("fails on a package's source in stylesheets, naming presets", () => {
+    expect(() => check({ stylesheets: [preset] })).toThrow(
+      "frisket.config.mjs: stylesheet 1, kit, is a package's source; list it in presets, as in presets: [styles()].",
+    );
+  });
+
+  it.each([
+    ["stylesheets", "./app.css", 'stylesheets: ["./app.css"]'],
+    ["presets", preset, "presets: [styles()]"],
+  ])("fails on %s that is not a list", (key, value, example) => {
+    expect(() => check({ [key]: value })).toThrow(`frisket.config.mjs: ${key} is not a list; write it as ${example}`);
+  });
+
+  it("fails on a stylesheet that is neither a path nor css()", () => {
+    expect(() => check({ stylesheets: [42] })).toThrow(
+      'frisket.config.mjs: stylesheet 1 is neither a path nor css(); name a stylesheet, as in "./app.css" or css("./app.css", { text }).',
+    );
+  });
+
+  it("puts the presets before the stylesheets, whichever key comes first", () => {
+    const stylesheet = css("app.css", { text: ".a{}" });
+    const checked = checkConfig(
+      { stylesheets: [stylesheet], presets: [preset] },
+      "frisket.config.mjs",
+      "export default { stylesheets: [...] }",
+      () => [],
+    );
+
+    expect(checked.sources).toEqual([preset, stylesheet]);
+    expect(checked).not.toHaveProperty("stylesheets");
+    expect(checked).not.toHaveProperty("presets");
+  });
+
+  it("writes a preset no stylesheet imports before the stylesheets", async () => {
+    const { css: written } = await build(
+      { stylesheets: [css("app.css", { text: ".a{color:blue}" })], presets: [preset] },
+      { files: [{ path: "page.html", text: '<b class="a btn">' }] },
+    );
+
+    expect(written).toBe("/*! frisket */\n.btn {\n  color: red;\n}\n.a {\n  color: blue;\n}\n");
+  });
+});
+
 describe("a configuration's content", () => {
   const source = { name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" };
 
   it.each([[["index.html", ""]], [["  "]]])("fails on %j, which holds an empty entry", (content) => {
     expect(() =>
-      checkConfig({ sources: [source], content }, "frisket.config.mjs", "export default { sources: [...] }", () => []),
+      checkConfig(
+        { presets: [source], content },
+        "frisket.config.mjs",
+        "export default { stylesheets: [...] }",
+        () => [],
+      ),
     ).toThrow("frisket.config.mjs: content holds an empty entry; remove it or name a path or glob.");
   });
 });
@@ -216,7 +297,7 @@ describe("the report of a stylesheet's rules nested a thousand deep", () => {
     const text = `${".x{".repeat(1000)}color:red;${".l{color:red}".repeat(500)}${"}".repeat(1000)}`;
     const start = performance.now();
     const { css: trimmed, report } = await build(
-      { sources: [css("nested.css", { text })] },
+      { stylesheets: [css("nested.css", { text })] },
       { files: [{ path: "views/page.html", text: '<b class="y">' }] },
     );
 

@@ -93,7 +93,7 @@ describe("frisket/postcss: an import a source replaces", () => {
   it("becomes the CSS the source writes for the classes the project's files name", async () => {
     await writeFiles({ "index.html": `<button class="btn">Save</button>` });
 
-    const { css } = await run(`@import "fixture-kit";\n.own{color:teal}`, { sources: [kit()] });
+    const { css } = await run(`@import "fixture-kit";\n.own{color:teal}`, { presets: [kit()] });
 
     expect(css).toBe(`.btn{color:red}\n.own{color:teal}`);
   });
@@ -101,7 +101,7 @@ describe("frisket/postcss: an import a source replaces", () => {
   it("becomes each entry's own CSS, named by a string or a url()", async () => {
     await writeFiles({ "index.html": `<button class="btn chip">Save</button>` });
 
-    const { css } = await run(`@import url(fixture-kit);@import 'fixture-kit/extra';`, { sources: [kit()] });
+    const { css } = await run(`@import url(fixture-kit);@import 'fixture-kit/extra';`, { presets: [kit()] });
 
     expect(css).toBe(`.btn{color:red}.chip{color:black}`);
   });
@@ -109,32 +109,32 @@ describe("frisket/postcss: an import a source replaces", () => {
   it("becomes the source's CSS where Parcel's npm: prefix names the package", async () => {
     await writeFiles({ "index.html": `<button class="btn">Save</button>` });
 
-    expect((await run(`@import "npm:fixture-kit";`, { sources: [kit()] })).css).toBe(".btn{color:red}");
+    expect((await run(`@import "npm:fixture-kit";`, { presets: [kit()] })).css).toBe(".btn{color:red}");
   });
 
   it("may follow other imports, which it leaves for postcss-import", async () => {
     await writeFiles({ "index.html": `<button class="btn">Save</button>` });
 
-    const { css } = await run(`@import "./base.css";\n@import "fixture-kit";`, { sources: [kit()] });
+    const { css } = await run(`@import "./base.css";\n@import "fixture-kit";`, { presets: [kit()] });
 
     expect(css).toBe(`@import "./base.css";\n.btn{color:red}`);
   });
 
   it("fails naming an import that follows it, which would be ignored after its rules", async () => {
-    await expect(run(`@import "fixture-kit";\n@import "./base.css";`, { sources: [kit()] })).rejects.toThrow(
+    await expect(run(`@import "fixture-kit";\n@import "./base.css";`, { presets: [kit()] })).rejects.toThrow(
       `frisket/postcss: @import "./base.css" follows @import "fixture-kit", which frisket replaces with rules, and an @import after a rule is ignored; move it above @import "fixture-kit".`,
     );
   });
 
   it("fails naming an import with conditions, whose rules it cannot wrap", async () => {
-    await expect(run(`@import "fixture-kit" layer(vendor);`, { sources: [kit()] })).rejects.toThrow(
+    await expect(run(`@import "fixture-kit" layer(vendor);`, { presets: [kit()] })).rejects.toThrow(
       `frisket/postcss: @import "fixture-kit" has conditions (layer(vendor)), which frisket cannot keep; import it plainly.`,
     );
   });
 
   it("leaves a stylesheet that imports no source alone, reading no file", async () => {
     const input = `@import "./base.css";\n.own{color:teal}`;
-    const result = await run(input, { sources: [kit()], content: ["templates/*.html"] });
+    const result = await run(input, { presets: [kit()], content: ["templates/*.html"] });
 
     expect(result.css).toBe(input);
     expect(result.messages).toEqual([]);
@@ -147,7 +147,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
   it("warns where an unclosed block opened and keeps its declarations", async () => {
     await writeFiles({ "index.html": '<p class="widget">Hi</p>', "src/widgets.css": "\n.widget{color:red" });
 
-    const result = await run('@import "./widgets.css";', { sources: [cssFile("src/widgets.css")] });
+    const result = await run('@import "./widgets.css";', { stylesheets: [cssFile("src/widgets.css")] });
 
     expect(result.css).toBe("\n.widget{color:red}");
     expect(result.warnings().map(({ plugin, text }) => [plugin, text])).toEqual([
@@ -161,7 +161,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
       "src/widgets.css": "/* frisket keep */.tip{color:red}.gone{color:blue}\n/* frisket keep start */\n.toast{a:b}",
     });
 
-    const result = await run('@import "./widgets.css";', { sources: [cssFile("src/widgets.css")] });
+    const result = await run('@import "./widgets.css";', { stylesheets: [cssFile("src/widgets.css")] });
 
     expect(result.css).toContain(".tip{color:red}");
     expect(result.css).toContain(".toast{a:b}");
@@ -181,7 +181,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
       "src/widgets.css": ".widget{color:red}.size-sm{color:blue}.size-lg{color:tan}",
     });
 
-    const plugin = frisket({ sources: [cssFile("src/widgets.css")] });
+    const plugin = frisket({ stylesheets: [cssFile("src/widgets.css")] });
     const first = await postcss([plugin]).process('@import "./widgets.css";', {
       from: path.join(project, "src", "app.css"),
     });
@@ -205,7 +205,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
     await writeFiles({ "index.html": '<p class="widget"></p>', "src/vendor/widgets.css": original });
 
     const result = await postcss([
-      frisket({ sources: [cssFile("src/vendor/widgets.css")], dropUnreferenced: true }),
+      frisket({ stylesheets: [cssFile("src/vendor/widgets.css")], dropUnreferenced: true }),
     ]).process('@import "./vendor/widgets.css";', {
       from: path.join(project, "src/app.css"),
       to: path.join(project, "out.css"),
@@ -233,7 +233,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
 
     await writeFiles({ "index.html": '<p class="widget"></p>', "src/app.css": original });
 
-    const result = await postcss([frisket({ sources: [cssFile("src/app.css")], dropUnreferenced: true })]).process(
+    const result = await postcss([frisket({ stylesheets: [cssFile("src/app.css")], dropUnreferenced: true })]).process(
       original,
       { from: path.join(project, "src/app.css"), to: path.join(project, "out.css"), map: { inline: false } },
     );
@@ -265,7 +265,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
     });
 
     const result = await postcss([
-      frisket({ sources: [cssFile("src/app.css"), cssFile("src/vendor/widgets.css")], dropUnreferenced: true }),
+      frisket({ stylesheets: [cssFile("src/app.css"), cssFile("src/vendor/widgets.css")], dropUnreferenced: true }),
     ]).process(app, {
       from: path.join(project, "src/app.css"),
       to: path.join(project, "out.css"),
@@ -297,7 +297,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
 
     await writeFiles({ "index.html": '<p class="widget"></p>', "src/vendor/widgets.css": original });
 
-    const result = await postcss([frisket({ sources: [cssFile("src/vendor/widgets.css")] })]).process(
+    const result = await postcss([frisket({ stylesheets: [cssFile("src/vendor/widgets.css")] })]).process(
       '@import "./vendor/widgets.css";',
       { from: path.join(project, "src/app.css"), to: path.join(project, "out.css"), map: { inline: false } },
     );
@@ -321,7 +321,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
     await writeFiles({ "templates/page.html": '<p class="widget"></p>', "src/app.css": WIDGETS });
     const from = path.join(project, "src", "app.css");
     const { css, messages } = await run(WIDGETS, {
-      sources: [cssFile("./src/app.css")],
+      stylesheets: [cssFile("./src/app.css")],
       content: ["templates/*.html"],
     });
 
@@ -334,7 +334,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
   it("leaves an unlisted file of the same name alone without scanning the project", async () => {
     await writeFiles({ "vendor/app.css": WIDGETS, "src/app.css": WIDGETS });
 
-    const { css, messages } = await run(WIDGETS, { sources: [cssFile("vendor/app.css")], content: ["missing/*"] });
+    const { css, messages } = await run(WIDGETS, { stylesheets: [cssFile("vendor/app.css")], content: ["missing/*"] });
 
     expect(css).toBe(WIDGETS);
     expect(messages).toEqual([]);
@@ -349,10 +349,10 @@ describe("frisket/postcss: a plain stylesheet", () => {
       },
     };
 
-    const { css } = await postcss([earlier, frisket({ sources: [cssFile("src/app.css")], keep: [".gadget"] })]).process(
-      WIDGETS,
-      { from: path.join(project, "src", "app.css") },
-    );
+    const { css } = await postcss([
+      earlier,
+      frisket({ stylesheets: [cssFile("src/app.css")], keep: [".gadget"] }),
+    ]).process(WIDGETS, { from: path.join(project, "src", "app.css") });
 
     expect(css).toBe(".gadget{color:blue}.added{background:url(badge.svg)}");
   });
@@ -367,7 +367,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
     });
 
     const { css } = await run(app, {
-      sources: [cssFile("src/app.css"), cssFile("src/vendor/widgets.css")],
+      stylesheets: [cssFile("src/app.css"), cssFile("src/vendor/widgets.css")],
       dropUnreferenced: true,
       report: "report.json",
     });
@@ -392,7 +392,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
       "src/app.css": app,
       "src/vendor/widgets.css": ".widget{color:red}.gadget{color:red}",
     });
-    const plugin = frisket({ sources: [cssFile("src/vendor/widgets.css")] });
+    const plugin = frisket({ stylesheets: [cssFile("src/vendor/widgets.css")] });
     const processor = postcss([plugin]);
 
     // The listed file as an earlier plugin left it, and the stylesheet that imports it as it reads on disk.
@@ -410,19 +410,19 @@ describe("frisket/postcss: a plain stylesheet", () => {
   it("is trimmed where a stylesheet imports it, by a path relative to that stylesheet", async () => {
     await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
 
-    const { css } = await run(`@import "./vendor/widgets.css";`, { sources: [cssFile("src/vendor/widgets.css")] });
+    const { css } = await run(`@import "./vendor/widgets.css";`, { stylesheets: [cssFile("src/vendor/widgets.css")] });
 
     expect(css).toBe(`.widget{color:red}`);
   });
 
   it("is wrapped in the conditions of the import that reaches it, as a browser applies them", async () => {
     await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
-    const sources = [cssFile("src/vendor/widgets.css")];
+    const stylesheets = [cssFile("src/vendor/widgets.css")];
 
-    const { css: layered } = await run(`@import "./vendor/widgets.css" layer(vendor);\n.own{}`, { sources });
+    const { css: layered } = await run(`@import "./vendor/widgets.css" layer(vendor);\n.own{}`, { stylesheets });
     const { css: all } = await run(
       `@import url(./vendor/widgets.css) layer supports(display: grid) screen and (min-width: 40em);`,
-      { sources },
+      { stylesheets },
     );
 
     expect(layered).toBe(`@layer vendor{.widget{color:red}}\n.own{}`);
@@ -431,11 +431,11 @@ describe("frisket/postcss: a plain stylesheet", () => {
 
   it("reads what an import names and its conditions, with spaces inside url() and layer()", async () => {
     await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
-    const sources = [cssFile("src/vendor/widgets.css")];
+    const stylesheets = [cssFile("src/vendor/widgets.css")];
 
-    const { css: quoted } = await run(`@import url( "./vendor/widgets.css" ) layer( base ) print ;`, { sources });
+    const { css: quoted } = await run(`@import url( "./vendor/widgets.css" ) layer( base ) print ;`, { stylesheets });
     const { css: bare } = await run(`@import url(\t./vendor/widgets.css\n) layer(\n) supports(display: grid);`, {
-      sources,
+      stylesheets,
     });
 
     expect(quoted).toBe(`@media print{@layer base{.widget{color:red}}}`);
@@ -444,13 +444,13 @@ describe("frisket/postcss: a plain stylesheet", () => {
 
   it("reads an import's url() past a long run of whitespace in linear time", async () => {
     await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
-    const sources = [cssFile("src/vendor/widgets.css")];
+    const stylesheets = [cssFile("src/vendor/widgets.css")];
 
     for (const space of [" ", "\t", "\n"]) {
       const spaces = space.repeat(200_000);
       const start = performance.now();
       // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
-      const { css } = await run(`@import url("./vendor/widgets.css"${spaces}x);`, { sources });
+      const { css } = await run(`@import url("./vendor/widgets.css"${spaces}x);`, { stylesheets });
 
       expect(performance.now() - start).toBeLessThan(1000);
       expect(css).toBe(`@import url("./vendor/widgets.css"${spaces}x);`);
@@ -459,14 +459,14 @@ describe("frisket/postcss: a plain stylesheet", () => {
 
   it("reads an import's layer past long runs of whitespace in linear time", async () => {
     await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
-    const sources = [cssFile("src/vendor/widgets.css")];
+    const stylesheets = [cssFile("src/vendor/widgets.css")];
 
     for (const space of [" ", "\t", "\n"]) {
       const spaces = space.repeat(200_000);
       const start = performance.now();
       // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
       const { css } = await run(`@import "./vendor/widgets.css" layer(${spaces}vendor${spaces}x${spaces});`, {
-        sources,
+        stylesheets,
       });
 
       expect(performance.now() - start).toBeLessThan(1000);
@@ -478,7 +478,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
     await writeFiles({ "src/vendor/widgets.css": `@import "./reset.css";${WIDGETS}` });
 
     await expect(
-      run(`@import "./vendor/widgets.css" layer(vendor);`, { sources: [cssFile("src/vendor/widgets.css")] }),
+      run(`@import "./vendor/widgets.css" layer(vendor);`, { stylesheets: [cssFile("src/vendor/widgets.css")] }),
     ).rejects.toThrow(
       `frisket/postcss: @import "./vendor/widgets.css" has conditions (layer(vendor)), which frisket cannot write around the @import "./vendor/reset.css" it holds; import it plainly.`,
     );
@@ -490,7 +490,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
       "src/vendor/widgets.css": `@import "./reset.css";.widget{background:url(./badge.svg)}`,
     });
 
-    const { css } = await run(`@import "./vendor/widgets.css";`, { sources: [cssFile("src/vendor/widgets.css")] });
+    const { css } = await run(`@import "./vendor/widgets.css";`, { stylesheets: [cssFile("src/vendor/widgets.css")] });
 
     expect(css).toBe(`@import "./vendor/reset.css";.widget{background:url(./vendor/badge.svg)}`);
   });
@@ -501,7 +501,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
       "src/vendor/widgets.css": `${WIDGETS}main{margin:0}table{margin:0}#app,#nav{color:red}[data-state],[data-theme]{color:blue}`,
     });
 
-    const { css } = await run(`@import "./vendor/widgets.css";`, { sources: [cssFile("src/vendor/widgets.css")] });
+    const { css } = await run(`@import "./vendor/widgets.css";`, { stylesheets: [cssFile("src/vendor/widgets.css")] });
 
     expect(css).toBe(`.widget{color:red}main{margin:0}#app{color:red}[data-state]{color:blue}`);
   });
@@ -513,7 +513,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
     });
 
     const { css } = await run(`@import "./vendor/widgets.css";`, {
-      sources: [cssFile("src/vendor/widgets.css")],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
       keep: [".gadget", "table", "#app"],
     });
 
@@ -528,7 +528,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
     });
 
     const { css } = await run(`@import "./vendor/widgets.css";`, {
-      sources: [cssFile("src/vendor/widgets.css")],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
       languages: { ".pug": () => ({ classes: ["gadget"], elements: [], ids: [], attributes: [] }) },
     });
 
@@ -542,7 +542,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
     });
 
     const { css } = await run(`@import "./vendor/widgets.css";`, {
-      sources: [cssFile("src/vendor/widgets.css")],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
       keep: [".gap-{x,y}", ".cms *"],
     });
 
@@ -556,7 +556,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
     });
 
     const { css } = await run(`@import "./vendor/widgets.css";`, {
-      sources: [cssFile("src/vendor/widgets.css")],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
       keep: [/gadget/],
     });
 
@@ -571,7 +571,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
     });
 
     const { css } = await run(`@import "./vendor/widgets.css";`, {
-      sources: [cssFile("src/vendor/widgets.css")],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
       dropUnreferenced: true,
     });
 
@@ -585,7 +585,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
     });
 
     const { css } = await run(`@import "./vendor/widgets.css";`, {
-      sources: [cssFile("src/vendor/widgets.css")],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
       keep: ["pulse"],
       dropUnreferenced: true,
     });
@@ -600,7 +600,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
     });
 
     const { css } = await run(`@import "./vendor/widgets.css";`, {
-      sources: [cssFile("src/vendor/widgets.css")],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
       dropUnreferenced: ["keyframes"],
     });
 
@@ -615,7 +615,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
 
     await writeFiles({ "index.html": '<p class="page">Hi</p>', "src/tokens.css": tokens, "src/app.css": app });
     const processor = postcss([
-      frisket({ sources: [cssFile("src/tokens.css"), cssFile("src/app.css")], dropUnreferenced: true }),
+      frisket({ stylesheets: [cssFile("src/tokens.css"), cssFile("src/app.css")], dropUnreferenced: true }),
     ]);
 
     // Each in a run of its own, as a bundler processes two stylesheets a script imports.
@@ -630,7 +630,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
 
   it("rejects a dropUnreferenced that lists an unknown kind", async () => {
     await expect(
-      run(`.own{color:teal}`, { sources: [kit()], dropUnreferenced: ["variables"] as never }),
+      run(`.own{color:teal}`, { presets: [kit()], dropUnreferenced: ["variables"] as never }),
     ).rejects.toThrow('dropUnreferenced holds "variables", which is not a kind');
   });
 
@@ -641,7 +641,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
     });
 
     await run(`@import "./vendor/widgets.css";`, {
-      sources: [cssFile("src/vendor/widgets.css")],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
       report: "out/report.json",
     });
 
@@ -660,7 +660,10 @@ describe("frisket/postcss: a plain stylesheet", () => {
     await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
 
     await expect(
-      run(`@import "./vendor/widgets.css";`, { sources: [cssFile("src/vendor/widgets.css")], report: "index.html" }),
+      run(`@import "./vendor/widgets.css";`, {
+        stylesheets: [cssFile("src/vendor/widgets.css")],
+        report: "index.html",
+      }),
     ).rejects.toThrow(/it holds something other than a report frisket wrote/);
     expect(await readFile(path.join(project, "index.html"), "utf8")).toBe(`<p class="widget">Hi</p>`);
   });
@@ -668,7 +671,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
   it("reads the stylesheet again on each run, so an edit to it reaches the next", async () => {
     await writeFiles({ "index.html": `<p class="widget badge">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
 
-    const plugin = frisket({ sources: [cssFile("src/vendor/widgets.css")] });
+    const plugin = frisket({ stylesheets: [cssFile("src/vendor/widgets.css")] });
     const from = path.join(project, "src", "app.css");
     const input = `@import "./vendor/widgets.css";`;
 
@@ -684,7 +687,7 @@ describe("frisket/postcss: a plain stylesheet", () => {
 
     const input = `@import "./other/widgets.css";`;
 
-    expect((await run(input, { sources: [cssFile("src/vendor/widgets.css")] })).css).toBe(input);
+    expect((await run(input, { stylesheets: [cssFile("src/vendor/widgets.css")] })).css).toBe(input);
   });
 });
 
@@ -697,7 +700,7 @@ describe("frisket/postcss: a stylesheet compiled from Sass, Less, or Stylus", ()
     async (name) => {
       await writeFiles({ "index.html": '<p class="widget"></p>', [name]: "$tone: red\n.widget\n  color: $tone\n" });
 
-      const { css } = await run(COMPILED, { sources: [cssFile(name)] }, path.join(project, name));
+      const { css } = await run(COMPILED, { stylesheets: [cssFile(name)] }, path.join(project, name));
 
       expect(css).toBe(".widget{color:red}");
     },
@@ -709,7 +712,7 @@ describe("frisket/postcss: a stylesheet compiled from Sass, Less, or Stylus", ()
     async (name) => {
       await writeFiles({ "index.html": '<p class="widget"></p>', [name]: "" });
 
-      const { css } = await run(COMPILED, { sources: [cssFile(name)] }, `${name}.css`);
+      const { css } = await run(COMPILED, { stylesheets: [cssFile(name)] }, `${name}.css`);
 
       expect(css).toBe(".widget{color:red}");
     },
@@ -720,13 +723,13 @@ describe("frisket/postcss: a stylesheet compiled from Sass, Less, or Stylus", ()
     async (from) => {
       await writeFiles({ "index.html": '<p class="widget"></p>', "src/app.scss": "", "src/other.scss": "" });
 
-      expect((await run(COMPILED, { sources: [cssFile("src/app.scss")] }, from)).css).toBe(COMPILED);
+      expect((await run(COMPILED, { stylesheets: [cssFile("src/app.scss")] }, from)).css).toBe(COMPILED);
     },
   );
 
   it("reads its classes from the CSS handed over in each run", async () => {
     await writeFiles({ "index.html": '<p class="widget badge"></p>', "src/app.scss": "" });
-    const plugin = frisket({ sources: [cssFile("src/app.scss")] });
+    const plugin = frisket({ stylesheets: [cssFile("src/app.scss")] });
     const from = path.join(project, "src", "app.scss");
 
     expect((await postcss([plugin]).process(COMPILED, { from })).css).toBe(".widget{color:red}");
@@ -739,9 +742,9 @@ describe("frisket/postcss: a stylesheet compiled from Sass, Less, or Stylus", ()
     await writeFiles({ "index.html": '<p class="widget"></p>', "src/app.scss": ".widget{color:red}" });
     const input = `@import "./app.scss";\n.own{color:teal}`;
 
-    expect((await run(input, { sources: [cssFile("src/app.scss")] }, path.join(project, "src", "main.css"))).css).toBe(
-      input,
-    );
+    expect(
+      (await run(input, { stylesheets: [cssFile("src/app.scss")] }, path.join(project, "src", "main.css"))).css,
+    ).toBe(input);
   });
 
   it("keeps, with dropUnreferenced, a custom property only its Sass source reads", async () => {
@@ -755,7 +758,7 @@ describe("frisket/postcss: a stylesheet compiled from Sass, Less, or Stylus", ()
 
     const { css } = await run(
       tokens,
-      { sources: [cssFile("src/tokens.css"), cssFile("src/app.scss")], dropUnreferenced: true },
+      { stylesheets: [cssFile("src/tokens.css"), cssFile("src/app.scss")], dropUnreferenced: true },
       path.join(project, "src", "tokens.css"),
     );
 
@@ -776,21 +779,21 @@ describe("frisket/postcss: a stylesheet compiled from Sass, Less, or Stylus", ()
     it("composes its own classes from the CSS handed over, never from the Sass source", async () => {
       const css = await compiled("$tone: red;\n.widget { color: $tone; }\n.btn-save { @compose widget; }\n");
 
-      expect((await run(css, { sources: [cssFile("src/app.scss")] }, from())).css).toBe(".btn-save{color:red}");
+      expect((await run(css, { stylesheets: [cssFile("src/app.scss")] }, from())).css).toBe(".btn-save{color:red}");
     });
 
     it("composes its own classes from the CSS handed over when it is not listed", async () => {
       const css = await compiled("$tone: red;\n.widget { color: $tone; }\n.btn-save { @compose widget; }\n");
 
-      expect((await run(css, { sources: [kit()] }, from())).css).toBe(".widget{color:red}.btn-save{color:red}");
+      expect((await run(css, { presets: [kit()] }, from())).css).toBe(".widget{color:red}.btn-save{color:red}");
     });
 
     it("composes a class of its own under a variant", async () => {
       const css = await compiled("$tone: red;\n.widget { color: $tone; }\n.btn-save { @compose md:widget; }\n");
 
-      expect((await run(css, { sources: [cssFile("src/app.scss"), { ...kit(), variants: md }] }, from())).css).toBe(
-        "@media (width >= 48rem){.btn-save{color:red}}",
-      );
+      expect(
+        (await run(css, { presets: [{ ...kit(), variants: md }], stylesheets: [cssFile("src/app.scss")] }, from())).css,
+      ).toBe("@media (width >= 48rem){.btn-save{color:red}}");
     });
 
     it("composes its own classes together, for a selector that needs both", async () => {
@@ -798,7 +801,7 @@ describe("frisket/postcss: a stylesheet compiled from Sass, Less, or Stylus", ()
         ".button { padding: 1rem; }\n.button.is-primary { background: blue; }\n.btn-save { @compose button is-primary; }\n",
       );
 
-      expect((await run(css, { sources: [cssFile("src/app.scss")] }, from())).css).toBe(
+      expect((await run(css, { stylesheets: [cssFile("src/app.scss")] }, from())).css).toBe(
         ".btn-save{padding:1rem}.btn-save.btn-save{background:blue}",
       );
     });
@@ -844,12 +847,12 @@ describe("frisket/postcss: a listed stylesheet of a package", () => {
     // As Sass leaves a plain CSS import of a `pkg:` URL for the next tool.
     `@import "pkg:bootstrap/dist/css/bootstrap.css";`,
   ])("is trimmed where a stylesheet imports it by its package: %s", async (input) => {
-    expect((await run(input, { sources: [LISTED] })).css).toBe(".btn{color:red}");
+    expect((await run(input, { stylesheets: [LISTED] })).css).toBe(".btn{color:red}");
   });
 
   it("is reported as a dependency of the stylesheet that imports it, so a watching bundler runs again when it changes", async () => {
     const from = path.join(project, "src", "app.css");
-    const { messages } = await run(`@import "~bootstrap";`, { sources: [LISTED] }, from);
+    const { messages } = await run(`@import "~bootstrap";`, { stylesheets: [LISTED] }, from);
 
     expect(messages).toContainEqual({
       type: "dependency",
@@ -872,10 +875,10 @@ describe("frisket/postcss: a listed stylesheet of a package", () => {
       "node_modules/kit/dist/kit.css": BOOTSTRAP,
     });
 
-    const sources = ["./node_modules/kit/dist/kit.css"];
+    const stylesheets = ["./node_modules/kit/dist/kit.css"];
 
-    expect((await run(`@import "kit";`, { sources })).css).toBe(".btn{color:red}");
-    expect((await run(`@import "kit/css/kit.css";`, { sources })).css).toBe(".btn{color:red}");
+    expect((await run(`@import "kit";`, { stylesheets })).css).toBe(".btn{color:red}");
+    expect((await run(`@import "kit/css/kit.css";`, { stylesheets })).css).toBe(".btn{color:red}");
   });
 
   it("is resolved from the importing stylesheet's folder, as the nearest node_modules holds the package", async () => {
@@ -887,8 +890,8 @@ describe("frisket/postcss: a listed stylesheet of a package", () => {
     const input = `@import "bootstrap";`;
     const from = path.join(project, "app", "src", "app.css");
 
-    expect((await run(input, { sources: [LISTED] }, from)).css).toBe(input);
-    expect((await run(input, { sources: ["./app/node_modules/bootstrap/bootstrap.css"] }, from)).css).toBe("");
+    expect((await run(input, { stylesheets: [LISTED] }, from)).css).toBe(input);
+    expect((await run(input, { stylesheets: ["./app/node_modules/bootstrap/bootstrap.css"] }, from)).css).toBe("");
   });
 
   it.each([
@@ -897,13 +900,13 @@ describe("frisket/postcss: a listed stylesheet of a package", () => {
     `@import "missing/dist/missing.css";`,
     `@import "https://cdn.example/bootstrap.css";`,
   ])("leaves an import that reaches another stylesheet as written: %s", async (input) => {
-    expect((await run(input, { sources: [LISTED] })).css).toBe(input);
+    expect((await run(input, { stylesheets: [LISTED] })).css).toBe(input);
   });
 
   it("is trimmed in place when PostCSS processes it through the package's link, as a JavaScript import has a bundler do", async () => {
     const from = path.join(project, "node_modules", "bootstrap", "dist", "css", "bootstrap.css");
 
-    expect((await run(BOOTSTRAP, { sources: [LISTED] }, from)).css).toBe(".btn{color:red}");
+    expect((await run(BOOTSTRAP, { stylesheets: [LISTED] }, from)).css).toBe(".btn{color:red}");
   });
 
   /* A bare entry names no file, so the plugin reads the import as the
@@ -911,7 +914,7 @@ describe("frisket/postcss: a listed stylesheet of a package", () => {
   it.each([`@import "bootstrap/dist/css/bootstrap.css";`, `@import "bootstrap";`])(
     "fails naming the plugin and the path to list for a bare entry an import reaches: %s",
     async (input) => {
-      const error = await run(input, { sources: ["bootstrap/dist/css/bootstrap.css"] }).then(
+      const error = await run(input, { stylesheets: ["bootstrap/dist/css/bootstrap.css"] }).then(
         () => undefined,
         (failure: unknown) => failure as Error,
       );
@@ -926,7 +929,7 @@ describe("frisket/postcss: a listed stylesheet of a package", () => {
   it("fails naming the plugin for a bare entry PostCSS processes the file of", async () => {
     const from = path.join(project, "node_modules", "bootstrap", "dist", "css", "bootstrap.css");
 
-    await expect(run(BOOTSTRAP, { sources: ["bootstrap/dist/css/bootstrap.css"] }, from)).rejects.toThrow(
+    await expect(run(BOOTSTRAP, { stylesheets: ["bootstrap/dist/css/bootstrap.css"] }, from)).rejects.toThrow(
       /^frisket\/postcss: cannot read bootstrap\/dist\/css\/bootstrap\.css; a package's stylesheet is listed by its path/,
     );
   });
@@ -943,8 +946,8 @@ describe("frisket/postcss: a listed stylesheet of a package", () => {
     const compiled = compile(from, { importers: [new NodePackageImporter(project)], style: "compressed" }).css;
 
     expect(compiled).toBe(`${BOOTSTRAP}.own{color:teal}.unused{color:gray}`);
-    expect((await run(compiled, { sources: [LISTED] }, from)).css).toBe(compiled);
-    expect((await run(compiled, { sources: [cssFile("src/styles.scss")] }, from)).css).toBe(
+    expect((await run(compiled, { stylesheets: [LISTED] }, from)).css).toBe(compiled);
+    expect((await run(compiled, { stylesheets: [cssFile("src/styles.scss")] }, from)).css).toBe(
       ".btn{color:red}.own{color:teal}",
     );
   });
@@ -954,7 +957,7 @@ describe("frisket/postcss: a stylesheet of a source's own", () => {
   it("is appended to the stylesheet that imports the import it follows", async () => {
     await writeFiles({ "index.html": `<i class="mk-star"></i>` });
 
-    const { css } = await run(`@import "fixture-marks";\n.own{color:teal}`, { sources: [marks()] });
+    const { css } = await run(`@import "fixture-marks";\n.own{color:teal}`, { presets: [marks()] });
 
     expect(css).toBe(`@import "fixture-marks";\n.own{color:teal}\n.mk-star{content:"star"}`);
   });
@@ -962,7 +965,7 @@ describe("frisket/postcss: a stylesheet of a source's own", () => {
   it("is not appended to a stylesheet that does not import it", async () => {
     await writeFiles({ "index.html": `<i class="mk-star"></i>` });
 
-    expect((await run(`.own{color:teal}`, { sources: [marks()] })).css).toBe(`.own{color:teal}`);
+    expect((await run(`.own{color:teal}`, { presets: [marks()] })).css).toBe(`.own{color:teal}`);
   });
 });
 
@@ -983,7 +986,8 @@ describe("frisket/postcss: an import inliner after it", () => {
     await writeFiles(PARTIALS);
 
     const { css, root } = await inlined(`@import "./partials.css";.page{color:red}`, {
-      sources: [kit(), cssFile("src/vendor/widgets.css")],
+      presets: [kit()],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
     });
 
     expect(css).toBe(".btn{color:red}.widget{color:red}.o{color:red}.page{color:red}");
@@ -1006,7 +1010,7 @@ describe("frisket/postcss: an import inliner after it", () => {
       },
     };
     const { css } = await postcss([
-      frisket({ sources: [cssFile("src/vendor/widgets.css")] }),
+      frisket({ stylesheets: [cssFile("src/vendor/widgets.css")] }),
       inliner(),
       recolor,
     ]).process(`@import "./partials.css";.page{color:red}`, { from: path.join(project, main) });
@@ -1021,7 +1025,7 @@ describe("frisket/postcss: an import inliner after it", () => {
       "src/other.css": `@import "fixture-kit";.o{color:red}`,
     });
 
-    const { css } = await inlined(`@import "./other.css";@import "fixture-kit";.b{color:red}`, { sources: [kit()] });
+    const { css } = await inlined(`@import "./other.css";@import "fixture-kit";.b{color:red}`, { presets: [kit()] });
 
     expect(css).toBe(".o{color:red}.btn{color:red}.b{color:red}");
   });
@@ -1033,7 +1037,8 @@ describe("frisket/postcss: an import inliner after it", () => {
     });
 
     const { css } = await inlined(`@import "./partials.css";.page{color:red}`, {
-      sources: [kit(), cssFile("src/vendor/widgets.css")],
+      presets: [kit()],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
     });
 
     expect(css).toBe(".btn{color:red}@layer vendor{.widget{color:red}}.o{color:red}.page{color:red}");
@@ -1047,7 +1052,8 @@ describe("frisket/postcss: an import inliner after it", () => {
     });
 
     const { css } = await inlined(`@import "./a.css";.page{color:red}`, {
-      sources: [kit(), cssFile("src/vendor/widgets.css")],
+      presets: [kit()],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
     });
 
     expect(css).toBe(".widget{color:red}.btn{color:red}.b{color:red}.a{color:red}.page{color:red}");
@@ -1061,7 +1067,8 @@ describe("frisket/postcss: an import inliner after it", () => {
     });
 
     const { css } = await inlined(`@import "./partials.css";.page{color:red}`, {
-      sources: [kit(), cssFile("src/vendor/widgets.css")],
+      presets: [kit()],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
     });
 
     expect(css).toBe("@layer base, kit;.btn{color:red}.widget{color:red}.o{color:red}.page{color:red}");
@@ -1075,7 +1082,7 @@ describe("frisket/postcss: an import inliner after it", () => {
     });
 
     const { css } = await inlined(`@import "./a.css";@import "./b.css" layer(late);.page{color:red}`, {
-      sources: [cssFile("src/vendor/widgets.css")],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
     });
 
     expect(css).toBe(".widget{color:red}.a{color:red}@layer late{.b{color:red}}.page{color:red}");
@@ -1105,7 +1112,7 @@ describe("frisket/postcss: an import inliner after it", () => {
     });
 
     const { css } = await inlined(`@import "./partials.css";.page{color:red}`, {
-      sources: [cssFile("src/tokens.css"), cssFile("src/vendor/widgets.css")],
+      stylesheets: [cssFile("src/tokens.css"), cssFile("src/vendor/widgets.css")],
       dropUnreferenced: true,
       report: "report.json",
     });
@@ -1120,7 +1127,7 @@ describe("frisket/postcss: an import inliner after it", () => {
   it("gives the same output when the inliner runs frisket on each file it inlines", async () => {
     await writeFiles(PARTIALS);
 
-    const config = { sources: [kit(), cssFile("src/vendor/widgets.css")] };
+    const config = { presets: [kit()], stylesheets: [cssFile("src/vendor/widgets.css")] };
     const shared = frisket(config);
 
     for (const plugins of [
@@ -1138,7 +1145,8 @@ describe("frisket/postcss: an import inliner after it", () => {
     await writeFiles({ ...PARTIALS, "src/partials.css": ".o{color:red}.unused{color:blue}" });
 
     const { css } = await inlined(`@import "./partials.css";.page{color:red}`, {
-      sources: [kit(), cssFile("src/vendor/widgets.css")],
+      presets: [kit()],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
     });
 
     expect(css).toBe(".o{color:red}.unused{color:blue}.page{color:red}");
@@ -1153,7 +1161,7 @@ describe("frisket/postcss: which files are read", () => {
       "dist/bundle.js": `"card"`,
     });
 
-    const { css } = await run(`@import "fixture-kit";`, { sources: [kit()] });
+    const { css } = await run(`@import "fixture-kit";`, { presets: [kit()] });
 
     expect(css).toBe(`.btn{color:red}`);
   });
@@ -1165,7 +1173,7 @@ describe("frisket/postcss: which files are read", () => {
       await writeFile(path.join(shared, "card.html"), `<div class="card"></div>`);
 
       const { css } = await run(`@import "fixture-kit";`, {
-        sources: [kit()],
+        presets: [kit()],
         content: [`${path.relative(project, shared).split(path.sep).join("/")}/*.html`],
       });
 
@@ -1176,7 +1184,7 @@ describe("frisket/postcss: which files are read", () => {
   });
 
   it("fails naming a content entry that matches no file", async () => {
-    await expect(run(`@import "fixture-kit";`, { sources: [kit()], content: ["templates/*.html"] })).rejects.toThrow(
+    await expect(run(`@import "fixture-kit";`, { presets: [kit()], content: ["templates/*.html"] })).rejects.toThrow(
       `frisket/postcss: content "templates/*.html" matches no file in ${project}; check the path, which is read from the working directory.`,
     );
   });
@@ -1191,7 +1199,7 @@ describe("frisket/postcss: which files are read", () => {
     });
 
     const from = path.join(project, "src", "app.css");
-    const { messages } = await run(`@import "fixture-kit";`, { sources: [kit()], content: ["shared/*.html"] }, from);
+    const { messages } = await run(`@import "fixture-kit";`, { presets: [kit()], content: ["shared/*.html"] }, from);
     const dependency = (type: string, key: string, at: string) => ({
       type,
       plugin: "frisket",
@@ -1213,7 +1221,7 @@ describe("frisket/postcss: which files are read", () => {
     await writeFiles({ "views/card.html": `<div class="card"></div>` });
 
     const from = path.join(project, "src", "app.css");
-    const { messages } = await run(`@import "fixture-kit";`, { sources: [kit()], content: ["**/*.html"] }, from);
+    const { messages } = await run(`@import "fixture-kit";`, { presets: [kit()], content: ["**/*.html"] }, from);
 
     expect(messages).toEqual([
       { type: "dir-dependency", plugin: "frisket", dir: path.join(project, "views"), glob: "**/*", parent: from },
@@ -1226,7 +1234,7 @@ describe("frisket/postcss: which files are read", () => {
     });
 
     const from = path.join(project, "src", "app.css");
-    const { css, messages } = await run(`@import "fixture-kit";`, { sources: [kit()], content: ["!stories/**"] }, from);
+    const { css, messages } = await run(`@import "fixture-kit";`, { presets: [kit()], content: ["!stories/**"] }, from);
 
     expect(css).toBe(`.btn{color:red}`);
     expect(messages).toEqual([
@@ -1245,7 +1253,7 @@ describe("frisket/postcss: a run after another", () => {
       return false;
     },
   });
-  const twice = async (between: () => Promise<void>, config: Config = { sources: [counting()] }) => {
+  const twice = async (between: () => Promise<void>, config: Config = { presets: [counting()] }) => {
     const from = path.join(project, "src", "app.css");
     const plugin = frisket(config);
     const input = `@import "fixture-kit";\n@import "fixture-kit/extra";`;
@@ -1294,7 +1302,7 @@ describe("frisket/postcss: a run after another", () => {
       async () => {
         isCopy = false;
       },
-      { sources: [source] },
+      { presets: [source] },
     );
 
     expect(first).toBe("");
@@ -1344,7 +1352,7 @@ describe("frisket/postcss: a run after another", () => {
     });
 
     const from = path.join(project, "src", "app.css");
-    const plugin = frisket({ sources: [cssFile("src/vendor/widgets.css")] });
+    const plugin = frisket({ stylesheets: [cssFile("src/vendor/widgets.css")] });
     const input = `@import "./vendor/widgets.css";`;
 
     expect((await postcss([plugin]).process(input, { from })).css).toBe(`.widget{color:red}`);
@@ -1360,7 +1368,7 @@ describe("frisket/postcss: a run after another", () => {
     await writeFiles({ "index.html": page, "src/vendor/widgets.css": ".widget{color:red}" });
 
     const from = path.join(project, "src", "app.css");
-    const plugin = frisket({ sources: [counting(), cssFile("src/vendor/widgets.css")] });
+    const plugin = frisket({ presets: [counting()], stylesheets: [cssFile("src/vendor/widgets.css")] });
     const input = `@import "./vendor/widgets.css";`;
     const runAfter = async (text: string): Promise<string> => {
       await writeFiles({ "src/vendor/widgets.css": text });
@@ -1394,7 +1402,7 @@ describe("frisket/postcss: @compose", () => {
   });
 
   it("becomes the rules of the classes it names, with the rule's class for &", async () => {
-    const { css } = await run(`.btn-save{@compose btn card;margin:0}`, { sources: [composing()] });
+    const { css } = await run(`.btn-save{@compose btn card;margin:0}`, { presets: [composing()] });
 
     expect(css).toBe(`@layer components{.btn-save{padding:1rem}}.btn-save:hover{color:blue}.btn-save{margin:0}`);
   });
@@ -1403,7 +1411,7 @@ describe("frisket/postcss: @compose", () => {
     const variants = { md: "@media (width >= 48rem){$s{$b}}", lg: "@media (width >= 64rem){$s{$b}}" };
     await writeFiles({ "index.html": `<p class="btn-save lg:btn-save">Hi</p>` });
 
-    const { css } = await run(`.btn-save{@compose btn;margin:0}a{}`, { sources: [{ ...composing(), variants }] });
+    const { css } = await run(`.btn-save{@compose btn;margin:0}a{}`, { presets: [{ ...composing(), variants }] });
 
     expect(css).toBe(
       "@layer components{.btn-save{padding:1rem}}.btn-save{margin:0}a{}" +
@@ -1415,7 +1423,7 @@ describe("frisket/postcss: @compose", () => {
     const variants = { md: "@media (width >= 48rem){$s{$b}}" };
     await writeFiles({ "index.html": `<p class="md:café">Hi</p>` });
 
-    const { css } = await run(`.café{@compose btn}`, { sources: [{ ...composing(), variants }] });
+    const { css } = await run(`.café{@compose btn}`, { presets: [{ ...composing(), variants }] });
 
     expect(css).toContain(String.raw`@layer components{@media (width >= 48rem){.md\:café{padding:1rem}}}`);
   });
@@ -1426,7 +1434,7 @@ describe("frisket/postcss: @compose", () => {
     const from = path.join(project, "src", "app.css");
 
     const { css, messages } = await run(`.btn-save{@compose btn}`, {
-      sources: [{ ...composing(), variants }],
+      presets: [{ ...composing(), variants }],
       content: ["templates/*.html"],
     });
 
@@ -1440,7 +1448,7 @@ describe("frisket/postcss: @compose", () => {
     await writeFiles({ "templates/page.html": `<p class="btn-save">Hi</p>` });
 
     const { messages } = await run(`.btn-save{@compose btn}`, {
-      sources: [composing()],
+      presets: [composing()],
       content: ["templates/*.html"],
     });
 
@@ -1449,10 +1457,10 @@ describe("frisket/postcss: @compose", () => {
 
   it("reports the listed stylesheet it composes from as a dependency, so a watching bundler runs again when it changes", async () => {
     await writeFiles({ "templates/page.html": `<p class="btn-save">Hi</p>`, "src/vendor/kit.css": ".btn{color:red}" });
-    const sources = [cssFile("src/vendor/kit.css")];
+    const stylesheets = [cssFile("src/vendor/kit.css")];
 
-    const composed = await run(`.btn-save{@compose btn}`, { sources, content: ["templates/*.html"] });
-    const plain = await run(`.btn-save{color:red}`, { sources, content: ["templates/*.html"] });
+    const composed = await run(`.btn-save{@compose btn}`, { stylesheets, content: ["templates/*.html"] });
+    const plain = await run(`.btn-save{color:red}`, { stylesheets, content: ["templates/*.html"] });
 
     expect(composed.css).toBe(".btn-save{color:red}");
     expect(composed.messages).toEqual([
@@ -1497,7 +1505,7 @@ describe("frisket/postcss: @compose", () => {
         root.append(postcss.parse(`.btn-save{@compose btn}`).nodes);
       },
     };
-    const { css } = await postcss([frisket({ sources: [composing()] }), inline]).process(`a{}`, {
+    const { css } = await postcss([frisket({ presets: [composing()] }), inline]).process(`a{}`, {
       from: path.join(project, "src", "app.css"),
     });
 
@@ -1511,7 +1519,8 @@ describe("frisket/postcss: @compose", () => {
     });
 
     const { css } = await run(`@import "./vendor/widgets.css";`, {
-      sources: [composing(), cssFile("src/vendor/widgets.css")],
+      presets: [composing()],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
     });
 
     expect(css).toBe(`@layer components{.btn-save{padding:1rem}}@layer components{}`);
@@ -1529,7 +1538,7 @@ describe("frisket/postcss: @compose", () => {
       "src/app.css": app,
     });
 
-    const { css } = await run(app, { sources: [cssFile("vendor/kit/kit.css")], dropUnreferenced: true });
+    const { css } = await run(app, { stylesheets: [cssFile("vendor/kit/kit.css")], dropUnreferenced: true });
 
     expect(css).toBe(
       ":root{--kit-speed:1s}@keyframes kit-spin{to{rotate:1turn}}" +
@@ -1541,7 +1550,7 @@ describe("frisket/postcss: @compose", () => {
   it("reads a plain stylesheet again on each run that only composes from it, so an edit reaches the next", async () => {
     await writeFiles({ "vendor/kit.css": ".btn{color:red}" });
 
-    const plugin = frisket({ sources: [cssFile("vendor/kit.css")] });
+    const plugin = frisket({ stylesheets: [cssFile("vendor/kit.css")] });
     const from = path.join(project, "src", "app.css");
     const input = ".save{@compose btn}";
 
@@ -1571,10 +1580,11 @@ describe("frisket/postcss: @compose", () => {
         root.append(postcss.parse(`.save{@compose btn}`).nodes);
       },
     };
-    const { css } = await postcss([recolor, frisket({ sources: [cssFile("src/vendor/widgets.css")] }), inline]).process(
-      ".btn{color:red}",
-      { from: file },
-    );
+    const { css } = await postcss([
+      recolor,
+      frisket({ stylesheets: [cssFile("src/vendor/widgets.css")] }),
+      inline,
+    ]).process(".btn{color:red}", { from: file });
 
     expect(css).toBe(".btn{color:green}.save{color:green}");
   });
@@ -1592,7 +1602,7 @@ describe("frisket/postcss: @compose", () => {
     const { css } = await run(
       `@import "../vendor/kit/kit.css";.helper{@compose btn}.local{@compose helper}.busy{@compose spinner}`,
       {
-        sources: [cssFile("vendor/kit/kit.css")],
+        stylesheets: [cssFile("vendor/kit/kit.css")],
         dropUnreferenced: true,
       },
     );
@@ -1615,7 +1625,7 @@ describe("frisket/postcss: @compose", () => {
 
     // The listed stylesheet is written in the same run, so only the copy could keep what its dropped rule reads.
     const { css } = await run(`@import "../vendor/kit/kit.css";@import "./widgets.css";`, {
-      sources: [cssFile("vendor/kit/kit.css"), cssFile("src/widgets.css")],
+      stylesheets: [cssFile("vendor/kit/kit.css"), cssFile("src/widgets.css")],
       content: ["index.html", "public/widgets.css"],
       dropUnreferenced: true,
     });
@@ -1630,7 +1640,8 @@ describe("frisket/postcss: @compose", () => {
     await writeFiles({ "index.html": '<p class="btn-save"></p>', "src/vendor/widgets.css": original });
 
     const result = await run('@import "./vendor/widgets.css";.local{@compose card}', {
-      sources: [composing(), cssFile("src/vendor/widgets.css")],
+      presets: [composing()],
+      stylesheets: [cssFile("src/vendor/widgets.css")],
     });
     const starts: unknown[] = [];
 
@@ -1650,7 +1661,7 @@ describe("frisket/postcss: @compose", () => {
     const app = ".btn-save{@compose btn}.btn-unused{@compose card}";
     await writeFiles({ "index.html": '<p class="btn-save"></p>', "src/app.css": app });
 
-    const { css } = await run(app, { sources: [composing(), cssFile("src/app.css")] });
+    const { css } = await run(app, { presets: [composing()], stylesheets: [cssFile("src/app.css")] });
 
     expect(css).toBe("@layer components{.btn-save{padding:1rem}}");
   });
@@ -1659,20 +1670,20 @@ describe("frisket/postcss: @compose", () => {
     await writeFiles({ "src/vendor/bulma.css": ".button{padding:1rem}.button.is-primary{background:blue}" });
 
     const { css } = await run(`.btn-save{@compose button is-primary}`, {
-      sources: [cssFile("src/vendor/bulma.css")],
+      stylesheets: [cssFile("src/vendor/bulma.css")],
     });
 
     expect(css).toBe(".btn-save{padding:1rem}.btn-save.btn-save{background:blue}");
   });
 
   it("composes a class of the stylesheet itself that no source composes", async () => {
-    const { css } = await run(`.card{padding:1rem}\n.panel{@compose card}`, { sources: [kit()] });
+    const { css } = await run(`.card{padding:1rem}\n.panel{@compose card}`, { presets: [kit()] });
 
     expect(css).toBe(".card{padding:1rem}\n.panel{padding:1rem}");
   });
 
   it("gives a class a source composes the stylesheet's own rules for it after the source's", async () => {
-    const { css } = await run(`.btn{border-radius:0}\n.btn-save{@compose btn}`, { sources: [composing()] });
+    const { css } = await run(`.btn{border-radius:0}\n.btn-save{@compose btn}`, { presets: [composing()] });
 
     expect(css).toBe(".btn{border-radius:0}\n@layer components{.btn-save{padding:1rem}}.btn-save{border-radius:0}");
   });
@@ -1681,7 +1692,7 @@ describe("frisket/postcss: @compose", () => {
     const { css } = await run(
       String.raw`.w-1\/2{@compose btn}
 .half{@compose w-1\2f 2}`,
-      { sources: [composing()] },
+      { presets: [composing()] },
     );
 
     expect(css).toBe(String.raw`@layer components{.w-1\/2{padding:1rem}}` + "\n@layer components{.half{padding:1rem}}");
@@ -1696,7 +1707,7 @@ describe("frisket/postcss: @compose", () => {
         });
       },
     };
-    const { css } = await postcss([recolor, frisket({ sources: [kit()] })]).process(
+    const { css } = await postcss([recolor, frisket({ presets: [kit()] })]).process(
       ".card{color:red}\n.panel{@compose card}",
       { from: path.join(project, "src", "app.css") },
     );
@@ -1713,14 +1724,14 @@ describe("frisket/postcss: @compose", () => {
     };
 
     await expect(
-      postcss([frisket({ sources: [kit()] }), inline]).process(".panel{@compose card}", {
+      postcss([frisket({ presets: [kit()] }), inline]).process(".panel{@compose card}", {
         from: path.join(project, "src", "app.css"),
       }),
     ).rejects.toThrow('no source composes "card"');
   });
 
   it("fails naming the plugin, the stylesheet, and the line", async () => {
-    await expect(run(`a{}\n.x{@compose nope}`, { sources: [composing()] })).rejects.toThrow(
+    await expect(run(`a{}\n.x{@compose nope}`, { presets: [composing()] })).rejects.toThrow(
       `frisket/postcss: ${path.join("src", "app.css")}:2: no source composes "nope"`,
     );
   });
@@ -1840,7 +1851,7 @@ describe("frisket/postcss: no sources", () => {
     expect(result.warnings().map(({ plugin, text }) => [plugin, text])).toEqual([
       [
         "frisket",
-        "the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.",
+        "the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in stylesheets.",
       ],
     ]);
   });
@@ -1855,7 +1866,7 @@ describe("frisket/postcss: the configuration", () => {
   ])("loads frisket.config.mjs from the working directory, given %s", async (_, given) => {
     await writeFiles({
       "frisket.config.mjs": `import { css } from ${JSON.stringify(pathToFileURL(path.resolve(cwd, "src/index.ts")).href)};
-export default { sources: [css("./vendor/widgets.css")] };
+export default { stylesheets: [css("./vendor/widgets.css")] };
 `,
       "vendor/widgets.css": ".used{color:red}.unused{color:blue}",
       "index.html": `<p class="used"></p>`,
@@ -1870,7 +1881,7 @@ export default { sources: [css("./vendor/widgets.css")] };
 
   it("trims a stylesheet a config lists by its path", async () => {
     await writeFiles({
-      "frisket.config.mjs": `export default { sources: ["./vendor/widgets.css"] };\n`,
+      "frisket.config.mjs": `export default { stylesheets: ["./vendor/widgets.css"] };\n`,
       "vendor/widgets.css": ".used{color:red}.unused{color:blue}",
       "index.html": `<p class="used"></p>`,
     });
@@ -1884,7 +1895,7 @@ export default { sources: [css("./vendor/widgets.css")] };
 
   it("ignores bundle in a config file the command shares, trimming as it would without it", async () => {
     await writeFiles({
-      "frisket.config.mjs": `export default { sources: ["./vendor/widgets.css"], bundle: true };\n`,
+      "frisket.config.mjs": `export default { stylesheets: ["./vendor/widgets.css"], bundle: true };\n`,
       "vendor/widgets.css": ".used{color:red}.unused{color:blue}",
       "index.html": `<p class="used"></p>`,
     });
@@ -1897,14 +1908,14 @@ export default { sources: [css("./vendor/widgets.css")] };
   });
 
   it("fails naming the plugin and the key, given a key no configuration holds", () => {
-    expect(() => frisket({ sources: [kit()], Keep: [".show"] } as Config)).toThrow(
+    expect(() => frisket({ presets: [kit()], Keep: [".show"] } as Config)).toThrow(
       'frisket/postcss: the configuration: unknown key "Keep"; did you mean "keep"?',
     );
   });
 
   it("fails naming the config file and the key, when the file holds a key no configuration holds", async () => {
     await writeFiles({
-      "frisket.config.mjs": `export default { sources: ["./vendor/widgets.css"], keeps: [".show"] };\n`,
+      "frisket.config.mjs": `export default { stylesheets: ["./vendor/widgets.css"], keeps: [".show"] };\n`,
       "vendor/widgets.css": ".used{color:red}",
     });
 
@@ -1930,13 +1941,13 @@ export default { sources: [css("./vendor/widgets.css")] };
   });
 
   it("fails naming the plugin and the source for a source with no delivery", () => {
-    expect(() => frisket({ sources: [{ ...kit(), delivery: undefined as never }] })).toThrow(
-      /^frisket\/postcss: the configuration: source 1, fixture-kit, has no delivery; /,
+    expect(() => frisket({ presets: [{ ...kit(), delivery: undefined as never }] })).toThrow(
+      /^frisket\/postcss: the configuration: preset 1, fixture-kit, has no delivery; /,
     );
   });
 
   it("fails naming the plugin and an example for a content that is not a list", () => {
-    expect(() => frisket({ sources: [kit()], content: "src" as unknown as string[] })).toThrow(
+    expect(() => frisket({ presets: [kit()], content: "src" as unknown as string[] })).toThrow(
       `frisket/postcss: content must be an array of paths or globs, as in content: ["../shared/**/*.html"].`,
     );
   });
@@ -1951,7 +1962,11 @@ describe("frisket/postcss: a listed file that cannot be read", () => {
   it("fails for a missing .css file no stylesheet imports", async () => {
     await writeFiles({ "index.html": '<p class="widget"></p>', "src/globals.css": COMPILED });
 
-    const error = await run(COMPILED, { sources: ["./src/global.css"] }, path.join(project, "src", "globals.css")).then(
+    const error = await run(
+      COMPILED,
+      { stylesheets: ["./src/global.css"] },
+      path.join(project, "src", "globals.css"),
+    ).then(
       () => undefined,
       (failure: unknown) => failure as Error,
     );
@@ -1967,7 +1982,7 @@ describe("frisket/postcss: a listed file that cannot be read", () => {
   ])("fails for a missing Sass file, as %s names the stylesheet compiled", async (_, from) => {
     await writeFiles({ "index.html": '<p class="widget"></p>', "app/globals.scss": ".widget { color: red; }\n" });
 
-    await expect(run(COMPILED, { sources: ["./app/global.scss"] }, from)).rejects.toThrow(
+    await expect(run(COMPILED, { stylesheets: ["./app/global.scss"] }, from)).rejects.toThrow(
       /^frisket\/postcss: cannot read \.\/app\/global\.scss: ENOENT/,
     );
   });
@@ -1975,7 +1990,7 @@ describe("frisket/postcss: a listed file that cannot be read", () => {
   it("fails with the path to list for a package's stylesheet named by its package", async () => {
     await writeFiles({ "index.html": "<p></p>", "node_modules/bootstrap/dist/css/bootstrap.css": ".btn{color:red}" });
 
-    await expect(run(".own{color:teal}", { sources: ["bootstrap/dist/css/bootstrap.css"] })).rejects.toThrow(
+    await expect(run(".own{color:teal}", { stylesheets: ["bootstrap/dist/css/bootstrap.css"] })).rejects.toThrow(
       /^frisket\/postcss: cannot read bootstrap\/dist\/css\/bootstrap\.css; a package's stylesheet is listed by its path, as "\.\/node_modules\/bootstrap\/dist\/css\/bootstrap\.css": ENOENT/,
     );
   });
@@ -1984,23 +1999,23 @@ describe("frisket/postcss: a listed file that cannot be read", () => {
     await writeFiles({ "index.html": "<p></p>", "src/widgets.css": COMPILED, "src/theme.scss": "" });
     const input = ".own{color:teal}";
 
-    expect((await run(input, { sources: ["./src/widgets.css", "./src/theme.scss"] })).css).toBe(input);
+    expect((await run(input, { stylesheets: ["./src/widgets.css", "./src/theme.scss"] })).css).toBe(input);
   });
 
   it("reads no file for css(file, { text }), which need not exist", async () => {
     await writeFiles({ "index.html": "<p></p>" });
     const input = ".own{color:teal}";
 
-    expect((await run(input, { sources: [cssFile("./src/missing.css", { text: COMPILED })] })).css).toBe(input);
+    expect((await run(input, { stylesheets: [cssFile("./src/missing.css", { text: COMPILED })] })).css).toBe(input);
   });
 
   // A missing file has no real path for an import to reach, so the plugin sets up again after the failure.
   it.each([
-    ["a configuration", (): Config | undefined => ({ sources: ["./src/widgets.css"] })],
+    ["a configuration", (): Config | undefined => ({ stylesheets: ["./src/widgets.css"] })],
     ["the config file", (): Config | undefined => undefined],
   ])("checks again on the next run, so a file created since is trimmed with no restart, given %s", async (_, given) => {
     await writeFiles({
-      "frisket.config.mjs": `export default { sources: ["./src/widgets.css"] };\n`,
+      "frisket.config.mjs": `export default { stylesheets: ["./src/widgets.css"] };\n`,
       "index.html": '<p class="widget"></p>',
     });
     const plugin = frisket(given());
@@ -2014,7 +2029,7 @@ describe("frisket/postcss: a listed file that cannot be read", () => {
 
   it("checks on the first run only, leaving a file deleted since to a run that reads the listed files", async () => {
     await writeFiles({ "index.html": '<p class="widget"></p>', "src/widgets.css": COMPILED, "src/theme.css": "" });
-    const plugin = frisket({ sources: ["./src/widgets.css", "./src/theme.css"] });
+    const plugin = frisket({ stylesheets: ["./src/widgets.css", "./src/theme.css"] });
     const processed = (name: string) =>
       postcss([plugin]).process(".own{color:teal}", { from: path.join(project, "src", name) });
 

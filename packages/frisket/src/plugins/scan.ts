@@ -606,7 +606,7 @@ async function readWalked(label: string, file: string): Promise<string | undefin
 }
 
 /**
- * The stylesheets a configuration with no sources trims: each `.css` file the walk of the project
+ * The stylesheets a configuration listing no stylesheets or presets trims: each `.css` file the walk of the project
  * finds, outside `node_modules`, what `.gitignore` excludes, and the folders in `skip`, as a build's
  * output, as `css(file)`, so each one an import reaches is trimmed as a listed one is. With the
  * walk, for the first scan of the project to read.

@@ -90,9 +90,9 @@ const dropped = (selector: string, missing: string[], source = "src/app.css"): D
 
 interface Fixture {
   readonly name: string;
-  // The configuration's keys besides `sources`, `content`, and `report`, as JavaScript.
+  // The configuration's keys besides `presets`, `stylesheets`, `content`, and `report`, as JavaScript.
   readonly options: string;
-  // `src/app.css`, listed first in `sources`, the kit after it.
+  // `src/app.css`, listed in `stylesheets`, which come after the kit in `presets`.
   readonly stylesheet: string;
   // The report the command writes, which pins what the fixture exercises.
   readonly report: Report;
@@ -190,12 +190,12 @@ ul li { margin: 0; }
 .unused { color: var(--accent); animation: fade 1s; font-family: "Ghost Font"; }
 `,
     report: reportOf(
-      [dropped(".unused", [".unused"]), dropped("dialog", ["dialog"], "fixture-kit")],
+      [dropped("dialog", ["dialog"], "fixture-kit"), dropped(".unused", [".unused"])],
       [
+        { kind: "property", name: "--kit-unused" },
         { kind: "property", name: "--unused" },
         { kind: "property", name: "--accent" },
         { kind: "property", name: "--spare" },
-        { kind: "property", name: "--kit-unused" },
         { kind: "keyframes", name: "fade" },
         { kind: "font-face", name: "Ghost Font" },
       ],
@@ -236,15 +236,15 @@ const ROUTES = {
     build(config, { cwd: project, output: OUTPUT, minify: false }),
   async "frisket/browser"(project: string, _: string, config: Config): Promise<Output> {
     const text = (file: string) => readFile(path.join(project, file), "utf8");
-    const { content = [], sources = [], ...rest } = config;
+    const { content = [], stylesheets = [], ...rest } = config;
     const files = await Promise.all(content.map(async (file) => ({ path: file, text: await text(file) })));
     const given = await Promise.all(
-      sources.map(async (source) =>
+      stylesheets.map(async (source) =>
         typeof source === "string" ? browserCss(source, { text: await text(source) }) : source,
       ),
     );
 
-    return browserBuild({ ...rest, sources: given }, { files, output: OUTPUT });
+    return browserBuild({ ...rest, stylesheets: given }, { files, output: OUTPUT });
   },
   async "frisket/vite"(project: string, _: string, config: Config): Promise<Output> {
     await viteBuild({
@@ -337,7 +337,7 @@ describe.each(FIXTURES.map((fixture, index) => ({ ...fixture, index })))("$name"
     await mkdir(folder, { recursive: true });
     await writeFile(
       configFile,
-      `import { kit } from "../kit.mjs";\nexport default { sources: ["src/app.css", kit()], content: ${JSON.stringify(CONTENT)}, report: ${JSON.stringify(REPORT)}, ${fixture.options} };\n`,
+      `import { kit } from "../kit.mjs";\nexport default { presets: [kit()], stylesheets: ["src/app.css"], content: ${JSON.stringify(CONTENT)}, report: ${JSON.stringify(REPORT)}, ${fixture.options} };\n`,
     );
 
     const { default: config } = (await import(pathToFileURL(configFile).href)) as { default: Config };

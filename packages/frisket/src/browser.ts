@@ -17,10 +17,10 @@ export type { Delivery, Source } from "./core/stylesheet.ts";
 export type { LanguageName, Reader, ReaderResult } from "./readers.ts";
 export type { Dropped, UnreferencedKind } from "./unreferenced.ts";
 
-/** What `build()` takes: the root's configuration, with each source given whole, since the browser reads no file. */
-export interface Config extends Omit<RootConfig, "sources"> {
-  /** The inputs, in the order their CSS is written: a stylesheet from `css(file, { text })`, or a package's source. */
-  readonly sources: readonly Source[];
+/** What `build()` takes: the root's configuration, with each stylesheet given whole, since the browser reads no file. */
+export interface Config extends Omit<RootConfig, "stylesheets"> {
+  /** The stylesheets to trim, each from `css(file, { text })`, in the order their CSS is written after the presets'. */
+  readonly stylesheets?: readonly Source[];
 }
 
 /** A file held in memory, for `build()` to read for classes. */
@@ -78,8 +78,9 @@ const CSS_OPTIONS: Readonly<Record<keyof CssOptions, true>> = { text: true };
 
 /**
  * Builds the stylesheet the root's `build()` builds with `minify: false`, from `files` alone: the
- * head comment `/*! frisket *\/`, then each source's CSS in the configuration's order, a listed
- * stylesheet another imports written where that import was, with what it removed. Each path names
+ * head comment `/*! frisket *\/`, then each preset's CSS, then each stylesheet's, in the
+ * configuration's order, a listed stylesheet or preset another imports written where that import
+ * was, with what it removed. Each path names
  * its file in messages, and is read as a POSIX path. Without `options.output`, it takes the
  * configuration's `output`, as the root's `build()` does.
  *
@@ -91,9 +92,9 @@ const CSS_OPTIONS: Readonly<Record<keyof CssOptions, true>> = { text: true };
  * `build(): unknown option "Files"; did you mean "files"?`.
  */
 export async function build(config: Config, options: BuildOptions): Promise<BuildResult> {
-  const checked = checkConfig(config, "build()", "build({ sources: [...] })", (entry, label) => {
+  const checked = checkConfig(config, "build()", "build({ stylesheets: [...] })", (entry, label) => {
     throw new TypeError(
-      `${label}: sources names ${JSON.stringify(entry)}, a file the browser cannot read; pass css(${JSON.stringify(entry)}, { text }).`,
+      `${label}: stylesheets names ${JSON.stringify(entry)}, a file the browser cannot read; pass css(${JSON.stringify(entry)}, { text }).`,
     );
   });
   const { files, output, ...rest } = (options ?? {}) as BuildOptions & { content?: unknown; minify?: unknown };
