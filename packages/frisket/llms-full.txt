@@ -100,7 +100,7 @@ It runs three ways, all from the same configuration:
 
 Each stylesheet it trims is a _source_, listed through `css(file)`. A package can also be a source of its own that writes its CSS on demand, only for the classes your files name: `@codenhub/styles` writes its utilities this way from 0.13.0 on, and `@codenhub/icons` its icons from 0.6.0 on, each through the source it exports from `/frisket`. [Writing a source](docs/writing-a-source.md) shows how any package can.
 
-[Compared with PurgeCSS](docs/comparison.md) runs `frisket` and PurgeCSS on the same stylesheets and shows what each kept and dropped, and [Build tools](docs/build-tools/index.md) has the setup for the tool your project builds with.
+[Compared with PurgeCSS](docs/comparison.md) runs `frisket` and PurgeCSS on the same stylesheets and shows what each kept and dropped, and [Build tools](docs/build-tools/index.md) has the setup for the tool your project builds with. To try it before installing anything, [the playground](https://demo.codenhub.dev/frisket/) trims a stylesheet against markup you paste, in your browser, and lists each rule it dropped and why.
 
 ## Installation
 
