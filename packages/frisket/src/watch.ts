@@ -204,8 +204,13 @@ function realFileOf(file: string): string {
    its access time. Writing, moving, or copying one sets its change time.
    File times come from a coarser clock than Date.now(), one tick of 1 to 16 ms,
    so a save in the tick after the watch starts can count as opened and build
-   nothing; it is lost only when the first build read that file earlier in that tick. */
+   nothing; it is lost only when the first build read that file earlier in that tick.
+   Elsewhere no open is reported, so each change builds: Linux stamps files a tick
+   behind too, and judging there lost a save a fast first build made (#1155). */
 function isOnlyOpened(file: string | undefined, since: number): boolean {
+  if (process.platform !== "win32") {
+    return false;
+  }
   try {
     const stats = file === undefined ? undefined : statSync(file, { throwIfNoEntry: false });
 

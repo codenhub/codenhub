@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { folderOf, watch } from "./watch.ts";
 
@@ -28,6 +28,16 @@ describe("folderOf", () => {
     expect(folderOf(entry, cwd)).toBe(path.resolve(cwd, folder));
   });
 });
+
+// The platform the watch judges a change on, for this test alone.
+function onPlatform(platform: NodeJS.Platform): void {
+  const original = Object.getOwnPropertyDescriptor(process, "platform") as PropertyDescriptor;
+
+  Object.defineProperty(process, "platform", { value: platform });
+  onTestFinished(() => {
+    Object.defineProperty(process, "platform", original);
+  });
+}
 
 describe("watch", () => {
   let root: string;
@@ -93,7 +103,8 @@ describe("watch", () => {
   });
 
   // Windows reports a file and its folder as changed when the first build opens the file.
-  it("builds no more for a file the first build only opened, or its folder", async () => {
+  it("on Windows, builds no more for a file the first build only opened, or its folder", async () => {
+    onPlatform("win32");
     await mkdir(path.join(root, "img"));
     await writeFile(path.join(root, "img", "dot.png"), "one");
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -103,6 +114,22 @@ describe("watch", () => {
 
   it("builds again for a file saved while the first build runs", async () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(
+      await rebuildsFor([], undefined, {
+        names: ["index.html"],
+        save: () => writeFile(path.join(root, "index.html"), "<b class=btn></b>"),
+      }),
+    ).toBe(1);
+  });
+
+  /* File times lag Date.now() by up to a tick of a coarser clock, so a save a fast first build makes
+     in its first milliseconds carries a time from before the watch started (#1155). */
+  it("on Linux, builds again for a file saved while the first build runs, stamped before the watch started", async () => {
+    onPlatform("linux");
+    // The watch starts by a clock ahead of the one the save is stamped from, as a tick can be.
+    const now = vi.spyOn(Date, "now").mockReturnValueOnce(Date.now() + 1000);
+    onTestFinished(() => now.mockRestore());
 
     expect(
       await rebuildsFor([], undefined, {
