@@ -176,6 +176,13 @@ const COMMANDS: readonly LazyCommand[] = [
     usage: "hub generate [targets...] [--dry-run]",
   },
   {
+    load: async () => (await import("./translations-stamp-command.ts")).createTranslationsStampCommand(),
+    name: "translations:stamp",
+    summary: "Record the English's current blob ID as the source of each translation you have brought up to date.",
+    supportsJson: true,
+    usage: "hub translations:stamp [targets...] [--dry-run] [--json]",
+  },
+  {
     load: async () => (await import("./clean-command.ts")).createCleanCommand(),
     name: "clean",
     summary: "Remove build and test artifacts from the selected packages.",

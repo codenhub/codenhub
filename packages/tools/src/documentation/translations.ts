@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { execute } from "../process/execute.ts";
-import { resolveLocalPath, type DocumentGraph } from "./document-graph.ts";
+import { createDocumentGraph, isValidationSurface, resolveLocalPath, type DocumentGraph } from "./document-graph.ts";
 import {
   UnsupportedFrontmatterError,
   coercePublicDocumentCurated,
@@ -104,6 +104,40 @@ export function readTranslationSource(translation: TranslationPath, contents: st
     }
     throw cause;
   }
+}
+
+const FRONTMATTER = /^(?<open>---\r?\n)(?<fields>[\s\S]*?)(?<close>\r?\n---(?:\r?\n|$))/;
+const SOURCE_FIELD = /^source:.*$/m;
+
+/**
+ * Rewrites the blob ID a translation records as its `source`, keeping the rest
+ * of the file, its line endings and any byte order mark included, as it was.
+ * @param translation Translation the contents belong to.
+ * @param contents Raw file contents.
+ * @param source Blob ID to record.
+ * @returns The rewritten contents, or `undefined` when the file has no `source`
+ * where {@link readTranslationSource} looks for one.
+ */
+export function replaceTranslationSource(
+  translation: TranslationPath,
+  contents: string,
+  source: string,
+): string | undefined {
+  const bom = contents.startsWith(BYTE_ORDER_MARK) ? BYTE_ORDER_MARK : "";
+  const text = contents.slice(bom.length);
+  let replaced: string | undefined;
+  if (translation.kind === "readme") {
+    replaced = README_SOURCE.test(text) ? text.replace(README_SOURCE, `<!-- source: ${source} -->`) : undefined;
+  } else {
+    const groups = FRONTMATTER.exec(text)?.groups;
+    if (groups !== undefined && SOURCE_FIELD.test(groups.fields!)) {
+      const fields = groups.fields!.replace(SOURCE_FIELD, `source: ${source}`);
+      replaced = `${groups.open}${fields}${groups.close}${text.slice(groups.open!.length + groups.fields!.length + groups.close!.length)}`;
+    }
+  }
+  // A value written in a YAML form the line rewrite does not reach, such as a
+  // block scalar, would leave the file unreadable or unchanged: leave it alone.
+  return replaced !== undefined && readTranslationSource(translation, replaced) === source ? bom + replaced : undefined;
 }
 
 /**
@@ -322,6 +356,38 @@ export function validateTranslations(
     addEnglishLinkIssues(graph, translation, issues);
   }
   return issues;
+}
+
+/** A package's validation surfaces, read once for the checks that compare translations with their English. */
+export interface TranslationSurfaces {
+  /** Parsed validation surfaces of the package and its file list. */
+  graph: DocumentGraph;
+  /** Raw contents of every validation surface, keyed by package-relative path. */
+  sources: Record<string, string>;
+}
+
+/**
+ * Reads a package's validation surfaces from disk and parses them.
+ * @param rootPath Absolute package directory.
+ * @param files Every package-relative file path.
+ * @returns The document graph and the raw contents it was parsed from.
+ * @throws When a surface cannot be read.
+ */
+export async function readTranslationSurfaces(
+  rootPath: string,
+  files: readonly string[],
+): Promise<TranslationSurfaces> {
+  const sources: Record<string, string> = Object.fromEntries(
+    await Promise.all(
+      files
+        .filter((packagePath) => isValidationSurface(packagePath))
+        .map(async (packagePath) => [packagePath, await readFile(join(rootPath, packagePath), "utf8")]),
+    ),
+  );
+  const graph = createDocumentGraph(
+    Object.fromEntries(files.map((packagePath) => [packagePath, sources[packagePath] ?? ""])),
+  );
+  return { graph, sources };
 }
 
 /** A translation whose recorded `source` can be compared with the English it translates. */
