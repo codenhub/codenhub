@@ -1,5 +1,8 @@
 import { test as base, type BrowserContext } from "@playwright/test";
 
+/** How long a worker may take to load its first page, before its tests start. */
+const WARM_TIMEOUT_MS = 120_000;
+
 export const test = base.extend<Record<string, unknown>, { sharedContext: BrowserContext; warmBrowser: void }>({
   page: async ({ sharedContext }, use) => {
     const page = await sharedContext.newPage();
@@ -21,17 +24,18 @@ export const test = base.extend<Record<string, unknown>, { sharedContext: Browse
     },
     { scope: "worker" },
   ],
-  // A freshly launched Firefox on Windows can take over 30 seconds to load and close its
-  // first pages (#1125), so each worker loads one page before its tests, under its own limit.
+  // A freshly launched Firefox on Windows can take over 30 seconds to load and close the first
+  // pages of a context (#1125), so each worker loads one page of the context its tests share
+  // before they start, under its own limit. A separate context would leave this one cold.
   warmBrowser: [
-    async ({ browser }, use, workerInfo) => {
-      const context = await browser.newContext({ baseURL: workerInfo.project.use.baseURL });
-      const page = await context.newPage();
-      await page.goto("/oidc/reference/provider/");
-      await context.close();
+    async ({ sharedContext }, use) => {
+      const page = await sharedContext.newPage();
+      // Navigation takes Playwright's own 30-second default here, not the fixture's limit.
+      await page.goto("/oidc/reference/provider/", { timeout: WARM_TIMEOUT_MS });
+      await page.close();
       await use();
     },
-    { scope: "worker", auto: true, timeout: 120_000 },
+    { scope: "worker", auto: true, timeout: WARM_TIMEOUT_MS },
   ],
 });
 

@@ -303,10 +303,9 @@ export function resolveCommand(name: string): CommandDefinition {
     return dedicated;
   }
 
-  const fallback = scriptCommand(name, `Run the "${name}" package script.`, async () => ({
-    buildsDependencies: SERVER_SCRIPTS.has(name),
-    isInteractive: SERVER_SCRIPTS.has(name),
-  }));
+  const fallback = scriptCommand(name, `Run the "${name}" package script.`, async () =>
+    SERVER_SCRIPTS.has(name) ? { buildsDependencies: true, isInteractive: true, ...(await syncAssets()) } : {},
+  );
   const definition = toDefinition(fallback);
   return {
     ...definition,

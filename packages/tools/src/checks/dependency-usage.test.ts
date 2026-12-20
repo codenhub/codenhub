@@ -148,6 +148,21 @@ describe("readDependencyUsage", () => {
     expect([...(await readDependencyUsage(workspacePackage)).authored]).toEqual(["real"]);
   });
 
+  it("does not count an import written in a comment as published", async () => {
+    const workspacePackage = await createPackageFixture(
+      {
+        "src/index.ts": [
+          '/* A stylesheet\'s import of a package by its name alone, as `@import "bootstrap"`. */',
+          `// import { line } from "line-comment";`,
+          `import { a } from "real";`,
+        ].join("\n"),
+      },
+      { exports: { ".": "./dist/index.js" } },
+    );
+
+    expect([...(await readDependencyUsage(workspacePackage)).shipped]).toEqual(["real"]);
+  });
+
   it("credits a nested workspace package with its own imports rather than its parent", async () => {
     const workspacePackage = await createPackageFixture({
       "debug/package.json": `{ "name": "@fixture/example-debug" }`,

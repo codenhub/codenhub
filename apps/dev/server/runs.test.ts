@@ -115,6 +115,40 @@ describe("createEventReader", () => {
       { durationMs: 1500, event: "package-end", package: "@codenhub/styles", script: "check", status: "failed" },
     ]);
   });
+  it("settles a verify run that stopped at format, marking every later step skipped by that run", () => {
+    const steps: StepEvent[] = [];
+    const reader = createEventReader(
+      { onOutput: () => {}, onStep: (event) => steps.push(event), onText: () => {} },
+      { now: () => 1_000, verifyPackages: ["@codenhub/styles"] },
+    );
+    const lines = [
+      { event: "log", level: "step", schemaVersion: 1, text: "verify › format" },
+      { event: "log", level: "step", schemaVersion: 1, text: "verify" },
+      {
+        event: "summary",
+        rows: ["lint", "build", "typecheck", "test", "test:browser", "check"].reduce(
+          (rows, label) => [...rows, { detail: "not reached", label, status: "skipped" }],
+          [{ detail: "1.0s", label: "format", status: "failed" }],
+        ),
+        schemaVersion: 1,
+      },
+    ];
+    for (const line of lines) {
+      reader.push(`${JSON.stringify(line)}\n`);
+    }
+    reader.end();
+
+    const ends = steps.filter((step) => step.event === "package-end");
+    expect(ends.map((step) => [step.script, step.status])).toEqual([
+      ["format", "failed"],
+      ["lint", "skipped"],
+      ["build", "skipped"],
+      ["typecheck", "skipped"],
+      ["test", "skipped"],
+      ["test:browser", "skipped"],
+      ["check", "skipped"],
+    ]);
+  });
 });
 
 describe("applyStep", () => {
