@@ -120,7 +120,7 @@ export async function buildCss(
   );
   const trimmed = outputs.map((each) => each.trimmed);
 
-  options.removed?.push(...removed);
+  options.removed?.push(...[...removed.values()].flat());
 
   const stylesheets: Stylesheet[] =
     config.bundle === true

@@ -87,8 +87,8 @@ export interface Emission {
   readonly selectors: ReadonlyMap<Source, readonly DroppedSelector[]>;
   /** What `dropUnreferenced` dropped. */
   readonly unreferenced: readonly Dropped[];
-  /** Each selector removed, with nesting resolved, for `frisket check` and the dev server's guard. */
-  readonly removed: readonly RemovedSelector[];
+  /** Each selector each source removed, with nesting resolved, for `frisket check` and the dev server's guard. */
+  readonly removed: ReadonlyMap<Source, readonly RemovedSelector[]>;
   readonly report: Report;
 }
 
@@ -186,24 +186,26 @@ export class Engine {
       .toSorted((a, b) => (rank.get(a.target.source) ?? rank.size) - (rank.get(b.target.source) ?? rank.size));
     const outputs: { css: string; trimmed: string; positions: Positions | undefined; target: Target }[] = [];
     const noted = new Map<Source, DroppedSelector[][]>();
-    const removed: RemovedSelector[] = [];
+    const removed = new Map<Source, RemovedSelector[]>();
 
     for (const { target } of order) {
       const { source } = target;
       const sheet = stylesheetOf(source);
       const positions = target.isMapped === true ? sheet?.positions() : undefined;
       const selectors: DroppedSelector[] = [];
+      const removedHere = removed.get(source) ?? [];
       const onDrop: OnDrop | undefined =
         options.isNoting === true
           ? (selector, missing, resolved) => {
               selectors.push({ source: source.name, selector, missing });
-              removed.push({ source: source.name, selector: resolved, missing });
+              removedHere.push({ source: source.name, selector: resolved, missing });
             }
           : undefined;
       // oxlint-disable-next-line no-await-in-loop -- one target at a time, so a failure names the first that failed
       const trimmed = await cssOf(source, classes.get(source)!, found, target.entry, onDrop, positions);
 
       noted.set(source, [...(noted.get(source) ?? []), selectors]);
+      removed.set(source, removedHere);
       outputs.push({ css: this.#rebased(target, trimmed, positions), trimmed, positions, target });
     }
 

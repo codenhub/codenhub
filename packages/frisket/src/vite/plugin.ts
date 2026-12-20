@@ -5,12 +5,12 @@ import path from "node:path";
 import { ignoreFilesAbove, isInside } from "@codenhub/file-scanner";
 import type { Alias, AliasOptions, HtmlTagDescriptor, Logger, Plugin, ViteDevServer } from "vite";
 
-import { Claims } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
 import { loadConfigSync } from "../config.ts";
 import { splitContent } from "../content.ts";
+import { Engine } from "../core/engine.ts";
 import { CSS_REQUEST } from "../core/files.ts";
-import { realPathOf } from "../host.ts";
+import { NODE_HOST, realPathOf } from "../host.ts";
 import { readOptions } from "../plugins/options.ts";
 import { type FileEvent, globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
 import { Edits, Positions } from "../positions.ts";
@@ -93,15 +93,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   // With no sources, the project's own stylesheets, listed once the root is known.
   const isUnsourced = sources.length === 0;
   const isGuarding = guardOption(options);
-  const claimsOf = (listed: readonly Source[]): Claims =>
-    new Claims(listed, {
-      isMentioning: dropUnreferenced.size > 0,
-      languages,
-      kept: keep.classes,
-      paths: path,
-      realPath: realPathOf,
-    });
-  let claims = claimsOf(sources);
+  const engineOf = (listed: readonly Source[]): Engine =>
+    new Engine({ sources: listed, keep, kinds: dropUnreferenced, languages, host: NODE_HOST });
+  let engine = engineOf(sources);
   const modules: OwnModule[] = sources.flatMap((source) =>
     "module" in source.delivery ? [{ source, name: source.delivery.module, id: cssIdOf(source.delivery.module) }] : [],
   );
@@ -292,7 +286,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
             realPathOrSelf(configuredRoot),
             [...outDirs, cacheDir].map(realPathOrSelf),
           );
-          claims = claimsOf(sources);
+          engine = engineOf(sources);
         }
 
         // Only a dev server with CSS maps enabled may serve the original file's full text.
@@ -378,8 +372,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         // This server's first, which the kept line measures.
         imports: isServe ? [...new Set([imports, ...served.values()].flat())] : imports,
         modules,
-        claims,
-        kinds: dropUnreferenced,
+        engine,
         guard: isServe && isGuarding,
         composing: () => composing,
         ...(report !== undefined && { report: path.resolve(config.root, report) }),
@@ -393,7 +386,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
           ),
           content,
           keep,
-          claims,
+          claims: engine.claims,
         }),
       });
     },
