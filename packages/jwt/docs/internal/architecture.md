@@ -1,12 +1,12 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-25
+last_updated: 2026-12-20
 scope: How `@codenhub/jwt` is built and why, for whoever changes it next.
 ---
 
 # JwtKit architecture
 
-This records how `@codenhub/jwt` keeps the invariants of [scope.md](scope.md) section 3, and the reasoning behind choices that are not obvious from the code. Public behavior is in the package docs; this is for changing the package without breaking what it relies on. Decisions are listed in [scope.md](scope.md) section 7, and what remains before 0.1 in [roadmap.md](roadmap.md).
+This records how `@codenhub/jwt` keeps the invariants of [scope.md](scope.md) section 3, and the reasoning behind choices that are not obvious from the code. Public behavior is in the package docs; this is for changing the package without breaking what it relies on. Decisions are listed in [scope.md](scope.md) section 5, and what remains before 0.1 in [roadmap.md](roadmap.md).
 
 ## What the package defends against
 
@@ -141,50 +141,26 @@ Scope section 4 asked selection to filter by `use` and `key_ops` too. That filte
 
 ## Remote key set
 
-`keysets/remote.ts` keeps its state in the closure of `createRemoteKeySet`; the returned object is frozen and holds only `select`:
+`keysets/remote.ts` keeps its state in the closure of `createRemoteKeySet`, and the returned object is frozen and holds only `select`. The order in which `select` consults the cache, the seed and a running fetch is in that file; public behavior is in [key-sets.md](../key-sets.md), and the reasons in scope.md decisions 5, 17, 35, 37, 38, 42, 58 and 59. Whatever the order, it keeps these:
 
-| State                | Meaning                                                                                                                                           |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cached`             | The last keys fetched successfully, or imported from the seed: the keys, `fetchedAt` (from `now()` when the fetch completed) and `ttlMs`.         |
-| `lastFailure`        | The failure of the last fetch, cleared by the next success.                                                                                       |
-| `lastFetchStartedAt` | When the last fetch started, for the cooldown and for the fetch's deadline.                                                                       |
-| `inFlight`           | The running fetch, shared by every caller that needs keys while it runs.                                                                          |
-| `generation`         | Counts fetches started. A fetch that settles after a newer one replaced it changes no state; a failure it ends with still reaches `onFetchError`. |
-| `seeding`            | The import of the seed, started by the first `select` and awaited by every one.                                                                   |
-| `fetchState`         | Whether to pass `cache: "no-cache"`, cleared for the key set's life when the runtime refused it ([fetching](#fetching)).                          |
-
-The terms the steps use:
-
-- The cache is **fresh** while its age is under `ttlMs`, and **usable** while it is under `ttlMs` plus `maxStale`. The age is `now()` minus `fetchedAt`; an age down to minus a minute counts as 0, and a cache further in the future is neither.
-- The **cooldown** runs while less than `cooldown` has passed since `lastFetchStartedAt`; a clock earlier than that start ends it.
-- A fetch is **live** while it is in flight and its **deadline**, its start plus `timeout` plus a second, has not passed. It **counts as running** while it is live or the cooldown runs, so invented `kid`s cannot start fetches faster than one per cooldown even when fetches hang.
-
-A `select` call:
-
-1. Awaits the seed's import, once per key set.
-2. If a fetch counts as running: when the cache is usable, selects from it and answers, unless the header lacks a `kid` the cache carries and the fetch is live; otherwise joins the fetch. If none runs and the cache is not fresh, outside the cooldown: a usable cache answers this call and a fetch starts in the background to replace it (decision 37); without one, the call joins a new fetch.
-3. Takes the usable keys: the cache while it is usable, otherwise the last failure.
-4. Selects. When the header lacks a `kid` the keys carry, as `lacksKid` decides, this call has not fetched, and the cooldown is not running with no live fetch to join, it joins a fetch once more and selects from its keys. If that fetch fails, a stand-in key the first selection found still answers while the cache is usable, since the fetch may have outlasted it; otherwise the failure does.
-
-Joining a fetch (decision 42) starts one when none counts as running. Otherwise it waits for the running fetch until its deadline. A fetch that settles in time gives its result. One that misses the deadline, or rejects, as on Workers when the request that started it ended, is given up: inside the cooldown a usable cache answers instead, and otherwise the call starts a fetch of its own, once.
-
-So each `select` starts at most two fetches, the second only after the first was given up, concurrent callers never start a second fetch while one is live, and fetches caused by failures or unknown `kid`s are at least `cooldown` apart. A header without `kid` never refetches: `no_matching_key` cannot be fixed by a rotation the issuer announces through `kid`s, and refetching on it would let any token without a `kid` force fetches.
-
-The TTL counts from when a fetch completes. `ttlMs` is `cacheTtl`, shortened by the response's `Cache-Control` ([fetching](#fetching)); a seed gets `cacheTtl`, since a snapshot does not record the response's headers. Stale keys are served under the bound of decision 5 and are never re-dated: `fetchedAt` only moves on a successful fetch, so `maxStale` is a hard limit from the last success. A failed fetch, `no_usable_keys` included, leaves `cached` as it was. The default cooldown is `min(30, cacheTtl)`, since a cooldown longer than the TTL would keep an expired cache from refreshing.
-
-The seed is read when the key set is created and imported at the first `select`. Anything but an object with a finite `fetchedAt` and a string `url` whose normalized `href` is the key set's own is no seed, and neither is a `jwks` that imports no usable key (decision 38): a seed comes from storage, which another key set or an older build may have written.
+- **Terms.** The cache is fresh while its age, `now()` minus `fetchedAt`, is under its TTL, and usable while it is under the TTL plus `maxStale`; an age down to minus a minute counts as 0, and a cache further in the future is neither. The cooldown runs while less than `cooldown` has passed since the last fetch started, and a clock earlier than that start ends it. A fetch is live until its deadline, its start plus `timeout` plus a second.
+- **Fetches are bounded.** A `select` starts at most two fetches, the second only after the first was given up for missing its deadline or rejecting, as on Workers when the request that started it ended (decision 42). Concurrent callers never start a second fetch while one is live, and fetches caused by failures or unknown `kid`s are at least `cooldown` apart, even when fetches hang. A fetch that settles after a newer one replaced it changes nothing, though its failure still reaches `onFetchError`.
+- **A header without `kid` never refetches**, since a rotation announced through `kid`s cannot fix `no_matching_key`, and refetching on it would let any such token force fetches.
+- **The TTL counts from when a fetch completes**: `cacheTtl`, shortened by the response's `Cache-Control`; a seed gets `cacheTtl`, since a snapshot records no headers. The default cooldown is `min(30, cacheTtl)`, since a longer one would keep an expired cache from refreshing.
+- **Stale keys are never re-dated.** `fetchedAt` moves only on a successful fetch, so `maxStale` is a hard limit from the last success, and a failed fetch, `no_usable_keys` included, leaves the cache as it was.
+- **A seed is read at creation and imported at the first `select`.** Anything but an object with a finite `fetchedAt` and a `url` whose normalized `href` is the set's own is no seed, nor is a `jwks` that imports no usable key, since storage may hold what another set or an older build wrote.
 
 ### Fetching
 
-- **`GET` with `accept: application/json`, `redirect: "manual"`.** A redirect is a `status` failure: following one would let whoever controls the redirect target supply keys, and the URL is what the consumer configured. `credentials` is not passed: a public JWKS needs none, and Cloudflare Workers rejects some of its values.
-- **`cache: "no-cache"`.** A browser's HTTP cache honours the issuer's `Cache-Control`, so without it a refetch for a rotated-in `kid` or after `cacheTtl` could be answered from the browser's copy, and the TTL, the refetch on an unknown `kid` and `maxStale` would no longer bound how old the keys are. A `Cache-Control: no-cache` request header would do the same but is not CORS-safelisted, so a cross-origin JWKS would need a preflight. Workers before compatibility date 2025-08-07 reject the member (see the trap in the package's `AGENTS.md`), so a rejection whose message names `cache` is tried once more without it, and `fetchState` then leaves `cache` out for the key set's life. A network failure also rejects with a `TypeError` but names no `cache`, so it is not retried and a failing issuer still costs one request per fetch.
-- **HTTPS only, no credentials in the URL**, checked at creation. `http:` is accepted on a loopback host, `localhost`, `127.0.0.0/8` or `[::1]`, matched on the parsed URL's `hostname` so that spellings such as `127.1` normalize first (decision 29). A URL with a user name or password would put a secret where logs and error trackers print URLs.
-- **`fetch` is looked up at each call** when not injected, so test stubs and polyfills installed after creation are used, and it is called through a local so a browser's `fetch` never runs with a foreign `this`.
-- **Timeout** by racing the request against a timer that aborts the `AbortController`. The race, not the abort signal alone, bounds the time: a `fetch` or body stream that ignores the signal still cannot hold the caller past `timeout`.
-- **Size cap.** A `Content-Length` over the cap fails before the body is read. The body is read from its stream, and the read stops and the stream is cancelled as soon as the total passes the cap, so a server that lies about or omits `Content-Length` still cannot make the package buffer more than the cap plus one chunk. A response without a body stream falls back to `arrayBuffer()` and is checked after.
-- **Body.** One leading UTF-8 byte order mark is dropped, since some servers write one, and the rest is parsed as a strict JSON object, as a token's header is. Token parsing drops nothing: a token's segments are base64url, where a byte order mark is never legitimate. A JWKS that imports no key for `algorithms` is `no_usable_keys` rather than an empty cache, which would turn every token into `unknown_kid` until the next fetch.
-- **`Cache-Control`.** `max-age` shortens the TTL, clamped to `cooldown` at least and `cacheTtl` at most, so an issuer that announces a short lifetime ahead of a rotation is fetched sooner, and neither a header nor its absence lifts the bound the consumer set. `no-store` and `no-cache` give the minimum. Directives are split on commas, names compared case-insensitively, and a `max-age` whose value is not all digits ignored; the first well-formed `max-age` wins, as RFC 9111 §4.2.1 allows. `s-maxage` is for shared caches and ignored.
-- **Never throws.** Every failure, including an unexpected exception from a stub, becomes `key_fetch_failed` with a `reason`. Rejections that arrive after the outcome is decided are caught so they are not reported as unhandled.
+- **`GET` with `accept: application/json` and `redirect: "manual"`.** A redirect is a `status` failure, since following one lets the redirect target supply keys. `credentials` is not passed: a public JWKS needs none, and Workers rejects some values.
+- **`cache: "no-cache"`**, so a browser's HTTP cache cannot answer a refetch with a rotated-out JWKS. A rejection whose message names `cache` is retried once without it and the member left out for the set's life (the `AGENTS.md` trap); a network failure names no `cache` and is not retried.
+- **HTTPS only, no credentials in the URL**, checked at creation; `http:` only on a loopback `hostname` after the URL parser normalizes it, so `127.1` counts (decision 29).
+- **`fetch` is looked up at each call** when not injected, so stubs and polyfills installed later are used, and called through a local so a browser's `fetch` never runs with a foreign `this`.
+- **The timeout races the request** against a timer that also aborts it, so a `fetch` or body stream that ignores the signal cannot hold the caller past `timeout`.
+- **The size cap holds without `Content-Length`.** A declared length over the cap fails before reading; the stream is cancelled once the total passes the cap, so at most the cap plus one chunk is buffered. A response without a stream falls back to `arrayBuffer()`, checked after.
+- **One leading UTF-8 byte order mark is dropped**, and the rest is parsed as a strict JSON object. Token parsing drops none, since base64url never holds one.
+- **`Cache-Control`** is split on commas with names compared case-insensitively; the first all-digit `max-age` wins (RFC 9111 §4.2.1), clamped to `cooldown` and `cacheTtl`, and `s-maxage` is ignored.
+- **It never throws.** Every failure, a stub's exception included, becomes `key_fetch_failed` with a `reason`, and rejections after the outcome is decided are caught so they are not reported as unhandled.
 
 ## Limits
 
