@@ -20,7 +20,7 @@ For a plugin delivering `css(file)`, `Positions` (`src/positions.ts`) follows of
 
 `purge`, `canMatch`, and `classesOf` judge selectors as [Design → What a selector needs](design.md#what-a-selector-needs) says. An emptied `@layer` block stays, since its first place fixes the layer's order, unless it is all that remains of a `@media` or `@supports` block.
 
-`trimFound` judges elements, ids, and attributes on every source's CSS (`cssOf` in `src/claims.ts`), leaving classes to the source. It is not exported, so `Source` did not change.
+`trimFound` judges elements, ids, and attributes on every source's CSS (`cssOf` in `src/core/engine.ts`), leaving classes to the source. It is not exported, so `Source` did not change.
 
 `Claims` asks each source's `isClass` once per word and gives a word two sources claim to both. It skips a file whose first 1,024 bytes start with the head `/*! frisket */`, and a file a source's `isCopy` claims. `checkConfig` refuses a key `CONFIG_KEYS` does not hold; `CONFIG_KEYS` is typed by `Config`, so the two cannot drift. Its suggestion is the known key within edit distance of a third of the key's length, at least one, compared in any case.
 
@@ -53,6 +53,16 @@ For a plugin delivering `css(file)`, `Positions` (`src/positions.ts`) follows of
 - `--watch` watches the config's folder alone, not recursively, so a config at the root does not watch the project. The config is the module Node.js loaded first: importing the same URL returns it, so a change only prints a restart line. It ignores the output, report, and their temporary files, comparing folders as the system resolves them, so a link to the output folder starts no build.
 - Only a missing `lightningcss` gives the notice; a broken native binary fails rather than passing for an absent package. The command's tests mock `minify`, so they read what was trimmed, not what Lightning CSS merged.
 - `why` keeps what each file showed through `findUsed`'s `onFile` hook; the readers record no positions, so it rereads at most three files per name for the line.
+
+## The engine
+
+`Engine` (`src/core/engine.ts`) is the one trim every route runs: the command, `build()`, `frisket/browser`, `frisket why`, and both plugins. It holds the sources, the `Claims` the scan reads the project with, and a `Host`. A route loads the plain stylesheets (`load`, or `update` for one, with the text a bundler hands over), gives it what its scan found (`use`), and calls `emit` with its targets: a source, the import it replaces, how to rebase its paths, and whether to map it for a source map. `emit` trims the targets in the order of `sources`, whatever order the route found them in, judges them together for `dropUnreferenced`, and returns each target's CSS in the order given, with the selectors each source dropped and the report. A source two imports reach lists each dropped rule once. `report` joins what several emits dropped, for a route that writes in more than one pass: Vite's copies written on different changes, and PostCSS's `Once` and the rules an inliner writes in after it.
+
+Each route is an adapter that reads, scans, and delivers. `buildCss` (`src/core/build.ts`) places the CSS where imports reach it and bundles; `why` reads one emit that drops nothing unreferenced; the Vite `Builder` (`src/vite/builder.ts`) tracks which copies are stale and writes them; the PostCSS plugin matches imports and puts the trimmed nodes in place. `src/routes.test.ts` holds every route to the command's CSS and report on the same fixtures.
+
+- **One failure policy.** The first target that fails fails the emit, naming its source, and nothing is returned to write, so no route writes part of a pass. [Design](design.md) names no other, and the command already stopped at the first failure; the Vite plugin, which wrote the copies that succeeded beside one that failed, now writes none of that pass.
+- **A plain stylesheet is its own kind of input.** `Stylesheet` (`src/core/stylesheet.ts`) implements `Source`, so `sources` stays one list, and `stylesheetOf` tells it from a package's source by its class. It reads its file through the `readText` it is given, so `frisket/browser`'s `css()` makes one from text.
+- **One home per helper.** The stylesheet endings and glob characters are in `src/core/files.ts`, `realPathOf` in `src/host.ts`, and the elements a browser sets in `src/tree.ts`.
 
 ## The core and the browser
 
