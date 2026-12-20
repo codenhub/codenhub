@@ -4,20 +4,14 @@ This is the workflow every change follows, from a working tree through validatio
 
 ## Setup
 
-The toolchain is pinned, and an install outside it fails rather than warns. `.nvmrc` pins Node.js, and `nvm install` reads it, downloads that version when missing, and switches to it; pnpm installs the version `packageManager` names. [Workspace](docs/workspace.md#toolchain) covers why the versions are pinned where they are.
+Setup installs the pinned toolchain and dependencies:
 
 ```sh
 nvm install
 pnpm install
 ```
 
-Install pnpm 10 or later on the `PATH` apart from Node.js, with the standalone script in [pnpm's installation guide](https://pnpm.io/installation). Node.js does not bring it (Node.js 25 and later do not ship Corepack), and a pnpm installed through `npm` belongs to the Node.js version it was installed under, so `nvm install` switching versions takes it off the `PATH`. Any such pnpm switches itself to the version `packageManager` pins before it runs, unless its `manage-package-manager-versions` setting is off; then install the pinned version itself.
-
-nvm for Windows does not read `.nvmrc`, and its `nvm install` and `nvm use` fail without a version, so name it; in PowerShell, `nvm install (Get-Content .nvmrc)`, then `nvm use (Get-Content .nvmrc)`. Checked with nvm for Windows 1.2.2, and in the source of 2.0.1, whose `install` requires the version.
-
-`pnpm install` also points git at `.githooks/` through `core.hooksPath`, so the [hooks](#hooks) work only after the first install. If lifecycle scripts were disabled during the install, run `git config core.hooksPath .githooks`.
-
-Browser suites need Playwright's browsers: `pnpm hub browsers` installs them, and `pnpm test:browser` does so on its own before it runs; [tooling](docs/tooling.md#browser-tests) has the details. A package or app starts for development through its own script, as in `pnpm hub docs dev`.
+`pnpm install` also points git at `.githooks/` through `core.hooksPath`, so the [hooks](#hooks) work only after it. [Tooling](docs/tooling.md#setup) covers installing pnpm, nvm for Windows, and pointing git at the hooks by hand. Browser suites need Playwright's browsers, which `pnpm test:browser` installs on its own ([tooling](docs/tooling.md#browser-tests)). A package or app starts for development through its own script, as in `pnpm hub docs dev`.
 
 ## Changes
 
