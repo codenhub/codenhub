@@ -22,11 +22,17 @@ For a plugin delivering `css(file)`, `Positions` (`src/positions.ts`) follows of
 
 `trimFound` judges elements, ids, and attributes on every source's CSS (`cssOf` in `src/core/engine.ts`), leaving classes to the source. It is not exported, so `Source` did not change.
 
-`Claims` asks each source's `isClass` once per word and gives a word two sources claim to both. It skips a file whose first 1,024 bytes start with the head `/*! frisket */`, and a file a source's `isCopy` claims. `checkConfig` refuses a key `CONFIG_KEYS` does not hold; `CONFIG_KEYS` is typed by `Config`, so the two cannot drift. Its suggestion is the known key within edit distance of a third of the key's length, at least one, compared in any case.
+`Claims` asks each source's `isClass` once per word and gives a word two sources claim to both. `read` returns a file's `Candidates`, what it shows before any source is asked about a word; `classesOf` claims one run of text, memoized until `forget`, which `Engine.load` and `update` call when the sources change. It skips a file whose first 1,024 bytes start with the head `/*! frisket */`, and a file a source's `isCopy` claims. `checkConfig` refuses a key `CONFIG_KEYS` does not hold; `CONFIG_KEYS` is typed by `Config`, so the two cannot drift. Its suggestion is the known key within edit distance of a third of the key's length, at least one, compared in any case.
 
 ## Reading files
 
 `readByLanguage` (`src/readers.ts`) picks a reader as [Design → Reading files](design.md#reading-files) says. `LANGUAGES` lists each language's endings, reader, and template syntax; each kind of template code is a `TemplateCode` the markup reader tries between tags, inside a tag, and inside a value. A language is one entry there and one page in `src/readers.test.ts`, and the tests fail on an entry with no page. `readImports` (`src/modules.ts`) reads what a script reads from each CSS module it imports, or `"all"`.
+
+The markup reader jumps from one of `stops`, the characters a tag, a comment, template code, or a script expression starts with, to the next, rather than trying each character between.
+
+A scan (`findUsed` in `src/core/build.ts`, `ProjectScan` in `src/plugins/scan.ts`) reads files through `readAhead` (`src/core/reads.ts`), which keeps 8 reads in flight and hands them over in order, so the first file that fails fails the scan as before. On Windows, opening a file costs more than reading it, and 2,000 small files read in a third of the time. A file the walk found is read by `readTextUnlessBinary` (`src/text.ts`), which opens it once for the binary check and the read; `readText` decodes as `readFiles` of `@codenhub/file-scanner` does, which resolves and stats each path again, a third of the time for 2,000 files. The decoding is repeated here because the scanner exports no single-file read; `src/text.test.ts` holds the two to the same text.
+
+A scan of files on disk keeps each file's `Candidates` by its stamp (`src/stamp.ts`): size, change times, and inode, or none for a file changed within 2 seconds of the scan. The command's `--watch` keeps a `Reads` per config and output; `ProjectScan` keeps its own maps, since it also counts files per run and per name to tell what a change gained and lost. Neither keeps a copy or the `Candidates` of a stylesheet that composes, which depend on the sources: `ProjectScan.reclaim` reads only those again after a stylesheet changes. `build()` and `frisket/browser` keep nothing between calls; a run of text two files hold is claimed once within a call.
 
 ## Writing rules
 
@@ -52,7 +58,7 @@ For a plugin delivering `css(file)`, `Positions` (`src/positions.ts`) follows of
 - The kept line measures both sizes as the output writes them, so `buildCss` lays each stylesheet out twice more when measuring, which only the command and the Vite build log do.
 - `--watch` watches the config's folder alone, not recursively, so a config at the root does not watch the project. The config is the module Node.js loaded first: importing the same URL returns it, so a change only prints a restart line. It ignores the output, report, and their temporary files, comparing folders as the system resolves them, so a link to the output folder starts no build.
 - Only a missing `lightningcss` gives the notice; a broken native binary fails rather than passing for an absent package. The command's tests mock `minify`, so they read what was trimmed, not what Lightning CSS merged.
-- `why` keeps what each file showed through `findUsed`'s `onFile` hook; the readers record no positions, so it rereads at most three files per name for the line.
+- `why` keeps what each file showed through `findUsed`'s `onFile` hook and claims it once the stylesheets are loaded; the readers record no positions, so it rereads at most three files per name for the line.
 
 ## The engine
 
@@ -106,7 +112,8 @@ A link to a file is read; a link to a folder is not followed, so a cycle cannot 
 - `content` outside the root is added to the watcher from each entry's path up to its first wildcard, `node_modules` aside.
 - A changed file that is empty is waited on for at most 100 ms, as Vite's own `read()` waits, since a write empties the file first and chokidar drops a second change within 50 ms; the wait is in the scan, so it covers every route.
 - A copy that cannot be written shows on the page and in the terminal, where Vite prints no hook error from a change, and is written on the next change.
-- `vite build --watch` watches each file read, under the root as Vite names it, and rereads the whole project in each rebuild's `buildStart`, keeping what a file showed while its stamp is the same. Rejected: new files only on restart, which kept a new component's classes out until a restart nobody knew to do.
+- A change to a listed stylesheet claims again what each file showed and reads no file but a copy or a stylesheet that composes (`reclaim`).
+- `vite build --watch` watches each file read, under the root as Vite names it, and walks the whole project again in each rebuild's `buildStart`, keeping what a file showed while its stamp is the same. Rejected: new files only on restart, which kept a new component's classes out until a restart nobody knew to do.
 - On Vite 5 to 7, `shouldTransformCachedModule` asks for every CSS module again after a copy changed, since Rollup keeps a module whose own text did not change. On Vite 8 the `config` hook adds the copies' folder to `build.watch.exclude`, since its watcher sees the cache and started a second build per change. Rejected: watching the root with `addWatchFile`, which rebuilt without end.
 
 ### The cache folder

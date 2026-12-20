@@ -161,7 +161,7 @@ The dev server follows every file the plugin read, with no reload by hand:
 - **A file outside the root** that `content` names is followed too, as is a new file created in a folder a `content` entry reads from, except under `node_modules`, which Vite's watcher leaves out.
 - **A stylesheet that cannot be written** shows its error on the page and in the terminal, and is written on the next change.
 
-A `css(file)` source reads its stylesheet again when it changes. When the edit changes the classes the stylesheet defines, the plugin reads the project again, since they decide which words are classes; an edit that leaves them as they were, as a new color, reads no other file. An edit to it shows up live, as an edit to the files that name its classes does.
+A `css(file)` source reads its stylesheet again when it changes. When the edit changes the classes the stylesheet defines, the plugin looks for them in the words it already read from each file, so it reads no other file again but a stylesheet of the project that uses `@compose`. An edit to it shows up live, as an edit to the files that name its classes does.
 
 The plugin [warns about an unclosed block](troubleshooting.md#a-block-is-never-closed) through Vite's logger when it reads a `css(file)` stylesheet, including when you edit it.
 

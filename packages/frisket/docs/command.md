@@ -217,6 +217,7 @@ To start both from one npm script on any system, use a runner such as [`concurre
 ```
 
 - It prints the output line after each build, and waits for changes to settle for a moment first, so saving several files builds once.
+- Each build after the first reads again only the files created, or whose size or times changed, since the build before; a file changed in the two seconds before a build read it is read once more on the next, since a filesystem's clock may not show a second edit that quick.
 - A build that fails prints its error and keeps watching, leaving the last stylesheet it wrote in place. Fix the file and it builds again. Only a failure in the first build exits, with `1`.
 - It loads the config once. When the config file changes, it prints `frisket: frisket.config.mjs changed; restart the command to use it.` and keeps building with the config it loaded.
 - It never builds again for its own output, its report, or the copies the bundle writes to `assets/`, even inside a folder it watches.

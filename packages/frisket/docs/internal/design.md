@@ -61,6 +61,8 @@ Each reader is a tolerant tokenizer: it never fails, and template syntax inside 
 | `.md`, `.markdown`, `.mdx`                                                                                                                    | Markdown |
 | Anything else, `.json`, `.yaml`, `.pug`, `.haml`, `.slim`, `.py`, and `.rb` among them                                                        | Words    |
 
+What a reader finds in a file holds whatever the sources define: its runs of class-role text, the elements, ids, and attributes it names, and what it reads from each CSS module it imports. Each run is then claimed once for the whole project, by the sources as they stand, so a stylesheet that changes is claimed again without reading a file again. A file a source takes for a copy of its own is the exception, since that verdict depends on the sources, and so is a stylesheet that composes, whose `@compose` copies rules. Rejected: asking the sources in each file, which read every file again for each stylesheet edit and asked about the same word once per file.
+
 ### Markup
 
 - A tag name is an element; a component such as `<DataTable>` or HEEx's `<.input>` names none, but its attributes count.
@@ -170,7 +172,7 @@ The readers note the start of a name that touches code: the text before a templa
 
 - A single name, written as in a selector, gives up to three files that show it in that role with the first line in each and the count of the rest, or the `keep` entry, or `not found`, and for a class each source that claims it; then each selector naming it, including inside `:not()`. Anything else is a whole selector, matched after normalizing whitespace, in each `css(file)` stylesheet and each source's CSS.
 - Each selector gives its source, whether it stayed, the names it needed with their first file and line or `keep` entry, or the same missing names as the report, and whether it can never match. A query with no whitespace, combinator, or bracket that matches nothing says how to write it as a class, since `.md:flex` is a class with a pseudo-class.
-- Only `why` keeps what each file showed; the readers record no positions, and `why` rereads the few files it prints. Rejected: a `kept` list in the report, thousands of entries for Bootstrap and the cost of tracking origins in every build.
+- `why` claims the runs each file showed, as the build does, and rereads only the few files it prints, since the readers record no positions. Rejected: a `kept` list in the report, thousands of entries for Bootstrap and the cost of tracking origins in every build.
 
 ### Checking the built pages
 
@@ -307,6 +309,8 @@ The command minifies with Lightning CSS, an optional peer loaded from the projec
 ### Watching
 
 `frisket build --watch` rebuilds when a file it read changes, and with no `content` only for a file the walk reads: a `content` file, a `css(file)` stylesheet, a file the bundle read or copied, or a new file a glob matches. It watches each `content` entry's start folder and each stylesheet's folder recursively, and with `bundle` the folder of each file the last build read or copied, `node_modules` included, and waits for changes to settle. A failed build prints its error and keeps the last stylesheet; only a failure before the first build exits. Without `bundle` a stylesheet's `@import`s are rewritten, never read, so not watched. The config is loaded once, and a change to it asks for a restart; a change to a module it imports goes unseen, since Node.js does not say which a config imported. Its own output and report never trigger it. `Ctrl+C` exits 0.
+
+A rebuild reads again only the files whose size, change times, or inode changed since the last read, and one changed within 2 seconds of that read, the coarsest common filesystem tick, since a write in the same tick leaves the times as they were. Rejected: a hash of each file's content, which costs the read it would save.
 
 - Rejected: no watch mode, since a project without a bundler has no other watcher that knows what a build read.
 - Rejected: reloading the config, which reloads the file but not what it imports, so a source's options would silently stay stale.
