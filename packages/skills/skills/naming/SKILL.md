@@ -1,6 +1,6 @@
 ---
 name: naming
-description: Generates, researches, and judges names for anything people will say, type, or recognize, such as products, apps, companies, brands, agents, AI models, libraries, packages, CLIs, tools, projects, features, and codenames. Use when asked to name or rename something, suggest or brainstorm names, decide whether a name is good, compare candidate names, check a name for collisions or availability, or design a family of related names. Also covers naming code identifiers such as variables, functions, and modules.
+description: Generates and judges names for products, apps, companies, brands, agents, AI models, libraries, packages, CLIs, tools, projects, features, and codenames. Use when asked to name or rename something, suggest or brainstorm names, decide whether a name is good, compare candidate names, check a name for collisions or availability, or design a family of related names.
 ---
 
 # Naming
