@@ -61,7 +61,9 @@ describe("withBuildLock", () => {
   it("lets one holder build at a time, and tells the one waiting what it waits for", async () => {
     const log = join(directory, "log.txt");
     const first = startHolder("a", log);
-    await vi.waitFor(() => expect(existsSync(log)).toBe(true));
+    // The holder is a fresh Node process loading TypeScript, which takes over waitFor's 1-second
+    // default when the rest of the suite loads the machine.
+    await vi.waitFor(() => expect(existsSync(log)).toBe(true), { timeout: 10_000 });
     const second = await startHolder("b", log);
     expect(await first).toMatchObject({ code: 0 });
 
