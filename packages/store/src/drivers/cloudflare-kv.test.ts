@@ -196,7 +196,7 @@ describe("cloudflareKvDriver", () => {
       });
     });
 
-    it("asks KV to keep a value that expires sooner than 60 seconds for 60 seconds", async () => {
+    it("asks KV to keep a value that expires sooner than 60 seconds for at least 60 seconds", async () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(NOW + 400);
       const namespace = fakeNamespace();
@@ -204,9 +204,28 @@ describe("cloudflareKvDriver", () => {
       await cloudflareKvDriver({ namespace }).set("k", "text", NOW + 1000);
 
       expect(namespace.put).toHaveBeenCalledWith("k", "text", {
-        expiration: NOW / 1000 + 60,
+        expiration: NOW / 1000 + 61,
         metadata: { expiresAt: NOW + 1000 },
       });
+    });
+
+    it("keeps a short expiry 60 seconds ahead of KV's clock when a second begins before the write arrives", async () => {
+      // KV rejects an expiration under 60 seconds past its own clock, in whole seconds (#1084).
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(NOW + 999);
+      const namespace = fakeNamespace();
+      const put = namespace.put.getMockImplementation();
+      namespace.put.mockImplementation(async (key, value, options) => {
+        vi.setSystemTime(NOW + 1002);
+        if ((options?.expiration ?? Infinity) < Math.floor(Date.now() / 1000) + 60) {
+          throw new Error("KV PUT failed: 400 Expiration times must be at least 60 seconds in the future.");
+        }
+        return put?.(key, value, options);
+      });
+
+      await cloudflareKvDriver({ namespace }).set("k", "text", NOW + 1100);
+
+      expect(namespace.entries.get("k")).toBe("text");
     });
 
     it("leaves out KV's expiration past the latest one KV takes, keeping the metadata", async () => {
