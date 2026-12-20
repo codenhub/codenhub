@@ -47,7 +47,7 @@ Each of these is a limit of what ships today, recorded so it is decided rather t
 
 ### A build tool is an adapter, not the path
 
-`@codenhub/icons` works the same in a project that runs no bundler at all: `frisket build` writes the icons a project's files use through the `/frisket` source, and the Tailwind CSS plugin and `frisket`'s Vite and PostCSS plugins are adapters for projects that already run one, never a requirement. This follows the direction `@codenhub/styles` records in [A build the package owns](../../../styles/docs/internal/roadmap.md#a-build-the-package-owns-with-tailwind-as-an-adapter), and the adapter rule of [Few dependencies](../../../../docs/guidelines/code.md#few-dependencies).
+`@codenhub/icons` works the same in a project that runs no bundler at all: `frisket build` writes the icons a project's files use through the `/frisket` source, and the Tailwind CSS plugin and `frisket`'s Vite and PostCSS plugins are adapters for projects that already run one, never a requirement. This follows the direction `@codenhub/styles` records in [A build the package owns](../../../styles/docs/internal/model-composition.md#a-build-the-package-owns-with-tailwind-as-an-adapter), and the adapter rule of [Few dependencies](../../../../docs/guidelines/code.md#few-dependencies).
 
 Rejected: the Tailwind plugin as the main route, with the command a fallback, which ties what a project without Tailwind gets to a tool it does not run.
 

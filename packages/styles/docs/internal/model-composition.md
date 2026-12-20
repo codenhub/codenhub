@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-25
+last_updated: 2026-12-20
 scope: `@codenhub/styles` styling model: shared composition.
 ---
 
@@ -11,6 +11,14 @@ Twenty-one components paint a box the same way, so the five expressions that mix
 In `src/` a utility is a rule directly in `@layer utilities` whose selector is one class, and a rule takes the body of one with `@compose box;`, which the build copies in at that point, in the order written. `tw/` writes each utility as `@utility box` with the copied body, which is how a consumer's Tailwind sees it and how the examples in this document write it, and a consumer takes the same body with `@apply box`.
 
 There is no taxonomy of roles above them. A role would have to be complete -- every component needs one, membership needs generating, and an aesthetic would reach components through roles instead of through tokens -- and blanket membership paints components that are not boxes: `.tooltip` is a positioning wrapper whose bubble is a pseudo-element, and `.quote` is a left bar. Per-component differences are stated by the component, as [bounds](#the-bounds-that-survive-and-the-test-for-keeping-one) or as registry entries.
+
+## A build the package owns, with Tailwind as an adapter
+
+The package compiles `src/` with a build of its own: CSS with nesting, `@layer`, and custom properties, plus `@compose`, which copies a utility's body in at build time. The compiled entrypoints need Tailwind neither when the package is built nor in the consumer's project; Tailwind compiles only the variants in `dist/classes.json`, and supplies the generator's table. `/tw` is generated from `src/`, so a Tailwind project keeps one build, one theme, the variants, `@apply`, and a stylesheet of only the classes it names, and `frisket` with the package's [source](./frisket.md) is the canonical route. Class names and layer order stay Tailwind's, since they are plain CSS and keep the same markup working on both paths. `tests/integration/adapter.test.ts` holds `/tw` to the compiled output, rule for rule.
+
+The reason: what cost the package was Tailwind's compiler, not its utilities, which are single declarations such as `flex`. The compiler strips a referenced file's theme tokens ([Which files import the theme](#which-files-import-the-theme)), repeats a body per route ([One route to each utility](#one-route-to-each-utility)), and ships prose words as classes; its next major would be a port of the whole source, and with an adapter it is a port of the adapter. A package compiled by another project's compiler also cannot decide what its own build does, which the [generator](./generator.md) needs.
+
+Rejected: removing Tailwind altogether, because a Tailwind project would lose the single build, the variants, and `@apply`, and most projects this package is for run Tailwind. Rejected: forking Tailwind, because it means maintaining a scanner and compiler that track another project, for the reason [The frisket source](./frisket.md#the-source-compiles-nothing) gives. Rejected: staying compiled by Tailwind, because every feature would be designed around the compiler's behavior. Rejected: a plain-CSS source stating a shared body once under a selector list, because `/native` gives a bare `button` the body of `btn` in another layer at element specificity, and a mixed list becomes `:is(.btn, button)`, so a copying step is needed anyway.
 
 ## The bounds that survive, and the test for keeping one
 
@@ -61,9 +69,9 @@ So a stylesheet that defines rules is split in two. `X.rules.css` holds the rule
 
 `exports.test.ts` ("aggregate exports state each declaration once") holds every aggregate export and `dist/native.css` to it. One repeat is recorded there rather than removed: Preflight's link rule comes out of Tailwind's minifier with a prefixed declaration twice, which `base/preflight.css` keeps so the two paths match.
 
-The route an aggregate used before, importing the focused entries, is what this replaced: each brought its own reference to `box.css`, and importing five stacked five copies.
+Rejected: aggregates that import the focused entries, because each brings its own reference to `box.css`, and importing five stacks five copies.
 
-A consumer who imports two focused exports builds that route again, since each references what it composes so it works alone, and nothing in `tw/` can tell that another one was imported. So the cost is documented rather than removed: `docs/integrating/tailwind.md` and the entrypoint table in `docs/setup.md` send two families or more to `/components/tw`. Measured with Tailwind 4.3.2 on 2026-11-21, a small page compiled through `/button/tw`, `/form/tw`, `/surface/tw`, and `/feedback/tw` came to 85,192 bytes minified, and through `/components/tw` to 82,915.
+A consumer who imports two focused exports builds that route again, since each references what it composes so it works alone, and nothing in `tw/` can tell that another one was imported. So the cost is documented rather than removed: `docs/integrating/tailwind.md` and the entrypoint table in `docs/setup.md` send two families or more to `/components/tw`, which states each body once.
 
 ## What `tw/` ships
 
@@ -75,8 +83,8 @@ Rejected: the prefix first, `./tw/native`, which needs the reader to know where 
 
 ## No Tailwind peer
 
-The package declares no `tailwindcss` peer; the supported range, `>=4.3.2 <5`, is stated in `docs/integrating/tailwind.md`, where `.github/workflows/tailwind.yml` reads the floor it tests. Until 0.11.0 the range was an optional peer, and npm still resolves an optional peer that is installed: a project on Tailwind 3, or on 4.x below 4.3.2, failed `npm install` with `ERESOLVE` on `peerOptional tailwindcss@">=4.3.2 <5"`, even when it only linked the compiled CSS, which needs no Tailwind at all. pnpm only warned. `tests/integration/exports.test.ts` ("declares no peer but an optional Vite") holds it. The Vite plugin's optional `vite` peer pays the same cost for a project on Vite 4, for the reasons [Vite plugin](./vite.md#one-entry-one-option) records. The cost is that nothing checks the version of a `/tw` consumer's Tailwind, so one below the floor compiles without a word. Rejected: keeping the peer for the check it gives `/tw` consumers, which is paid for by every consumer of the compiled CSS on another Tailwind, the larger group.
+The package declares no `tailwindcss` peer; the supported range, `>=4.3.2 <5`, is stated in `docs/integrating/tailwind.md`, where `.github/workflows/tailwind.yml` reads the floor it tests. npm resolves an optional peer that is installed, so a `tailwindcss` peer fails `npm install` with `ERESOLVE` for a project on Tailwind 3 or below the floor, even one that only links the compiled CSS. `tests/integration/exports.test.ts` ("declares no peer but an optional frisket") holds it; `frisket` is the one optional peer, for the source `/frisket` exports. The cost is that nothing checks the version of a `/tw` consumer's Tailwind, so one below the floor compiles without a word. Rejected: keeping the peer for the check it gives `/tw` consumers, which is paid for by every consumer of the compiled CSS on another Tailwind, the larger group.
 
-The floor itself was set in 0.6.0 for `@source not` and `@source inline()`, which arrived in Tailwind 4.1, and because 4.3.2 was the version tested; `tw/` uses neither any more. Compiled on 2026-11-21 with every class in `dist/purge/classes.json`, minified, every `/tw` export came out byte for byte the same under Tailwind 4.2.4, 4.3.1, and 4.3.2; under 4.1.18 the only difference was a `-webkit-print-color-adjust` prefix that Tailwind's own optimizer adds in 4.2.4 and does not in 4.1.18, which no supported browser needs; under 4.0.17 the output differed throughout, from the layers the package's rules land in to Tailwind utilities no page named. The documented floor stays 4.3.2 because that is the version CI tests; lowering it is a decision for the next change that moves the Tailwind workflow's floor job with it.
+The floor is 4.3.2 because that is the version CI tests; lowering it moves the Tailwind workflow's floor job in the same change.
 
 The theme builds its tokens from Tailwind's palette, so a `/tw` consumer keeps the ramps it reads: `neutral`, `emerald`, `amber`, `rose`, `indigo`, and `white`. Clearing one of those leaves its intent with no colour and no error; clearing the rest of the palette is supported, and `tests/browser/tw-consumer.spec.ts` builds a consumer that does. `docs/usage/theming.md` lists the ramps to keep.
