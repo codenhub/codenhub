@@ -205,10 +205,11 @@ export const frisket = (config?: Config): Plugin => {
     }
   >();
   /* The rules an import inliner after the plugin, as `postcss-import`, wrote into `root` from a
-     listed stylesheet's file, a level down or more, where `Once` saw no `@import`. The first run of
-     each becomes its trimmed rules, inside whatever blocks hold the run, judged with what `Once`
-     wrote; a later run, or one of a stylesheet `Once` wrote, is removed. A listed stylesheet's
-     rules are trimmed as they stand, with what plugins after the inliner changed, as those of a
+     listed stylesheet's file, a level down or more, where `Once` saw no `@import`. The first copy
+     of each, in the runs the rules of the files it imports split it into, becomes its trimmed
+     rules, each inside whatever blocks hold the run it came from, judged with what `Once` wrote;
+     a later copy, or one of a stylesheet `Once` wrote, is removed. A listed stylesheet's rules
+     are trimmed as they stand, with what plugins after the inliner changed, as those of a
      stylesheet PostCSS processes are. */
   const trimInlined = async (root: Root, postcss: Postcss, result: Result): Promise<void> => {
     const setup = await ready();
@@ -220,14 +221,21 @@ export const frisket = (config?: Config): Plugin => {
     const from = root.source?.input.file;
     const self = from === undefined ? undefined : listedAs(setup.replaced, from);
     const before = wroteIn.get(root);
-    const first = new Map<Replaced, ChildNode[]>();
+    // The runs of each entry's first copy, in order.
+    const first = new Map<Replaced, ChildNode[][]>();
     const later: ChildNode[] = [];
 
     for (const { entry, nodes } of inlinedRuns(root, listedByInput(setup.replaced, from))) {
-      if (entry.source === self || before?.entries.has(entry) || first.has(entry)) {
+      const runs = first.get(entry);
+
+      if (entry.source === self || before?.entries.has(entry)) {
         later.push(...nodes);
+      } else if (runs === undefined) {
+        first.set(entry, [nodes]);
+      } else if (continues(runs.at(-1)!, nodes)) {
+        runs.push(nodes);
       } else {
-        first.set(entry, nodes);
+        later.push(...nodes);
       }
     }
     if (first.size > 0) {
@@ -243,11 +251,17 @@ export const frisket = (config?: Config): Plugin => {
 
         // Read before each listed stylesheet takes the text written in, as `Once` reads it, so only the files changed since are read again.
         const scan = await scanned(setup);
-        const reads = new Map<Replaced, ReturnType<typeof originsOf>>();
+        const reads = new Map<Replaced, ReturnType<typeof originsOf> & { starts: number[] }>();
 
-        for (const [entry, nodes] of first) {
+        for (const [entry, runs] of first) {
           if (stylesheetOf(entry.source) !== undefined) {
-            const read = originsOf(postcss.root().append(nodes.map((node) => node.clone())), postcss.stringify);
+            // The runs as one stylesheet, as the file reads, and where each starts in it.
+            const clones = runs.map((nodes) => nodes.map((node) => node.clone()));
+            const at = new Map<ChildNode, number>();
+            const read = {
+              ...originsOf(postcss.root().append(clones.flat()), postcss.stringify, at),
+              starts: clones.map((nodes) => at.get(nodes[0]!)!),
+            };
 
             reads.set(entry, read);
             // oxlint-disable-next-line no-await-in-loop -- one stylesheet at a time, so a failure names the first that failed
@@ -286,20 +300,29 @@ export const frisket = (config?: Config): Plugin => {
             engine.report([before?.selectors ?? new Map(), selectors], [...(before?.dropped ?? []), ...unreferenced]),
           );
         }
-        for (const [index, [entry, nodes]] of [...first].entries()) {
+        for (const [index, [entry, runs]] of [...first].entries()) {
           const read = reads.get(entry);
           const { css, positions: map } = outputs[index]!;
-          const sheet = postcss.parse(css, { from: nodes[0]!.source?.input.file });
+          const sheet = postcss.parse(css, { from: runs[0]![0]!.source?.input.file });
+          // The rules for each run: those from where it starts in the file on, and a source's all for the first.
+          const placed = runs.map((): ChildNode[] => []);
 
+          for (const node of sheet.nodes) {
+            const at = read === undefined ? 0 : map!.original(node.source!.start!.offset).offset;
+
+            placed[Math.max(0, read?.starts.findLastIndex((start) => start <= at) ?? 0)]!.push(node);
+          }
           sheet.walk((node) => {
             if (read !== undefined) {
               node.source = read.origins.get(map!.original(node.source!.start!.offset).offset) ?? node.source;
             }
             trimmedInputs.add(node.source!.input);
           });
-          nodes[0]!.replaceWith(sheet.nodes);
-          for (const node of nodes.slice(1)) {
-            node.remove();
+          for (const [run, nodes] of runs.entries()) {
+            nodes[0]!.replaceWith(placed[run]!);
+            for (const node of nodes.slice(1)) {
+              node.remove();
+            }
           }
         }
         dependOn(
@@ -597,13 +620,21 @@ export const frisket = (config?: Config): Plugin => {
 frisket.postcss = true;
 
 // The stylesheet's text, and each node's source by the offset it starts at in that text.
-function originsOf(root: Root, stringify: Stringifier): { text: string; origins: Map<number, PostcssSource> } {
+function originsOf(
+  root: Root,
+  stringify: Stringifier,
+  // Where each of the root's nodes starts in the text, when given.
+  starts?: Map<ChildNode, number>,
+): { text: string; origins: Map<number, PostcssSource> } {
   const origins = new Map<number, PostcssSource>();
   let text = "";
 
   stringify(root, (part, node, type) => {
     if (node?.source && type !== "end") {
       origins.set(text.length, node.source);
+    }
+    if (starts !== undefined && node !== undefined && node.parent === root && !starts.has(node as ChildNode)) {
+      starts.set(node as ChildNode, text.length);
     }
     text += part;
   });
@@ -781,6 +812,18 @@ function inlinedRuns(
   }
 
   return runs;
+}
+
+/* Whether the run `next` goes on the file the run `previous` came from, which the rules of an
+   import it holds split: the same input, read further on. A second copy an inliner writes of the
+   file is read again, or starts again. */
+function continues(previous: readonly ChildNode[], next: readonly ChildNode[]): boolean {
+  const end = previous.at(-1)!.source?.end?.offset;
+  const start = next[0]!.source?.start?.offset;
+
+  return (
+    previous[0]!.source?.input === next[0]!.source?.input && end !== undefined && start !== undefined && start >= end
+  );
 }
 
 /* The listed import whose file a node's input is, matched by its real path as an import is: a

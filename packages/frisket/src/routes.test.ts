@@ -96,8 +96,6 @@ interface Fixture {
   readonly stylesheet: string;
   // The report the command writes, which pins what the fixture exercises.
   readonly report: Report;
-  // What a route writes today where it differs from the command and the docs say it should not.
-  readonly drift?: Partial<Record<RouteName, Partial<Output>>>;
 }
 
 const FIXTURES: readonly Fixture[] = [
@@ -174,21 +172,6 @@ ul li { margin: 0; }
       ],
       [],
     ),
-    drift: {
-      /* DRIFT: with the layer statement before the import, the inliner writes
-         src/app.css in two runs around the kit; the plugin keeps the statement
-         and removes the other run, so none of the stylesheet's rules ship and
-         the report is empty, where design.md ("an import inliner after the
-         plugin") writes each listed input once, trimmed, at its first run. */
-      "frisket/postcss after an import inliner": {
-        css: `@layer base, components;
-:root{--kit-gap:1rem;--kit-unused:0}
-@layer kit{.k-card{border:1px solid}}
-dialog{margin:0}
-button{cursor:pointer;gap:var(--kit-gap)}`,
-        report: reportOf([], []),
-      },
-    },
   },
   {
     name: "dropUnreferenced",
@@ -382,12 +365,10 @@ describe.each(FIXTURES.map((fixture, index) => ({ ...fixture, index })))("$name"
   });
 
   it.each(OTHER_ROUTES)("%s writes the command's CSS", (route) => {
-    expect(normalized(outputOf(route).css)).toBe(normalized(fixture.drift?.[route]?.css ?? outputOf("command").css));
+    expect(normalized(outputOf(route).css)).toBe(normalized(outputOf("command").css));
   });
 
   it.each(OTHER_ROUTES)("%s writes the command's report", (route) => {
-    const expected = outputOf("command").report;
-
-    expect(outputOf(route).report).toEqual(fixture.drift?.[route]?.report ?? expected);
+    expect(outputOf(route).report).toEqual(outputOf("command").report);
   });
 });

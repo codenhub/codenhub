@@ -1045,6 +1045,34 @@ describe("frisket/postcss: an import inliner after it", () => {
     expect(css).toBe(".widget{color:red}.btn{color:red}.b{color:red}.a{color:red}.page{color:red}");
   });
 
+  it("trims a listed stylesheet the inliner wrote in around its own import, each rule where it was", async () => {
+    await writeFiles({
+      ...PARTIALS,
+      "src/vendor/widgets.css": `@layer base, kit;@import "fixture-kit";.gadget{color:blue}.widget{color:red}`,
+      "src/partials.css": `@import "./vendor/widgets.css";.o{color:red}`,
+    });
+
+    const { css } = await inlined(`@import "./partials.css";.page{color:red}`, {
+      sources: [kit(), cssFile("src/vendor/widgets.css")],
+    });
+
+    expect(css).toBe("@layer base, kit;.btn{color:red}.widget{color:red}.o{color:red}.page{color:red}");
+  });
+
+  it("writes a listed stylesheet two inlined stylesheets import once, at the first", async () => {
+    await writeFiles({
+      ...PARTIALS,
+      "src/a.css": `@import "./vendor/widgets.css";.a{color:red}`,
+      "src/b.css": `@import "./vendor/widgets.css";.b{color:red}`,
+    });
+
+    const { css } = await inlined(`@import "./a.css";@import "./b.css" layer(late);.page{color:red}`, {
+      sources: [cssFile("src/vendor/widgets.css")],
+    });
+
+    expect(css).toBe(".widget{color:red}.a{color:red}@layer late{.b{color:red}}.page{color:red}");
+  });
+
   it("trims each stylesheet of the project an inliner writes in when no sources are listed", async () => {
     await writeFiles({
       "index.html": `<p class="page o widget"></p>`,
