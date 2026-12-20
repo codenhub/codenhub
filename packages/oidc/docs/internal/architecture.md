@@ -1,12 +1,12 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-14
+last_updated: 2026-12-20
 scope: How `@codenhub/oidc` is built and why, for whoever changes it next.
 ---
 
 # OidcKit architecture
 
-This records how `@codenhub/oidc` keeps the invariants of [scope.md](scope.md) section 4, and the reasoning behind choices that are not obvious from the code. Public behavior is in the package docs; this is for changing the package without breaking what it relies on. Decisions are listed in [scope.md](scope.md) section 8, and what comes after 0.1 in [roadmap.md](roadmap.md).
+This records how `@codenhub/oidc` keeps the invariants of [scope.md](scope.md) section 4, and the reasoning behind choices that are not obvious from the code. Public behavior is in the package docs; this is for changing the package without breaking what it relies on. Decisions are listed in [scope.md](scope.md) section 7, and what comes next in [roadmap.md](roadmap.md).
 
 ## What the package defends against
 
@@ -101,25 +101,18 @@ The callback checks, in order: the URL and its parameters, `state` (constant-tim
 
 ## Limits
 
-| Limit                                 | Value                      | Why this value                                                                                  |
-| ------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------- |
-| Request URL read by the provider      | 8192 chars                 | Authorization requests are a few hundred characters; the cap is checked before parsing.         |
-| Request body read by the provider     | 16384 bytes                | A token request with an RSA-4096 client assertion is under 3 KB.                                |
-| Parameters per request                | 32                         | A request uses at most about a dozen.                                                           |
-| Parameter length                      | 4096 chars                 | Fits a client assertion signed with RSA-4096.                                                   |
-| Response body read by the client      | 65536 bytes                | Discovery documents and token responses are a few kilobytes.                                    |
-| Client request timeout                | 5 s, 1 to 60               | A slow provider should fail a sign-in, not hold it.                                             |
-| Client option list entries            | 100                        | `scope`, `prompt` and `uiLocales` of `authorize` and `scope` of `refresh`; decision 22.         |
-| URL characters                        | Visible ASCII              | Issuers, endpoints and redirect URIs, less `\`; the URL parser rewrites the rest (decision 22). |
-| Authorization URL built by the client | 8192 chars                 | The provider's URL limit, checked after encoding (decision 24).                                 |
-| Logout URL built by the client        | 8192 chars                 | The same limit, for `endSessionUrl`.                                                            |
-| Metadata copy                         | Depth 32, 65536 containers | Bounds hand-written metadata that reuses objects; no fetched document reaches either.           |
-| Client assertion clock tolerance      | 60 s                       | Client clocks drift; with none, a clock one second ahead failed every request (decision 23).    |
-| Client assertion lifetime             | 300 s                      | Bounds replay of an untracked `jti` (decision 23).                                              |
-| Code lifetime                         | 60 s, ≤ 600                | Invariant 4: short-lived, bounded.                                                              |
-| Interaction lifetime                  | 1800 s                     | Time for a user to sign in and consent.                                                         |
-| Access and ID token lifetime          | 600 s                      | Short, since opaque access tokens are checked at the store anyway.                              |
-| Refresh token family lifetime         | 30 days                    | Decision 11.                                                                                    |
+[security.md](../security.md#limits) owns every limit's value; this says why each is set where it is.
+
+- **Request URL** fits any authorization request, which is a few hundred characters, and is checked before parsing.
+- **Request body**: a token request with an RSA-4096 client assertion is under 3 KB. The authorization and end-session endpoints take more so a `POST` can carry an `id_token_hint` as long as an ID token the client accepts (decision 69).
+- **Parameters per request**: a request uses about a dozen. The client's `extraParameters` and `resource` caps keep what it builds within the provider's count (decisions 59 and 77).
+- **Parameter length** fits a client assertion signed with RSA-4096. `id_token_hint` alone is exempt, for the same reason as the body (decision 69).
+- **Response body** and **ID token length**: discovery documents and token responses are a few kilobytes; an ID token carrying scope claims for a user in a few hundred groups needs more than `@codenhub/jwt`'s default (decision 64).
+- **Client request timeout**: a slow provider should fail a sign-in, not hold it.
+- **Client option lists and values** mirror what the provider accepts, so a caller's mistake fails at the call rather than as an unredirected error page (decision 22); the built URL is checked after encoding (decision 24).
+- **Client assertion lifetime and tolerance**: client clocks drift, and the lifetime bounds replay of an untracked `jti` (decision 23).
+- **Code lifetime** is short and bounded (invariant 4); the **interaction lifetime** is time for a user to sign in and consent; **access and ID tokens** are short since opaque ones are checked at the store anyway; the **refresh family** keeps the code exchange's expiry (decision 11).
+- **Metadata copy** (depth 32, 65536 containers, internal): bounds hand-written metadata that reuses objects; no fetched document reaches either.
 
 ## Error model
 
