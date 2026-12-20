@@ -12,4 +12,4 @@ This repository adds only what is specific to it:
 
 - **Package names and titles** follow [Package naming](package-naming.md): when a title carries "CodenHub", the words that describe a package, and each package's display name.
 - **Where a package places a brand file** is that package's own decision, declared in its manifest, as [Tooling](../tooling.md#asset-placement) describes.
-- **The voice of public package docs** is the [documentation guidelines' voice](documentation.md#voice), with what a package doc adds to it in [Public docs writing](public-docs-writing.md).
+- **The voice of public package docs** is the [writing guidelines' voice](writing.md#voice), with what a package doc adds to it in [Public package docs](writing.md#public-package-docs).

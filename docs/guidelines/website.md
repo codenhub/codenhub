@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-19
+last_updated: 2026-12-20
 scope: The standards the public sites in `apps/www`, `apps/docs`, and `apps/demo` follow: stack, structure, assets, pages, languages, generated files, headers, privacy, accessibility, performance, delivery, and tests.
 ---
 
@@ -8,13 +8,13 @@ scope: The standards the public sites in `apps/www`, `apps/docs`, and `apps/demo
 
 These are the standards the three public sites follow: the main site at `codenhub.dev` (`apps/www`), the documentation site (`apps/docs`), and the demo site (`apps/demo`). What each site holds, and how it is built, is in its own README and `docs/internal/`; this guideline is how any of them is made.
 
-The standards come from the `www` add-on of the project template, codenhub/template, which drew them from sites that grew apart: each had something the others lacked, such as a README, a sitemap, or security headers. Where a site here departs from a rule, the departure is recorded next to the rule, with its reason and whether it is meant to last.
+Each rule says why, so a site that needs to depart from one can weigh what it gives up and record an [exception](documentation.md#exceptions) next to the rule.
 
 ## Stack
 
 - **Astro, with static output.** Every page is an HTML file built ahead of time, and Astro's routing gives each language its own address. Rejected: a server-rendered framework, which adds a runtime to run and pay for to serve pages that change only when the code or a release does.
 - **The codenhub packages.** `@codenhub/styles` for layout, type, and controls, themed through its tokens; `frisket` to ship only the classes the pages use; and `@codenhub/icons`, inlined as SVG at build time. Hand-written CSS is for what no package class covers.
-  - Exception, permanent while it stands: `apps/docs` builds `@codenhub/styles` through its Tailwind adapter rather than `frisket`, by the maintainer's decision of 2026-12-06 recorded in the [roadmap](../roadmap.md#notes), so a first-party app keeps that supported route exercised.
+  - Exception, permanent while it stands: `apps/docs` builds `@codenhub/styles` through its Tailwind adapter rather than `frisket`, as the [roadmap](../roadmap.md#notes) records, so a first-party app keeps that supported route exercised.
 - **One shared shell.** The header, footer, theme, language menu, search, and head metadata live in the private package [`@codenhub/site`](../../packages/site/README.md), so a fix to any of them reaches all three sites at once. A site adds to the shell through its slots and props rather than copying it.
 - **A Cloudflare Worker serving static assets.** See [Delivery](#delivery).
 
@@ -28,7 +28,7 @@ The standards come from the `www` add-on of the project template, codenhub/templ
 
 - **Images a page uses are imported,** through `astro:assets` for a raster image, so the build optimizes them and names each after its content, which lets them be cached for good.
 - **The brand's own files are read from where the brand keeps them.** `hub assets` copies the logos, the favicon, the Apple touch icon, and fonts listed in each site's `codenhub.assets` into its `public/` before a build; the copies are ignored by git, so there is one source to update.
-  - Departure, permanent: those copies keep fixed names, so they are revalidated on every visit instead of kept for good, and they are not optimized. A changed file is never served stale, and the cost is a small `304 Not Modified` response per file and page view. Hashing them through the bundler would need `hub assets` to place them under `src/` and the shared shell to import them, which that cost does not justify (codenhub/codenhub#1119).
+  - Exception, permanent: those copies keep fixed names, so they are revalidated on every visit instead of kept for good, and they are not optimized. A changed file is never served stale, and the cost is a small `304 Not Modified` response per file and page view. Hashing them through the bundler would need `hub assets` to place them under `src/` and the shared shell to import them, which that cost does not justify (codenhub/codenhub#1119).
 
 ## Every page
 
@@ -43,9 +43,8 @@ The shared layout gives every page:
 ## Languages
 
 - **The default language at the root, every other one under its own prefix,** such as `/pt-BR/`, with `hreflang` alternates on every page and in the sitemap. Every built address ends with `/`, since Cloudflare reaches `/pt-BR` only by redirecting to `/pt-BR/`.
-- **A language menu** opens the same page in the chosen language, and is a list of links without JavaScript.
-  - Departure, permanent: it sits in the header, not the footer as the template's site has it, since all three sites share one header.
-- **An arriving visitor may be sent to their language.** The template rejects a redirect by the browser's language, because it sends a visitor who followed a link to a page they did not ask for, and needs an inline script. Here the redirect is a recorded decision, in [Package translations](../specs/packages-translations.md), that weighs those costs: it never fires on a prefixed address or after a link from another CodenHub site, and one cookie carries the choice across the three sites. Its remaining cost is the inline script under [Security headers](#security-headers).
+- **A language menu** in the header opens the same page in the chosen language, and is a list of links without JavaScript. Rejected: the footer, because all three sites share one header.
+- **An arriving visitor may be sent to their language,** as [Package translations](../specs/packages-translations.md) decides. The redirect never fires on a prefixed address or after a link from another CodenHub site, so a visitor who followed a link gets the page they asked for, and one cookie carries the choice across the three sites. Its remaining cost is the inline script under [Security headers](#security-headers). Rejected: no redirect, because those two conditions already keep it from overriding a followed link.
 - **Every language has every text.** The dictionaries are typed against English, so a missing key fails the type check, and a test checks that no text is empty.
 
 ## Generated files
@@ -76,11 +75,9 @@ The build writes these from the routes and the text, never by hand:
 - In each page Astro builds, a `<meta>` policy, from `security.csp` and [`@codenhub/site/csp`](../../packages/site/src/csp.ts), that runs only the site's own scripts and the inline ones it names by hash, and applies only the site's own stylesheets and the `<style>` elements it names by hash. An inline script stays inline only when it must run before the first paint, and registers its hash; its text is the same on every page, and it takes what differs from `data-` attributes on its own tag. A build test fails on any inline script or style a page's policy does not allow. Rejected: listing the hashes in `_headers`, which applies one policy to every page.
 - Caching: files under `/_astro/` are named after their content and kept for a year; pages are revalidated on every visit.
 
-The template's policy also limits scripts, styles, images, and connections to the site's own files, and so forbids anything inline.
-
-- `style` attributes are blocked too. Icons are inlined with `@codenhub/icons`' `colorOverride: false`, so a brand mark or logo keeps its own colors and a stylesheet rule on its `<g color>` recolors it, and highlighted code uses none: [`@codenhub/site/code-theme`](../../packages/site/src/code-theme.ts) turns Shiki's into classes. The build test fails on any `style` attribute. About 40 `logos` and `line-md` icons draw with `style` in their own artwork, and fail it.
+- `style` attributes are blocked. Icons are inlined with `@codenhub/icons`' `colorOverride: false`, so a brand mark or logo keeps its own colors and a stylesheet rule on its `<g color>` recolors it, and highlighted code uses none: [`@codenhub/site/code-theme`](../../packages/site/src/code-theme.ts) turns Shiki's into classes. The build test fails on any `style` attribute, including one in an icon's own artwork.
 - The package demos the demo site serves are built by Vite, not Astro, so the demo site writes the same `<meta>` policy into each page as it copies the demos in, naming their inline scripts and `<style>` elements by hash, and fails the build on anything the policy still blocks. A demo that builds styles at runtime adopts a constructed stylesheet or sets declarations through the CSSOM, which the policy does not limit.
-- Exception: images and connections are not limited.
+- Images and connections are not limited to the site's own files.
 
 ## Privacy
 
