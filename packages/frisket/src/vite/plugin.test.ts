@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { walkProject } from "@codenhub/file-scanner";
 import { NodePackageImporter } from "sass";
 import type * as Vite from "vite";
 import type { InlineConfig, Logger, Plugin, ViteDevServer } from "vite";
@@ -14,6 +15,13 @@ import { frisket as postcssFrisket } from "../postcss/plugin.ts";
 import { type Config, css as cssFile, type Source } from "../source.ts";
 import { parse, purge, serialize } from "../tree.ts";
 import frisket from "../vite.ts";
+
+// Walked as before, and counted, so a test can tell how often the project was walked.
+vi.mock(import("@codenhub/file-scanner"), async (actual) => {
+  const scanner = await actual();
+
+  return { ...scanner, walkProject: vi.fn(scanner.walkProject) };
+});
 
 /* CI runs this suite against other Vite releases installed under this name,
    since Vitest needs a Vite of its own (`.github/workflows/vite.yml`). */
@@ -3474,6 +3482,53 @@ describe("frisket/vite: no sources", () => {
     expect(hasRuleFor(css, "unused-app")).toBe(false);
     expect(hasRuleFor(css, "gadget")).toBe(true);
     expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([]);
+  });
+
+  it("walks the project once to list its stylesheets and find the files that use them", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="card">Hi</p>`),
+      "main.js": 'import "./src/app.css";',
+      "src/app.css": ".card{margin:0}.unused-app{margin:1px}",
+    });
+    vi.mocked(walkProject).mockClear();
+
+    const { css } = await build([]);
+
+    expect(hasRuleFor(css, "card")).toBe(true);
+    expect(hasRuleFor(css, "unused-app")).toBe(false);
+    expect(vi.mocked(walkProject)).toHaveBeenCalledOnce();
+  });
+
+  it("walks the project again for its files when a plugin configured after it moves the output folder", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="card">Hi</p>`),
+      "main.js": 'import "./src/app.css";',
+      "src/app.css": ".card{margin:0}.stale{margin:1px}",
+      "out/index.html": PAGE(`<p class="stale">Old</p>`),
+    });
+
+    await vite.build({
+      root: project,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [
+        frisket({ sources: [] }),
+        { name: "moves-output", config: { order: "post", handler: () => ({ build: { outDir: "out" } }) } },
+      ],
+    });
+
+    const folder = path.join(project, "out", "assets");
+    const files = await readdir(folder);
+    const css = await readFile(
+      path.join(
+        folder,
+        files.find((name) => name.endsWith(".css"))!,
+      ),
+      "utf8",
+    );
+
+    expect(hasRuleFor(css, "card")).toBe(true);
+    expect(hasRuleFor(css, "stale")).toBe(false);
   });
 
   it("trims each stylesheet of the project another one imports, at every depth", async () => {

@@ -12,7 +12,7 @@ import { Engine } from "../core/engine.ts";
 import { CSS_REQUEST } from "../core/files.ts";
 import { NODE_HOST, realPathOf } from "../host.ts";
 import { readOptions } from "../plugins/options.ts";
-import { type FileEvent, globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
+import { type FileEvent, globBase, ProjectScan, projectStylesheets, type Walked } from "../plugins/scan.ts";
 import { Edits, Positions } from "../positions.ts";
 import { fileOf, NODE_PATHS } from "../rebase.ts";
 import { keptLine } from "../savings.ts";
@@ -96,6 +96,8 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   const engineOf = (listed: readonly Source[]): Engine =>
     new Engine({ sources: listed, keep, kinds: dropUnreferenced, languages, host: NODE_HOST });
   let engine = engineOf(sources);
+  // The walk that listed the project's stylesheets, until the scan reads it.
+  let walked: Walked | undefined;
   const modules: OwnModule[] = sources.flatMap((source) =>
     "module" in source.delivery ? [{ source, name: source.delivery.module, id: cssIdOf(source.delivery.module) }] : [],
   );
@@ -281,11 +283,11 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
             (build) => path.resolve(configuredRoot, build?.outDir ?? config.build?.outDir ?? "dist"),
           );
 
-          sources = projectStylesheets(
+          ({ sources, walked } = projectStylesheets(
             LABEL,
             realPathOrSelf(configuredRoot),
             [...outDirs, cacheDir].map(realPathOrSelf),
-          );
+          ));
           engine = engineOf(sources);
         }
 
@@ -387,8 +389,10 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
           content,
           keep,
           claims: engine.claims,
+          walked,
         }),
       });
+      walked = undefined;
     },
     resolveId(id) {
       const raw = id.replace(/^\//, "").replace(/^@id\//, "");

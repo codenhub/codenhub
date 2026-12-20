@@ -24,7 +24,7 @@ import { COMPILED_NAME } from "../core/files.ts";
 import { NODE_HOST } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
-import { globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
+import { globBase, ProjectScan, projectStylesheets, type Walked } from "../plugins/scan.ts";
 import { Edits, type Positions } from "../positions.ts";
 import { fileOf, NODE_PATHS } from "../rebase.ts";
 import { type DroppedSelector, type Report, writeReport } from "../report.ts";
@@ -108,8 +108,10 @@ export const frisket = (config?: Config): Plugin => {
           content: setup.content,
           keep: setup.keep,
           claims: setup.engine.claims,
+          walked: setup.walked,
         }),
       };
+      setup.walked = undefined;
     }
     await kept.scan.scanAll({ isStartup: true });
 
@@ -705,13 +707,17 @@ interface Setup {
   own: Source[];
   // No sources given, so the project's own stylesheets stand in for them.
   isUnsourced: boolean;
+  // The walk that listed them, until a scan reads it.
+  walked: Walked | undefined;
 }
 
 function setupOf(config: Config): Setup {
   const { sources: given, content, keep, languages, dropUnreferenced: kinds, report } = readOptions(LABEL, config);
   const isUnsourced = given.length === 0;
   // Listed once, as the plugin starts: a stylesheet added later ships whole until it starts again.
-  const sources = isUnsourced ? projectStylesheets(LABEL, fs.realpathSync.native(process.cwd())) : given;
+  const { sources, walked } = isUnsourced
+    ? projectStylesheets(LABEL, fs.realpathSync.native(process.cwd()))
+    : { sources: given, walked: undefined };
 
   return {
     sources,
@@ -734,6 +740,7 @@ function setupOf(config: Config): Setup {
     ),
     own: sources.filter((source) => "module" in source.delivery),
     isUnsourced,
+    walked,
   };
 }
 

@@ -43,6 +43,15 @@ export interface ScanOptions {
   claims: Claims;
   // What the `keep` option shows, as found whatever the files show.
   keep: Shown;
+  // The walk that listed the project's stylesheets as the plugin started, which the first scan reads in place of its own.
+  walked?: Walked;
+}
+
+// The files a walk of `root` found, leaving out the folders in `skip`.
+export interface Walked {
+  readonly root: string;
+  readonly skip: ReadonlySet<string>;
+  readonly files: readonly string[];
 }
 
 export type FileEvent = "create" | "update" | "delete";
@@ -71,11 +80,13 @@ export class ProjectScan {
   #tokens = new Map<string, number>();
   #names = new Map<string, number>();
   #classes = new Map<string, number>();
+  #walked: Walked | undefined;
 
   constructor(options: ScanOptions) {
     this.#options = options;
     this.#skip = skipped(options.root, options.skip);
     this.#content = splitContent(options.content);
+    this.#walked = options.walked;
   }
 
   /* Whether reading every file changed the classes or names. A `content` entry
@@ -381,21 +392,37 @@ export class ProjectScan {
     return isChanged;
   }
 
-  /* Whether the walk reads a file: a stylesheet only for what `dropUnreferenced`
-     keeps, never for classes. A property value is a word too, and
-     `border: 1px solid` would keep `.solid`. */
   // The files a scan reads, each with whether a `content` entry names it: those, then those the walk finds.
   *#toRead(named: Set<string>): Iterable<readonly [string, boolean]> {
     for (const file of named) {
       yield [file, true];
     }
-    for (const file of walk(this.#options.label, { root: this.#options.root, skip: this.#skip })) {
+    for (const file of this.#walk()) {
       if (!named.has(file) && this.#isRead(file) && !this.#isExcluded(file)) {
         yield [file, false];
       }
     }
   }
 
+  /* The files under the root: the first time, those of the walk the plugin
+     started with, when it walked the same root leaving out the same folders,
+     as a plugin configured after this one can move an output folder. */
+  #walk(): Iterable<string> {
+    const walked = this.#walked;
+    const { root } = this.#options;
+
+    this.#walked = undefined;
+
+    return walked?.root === root &&
+      walked.skip.size === this.#skip.size &&
+      [...walked.skip].every((folder) => this.#skip.has(folder))
+      ? walked.files
+      : walk(this.#options.label, { root, skip: this.#skip });
+  }
+
+  /* Whether the walk reads a file: a stylesheet only for what `dropUnreferenced`
+     keeps, never for classes. A property value is a word too, and
+     `border: 1px solid` would keep `.solid`. */
   #isRead(file: string): boolean {
     return this.#options.claims.isMentioning || !STYLESHEET.test(file);
   }
@@ -581,12 +608,21 @@ async function readWalked(label: string, file: string): Promise<string | undefin
 /**
  * The stylesheets a configuration with no sources trims: each `.css` file the walk of the project
  * finds, outside `node_modules`, what `.gitignore` excludes, and the folders in `skip`, as a build's
- * output, as `css(file)`, so each one an import reaches is trimmed as a listed one is.
+ * output, as `css(file)`, so each one an import reaches is trimmed as a listed one is. With the
+ * walk, for the first scan of the project to read.
  */
-export function projectStylesheets(label: string, root: string, skip: readonly string[] = []): Source[] {
-  return [...walk(label, { root, skip: skipped(root, skip) })]
+export function projectStylesheets(
+  label: string,
+  root: string,
+  skip: readonly string[] = [],
+): { sources: Source[]; walked: Walked } {
+  const folders = skipped(root, skip);
+  const walked = { root, skip: folders, files: [...walk(label, { root, skip: folders })] };
+  const sources = walked.files
     .filter((file) => /\.css$/i.test(file))
     .map((file) => css(path.relative(process.cwd(), file)));
+
+  return { sources, walked };
 }
 
 // The folders a walk of `root` leaves out. The root itself is always read, even when an output folder is the root.

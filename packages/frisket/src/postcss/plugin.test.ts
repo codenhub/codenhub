@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { walkProject } from "@codenhub/file-scanner";
 import type * as Postcss from "postcss";
 import type { AcceptedPlugin } from "postcss";
 import { compile, NodePackageImporter } from "sass";
@@ -14,6 +15,13 @@ import { type Config, css as cssFile, type Source } from "../source.ts";
 import { parse, purge, serialize } from "../source/index.ts";
 import { frisket } from "./plugin.ts";
 import { inliner } from "./test-utils.ts";
+
+// Walked as before, and counted, so a test can tell how often the project was walked.
+vi.mock(import("@codenhub/file-scanner"), async (actual) => {
+  const scanner = await actual();
+
+  return { ...scanner, walkProject: vi.fn(scanner.walkProject) };
+});
 
 /* CI runs this suite against other PostCSS releases installed under this name
    (`.github/workflows/postcss.yml`). */
@@ -1732,6 +1740,19 @@ describe("frisket/postcss: no sources", () => {
     expect(own.css).toBe(".card{margin:0}");
     expect(imported.css).toBe(".card{padding:0}");
     expect([...own.warnings(), ...imported.warnings()]).toEqual([]);
+  });
+
+  it("walks the project once to list its stylesheets and find the files that use them", async () => {
+    await writeFiles({
+      "index.html": `<p class="card">Hi</p>`,
+      "src/app.css": ".card{margin:0}.unused-app{margin:1px}",
+    });
+    vi.mocked(walkProject).mockClear();
+
+    const { css } = await run(".card{margin:0}.unused-app{margin:1px}", { content: [] } as unknown as Config);
+
+    expect(css).toBe(".card{margin:0}");
+    expect(vi.mocked(walkProject)).toHaveBeenCalledOnce();
   });
 
   it("leaves a package's stylesheet whole, as it is not listed", async () => {
