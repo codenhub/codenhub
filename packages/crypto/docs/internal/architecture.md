@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-01
+last_updated: 2026-12-20
 scope: How `@codenhub/crypto` is built and why, for whoever changes it next.
 ---
 
@@ -30,7 +30,7 @@ Everything above `hasher.ts` is shared, so the three entries differ in one line 
 
 - **Default** carries the core as base64 (`core-base64.ts`, about 35 KB) and compiles it with `WebAssembly.instantiate(bytes)`. Embedding works with every bundler and with no bundler, which a separate `.wasm` file does not: each bundler has its own way to emit and locate an asset, and a consumer who gets it wrong sees a 404 at the first sign-in. The cost is a third more bytes than the binary, which matters little for a module loaded once on a server or lazily in a page (decision 10).
 - **`node`** uses the same embedded core as its fallback, for Bun and Deno.
-- **`workerd`** imports `./argon2.wasm` as a module, because Workers refuses to compile from bytes at run time (`WebAssembly.compile` throws `CompileError`; `tests/integration/workerd.test.ts` asserts it). tsdown keeps the import external and copies the file to `dist/`; Wrangler's default module rules upload it as `CompiledWasm`, which `bench/` confirms with `wrangler deploy --dry-run`.
+- **`workerd`** imports `./argon2.wasm` as a module, because Workers refuses to compile from bytes at run time (`WebAssembly.compile` throws `CompileError`; `tests/integration/workerd.test.ts` asserts it). tsdown keeps the import external and copies the file to `dist/`; Wrangler's default module rules upload it as `CompiledWasm`, which `bench/` confirms with `wrangler deploy --dry-run`. Cloudflare's Vite plugin has not been tried; Wrangler is the tested path.
 
 The base64 module is generated, never edited, and `wasm:check` compares it with the committed binary as well as the binary with a fresh build.
 
@@ -108,8 +108,3 @@ Canonical decoding matters because two strings that decode to the same bytes wou
 | `tests/runtimes/smoke.mjs`                 | The scenarios on Bun and Deno, resolving the package by name.                                               |
 
 `tests/scenarios.ts` is the one list of runtime scenarios every environment runs. It imports nothing at run time, so Bun and Deno load it without a bundler.
-
-## Open questions
-
-- The release tooling measures every `exports` entrypoint with rolldown. Whether it handles the `workerd` entry's `.wasm` import is unknown until the first cut; if it does not, the tooling change is raised then (decision 16).
-- Cloudflare's Vite plugin has not been tried. Wrangler is the tested path.

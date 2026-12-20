@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-08
+last_updated: 2026-12-20
 scope: How `@codenhub/store` is built and why, for whoever changes it next.
 ---
 
@@ -29,14 +29,12 @@ scope: How `@codenhub/store` is built and why, for whoever changes it next.
 
 ## A call, end to end
 
-1. The method checks the key (`fullKey`) and, for `set`, encodes the value (`encodeJson`) and fixes its expiry (`Date.now()` plus `ttl`) before anything waits, so a value changed after the call is stored as it was, and misuse rejects at once.
-2. `onKey` chains the work after the last pending call on that full key for that driver object, and after any pending `keys()` or `clear()` whose prefix covers the key; `onPrefix` places `keys()`, `entries()`, `clear()` and `removeExpired()` in the same order for every key under their prefix, and `onKeys` places `getMany` after the pending calls on each key it names. With nothing pending it starts the work at once, so a lone call costs no extra turn of the event loop.
-3. The driver call runs inside `drive`, which turns anything it throws into a `StoreError`: for a write (`set`, `delete`, `clear`), `store.quota_exceeded` when the error is a quota error by name (`QuotaExceededError`, Firefox's `NS_ERROR_DOM_QUOTA_REACHED`) or code (`ENOSPC`, `EDQUOT`), otherwise the method's code. The name is compared rather than `instanceof DOMException`, since the error may come from another realm.
-4. `getStored` splits off the expiry header (`splitExpiry`) and treats an expired value as missing; `decode` parses the JSON and runs the schema. Neither failure keeps a `cause`, since both messages can quote stored data.
-
-`keys()` and `removeExpired()` find expired keys inside `onPrefix` through `expiredKeys`: from `driver.expiries(prefix)` when the driver has it, otherwise by reading every listed value's header. `removeExpired()` then deletes them with `settleAll`, so a failure rejects only once every deletion has finished.
-
-`getMany` reads through `getTexts`, which calls `driver.getMany` when present and checks the length, or `get` per key. `entries()` takes `driver.entries(prefix)` when present, otherwise `listOwn` then `getTexts`; either way it drops keys the store cannot name (`owns`) and expired values, decodes the rest, and sorts by key. Bulk reads decode with `decodeText` and `parse`, which return `{ value }` or `{ invalid: reason }` instead of throwing, so `skipInvalid` can collect the reasons; `valueOf` throws `store.invalid_value` for the default, and `decode`, which `get` and `update` use, is `parse` followed by `valueOf`.
+- **Checked before it waits.** A method checks the key and, for `set`, encodes the value and fixes its expiry before it queues, so a value changed after the call is stored as it was and misuse rejects at once.
+- **Ordered per driver object.** `onKey`, `onKeys` and `onPrefix` chain each call after the pending calls on the keys it touches, and a prefix call (`keys()`, `entries()`, `clear()`, `removeExpired()`) after every pending call under its prefix and before later ones (decision 9). With nothing pending the work starts at once, so a lone call costs no extra turn of the event loop.
+- **Every driver failure is a `StoreError`.** `drive` wraps anything a driver throws; a write's quota error becomes `store.quota_exceeded`, recognized by name (`QuotaExceededError`, Firefox's `NS_ERROR_DOM_QUOTA_REACHED`) or code (`ENOSPC`, `EDQUOT`), since the error may come from another realm and fail `instanceof DOMException`.
+- **Decoding keeps no `cause`.** An expired value reads as missing; JSON and schema failures are `store.invalid_value` without a `cause`, since both messages can quote stored data. Bulk reads decode to `{ value }` or `{ invalid: reason }` so `skipInvalid` can collect reasons, and only the default path throws.
+- **`removeExpired()` settles every deletion** before it rejects, so one failure does not leave the others running unseen.
+- **Optional driver methods have fallbacks.** `expiries`, `getMany` and `entries` are used when a driver has them, with `get` per key as the fallback; a `getMany` result whose length differs from the keys is a `TypeError` cause of `store.read_failed`, and keys the store cannot name are dropped.
 
 ## Drivers
 
