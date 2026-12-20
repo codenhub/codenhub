@@ -11,8 +11,8 @@
    place the same way, the file whole. */
 
 import { parseFile, serialize } from "../tree.ts";
-import type { Host } from "./build.ts";
 import { blocksOf } from "./conditions.ts";
+import type { Host } from "./engine.ts";
 import type { Paths } from "./paths.ts";
 import { type Source, stylesheetOf } from "./stylesheet.ts";
 

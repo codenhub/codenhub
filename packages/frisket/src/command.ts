@@ -21,7 +21,6 @@ import {
   checkConfig,
   checkContent,
   checkOptions,
-  cssOf,
   HEAD_BYTES,
   MIN_NODE_MAJOR,
   OWN_HEAD,
@@ -46,7 +45,7 @@ import { fileOfHref, stylesheetHrefs } from "./links.ts";
 import { minify } from "./minify.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
 import { isMarkup, languagesOf } from "./readers.ts";
-import { assertReportReplaceable, collectInto, type DroppedSelector, type Report, writeReport } from "./report.ts";
+import { assertReportReplaceable, type Report, writeReport } from "./report.ts";
 import { type Kept, keptLine } from "./savings.ts";
 import {
   type CheckedConfig,
@@ -1318,7 +1317,7 @@ async function explainQuery(
       query.name.role === "class" &&
       !config.sources.some((source) => ask(source, () => source.isClass(query.name.name))));
   const languages = languagesOf(config.languages ?? {}, "the config");
-  const { classes, found, claims } = await scanProject(
+  const engine = await scanProject(
     config,
     fromDisk({
       entries: [...(config.content ?? []), ...options.content],
@@ -1346,10 +1345,14 @@ async function explainQuery(
     return file === undefined ? source.name : path.relative(io.cwd, file).replaceAll("\\", "/");
   };
 
-  for (const source of config.sources) {
-    const dropped: DroppedSelector[] = [];
-    // oxlint-disable-next-line no-await-in-loop -- one source at a time, as a build asks them
-    const css = await cssOf(source, classes.get(source)!, found, undefined, collectInto(dropped, source.name));
+  // Trimmed as a build trims them, before `dropUnreferenced`: `why` explains selectors, not what nothing reads.
+  const { outputs, selectors } = await engine.emit(
+    config.sources.map((source) => ({ source })),
+    { isNoting: true, isDropping: false },
+  );
+
+  for (const [index, source] of config.sources.entries()) {
+    const css = outputs[index]!.trimmed;
     const kept: { selector: string; resolved: string; comment?: string }[] = [];
     const byComment = stylesheetOf(source)?.keptByComment() ?? [];
 
@@ -1368,7 +1371,7 @@ async function explainQuery(
       name: nameOf(source),
       isStylesheet: stylesheetOf(source) !== undefined,
       kept,
-      dropped,
+      dropped: [...(selectors.get(source) ?? [])],
       ...(importers.length > 0 && { importers }),
     });
   }
@@ -1378,8 +1381,8 @@ async function explainQuery(
     files: shown,
     keep: config.keep ?? [],
     languages,
-    found,
-    claimants: (name) => claims.claimants(name).map(nameOf),
+    found: engine.found(),
+    claimants: (name) => engine.claims.claimants(name).map(nameOf),
     sources,
   });
 }

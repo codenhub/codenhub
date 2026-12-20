@@ -6,7 +6,8 @@
  * @packageDocumentation
  */
 import { checkConfig, checkOptions } from "./claims.ts";
-import { buildCss, checkFiles, checkOutput, type Host } from "./core/build.ts";
+import { buildCss, checkFiles, checkOutput } from "./core/build.ts";
+import type { Host } from "./core/engine.ts";
 import { posix } from "./core/paths.ts";
 import type { Report } from "./core/report.ts";
 import { type Config as RootConfig, type Source, Stylesheet } from "./core/stylesheet.ts";

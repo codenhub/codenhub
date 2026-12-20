@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { Host } from "./core/build.ts";
+import type { Host } from "./core/engine.ts";
 import { packageFolderOf, resolveImport } from "./postcss/resolve.ts";
 import { fileOf, NODE_PATHS } from "./rebase.ts";
 

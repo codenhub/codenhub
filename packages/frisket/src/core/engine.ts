@@ -1,0 +1,340 @@
+/* The trim every route runs: the command, `build()`, `frisket/browser`, the
+   Vite and PostCSS plugins, and `frisket why`. It holds the sources, what the
+   project uses, and how paths read, and turns a list of targets into their
+   CSS and the report, with no file system. Each route is an adapter around
+   it: it scans the project, says what to write where, and delivers the CSS
+   (packages/frisket/docs/internal/architecture.md#the-engine). */
+
+import type { RemovedSelector } from "../check.ts";
+import { askAsync, Claims, foundIn, type ModuleUses, type Shown } from "../claims.ts";
+import type { Positions } from "../positions.ts";
+import { type LanguageTable, languagesOf } from "../readers.ts";
+import { type Found, lineAt, locate, missingFinder, type OnDrop, parseFile, serialize, trimFound } from "../tree.ts";
+import { type Dropped, dropUnreferenced, type UnreferencedKind } from "../unreferenced.ts";
+import { type Built, builtNotices } from "./built.ts";
+import type { Paths } from "./paths.ts";
+import { rebase } from "./rebase.ts";
+import { type DroppedSelector, type Report, reportOf } from "./report.ts";
+import { loadStylesheets, type Source, stylesheetOf } from "./stylesheet.ts";
+
+/** How a build reads paths where it runs. */
+export interface Host {
+  readonly paths: Paths;
+  /** A file as the system resolves it, so one named by two spellings is one file. */
+  realPath(file: string): string;
+  /** The file an import a source replaces names, when it names one, for rewriting its relative paths. */
+  fileOf(specifier: string): string | undefined;
+  /** The file an `@import` of a package reaches from the folder `dir`, where the build can resolve one. */
+  resolveImport?(request: string, dir: string): string | undefined;
+  /** The folder of the package an `@import` names by its name from the folder `dir`, as `resolveImport` finds it. */
+  packageFolderOf?(request: string, dir: string): string | undefined;
+  /** A file's text, for a bundle, where the build can read one. */
+  readFile?(file: string): string;
+}
+
+/** What the engine trims with, as a configuration sets it up. */
+export interface EngineOptions {
+  /** The inputs, in the order their CSS is written: plain stylesheets and packages' sources. */
+  readonly sources: readonly Source[];
+  readonly keep: Shown;
+  /** The kinds `dropUnreferenced` drops; none when it is off. */
+  readonly kinds: ReadonlySet<UnreferencedKind>;
+  readonly languages?: LanguageTable;
+  readonly host: Host;
+}
+
+/** What the project's files show, `keep`'s classes and names among them, as a scan finds it. */
+export interface Usage {
+  readonly classes: ReadonlySet<string>;
+  /** The elements, ids, and attributes, marked as `Shown` marks them. */
+  readonly names: ReadonlySet<string>;
+  readonly modules: ModuleUses;
+  readonly built: Built;
+}
+
+/** One stylesheet to write: a source's CSS, for one import it replaces when `entry` names it. */
+export interface Target {
+  readonly source: Source;
+  /** The import the CSS replaces, which a package's source may write differently. */
+  readonly entry?: string;
+  /** Rewrites the CSS's relative paths, written to reach their files from `from`, to reach them from `to`. */
+  readonly rebase?: {
+    readonly from: string;
+    readonly to: string;
+    /** The file an `@import` reaches instead, when the build writes a copy of it elsewhere. */
+    readonly reach?: (file: string) => string | undefined;
+  };
+  /** Whether to map a plain stylesheet's CSS to its file, for a source map. */
+  readonly isMapped?: boolean;
+}
+
+/** A target's CSS, written. */
+export interface Output {
+  readonly css: string;
+  /** The CSS before its paths were rewritten and `dropUnreferenced` dropped anything. */
+  readonly trimmed: string;
+  /** Where the CSS came from in the plain stylesheet, when the target is mapped. */
+  readonly positions: Positions | undefined;
+  /** A plain stylesheet before the trim, its paths rewritten as the target's are, to measure the trim against. */
+  readonly untrimmed: (() => string) | undefined;
+}
+
+/** What an emit wrote and removed. */
+export interface Emission {
+  /** Each target's CSS, in the order the targets were given. */
+  readonly outputs: readonly Output[];
+  /** The selectors each source dropped, once however many of its imports were written. */
+  readonly selectors: ReadonlyMap<Source, readonly DroppedSelector[]>;
+  /** What `dropUnreferenced` dropped. */
+  readonly unreferenced: readonly Dropped[];
+  /** Each selector removed, with nesting resolved, for `frisket check` and the dev server's guard. */
+  readonly removed: readonly RemovedSelector[];
+  readonly report: Report;
+}
+
+export interface EmitOptions {
+  /** Whether to note what is removed, for the report and the guard. */
+  readonly isNoting?: boolean;
+  /** Whether `dropUnreferenced` drops what nothing reads, as the configuration says unless `false`. */
+  readonly isDropping?: boolean;
+  /**
+   * The names read besides what the project's files show, which `dropUnreferenced` keeps. Called
+   * once every target is trimmed, with each one's CSS in the order the targets were given.
+   */
+  readonly read?: (trimmed: readonly string[]) => Iterable<string>;
+}
+
+/**
+ * The trim. Load the stylesheets, `use` what a scan found, then `emit` the targets: each one's CSS
+ * is trimmed in the order of `sources`, one at a time, and the first that fails fails the emit,
+ * before anything is returned to write.
+ */
+export class Engine {
+  readonly sources: readonly Source[];
+  readonly keep: Shown;
+  readonly kinds: ReadonlySet<UnreferencedKind>;
+  readonly host: Host;
+  /** Which source claims each word, which the scan reads the project's files with. */
+  readonly claims: Claims;
+  #usage: Usage | undefined;
+  #classes: Map<Source, Set<string>> | undefined;
+  #found: Found | undefined;
+
+  constructor(options: EngineOptions) {
+    this.sources = options.sources;
+    this.keep = options.keep;
+    this.kinds = options.kinds;
+    this.host = options.host;
+    this.claims = new Claims(options.sources, {
+      isMentioning: options.kinds.size > 0,
+      languages: options.languages ?? languagesOf({}, ""),
+      kept: options.keep.classes,
+      paths: options.host.paths,
+      realPath: options.host.realPath,
+    });
+  }
+
+  /** Reads every plain stylesheet's file again, with each `@compose` in it expanded. */
+  async load(onNotice?: (notice: string) => void): Promise<void> {
+    await loadStylesheets(this.sources, onNotice);
+    this.claims.forget();
+  }
+
+  /**
+   * Reads one plain stylesheet's file again, or takes `text` in its place, as a bundler hands it
+   * over, with each `@compose` in it expanded.
+   */
+  async update(source: Source, options: { text?: string; onNotice?: (notice: string) => void } = {}): Promise<void> {
+    await stylesheetOf(source)?.load(this.sources, options.onNotice, options.text);
+    this.claims.forget();
+  }
+
+  /** Takes what the project uses, which each emit after trims for. */
+  use(usage: Usage): void {
+    this.#usage = usage;
+    this.#classes = this.claims.split(new Set(usage.classes), this.keep.patterns, usage.modules);
+    this.#found = foundIn(usage.names, this.keep.patterns, this.keep.inside);
+  }
+
+  /** The elements, ids, and attributes the project uses, with what `keep` keeps. */
+  found(): Found {
+    return this.#used().found;
+  }
+
+  /** The classes `source` claimed in what the project uses. */
+  classesOf(source: Source): ReadonlySet<string> {
+    return this.#used().classes.get(source)!;
+  }
+
+  /**
+   * A notice for each start of a class name the project builds at runtime whose classes, in a
+   * plain stylesheet, lost rules, its files named from `cwd`.
+   */
+  notices(cwd: string): string[] {
+    const { usage, classes } = this.#used();
+
+    return builtNotices(usage.built, this.sources, classes, this.keep.inside, cwd, this.host.paths);
+  }
+
+  /** Writes the CSS of each target, as the class comment describes. */
+  async emit(targets: readonly Target[], options: EmitOptions = {}): Promise<Emission> {
+    const { classes, found } = this.#used();
+    const rank = new Map(this.sources.map((source, index) => [source, index]));
+    // In the order of `sources`, whatever order the route found them in, so each emit reports alike.
+    const order = targets
+      .map((target, index) => ({ target, index }))
+      .toSorted((a, b) => (rank.get(a.target.source) ?? rank.size) - (rank.get(b.target.source) ?? rank.size));
+    const outputs: { css: string; trimmed: string; positions: Positions | undefined; target: Target }[] = [];
+    const noted = new Map<Source, DroppedSelector[][]>();
+    const removed: RemovedSelector[] = [];
+
+    for (const { target } of order) {
+      const { source } = target;
+      const sheet = stylesheetOf(source);
+      const positions = target.isMapped === true ? sheet?.positions() : undefined;
+      const selectors: DroppedSelector[] = [];
+      const onDrop: OnDrop | undefined =
+        options.isNoting === true
+          ? (selector, missing, resolved) => {
+              selectors.push({ source: source.name, selector, missing });
+              removed.push({ source: source.name, selector: resolved, missing });
+            }
+          : undefined;
+      // oxlint-disable-next-line no-await-in-loop -- one target at a time, so a failure names the first that failed
+      const trimmed = await cssOf(source, classes.get(source)!, found, target.entry, onDrop, positions);
+
+      noted.set(source, [...(noted.get(source) ?? []), selectors]);
+      outputs.push({ css: this.#rebased(target, trimmed, positions), trimmed, positions, target });
+    }
+
+    const isDropping = (options.isDropping ?? true) && this.kinds.size > 0;
+    // Where each target, in the order given, was trimmed.
+    const at = new Map(order.map(({ index }, position) => [index, position]));
+    const read = options.read?.(targets.map((_, index) => outputs[at.get(index)!]!.trimmed)) ?? [];
+    const unreferenced = isDropping
+      ? dropUnreferenced(
+          outputs.map(({ css }) => css),
+          new Set([...this.#used().usage.names, ...read]),
+          this.keep.patterns,
+          this.kinds,
+          outputs.map(({ positions }) => positions),
+        )
+      : { sheets: outputs.map(({ css }) => css), dropped: [] };
+    const selectors = new Map([...noted].map(([source, lists]) => [source, mergeNoted(lists)]));
+
+    return {
+      outputs: targets.map((_, index) => {
+        const position = at.get(index)!;
+        const { trimmed, positions, target } = outputs[position]!;
+        const sheet = stylesheetOf(target.source);
+
+        return {
+          css: unreferenced.sheets[position]!,
+          trimmed,
+          positions,
+          untrimmed: sheet === undefined ? undefined : () => this.#rebased(target, sheet.untrimmed(), undefined),
+        };
+      }),
+      selectors,
+      unreferenced: unreferenced.dropped,
+      removed,
+      report: this.report([selectors], unreferenced.dropped),
+    };
+  }
+
+  /**
+   * The report of what each emit in `selectors` dropped, in the order of `sources`, each selector a
+   * source dropped once however many emits or imports wrote it, with what `dropUnreferenced` dropped.
+   */
+  report(
+    selectors: readonly ReadonlyMap<Source, readonly DroppedSelector[]>[],
+    unreferenced: readonly Dropped[],
+  ): Report {
+    return reportOf(
+      this.sources.flatMap((source) =>
+        mergeNoted(selectors.flatMap((each) => (each.has(source) ? [each.get(source)!] : []))),
+      ),
+      unreferenced,
+    );
+  }
+
+  #used(): { usage: Usage; classes: Map<Source, Set<string>>; found: Found } {
+    if (this.#usage === undefined) {
+      throw new Error("the engine trims only once a scan's usage is given.");
+    }
+
+    return { usage: this.#usage, classes: this.#classes!, found: this.#found! };
+  }
+
+  #rebased(target: Target, css: string, positions: Positions | undefined): string {
+    const { rebase: paths } = target;
+
+    return paths === undefined
+      ? css
+      : rebase(css, paths.from, paths.to, positions?.pass(), this.host.paths, paths.reach);
+  }
+}
+
+/* One list of what a source dropped from the lists of its targets: every
+   selector each list holds, as many times as the list that holds it most,
+   since each import of a source writes the same rules. */
+function mergeNoted(lists: readonly (readonly DroppedSelector[])[]): DroppedSelector[] {
+  const merged: DroppedSelector[] = [];
+  const counts = new Map<string, number>();
+
+  for (const list of lists) {
+    const seen = new Map<string, number>();
+
+    for (const dropped of list) {
+      const key = JSON.stringify([dropped.selector, dropped.missing]);
+      const count = (seen.get(key) ?? 0) + 1;
+
+      seen.set(key, count);
+      if (count > (counts.get(key) ?? 0)) {
+        counts.set(key, count);
+        merged.push(dropped);
+      }
+    }
+  }
+
+  return merged;
+}
+
+/**
+ * A source's CSS for the classes it claimed, checked to be a string, without the rules whose
+ * elements, ids, or attributes the project does not show.
+ */
+async function cssOf(
+  source: Source,
+  classes: ReadonlySet<string>,
+  found: Found,
+  entry: string | undefined,
+  onDrop: OnDrop | undefined,
+  positions: Positions | undefined,
+): Promise<string> {
+  const stylesheet = stylesheetOf(source);
+  /* The class pass lists every name a selector it drops lacks, its elements,
+     ids, and attributes too, which the pass after it would never see. */
+  const missing = missingFinder(classes, found);
+  const onClassDrop: OnDrop | undefined =
+    onDrop && ((selector, _, resolved) => onDrop(selector, missing(resolved), resolved));
+  const css = await askAsync(source, () =>
+    stylesheet === undefined
+      ? source.css(classes, entry)
+      : stylesheet.cssFor(classes, found.inside, onClassDrop, positions?.pass()),
+  );
+
+  if (typeof css !== "string") {
+    throw new Error(`${source.name}: its CSS is ${css === null ? "null" : typeof css}, not a string.`);
+  }
+
+  const nodes = parseFile(source.name, css);
+
+  return serialize(
+    locate(
+      () => trimFound(nodes, found, onDrop, positions?.pass(), stylesheet !== undefined),
+      (at) => lineAt(css, at),
+      source.name,
+    ),
+  );
+}
