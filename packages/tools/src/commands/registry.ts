@@ -45,6 +45,11 @@ const installBrowsers = async (): Promise<Pick<ScriptSettings, "prepare">> => {
   return { prepare: async (context, packages) => planBrowserInstalls(context.workspace.root, packages) };
 };
 
+const browserLock = async (): Promise<Pick<ScriptSettings, "exclusive">> => {
+  const { withBrowserLock } = await import("../browsers/suite-lock.ts");
+  return { exclusive: async (root, work) => withBrowserLock(root, work) };
+};
+
 const workerPool = async (pool: "test" | "browser"): Promise<Pick<ScriptSettings, "workerPool">> => {
   const { BROWSER_WORKER_POOL, TEST_WORKER_POOL } = await import("../process/worker-budget.ts");
   return { workerPool: pool === "test" ? TEST_WORKER_POOL : BROWSER_WORKER_POOL };
@@ -70,6 +75,7 @@ const COMMANDS: readonly LazyCommand[] = [
     prerequisite: "build",
     ...(await installBrowsers()),
     ...(await workerPool("browser")),
+    ...(await browserLock()),
   })),
   scriptCommand("test:browser:watch", "Run browser tests in Playwright's UI mode for one package.", async () => ({
     forwardsPaths: true,

@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { BROWSER_LOCK_VARIABLE, withBrowserLock } from "../browsers/suite-lock.ts";
 import { parseArguments } from "../cli/parse-arguments.ts";
 import { createEventOutput } from "../reporting/events.ts";
 import { createReporter } from "../reporting/reporter.ts";
@@ -537,6 +538,37 @@ describe("createScriptCommand", () => {
 
       expect(seen["site-build"]?.lock?.pid).toBe(process.pid);
       expect(seen["site-test"]).toEqual({ env: null, lock: null });
+    });
+
+    it("shouldRunAnExclusiveScriptUnderItsLockButNotTheBuildsBeforeIt", async () => {
+      const lockDirectory = mkdtempSync(join(tmpdir(), "hub-browser-lock-"));
+      const browserLock = join(lockDirectory, "browser-lock.json");
+      const held: (string | undefined)[] = [];
+      const { exitCode, seen } = await runRecordingLock(
+        {
+          exclusive: async (root, work) =>
+            withBrowserLock(
+              root,
+              async () => {
+                held.push(process.env[BROWSER_LOCK_VARIABLE]);
+                return work();
+              },
+              { file: browserLock },
+            ),
+          name: "test:browser",
+          prerequisite: "build",
+          summary: "Test in browsers.",
+        },
+        { library: { build: "library-build" }, site: { build: "site-build", "test:browser": "site-browser" } },
+      );
+
+      expect(exitCode).toBe(0);
+      expect(held).toEqual([expect.stringMatching(new RegExp(`^${process.pid}@`))]);
+      expect(seen["site-build"]?.lock?.pid).toBe(process.pid);
+      expect(seen["site-browser"]).toEqual({ env: null, lock: null });
+      expect(existsSync(browserLock)).toBe(false);
+      expect(process.env[BROWSER_LOCK_VARIABLE]).toBeUndefined();
+      rmSync(lockDirectory, { force: true, recursive: true });
     });
   });
 

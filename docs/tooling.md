@@ -210,6 +210,8 @@ pnpm hub browsers --with-deps
 
 Browser suites run several packages at a time, so a package that starts a server MUST bind a port no other package uses.
 
+Only one `hub test:browser` runs its suites on a machine at a time, from whichever worktree or clone. A second run builds what it needs, then waits, naming the run it waits for on standard error, and starts once that one ends; a holder that exited is taken over. The ports are fixed per package, so two runs would take each other's ports, or test the other checkout's server where a config reuses one, and the browser worker budget is sized for one run on the machine: two at once starved each other's first Firefox tests into timeouts ([#1134](https://github.com/codenhub/codenhub/issues/1134)). Rejected: a free port per run, which needs every config to read it and leaves the load where it was. The lock is `codenhub/browser-lock.json` in the system's temporary folder, and `hub test:browser:watch` does not take it, since a person watching sees a port clash at once.
+
 ## Asset placement
 
 Coden's brand artwork and fonts are published at [coden.agency/brand](https://coden.agency/brand), with every file's size and SHA-256 in `https://coden.agency/brand/index.json`. Where a file goes is each consumer's decision, so a package declares exactly which files it needs and where, in its own manifest:
