@@ -19,7 +19,7 @@ async function isFile(candidate: string): Promise<boolean> {
 }
 
 /**
- * Builds the asset syncs the selected packages need before `build` or `dev` runs.
+ * Builds the asset syncs the selected packages need before `build` or a server script, such as `dev`, runs.
  *
  * Each sync re-invokes `hub assets <package>` rather than duplicating
  * {@link syncPackageAssets} as an in-process step: `prepare` only accepts
