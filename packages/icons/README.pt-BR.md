@@ -1,4 +1,4 @@
-<!-- source: d8497f2d6153e5b361f4be5d6d6bf2bbc7e368be -->
+<!-- source: e27dc4c81151758656a56b7b5328345a9affb291 -->
 
 # @codenhub/icons
 
@@ -14,55 +14,14 @@ pnpm add @codenhub/icons
 
 ## Uso
 
-Os ícones chegam ao projeto via CSS. Escolha o entrypoint que combina com o seu pipeline; todos eles entendem as mesmas classes.
-
-### Tailwind CSS v4
-
-Uma linha. Toda família, exceto as famílias de marcas `simple-icons` e `logos`, pode ser resolvida, e o Tailwind emite apenas os ícones que o seu markup usou. Para usar uma família de marcas, declare o plugin manualmente com `families`, como em [Tailwind](docs/pt-BR/delivery/tailwind.md).
+Os ícones chegam ao projeto via CSS. Com o Tailwind CSS v4 basta uma linha: toda família, exceto as famílias de marcas `simple-icons` e `logos`, pode ser resolvida, e o Tailwind emite apenas os ícones que o seu markup usou. Para usar uma família de marcas, declare o plugin manualmente com `families`, como em [Tailwind](docs/pt-BR/delivery/tailwind.md).
 
 ```css
 @import "tailwindcss";
 @import "@codenhub/icons/tw";
 ```
 
-### CSS puro, sem etapa de build
-
-Importe as regras base e depois uma folha de estilos por família. Cada família vem completa, então nada precisa varrer o seu markup — você troca tamanho de arquivo por zero configuração de build.
-
-```css
-@import "@codenhub/icons";
-@import "@codenhub/icons/lucide";
-```
-
-### Vite, PostCSS ou sem bundler
-
-A fonte `/frisket` lista os ícones para o [`frisket`](https://docs.codenhub.dev/frisket/), que lê os arquivos do seu projeto e escreve só as regras que eles usam, a partir de um plugin do Vite, de um plugin do PostCSS ou de um comando para um site sem bundler. Veja [frisket](docs/pt-BR/delivery/frisket.md).
-
-```sh
-pnpm add -D frisket
-```
-
-```ts
-// vite.config.ts
-import lucide from "@codenhub/icons/data/lucide";
-import icons from "@codenhub/icons/frisket";
-import frisket from "frisket/vite";
-import { defineConfig } from "vite";
-
-export default defineConfig({
-  plugins: [frisket({ sources: [icons({ defaultPrefix: "lucide", families: [lucide] })] })],
-});
-```
-
-```css
-@import "@codenhub/icons";
-```
-
-### SVG inline
-
-O plugin do Vite, `viteIcons({ mode: "svg", … })` de `@codenhub/icons/vite`, reescreve tags `<i class="ic-...">` em elementos `<svg>` inline em tempo de build, e serve qualquer ícone avulso como um módulo próprio. Veja [SVG inline](docs/pt-BR/delivery/vite.md).
-
-### O markup
+Sem Tailwind? Uma folha de estilos por família dispensa etapa de build, a fonte [`frisket`](docs/pt-BR/delivery/frisket.md) escreve só os ícones que você usou a partir do Vite, do PostCSS ou de um comando, e o [plugin do Vite](docs/pt-BR/delivery/vite.md) insere os ícones como SVG inline. [Métodos de entrega](docs/pt-BR/delivery/index.md) compara todos eles, e todos entendem as mesmas classes.
 
 Um ícone é um elemento com uma classe de ícone — um `<i>`, ou `.ic` em qualquer elemento seu.
 
@@ -85,7 +44,7 @@ Um ícone é um elemento com uma classe de ícone — um `<i>`, ou `.ic` em qual
 <i class="ic-lucide-loader-circle ic-anim-spin" aria-hidden="true"></i>
 ```
 
-Tamanho e cor seguem custom properties: defina `--ic-size` e `--ic-color` no ícone ou em qualquer ancestral. As classes `ic-xs`–`ic-xl` são atalhos que definem `--ic-size` com um valor em rem; o padrão é `1em`. Os ícones são pintados na cor do texto, exceto os ícones de marca, que chegam na cor da própria marca até que `--ic-color` diga o contrário: `:root { --ic-color: currentColor; }` deixa todos os ícones monocromáticos. Não há `::before`, `::after` nem forma para controle de formulário — para um ícone em `background-image`, resolva a `url()` com `getIconMaskUrl` / `getIconCssProps`.
+Tamanho e cor seguem custom properties: defina `--ic-size` e `--ic-color` no ícone ou em qualquer ancestral. As classes `ic-xs`–`ic-xl` são atalhos que definem `--ic-size` com um valor em rem; o padrão é `1em`. Os ícones são pintados na cor do texto, exceto os ícones de marca, que chegam na cor da própria marca até que `--ic-color` diga o contrário: `:root { --ic-color: currentColor; }` deixa todos os ícones monocromáticos.
 
 ## Documentação
 
@@ -110,17 +69,12 @@ Tamanho e cor seguem custom properties: defina `--ic-size` e `--ic-color` no íc
 
 ## Observações
 
-- Um ícone é identificado por `prefix:name`, escrito como `ic-prefix-name` em uma classe, como em `ic-material-symbols-rounded-home`.
-- O pacote não define nenhuma família padrão, porque ninguém chega a um acordo se o ícone de fechar se chama `x` ou `times`. Um `ic-heart` sem qualificação só é resolvido onde você disser o que ele significa: por `defaultPrefix` na fonte `frisket` e no plugin do Vite, por `default:` no plugin do Tailwind ou, no caminho sem plugin, pela última folha de estilos de família importada que o define. Uma família que não tem um ícone com esse nome não reivindica o seletor curto, então uma família anterior continua respondendo por ele, e as folhas de estilos das famílias de marcas não reivindicam nenhum nome curto.
-- A espessura do traço é um modificador na classe do ícone, `ic-lucide-heart/1.5`, e se aplica apenas a famílias desenhadas com traço. Ela precisa de uma etapa de build: Tailwind, `frisket` ou SVG inline. Uma folha de estilos sem plugin não tem como saber quais espessuras você quer, então nela as famílias são renderizadas na espessura original.
-- Um ícone é um `<i>` (ou `.ic` em qualquer elemento, com máscaras CSS). Não há `::before`, `::after` nem forma para controle de formulário: um ícone ao lado de um rótulo é um `<i>` real dentro do controle, e um ícone em `background-image` vem de `getIconMaskUrl` / `getIconCssProps`.
-- `anim` é reservado para os [utilitários de movimento](docs/pt-BR/concepts.md#movimento); nomes de ícones não podem ser `anim` nem começar com `anim-`, e os nomes exatos `on-hover` e `trigger` também são reservados.
-- `xs`, `sm`, `md`, `lg` e `xl` são reservados (`ic-xs`–`ic-xl` formam a escala de tamanho): nenhuma família pode usar um deles como prefixo nem entregar um ícone com esse nome.
-- O tamanho segue `--ic-size`, com padrão `1em`. As classes `ic-xs`–`ic-xl` definem cada uma um valor em rem (`0.75`, `0.875`, `1`, `1.25`, `1.5`) e nada mais, então combinam com um modificador de traço. Um `<svg>` inline vindo do renderizador ou do plugin do Vite traz uma caixa própria de `1em` e respeita `--ic-size` por meio das regras base.
-- A folha `/lucide` e as outras folhas de estilos de família são grandes por construção — uma família inteira, porque nada a está filtrando, e `dist/css` soma cerca de 39 MB considerando todas as 17. Importe só as famílias que você usa, ou use Tailwind ou `frisket`, que emitem apenas o que o seu markup pediu.
-- O plugin do Vite, com `mode: "svg"`, reescreve tags `<i class="ic-...">` em SVG inline e nada mais. Uma classe em outro elemento não ganha ícone nesse modo; o plugin avisa quando encontra uma.
-- A arte animada vem de `line-md` (1.222 ícones) e `svg-spinners` (46 indicadores de carregamento). `ic-on-hover` mostra a arte estática em repouso e a reproduz no hover só com CSS. Ícones de execução única voltam a tocar em todo hover, e não só no primeiro, com o helper opcional `@codenhub/icons/play`. As máscaras do Line MD ficam estáticas quando há preferência por movimento reduzido; o SVG inline mantém a animação. Veja [Famílias animadas](docs/pt-BR/concepts.md#famílias-animadas) para configuração e limites nos navegadores.
-- Os nomes dos ícones seguem os da família original: os nomes do Material Symbols mantêm seus sublinhados, como em `ic-material-symbols-rounded-check_circle`.
+- Não há família padrão, porque ninguém chega a um acordo se o ícone de fechar se chama `x` ou `times`: um `ic-heart` sem prefixo só é resolvido onde você indicou uma família para ele, como explica [Nomes](docs/pt-BR/concepts.md#nomes).
+- A espessura do traço, como em `ic-lucide-heart/1.5`, precisa de uma etapa de build (Tailwind, `frisket` ou SVG inline); uma folha de estilos de família pura é renderizada na [espessura original](docs/pt-BR/concepts.md#espessura-do-traço).
+- Uma [folha de estilos de família pura](docs/pt-BR/delivery/plain-css.md) traz a família inteira, e as 17 juntas somam cerca de 39 MB, então importe só as famílias que você usa, ou deixe o Tailwind ou o `frisket` emitirem só os seus ícones.
+- Um ícone é um elemento real: não há `::before`, `::after` nem forma para controle de formulário, e o modo `svg` do plugin do Vite só reescreve tags `<i>`. Para um ícone em `background-image`, use `getIconMaskUrl` ou `getIconCssProps` ([Markup](docs/pt-BR/concepts.md#markup)).
+- `anim` (e nomes que começam com `anim-`), `on-hover`, `trigger` e `xs`–`xl` são [reservados](docs/pt-BR/concepts.md#nomes-reservados) para as classes utilitárias, então nenhuma família ou ícone pode usá-los como nome.
+- Com movimento reduzido, as máscaras do Line MD mostram a arte estática, enquanto o SVG inline continua animado; veja [Famílias animadas](docs/pt-BR/concepts.md#famílias-animadas).
 
 ## Licença
 
