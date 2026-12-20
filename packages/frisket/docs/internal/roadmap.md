@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-16
+last_updated: 2026-12-20
 scope: Where `frisket` is going, what its next release holds, and what it does not plan to do.
 ---
 
@@ -12,9 +12,15 @@ scope: Where `frisket` is going, what its next release holds, and what it does n
 
 ## Current Focus
 
-**The CSS trimmer that does not break your pages, in every build a project runs; sources stay the advanced route.** `frisket` presents itself as a trimmer of its own, not as the build behind this repository's packages: a project with Bootstrap, Bulma, or a stylesheet of its own is the first user to serve, and the README, the package description, and the documentation overview lead with that user. What sets `frisket` apart there is that it does not break pages: it reads each file by its language, and it judges nesting, escaped class names, `:has()`, and selectors that can never match correctly, where the common trimmer, PurgeCSS, drops the rules of `.sm\:flex` and `.w-1\/2` with its default extractor and keeps a selector that can never match, such as `.btn:not(.btn)`. Being correct is not enough on its own: a project picks a trimmer that runs where it builds, with a command finished enough to use without a second tool, and with evidence it can check, which the build tool pages, the command, and the comparison with PurgeCSS give.
+**0.8 finishes the foundation: one engine that trims, bundles, and generates, faster than PurgeCSS and as hard to break as it is today.** The maintainer's decisions of 2026-12-20, after a review against PurgeCSS, Tailwind CSS v4, UnoCSS, and Lightning CSS, hold 0.8.0, still untagged, for all of it:
 
-0.8 widens `frisket` toward the rest of its purpose and closes what the trimmer still leaves a project to work around. The command bundles: it follows every `@import`, copies the files a stylesheet's `url()` names, puts a package's CSS where a stylesheet imports it, and finds the stylesheets a page links. The Vite and PostCSS plugins trim a stylesheet compiled from Sass, Less, or Stylus. `@compose` takes a variant, the classes of the stylesheet that composes, and a selector that needs two of the classes. The generator follows, as [Planned](#planned) records.
+- **One engine.** The command, `build()`, `frisket/browser`, and both plugins run one pipeline in `src/core/` and only read, write, and deliver; a test matrix holds every route to the same CSS and report. Until now the trim was written out once per route, and the routes drifted.
+- **Reading a file once.** Each reader records every candidate a file shows, cached per file and independent of the sources, so an edit to a stylesheet rereads nothing, `--watch` is incremental, and `why` has its lines without reading again. With 2,000 files, 0.8.0 as first prepared took 1.4 s where PurgeCSS took 0.5 s.
+- **A CSS tree with positions.** A tokenizer that follows CSS Syntax Level 3 feeds a lossless tree whose nodes keep their spans and whose selectors are parsed once, so nested rules are judged without writing their parents in, and one printer writes the text and its source map.
+- **The configuration says what it holds.** `stylesheets` lists the stylesheets to trim and `presets` the generators, in place of `sources`; `content` adds to the project's files on every route, and `scan: false` reads `content` alone; `dropUnreferenced` is on unless set to `false`.
+- **The generator engine.** Rules, variants, theme tokens, sort keys, and layers move into `frisket`; `@codenhub/styles` and `@codenhub/icons` become its presets and write the bytes they wrote. Arbitrary values are parsed and validated by the engine and stay off for a rule that does not opt in. A preset can describe a class, suggest names, and give a sort key, for editor tooling built later. `@compose` takes every class a preset writes.
+- **A playground** on the documentation site, on `frisket/browser`, shows what a trim keeps and why.
+- **The documentation follows the product**: a front page that says who it is for, getting started per route, one page on how a rule is judged, and a configuration reference that opens with its keys.
 
 ## Toward 1.0
 
@@ -24,16 +30,17 @@ scope: Where `frisket` is going, what its next release holds, and what it does n
 
 ## Planned
 
-The bundler and the generator follow from `frisket` being the engine alone, which applies to it the stance the project holds for every package, to depend on as few other tools as it can ([Few dependencies](../../../../docs/guidelines/code.md#few-dependencies)), and that `@codenhub/styles` and `@codenhub/icons` already hold toward Tailwind CSS ([repository roadmap](../../../../docs/roadmap.md)). The bundler, and the stylesheets found from a page's links that follow it, ship in 0.8. The generator does not, by the maintainer's decision of 2026-12-16: it widens `frisket` from a tool that trims and bundles a project's CSS into an engine that writes it, whose presets are interfaces to keep across releases, and it builds on the bundler, so it is planned after the release that ships the bundler rather than held with it.
-
-- **The generator as an engine.** The generator the `Source` protocol already carries, through which `@codenhub/styles` writes its utilities, becomes an engine of its own: `@codenhub/styles` is its preset, and Tailwind CSS stays a preset too. Rejected before: keeping a generator engine, as UnoCSS is, out of scope, because it needs an ecosystem of sources and presets that no project outside this repository has written, and every preset is an interface to keep across releases. That decision weighed the engine as a product to win outside users with; it did not weigh the project's stance of not depending on other tools, which now applies to `frisket` as it does to the CSS packages: without an engine of its own, a project that generates its CSS depends on another tool to do it. The presets the engine starts with are the two the repository already keeps. It builds on the bundler: a package that declares its source in its manifest is found through the project's own `@import` of it, so `@import "@codenhub/styles"` in a stylesheet is all the setup a project writes.
+Nothing beyond 0.8 is planned yet; [Current Focus](#current-focus) holds the generator, which the maintainer's decision of 2026-12-16 had planned after 0.8 for its presets being interfaces to keep across releases. That decision did not weigh that `frisket/source` stays experimental after 1.0, as [Toward 1.0](#toward-10) settles, so a preset's interface can still change in a minor release.
 
 ## Not Planned
 
 - **A Node.js floor below the `.node-floor` line.** [Node.js support](../../../../docs/specs/packages-lifecycle.md#nodejs-support) rejects the oldest maintained LTS as a floor, for a second CI runtime in every run, and Node.js 22 reaches its end of life in April 2027.
 - **Lightning CSS as a dependency**, which [Design](design.md#minifying) rejects for a native binary in every install.
 - **A plugin of its own for webpack, Rollup, or another build tool.** The Vite and PostCSS plugins reach every tool [Design → Build tools](design.md#build-tools) lists, and `build()` lets a tool's own plugin call `frisket`; each plugin of its own is one more surface to test against every release of its tool, for no project it serves that those two do not.
-- **Presets of `keep` entries**, as `keep: presets.bootstrap`. A preset is an export to keep in step with every release of the framework it names, and the framework pages, with brace expansion and `.prose *`, already give a project the entries in a few lines it can read and change.
+- **A framework's `keep` list as an export**, as `keep: frameworks.bootstrap`. Such a list is an export to keep in step with every release of the framework it names, and the framework pages, with brace expansion and `.prose *`, already give a project the entries in a few lines it can read and change.
+- **Finding a preset through a stylesheet's `@import`**, as `@import "@codenhub/styles"` alone setting up its generator. A preset is JavaScript, so the import of a stylesheet would run a package's code at build time, which no CSS dependency can do today; the configuration lists a preset in one line, as `presets: [styles()]`. Decided 2026-12-20; the plan of 2026-12-16 did not weigh running code from an import.
+- **Reporting a class no stylesheet defines**, as a typo check. A class a script reads as a hook, never styled, would flood it, and a lint rule in an editor answers the typo where it is written.
+- **Nesting the command's keys**, as `build: { output, bundle }`. One config file serves every route, and the plugins leave `output`, `bundle`, and `pages` to the command, as they do today.
 - **Trimming every stylesheet the PostCSS plugin is given**, as PurgeCSS's PostCSS plugin does. It trims CSS a project never chose to trim, such as a widget's stylesheet whose classes a script adds, while listing a stylesheet as `css(file)` costs one line.
 - **A blocklist**, as PurgeCSS's `blocklist`, that removes rules whose classes a file shows. It breaks the page that uses them, the one failure `frisket` is built to avoid, and a class a project wants gone is removed from its files instead.
 - **Dropping a rule for an attribute value no file writes**, as PurgeCSS drops `[type=submit]` when no file writes `submit`. A script can set the value, so the rule stays whenever the attribute appears, as [Compared with PurgeCSS](../comparison.md) says.
