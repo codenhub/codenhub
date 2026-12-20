@@ -2,7 +2,7 @@
 title: Sin bundler
 description: Enlazar las hojas de estilos compiladas desde HTML simple, Rails, Laravel, Django o cualquier aplicación renderizada en el servidor, y generar solo las clases que usas con frisket.
 order: 7
-source: b9cbd44a61748a7b7c81231ee8fc743287dae04c
+source: 74ba917647ef234dbad0b31eee979eab24b66eb8
 ---
 
 # Sin bundler
@@ -149,13 +149,7 @@ Después ejecútalo desde la raíz de tu proyecto, donde encuentra `frisket.conf
 npm run build:css
 ```
 
-Para ejecutarlo una sola vez sin un script, usa `npx frisket build --content "app/views/**/*.erb" --output public/stylekit.css`. Si todo va bien, el comando imprime una línea: la ruta absoluta que escribió y el tamaño del archivo en bytes:
-
-```text
-/home/you/shop/public/stylekit.css 24497 bytes
-```
-
-Enlaza ese archivo desde tu layout como cualquier hoja de estilos estática.
+Para ejecutarlo una sola vez sin un script, usa `npx frisket build --content "app/views/**/*.erb" --output public/stylekit.css`. Después enlaza el archivo que escribió desde tu layout como cualquier hoja de estilos estática.
 
 Cada ejemplo de abajo lee también los scripts que añaden clases en el navegador, como `.active` o `.indeterminate` en una [barra de progreso](../usage/feedback.md#mostrar-el-progreso), porque una clase que no nombra ningún archivo que lee el build se queda fuera. Quita ese `--content` si tus scripts no añaden ninguna, porque un glob que no coincide con nada hace fallar el build.
 
@@ -198,9 +192,7 @@ Escribe la salida en una carpeta incluida en `STATICFILES_DIRS`, aquí `static/`
 
 ### Opciones
 
-Las opciones del comando son las de frisket: `--content` (`-c`) indica los archivos que se leen, una vez por glob, `--output` (`-o`) la hoja de estilos que se escribe, `--config` otro archivo de configuración, `--watch` vuelve a generar cada vez que cambia un archivo que leyó, salvo el archivo de configuración, ante el cual solo avisa que hay que reiniciarlo, y `--no-minify` escribe una declaración por línea, para leer la salida. Pon cada glob entre comillas, con `\"` dentro de un script de `package.json`, o tu shell lo expande a una lista de archivos antes de que el comando lo vea. [El comando de frisket](https://docs.codenhub.dev/frisket/command/) explica cada opción, cómo se lee un glob y cuándo el comando se niega a reemplazar un archivo existente. Una hoja de estilos que `chs build` escribió antes de 0.13.0 se reemplaza como una que escribió frisket, así que la ruta de salida puede quedarse igual.
-
-`content` en el archivo de configuración enumera globs que el comando lee siempre, junto a los que añade `--content`, como describe [la configuración de frisket](https://docs.codenhub.dev/frisket/configuration/#content).
+Pon cada glob entre comillas, con `\"` dentro de un script de `package.json`, o tu shell lo expande a una lista de archivos antes de que el comando lo vea. Las demás opciones, como `--watch` y `--no-minify`, y cuándo el comando se niega a reemplazar un archivo existente, son de frisket: [el comando](https://docs.codenhub.dev/frisket/command/) explica cada una, y [su configuración](https://docs.codenhub.dev/frisket/configuration/#content) muestra cómo enumerar los globs en `frisket.config.mjs`. ¿Vienes de `chs build`, que 0.13.0 eliminó? El [registro de cambios de 0.13.0](../../changelog/0.13.0.md) (en inglés) tiene los pasos, y la ruta de salida puede quedarse igual.
 
 `styles()` acepta una opción, `aesthetics`, que añade [estéticas](../usage/aesthetics.md) después de las reglas propias del paquete: `neobrutalism`, `glass`, `pixel`, `chunky-tile`, `cyber` o `sketch`.
 
@@ -221,18 +213,14 @@ La salida empieza con el comentario de cabecera de frisket, `/*! frisket */`. De
 
 ### Cómo se encuentran las clases
 
-El build no ejecuta tus plantillas. Lee cada archivo que coincide con tus globs de `--content`, recoge cada palabra que podría ser un nombre de clase y escribe las reglas de las palabras que son clases de StyleKit. frisket lee cada archivo según su lenguaje, como describe [cómo encuentra frisket las clases](https://docs.codenhub.dev/frisket/finding-classes/): cuenta una clase en un atributo `class`, en una cadena de un script o en un archivo de un tipo que no lee por lenguaje, como un helper de Ruby o un archivo de texto, y no cuenta una en un comentario o en la prosa de una página.
+El build no ejecuta tus plantillas. Lee cada archivo que coincide con tus globs de `--content`, según su lenguaje, como describe [cómo encuentra frisket las clases](https://docs.codenhub.dev/frisket/finding-classes/), y escribe las reglas de las palabras que son clases de StyleKit. Una palabra que solo parece una clase también cuenta: una cadena que dice "card" añade todas las reglas de la tarjeta, lo que agranda el archivo y no cambia nada en la página.
 
-Solo se leen los archivos con los que coinciden tus globs, así que una clase que solo añade un script, como en `bar.classList.add("indeterminate")`, se encuentra solo cuando el script es uno de ellos. Nombra tus scripts con su propio `--content`, como `app/javascript/**/*.js`.
-
-Una clase tiene que aparecer en un archivo como una palabra completa. `class="btn primary"`, `class: "btn primary"` y `classes = ["btn", "primary"]` funcionan, y también una clase escrita antes o después de dos puntos, como en `class:primary={isPrimary}` de Svelte o en `btn: true` de un hash de Ruby. Una palabra que solo parece una clase también cuenta: una cadena que dice "card" añade todas las reglas de la tarjeta a la hoja de estilos, lo que agranda el archivo y no cambia nada en la página.
-
-Un nombre de clase que tu código arma al renderizar nunca aparece completo en ningún archivo, así que el build no puede encontrarlo. En `class="btn <%= @order.priority %>"`, `btn` se encuentra, pero la intención es lo que contenga `priority` al renderizar; si es `destructive`, el botón se renderiza sin su rojo. Hay dos salidas:
+Un nombre de clase que tu código arma al renderizar nunca aparece completo en ningún archivo, así que el build no puede encontrarlo, y frisket no avisa de ello para el source de un paquete. En `class="btn <%= @order.priority %>"`, `btn` se encuentra, pero si `priority` contiene `destructive` al renderizar, el botón se renderiza sin su rojo. Hay dos salidas:
 
 - **Escribe los nombres de clase completos.** Asigna cada valor a un nombre de clase completo en un archivo que el build lea, como `{ "urgent" => "destructive", "normal" => "neutral" }.fetch(@order.priority)` en un helper.
 - **Enuméralos en un archivo de safelist.** Un archivo de texto simple con un nombre de clase por línea, añadido con su propio `--content`, como `--content config/stylekit-classes.txt`. Guárdalo junto al código que arma los nombres de clase, para que quien cambie uno vea el otro.
 
-Algunos archivos con los que coincide un glob no se leen en busca de clases, porque cada uno nombra todas las clases del paquete y conservaría la hoja de estilos entera: un archivo que empieza con el comentario `/*! frisket */` de frisket, con el que empieza toda hoja de estilos que escribe el comando, así que dos builds sobre una misma carpeta nunca se leen entre sí, o con el comentario `/*! @codenhub/styles` del paquete, con el que empieza una hoja de estilos que escribió `chs build`; una lista de nombres de clase copiada de `dist/purge/classes.json` del paquete, que publicaron las versiones 0.9.0 a 0.11.0; una copia de cualquiera de sus tablas, `dist/utilities.json` y `dist/classes.json`, de cualquier versión; y un archivo idéntico, byte a byte, a uno que la versión instalada trae en `dist/`, como las copias que hacen `collectstatic` o Propshaft. Una copia de otra versión del paquete que no empieza con ninguno de los dos comentarios, como una estética o `theme.css` que un despliegue anterior dejó en `STATIC_ROOT`, sí se lee, así que limita tus globs a tus plantillas y scripts en lugar de la carpeta donde se recogen tus archivos estáticos.
+El build omite las [copias](https://docs.codenhub.dev/frisket/finding-classes/#copies-are-skipped), que conservarían la hoja de estilos entera. Además de la salida de frisket, este paquete reconoce un archivo que empieza con su comentario `/*! @codenhub/styles`, como una hoja de estilos que escribió `chs build`; una lista copiada de `dist/purge/classes.json`, que publicaron las versiones 0.9.0 a 0.11.0; una copia de `dist/utilities.json` o `dist/classes.json` de cualquier versión; y una copia idéntica, byte a byte, de un archivo que la versión instalada trae en `dist/`, como las que hacen `collectstatic` o Propshaft. Una copia de otra versión sin ese comentario, como una estética o `theme.css` que un despliegue anterior dejó en `STATIC_ROOT`, sí se lee, así que limita tus globs a tus plantillas y scripts en lugar de la carpeta donde se recogen tus archivos estáticos.
 
 ### Variantes
 
@@ -287,20 +275,10 @@ Fija las versiones. Por debajo de 1.0 una versión menor puede renombrar o elimi
 
 ### Cuando el build falla
 
-Cada fallo imprime una línea que empieza por `frisket:` en la salida de error estándar y termina con estado 1, sin escribir el archivo de salida, así que un script de despliegue se detiene en lugar de publicar una hoja de estilos desactualizada o vacía. La línea dice qué salió mal y qué hacer, y [el comando de frisket](https://docs.codenhub.dev/frisket/command/#errors) los enumera todos. Dos vienen de este paquete:
+Un fallo imprime una línea que empieza por `frisket:`, no escribe nada y termina con estado 1, así que un script de despliegue se detiene en lugar de publicar una hoja de estilos desactualizada o vacía. [El comando de frisket](https://docs.codenhub.dev/frisket/command/#errors) enumera cada mensaje. Dos vienen de este paquete:
 
 - **`cannot load frisket.config.mjs: unknown aesthetic "<name>"; choose from ...`.** Elige uno de los nombres de la lista.
 - **`frisket.config.mjs: source 1 is not a source; it needs a name, isClass, and css.`** La configuración enumera `styles` donde se quería `styles()`. Llámalo.
-
-## Migrar desde `chs build`
-
-Hasta 0.12.0, el paquete traía su propio comando, `chs build`. 0.13.0 lo elimina: `frisket build` hace el mismo trabajo con el source de este paquete, y con los sources de otros paquetes a su lado. Para migrar un proyecto:
-
-1. Instala frisket: `npm install --save-dev frisket`.
-2. Escribe el `frisket.config.mjs` de arriba. Pasa cada `--aesthetic <name>` a `styles({ aesthetics: [...] })`.
-3. En cada script, reemplaza `chs build` por `frisket build` y quita los flags `--aesthetic`. `--content`, `-c`, `--output`, `-o` y `--no-minify` conservan su significado.
-
-La ruta de salida puede quedarse igual: `frisket build` reemplaza una hoja de estilos que escribió `chs build`. La hoja de estilos nueva empieza con la cabecera de frisket y el orden de las capas, y después contiene las mismas reglas que antes.
 
 ## Comprobar que funciona
 

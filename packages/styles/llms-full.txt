@@ -1099,13 +1099,7 @@ Then run it from your project root, where it finds `frisket.config.mjs`:
 npm run build:css
 ```
 
-To run it once without a script, use `npx frisket build --content "app/views/**/*.erb" --output public/stylekit.css`. On success the command prints one line, the absolute path it wrote and the file's size in bytes:
-
-```text
-/home/you/shop/public/stylekit.css 24497 bytes
-```
-
-Link that file from your layout like any static stylesheet.
+To run it once without a script, use `npx frisket build --content "app/views/**/*.erb" --output public/stylekit.css`. Then link the file it wrote from your layout like any static stylesheet.
 
 Each example below reads the scripts that add classes in the browser too, such as `.active` or `.indeterminate` on a [progress bar](docs/usage/feedback.md#show-progress), since a class no file the build reads names is left out. Leave that `--content` out if your scripts add none, since a glob that matches nothing fails the build.
 
@@ -1148,9 +1142,7 @@ Write the output into a folder listed in `STATICFILES_DIRS`, here `static/`, so 
 
 ### Options
 
-The command's options are frisket's: `--content` (`-c`) names the files to read, once per glob, `--output` (`-o`) the stylesheet to write, `--config` another config file, `--watch` builds again each time a file it read changes, except the config file, which it only tells you to restart for, and `--no-minify` writes one declaration to a line, for reading the output. Quote every glob, with `\"` inside a `package.json` script, or your shell expands it into a list of files before the command sees it. [frisket's command](https://docs.codenhub.dev/frisket/command/) explains each option, how a glob is read, and when the command refuses to replace an existing file. A stylesheet `chs build` wrote before 0.13.0 is replaced like one frisket wrote, so the output path can stay.
-
-`content` in the config file lists globs the command always reads, beside the ones `--content` adds, as [frisket's configuration](https://docs.codenhub.dev/frisket/configuration/#content) describes.
+Quote every glob, with `\"` inside a `package.json` script, or your shell expands it into a list of files before the command sees it. The other options, such as `--watch` and `--no-minify`, and when the command refuses to replace an existing file, are frisket's: [the command](https://docs.codenhub.dev/frisket/command/) explains each one, and [its configuration](https://docs.codenhub.dev/frisket/configuration/#content) shows how to list globs in `frisket.config.mjs` instead. Moving from `chs build`, which 0.13.0 removed? The [0.13.0 changelog](docs/changelog/0.13.0.md) has the steps, and the output path can stay.
 
 `styles()` takes one option, `aesthetics`, which adds [aesthetics](docs/usage/aesthetics.md) after the package's own rules: `neobrutalism`, `glass`, `pixel`, `chunky-tile`, `cyber`, or `sketch`.
 
@@ -1171,18 +1163,14 @@ The output starts with frisket's head comment, `/*! frisket */`. Then comes this
 
 ### How classes are found
 
-The build does not run your templates. It reads each file your `--content` globs match, collects every word that could be a class name, and writes the rules for the words that are StyleKit classes. frisket reads each file by its language, as [frisket's finding classes](https://docs.codenhub.dev/frisket/finding-classes/) describes: a class in a `class` attribute, a script's string, or a file of a type it does not read by language, such as a Ruby helper or a text file, counts, while one in a comment or in a page's prose does not.
+The build does not run your templates. It reads each file your `--content` globs match, by its language, as [frisket's finding classes](https://docs.codenhub.dev/frisket/finding-classes/) describes, and writes the rules for the words that are StyleKit classes. A word that only looks like a class also counts: a string that says "card" adds the card's full rules, which makes the file larger and changes nothing on the page.
 
-Only the files your globs match are read, so a class that only a script adds, as in `bar.classList.add("indeterminate")`, is found only when the script is one of them. Name your scripts with their own `--content`, such as `app/javascript/**/*.js`.
-
-A class has to appear in a file as one whole word. `class="btn primary"`, `class: "btn primary"`, and `classes = ["btn", "primary"]` all work, and so does a class written before a colon or after one, as in Svelte's `class:primary={isPrimary}` or a Ruby hash's `btn: true`. A word that only looks like a class also counts: a string that says "card" adds the card's full rules to the stylesheet, which makes the file larger and changes nothing on the page.
-
-A class name your code assembles while rendering never appears whole in any file, so the build cannot find it. In `class="btn <%= @order.priority %>"`, `btn` is found, but the intent is whatever `priority` holds at render time; if that is `destructive`, the button renders without its red. Two ways out:
+A class name your code assembles while rendering never appears whole in any file, so the build cannot find it, and frisket does not warn about it for a package source. In `class="btn <%= @order.priority %>"`, `btn` is found, but if `priority` holds `destructive` at render time, the button renders without its red. Two ways out:
 
 - **Write class names whole.** Map each value to a complete class name in a file the build reads, such as `{ "urgent" => "destructive", "normal" => "neutral" }.fetch(@order.priority)` in a helper.
 - **List them in a safelist file.** A plain text file with one class name per line, added with its own `--content`, such as `--content config/stylekit-classes.txt`. Keep it next to the code that builds the class names, so whoever changes one sees the other.
 
-Some files a glob matches are not read for classes, because each names every class the package has and would keep the whole stylesheet: a file that starts with frisket's `/*! frisket */` comment, which every stylesheet the command writes does, so two builds over one folder never read each other, or with the package's `/*! @codenhub/styles` comment, which a stylesheet `chs build` wrote does; a list of class names copied from the package's `dist/purge/classes.json`, which 0.9.0 to 0.11.0 shipped; a copy of either of its tables, `dist/utilities.json` and `dist/classes.json`, from any version; and a file that is the same, byte for byte, as one the installed version ships in `dist/`, such as the copies `collectstatic` or Propshaft makes of it. A copy from another version of the package that starts with neither comment, such as an aesthetic or `theme.css` left in `STATIC_ROOT` by an earlier deploy, is still read, so keep your globs to your templates and scripts rather than the folder your static files are collected into.
+The build skips [copies](https://docs.codenhub.dev/frisket/finding-classes/#copies-are-skipped), which would keep the whole stylesheet. Besides frisket's own output, this package recognizes a file that starts with its `/*! @codenhub/styles` comment, as a stylesheet `chs build` wrote does; a list copied from `dist/purge/classes.json`, which 0.9.0 to 0.11.0 shipped; a copy of `dist/utilities.json` or `dist/classes.json` from any version; and a byte-for-byte copy of a file the installed version ships in `dist/`, such as the ones `collectstatic` or Propshaft make. A copy from another version without that comment, such as an aesthetic or `theme.css` an earlier deploy left in `STATIC_ROOT`, is still read, so keep your globs to your templates and scripts rather than the folder your static files are collected into.
 
 ### Variants
 
@@ -1237,20 +1225,10 @@ Pin the versions. Below 1.0 a minor release may rename or remove a class, so the
 
 ### When the build fails
 
-Every failure prints one line starting with `frisket:` to standard error and exits with status 1, without writing the output file, so a deploy script stops instead of shipping a stale or empty stylesheet. The line says what went wrong and what to do, and [frisket's command](https://docs.codenhub.dev/frisket/command/#errors) lists each one. Two come from this package:
+A failure prints one line starting with `frisket:`, writes nothing, and exits with status 1, so a deploy script stops instead of shipping a stale or empty stylesheet. [frisket's command](https://docs.codenhub.dev/frisket/command/#errors) lists each message. Two come from this package:
 
 - **`cannot load frisket.config.mjs: unknown aesthetic "<name>"; choose from ...`.** Pick one of the names listed.
 - **`frisket.config.mjs: source 1 is not a source; it needs a name, isClass, and css.`** The config lists `styles` where `styles()` was meant. Call it.
-
-## Moving from `chs build`
-
-Up to 0.12.0, the package carried its own command, `chs build`. 0.13.0 removes it: `frisket build` does the same work with this package's source, and with the sources of other packages beside it. To move a project:
-
-1. Install frisket: `npm install --save-dev frisket`.
-2. Write the `frisket.config.mjs` above. Move each `--aesthetic <name>` into `styles({ aesthetics: [...] })`.
-3. In each script, replace `chs build` with `frisket build`, and drop the `--aesthetic` flags. `--content`, `-c`, `--output`, `-o`, and `--no-minify` keep their meaning.
-
-The output path can stay: `frisket build` replaces a stylesheet `chs build` wrote. The new stylesheet starts with frisket's head and the layer order, then holds the same rules as before.
 
 ## Verifying it worked
 
