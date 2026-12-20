@@ -102,11 +102,15 @@ css-select installed.
 
 Options:
   -c, --content <glob>   Files to read for classes, relative to the current
-                         directory, added to the config's content. Repeat for
-                         more globs. Quote each glob. A glob that starts with
-                         ! leaves out the files it matches, as '!**/*.test.*'.
-                         With none, every file of the project is read but what
-                         .gitignore excludes and node_modules.
+                         directory, besides the project's own, added to the
+                         config's content. Repeat for more globs. Quote each
+                         glob. A glob that starts with ! leaves out the files
+                         it matches, as '!**/*.test.*'. Every file of the
+                         project is read too, but what .gitignore excludes,
+                         node_modules, and binary files.
+  --no-scan              Read only the files --content and the config's
+                         content name, not the rest of the project, as scan:
+                         false in each config does.
   --keep <name>          A name to keep though no file shows it, added to the
                          config's keep: an element, .class, #id, [attribute],
                          or --property, with braces for several, as
@@ -153,6 +157,8 @@ interface CommandOptions {
   isWatching: boolean;
   /** `--bundle`, which turns on each config's `bundle`. */
   isBundling: boolean;
+  // Off with `--no-scan`, which turns off each config's `scan`.
+  isScanning: boolean;
 }
 
 export async function run(argv: readonly string[], io: CliIo): Promise<number> {
@@ -296,8 +302,11 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
   };
   const watches = watched.map((_, index) =>
     watch({
-      // With no content, the build reads the project, so the watcher does too.
-      folders: includes[index]!.length === 0 ? [io.cwd] : includes[index]!.map((entry) => folderOf(entry, io.cwd)),
+      // Unless scan is false, the build reads the project, so the watcher does too.
+      folders: [
+        ...(watched[index]!.scan === false ? [] : [io.cwd]),
+        ...includes[index]!.map((entry) => folderOf(entry, io.cwd)),
+      ],
       // Watched once, so a change asks for a restart once.
       configFile: index === 0 ? configFile : undefined,
       signal: io.signal ?? new AbortController().signal,
@@ -346,7 +355,11 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
         read: () => readBy(index).map((file) => path.dirname(file)),
         written,
         copiedTo,
-        isSkipped: includes[index]!.length === 0 ? (file) => isLeftOut(file, io.cwd, readBy(index)) : undefined,
+        // A file the content names is read though the walk leaves it out. The glob matcher of `!` entries tells it.
+        isSkipped:
+          watched[index]!.scan === false
+            ? undefined
+            : (file) => !isExcluded(includes[index]!, io.cwd, file) && isLeftOut(file, io.cwd, readBy(index)),
       }),
     ),
   );
@@ -404,10 +417,14 @@ async function configsOf(options: CommandOptions, io: CliIo): Promise<Configs> {
   const hasFile = options.config !== undefined || CONFIG_FILES.some((name) => existsSync(path.join(io.cwd, name)));
 
   const keepOf = (config: CheckedConfig) => [...(config.keep ?? []), ...options.keep];
-  const bundled = (config: CheckedConfig): CheckedConfig => (options.isBundling ? { ...config, bundle: true } : config);
+  const flagged = (config: CheckedConfig): CheckedConfig => ({
+    ...config,
+    ...(options.isBundling && { bundle: true }),
+    ...(!options.isScanning && { scan: false }),
+  });
 
   if (!hasFile) {
-    const config = bundled({ sources: [], keep: options.keep });
+    const config = flagged({ sources: [], keep: options.keep });
 
     return named.length === 0
       ? { entries: [], linked: { config, label: undefined }, file: undefined, label: undefined }
@@ -417,7 +434,7 @@ async function configsOf(options: CommandOptions, io: CliIo): Promise<Configs> {
   const other = `name it with --config, or name a stylesheet, as in ${BIN} build app.css`;
   const loaded = await loadConfigs(options.config, io.cwd, other);
   const { isList, file, label } = loaded;
-  const entries = loaded.entries.map((entry) => ({ ...entry, config: bundled(entry.config) }));
+  const entries = loaded.entries.map((entry) => ({ ...entry, config: flagged(entry.config) }));
 
   if (isList) {
     const list = `${label} exports a list of configs, so`;
@@ -633,6 +650,7 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
       config: values.config,
       keep,
       isBundling: values.bundle === true,
+      isScanning: values["no-scan"] !== true,
     };
   }
   if (count("pages") > 0) {
@@ -669,6 +687,7 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
     shouldMinify: !values["no-minify"],
     isWatching: values.watch === true,
     isBundling: values.bundle === true,
+    isScanning: values["no-scan"] !== true,
   };
 }
 
@@ -685,6 +704,7 @@ const OPTIONS = {
   config: { type: "string" },
   report: { type: "string" },
   bundle: { type: "boolean" },
+  "no-scan": { type: "boolean" },
   "no-minify": { type: "boolean" },
   watch: { type: "boolean" },
   help: { type: "boolean" },
@@ -753,16 +773,22 @@ export interface BuildFile {
 
 /** What `build()` takes besides the configuration. */
 export interface BuildOptions {
-  /** Files to read for classes, as paths or globs, added to the configuration's `content`. */
+  /**
+   * Files to read for classes, as paths or globs, added to the configuration's `content`, besides
+   * the files under `cwd`, which are read unless the configuration sets `scan: false`.
+   */
   readonly content?: readonly string[];
   /**
-   * Files held in memory, read for classes beside `content`. Each `path`, relative to `cwd`, picks
-   * how its `text` is read, as a file's extension does. With files, `content` may be left out.
+   * Files held in memory, read for classes beside `content` and the files under `cwd`. Each `path`,
+   * relative to `cwd`, picks how its `text` is read, as a file's extension does; a file on disk at
+   * the same path is read from here instead. With `scan: false`, these and `content` are all it
+   * reads, and one of the two is required.
    */
   readonly files?: readonly BuildFile[];
   /**
-   * The folder `content`, `files`, and `output` are relative to, with the configuration's
-   * `content`, `output`, and each path in its `stylesheets`. A `css(file)` source still reads its
+   * The folder whose files are read, unless the configuration sets `scan: false`, and that
+   * `content`, `files`, and `output` are relative to, with the configuration's `content`, `output`,
+   * and each path in its `stylesheets`. A `css(file)` source still reads its
    * file from the working directory. Defaults to the working directory.
    */
   readonly cwd?: string;
@@ -808,7 +834,9 @@ export interface BuildResult {
  * returns it rather than writing it, with what it removed: the head comment `/*! frisket *\/`, then
  * each preset's CSS, then each stylesheet's, in the configuration's order, a listed stylesheet or
  * preset another imports written where that import was. It writes no file, the report included.
- * It fails as the command does, on a `content` entry that matches no file or a file it cannot read.
+ * It reads the files under `options.cwd` as the command does, then `content` and `files` beside
+ * them, or, with `scan: false`, those two alone, and fails when neither is given. It fails as the
+ * command does, on a `content` entry that matches no file or a file it cannot read.
  *
  * It reads the configuration as the command run from `options.cwd` does: each path in `stylesheets`
  * and `content` from there, and, without `options.output`, the configuration's `output`, so a
@@ -831,13 +859,22 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
 
   const given = checkOutput(options.output ?? checked.output?.trim());
   const output = given === undefined ? undefined : path.resolve(cwd, given);
+  const entries = [...(checked.content ?? []), ...(options.content ?? [])];
+  const files = checkFiles(options.files ?? []);
+
+  if (checked.scan === false && entries.length === 0 && files.length === 0) {
+    throw new Error(
+      'build(): scan is false, so only content and files are read, and neither is given; pass them, as in build(config, { content: ["src/**/*.html"] }).',
+    );
+  }
 
   const { css, report, notices } = await buildCss(checked, {
-    entries: [...(checked.content ?? []), ...(options.content ?? [])],
-    files: checkFiles(options.files ?? []).map((file) => ({ file: path.resolve(cwd, file.path), text: file.text })),
+    entries,
+    files: files.map((file) => ({ file: path.resolve(cwd, file.path), text: file.text })),
     cwd,
     output: output === undefined ? undefined : resolvedOutput(output),
     given,
+    walk: walkOf(checked, undefined),
     shouldMinify: options.minify ?? true,
     isReporting: true,
     nodeVersion: process.versions.node,
@@ -1132,8 +1169,8 @@ interface ScanOptions {
   output: string | undefined;
   /** The output as given, for messages. */
   given: string | undefined;
-  /** How the command reads the project when no entry names a file to read; `build()` reads none. */
-  walk?: Walk;
+  /** How the project is read besides the entries, or nothing when `scan` is `false`. */
+  walk: Walk | undefined;
   nodeVersion: string;
 }
 
@@ -1144,8 +1181,8 @@ interface Walk {
   readonly isMentioning: boolean;
 }
 
-function walkOf(config: CheckedConfig, report: string | undefined): Walk {
-  return { report, isMentioning: kindsOf(config.dropUnreferenced).size > 0 };
+function walkOf(config: CheckedConfig, report: string | undefined): Walk | undefined {
+  return config.scan === false ? undefined : { report, isMentioning: kindsOf(config.dropUnreferenced).size > 0 };
 }
 
 function reportOf(options: CommandOptions, config: CheckedConfig, cwd: string): string | undefined {
@@ -1155,7 +1192,7 @@ function reportOf(options: CommandOptions, config: CheckedConfig, cwd: string): 
 }
 
 /* The shared scan's options for files on disk: the content entries, read one
-   file at a time, then the files held in memory. */
+   file at a time, then the project's other files, then the files held in memory. */
 function fromDisk(options: ScanOptions): CoreScanOptions {
   const { entries, files, read, reads, cwd, output, given, walk } = options;
 
@@ -1169,12 +1206,17 @@ function fromDisk(options: ScanOptions): CoreScanOptions {
       }
 
       // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.
-      const { include, exclude } = splitContent(entries);
-      const isEmpty = include.length === 0 && files.length === 0;
-
-      if ((isEmpty && walk === undefined) || entries.some((entry) => entry.trim() === "")) {
+      if (entries.some((entry) => entry.trim() === "")) {
         throw new Error(
           'missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
+        );
+      }
+
+      const { include, exclude } = splitContent(entries);
+
+      if (walk === undefined && include.length === 0 && files.length === 0) {
+        throw new Error(
+          'scan is off, so only content is read, and nothing names a file; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
         );
       }
       assertNoFolder(exclude, cwd);
@@ -1182,9 +1224,7 @@ function fromDisk(options: ScanOptions): CoreScanOptions {
       // Stamped only for a watch, which reuses what a file showed while its stamp holds.
       const startedAt = reads === undefined ? undefined : Date.now();
 
-      return isEmpty && walk !== undefined
-        ? walkedContent({ cwd, exclude, written: [output, walk.report], isMentioning: walk.isMentioning, startedAt })
-        : contentOf({ include, exclude }, files, { cwd, output, given, startedAt });
+      return contentOf({ include, exclude }, files, { cwd, output, given, startedAt }, walk);
     },
   };
 }
@@ -1243,7 +1283,7 @@ function isFile(file: string): boolean {
   }
 }
 
-/* The project's files as the plugins read them, when no entry names any:
+/* The project's files as the plugins read them, unless `scan` is `false`:
    every file under the working directory but what `.gitignore` leaves out,
    `node_modules`, `.git`, stylesheets, which are read only for what they
    mention, binaries, a `!` entry's files, and what the build writes. */
@@ -1609,13 +1649,42 @@ function kindOf(stats: { isDirectory(): boolean; isFIFO(): boolean; isSocket(): 
    case Windows ignores. A wildcard stays out of `node_modules` unless the
    entry names it: a dependency's demo page would keep classes no template
    uses. */
-/* The files held in memory after the content's, which is read one file at a time. */
+/* The files the content names, read one file at a time, then the project's
+   other files, then the files held in memory. Each file is read once: one held
+   in memory in place of the same file on disk, one the content names as named. */
 function* contentOf(
   entries: ContentEntries,
   files: readonly { file: string; text: string }[],
   read: ContentRead,
+  walk: Walk | undefined,
 ): Generator<Content | FileContent, void, undefined> {
-  yield* readContent(entries, read);
+  const { cwd, output, startedAt } = read;
+  const named = namedFiles(entries, read);
+  const realOf = (file: string) => realPathOf(path.resolve(cwd, file));
+  const held = new Set(files.map(({ file }) => realOf(file)));
+
+  // One file at a time, each named, so its language picks its reader.
+  for (const file of named) {
+    if (!held.has(realOf(file))) {
+      yield onDisk(file, startedAt, () => readText(path.resolve(cwd, file), { skipMissing: true }));
+    }
+  }
+  if (walk !== undefined) {
+    const given = new Set([...held, ...named.map(realOf)]);
+    const walked = walkedContent({
+      cwd,
+      exclude: entries.exclude,
+      written: [output, walk.report],
+      isMentioning: walk.isMentioning,
+      startedAt,
+    });
+
+    for (const content of walked) {
+      if (!given.has(content.file)) {
+        yield content;
+      }
+    }
+  }
   yield* files;
 }
 
@@ -1627,10 +1696,7 @@ interface ContentRead {
   readonly startedAt: number | undefined;
 }
 
-function* readContent(
-  { include, exclude }: ContentEntries,
-  { cwd, output, given, startedAt }: ContentRead,
-): Generator<FileContent, void, undefined> {
+function namedFiles({ include, exclude }: ContentEntries, { cwd, output, given }: ContentRead): string[] {
   const files = new Set<string>();
 
   for (const entry of include) {
@@ -1665,10 +1731,7 @@ function* readContent(
     }
   }
 
-  // One file at a time, each named, so its language picks its reader.
-  for (const file of files) {
-    yield onDisk(file, startedAt, () => readText(path.resolve(cwd, file), { skipMissing: true }));
-  }
+  return [...files];
 }
 
 function assertNodeVersion(nodeVersion: string): void {

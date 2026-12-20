@@ -77,8 +77,19 @@ export interface Config {
    * the import is.
    */
   readonly presets?: readonly Source[];
-  /** Files to read for classes, as paths or globs. */
+  /**
+   * Files to read for classes, as paths or globs, besides the project's own files, which are read
+   * unless `scan` is `false`. An entry that starts with `!` leaves out the files it matches, the
+   * project's own included.
+   */
   readonly content?: readonly string[];
+  /**
+   * Whether to read the project's own files for classes: every file under the folder the command
+   * or `build()` runs from, or under Vite's root, but what `.gitignore` leaves out, `node_modules`,
+   * and binary files. `false` reads only the files `content` names, which must then name some.
+   * `frisket/browser` refuses it, since it reads only the files it is given. Defaults to `true`.
+   */
+  readonly scan?: boolean;
   /**
    * What to treat as found though no file shows it, each entry one element, class, id, or
    * attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`,
@@ -119,8 +130,8 @@ export interface Config {
   readonly output?: string;
   /**
    * Whether `frisket build` writes each file an `@import` it keeps reaches, a stylesheet or a
-   * package's, in the import's place, so the output imports nothing. A file `sources` does not
-   * list is written whole. `--bundle` turns it on too. The plugins ignore it, since Vite and a
+   * package's, in the import's place, so the output imports nothing. A file neither `stylesheets`
+   * nor `presets` lists is written whole. `--bundle` turns it on too. The plugins ignore it, since Vite and a
    * PostCSS pipeline bundle on their own. Defaults to `false`.
    */
   readonly bundle?: boolean;

@@ -799,6 +799,7 @@ const CONFIG_KEYS: Readonly<Record<keyof Config, true>> = {
   stylesheets: true,
   presets: true,
   content: true,
+  scan: true,
   keep: true,
   languages: true,
   dropUnreferenced: true,
@@ -963,6 +964,7 @@ export function checkConfig(
     dropUnreferenced,
     report,
     bundle,
+    scan,
   } = config as {
     stylesheets?: unknown;
     presets?: unknown;
@@ -974,6 +976,7 @@ export function checkConfig(
     dropUnreferenced?: unknown;
     report?: unknown;
     bundle?: unknown;
+    scan?: unknown;
   };
 
   for (const [key, list] of [
@@ -1045,6 +1048,9 @@ export function checkConfig(
     throw new Error(
       `${label}: bundle is not true or false; write bundle: true to write each stylesheet an @import reaches in its place.`,
     );
+  }
+  if (scan !== undefined && typeof scan !== "boolean") {
+    throw new Error(`${label}: scan is not true or false; write scan: false to read only the files content names.`);
   }
   // `-` would name a file `-`, as `--output -` would, so it is refused the same way.
   if (output !== undefined && (typeof output !== "string" || output.trim() === "" || output.trim() === "-")) {

@@ -141,6 +141,31 @@ describe("frisket/postcss: an import a source replaces", () => {
   });
 });
 
+describe("frisket/postcss: scan", () => {
+  it("reads the project's files and content's together by default", async () => {
+    await writeFiles({ "index.html": '<p class="btn">', "shared/page.html": '<p class="card">' });
+    await writeFile(path.join(project, ".gitignore"), "shared/\n");
+
+    const { css } = await run(`@import "fixture-kit";`, { presets: [kit()], content: ["shared/*.html"] });
+
+    expect(css).toBe(".btn{color:red}.card{color:blue}");
+  });
+
+  it("with scan: false, reads only the files content names", async () => {
+    await writeFiles({ "index.html": '<p class="btn">', "shared/page.html": '<p class="card">' });
+
+    const { css } = await run(`@import "fixture-kit";`, { presets: [kit()], content: ["shared/*.html"], scan: false });
+
+    expect(css).toBe(".card{color:blue}");
+  });
+
+  it("with scan: false and no content, fails naming content", async () => {
+    await expect(run(`@import "fixture-kit";`, { presets: [kit()], scan: false })).rejects.toThrow(
+      'frisket/postcss: the configuration: scan is false, so only content is read, and it names no file; list the files to read, as in content: ["src/**/*.html"], or remove scan: false.',
+    );
+  });
+});
+
 describe("frisket/postcss: a plain stylesheet", () => {
   const WIDGETS = ".widget{color:red}.gadget{color:blue}";
 

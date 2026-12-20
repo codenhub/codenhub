@@ -39,7 +39,7 @@ describe("frisket/browser", () => {
     const options = { files: [page('<b class="btn card">')] };
     const { css: trimmed } = await build({ stylesheets: [css("widgets.css", { text: stylesheet })] }, options);
     const { css: expected } = await nodeBuild(
-      { stylesheets: [nodeCss("widgets.css", { text: stylesheet })] },
+      { scan: false, stylesheets: [nodeCss("widgets.css", { text: stylesheet })] },
       { ...options, minify: false },
     );
 
@@ -182,7 +182,15 @@ describe("frisket/browser", () => {
       build({ stylesheets: [css("a.css", { text: ".a{}" })], bundle: true }, { files: [page("")] }),
     ).rejects.toThrow(
       new TypeError(
-        "build(): bundle in the config reads the files the stylesheets import, which the browser cannot; list each as a source, as css(file, { text }).",
+        "build(): bundle in the config reads the files the stylesheets import, which the browser cannot; list each in stylesheets, as css(file, { text }).",
+      ),
+    );
+  });
+
+  it.each([true, false])("refuses a config that holds scan: %s, since it reads only the files given", async (scan) => {
+    await expect(build({ stylesheets: [css("a.css", { text: ".a{}" })], scan }, { files: [page("")] })).rejects.toThrow(
+      new TypeError(
+        "build(): scan in the config reads the project's files, which the browser cannot; leave it out, and pass the files' text as files.",
       ),
     );
   });

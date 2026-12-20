@@ -113,9 +113,14 @@ export async function build(config: Config, options: BuildOptions): Promise<Buil
       "build(): content in the config names files to read, which the browser cannot; pass their text as files.",
     );
   }
+  if (checked.scan !== undefined) {
+    throw new TypeError(
+      "build(): scan in the config reads the project's files, which the browser cannot; leave it out, and pass the files' text as files.",
+    );
+  }
   if (checked.bundle === true) {
     throw new TypeError(
-      "build(): bundle in the config reads the files the stylesheets import, which the browser cannot; list each as a source, as css(file, { text }).",
+      "build(): bundle in the config reads the files the stylesheets import, which the browser cannot; list each in stylesheets, as css(file, { text }).",
     );
   }
   if (files === undefined) {

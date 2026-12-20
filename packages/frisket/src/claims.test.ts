@@ -180,7 +180,13 @@ describe("a configuration's keys", () => {
 
   it("fails on a key no known key is close to, naming the keys there are", () => {
     expect(() => check({ minify: false })).toThrow(
-      'frisket.config.mjs: unknown key "minify"; a config holds stylesheets, presets, content, keep, languages, dropUnreferenced, report, output, bundle, and pages.',
+      'frisket.config.mjs: unknown key "minify"; a config holds stylesheets, presets, content, scan, keep, languages, dropUnreferenced, report, output, bundle, and pages.',
+    );
+  });
+
+  it("fails on a scan that is not true or false", () => {
+    expect(() => check({ scan: "no" })).toThrow(
+      "frisket.config.mjs: scan is not true or false; write scan: false to read only the files content names.",
     );
   });
 
@@ -194,6 +200,7 @@ describe("a configuration's keys", () => {
     expect(() =>
       check({
         content: ["src/**/*.html"],
+        scan: false,
         keep: [".show"],
         languages: { ".tpl": "HTML" },
         dropUnreferenced: true,

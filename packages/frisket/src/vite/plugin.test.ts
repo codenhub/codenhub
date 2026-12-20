@@ -1231,6 +1231,21 @@ describe("frisket/vite: content", () => {
     expect(hasRuleFor((await build([kit()], {}, ["generated/classes.txt"])).css, "alert")).toBe(true);
   });
 
+  it("with scan: false, reads only the files content names", async () => {
+    await writeFiles({ ...BUTTON_PAGE, "notes/alert.txt": "alert\n" });
+    await vite.build({
+      root: project,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [frisket({ presets: [kit()], content: ["notes/*.txt"], scan: false })],
+    });
+
+    const css = await readCss(path.join(project, "dist"));
+
+    expect(hasRuleFor(css, "alert")).toBe(true);
+    expect(hasRuleFor(css, "btn")).toBe(false);
+  });
+
   it("fails naming an entry that matches no file, and the root it was read from", async () => {
     await writeFiles(BUTTON_PAGE);
 
@@ -3644,6 +3659,11 @@ describe("frisket/vite: the configuration", () => {
       "preset 1, fixture-kit, has no delivery",
     ],
     ["an empty content entry", { presets: [kit()], content: [" "] }, "content holds an empty entry"],
+    [
+      "scan: false and no content",
+      { presets: [kit()], scan: false, content: ["!**/*.test.*"] },
+      "scan is false, so only content is read, and it names no file",
+    ],
     [
       "a keep entry that is a whole selector",
       { presets: [kit()], keep: [".card .title"] },

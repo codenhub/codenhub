@@ -88,7 +88,7 @@ export interface ViteOptions {
  */
 export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   const options_ = readOptions(LABEL, config ?? configFile());
-  const { content, keep, languages, dropUnreferenced, report } = options_;
+  const { content, isScanning, keep, languages, dropUnreferenced, report } = options_;
   let { sources } = options_;
   // With no stylesheets or presets, the project's own stylesheets, listed once the root is known.
   const isUnsourced = sources.length === 0;
@@ -387,6 +387,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
             realPathOrSelf,
           ),
           content,
+          isScanning,
           keep,
           claims: engine.claims,
           walked,

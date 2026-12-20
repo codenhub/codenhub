@@ -39,6 +39,8 @@ export interface ScanOptions {
   skip: readonly string[];
   // The `content` option: files read whatever the walk leaves out, and the `!` entries, files never read.
   content: readonly string[];
+  // Whether the walk reads the project's files besides content's, which `scan: false` turns off.
+  isScanning: boolean;
   // The sources, which claim the words worth keeping and tell a copy of their own files.
   claims: Claims;
   // What the `keep` option shows, as found whatever the files show.
@@ -173,7 +175,11 @@ export class ProjectScan {
   async change(file: string, event: FileEvent): Promise<boolean> {
     const { root } = this.#options;
 
-    if (path.basename(file) === ".gitignore" && (isInside(root, file) || ignoreFilesAbove(root).includes(file))) {
+    if (
+      this.#options.isScanning &&
+      path.basename(file) === ".gitignore" &&
+      (isInside(root, file) || ignoreFilesAbove(root).includes(file))
+    ) {
       await waitUntilWritten(file);
 
       return this.scanAll({ isStartup: false });
@@ -192,7 +198,11 @@ export class ProjectScan {
 
       return this.#record(file, await this.#read(file, true));
     }
-    if (!this.#isRead(file) || !isWalkedOrFail(this.#options.label, { root, skip: this.#skip }, file)) {
+    if (
+      !this.#options.isScanning ||
+      !this.#isRead(file) ||
+      !isWalkedOrFail(this.#options.label, { root, skip: this.#skip }, file)
+    ) {
       return false;
     }
     await waitUntilWritten(file);
@@ -251,9 +261,14 @@ export class ProjectScan {
     return this.#options.keep.inside;
   }
 
-  // The files read, which a build in watch mode watches, each `.gitignore` above the root included.
+  // The files read, which a build in watch mode watches, each `.gitignore` above the root included when the walk reads them.
   files(): string[] {
-    return [...this.#byFile.keys(), ...ignoreFilesAbove(this.#options.root).filter((file) => fs.existsSync(file))];
+    const { root, isScanning } = this.#options;
+
+    return [
+      ...this.#byFile.keys(),
+      ...(isScanning ? ignoreFilesAbove(root).filter((file) => fs.existsSync(file)) : []),
+    ];
   }
 
   // Whether a `content` entry names the file created, resolved again since a glob may now match it.
@@ -409,9 +424,12 @@ export class ProjectScan {
      as a plugin configured after this one can move an output folder. */
   #walk(): Iterable<string> {
     const walked = this.#walked;
-    const { root } = this.#options;
+    const { root, isScanning } = this.#options;
 
     this.#walked = undefined;
+    if (!isScanning) {
+      return [];
+    }
 
     return walked?.root === root &&
       walked.skip.size === this.#skip.size &&

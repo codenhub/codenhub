@@ -106,6 +106,7 @@ export const frisket = (config?: Config): Plugin => {
           viteRoot: cwd,
           skip: [],
           content: setup.content,
+          isScanning: setup.isScanning,
           keep: setup.keep,
           claims: setup.engine.claims,
           walked: setup.walked,
@@ -700,6 +701,7 @@ async function loadSetup(): Promise<Setup> {
 interface Setup {
   sources: readonly Source[];
   content: readonly string[];
+  isScanning: boolean;
   keep: ReturnType<typeof readOptions>["keep"];
   report: string | undefined;
   engine: Engine;
@@ -712,7 +714,15 @@ interface Setup {
 }
 
 function setupOf(config: Config): Setup {
-  const { sources: given, content, keep, languages, dropUnreferenced: kinds, report } = readOptions(LABEL, config);
+  const {
+    sources: given,
+    content,
+    isScanning,
+    keep,
+    languages,
+    dropUnreferenced: kinds,
+    report,
+  } = readOptions(LABEL, config);
   const isUnsourced = given.length === 0;
   // Listed once, as the plugin starts: a stylesheet added later ships whole until it starts again.
   const { sources, walked } = isUnsourced
@@ -722,6 +732,7 @@ function setupOf(config: Config): Setup {
   return {
     sources,
     content,
+    isScanning,
     keep,
     report,
     engine: new Engine({ sources, keep, kinds, languages, host: NODE_HOST }),
