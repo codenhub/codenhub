@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-16
+last_updated: 2026-12-20
 scope: Internal engine architecture, invariants, and implementation design for @codenhub/toaster.
 ---
 
@@ -103,13 +103,13 @@ The two entries share helpers (ids, `layer-host.ts`) but neither imports the oth
 ### 8. Option Semantics
 
 - **`undefined` resets**: an option passed as `undefined`, to `createToaster()` or `configure()`, takes its default, the same as leaving it out of the constructor. `configure()` applies the reset to the stacks already showing too, so `configure({ margin: undefined })` clears their margin.
-  - **Why**: `configure({ position: undefined })` already reset `position`, while `margin` and `maxVisible` given as `undefined` changed new toasts but left the showing stacks as they were, so one call left the page in two states. Conditional code such as `configure({ margin: compact ? "8px" : undefined })` expects the reset.
-  - **Rejected**: treating `undefined` as "leave unchanged", which would make `position: undefined` stop resetting and would need a separate way to clear an option.
+  - **Why**: conditional code such as `configure({ margin: compact ? "8px" : undefined })` expects the reset, and a reset that reached new toasts but not the showing stacks would leave the page in two states after one call.
+  - **Rejected**: treating `undefined` as "leave unchanged", which would need a separate way to clear an option.
 - **Duration limit**: every `duration` must be a number from 0 to 2147483647 milliseconds (about 24.8 days), or the call throws.
   - **Why**: browsers store a `setTimeout` delay as a signed 32-bit integer and fire a longer one at once, so `duration: 3_000_000_000` would close the toast immediately in Chromium and Firefox.
   - **Rejected**: clamping to the limit, which silently changes a value instead of reporting it; `autoDismiss: false` already means "never".
 - **Leaving the loading state**: when an `update()` turns a loading toast into another kind, its `autoDismiss` and `duration` fall back to the kind it became: a semantic type takes the instance's `semantic` defaults, then the instance-wide ones; `"default"` takes the instance-wide ones. A value given in the same `update()` wins. `toast.promise()` goes through the same path.
-  - **Why**: the loading toast has no timer of its own, and forcing `autoDismiss: true` with the instance `duration` ignored `createToaster({ autoDismiss: false })` and `semantic.duration`, which the same toast shown with `toast.success()` respects.
+  - **Why**: the loading toast has no timer of its own, so the toast it becomes must behave like the same kind shown directly: `toast.success()` respects `createToaster({ autoDismiss: false })` and `semantic.duration`, and so does a loading toast updated to `"success"`.
 - **Promise outcome options**: `success` and `error` take `ToastOptions` without `position`, `margin`, `role`, and `type`.
-  - **Why**: the result is the loading toast updated in place, so it keeps its stack, and the outcome sets its type and role. Those four options were accepted and silently ignored.
+  - **Why**: the result is the loading toast updated in place, so it keeps its stack, and the outcome sets its type and role; accepting those four options would mean ignoring them silently.
   - **Rejected**: honoring `position` and `margin` by moving the toast to another stack mid-flight, which no consumer asked for and which `update()` does not support either.
