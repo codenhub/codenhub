@@ -255,10 +255,10 @@ async function walkFrom(root: string, path: string, seen: Set<string>, imports: 
     return;
   }
   seen.add(path);
-  // Type-only statements are dropped before the graph is walked, in both
-  // directions: the package they name does not ship, and neither does a local
-  // file that nothing but a type-only import reaches.
-  const source = stripTypeOnlyStatements(await readFile(join(root, path), "utf8").catch(() => ""));
+  // Comments and type-only statements are dropped before the graph is walked, in
+  // both directions: the package they name does not ship, and neither does a
+  // local file that nothing but a comment or a type-only import reaches.
+  const source = stripTypeOnlyStatements(stripComments(await readFile(join(root, path), "utf8").catch(() => "")));
   const relativeSpecifiers: string[] = [];
   for (const specifier of readSpecifiers(source)) {
     if (specifier.startsWith(".")) {
