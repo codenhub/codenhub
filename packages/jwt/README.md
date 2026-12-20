@@ -59,50 +59,6 @@ const result = await createVerifier({ keys: createKeySet([publicKey]) })(token);
 
 Times in claims are seconds since the Unix epoch. `sign` adds only the claims you ask for, such as `iat` with `issuedAt: true` and `exp` with `expiresIn: 300`. A verifier requires `exp` unless `maxAge` is set, and refuses a token that names an audience when you named none.
 
-## What hostile input gets
-
-Each line runs against the built package with the result its comment states:
-
-```ts
-import { createKeySet, createRemoteKeySet, createVerifier, exportPublicJwk, generateKeyPair, generateSecretKey, sign } from "@codenhub/jwt";
-
-const { privateKey, publicKey } = await generateKeyPair({ alg: "RS256" });
-const verify = createVerifier({ keys: createKeySet([publicKey]) });
-const part = (json: string) => btoa(json).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-
-// `alg: none`, in any casing, is not an algorithm.
-await verify(`${part('{"alg":"none"}')}.${part('{"sub":"admin"}')}.AAAA`); // code "unsupported_alg"
-
-// An HMAC token is never checked with an RSA public key as its secret.
-await verify(await sign({ payload: { sub: "admin" }, key: await generateSecretKey({ alg: "HS256" }) })); // code "no_matching_key"
-
-// A header that names a member twice is refused, where JSON.parse would keep the last one.
-await verify(`${part('{"alg":"RS256","alg":"none"}')}.${part("{}")}.AAAA`); // code "duplicate_key"
-
-// A 10 MB token is refused before any of it is decoded.
-await verify("a".repeat(10_000_000)); // code "too_large", params { limit: "length", maximum: 8192 }
-
-// Claims are not read from a token whose signature fails, and the failure holds none of them.
-const [header, , signature] = (await sign({ payload: { sub: "user-1" }, key: privateKey })).split(".");
-const forged = await verify(`${header}.${part('{"sub":"admin"}')}.${signature}`); // code "bad_signature"
-JSON.stringify(forged).includes("admin"); // false
-
-// A thousand tokens with invented `kid`s cost the issuer one JWKS request, not a thousand.
-let fetches = 0;
-const remote = createRemoteKeySet({
-  url: "https://issuer.example/jwks.json",
-  fetch: async () => {
-    fetches += 1;
-    return Response.json({ keys: [{ ...(await exportPublicJwk(publicKey)), kid: "real" }] });
-  },
-});
-const viaRemote = createVerifier({ keys: remote });
-for (let index = 0; index < 1000; index += 1) {
-  await viaRemote(`${part(`{"alg":"RS256","kid":"invented-${index}"}`)}.${part("{}")}.AAAA`); // code "unknown_kid"
-}
-fetches; // 1
-```
-
 ## Documentation
 
 - [Documentation overview](docs/index.md)
@@ -124,6 +80,7 @@ fetches; // 1
 
 ## Notes
 
+- **Hostile input gets an issue code, never a crash.** `alg: none` in any casing, an HMAC token against an RSA public key, a header that names a member twice, a 10 MB token, and a forged signature are each refused with their own code, and a thousand tokens with invented `kid`s cost the issuer one JWKS request, not a thousand. [The order checks run in](docs/verifying.md#the-order-checks-run-in) and [Issues](docs/errors.md) have every case.
 - **Choosing it over `jose`.** [`jose`](https://github.com/panva/jose) implements the same standards, covers all of JOSE, and has years of scrutiny and wide use; this package is checked against it, and tokens signed by either verify with the other. Choose this one for failures returned as results with issue codes, as the other `@codenhub` packages return them, and for stricter defaults, such as a required `exp` and audience and refused unknown options. Otherwise `jose` is the safer default.
 - **Only compact JWS.** No encrypted tokens (JWE), no JWS JSON serialization, no unencoded payloads (`b64`), and no `crit` header extensions; tokens using them are rejected.
 - **Claim checks are generic.** Issuer, audience, `typ`, times, maximum age and required claims are checked here. Protocol rules such as OpenID Connect's `nonce` or `azp` are left to the code above; `tokenHash` computes the `at_hash` and `c_hash` it compares.
