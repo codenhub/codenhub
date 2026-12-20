@@ -262,6 +262,10 @@ export interface MarkupSyntax {
   readonly componentStart: RegExp | undefined;
   /** The characters its code starts with, so a reader tries no code anywhere else. */
   readonly firsts: ReadonlySet<string>;
+  /** Each character a tag, a comment, code, or a script expression starts with, so a reader skips the text between. */
+  readonly stops: RegExp;
+  /** Each character its code starts with, or nothing when it writes none. */
+  readonly codeStarts: RegExp | undefined;
 }
 
 function syntax(
@@ -269,7 +273,23 @@ function syntax(
   scriptBraces: boolean,
   componentStart = scriptBraces ? /^[A-Z]/ : undefined,
 ): MarkupSyntax {
-  return { code, scriptBraces, componentStart, firsts: new Set(code.map((each) => each.first)) };
+  const firsts = new Set(code.map((each) => each.first));
+
+  return {
+    code,
+    scriptBraces,
+    componentStart,
+    firsts,
+    stops: anyOf(["<", ...(scriptBraces ? ["{"] : []), ...firsts]),
+    codeStarts: firsts.size === 0 ? undefined : anyOf([...firsts]),
+  };
+}
+
+// A search for any of `characters`, each one code unit, as a reader compares `text[i]`.
+function anyOf(characters: readonly string[]): RegExp {
+  const units = characters.map((character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+  return new RegExp(`[${units.join("")}]`, "g");
 }
 
 const TEMPLATE = syntax(TEMPLATE_CODE, false);
@@ -643,6 +663,15 @@ function readMarkup(text: string, reading: Reading, syntax: MarkupSyntax, script
   }
 
   while (i < text.length) {
+    // Each branch reads from a stop, so the text up to the next is skipped at once.
+    syntax.stops.lastIndex = i;
+
+    const stop = syntax.stops.exec(text);
+
+    if (stop === null) {
+      return;
+    }
+    i = stop.index;
     if (text.startsWith("<!--", i)) {
       i = endOf(text, "-->", i + 4);
       continue;
@@ -845,7 +874,7 @@ function endOfValue(text: string, start: number, syntax: MarkupSyntax): number {
 // The index past the quoted text at `start`, stepping over template code inside it.
 function endOfQuoted(text: string, start: number, syntax: MarkupSyntax): number {
   const quote = text[start]!;
-  const firsts = syntax.firsts;
+  const { codeStarts } = syntax;
   let i = start + 1;
 
   for (;;) {
@@ -855,10 +884,20 @@ function endOfQuoted(text: string, start: number, syntax: MarkupSyntax): number 
       return text.length;
     }
 
+    // Searched in the quoted text alone, so a file of many values is not searched to its end for each.
+    const inside = text.slice(i, close);
     let code;
 
-    for (let at = i; at < close && code === undefined; at++) {
-      code = firsts.has(text[at]!) ? codeAt(text, at, syntax) : undefined;
+    for (let at = 0; codeStarts !== undefined && code === undefined; at += 1) {
+      codeStarts.lastIndex = at;
+
+      const start = codeStarts.exec(inside);
+
+      if (start === null) {
+        break;
+      }
+      at = start.index;
+      code = codeAt(text, i + at, syntax);
     }
     if (code === undefined) {
       return close + 1;

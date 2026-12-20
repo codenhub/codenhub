@@ -236,7 +236,6 @@ export class Claims {
 
     const reading = await readWith(this.#languages, file, text);
     const names = new Set<string>();
-    const tokens = new Set<string>();
 
     for (const element of reading.elements) {
       names.add(`<${element}`);
@@ -251,11 +250,8 @@ export class Claims {
     if (this.isMentioning && !this.isOwnFile(file)) {
       mentionsIn(text, names);
     }
-    for (const classText of reading.classText) {
-      for (const token of tokensOf(classText)) {
-        tokens.add(token);
-      }
-    }
+    // Split once, as a space never joins two runs: a file holds many short runs of class-role text.
+    const tokens = new Set(tokensOf(reading.classText.join(" ")));
 
     return { tokens, names, prefixes: reading.prefixes, imports: this.#readImports(file, text) };
   }
