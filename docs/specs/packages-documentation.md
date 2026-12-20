@@ -153,11 +153,11 @@ Public docs MUST read as a guided path through the package, not a collection of 
 - Each page MUST open by saying what it covers and why a consumer would want it, and MUST end by pointing to the next page on the path, or to the pages a reader commonly needs next.
 - Each page SHOULD move from the common case to the edge cases: the smallest working example first, then realistic use, then limits, failures, and workarounds.
 
-[Documents that teach](../guidelines/documentation.md#documents-that-teach) and `docs/guidelines/public-docs-writing.md` describe how to build it.
+[Documents that teach](../guidelines/writing.md#documents-that-teach) describes how to build it.
 
 ### Tone
 
-Public docs SHOULD have a playful voice while staying serious about the package, because a distinctive voice makes a package memorable; [Voice](../guidelines/documentation.md#voice) and `docs/guidelines/public-docs-writing.md` describe it. Humor MUST NOT replace precision and MUST NOT appear in warnings, security notes, or code meant to be copied, or be aimed at the reader. Marketing copy that does not help usage stays out, as in the README (`docs/specs/packages-readme.md`).
+Public docs SHOULD have a playful voice while staying serious about the package, because a distinctive voice makes a package memorable; [Voice](../guidelines/writing.md#voice) describes it. Humor MUST NOT replace precision and MUST NOT appear in warnings, security notes, or code meant to be copied, or be aimed at the reader. Marketing copy that does not help usage stays out, as in the README (`docs/specs/packages-readme.md`).
 
 Rejected: tone as a MAY, because an optional voice is rarely used and the docs then read like forms.
 

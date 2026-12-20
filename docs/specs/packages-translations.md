@@ -86,7 +86,7 @@ What is not translated:
 
 ## Translated documents
 
-A translated public document follows the same rules as its English counterpart: the frontmatter schema, exactly one H1, and the writing guidance in `docs/guidelines/public-docs-writing.md`. Its `title`, `description`, and `group` are translated. Its `order` and `curated` MUST match the English document's, so a locale cannot reorder or reshape what the English publishes. Its headings MUST match the English document's in number and level, in the same order, so each section has one counterpart in every language (see "Section links").
+A translated public document follows the same rules as its English counterpart: the frontmatter schema, exactly one H1, and the writing guidance in `docs/guidelines/writing.md`. Its `title`, `description`, and `group` are translated. Its `order` and `curated` MUST match the English document's, so a locale cannot reorder or reshape what the English publishes. Its headings MUST match the English document's in number and level, in the same order, so each section has one counterpart in every language (see "Section links").
 
 Its frontmatter also MUST carry `source`, a field valid only on a document under `docs/<locale>/`:
 

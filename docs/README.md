@@ -20,20 +20,20 @@ Documentation for one package or one app lives with it, in its README and its ow
 
 ## Guidelines
 
-| Document                                     | Contains                                                                                                                 |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| [Code](guidelines/code.md)                   | Naming, design, errors, inputs and state, testing practices, and documentation in code.                                  |
-| [Stack](guidelines/stack.md)                 | The conventions of the project's languages and the tools that check them.                                                |
-| [Documentation](guidelines/documentation.md) | Metadata, prompts, status and authority, recording decisions, exceptions, document roles, layout, and the writing voice. |
-| [Security](guidelines/security.md)           | Secrets, untrusted input, what stays out of logs, and reviewing a change.                                                |
-| [Accessibility](guidelines/accessibility.md) | The contrast pairs a package must meet, recorded exceptions, what is exempt, and what a contrast finding must show.      |
+| Document                                     | Contains                                                                                                                      |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| [Code](guidelines/code.md)                   | Naming, design, errors, inputs and state, testing practices, and documentation in code.                                       |
+| [Stack](guidelines/stack.md)                 | The conventions of the project's languages and the tools that check them.                                                     |
+| [Documentation](guidelines/documentation.md) | Metadata, prompts, status and authority, recording decisions, exceptions, document roles, layout, and terse contributor text. |
+| [Writing](guidelines/writing.md)             | Text for users, documents that teach, public package docs, and the voice.                                                     |
+| [Security](guidelines/security.md)           | Secrets, untrusted input, what stays out of logs, and reviewing a change.                                                     |
+| [Accessibility](guidelines/accessibility.md) | The contrast pairs a package must meet, recorded exceptions, what is exempt, and what a contrast finding must show.           |
 
-| Document                                                 | Contains                                                                                                                |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| [Brand](guidelines/brand.md)                             | Where Coden's brand is published, and how this repository names and presents its packages.                              |
-| [Package naming](guidelines/package-naming.md)           | The branding test, naming vocabulary, title presentation, and each package's display name.                              |
-| [Public docs writing](guidelines/public-docs-writing.md) | What a public package doc adds to the documentation guidelines' writing voice.                                          |
-| [Website](guidelines/website.md)                         | The standards the public sites follow: stack, pages, languages, generated files, headers, privacy, delivery, and tests. |
+| Document                                       | Contains                                                                                                                |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| [Brand](guidelines/brand.md)                   | Where Coden's brand is published, and how this repository names and presents its packages.                              |
+| [Package naming](guidelines/package-naming.md) | The branding test, naming vocabulary, title presentation, and each package's display name.                              |
+| [Website](guidelines/website.md)               | The standards the public sites follow: stack, pages, languages, generated files, headers, privacy, delivery, and tests. |
 
 ## Repository references
 
