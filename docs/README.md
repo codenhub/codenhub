@@ -49,7 +49,7 @@ Documentation for one package or one app lives with it, in its README and its ow
 | Document                            | Contains                                                               |
 | ----------------------------------- | ---------------------------------------------------------------------- |
 | [Tests](specs/tests.md)             | Test categories, where each lives, and coverage.                       |
-| [Stack tests](specs/stack-tests.md) | The stack's runners, file names, configuration, scripts, and commands. |
+| [Stack tests](specs/stack-tests.md) | The stack's runners, file names, configuration, scripts, and coverage. |
 
 | Document                                                         | Contains                                                                                               |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |

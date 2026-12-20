@@ -1,12 +1,12 @@
 ---
 status: APPROVED
-last_updated: 2026-11-22
+last_updated: 2026-12-20
 scope: Which contrast pairs a package must meet, which it is free to choose, and what an accessibility finding has to show, for anyone writing, reviewing, or auditing a change that draws color.
 ---
 
 # Accessibility guidelines
 
-Contrast is the accessibility question reviews raise most, and most of what they raise is not a defect: a hover tint "too faint", an edge "too light" against a fill it never has to stand out from. Each such finding pushes the look darker for no reader who needed it. This document fixes which pairs are measured, against what, and to which ratio, so a finding either fails one of them or is labeled as the design opinion it is.
+This document fixes which pairs are measured, against what, and to which ratio, so a contrast finding either fails one or is a design opinion.
 
 A package's own accessibility documentation states the values it measures and the exceptions it records, as `@codenhub/styles` does in [Accessibility](../../packages/styles/docs/accessibility.md). Where a package's own documentation and this one disagree, the package's wins for that package, and this one is fixed, as in [Security](security.md).
 
@@ -51,7 +51,7 @@ An accessibility finding about contrast names:
 3. The ratio it measured, and the theme, contrast setting, aesthetic, and state it measured it in.
 4. The test that fails, or the test that is missing because no test measures that pair.
 
-A finding that cannot name all four is reported as a design opinion, with its reasoning, and it does not block a release. A finding that argues a recorded exception is wrong names what the exception did not weigh, as any argument against a recorded decision does.
+A finding that cannot name all four is reported as a design opinion, with its reasoning, and it does not block a release.
 
 ## Where the rules are tested
 

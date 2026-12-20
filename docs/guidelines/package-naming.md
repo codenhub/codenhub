@@ -1,96 +1,71 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-16
+last_updated: 2026-12-20
 scope: How CodenHub's packages are named and titled under the Coden brand.
 ---
 
 # Package naming
 
-This document explains how to name and title CodenHub's packages, and the words used to describe them in READMEs, `package.json`, and the docs site. It is a guide for making and recording naming decisions, not a compliance checklist — structural README and metadata requirements stay in `docs/specs/packages-readme.md` and `docs/specs/packages-lifecycle.md`. This document only governs the words and brand attribution used within them.
-
-The Coden brand itself, including the brand model, how to write "Coden" and "CodenHub", the visual identity, and the voice, is published at [coden.agency/brand](https://coden.agency/brand), which leaves package naming to this repository.
+This document governs the words that name and describe a package in its README, `package.json`, and the sites. The structure of a README, a manifest, and its metadata is in `docs/specs/packages-readme.md`, `docs/specs/packages-lifecycle.md`, and `docs/specs/packages-metadata.md`.
 
 ## CodenHub in package titles
 
-CodenHub is the project: the repository, the npm scope (`@codenhub/*`), and `codenhub.dev`, whose landing page presents the packages as one toolkit, made by Coden. It is not a prefix for package titles: those read "Coden [X]" or a neutral name, never "CodenHub [X]" — see the branding test below. A package's title says who authored its content; CodenHub says where the package lives and the project behind it.
+CodenHub is the project: the repository, the `@codenhub/*` npm scope, and `codenhub.dev`. It is never a title prefix: a title reads "Coden [X]" or a neutral name, because a title says who authored the content, while CodenHub says where the package lives.
 
 ## The branding test
 
-Not every package should be branded as a Coden product. Apply this test before naming or titling a package:
+> "Coden [X]" only when Coden originated the core content or IP. Curated, aggregated, or largely third-party-sourced content gets a neutral, descriptive name, however much integration work went into packaging it.
 
-> "Coden [X]" only when Coden originated the core content or IP. Curated, aggregated, or largely third-party-sourced content gets a neutral, descriptive name instead, regardless of how much integration or toolkit work went into packaging it.
+Authorship earns the brand; integration effort does not.
 
-Integration effort does not earn a brand prefix; authorship does. Two worked examples from this workspace:
+- `icons` fails: its toolkit is original, but Coden designed none of the icons it ships.
+- `skills` passes: most of its third-party sources are modified by Coden, with attribution and licensing intact, so Coden's authorship over what ships is real.
 
-- `packages/icons` combines many third-party icon families behind one registry, CSS mask generator, and scanner. Coden designed none of the icons. Even though the toolkit around them is original work, the content the package ships is not — it fails the test and stays neutral.
-- `packages/skills` also draws on third-party sources, but most of them are modified by Coden to fix problems or improve on the original, with proper attribution and licensing intact. Coden's authorship over what actually ships is real — it passes the test and can be titled "Coden Skills."
-
-When a package mixes both — some original modules, some redistributed third-party content — apply the test to what the package is _primarily_ recognized for shipping, not to every file inside it.
-
-This test does not change attribution or licensing obligations. A package that passes the test and carries the Coden name still owes correct credit to any third-party content it includes, the same as a neutral-named package does.
+A package that mixes both is judged by what it is primarily recognized for shipping. The test changes no attribution or licensing obligation.
 
 ## Naming the neutral cases
 
-A package that fails the branding test still needs a title that reads as part of one coherent family, not a bare noun standing alone. Prefer a short functional descriptor over the package name itself, drawn from a shared vocabulary rather than invented fresh per package:
+A neutral title takes one descriptor from a shared vocabulary, kept stable once chosen, so the sites repeat a recognizable set of words:
 
-- **system** — a cohesive set of primitives meant to be used the same way, consistently, across projects (e.g. a design token system).
-- **toolkit** / **kit** — a tool for pulling multiple existing things together and using them easily, without imposing one standard way to use them. Aggregator packages tend to land here rather than under "system."
-- **registry** — a catalog or lookup structure over curated content.
-- **collection** — a curated set with little added behavior beyond curation.
+- **system**: a cohesive set of primitives used the same way across projects, such as a design token system.
+- **toolkit** / **kit**: pulls existing things together for easy use without imposing one way to use them; aggregators land here.
+- **registry**: a catalog or lookup over curated content.
+- **collection**: a curated set with little behavior beyond curation.
 
-Pick one descriptor per package and keep it stable once chosen; the point is a recognizable, repeated vocabulary across the docs site, not a fresh word every time. Avoid descriptors that imply origination ("original," "native," "by Coden") on packages that failed the branding test — that would reintroduce the same false-authorship problem the test exists to avoid.
+A neutral title never uses a word that implies origination, such as "original", "native", or "by Coden", because that reintroduces the false authorship the test prevents.
 
-A neutral title still needs to read as a name, not a description, when someone says it out loud or recommends it to someone else. The test: does the title double as an ordinary English phrase, or is it clearly a name? "Styles" fails — "have you seen the update to styles?" is indistinguishable from just talking about CSS. `Kbd` passes as-is — it is not a dictionary word, so it already reads as a name the way `Redis` or `jQuery` does, with no further work needed.
-
-The recommended way to clear this bar is to fuse the singular package name with its descriptor into one PascalCase word: `Style` + `Kit` → `StyleKit`, `Icon` + `Kit` → `IconKit`. Always singularize the base noun before fusing — this removes the grammar question entirely, there is never a `StylesKit` vs. `StyleKit` judgment call to make. This is a strongly recommended pattern, not a hard rule: skip it when the package name already clears the distinctiveness test on its own, the way `Kbd` does. Forcing a fuse onto an already-distinct name (`KbdKit`) adds length without adding distinctiveness, and a good name found later — before or after a package's stable release — is not an accidental violation of this document just because it does not follow the compounding pattern.
+A title must read as a name when said aloud, not as an ordinary phrase: "Styles" fails, since "the update to styles" could be about any CSS. To clear that, fuse the singular package name with its descriptor into one PascalCase word: `Style` + `Kit` → `StyleKit`. Singularize before fusing, so `StylesKit` never comes up. The fuse is strongly recommended, not required: skip it when the name already reads as one, as `Kbd` does, since `KbdKit` adds length without distinctiveness. A good name found later that does not fuse is not a violation.
 
 ## Title presentation
 
-Branded and neutral packages will use different words by design, but the resolved display name should still render consistently everywhere it appears. The shape:
+A package's display name is its `package.json` `codenhub.label`, which the docs site's navigation and page titles and `codenhub.dev`'s package list use. Its description follows the shape:
 
 ```text
 <Name>, <one-line functional description using the naming vocabulary>.
 ```
 
-This governs every site that presents the package: set `codenhub.label` in `package.json` to `<Name>` (e.g. `IconKit`, `Coden Skills`, `Kbd`) — it drives the docs site's navigation and page titles, and the package list and pages on `codenhub.dev`. Pair it with `codenhub.description` when the plain functional description reads better with the name folded in, e.g. "IconKit, a kit for combining icon families and dropping icons into any app."
+`codenhub.description` MAY fold the name in, as in "IconKit, a kit for combining icon families and dropping icons into any app."
 
-This does not govern the README title. `docs/specs/packages-readme.md` requires the README's first heading to be the package name exactly as published (e.g. `# @codenhub/icons`), and that rule is unaffected by this document — a resolved display name and a published npm name are allowed to differ, the same way they already differ for install commands (see the note in [Existing packages](#existing-packages)). The display name MAY still appear naturally in the README's opening description sentence as ordinary prose ("IconKit combines several icon families into one registry..."), but that is a writing choice, not a requirement.
+The README's first heading stays the published npm name, as `docs/specs/packages-readme.md` requires, so a display name and an npm name may differ; the display name MAY appear in the README's prose. Whether published npm names and folders are renamed to match their display names is undecided; until then each keeps its current name.
 
-Typography and layout on the docs site should not visually distinguish branded from neutral packages beyond the words themselves — the Coden agency mark (published at [coden.agency/brand](https://coden.agency/brand/assets/)) can appear on both, since CodenHub itself is a Coden project regardless of how any individual package is named.
+The sites do not set branded and neutral packages apart beyond their words. Either kind MAY carry the Coden agency mark, since CodenHub is a Coden project, or a dedicated logo of its own, which lives with the package and does not make it branded: the test governs words, not artwork.
 
-The agency mark is a default, not a ceiling. A package may use its own dedicated logo, favicon and branding instead, when one exists, and doing so does not require reclassifying the package as branded — this document's branded vs. neutral test governs the words used to describe a package, not the artwork used to represent it. Dedicated package artwork is out of scope for the Coden brand, which only covers Coden's own artwork; a package-specific logo lives with the package itself.
+## Classifications
 
-## Existing packages
+Every package except the plugins below is neutral, with a fused name, unless noted here:
 
-Resolved display name per package, decided against the branding test and the naming vocabulary above. `packages/tools` is excluded: it is `private: true` and has no consumer-facing title to resolve.
+- `skills` is branded: `Coden Skills`.
+- `i18n` stays plain and lowercase: a numeronym already reads as a name, and convention keeps it lowercase.
+- `kbd` stays plain as `Kbd`: not a dictionary word.
+- `toaster` stays plain as `Toaster`: a singular concrete noun that reads as a name.
+- `hadar` and `frisket` are unscoped and keep names of their own.
+- `jwt`, `oidc`, and `webauthn` fuse an acronym, keeping the standard's casing, as in `WebAuthnKit`.
 
-This table resolves the _displayed_ name only. Whether the npm package name and workspace folder change to match is a separate, unresolved decision — some of these packages (`styles`, `validation`, `store`, `theme`, `error`, `skills`) are already published, and renaming a published npm package name means deprecating it and publishing fresh under the new one, which `docs/specs/packages-releases.md` treats as irreversible. Until that decision is made, every package keeps its current `@codenhub/*` name and folder regardless of its resolved display name below, unless its note says it was renamed.
-
-| Package      | Classification  | Display name      | Notes                                                                                                                             |
-| ------------ | --------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `components` | Neutral, system | `ComponentSystem` |                                                                                                                                   |
-| `error`      | Neutral, kit    | `ErrorKit`        |                                                                                                                                   |
-| `hadar`      | Neutral, plain  | `hadar`           | Unscoped, with a name of its own like `frisket`; published as `@codenhub/router` up to 0.0.2. Package and folder renamed with it. |
-| `i18n`       | Neutral, plain  | `i18n`            | Already distinctive as a numeronym; industry convention keeps it lowercase.                                                       |
-| `icons`      | Neutral, kit    | `IconKit`         |                                                                                                                                   |
-| `jwt`        | Neutral, kit    | `JwtKit`          | Fused like `IconKit`.                                                                                                             |
-| `kbd`        | Neutral, plain  | `Kbd`             | Not a dictionary word; already distinctive unfused.                                                                               |
-| `oidc`       | Neutral, kit    | `OidcKit`         | Fused like `JwtKit`.                                                                                                              |
-| `skills`     | Branded         | `Coden Skills`    |                                                                                                                                   |
-| `store`      | Neutral, system | `StoreSystem`     |                                                                                                                                   |
-| `styles`     | Neutral, kit    | `StyleKit`        |                                                                                                                                   |
-| `theme`      | Neutral, system | `ThemeSystem`     |                                                                                                                                   |
-| `toaster`    | Neutral, plain  | `Toaster`         | Singular concrete noun; reads as a name unfused, same reasoning as `Kbd`. Package and folder already renamed to match.            |
-| `validation` | Neutral, kit    | `ValidationKit`   |                                                                                                                                   |
-| `webauthn`   | Neutral, kit    | `WebAuthnKit`     | Fused like `JwtKit`, keeping the capital A of the standard's name.                                                                |
-
-Plugins (`plugins/vite/add-loader`, `plugins/vite/defer-css`) are exceptions to this table: their npm names already follow their host ecosystem's own plugin-naming convention (`vite-plugin-*`), which takes precedence over the vocabulary above. Their existing `codenhub.label` values (`Vite Add Loader`, `Vite Deferred CSS`) already follow that convention and stay unchanged.
+The Vite plugins follow their host's `vite-plugin-*` naming, which takes precedence over the vocabulary, with labels such as `Vite Add Loader`.
 
 ## New packages
 
-Before naming a new package or writing its README title:
-
-1. Apply the branding test above and decide branded or neutral.
-2. If branded, use "Coden [Name]."
-3. If neutral, check whether the package name already reads as a name and not a description on its own. If not, pick one descriptor from the shared vocabulary in [Naming the neutral cases](#naming-the-neutral-cases) and fuse it with the singular package name (e.g. `IconKit`). Either way, build the title as `<Name>, <descriptor-based functional description>`.
-4. Record the decision in the [Existing packages](#existing-packages) table.
+1. Apply the branding test.
+2. If branded, title it "Coden [Name]".
+3. If neutral, keep the package name when it already reads as a name; otherwise fuse its singular with one descriptor.
+4. Set `codenhub.label` to the result, and note it under [Classifications](#classifications) only when it departs from the pattern.
