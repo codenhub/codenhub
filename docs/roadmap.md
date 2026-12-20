@@ -12,7 +12,7 @@ Durable direction for the workspace: what is being worked on now, what is intend
 
 ## Current Focus
 
-- **Per-package landing pages.** Each package's page at `codenhub.dev/packages/<slug>/` becomes the place a consumer goes for everything about it, closer to a commercial page than a docs page: it makes the case for why to reach for the package. The page already shows what the index derives from release tags (`docs/specs/packages-metadata.md`; bundle size in `docs/specs/packages-lifecycle.md`, "Bundle size"). Left:
+- **Per-package landing pages.** Each package's page at `codenhub.dev/packages/<slug>/` becomes the place a consumer goes for everything about it, closer to a commercial page than a docs page: it makes the case for why to reach for the package. The page already shows what the index derives from release tags (`docs/specs/packages-metadata.md`; bundle size in `docs/specs/packages-bundle-size.md`). Left:
   - **Index filters** beyond the name search and sort.
   - **Per-page metadata** for search and sharing beyond the title and description.
   - **Package-provided sections.** A package-owned directory, such as `site/`, beside `docs/` and `demo/`, holding sections its landing page renders, such as `@codenhub/validation` comparing itself with zod, valibot, and yup. Landing pages are composed of sections so these slot in without a redesign.
