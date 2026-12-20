@@ -1,4 +1,5 @@
 import { unified } from "@astrojs/markdown-remark";
+import { CODE_THEME, codeStyleClasses } from "@codenhub/site/code-theme";
 import { remarkAlerts } from "@codenhub/site/remark-alerts";
 
 interface MarkdownNode {
@@ -105,7 +106,7 @@ export function selectReadme(readme: ReadmeSources, locale: string): { lang: str
 export async function renderReadme(source: string, bases: ReadmeBases): Promise<string> {
   // One page renders each README once, so the renderer is not kept.
   const renderer = await unified({ remarkPlugins: [remarkAlerts, remarkPackageReadme(bases)] }).createRenderer({
-    shikiConfig: { theme: "github-dark-default" },
+    shikiConfig: { theme: CODE_THEME, transformers: [codeStyleClasses()] },
   });
   return (await renderer.render(source)).code;
 }

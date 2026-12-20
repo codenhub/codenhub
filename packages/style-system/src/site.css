@@ -186,6 +186,12 @@
   fill: currentcolor;
 }
 
+/* A site that inlines icons with `colorOverride: false` puts a brand mark's
+   color on a `<g color>`, which `--ic-color` does not reach. */
+.shell-action-brand g[color] {
+  color: inherit;
+}
+
 /* Sliding light/dark switch: a pill track with a knob that carries the icon of
    the theme now in effect. Mirrors the `@codenhub/styles` icons-demo control.
    The `<button>` is a transparent hit target; the pill inside is the visual.

@@ -14,10 +14,11 @@ interface ConfiguredProcessor {
 }
 
 describe("Astro Markdown configuration", () => {
-  it("uses the AST processor and code block transformer", () => {
+  it("uses the AST processor, the code block transformer, and code colors without style attributes", () => {
     expect(config.markdown?.processor).toBeDefined();
     expect(config.markdown?.shikiConfig?.transformers).toEqual([
       expect.objectContaining({ name: "codenhub-code-block-label" }),
+      expect.objectContaining({ name: "codenhub-code-style-classes" }),
     ]);
   });
 

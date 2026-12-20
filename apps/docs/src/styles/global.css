@@ -1,6 +1,7 @@
 @import "@codenhub/styles/tw";
 @import "@codenhub/icons";
 @import "@codenhub/style-system/site.css";
+@import "@codenhub/site/code-theme.css";
 @import "./catalog.css";
 @import "./markdown.css";
 @source "../**/*.{astro,ts}";

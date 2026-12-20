@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-17
+last_updated: 2026-12-19
 scope: The standards the public sites in `apps/www`, `apps/docs`, and `apps/demo` follow: stack, structure, assets, pages, languages, generated files, headers, privacy, accessibility, performance, delivery, and tests.
 ---
 
@@ -78,7 +78,8 @@ The build writes these from the routes and the text, never by hand:
 
 The template's policy also limits scripts, styles, images, and connections to the site's own files, and so forbids anything inline.
 
-- Exception, temporary: `style` attributes are still allowed, since the documentation site colors code through them and the icons paint brand marks through them (codenhub/codenhub#1111). Images and connections are not limited.
+- `style` attributes are blocked too. Icons are inlined with `@codenhub/icons`' `colorOverride: false`, so a brand mark or logo keeps its own colors and a stylesheet rule on its `<g color>` recolors it, and highlighted code uses none: [`@codenhub/site/code-theme`](../../packages/site/src/code-theme.ts) turns Shiki's into classes. The build test fails on any `style` attribute. About 40 `logos` and `line-md` icons draw with `style` in their own artwork, and fail it.
+- Exception: images and connections are not limited.
 - Exception, temporary: the package demos the demo site serves are built by Vite, not Astro, so they carry no `<meta>` policy; some use inline scripts and styles.
 
 ## Privacy

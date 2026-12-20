@@ -4,6 +4,7 @@
  * English document again for each locale it is shown under untranslated.
  */
 import { rehypeHeadingIds, unified, type MarkdownRenderer, type ShikiConfig } from "@astrojs/markdown-remark";
+import { CODE_THEME, codeStyleClasses } from "@codenhub/site/code-theme";
 import { remarkAlerts } from "@codenhub/site/remark-alerts";
 
 import type { Locale } from "../../i18n";
@@ -11,8 +12,8 @@ import { createCodeBlockTransformer } from "./code-blocks";
 import { rehypeMarkdownEnhancements } from "./rehype-enhancements";
 
 export const shikiConfig: ShikiConfig = {
-  theme: "github-dark-default",
-  transformers: [createCodeBlockTransformer()],
+  theme: CODE_THEME,
+  transformers: [createCodeBlockTransformer(), codeStyleClasses()],
 };
 
 /**

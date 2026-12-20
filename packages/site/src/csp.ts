@@ -21,13 +21,14 @@ export function scriptHash(code: string): ScriptHash {
  * script it bundles and of each inline script a component registers with
  * {@link scriptHash}, so a script injected into a page does not run.
  *
- * `style=` attributes are still allowed: the documentation site's code colors
- * and the icons' brand colors use them. `<style>` elements are limited like
- * scripts. `public/_headers` carries the directives a `<meta>` cannot, such as
+ * `style=` attributes are blocked: icons are inlined with
+ * `colorOverride: false` and highlighted code uses the classes of
+ * `@codenhub/site/code-theme`, so a page carries none. `<style>` elements are
+ * limited like scripts. `public/_headers` carries the directives a `<meta>` cannot, such as
  * `frame-ancestors`.
  */
 export const contentSecurityPolicy = {
-  styleDirective: { resources: ["'self'", { resource: "'unsafe-inline'", kind: "attribute" as const }] },
+  styleDirective: { resources: ["'self'"] },
 };
 
 /** The `<meta>` policy Astro writes into a built page. */
@@ -42,11 +43,40 @@ const DATA_BLOCK = /\btype=["']?application\/(?:ld\+)?json\b/i;
 // a tag, so a page of unclosed `<a` costs linear time rather than quadratic.
 const START_TAG = /<[a-z][^<>]*>/gi;
 const EVENT_HANDLER = /\son[a-z]+\s*=/i;
+const STYLE_ATTRIBUTE = /\sstyle\s*=/i;
+
+/** A directive's sources, or `undefined` when the policy does not set it. */
+function directiveSources(policy: string, name: string): string[] | undefined {
+  for (const directive of policy.split(";")) {
+    const [directiveName, ...sources] = directive.trim().split(/\s+/);
+    if (directiveName?.toLowerCase() === name) {
+      return sources;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Whether the policy applies `style` attributes. `style-src-attr` falls back to
+ * `style-src`, then `default-src`, and `'unsafe-inline'` counts only in a
+ * directive with no hash or nonce, as browsers read it.
+ */
+function allowsStyleAttributes(policy: string): boolean {
+  const sources =
+    directiveSources(policy, "style-src-attr") ??
+    directiveSources(policy, "style-src") ??
+    directiveSources(policy, "default-src");
+  return (
+    sources === undefined ||
+    (sources.includes("'unsafe-inline'") && !sources.some((source) => /^'(?:sha(?:256|384|512)|nonce)-/i.test(source)))
+  );
+}
 
 /**
  * Lists what in a built page its own content security policy would block: an
- * inline script or `<style>` whose hash the policy does not name, or an event
- * handler attribute, which no hash allows. A page with no policy is reported
+ * inline script or `<style>` whose hash the policy does not name, an event
+ * handler attribute, which no hash allows, or a `style` attribute when the
+ * policy does not allow them. A page with no policy is reported
  * as such. Reads the HTML with patterns, so markup inside a comment counts.
  *
  * @param html The built page.
@@ -71,8 +101,15 @@ export function findBlockedInline(html: string): string[] {
       blocked.push(`style: ${preview(code)}`);
     }
   }
-  if ([...html.matchAll(START_TAG)].some(([tag]) => EVENT_HANDLER.test(tag))) {
+  const tags = [...html.matchAll(START_TAG)].map(([tag]) => tag);
+  if (tags.some((tag) => EVENT_HANDLER.test(tag))) {
     blocked.push("an event handler attribute");
+  }
+  if (!allowsStyleAttributes(policy)) {
+    const styled = tags.find((tag) => STYLE_ATTRIBUTE.test(tag));
+    if (styled !== undefined) {
+      blocked.push(`a style attribute: ${preview(styled)}`);
+    }
   }
   return blocked;
 }

@@ -1,6 +1,7 @@
 @import "@codenhub/styles/native";
 @import "@codenhub/icons";
 @import "@codenhub/style-system/site.css";
+@import "@codenhub/site/code-theme.css";
 /* Icons are inlined as SVG at build time (see `astro.config.ts`), so the
    shell's `virtual:icons.css` import is empty here; the `@codenhub/icons` base
    rules above are what size every inlined `<svg>` from `--ic-size`. */
@@ -333,11 +334,16 @@ body {
   --ic-size: 1rem;
 }
 
-/* `--ic-color` drops the brand colors for the link's own, so the marks stay
-   quiet next to the card's text. */
+/* The link's own color replaces the brand colors, so the marks stay quiet
+   next to the card's text. The site inlines icons with `colorOverride: false`,
+   so a brand mark's color sits on its `<g color>`, which `--ic-color` no
+   longer reaches. */
 .package-card-brand {
   --ic-size: 0.875rem;
-  --ic-color: currentcolor;
+}
+
+.package-card-brand g[color] {
+  color: inherit;
 }
 
 .package-card-updated {
@@ -869,13 +875,17 @@ body {
   white-space: nowrap;
 }
 
-/* A track the width of the whole, filled to the row's share of it. */
+/* A track the width of the whole, filled to the row's share of it. The share
+   is the fill's `width` attribute, since the page's content security policy
+   allows no `style` attribute to carry it. */
 .bundle-bar {
+  display: block;
+  width: 100%;
   height: 0.5rem;
+  overflow: hidden;
   border-radius: 999px;
-  background:
-    linear-gradient(var(--color-primary), var(--color-primary)) 0 / calc(var(--share) * 100%) 100% no-repeat,
-    var(--color-surface);
+  background: var(--color-surface);
+  fill: var(--color-primary);
 }
 
 .bundle-figure {

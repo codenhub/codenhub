@@ -71,12 +71,15 @@ const toSpecifier = (subpath: string): string => (subpath === "." ? packageName 
                   <span class="bundle-name">
                     <code>{row.name}</code>
                   </span>
-                  <span
+                  <svg
                     aria-label={t("package.entrypoints.share", { share: row.share })}
                     class="bundle-bar"
+                    preserveAspectRatio="none"
                     role="img"
-                    style={`--share: ${row.share}`}
-                  />
+                    viewBox="0 0 1 1"
+                  >
+                    <rect height="1" width={row.share} />
+                  </svg>
                   <span class="bundle-figure">
                     {formatBytes(row.minified, locale)}
                     <span class="visually-hidden"> {minified}</span>
