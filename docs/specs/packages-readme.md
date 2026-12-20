@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-11-16
+last_updated: 2026-12-20
 scope: README files for workspace packages.
 ---
 
@@ -16,9 +16,7 @@ Private packages and apps MAY follow this spec when it improves maintainability,
 
 ## Purpose
 
-A package README is the small human entrypoint for evaluating and starting with the package. It owns package purpose, installation, the main happy path, links to full documentation, and critical constraints consumers must see before adopting the package.
-
-The README MUST stay concise. Complete API reference, advanced workflows, extended examples, troubleshooting, and migrations belong in published package-level `docs/`. Maintainer rationale and workflows belong in `docs/internal/`. This conciseness expectation is unaffected by the completeness expectations `docs/specs/packages-documentation.md` sets for `docs/index.md` and deeper documentation, which govern a different surface with a different job.
+A package README is the entrypoint for evaluating and starting with the package: its purpose, installation, the main happy path, links to full documentation, and the constraints a consumer must see before adopting it. It MUST stay concise; the rest belongs in public `docs/`, whose completeness rules do not apply to the README, and maintainer material in `docs/internal/`.
 
 ## Required structure
 
@@ -80,27 +78,7 @@ README files MAY add concise sections when they materially help first use:
 
 ### Features or support status
 
-Packages MAY include a small feature, support, or stability table when consumers need a quick view of mixed maturity across public surfaces.
-
-Use clear status labels:
-
-| Status       | Meaning                                                                                                                      |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| Stable       | Supported for normal use. Breaking changes follow package lifecycle rules.                                                   |
-| Experimental | Available for testing or early adoption. API, behavior, or output may change.                                                |
-| WIP          | Work in progress. Not implemented yet.                                                                                       |
-| Planned      | No public surface available yet. Mention only when it affects current consumer decisions and approved package docs cover it. |
-
-Example table:
-
-| Feature           | Status       | Notes                                                |
-| ----------------- | ------------ | ---------------------------------------------------- |
-| Core API          | Stable       | Default supported consumer path.                     |
-| Plugin entrypoint | Experimental | API shape may change before next stable release.     |
-| React adapter     | WIP          | Missing SSR coverage.                                |
-| CLI generator     | Planned      | Not available yet; tracked in approved package docs. |
-
-Deprecated, experimental, unstable, or partially stable public surfaces SHOULD state that status where consumers will see it before adoption. Planned surfaces SHOULD appear only when internal approved docs cover them and they affect a current adoption or migration decision; do not use README tables for general roadmap promises.
+A README MAY include a small table labelling public surfaces `Stable`, `Experimental`, `WIP`, or `Planned` when they differ in maturity. A deprecated, experimental, or partially stable surface SHOULD state its status where a consumer sees it before adopting it, and a `Planned` one SHOULD appear only when approved internal docs cover it and it affects a current adoption or migration decision, never as a general roadmap promise.
 
 ## Content rules
 

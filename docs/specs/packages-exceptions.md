@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-05
+last_updated: 2026-12-20
 scope: Approved exceptions for workspace packages.
 ---
 
@@ -25,7 +25,7 @@ An exception to a rule that `hub check` enforces MUST also declare a `Checks byp
 - **Rules bypassed:** `docs/specs/packages-lifecycle.md`, "Choosing the field" (published code imports only `dependencies` and `peerDependencies`, and a host integration the consumer supplies is a `peerDependency`).
 - **Checks bypassed:** `dependencies/runtime-declaration`.
 - **Where it applies:** `packages/styles/tw/`, which the `/tw` exports name and which imports `tailwindcss`; nothing in `dist/` imports it.
-- **Why acceptable:** The `/tw` files are source the consumer's own Tailwind compiles, so the consumer supplies Tailwind by running it, and the package never resolves it. Declared as an optional peer until 0.11.0, it still took part in npm's resolution: a project on Tailwind 3, or on 4.x below the floor, failed `npm install` with `ERESOLVE`, even one that only linked the compiled CSS, which needs no Tailwind. The supported range is stated in `packages/styles/docs/integrating/tailwind.md` instead, where `.github/workflows/tailwind.yml` reads the floor it tests, and `packages/styles/docs/internal/model-composition.md`, "No Tailwind peer", records the decision. The cost is that no package manager checks a `/tw` consumer's Tailwind version.
+- **Why acceptable:** The `/tw` files are source the consumer's own Tailwind compiles, so the consumer supplies Tailwind by running it, and the package never resolves it. An optional peer would still take part in npm's resolution, so a project on an out-of-range Tailwind would fail `npm install` with `ERESOLVE`, even one that only links the compiled CSS. The supported range is stated in `packages/styles/docs/integrating/tailwind.md` instead, where `.github/workflows/tailwind.yml` reads the floor it tests, and `packages/styles/docs/internal/model-composition.md`, "No Tailwind peer", records the decision. The cost is that no package manager checks a `/tw` consumer's Tailwind version.
 - **Temporary or permanent:** Permanent while npm fails an install on an out-of-range optional peer.
 - **Reevaluate when:** npm treats an optional peer's range as a warning, as pnpm does; or `/tw` moves to a package of its own, whose every consumer runs Tailwind and could take a required peer.
 
@@ -41,9 +41,9 @@ An exception to a rule that `hub check` enforces MUST also declare a `Checks byp
 
 - **Rules bypassed:** `docs/specs/tests.md` (use visual regression testing for style sheets and components to capture visual changes before merge).
 - **Where it applies:** `packages/styles/tests/browser/`.
-- **Why acceptable:** What the package renders is CSS alone, and the asserted contract is limited to token resolution, computed composition, state and accessibility behavior, material geometry, and related DOM behavior. The browser suite asserts those contracts directly in Chromium, Firefox, and WebKit, including glass and reduced-transparency behavior. These assertions do not detect every final-paint defect: clipping or compositing integration, font rendering, antialiasing, and interactions among properties that each compute correctly can still be wrong on screen. Screenshot baselines would add substantial platform variance without making those failures reliably diagnostic, so the current targeted assertions are the more effective gate for this package.
+- **Why acceptable:** The package renders CSS alone, and the browser suite asserts its contract (token resolution, computed composition, state and accessibility behavior, material geometry) directly in Chromium, Firefox, and WebKit, glass and reduced transparency included. Final-paint defects such as clipping, compositing, font rendering, and antialiasing can still pass, but screenshot baselines would add platform variance without diagnosing them reliably.
 - **Temporary or permanent:** Permanent while the package ships no JavaScript that runs in the browser and this computed-style, cross-browser strategy remains effective.
-- **Reevaluate when:** The package ships JavaScript that runs in the browser; the browser suite stops covering Chromium, Firefox, and WebKit or its glass and reduced-transparency branches; the public contract adds a visual outcome that computed styles and DOM behavior cannot assert; or a confirmed final-paint, clipping, compositing, font-rendering, antialiasing, or correct-property-interaction regression passes the suite. Reevaluation means choosing an effective test for the demonstrated gap and updating this exception; it does not presume screenshot baselines.
+- **Reevaluate when:** The package ships browser JavaScript; the suite drops a browser or the glass and reduced-transparency branches; the contract adds a visual outcome computed styles cannot assert; or a confirmed final-paint regression passes the suite. Reevaluating means choosing a test for that gap, not necessarily screenshot baselines.
 
 ## `@codenhub/skills`: CLI-only package
 

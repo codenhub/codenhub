@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-10
+last_updated: 2026-12-20
 scope: Optional workspace package development, consumer-debug, and deployable demo workflows.
 ---
 
@@ -77,16 +77,7 @@ Until every relevant package is published or external package installs are pract
 
 ## Workspace Matching
 
-Repository workspace globs include package-local development environments at the depths their directory roles support:
-
-```text
-packages/*/{dev,debug,demo}/package.json
-packages/*/conformance/package.json
-packages/*/{dev,debug}/*/package.json
-packages/plugins/**
-```
-
-`playground` is intentionally not matched as a workspace package.
+`pnpm-workspace.yaml` matches `dev`, `debug`, `demo`, and `conformance` environments at the depths their directory roles support. `playground` is intentionally not a workspace package.
 
 ## Ports
 
@@ -120,6 +111,4 @@ A port that is taken still moves an environment to the next free one, as Vite do
 
 ## Relationship To Automated Tests
 
-This workflow does not replace automated tests. Put automated unit tests next to the source they verify, or use package-local `tests/` directories for integration, end-to-end, visual, or separated unit tests when colocation is worse.
-
-Do not move automated tests into `playground`, `dev`, or `debug` only because they exercise real usage. If a scenario becomes deterministic and valuable as a gate, promote it into the package's automated test structure.
+This workflow does not replace automated tests, which live where `docs/specs/stack-tests.md` places them. Do not move a test into `playground`, `dev`, or `debug` because it exercises real usage; promote a scenario that becomes a deterministic, valuable gate into the package's automated tests instead.
