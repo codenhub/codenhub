@@ -1,3 +1,7 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { parseArguments } from "../cli/parse-arguments.ts";
@@ -94,6 +98,33 @@ describe("resolveCommand", () => {
     const run = fixtureContext([library, app], [app]).context;
     run.options = parseArguments(["dev:ui", "--timeout=0.001", "--no-build"]).options;
     await expect(resolveCommand("dev:ui").run(run)).resolves.toBe(0);
+  });
+
+  it.each(["dev:ui", "debug", "demo", "preview"])("shouldSyncBrandAssetsBefore%sAsDevDoes", async (script) => {
+    const root = await mkdtemp(join(tmpdir(), "codenhub-registry-"));
+    try {
+      await mkdir(join(root, "node_modules", ".bin"), { recursive: true });
+      await writeFile(join(root, "node_modules", ".bin", process.platform === "win32" ? "hub.CMD" : "hub"), "");
+      const app: WorkspacePackage = {
+        ...fixturePackage("app", { [script]: "serve" }),
+        directory: root,
+        manifest: { codenhub: { assets: [{ from: "favicon/favicon.ico", to: "public/favicon.ico" }] } },
+      };
+      const output: string[] = [];
+      const { context } = fixtureContext([app], [app]);
+      context.workspace = { packages: [app], root };
+      context.options = parseArguments([script, "--dry-run"]).options;
+      context.reporter = createReporter({
+        useColor: false,
+        write: (line) => output.push(line),
+        writeError: () => undefined,
+      });
+
+      await expect(resolveCommand(script).run(context)).resolves.toBe(0);
+      expect(output.join("\n")).toMatch(/hub(\.CMD)?"? assets/);
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
   });
 
   it("shouldFailAnUnknownNameThatNoWorkspacePackageDefines", async () => {
