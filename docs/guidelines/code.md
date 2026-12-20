@@ -49,7 +49,7 @@ The project keeps what its packages depend on as close to zero as it can, and pr
 The principle is about what reaches a package's consumers: its `dependencies`, any peer it requires, and any third-party tool that decides what the package ships, such as the compiler its stylesheets are built with. Tools that check or package the code without shaping what a consumer receives, such as TypeScript, the test runner, the bundler, and the formatter, are held only to the sentence above.
 
 - **A tool consumers may already run is an adapter, never a requirement.** A package supports Tailwind CSS, Vite, PostCSS, or a framework through an entry point of its own, optional and never required, and every package works without it. Tailwind CSS is in this repository for compatibility with the projects that run it, not as a source of utilities.
-- **A tool used to start faster is a step.** A dependency taken because it was quicker to build on stays until the package owns the part it covers, and the package's roadmap records that plan, as [the build styles owns](../../packages/styles/docs/internal/roadmap.md#a-build-the-package-owns-with-tailwind-as-an-adapter) does.
+- **A tool used to start faster is a step.** A dependency taken because it was quicker to build on stays until the package owns the part it covers, and the package's roadmap records that plan, as [the build styles owns](../../packages/styles/docs/internal/model-composition.md#a-build-the-package-owns-with-tailwind-as-an-adapter) does.
 - **Code two packages share starts private,** as [A private workspace package](../specs/packages-lifecycle.md#a-private-workspace-package) describes.
 
 Each dependency costs a consumer in three ways, as the `@codenhub/styles` [frisket source](../../packages/styles/docs/internal/frisket.md#the-source-compiles-nothing) shows: an install they would not otherwise make, an output that varies with a version this repository can neither test nor pin, and behavior the package has to work around rather than decide. The cost accepted in exchange is code the project writes and maintains itself.
@@ -91,7 +91,7 @@ Exceptions: framework callbacks, test helpers, tiny local functions, and APIs wh
 
 ## Inputs, failures, and state
 
-Most review findings that hold up are about these, not about style: a [study of this repository's review threads](../../packages/skills/docs/internal/coding-skill-research.md) records the evidence.
+Most review findings that hold up are about these, not about style: a [study of this repository's review threads](https://github.com/codenhub/codenhub/blob/fbf9fa866c9803fe332b853e7298fa35d8c1d51e/packages/skills/docs/internal/coding-skill-research.md) records the evidence.
 
 - Validate input from outside the code's control after it is converted, against the limits of what consumes it: `--timeout 1e308` passes "positive number" and becomes an infinite timer. Reject empty, whitespace-only, NaN, Infinity, and partial numbers such as `10s`.
 - When required input is missing or matches nothing, fail with a message naming it. A run whose required input was absent never reports success.
