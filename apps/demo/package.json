@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
+    "@codenhub/frisket-demo": "workspace:*",
     "@codenhub/icons": "workspace:*",
     "@codenhub/icons-demo": "workspace:*",
     "@codenhub/site": "workspace:*",

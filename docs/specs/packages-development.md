@@ -106,6 +106,7 @@ Each environment, and each browser suite that starts a server of its own, asks f
 | 5201 | `styles/demo`                                |
 | 5202 | `toaster/demo`                               |
 | 5203 | `webauthn/debug`                             |
+| 5204 | `frisket/demo`                               |
 
 A port that is taken still moves an environment to the next free one, as Vite does unless `strictPort` is set, so the same environment started in two worktrees runs on two ports. A tool that needs a running server's address reads it from the server's output, as `apps/demo` does, rather than from this table.
 

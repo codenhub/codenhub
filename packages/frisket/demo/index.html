@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>frisket playground</title>
+    <meta
+      name="description"
+      content="Paste a stylesheet and the markup that uses it, and watch frisket trim it in your browser, with each dropped selector and why."
+    />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <a class="shell-skip-link" href="#main-content">Skip to content</a>
+
+    <header class="shell-header">
+      <div class="shell-header-content">
+        <a class="shell-brand" href="https://codenhub.dev/packages/" aria-label="CodenHub packages">
+          <img
+            class="shell-brand-logo shell-brand-logo-on-light"
+            src="/assets/logo/logo-dark.svg"
+            alt="CodenHub"
+            width="984"
+            height="255"
+          />
+          <img
+            class="shell-brand-logo shell-brand-logo-on-dark"
+            src="/assets/logo/logo-light.svg"
+            alt="CodenHub"
+            width="984"
+            height="255"
+          />
+        </a>
+
+        <nav class="shell-nav" aria-label="Sites" id="shell-nav"></nav>
+
+        <div class="shell-actions">
+          <a
+            class="shell-action"
+            href="https://github.com/codenhub/codenhub/tree/main/packages/frisket"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="frisket on GitHub"
+          >
+            <svg aria-hidden="true" class="shell-action-brand" viewBox="0 0 16 16">
+              <path
+                d="M8 0C3.58 0 0 3.64 0 8.13c0 3.59 2.29 6.64 5.47 7.71.4.08.55-.17.55-.39 0-.19-.01-.83-.01-1.51-2.01.38-2.53-.5-2.69-.96-.09-.23-.48-.96-.82-1.15-.28-.15-.68-.53-.01-.54.63-.01 1.08.59 1.23.83.72 1.23 1.87.88 2.33.67.07-.53.28-.88.51-1.08-1.78-.21-3.64-.91-3.64-4.02 0-.89.31-1.62.82-2.19-.08-.2-.36-1.04.08-2.16 0 0 .67-.22 2.2.84A7.48 7.48 0 0 1 8 3.91c.68 0 1.36.09 2 .27 1.53-1.06 2.2-.84 2.2-.84.44 1.12.16 1.96.08 2.16.51.57.82 1.29.82 2.19 0 3.12-1.87 3.81-3.65 4.02.29.25.54.74.54 1.51 0 1.09-.01 1.97-.01 2.24 0 .22.15.47.55.39A8.12 8.12 0 0 0 16 8.13C16 3.64 12.42 0 8 0Z"
+              />
+            </svg>
+          </a>
+          <a
+            class="shell-action"
+            href="https://www.npmjs.com/package/frisket"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="frisket on npm"
+          >
+            <svg aria-hidden="true" class="shell-action-brand" viewBox="0 0 24 24">
+              <path
+                d="M1.763 0C.786 0 0 .786 0 1.763v20.474C0 23.214.786 24 1.763 24h20.474c.977 0 1.763-.786 1.763-1.763V1.763C24 .786 23.214 0 22.237 0zM5.13 5.323l13.837.019-.009 13.836h-3.464l.01-10.382h-3.456L12.04 19.17H5.113z"
+              />
+            </svg>
+          </a>
+          <button
+            id="theme-toggle"
+            class="shell-theme-switch"
+            type="button"
+            role="switch"
+            aria-checked="false"
+            aria-label="Toggle theme"
+            title="Toggle theme"
+          >
+            <span class="shell-theme-switch-track">
+              <span class="shell-theme-switch-knob">
+                <i class="ic-lucide-moon shell-theme-icon shell-theme-icon-moon" aria-hidden="true"></i>
+                <i class="ic-lucide-sun shell-theme-icon shell-theme-icon-sun" aria-hidden="true"></i>
+              </span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="demo-main" id="main-content">
+      <div class="shell-content stack loose">
+        <div class="intro stack tight">
+          <h1 class="text-title">frisket playground</h1>
+          <p class="intro-lede">
+            Paste a stylesheet and the markup that uses it. frisket trims the stylesheet as you type, right in this
+            page, and lists each rule it dropped and why. Nothing you paste leaves your browser.
+          </p>
+        </div>
+
+        <noscript>
+          <div class="alert warning">The playground runs frisket in your browser, so it needs JavaScript.</div>
+        </noscript>
+
+        <section class="presets stack tight" aria-labelledby="presets-title">
+          <h2 class="text-label" id="presets-title">Start from an example</h2>
+          <div class="cluster tight" id="preset-list"></div>
+          <p class="preset-summary" id="preset-summary" hidden></p>
+        </section>
+
+        <div class="workspace">
+          <section class="pane stack" aria-labelledby="input-title">
+            <h2 class="text-title-sm" id="input-title">Input</h2>
+
+            <div class="field">
+              <label class="label" for="css-input">Stylesheet, read as app.css</label>
+              <textarea
+                class="textarea code-input"
+                id="css-input"
+                rows="14"
+                wrap="off"
+                spellcheck="false"
+                autocapitalize="off"
+                autocomplete="off"
+              ></textarea>
+            </div>
+
+            <div class="files stack tight">
+              <div class="cluster between">
+                <span class="label" id="files-label">Markup files</span>
+                <button type="button" class="btn ghost sm" id="add-file">
+                  <i class="ic-lucide-plus" aria-hidden="true"></i>
+                  Add file
+                </button>
+              </div>
+              <div class="file-tabs" role="tablist" aria-labelledby="files-label" id="file-tabs"></div>
+              <div class="file-panel stack tight" role="tabpanel" id="file-panel">
+                <div class="field">
+                  <label class="label" for="file-name">File name</label>
+                  <div class="file-name-row">
+                    <input
+                      class="ipt"
+                      id="file-name"
+                      spellcheck="false"
+                      autocapitalize="off"
+                      autocomplete="off"
+                      aria-describedby="file-name-hint file-name-error"
+                    />
+                    <button type="button" class="btn ghost sm" id="remove-file">
+                      <i class="ic-lucide-trash-2" aria-hidden="true"></i>
+                      Remove
+                    </button>
+                  </div>
+                  <span class="hint" id="file-name-hint">
+                    Its extension picks how frisket reads it, as .html, .jsx, .tsx, .vue, or .svelte.
+                  </span>
+                  <span class="hint destructive" id="file-name-error"></span>
+                </div>
+                <div class="field">
+                  <label class="label" for="file-text">Markup</label>
+                  <textarea
+                    class="textarea code-input"
+                    id="file-text"
+                    rows="12"
+                    wrap="off"
+                    spellcheck="false"
+                    autocapitalize="off"
+                    autocomplete="off"
+                  ></textarea>
+                </div>
+              </div>
+            </div>
+
+            <fieldset class="options stack tight">
+              <legend class="label">Options</legend>
+              <div class="option">
+                <label class="cluster tight">
+                  <input
+                    class="switch primary"
+                    type="checkbox"
+                    role="switch"
+                    id="drop-unreferenced"
+                    aria-describedby="drop-unreferenced-hint"
+                  />
+                  <code class="code">dropUnreferenced</code>
+                </label>
+                <span class="hint" id="drop-unreferenced-hint">
+                  Also drops the custom properties, @keyframes, and @font-face rules nothing reads.
+                </span>
+              </div>
+              <div class="option">
+                <label class="cluster tight">
+                  <input
+                    class="switch primary"
+                    type="checkbox"
+                    role="switch"
+                    id="minify"
+                    aria-describedby="minify-hint"
+                  />
+                  Minify
+                </label>
+                <span class="hint" id="minify-hint">
+                  Drops comments and spaces only, on both sides of the size. In a build, the command minifies with
+                  Lightning CSS, which this page does not load.
+                </span>
+              </div>
+              <div class="field">
+                <label class="label" for="keep-input"><code class="code">keep</code></label>
+                <textarea
+                  class="textarea code-input keep-input"
+                  id="keep-input"
+                  rows="3"
+                  wrap="off"
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  aria-describedby="keep-hint"
+                ></textarea>
+                <span class="hint" id="keep-hint">
+                  One name per line, as .show, #app, or [data-theme], or a pattern, as /^modal-/.
+                </span>
+              </div>
+            </fieldset>
+          </section>
+
+          <section class="pane result stack" aria-labelledby="result-title" id="result">
+            <div class="cluster between">
+              <h2 class="text-title-sm" id="result-title">Result</h2>
+              <button type="button" class="btn soft sm" id="copy-link">
+                <i class="ic-lucide-link" aria-hidden="true"></i>
+                Copy link
+              </button>
+            </div>
+            <p class="visually-hidden" role="status" id="result-status"></p>
+            <p class="share-status hint" role="status" id="share-status"></p>
+            <div role="alert" id="result-error"></div>
+
+            <div class="result-body stack" id="result-body">
+              <dl class="sizes">
+                <div class="size">
+                  <dt>Before</dt>
+                  <dd id="bytes-before">–</dd>
+                </div>
+                <div class="size">
+                  <dt>After</dt>
+                  <dd id="bytes-after">–</dd>
+                </div>
+                <div class="size">
+                  <dt>Trimmed</dt>
+                  <dd id="bytes-saved">–</dd>
+                </div>
+              </dl>
+
+              <div class="stack tight" id="notices"></div>
+
+              <div class="stack tight">
+                <h3 class="text-label" id="dropped-title">Dropped</h3>
+                <p class="dropped-summary" id="dropped-summary"></p>
+                <div class="table-wrap" tabindex="0" role="region" aria-labelledby="dropped-title" id="dropped-wrap">
+                  <table class="data-table ruled dropped-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Rule</th>
+                        <th scope="col">Why</th>
+                      </tr>
+                    </thead>
+                    <tbody id="dropped-rows"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="stack tight">
+                <h3 class="text-label" id="output-title">Trimmed stylesheet</h3>
+                <pre
+                  class="pre output"
+                  tabindex="0"
+                  role="region"
+                  aria-labelledby="output-title"
+                ><code id="output"></code></pre>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer class="shell-footer">
+      <div class="shell-footer-content">
+        <p>
+          &copy;
+          <span data-footer-year></span>
+          Coden
+        </p>
+        <!-- prettier-ignore -->
+        <p>Built by <a href="https://coden.agency/" target="_blank" rel="noopener noreferrer">coden</a>.</p>
+      </div>
+    </footer>
+  </body>
+</html>
