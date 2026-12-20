@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -39,12 +39,12 @@ import {
   type ScanOptions as CoreScanOptions,
   scanProject,
 } from "./core/build.ts";
+import { PREPROCESSED, STYLESHEET } from "./core/files.ts";
 import { stylesheetsReached } from "./core/place.ts";
-import { NODE_HOST } from "./host.ts";
+import { NODE_HOST, realPathOf } from "./host.ts";
 import { fileOfHref, stylesheetHrefs } from "./links.ts";
 import { minify } from "./minify.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
-import { STYLESHEET } from "./plugins/scan.ts";
 import { isMarkup, languagesOf } from "./readers.ts";
 import { assertReportReplaceable, collectInto, type DroppedSelector, type Report, writeReport } from "./report.ts";
 import { type Kept, keptLine } from "./savings.ts";
@@ -53,7 +53,6 @@ import {
   type Config,
   css as stylesheet,
   listedStylesheets,
-  PREPROCESSED,
   type Source,
   stylesheetOf,
 } from "./source.ts";
@@ -820,7 +819,7 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
     entries: [...(checked.content ?? []), ...(options.content ?? [])],
     files: checkFiles(options.files ?? []).map((file) => ({ file: path.resolve(cwd, file.path), text: file.text })),
     cwd,
-    output: output === undefined ? undefined : await resolvedOutput(output),
+    output: output === undefined ? undefined : resolvedOutput(output),
     given,
     shouldMinify: options.minify ?? true,
     isReporting: true,
@@ -867,7 +866,7 @@ async function buildFile(
     await reportOrFail(reportGiven!, () => assertReportReplaceable(reportFile));
   }
 
-  const resolved = await resolvedOutput(output);
+  const resolved = resolvedOutput(output);
   const built = await buildCss(config, {
     entries,
     files: [],
@@ -1062,8 +1061,8 @@ async function reportOrFail(given: string, step: () => Promise<void>): Promise<v
    a glob that reaches the output by another spelling, such as a Windows 8.3
    short name, still leaves it out. The output itself is not followed: a link
    there is replaced, as other build tools replace one. */
-async function resolvedOutput(output: string): Promise<string> {
-  return path.join(await realPathOf(path.dirname(output)), path.basename(output));
+function resolvedOutput(output: string): string {
+  return path.join(realPathOf(path.dirname(output)), path.basename(output));
 }
 
 /* The shared build, reading the content from disk. */
@@ -1326,7 +1325,7 @@ async function explainQuery(
       files: [],
       read,
       cwd: io.cwd,
-      output: given === undefined ? undefined : await resolvedOutput(path.resolve(io.cwd, given)),
+      output: given === undefined ? undefined : resolvedOutput(path.resolve(io.cwd, given)),
       given,
       walk: walkOf(config, reportOf(options, config, io.cwd)),
       nodeVersion: io.nodeVersion,
@@ -1584,7 +1583,7 @@ function* readContent(
     }
 
     const content =
-      output === undefined ? matched : matched.filter((file) => path.relative(realPathSyncOf(file), output) !== "");
+      output === undefined ? matched : matched.filter((file) => path.relative(realPathOf(file), output) !== "");
 
     if (content.length === 0) {
       throw new Error(
@@ -1616,42 +1615,10 @@ function assertNodeVersion(nodeVersion: string): void {
   }
 }
 
-/* The path as the system resolves it. What is not there yet is kept as given
-   after the nearest folder that is, resolved: kept whole, an output folder a
-   build has yet to make was spelled otherwise than the stylesheets, as through
-   a Windows 8.3 short name or a link, so the paths rewritten to reach their
-   files from it came out as `../../..` back to the root and down again. */
-async function realPathOf(file: string): Promise<string> {
-  try {
-    return await fs.realpath(file);
-  } catch (error) {
-    if ((error as { code?: string }).code !== "ENOENT") {
-      throw error;
-    }
-
-    const parent = path.dirname(file);
-
-    // A root that is not there, as a drive letter no disk holds, fails when the output is written.
-    return parent === file ? file : path.join(await realPathOf(parent), path.basename(file));
-  }
-}
-
 // Whether `file` is `output`, as the system resolves it. Only a file of the same name is resolved.
 function isOutput(file: string, output: string): boolean {
   return (
     path.basename(file).toLowerCase() === path.basename(output).toLowerCase() &&
-    path.relative(realPathSyncOf(file), output) === ""
+    path.relative(realPathOf(file), output) === ""
   );
-}
-
-/* The native resolver, as `fs.realpath` above uses: on Windows the JavaScript
-   one keeps an 8.3 short name or a `subst` drive as written, so the output and
-   a content file naming it compared unequal and the output was read back. */
-function realPathSyncOf(file: string): string {
-  try {
-    return realpathSync.native(file);
-  } catch {
-    // The read that follows reports a file it cannot reach.
-    return file;
-  }
 }

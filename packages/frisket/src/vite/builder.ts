@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 
 import { waitUntilWritten } from "@codenhub/file-scanner";
@@ -6,6 +5,7 @@ import { waitUntilWritten } from "@codenhub/file-scanner";
 import { builtNotices } from "../built.ts";
 import type { RemovedSelector } from "../check.ts";
 import { type Claims, cssOf, foundIn } from "../claims.ts";
+import { realPathOf } from "../host.ts";
 import { claimedBy, type FileEvent, type ProjectScan } from "../plugins/scan.ts";
 import type { Positions } from "../positions.ts";
 import { fileOf, rebase } from "../rebase.ts";
@@ -509,12 +509,4 @@ function isStylesheetOf(source: Source, file: string): boolean {
   const stylesheet = stylesheetOf(source);
 
   return stylesheet !== undefined && !stylesheet.isCompiled && realPathOf(stylesheet.file) === realPathOf(file);
-}
-
-function realPathOf(file: string): string {
-  try {
-    return fs.realpathSync.native(file);
-  } catch {
-    return path.resolve(file);
-  }
 }

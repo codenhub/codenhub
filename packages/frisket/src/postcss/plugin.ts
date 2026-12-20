@@ -21,6 +21,7 @@ import { expandCompose, hasCompose } from "../compose.ts";
 import { loadConfig } from "../config.ts";
 import { splitContent } from "../content.ts";
 import { blocksOf } from "../core/conditions.ts";
+import { COMPILED_NAME } from "../core/files.ts";
 import { realPathOf } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
@@ -884,8 +885,6 @@ function listedAs(replaced: readonly Replaced[], from: string): Source | undefin
 
   return undefined;
 }
-
-const COMPILED_NAME = /\.(?:scss|sass|less|styl|stylus)\.css$/i;
 
 /* Whether an import names what a source replaces: a package by its exact
    name, a file by the file `target` is, the one the import reaches from the

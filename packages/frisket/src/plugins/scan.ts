@@ -19,6 +19,7 @@ import { addBuilt, type Built } from "../built.ts";
 import { ask, type Claims, type ModuleUses, NOTHING, type Shown } from "../claims.ts";
 import { composedNames, expandCompose, hasCompose } from "../compose.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "../content.ts";
+import { GLOB_CHARACTERS, STYLESHEET } from "../core/files.ts";
 import { addReads } from "../modules.ts";
 import { css, type Source, stylesheetOf } from "../source.ts";
 import type { Inside } from "../tree.ts";
@@ -42,10 +43,6 @@ export interface ScanOptions {
   // What the `keep` option shows, as found whatever the files show.
   keep: Shown;
 }
-
-/* The extensions bundlers process as CSS. A property value is a word too, and
-   `border: 1px solid` would keep `.solid`. */
-export const STYLESHEET = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)$/i;
 
 export type FileEvent = "create" | "update" | "delete";
 
@@ -290,7 +287,9 @@ export class ProjectScan {
     return isClassChanged || isNameChanged;
   }
 
-  // Whether the walk reads a file: a stylesheet only for what `dropUnreferenced` keeps, never for classes.
+  /* Whether the walk reads a file: a stylesheet only for what `dropUnreferenced`
+     keeps, never for classes. A property value is a word too, and
+     `border: 1px solid` would keep `.solid`. */
   #isRead(file: string): boolean {
     return this.#options.claims.isMentioning || !STYLESHEET.test(file);
   }
@@ -438,9 +437,6 @@ function recount(counts: Map<string, number>, before: ReadonlySet<string>, after
 
   return isChanged;
 }
-
-// `(` starts every extglob, as `@codenhub/file-scanner` reads them.
-const GLOB_CHARACTERS = /[*?[\]{}(]/;
 
 /* The folder a `content` entry reads from: its path up to the first segment
    with a wildcard, as watched to see a file created there. */

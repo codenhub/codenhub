@@ -9,6 +9,7 @@ import { Claims } from "../claims.ts";
 import { expandCompose, hasCompose } from "../compose.ts";
 import { loadConfigSync } from "../config.ts";
 import { splitContent } from "../content.ts";
+import { CSS_REQUEST } from "../core/files.ts";
 import { realPathOf } from "../host.ts";
 import { readOptions } from "../plugins/options.ts";
 import { type FileEvent, globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
@@ -35,8 +36,6 @@ const CSS_AS_TEXT = /[?&](?:inline|raw|url|direct|worker|sharedworker)(?:[=&]|$)
 const NOT_COMPILED = /[?&](?:raw|url|worker|sharedworker)(?:[=&]|$)/;
 // The module of Vite's client in dev, by its file in Vite's package.
 const VITE_CLIENT = /[\\/]vite[\\/]dist[\\/]client[\\/]client\.mjs(?:\?|$)/;
-// Vite's test for a module it processes as CSS, which matches a Vue or Svelte style block by its `lang.css` query too.
-const CSS_REQUEST = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)(?:$|\?)/;
 // A stylesheet written in CSS, whose text as written `@compose` reads its own classes from.
 const PLAIN_CSS = /\.(?:css|pcss|postcss)(?:$|\?)/;
 

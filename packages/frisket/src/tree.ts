@@ -96,9 +96,9 @@ const ANY_OF = new Set(["is", "where", "has"]);
 const NOT_SELECTOR =
   /^(?:lang|dir|nth-(?:last-)?(?:child|of-type|col)|state|part|highlight|active-view-transition-type|view-transition-(?:group|image-pair|old|new))$/i;
 // The elements every page holds, which a selector never requires.
-const ALWAYS = new Set(["html", "body"]);
+export const ALWAYS = new Set(["html", "body"]);
 // The attributes the browser sets itself, as `open` on a `<details>` the reader opens, which no file need write.
-const SET_BY_BROWSER = new Set(["open"]);
+export const SET_BY_BROWSER = new Set(["open"]);
 
 /**
  * What a project's files show, in the roles other than a class's: element and

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { IMPORTED_STYLESHEET } from "./core/files.ts";
 import type { Paths } from "./core/paths.ts";
 import { rebase as rebaseWith } from "./core/rebase.ts";
 import type { Edits } from "./positions.ts";
@@ -44,11 +45,7 @@ export function rebase(
    a path relative to the importer: the file, as the system resolves it,
    relative to the working directory, as the source reads it. */
 export function fileOf(specifier: string): string | undefined {
-  if (
-    !/^\.{0,2}[\\/]/.test(specifier) &&
-    !path.isAbsolute(specifier) &&
-    !/\.(?:css|scss|sass|less|styl|stylus)$/i.test(specifier)
-  ) {
+  if (!/^\.{0,2}[\\/]/.test(specifier) && !path.isAbsolute(specifier) && !IMPORTED_STYLESHEET.test(specifier)) {
     return undefined;
   }
 

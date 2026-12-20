@@ -4,6 +4,7 @@ import path from "node:path";
 import { findFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
 import { checkOptions } from "./claims.ts";
+import { GLOB_CHARACTERS, PREPROCESSED } from "./core/files.ts";
 import { type Config, type Source, stylesheet } from "./core/stylesheet.ts";
 import { NODE_PATHS } from "./rebase.ts";
 
@@ -102,8 +103,6 @@ export function css(file: string, options: CssOptions = {}): Source {
   return checkedBy(stylesheet(file, path.resolve(file), read, NODE_PATHS), read);
 }
 
-export const PREPROCESSED = /\.(?:scss|sass|less|styl|stylus)$/i;
-
 // How each `css()` source fails when its file cannot be read: every one but `css(file, { text })`, which reads none.
 const checks = new WeakMap<Source, () => unknown>();
 
@@ -140,9 +139,6 @@ export function assertReadable(sources: readonly Source[]): void {
 function isBare(file: string): boolean {
   return !/^(?:\.{0,2}|node_modules)[/\\]/.test(file) && !path.isAbsolute(file);
 }
-
-// `(` starts every extglob, as `@codenhub/file-scanner` reads them.
-const GLOB_CHARACTERS = /[*?[\]{}(]/;
 
 /* The stylesheets a path in `sources`, read from `cwd`, lists: the file it
    names, or, when it names none and holds a glob, each file the glob matches,

@@ -13,6 +13,7 @@ import { camelCaseOf, type ModuleReads } from "./modules.ts";
 import { type LanguageTable, type Reading, readBuiltIn, readWith } from "./readers.ts";
 import type { DroppedSelector } from "./report.ts";
 import {
+  ALWAYS,
   type ClassSet,
   classSelector,
   type Found,
@@ -21,6 +22,7 @@ import {
   missingFrom,
   namesIn,
   type SelectorName,
+  SET_BY_BROWSER,
   unescapeIdent,
 } from "./tree.ts";
 
@@ -31,9 +33,6 @@ export type Query =
 
 const ELEMENT = /^[a-z][\w-]*$/i;
 const ATTRIBUTE = /^\[\s*([a-z_][\w:.-]*)\s*\]$/i;
-// The elements every page holds, and the attribute the browser sets, as `tree.ts` treats them.
-const ALWAYS = new Set(["html", "body"]);
-const SET_BY_BROWSER = new Set(["open"]);
 // How many files a name's line lists before it counts the rest.
 const FILES_SHOWN = 3;
 
