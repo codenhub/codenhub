@@ -1537,6 +1537,17 @@ describe("--watch", () => {
      opens, writes, and closes in separate steps, which a busy machine spreads
      past the settle time, so the file's creation and its text build twice. */
   const writeNow = (file: string, text: string) => writeFileSync(path.join(project, file), text);
+  /* Each watch a test starts, stopped after it even when an assertion fails first:
+     one left running outlives the project the outer afterEach removes, builds
+     again, and reports into the next test's stderr, as it did on CI (#1138). */
+  const running: { stop: AbortController; done: Promise<number> }[] = [];
+
+  afterEach(async () => {
+    for (const { stop } of running) {
+      stop.abort();
+    }
+    await Promise.allSettled(running.splice(0).map(({ done }) => done));
+  });
 
   async function watching(...argv: string[]) {
     const stop = new AbortController();
@@ -1547,6 +1558,8 @@ describe("--watch", () => {
       stderr: (line) => stderr.push(line),
       signal: stop.signal,
     });
+
+    running.push({ stop, done });
 
     await vi.waitFor(() => expect(stdout).toContain(WATCHING));
 
