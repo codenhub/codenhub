@@ -152,7 +152,7 @@ class Writer {
   head(node: Node, text: string): void {
     if (node.fixed) {
       this.write(text, node.start, true);
-    } else if (node.kind !== "comment" && node.pieces !== undefined) {
+    } else if (node.pieces !== undefined) {
       const { pieces } = node;
 
       for (const [index, piece] of pieces.entries()) {

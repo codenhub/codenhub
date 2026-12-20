@@ -1,12 +1,11 @@
-import { expandParts, hasCompose, rulesNaming } from "../compose.ts";
+import { type Expanded, expandParts, hasCompose, rulesNaming } from "../compose.ts";
 import { type ModuleRules, moduleRulesOf } from "../modules.ts";
-import { Edits, Positions } from "../positions.ts";
 import type { LanguageName, Reader } from "../readers.ts";
 import {
   classesOf,
   eachKeepComment,
   type Inside,
-  locate,
+  lineAt,
   type Node,
   type OnDrop,
   parseFile,
@@ -140,13 +139,6 @@ export function stylesheetOf(source: Source): Stylesheet | undefined {
   return source instanceof Stylesheet ? source : undefined;
 }
 
-// The line of `text`, counted as `unclosedBlockLines` counts it, that an offset into its expansion falls on.
-function lineIn(text: string, expansion: Edits): (at: number) => number {
-  const positions = new Positions(text, expansion);
-
-  return (at) => text.slice(0, positions.original(at).offset).split(/\r\n?|\n|\f/).length;
-}
-
 /**
  * For `expandCompose`, the rules a `css()` source gives with their relative paths rewritten to read
  * from `to`, the stylesheet expanded, when it is known. The stylesheet's own, `undefined` for a
@@ -165,7 +157,7 @@ export function rebaseComposed(
 
     const from = source === undefined ? undefined : stylesheetOf(source)?.file;
 
-    return from === undefined || to === undefined ? css : rebase(css, from, to, undefined, paths);
+    return from === undefined || to === undefined ? css : rebase(css, from, to, paths);
   };
 }
 
@@ -212,9 +204,8 @@ export class Stylesheet implements Source {
   #plain: readonly Node[] | undefined;
   // The file as read, before `@compose` is expanded, which `compose` gives the rules of.
   #original: readonly Node[] | undefined;
-  // The file as read, which a copy of it matches, and as expanded.
+  // The file as read, which a copy of it matches, and where each node of the tree comes from.
   #text = "";
-  #expansion = new Edits();
   #classes = new Set<string>();
   #rules: ModuleRules | undefined;
   /* Each composed class under a variant that cannot be written, as `md:btn-save` under a variant
@@ -250,7 +241,7 @@ export class Stylesheet implements Source {
   readonly css = (found: ReadonlySet<string>): string => {
     this.#assertWritable(found);
 
-    return serialize(this.#walk(() => purgeWithin(this.#read(), found, new Set())));
+    return serialize(purgeWithin(this.#read(), found, new Set()));
   };
 
   /* A compiled stylesheet composes for no other: whether the build has
@@ -295,8 +286,9 @@ export class Stylesheet implements Source {
     return this.#rules;
   }
 
-  positions(): Positions {
-    return new Positions(this.#text, this.#expansion);
+  /** The file as last read, before `@compose` is expanded, which each node of its tree maps to. */
+  text(): string {
+    return this.#text;
   }
 
   /** Whether the file, as last read, holds `@compose`, so its expansion reads other sources. */
@@ -317,14 +309,11 @@ export class Stylesheet implements Source {
   /** Each selector a `frisket keep` comment keeps, as written and as it matches, with the comment and its line. */
   keptByComment(): { selector: string; resolved: string; comment: string; line: number }[] {
     const kept: ReturnType<Stylesheet["keptByComment"]> = [];
-    const lineOf = lineIn(this.#text, this.#expansion);
-
-    this.#walk(() =>
-      eachKeepComment(this.#read(), {
-        kept: (selector, resolved, comment, at) => kept.push({ selector, resolved, comment, line: lineOf(at) }),
-        unmatched() {},
-      }),
-    );
+    eachKeepComment(this.#read(), {
+      kept: (selector, resolved, comment, at) =>
+        kept.push({ selector, resolved: resolved.text, comment, line: lineAt(this.#text, at) }),
+      unmatched() {},
+    });
 
     return kept;
   }
@@ -336,14 +325,13 @@ export class Stylesheet implements Source {
   async load(sources: readonly Source[], onNotice?: (notice: string) => void, given?: string): Promise<void> {
     const file = this.name;
     const read = given ?? this.#textOf();
-    const edits = new Edits();
+    // Read before expanding, so a `@compose` of this file composes the file's own classes.
+    const original = parseFile(file, read);
 
-    // Expansion can move the opening brace or supply the missing closing brace.
-    for (const line of unclosedBlockLines(read)) {
+    this.#original = original;
+    for (const line of unclosedBlockLines(original, read)) {
       onNotice?.(`${file}:${line}: a block opened here is never closed; frisket closed it at the end of the file.`);
     }
-    // Read before expanding, so a `@compose` of this file composes the file's own classes.
-    this.#original = parseFile(file, read);
     const variants = variantTable(sources);
     const unwritable = new Map<string, Error>();
     const composedFrom = new Set<Source>();
@@ -359,7 +347,6 @@ export class Stylesheet implements Source {
          come once wherever the list puts it; a compiled one's too, though it composes for no other. */
       sources: sources.filter((other) => other !== this),
       asWritten: read,
-      edits,
       rebase(css, giver, name) {
         if (giver !== undefined) {
           copied.push({ name, source: giver, css });
@@ -376,21 +363,17 @@ export class Stylesheet implements Source {
         unwritable.set(`${variant}:${name}`, conflictError(`${variant}:${name}`, variant, conflict));
       }
     }
-    this.#use(read, expanded.css, expanded.forms);
+    this.#use(read, expanded);
     this.#refused = unwritable;
     this.#givers = composedFrom;
     this.#composed = copied;
-    this.#expansion = edits;
 
-    const lineOf = lineIn(this.#text, this.#expansion);
     const unmatched: { comment: string; line: number }[] = [];
 
-    this.#walk(() =>
-      eachKeepComment(this.#tree!, {
-        kept() {},
-        unmatched: (comment, at) => unmatched.push({ comment, line: lineOf(at) }),
-      }),
-    );
+    eachKeepComment(this.#tree!, {
+      kept() {},
+      unmatched: (comment, at) => unmatched.push({ comment, line: lineAt(read, at) }),
+    });
     for (const { comment, line } of unmatched.toSorted((a, b) => a.line - b.line)) {
       onNotice?.(
         comment.includes("start")
@@ -402,12 +385,17 @@ export class Stylesheet implements Source {
 
   /**
    * The source's CSS for `found`, with everything inside each of `inside`'s names, telling
-   * `onDrop`, when given, each selector it removes, for the report, and `edits` what it changed.
+   * `onDrop`, when given, each selector it removes, for the report.
    */
-  cssFor(found: ReadonlySet<string>, inside: Inside | undefined, onDrop: OnDrop | undefined, edits?: Edits): string {
+  cssFor(found: ReadonlySet<string>, inside: Inside | undefined, onDrop: OnDrop | undefined): string {
+    return serialize(this.treeFor(found, inside, onDrop));
+  }
+
+  /** As {@link cssFor}, the tree each node of which maps to where it comes from in {@link text}. */
+  treeFor(found: ReadonlySet<string>, inside: Inside | undefined, onDrop: OnDrop | undefined): readonly Node[] {
     this.#assertWritable(found);
 
-    return serialize(this.#walk(() => purgeWithin(this.#read(), found, inside ?? new Set(), onDrop, edits)));
+    return purgeWithin(this.#read(), found, inside ?? new Set(), onDrop);
   }
 
   /**
@@ -425,11 +413,13 @@ export class Stylesheet implements Source {
     return serialize(this.#plain!);
   }
 
-  #use(read: string, expanded: string, forms = ""): void {
+  #use(read: string, expanded: Expanded): void {
+    const forms = expanded.formNodes ?? [];
+
     this.#text = read;
     this.#original = undefined;
-    this.#plain = parseFile(this.name, expanded);
-    this.#tree = forms === "" ? this.#plain : [...this.#plain, ...parseFile(this.name, forms)];
+    this.#plain = expanded.nodes ?? parseFile(this.name, expanded.css);
+    this.#tree = forms.length === 0 ? this.#plain : [...this.#plain, ...forms];
     this.#classes = classesOf(this.#tree);
     this.#rules = undefined;
   }
@@ -451,14 +441,9 @@ export class Stylesheet implements Source {
       if (hasCompose(read)) {
         throw new Error(`${this.name} uses @compose, which only the frisket command and plugins expand.`);
       }
-      this.#use(read, read);
+      this.#use(read, { css: read, forms: "", composed: [] });
     }
 
     return this.#tree!;
-  }
-
-  // A walk over the tree, where a nested selector too long fails naming the file and the line as written.
-  #walk<T>(over: () => T): T {
-    return locate(over, (at) => lineIn(this.#text, this.#expansion)(at), this.name);
   }
 }

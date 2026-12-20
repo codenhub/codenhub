@@ -1,4 +1,4 @@
-import type { Edits } from "../positions.ts";
+import { headOf, isBlock, type Node, piecesAfter } from "../syntax/index.ts";
 import type { Paths } from "./paths.ts";
 
 const STRING = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
@@ -39,9 +39,9 @@ export function rebase(
   css: string,
   from: string,
   to: string,
-  edits: Edits | undefined,
   paths: Paths,
   reach?: (file: string) => string | undefined,
+  onReplace?: (offset: number, length: number, written: number) => void,
 ): string {
   const move = (reference: string, isImport: boolean): string | undefined => {
     if (reference === "" || NOT_RELATIVE.test(reference)) {
@@ -67,7 +67,7 @@ export function rebase(
     css,
     ({ match, offset, importAt, imported, url, composesAt, composed, annotation, image }) => {
       const rewrite = (text: string) => {
-        edits?.replace(offset, match.length, text.length);
+        onReplace?.(offset, match.length, text.length);
 
         return text;
       };
@@ -119,6 +119,75 @@ export function rebase(
       return match;
     },
   );
+}
+
+/**
+ * {@link rebase} of each node's own text, its prelude or its text, so each keeps where it comes
+ * from: a path rewritten comes from where the path written stood.
+ */
+export function rebaseTree(
+  nodes: readonly Node[],
+  from: string,
+  to: string,
+  paths: Paths,
+  reach?: (file: string) => string | undefined,
+): readonly Node[] {
+  let rebased: Node[] | undefined;
+
+  for (const [index, node] of nodes.entries()) {
+    const next = rebaseNode(node, from, to, paths, reach);
+
+    if (next !== node) {
+      rebased ??= nodes.slice();
+      rebased[index] = next;
+    }
+  }
+
+  return rebased ?? nodes;
+}
+
+function rebaseNode(
+  node: Node,
+  from: string,
+  to: string,
+  paths: Paths,
+  reach: ((file: string) => string | undefined) | undefined,
+): Node {
+  const head = headOf(node);
+  const replaced: [number, number, number][] = [];
+  const text = rebase(head, from, to, paths, reach, (offset, length, written) =>
+    replaced.push([offset, length, written]),
+  );
+  let next = node;
+
+  if (text !== head) {
+    let shift = 0;
+    let written = head;
+
+    // Each replacement in turn, at where the ones before it moved it to.
+    for (const [offset, length, size] of replaced) {
+      const at = offset + shift;
+
+      written = written.slice(0, at) + text.slice(at, at + size) + written.slice(at + length);
+      next = withHead(next, written, piecesAfter(next, at, at + length, size));
+      shift += size - length;
+    }
+  }
+  if (isBlock(next)) {
+    const children = rebaseTree(next.children, from, to, paths, reach);
+
+    if (children !== next.children) {
+      next = { ...next, children };
+    }
+  }
+
+  return next;
+}
+
+function withHead(node: Node, head: string, pieces: Node["pieces"]): Node {
+  const written = isBlock(node) ? { ...node, prelude: head } : { ...node, text: head };
+
+  return pieces === undefined ? written : { ...written, pieces };
 }
 
 /**

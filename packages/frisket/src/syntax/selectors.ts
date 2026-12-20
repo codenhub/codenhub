@@ -362,6 +362,7 @@ function parseComplex(text: string, from: number, to: number): Complex {
   close();
 
   const complexText = text.slice(from, to);
+  let nestsInArgument: boolean | undefined;
 
   return {
     start: from,
@@ -370,15 +371,31 @@ function parseComplex(text: string, from: number, to: number): Complex {
     compounds,
     leading,
     get hasNesting(): boolean {
-      return hasNesting || (complexText.includes("&") && compounds.some(nestsInArgument));
+      return hasNesting || (complexText.includes("&") && (nestsInArgument ??= hasNestingIn(compounds)));
     },
   };
 }
 
-function nestsInArgument(compound: Compound): boolean {
-  return compound.simples.some(
-    (simple) => simple.kind === "pseudo" && simple.selectors?.complexes.some((complex) => complex.hasNesting) === true,
-  );
+// Whether a `&` stands in `compounds` or any argument in them, read without recursion, so a thousand `:is(` deep fit the stack.
+function hasNestingIn(compounds: readonly Compound[]): boolean {
+  const pending = [compounds];
+
+  for (let each = pending.pop(); each !== undefined; each = pending.pop()) {
+    for (const compound of each) {
+      for (const simple of compound.simples) {
+        if (simple.kind === "nesting") {
+          return true;
+        }
+        if (simple.kind === "pseudo") {
+          for (const complex of simple.selectors?.complexes ?? []) {
+            pending.push(complex.compounds);
+          }
+        }
+      }
+    }
+  }
+
+  return false;
 }
 
 const ruleSelectors = new WeakMap<Rule, SelectorList>();

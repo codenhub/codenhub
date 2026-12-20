@@ -56,7 +56,7 @@ interface Edited extends Located {
 }
 
 /** A comment that starts a statement, with the whitespace before it. */
-export interface Comment extends Located {
+export interface Comment extends Edited {
   readonly kind: "comment";
   readonly text: string;
 }
@@ -146,12 +146,15 @@ interface Frame {
  * where it passes the limit.
  *
  * @param css - The stylesheet.
- * @param options - `anchor`, for text a pass wrote: every node then maps to that offset of the
- *   text the tree around it was read from.
  * @returns The stylesheet's top-level nodes, in order.
  */
-export function parse(css: string, options: { readonly anchor?: number } = {}): Node[] {
-  return new Reader(css, options.anchor).read();
+export function parse(css: string): Node[] {
+  return new Reader(css, undefined).read();
+}
+
+// Reads text a pass wrote, every node mapping to `anchor` in the text the tree around it was read from.
+export function parseAt(css: string, anchor: number): Node[] {
+  return new Reader(css, anchor).read();
 }
 
 /** {@link parse} of the stylesheet `file`, which a {@link NestingError} it fails with then names, as in `app.css:1002: …`. */
@@ -359,4 +362,58 @@ export function childrenOf(node: Node): readonly Node[] {
 /** The text a node starts with: a leaf's whole text, or a block's prelude. */
 export function headOf(node: Node): string {
   return isBlock(node) ? node.prelude : node.text;
+}
+
+/** Where `at` in the head of `node`, its text or prelude, comes from in the text the tree was read from. */
+export function sourceOf(node: Node, at: number): number {
+  if (node.fixed) {
+    return node.start;
+  }
+
+  const { pieces } = node;
+
+  if (pieces === undefined) {
+    return node.start + at;
+  }
+
+  let piece = pieces[0]!;
+
+  for (const each of pieces) {
+    if (each.at > at) {
+      break;
+    }
+    piece = each;
+  }
+
+  return piece.isFixed ? piece.source : piece.source + at - piece.at;
+}
+
+/**
+ * Where each part of a head comes from once its text from `from` to `to` is replaced with text
+ * `length` long, all of which comes from where `from` did; none for a node a pass wrote.
+ */
+export function piecesAfter(node: Node, from: number, to: number, length: number): readonly Piece[] | undefined {
+  if (node.fixed) {
+    return undefined;
+  }
+
+  const head = headOf(node);
+  const shift = length - (to - from);
+  const pieces: Piece[] = (node.pieces ?? [{ at: 0, source: node.start, isFixed: false }]).filter(
+    (piece) => piece.at < from,
+  );
+
+  pieces.push({ at: from, source: sourceOf(node, from), isFixed: true });
+  if (to < head.length) {
+    const after = node.pieces?.filter((piece) => piece.at > to) ?? [];
+    const source = sourceOf(node, to);
+    const within = node.pieces?.findLast((piece) => piece.at <= to);
+
+    pieces.push({ at: to + shift, source, isFixed: within?.isFixed ?? false });
+    for (const piece of after) {
+      pieces.push({ ...piece, at: piece.at + shift });
+    }
+  }
+
+  return pieces;
 }

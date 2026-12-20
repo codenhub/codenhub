@@ -8,6 +8,7 @@ import {
   NestingError,
   type Node,
   parse,
+  parseAt,
   parseSelectors,
   print,
   serialize,
@@ -167,7 +168,7 @@ describe("print", () => {
   it("maps text a pass wrote to where it was written for", () => {
     const css = ".a{x:y}";
     const [rule] = parse(css) as [Block];
-    const written = parse(".b{z:w}", { anchor: 3 });
+    const written = parseAt(".b{z:w}", 3);
     const { css: printed, mapping } = print([{ ...rule, children: written }], css);
 
     expect(printed).toBe(".a{.b{z:w}}");

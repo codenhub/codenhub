@@ -235,7 +235,7 @@ function bundleOf(
         name: nameOf(file),
         file,
         css,
-        written: output === undefined ? css : rebase(css, file, output, undefined, paths),
+        written: output === undefined ? css : rebase(css, file, output, paths),
       };
     },
     nameOf,

@@ -15,7 +15,7 @@ import type {
   Stringifier,
 } from "postcss";
 
-import { expandCompose, hasCompose } from "../compose.ts";
+import { expandMapped, hasCompose } from "../compose.ts";
 import { loadConfig } from "../config.ts";
 import { splitContent } from "../content.ts";
 import { blocksOf } from "../core/conditions.ts";
@@ -25,10 +25,10 @@ import { NODE_HOST } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
 import { globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
-import { Edits, type Positions } from "../positions.ts";
 import { fileOf, NODE_PATHS } from "../rebase.ts";
 import { type DroppedSelector, type Report, writeReport } from "../report.ts";
 import { assertReadable, type Config, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
+import type { Mapping } from "../tree.ts";
 import { type Dropped, mentionsIn } from "../unreferenced.ts";
 import { variantTable } from "../variants.ts";
 import { resolveImport, withoutPrefix } from "./resolve.ts";
@@ -87,7 +87,7 @@ const trimmedInputs = new WeakSet<Input>();
 export const frisket = (config?: Config): Plugin => {
   let given = isUnset(config) ? undefined : setupOf(config!);
   // Until other plugins have resolved rebased paths, the nodes belong to the importer.
-  const originals = new WeakMap<Input, { input: Input; map: Positions }>();
+  const originals = new WeakMap<Input, { input: Input; map: Mapping }>();
   let loading: Promise<Setup> | undefined;
   let kept: { cwd: string; setup: Setup; scan: ProjectScan } | undefined;
   /* The project read: one scan for this plugin and working directory, kept
@@ -302,7 +302,7 @@ export const frisket = (config?: Config): Plugin => {
         }
         for (const [index, [entry, runs]] of [...first].entries()) {
           const read = reads.get(entry);
-          const { css, positions: map } = outputs[index]!;
+          const { css, mapping: map } = outputs[index]!;
           const sheet = postcss.parse(css, { from: runs[0]![0]!.source?.input.file });
           // The rules for each run: those from where it starts in the file on, and a source's all for the first.
           const placed = runs.map((): ChildNode[] => []);
@@ -446,7 +446,7 @@ export const frisket = (config?: Config): Plugin => {
         let rest = outputs;
 
         if (self !== undefined) {
-          const { css, positions: ownMap } = rest[0]!;
+          const { css, mapping: ownMap } = rest[0]!;
           const sheet = postcss.parse(css, { from });
 
           // Each node keeps the source of the node it came from, in the file or from an earlier plugin.
@@ -464,7 +464,7 @@ export const frisket = (config?: Config): Plugin => {
           ? matched
           : matchesIn(importsOf(root))
         ).entries()) {
-          const { css, positions: map } = rest[index]!;
+          const { css, mapping: map } = rest[index]!;
           const sheet = postcss.parse(css, { from });
 
           trimmedInputs.add(sheet.source!.input);
@@ -556,10 +556,9 @@ export const frisket = (config?: Config): Plugin => {
       const setup = await ready();
       const { sources } = setup;
       const from = root.source?.input.file;
-      const edits = new Edits();
       // The sources whose rules the expansion copies, each listed one's file a dependency.
       const givers = new Set<Source>();
-      let expanded: string;
+      let expanded: { css: string; mapping: Mapping };
 
       try {
         expanded = await oneAtATime(async () => {
@@ -584,10 +583,9 @@ export const frisket = (config?: Config): Plugin => {
           // A listed stylesheet's classes come as its own, after the other sources', not again as a source's.
           const self = from === undefined ? undefined : listedAs(setup.replaced, from);
 
-          return expandCompose(css, {
+          return expandMapped(css, {
             file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
             sources: self === undefined ? sources : sources.filter((source) => source !== self),
-            edits,
             rebase: rebaseComposed(from, NODE_PATHS, givers),
             under: (candidate) => shown.has(candidate),
             asWritten: handedOver.get(root),
@@ -601,10 +599,10 @@ export const frisket = (config?: Config): Plugin => {
       }
       // Expansion reparses the whole root, including the files inlined by other plugins.
       const { origins } = originsOf(root, postcss.stringify);
-      const sheet = postcss.parse(expanded, { from });
+      const sheet = postcss.parse(expanded.css, { from });
 
       sheet.walk((node) => {
-        node.source = origins.get(edits.original(node.source!.start!.offset)) ?? node.source;
+        node.source = origins.get(expanded.mapping.source(node.source!.start!.offset)) ?? node.source;
       });
       root.removeAll();
       root.append(sheet.nodes);
@@ -644,7 +642,7 @@ function originsOf(
 
 /* `shift` is how far past a node's last character PostCSS counts its end offset, from
    `endShiftOf`; a start offset is the character itself. PostCSS counts lines and columns from one. */
-function location(map: Positions, at: number, shift = 0) {
+function location(map: Mapping, at: number, shift = 0) {
   const { line, column, offset } = map.original(at - shift);
 
   return { line: line + 1, column: column + 1, offset: offset + shift };
@@ -669,7 +667,7 @@ function mentionsOf(sources: readonly Source[]): Set<string> {
     const sheet = stylesheetOf(source);
 
     if (sheet !== undefined && !sheet.isCompiled) {
-      mentionsIn(sheet.composes() ? sheet.untrimmed() : sheet.positions().text, names);
+      mentionsIn(sheet.composes() ? sheet.untrimmed() : sheet.text(), names);
     }
   }
 

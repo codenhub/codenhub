@@ -10,7 +10,7 @@
    every other `@import` the output keeps that names a file is written in its
    place the same way, the file whole. */
 
-import { parseFile, serialize } from "../tree.ts";
+import { isBlock, parseFile, serialize } from "../tree.ts";
 import { blocksOf } from "./conditions.ts";
 import type { Host } from "./engine.ts";
 import type { Paths } from "./paths.ts";
@@ -266,7 +266,7 @@ export function place(
             `${name}: @import "${request}" would follow the rules of ${before} in the output, where browsers ignore it; ${fix}.`,
           );
         }
-      } else if (node.kind !== "statement" || !BEFORE_RULES.test(node.text)) {
+      } else if (isBlock(node) || !BEFORE_RULES.test(node.text)) {
         ruleFrom ??= index;
       }
       out.push(text);

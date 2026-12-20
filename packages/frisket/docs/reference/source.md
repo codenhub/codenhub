@@ -63,16 +63,14 @@ Returns `children` with each rule of `written`, in the order of their keys, befo
 ### parse
 
 ```ts
-export declare function parse(css: string, start?: number, end?: number): Node[];
+export declare function parse(css: string): Node[];
 ```
 
-Reads a stylesheet into a tree, a nested rule kept in its parent's body as text. [`serialize`](#serialize) writes it back to the same bytes. A stylesheet that nests more than 1,000 levels deep fails, naming the line where it passes the limit.
+Reads a stylesheet into a tree. [`serialize`](#serialize) writes it back to the same bytes, and closes a block never closed. A stylesheet that nests more than 1,000 levels deep fails, naming the line where it passes the limit.
 
 **Parameters**
 
 - `css` — The stylesheet.
-- `start` — Where to start reading, `0` by default.
-- `end` — Where to stop reading, the end of `css` by default.
 
 **Returns** — The stylesheet's top-level nodes, in order.
 
@@ -82,7 +80,7 @@ Reads a stylesheet into a tree, a nested rule kept in its parent's body as text.
 export declare function purge(nodes: readonly Node[], used: ClassSet): Node[];
 ```
 
-Returns the tree without the rules that cannot match `used`. A selector list keeps only its selectors that can. A `@layer` block emptied this way stays, because where it first stands fixes the layer's place in the cascade, unless it is all that is left of a `@media` or `@supports` block: those hold a variant's rules, which come after the layer's first block. A nested rule is judged with its parent's selector in place of `&`, a parent that keeps a nested rule keeps its whole selector list, whose specificity `&` takes, and a parent left with neither a declaration nor a nested rule goes. A nested selector that passes 1,000,000 characters with its parents written in fails, naming the line of its rule.
+Returns the tree without the rules that cannot match `used`. A selector list keeps only its selectors that can. A `@layer` block emptied this way stays, because where it first stands fixes the layer's place in the cascade, unless it is all that is left of a `@media` or `@supports` block: those hold a variant's rules, which come after the layer's first block. A nested rule is judged with its parent's selector in place of `&`, a parent that keeps a nested rule keeps its whole selector list, whose specificity `&` takes, and a parent left with neither a declaration nor a nested rule goes.
 
 ### serialize
 
@@ -90,7 +88,7 @@ Returns the tree without the rules that cannot match `used`. A selector list kee
 export declare function serialize(nodes: readonly Node[]): string;
 ```
 
-Writes a tree back to CSS, minified as [`parse`](#parse) read it.
+Writes a tree back to CSS, as [`parse`](#parse) read it, closing each block never closed.
 
 **Parameters**
 
@@ -255,19 +253,140 @@ Where a source's CSS is delivered: in place of the imports it names, or as a sty
 ### Node
 
 ```ts
-export type Node = {
-    kind: "statement";
-    text: string;
-} | {
-    kind: "group";
-    prelude: string;
-    children: Node[];
-} | {
-    kind: "block";
-    prelude: string;
-    body: string;
-    isRule: boolean;
-};
+export type Node = Comment | Statement | Declaration | Rule | Group | AtRule;
 ```
 
-One piece of a stylesheet that [`parse`](#parse) reads: a `statement` such as an `@import`, a `@layer` statement, or a comment, kept as its text; a `group`, an at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), with its prelude and the nodes inside; or a `block`, a style rule (`isRule`) or an at-rule whose body is kept whole, such as `@keyframes` or `@property`.
+One piece of a stylesheet that [`parse`](#parse) reads.
+
+## Internal types
+
+### AtRule
+
+```ts
+interface AtRule extends BlockOf<"at-rule"> {
+    /** The at-rule's name as written, with its `@`. */
+    readonly name: string;
+}
+```
+
+Any other at-rule with a block, which a trim keeps whole, as `@keyframes` or `@font-face`.
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### BlockOf
+
+```ts
+interface BlockOf<Kind extends string> extends Edited {
+    readonly kind: Kind;
+    /** Everything before the `{`, its leading whitespace included. */
+    readonly prelude: string;
+    readonly children: readonly Node[];
+    /** Where its `{` is. */
+    readonly open: number;
+    /** Where its `}` is, or the end of the text for a block never closed, which writing closes. */
+    readonly close: number;
+    readonly isClosed: boolean;
+}
+```
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Comment
+
+```ts
+interface Comment extends Edited {
+    readonly kind: "comment";
+    readonly text: string;
+}
+```
+
+A comment that starts a statement, with the whitespace before it.
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Declaration
+
+```ts
+interface Declaration extends Edited {
+    readonly kind: "declaration";
+    readonly text: string;
+}
+```
+
+A declaration in a block, as `color: red;`, with its `;` when it has one.
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Edited
+
+```ts
+interface Edited extends Located {
+    /** Where each part of a head a pass rewrote comes from; none for a head as read. */
+    readonly pieces?: readonly Piece[];
+}
+```
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Group
+
+```ts
+interface Group extends BlockOf<"group"> {
+    /** The at-rule's name as written, with its `@`. */
+    readonly name: string;
+}
+```
+
+An at-rule that holds rules: `@media`, `@supports`, `@layer`, `@container`, `@scope`, or `@starting-style`.
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Located
+
+```ts
+interface Located {
+    /** Where the node starts in the text it was read from, its leading whitespace included. */
+    readonly start: number;
+    /** Whether the node was written by a pass rather than read, so all of it maps to `start`. */
+    readonly fixed?: true;
+}
+```
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Piece
+
+```ts
+interface Piece {
+    readonly at: number;
+    readonly source: number;
+    readonly isFixed: boolean;
+}
+```
+
+Where a part of a node's head, from `at` in it, comes from in the text the tree was read from: from `source` on, character for character, or, `isFixed`, all of it from `source`, as text a pass wrote does.
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Rule
+
+```ts
+type Rule = BlockOf<"rule">;
+```
+
+A style rule: its selector list, and its declarations and nested rules.
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Statement
+
+```ts
+interface Statement extends Edited {
+    readonly kind: "statement";
+    readonly text: string;
+}
+```
+
+An at-rule without a block, as `@import`, or text that is no rule, with its `;` when it has one.
+
+Not exported; declared in `src/syntax/tree.ts`.
