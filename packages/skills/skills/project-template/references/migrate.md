@@ -1,0 +1,5 @@
+# Migrating Off The Manifest Design
+
+A project created before the template became a reference still has `.template/`, a manifest, `project:start`/`project:end` markers, and a "Template conformance" CI step. Follow "Projects from the manifest design" in the fetched README.
+
+Before deleting `.template/`, read its manifest's `exceptions`, if any, and list each one's path and reason in the report rather than in any file: they explain differences the next comparison will show again, and help judge them. Commit the migration on its own, before any comparison, so the removal of the ties is reviewable apart from any change in content. Migrating changes nothing the project's code does, but CI stops checking for template drift, which is the point; say so in the report. When the README's final `git grep` prints something, a document that describes the manifest, the markers, or the checker, such as a paragraph in `docs/ci.md` about the conformance step, is updated or removed in the same commit; report anything else it prints rather than deleting text you have not judged.
