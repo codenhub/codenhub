@@ -32,7 +32,7 @@ Documentation for one package or one app lives with it, in its README and its ow
 | Document                                       | Contains                                                                                                                |
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | [Brand](guidelines/brand.md)                   | Where Coden's brand is published, and how this repository names and presents its packages.                              |
-| [Package naming](guidelines/package-naming.md) | The branding test, naming vocabulary, title presentation, and each package's display name.                              |
+| [Package naming](guidelines/package-naming.md) | The branding test, naming vocabulary, title presentation, and the classifications that depart from the pattern.         |
 | [Website](guidelines/website.md)               | The standards the public sites follow: stack, pages, languages, generated files, headers, privacy, delivery, and tests. |
 
 ## Repository references
