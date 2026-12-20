@@ -144,13 +144,13 @@ describe("documentation rule", () => {
     ]);
   });
 
-  it("reports identity declared inside codenhub.docs", async () => {
+  it("reports identity declared inside codenhub.docs as malformed metadata", async () => {
     const workspacePackage = await createDocumentedPackage({
       manifest: { codenhub: { docs: { label: "Example", status: "active" } } },
     });
 
     expect((await runRule("documentation", workspacePackage)).map(({ code }) => code)).toEqual([
-      "documentation/legacy-metadata",
+      "documentation/invalid-metadata",
     ]);
   });
 

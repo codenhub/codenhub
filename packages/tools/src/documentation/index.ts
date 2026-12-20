@@ -61,7 +61,6 @@ export {
   getDocumentRoute,
   parsePackageMetadata,
   resolvePackageDocuments,
-  usesLegacyMetadata,
   type DocumentDefinition,
   type PackageDefinition,
   type PackageMetadata,

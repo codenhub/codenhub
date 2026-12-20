@@ -4,7 +4,7 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import { UnsupportedFrontmatterError } from "../documentation/document-policy.ts";
 import { buildLlmsFull, listLlmsFullSources } from "../documentation/llms-full.ts";
 import { inspectPackageDocumentation } from "../documentation/package-documentation.ts";
-import { parsePackageMetadata, usesLegacyMetadata, type PackageMetadata } from "../documentation/package-metadata.ts";
+import { parsePackageMetadata, type PackageMetadata } from "../documentation/package-metadata.ts";
 import { hasContentDrift } from "../generators/generator.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import { isDocumentedPackage } from "../workspace/package-policy.ts";
@@ -89,17 +89,6 @@ async function checkDocumentation(
           },
         ];
 
-  // The reader still accepts this shape for release tags cut before the
-  // migration; only the working tree is held to the current one.
-  if (usesLegacyMetadata(workspacePackage.manifest)) {
-    findings.push({
-      code: "documentation/legacy-metadata",
-      location: "package.json",
-      message:
-        'Package metadata belongs on "codenhub", not inside "codenhub.docs"; move every field except "reference" up one level.',
-      severity: "error",
-    });
-  }
   if (
     metadata?.logo !== undefined &&
     !(await isFileWithin(workspacePackage.directory, join(workspacePackage.directory, metadata.logo)))
