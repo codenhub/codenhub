@@ -4904,45 +4904,81 @@ describe("inspection", () => {
 });
 
 describe("queries with many keys", () => {
-  // Work per key that scans the whole query takes seconds at this size; one pass over it takes milliseconds.
-  const KEYS = 50_000;
-  const BOUND_MS = 1500;
-  const manyKeys = (): string => Array.from({ length: KEYS }, (_, index) => `k${index}=${index}`).join("&");
-  const timed = async (work: () => unknown): Promise<number> => {
-    const start = performance.now();
-    await work();
-    return performance.now() - start;
+  const manyKeys = (keys: number): string => Array.from({ length: keys }, (_, index) => `k${index}=${index}`).join("&");
+  // How much longer the work takes at 16 times the keys, compared in the same run so a slow machine slows both
+  // sizes alike. One pass over the query grows about 16 times; a scan of the whole query per key, about 256.
+  const SMALL = 1_000;
+  const LARGE = SMALL * 16;
+  const MAX_GROWTH = 64;
+  const RUNS = 7;
+  // A query scanned per key takes about a second per run at LARGE, so a failing test takes its runs that long.
+  const SLOW_FAILURE_MS = 30_000;
+  // The fastest of a few runs at each size, after one to warm up, so a pause from the machine or the garbage
+  // collector in one run does not count. The larger size stops at the first run within the bound, since more
+  // runs only lower the fastest.
+  const growth = async (measure: (keys: number) => Promise<number>): Promise<number> => {
+    await measure(SMALL);
+    let small = Number.POSITIVE_INFINITY;
+    for (let run = 0; run < RUNS; run++) {
+      // oxlint-disable-next-line no-await-in-loop -- runs at once would slow each other
+      small = Math.min(small, await measure(SMALL));
+    }
+    let large = Number.POSITIVE_INFINITY;
+    for (let run = 0; run < RUNS && large / small >= MAX_GROWTH; run++) {
+      // oxlint-disable-next-line no-await-in-loop -- runs at once would slow each other
+      large = Math.min(large, await measure(LARGE));
+    }
+    return large / small;
   };
 
-  it("leaves a page whose guard read the location without scanning the query per key", async () => {
-    const { router, navigation, start } = setup({
-      url: `https://app.test/a?${manyKeys()}`,
-      routes: [
-        route("/a", {
-          guard: ({ location }) => {
-            void location;
-          },
-        }),
-        route("/b"),
-      ],
-    });
-    start();
-    observe(router);
-    await vi.waitFor(() => expect(router.getState().matches).toHaveLength(1));
-    expect(await timed(() => navigation.navigate("/a?k0=changed").finished)).toBeLessThan(BOUND_MS);
-  });
+  it(
+    "leaves a page whose guard read the location without scanning the query per key",
+    async () => {
+      const leave = async (keys: number): Promise<number> => {
+        const { router, navigation, start } = setup({
+          url: `https://app.test/a?${manyKeys(keys)}`,
+          routes: [
+            route("/a", {
+              guard: ({ location }) => {
+                void location;
+              },
+            }),
+            route("/b"),
+          ],
+        });
+        start();
+        observe(router);
+        await vi.waitFor(() => expect(router.getState().matches).toHaveLength(1));
+        const begin = performance.now();
+        await navigation.navigate("/a?k0=changed").finished;
+        const elapsed = performance.now() - begin;
+        expect(router.getState().location?.searchParams.get("k0")).toBe("changed");
+        return elapsed;
+      };
+      expect(await growth(leave)).toBeLessThan(MAX_GROWTH);
+    },
+    SLOW_FAILURE_MS,
+  );
 
-  it("reads a schema's search values without scanning the query per key", () => {
-    const passThrough: StandardSchema<Record<string, unknown>> = {
-      "~standard": { version: 1, vendor: "test", validate: (input) => ({ value: input as Record<string, unknown> }) },
-    };
-    const router = createRouter({ routes: [route("/s", { search: passThrough })] });
-    const query = manyKeys();
-    const elapsed = performance.now();
-    const search = router.match(`/s?${query}`)[0]?.search;
-    expect(performance.now() - elapsed).toBeLessThan(BOUND_MS);
-    expect(search).toMatchObject({ k0: "0", [`k${KEYS - 1}`]: String(KEYS - 1) });
-  });
+  it(
+    "reads a schema's search values without scanning the query per key",
+    async () => {
+      const passThrough: StandardSchema<Record<string, unknown>> = {
+        "~standard": { version: 1, vendor: "test", validate: (input) => ({ value: input as Record<string, unknown> }) },
+      };
+      const router = createRouter({ routes: [route("/s", { search: passThrough })] });
+      const read = async (keys: number): Promise<number> => {
+        const query = manyKeys(keys);
+        const begin = performance.now();
+        const search = router.match(`/s?${query}`)[0]?.search;
+        const elapsed = performance.now() - begin;
+        expect(search).toMatchObject({ k0: "0", [`k${keys - 1}`]: String(keys - 1) });
+        return elapsed;
+      };
+      expect(await growth(read)).toBeLessThan(MAX_GROWTH);
+    },
+    SLOW_FAILURE_MS,
+  );
 
   it("builds an href that keeps every unknown key without parsing the query once per key", () => {
     // Counts the route's search function runs instead of timing them, so a slow machine cannot fail it: a
@@ -4966,7 +5002,7 @@ describe("queries with many keys", () => {
     const few = parses(10);
     const many = parses(1_000);
     expect(many.calls).toBe(few.calls);
-    expect(many.href).toBe(`/?${Array.from({ length: 1_000 }, (_, index) => `k${index}=${index}`).join("&")}`);
+    expect(many.href).toBe(`/?${manyKeys(1_000)}`);
   });
 });
 
