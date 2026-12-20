@@ -24,9 +24,11 @@ export function* findClasses(content: string, known: ClassSet): Generator<string
   }
 }
 
-// Each run of text between spaces, which `findTokenClasses` reads alone, as `findClasses` reads text.
-export function tokensOf(content: string): IterableIterator<string> {
-  return content.match(/\S+/g)?.values() ?? [].values();
+/* Each run of text between spaces, which `findTokenClasses` reads alone, as
+   `findClasses` reads text. An array, as a set of a file's runs is made faster
+   from one than from an iterator. */
+export function tokensOf(content: string): readonly string[] {
+  return content.match(/\S+/g) ?? [];
 }
 
 // The known classes one run of text between spaces names, whole or by its parts, as `findClasses` reads it.

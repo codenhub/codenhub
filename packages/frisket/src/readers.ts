@@ -697,6 +697,27 @@ function readMarkup(text: string, reading: Reading, syntax: MarkupSyntax, script
 
 // An attribute name as some syntax writes it: HTML's, and Vue's, Svelte's, Alpine's, Astro's, and Angular's bindings and directives.
 const ATTRIBUTE_NAME = /^[\w@:.#*|[\]()-]+$/;
+// A tag's name, matched where it starts rather than in the rest of the text sliced off, once for each tag.
+const TAG_NAME = /[A-Za-z][\w:.-]*/y;
+// A component's name, which may start as no element does.
+const COMPONENT_NAME = /[\w:.-]+/y;
+
+// Whether `char`, one code unit, is what `\s` matches, told at once for the printable ASCII most text holds.
+function isSpace(char: string): boolean {
+  return char === " " || ((char < "!" || char > "~") && char !== "" && /\s/.test(char));
+}
+
+// The index of the first character from `start` that is no space, or `end`, or the end of the text.
+function afterSpaces(text: string, start: number, end: number): number {
+  const last = Math.min(end, text.length);
+  let i = start;
+
+  while (i < last && isSpace(text[i]!)) {
+    i++;
+  }
+
+  return i;
+}
 
 /* Reads the tag at `start`, and a `<script>` or `<style>` element's content
    after it. Returns the index past what it read. Template code stands anywhere
@@ -711,28 +732,35 @@ function* readTag(
   lower: () => string,
 ): Reads<number> {
   const isClosing = text[start + 1] === "/";
-  const tag = text.slice(start + (isClosing ? 2 : 1));
-  const component = syntax.componentStart?.test(tag);
-  const name = (component ? /^[\w:.-]+/ : /^[A-Za-z][\w:.-]*/).exec(tag)?.[0];
+  const nameStart = start + (isClosing ? 2 : 1);
+  const component = syntax.componentStart?.test(text[nameStart] ?? "");
+  const pattern = component ? COMPONENT_NAME : TAG_NAME;
+
+  pattern.lastIndex = nameStart;
+
+  const name = pattern.exec(text)?.[0];
 
   if (name === undefined) {
     return start + 1;
   }
+
+  const element = name.toLowerCase();
+
   if (!component) {
-    reading.elements.add(name.toLowerCase());
-    for (const implied of IMPLIED_BY.get(name.toLowerCase()) ?? []) {
+    reading.elements.add(element);
+    for (const implied of IMPLIED_BY.get(element) ?? []) {
       reading.elements.add(implied);
     }
   }
 
-  let i = start + (isClosing ? 2 : 1) + name.length;
+  let i = nameStart + name.length;
   let type = "";
   const derived = isClosing ? undefined : DERIVED_CLASSES.get(name);
   // The prop's value; `null` when code sets it, so the classes are not known.
   let base: string | null | undefined = derived?.fallback;
 
   while (i < text.length && text[i] !== ">") {
-    if (/[\s/]/.test(text[i]!)) {
+    if (text[i] === "/" || isSpace(text[i]!)) {
       i++;
       continue;
     }
@@ -763,9 +791,13 @@ function* readTag(
     let isCode = false;
 
     i = nameEnd;
-    if (/^\s*=/.test(text.slice(i, i + 64))) {
-      i = text.indexOf("=", i) + 1;
-      while (/\s/.test(text[i] ?? "")) {
+
+    // An `=` after up to 63 spaces, as a value's.
+    const equals = afterSpaces(text, i, i + 64);
+
+    if (equals < i + 64 && text[equals] === "=") {
+      i = equals + 1;
+      while (isSpace(text[i] ?? "")) {
         i++;
       }
 
@@ -788,7 +820,11 @@ function* readTag(
     }
 
     if (ATTRIBUTE_NAME.test(attribute)) {
-      yield* readAttribute(attribute, value, isCode, reading);
+      const script = readAttribute(attribute, value, isCode, reading);
+
+      if (script !== undefined) {
+        yield { text: script, reading };
+      }
     } else {
       readWords(attribute, reading);
       if (value !== undefined) {
@@ -806,9 +842,6 @@ function* readTag(
   if (derived !== undefined && typeof base === "string") {
     reading.classText.push(derived.ends.map((end) => `${base}-${end}`).join(" "));
   }
-
-  const element = name.toLowerCase();
-
   if (!isClosing && (element === "script" || element === "style") && text[i - 2] !== "/") {
     const close = lower().indexOf(`</${element}`, i);
     const end = close === -1 ? text.length : close;
@@ -837,7 +870,7 @@ function endOfAttributeName(text: string, start: number, syntax: MarkupSyntax): 
   while (i < text.length) {
     const char = text[i]!;
 
-    if (char === " " || char === "=" || char === ">" || char === "/" || /\s/.test(char)) {
+    if (char === "=" || char === ">" || char === "/" || isSpace(char)) {
       break;
     }
     if (i > start && firsts.has(char) && codeAt(text, i, syntax) !== undefined) {
@@ -864,7 +897,7 @@ function endOfValue(text: string, start: number, syntax: MarkupSyntax): number {
 
   let i = start;
 
-  while (i < text.length && text[i] !== ">" && !/\s/.test(text[i]!)) {
+  while (i < text.length && text[i] !== ">" && !isSpace(text[i]!)) {
     i = codeAt(text, i, syntax)?.end ?? i + 1;
   }
 
@@ -959,7 +992,15 @@ const JSX_ATTRIBUTES = new Map([
   ["htmlFor", "for"],
 ]);
 
-function* readAttribute(attribute: string, value: string | undefined, isCode: boolean, reading: Reading): Reads {
+/* Reads an attribute, and returns its value when it holds script, for the tag
+   to ask for it to be read: a function rather than a reader, since a tag of
+   many attributes made one of each. */
+function readAttribute(
+  attribute: string,
+  value: string | undefined,
+  isCode: boolean,
+  reading: Reading,
+): string | undefined {
   // The attribute a binding sets, as `data-state` for Vue's `:data-state` or Angular's `[attr.data-state]`.
   const bound = attribute.replace(/^(?::|v-bind:|\[attr\.)|\]$/g, "");
 
@@ -973,23 +1014,25 @@ function* readAttribute(attribute: string, value: string | undefined, isCode: bo
     reading.classText.push(named);
   }
   if (value === undefined) {
-    return;
+    return undefined;
   }
   if (named === undefined && CLASS_ATTRIBUTE.test(attribute)) {
     if (isCode || CLASS_EXPRESSION.test(attribute)) {
-      yield { text: value, reading };
+      return value;
     } else {
       reading.classText.push(value);
     }
   } else if (!isCode && ALPINE_TRANSITION.test(attribute)) {
     reading.classText.push(value);
   } else if (isCode || named !== undefined || CODE_ATTRIBUTE.test(attribute)) {
-    yield { text: value, reading };
+    return value;
   } else if (attribute.toLowerCase() === "id") {
     readId(value, reading);
   } else if (!NO_CLASSES.has(attribute.toLowerCase()) && !NO_CLASSES_PREFIX.test(attribute)) {
     reading.classText.push(value);
   }
+
+  return undefined;
 }
 
 function readId(value: string, reading: Reading): void {
@@ -1000,6 +1043,9 @@ function readId(value: string, reading: Reading): void {
     reading.ids.add(value.trim());
   }
 }
+
+// An identifier, or a keyword, matched where it starts.
+const SCRIPT_WORD = /[\w$]+/y;
 
 function* readScript(text: string, reading: Reading): Reads {
   // The brackets open where `i` stands, so a shorthand key is told from an argument or an array item.
@@ -1023,7 +1069,10 @@ function* readScript(text: string, reading: Reading): Reads {
       const end = endOfString(text, i);
 
       readWords(text.slice(i + 1, end - 1), reading);
-      if (/^\s*\+/.test(text.slice(end, end + 64))) {
+
+      const plus = afterSpaces(text, end, end + 64);
+
+      if (plus < end + 64 && text[plus] === "+") {
         // A string the code adds to, as `"btn-" + kind`.
         notePrefix(text.slice(i + 1, end - 1), reading);
       }
@@ -1039,8 +1088,10 @@ function* readScript(text: string, reading: Reading): Reads {
     ) {
       i = yield* readJsx(text, i, reading, jsx);
       previous = ">";
-    } else if (/[A-Za-z_$]/.test(char)) {
-      const word = /^[\w$]+/.exec(text.slice(i))![0];
+    } else if ((char >= "a" && char <= "z") || (char >= "A" && char <= "Z") || char === "_" || char === "$") {
+      SCRIPT_WORD.lastIndex = i;
+
+      const word = SCRIPT_WORD.exec(text)![0];
       const after = text.slice(i + word.length);
 
       if (word === "dataset") {
@@ -1073,7 +1124,7 @@ function* readScript(text: string, reading: Reading): Reads {
       } else if ("})]".includes(char)) {
         open.pop();
       }
-      if (!/\s/.test(char)) {
+      if (!isSpace(char)) {
         previous = char;
       }
       i++;
