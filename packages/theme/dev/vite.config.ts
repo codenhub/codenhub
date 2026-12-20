@@ -15,7 +15,7 @@ export default defineConfig({
   root: resolve(__dirname, "../playground"),
   plugins: [
     tailwindcss(),
-    frisket({ sources: [icons({ families: [lucide as IconFamilyData], defaultPrefix: "lucide" })] }),
+    frisket({ presets: [icons({ families: [lucide as IconFamilyData], defaultPrefix: "lucide" })] }),
   ],
   resolve: {
     alias: {

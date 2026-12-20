@@ -17,7 +17,7 @@ export default defineConfig({
      URLs and `import.meta.env.BASE_URL` agreeing in dev and in a build. */
   base: "/icons/",
   root: resolve(__dirname, "."),
-  plugins: [frisket({ sources: [icons({ families: [lucide as IconFamilyData], defaultPrefix: "lucide" })] })],
+  plugins: [frisket({ presets: [icons({ families: [lucide as IconFamilyData], defaultPrefix: "lucide" })] })],
   resolve: {
     alias: {
       "@codenhub/styles/native": resolve(__dirname, "../../styles/dist/native.css"),

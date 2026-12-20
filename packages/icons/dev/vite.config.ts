@@ -12,7 +12,7 @@ const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
   root: resolve(__dirname, "../playground"),
-  plugins: [frisket({ sources: [icons({ families: [lucide as IconFamilyData], defaultPrefix: "lucide" })] })],
+  plugins: [frisket({ presets: [icons({ families: [lucide as IconFamilyData], defaultPrefix: "lucide" })] })],
   resolve: {
     alias: {
       "@codenhub/icons/data/lucide": resolve(__dirname, "../data/lucide/icons.json"),

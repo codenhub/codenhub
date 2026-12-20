@@ -74,7 +74,7 @@ export default defineConfig({
        ones (nav arrow, theme-switch sun/moon). `chrome.ts` sits outside the
        playground `root`, the folder the plugin reads, so `content` names it. */
     frisket({
-      sources: [icons({ families: [lucide as IconFamilyData], defaultPrefix: "lucide" })],
+      presets: [icons({ families: [lucide as IconFamilyData], defaultPrefix: "lucide" })],
       content: [chromeEntry],
     }),
     tailwindcss(),

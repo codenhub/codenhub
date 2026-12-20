@@ -75,7 +75,7 @@ Rejected: sources only, with no CSS file input, which needs a source written for
 
 The plugins implement both kinds once, for any source:
 
-- **In place of an import,** `{ replaces }`: each import the source names resolves to the CSS the source writes for it, through an alias under Vite and in place of the `@import` under PostCSS. The command writes the CSS where a listed stylesheet imports it, or at the source's place in `sources`. `@codenhub/styles` names `@codenhub/styles`, `/components`, `/native`, and the aesthetics.
+- **In place of an import,** `{ replaces }`: each import the source names resolves to the CSS the source writes for it, through an alias under Vite and in place of the `@import` under PostCSS. The command writes the CSS where a listed stylesheet imports it, or at the source's place in `presets`, before the stylesheets. `@codenhub/styles` names `@codenhub/styles`, `/components`, `/native`, and the aesthetics.
 - **Beside an import,** `{ module, after }`: the CSS is a stylesheet of its own. Vite serves it as the virtual module named and links it from every HTML entry; PostCSS appends it to the stylesheet that imports `after`, and only that one. `@codenhub/icons` names `virtual:icons.css` after `@codenhub/icons`, which stays its base rules.
 
 svg mode stays in `@codenhub/icons/vite`: it rewrites `<i>` tags into inline SVG, writes no CSS, and reads no file list, so it is not a source. Rejected: svg mode in `frisket`, which would hold a markup transform for one package and grow the interface a Vite hook per package.

@@ -124,7 +124,7 @@ export default defineConfig({
        It reads every file under the playground `root`; `chrome.ts` sits
        outside it, so `content` adds it. Only Lucide is registered. */
     frisket({
-      sources: [icons({ families: [lucide], defaultPrefix: "lucide" })],
+      presets: [icons({ families: [lucide], defaultPrefix: "lucide" })],
       content: [chromeEntry],
     }),
     tailwindcss(),

@@ -11,7 +11,7 @@ const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
   root: resolve(__dirname, "../playground"),
-  plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
+  plugins: [frisket({ presets: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
   resolve: {
     alias: {
       "@codenhub/styles/native": resolve(__dirname, "../../styles/dist/native.css"),
