@@ -134,7 +134,7 @@ A run still going when it exceeds its limit is killed with every process it star
 
 ## Machine-readable output
 
-`hub list`, `hub info`, `hub optimize`, `hub servers`, `hub stop`, `hub check`, `hub release` (its readiness report), and `hub deploy:affected` print one JSON object of the same shape with `--json`, `MachineResult` in `packages/tools/src/reporting/machine-output.ts`. Every other command prints its own output, or the tool's, until it moves to that shape. A command that fails before it can produce results still prints the object, with the reason in `error`.
+`hub list`, `hub info`, `hub optimize`, `hub servers`, `hub stop`, `hub check`, `hub release` (its readiness report), `hub deploy:affected`, and `hub translations:stamp` print one JSON object of the same shape with `--json`, `MachineResult` in `packages/tools/src/reporting/machine-output.ts`. Every other command prints its own output, or the tool's, until it moves to that shape. A command that fails before it can produce results still prints the object, with the reason in `error`.
 
 ### Events
 
