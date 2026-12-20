@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-11-16
+last_updated: 2026-12-20
 scope: Translations of package READMEs and public package documentation.
 ---
 
@@ -10,9 +10,11 @@ This document defines how a package translates its README and public documentati
 
 ## Why
 
-CodenHub is meant to be found and used by people who do not read English, and an English-only package is a harder sell to them. The main site's interface is already translated, but its package pages and the documentation site lead to READMEs and docs that were English only.
+CodenHub is meant for people who do not read English. A package people use MUST have its README and every public document translated into every supported locale, and kept current. Leaving `experimental` is where that is checked, since a package does not become `active` without its translations (`docs/specs/packages-releases.md`, "Leaving experimental").
 
-A package people use MUST have its README and every public document translated into every supported locale, and kept current. People can use a package while it is still `experimental`, and from then on a reader of the docs is owed the translation as much as the English. Whether people use a package is a judgment, so leaving `experimental` is where the requirement is checked for certain: a package does not become `active` without its translations (`docs/specs/packages-lifecycle.md`, "Release readiness"). Before people use it, translation stays optional per package and per document, since a surface that is still changing would make every translation go stale with it. `active` means more than ready to use: it says the package meets every standard this repository sets and gives its readers everything the repository builds for them, and only 1.0 is above it, so a reader who opens an `active` package's docs in their language finds them there. Rejected: translation optional for `active` packages too. A package that already publishes a translation would then either drop it or let it go stale, and a reader could not tell from the status whether docs in their language exist.
+Before then translation is optional, per package and per document. An `experimental` package's guides are not translated, since its surface still changes and each translation would go stale with it; its README MAY be. The guides are translated when the package becomes `active`.
+
+Rejected: translation optional for `active` packages too, because a reader could not tell from the status whether docs in their language exist.
 
 ## Languages
 
@@ -123,63 +125,27 @@ git diff <source> <blob ID of the current English>
 
 Both IDs are blobs git already has, so this prints the English changes since the translation was made, however many commits and releases ago that was.
 
-A stale translation MUST NOT be published. It does not have to be fixed in the change that edits the English:
+A stale translation MUST NOT be published, but it is not fixed in the change that edits the English. Translations of English edits are made once, in the release change, not in every commit:
 
-- `hub check` reports a stale translation as a warning. A change to an English page can merge, and its translation can follow in another change.
-- `hub release` reports a stale translation as a blocker, and `hub publish` refuses to publish a package that has one. A release is where a translation reaches readers, so it is where staleness stops.
+- `hub check` reports a stale translation as a warning, which is expected during development.
+- `hub release` reports it as a blocker, and `hub publish` refuses to publish a package that has one, so the release change brings its translations current.
 
-The documentation site therefore never needs to show a stale translation, and has no rule for doing so.
+The documentation site therefore never shows a stale translation.
 
 Rejected:
 
-- Blocking every change that edits a translated English page until its translation is updated. Nothing would go stale even on `main`, but every documentation change, including a one-word fix, would need someone who writes the language, and the release gate already keeps stale translations from readers.
-- Recording the package version a translation was made from instead of a blob ID. A release that does not touch a page would mark its translation stale, and a version does not say which lines changed.
-- Publishing a stale translation with an "outdated" notice, or falling back to English for it. Both accept that a stale translation reaches a release; the gate above prevents that.
+- Blocking every change that edits a translated English page until its translation is updated, because even a one-word fix would need someone who writes the language.
+- Recording the package version a translation was made from instead of a blob ID, because a release that does not touch a page would mark it stale, and a version does not say which lines changed.
+- Publishing a stale translation with an "outdated" notice, or falling back to English, because both let a stale translation reach a release.
 
 ## Publishing
 
 Translations ship on the same schedule as the English: in the package tarball and from the package's release tag. A translation added to an already released package is published with that package's next release.
 
-- Package tarballs MUST include `README.<locale>.md` files and `docs/<locale>/`. Neither needs a `files` entry: npm includes every `README.*` file at the package root (checked with npm 11.12), and public `docs/` already includes `docs/<locale>/`.
+- Package tarballs MUST include `README.<locale>.md` files and `docs/<locale>/`. Neither needs a `files` entry: npm includes every `README.*` file at the package root, and public `docs/` already includes `docs/<locale>/`.
 - The release-tag snapshot both sites read (`docs/ci.md`, "Publish-scoped content") MUST keep `README.<locale>.md` and `docs/<locale>/`.
 
-### Documentation site
-
-The documentation site follows the main site's URL scheme (`apps/www/src/i18n/index.ts`): English at the root, and each other locale under its own prefix.
-
-- English: `https://docs.codenhub.dev/<slug>/<path>/`.
-- A translation: `https://docs.codenhub.dev/<locale>/<slug>/<path>/`, its Markdown at `index.md` inside that route, as `docs/specs/packages-documentation.md` defines for English pages.
-
-Every published page, reference and changelog included, has a route in every locale, so a reader who chose a language keeps it on every page they open. The site's interface is translated for every supported locale, down to copy feedback, link previews and code-block controls; a missing path under a locale gets that locale's not-found page. A page without a translation in a locale shows its English body in that locale's interface, under a notice that it is not translated yet, with the body marked `lang="en"`. Its Markdown opens with the same notice and the English page's URL (`docs/specs/packages-documentation.md`, "Page Markdown"). Such a page MUST name the English page as its canonical URL, MUST NOT name alternates, and is left out of the sitemap, so search engines index the English page once. Inside a locale the navigation marks each untranslated page as English. Each translated page and its English counterpart MUST name each other as alternates (`hreflang`), so a search engine shows the reader's language. Each also MUST name the English page as the `x-default` alternate: a reader whose language the site does not offer gets the English, which is complete and is what every translation is checked against, rather than whichever translation a search engine picks.
-
-The locale is the outermost path segment so that the version segment (`docs/specs/packages-docs-versions.md`, "URLs") goes inside the package route without moving any locale URL.
-
-Rejected: a locale route only for a translated document, linking each untranslated page to its English route. A reader who opens an untranslated page, which every reference and changelog page is, lands on the English site and stays there: the section links, the language menu and the next page they open are all English, and the interface around the page changes language under them. Its case is avoiding serving the same content at two URLs and letting the URL say whether a page is a translation; the canonical link answers the first and the notice the second.
-
-### Section links
-
-A heading's id comes from its text, in a translation as in English, so it matches the id GitHub gives the same heading and a link within a translation resolves on GitHub, in the npm tarball, and on the site alike. An English section link therefore names no element on the translated page. Such a link reaches a translated page whenever the locale redirect (see "Language choice") keeps the fragment of an English deep link.
-
-A translated page on the documentation site moves an English section link to the translated section: the build pairs each English heading id with the translated heading at the same position, which the matching heading structure (see "Translated documents") makes exact, and the page swaps an English fragment it has no element for with the paired id as it loads. A page whose structure does not match pairs nothing, rather than send a reader to the wrong section.
-
-Rejected:
-
-- English ids on translated headings. Translations would need explicit heading ids, which GitHub does not support: the id syntax would render as text there, or every link within a translation would break outside the site.
-- Leaving an English section link at the top of the translated page. The reader still gets the right page in their language, but the link was to a section and a shared section link is a common way into documentation.
-
-Deferred: the locale redirect rewriting the fragment itself, through a fragment map passed to it. On the documentation site it would repeat what the translated page already does, and the main site's README pages have no heading ids to map. It is worth adding once a site that uses the redirect has section ids and no page script of its own.
-
-The site's search index is built per locale and covers what each locale's navigation lists, untranslated pages included, at their locale routes.
-
-### Language choice
-
-A visitor's language choice is shared by every CodenHub site. The language menu saves it in the `codenhub-locale` cookie, scoped to `codenhub.dev` so it reaches `docs.codenhub.dev` too (`packages/site/src/locales.ts`). An English page on either site, opened from outside CodenHub, sends the visitor to the same page in the saved language, or, without a saved choice, in the first of the browser's languages the site offers. Where cookies are blocked it does not guess from the browser's languages, since no choice of English could be saved. Navigation between CodenHub pages never redirects, so choosing English in the menu sticks. The main site links a package's documentation, changelog and search in the page's locale.
-
-Rejected: `localStorage`, which each origin keeps to itself, so a choice made on one site was unknown to the other.
-
-### Main site
-
-The main site's package page in a locale shows `README.<locale>.md` when the release carries one, and `README.md` otherwise.
+`apps/docs/docs/internal/package-content.md`, "Locales", describes how the documentation site serves each locale, and the main site's package page in a locale shows `README.<locale>.md` when the release carries one, and `README.md` otherwise.
 
 ## Validation
 

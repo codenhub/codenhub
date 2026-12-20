@@ -32,7 +32,7 @@ function rewriteUrl(url: string, options: RewriteOptions): string {
   }
 
   // A translation's route puts its locale before the package slug
-  // (`docs/specs/packages-translations.md`, "Documentation site").
+  // (`apps/docs/docs/internal/package-content.md`, "Locales").
   const [firstSegment = "", ...restSegments] = targetRelativePath?.split("/") ?? [];
   const targetLocale = restSegments.length > 0 && isTranslationLocale(firstSegment) ? firstSegment : undefined;
   const routedPath = targetLocale === undefined ? targetRelativePath : restSegments.join("/");

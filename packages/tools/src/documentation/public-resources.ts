@@ -32,7 +32,7 @@ function normalizePath(filePath: string): string {
  *
  * English is published under `/<slug>/`, and a translation in a listed locale
  * under `/<locale>/<slug>/` at the path it mirrors
- * (`docs/specs/packages-translations.md`, "Documentation site"). A file in an
+ * (`apps/docs/docs/internal/package-content.md`, "Locales"). A file in an
  * unlisted locale area is not published.
  * @param slug Package documentation slug.
  * @param normalizedPath Package-relative POSIX path.

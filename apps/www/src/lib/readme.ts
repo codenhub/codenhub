@@ -86,7 +86,7 @@ export interface ReadmeSources {
 /**
  * Picks the README a package page shows in a locale: the release's
  * `README.<locale>.md` when it carries one, otherwise `README.md`
- * (`docs/specs/packages-translations.md`, "Publishing", "Main site").
+ * (`docs/specs/packages-translations.md`, "Publishing").
  * @param readme The README and its translations.
  * @param locale The page's locale.
  * @returns The Markdown to render and the language it is written in.

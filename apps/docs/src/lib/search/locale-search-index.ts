@@ -9,7 +9,7 @@ import { buildSearchIndex } from "./build-index";
  *
  * It covers what that language's navigation lists in every package: the
  * translation where one exists, and the English page otherwise
- * (`docs/specs/packages-translations.md`, "Documentation site"). A curated
+ * (`apps/docs/docs/internal/package-content.md`, "Locales"). A curated
  * overview page is left out: each line on it repeats a sibling's own entry.
  * @param locale The page language.
  * @returns The language's search entries.

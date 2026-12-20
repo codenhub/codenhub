@@ -30,11 +30,11 @@ const tocHeadings = document.headings.filter(({ depth }) => depth === 2 || depth
 const headingTitle = document.headings.find(({ depth }) => depth === 1)?.text;
 const browserTitle =
   isReferenceDocument(document) && headingTitle !== undefined ? headingTitle : document.title;
-// An English body under a locale prefix (`docs/specs/packages-translations.md`, "Documentation site").
+// An English body under a locale prefix (`apps/docs/docs/internal/package-content.md`, "Locales").
 const untranslated = document.lang !== locale;
 const { englishFragments } = document;
 // An archived version's notice links the same page in the current version
-// (`docs/specs/packages-docs-versions.md`, "Presentation").
+// (`apps/docs/docs/internal/package-content.md`, "Archived versions").
 const { archivedVersion } = currentPackage;
 const currentVersion = currentPackage.versions.find(({ current }) => current);
 const currentVersionRoute =
