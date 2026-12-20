@@ -168,10 +168,11 @@ function resolveEntry(
       return [];
     }
 
-    matches = fs
-      .globSync(entry, { cwd, exclude: skipNodeModules ? isNodeModules : undefined })
-      .map((match) => path.resolve(cwd, match))
-      .filter(isFileOrUnknown);
+    matches = filesAmong(
+      fs
+        .globSync(entry, { cwd, exclude: skipNodeModules ? isNodeModules : undefined })
+        .map((match) => path.resolve(cwd, match)),
+    );
   } catch (error) {
     // Without strict resolution, a path that cannot be read or a pattern the platform rejects names no file.
     if (isStrict) {
@@ -204,18 +205,14 @@ function assertListable(entry: string, cwd: string, matches: readonly string[], 
   const listed = new Set(matches.map((match) => path.dirname(match)));
 
   for (let index = first; index < segments.length - 1 || segments[index] === "**"; index += 1) {
-    const prefix = segments.slice(0, index + 1).join("/");
-    // Folders only: a `**` matches every file below it too, and opening each of them made the check about three times slower.
-    const matched = fs.globSync(prefix, {
-      cwd,
-      withFileTypes: true,
-      exclude: skipNodeModules ? isNodeModules : undefined,
-    });
+    /* Folders only, as the trailing `/` matches: a `**` matches every file
+       below it too, and opening each of them made the check about three times
+       slower. Asking for each match's type instead took three times as long as
+       the glob of the entry, and kept in a `node_modules` a `*` matched. */
+    const prefix = `${segments.slice(0, index + 1).join("/")}/`;
 
-    for (const match of matched) {
-      if (match.isDirectory()) {
-        folders.add(path.resolve(cwd, match.parentPath, match.name));
-      }
+    for (const match of fs.globSync(prefix, { cwd, exclude: skipNodeModules ? isNodeModules : undefined })) {
+      folders.add(path.resolve(cwd, match));
     }
   }
 
@@ -287,9 +284,58 @@ function reasonUnmatched(entry: string, cwd: string, skipNodeModules: boolean): 
     : undefined;
 }
 
-// Called for each folder the walk would enter too, so it never descends into one. With `withFileTypes`, it is given a `Dirent`.
-function isNodeModules(match: string | fs.Dirent): boolean {
-  return (typeof match === "string" ? path.basename(match) : match.name) === "node_modules";
+// Called for each folder the walk would enter too, so it never descends into one.
+function isNodeModules(match: string): boolean {
+  return path.basename(match) === "node_modules";
+}
+
+/* The matches that are files. A folder holding at least `LISTED` of them is
+   listed once, and the type it gives each settles all but a link, rather than
+   checking each match: for 2,000 files in one folder, 4 ms instead of 28, as
+   long as the glob took. A folder holding fewer is not, since listing a folder
+   of many files for one match costs more than checking it. */
+function filesAmong(matches: readonly string[]): string[] {
+  const counts = new Map<string, number>();
+
+  for (const match of matches) {
+    const folder = path.dirname(match);
+
+    counts.set(folder, (counts.get(folder) ?? 0) + 1);
+  }
+
+  const listings = new Map<string, Map<string, fs.Dirent>>();
+
+  return matches.filter((match) => {
+    const folder = path.dirname(match);
+
+    if (counts.get(folder)! < LISTED) {
+      return isFileOrUnknown(match);
+    }
+
+    let listing = listings.get(folder);
+
+    if (listing === undefined) {
+      listing = listingOf(folder);
+      listings.set(folder, listing);
+    }
+
+    // A name the listing lacks, as one it spells otherwise, is checked on its own.
+    const listed = listing.get(path.basename(match));
+
+    return listed?.isFile() === true || (listed?.isDirectory() !== true && isFileOrUnknown(match));
+  });
+}
+
+// Measured on a project's sources: from 8 matches a folder, listing it cost no more than checking each.
+const LISTED = 8;
+
+// A folder that cannot be listed gives no types, so each match in it is checked on its own.
+function listingOf(folder: string): Map<string, fs.Dirent> {
+  try {
+    return new Map(fs.readdirSync(folder, { withFileTypes: true }).map((entry) => [entry.name, entry]));
+  } catch {
+    return new Map();
+  }
 }
 
 /* A link is followed, so a linked file is read and a linked folder is not, and
