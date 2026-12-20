@@ -5,7 +5,6 @@ import { parseArgs } from "node:util";
 
 import {
   findFiles,
-  isBinary,
   isInside,
   isWalked,
   readFiles,
@@ -59,7 +58,7 @@ import {
   stylesheetOf,
 } from "./source.ts";
 import { stampOf } from "./stamp.ts";
-import { readTextAsync } from "./text.ts";
+import { readTextAsync, readTextUnlessBinary } from "./text.ts";
 import { eachSelector, parse } from "./tree.ts";
 import { kindsOf } from "./unreferenced.ts";
 import { folderOf, isSame, watch } from "./watch.ts";
@@ -1276,7 +1275,7 @@ function* walkedContent({
       // A binary file is read for nothing, checked only when the scan reads it, so a watch checks no file it kept.
       yield onDisk(walked, startedAt, async () => {
         try {
-          return isBinary(walked) ? undefined : await readTextAsync(walked);
+          return await readTextUnlessBinary(walked);
         } catch (error) {
           throw unreadableIn(root, walked, error);
         }

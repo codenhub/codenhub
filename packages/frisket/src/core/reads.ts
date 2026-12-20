@@ -30,3 +30,36 @@ export class Reads {
     this.#files = next;
   }
 }
+
+/* How many files a scan reads ahead of the one whose words it reads, so a
+   disk slow to open a file, as Windows with a virus scanner, opens several at
+   once; 2,000 small files read in a third of the time with 8. */
+const READ_AHEAD = 8;
+
+/* Each item with what `read` gave for it, in order, while the next items are
+   read: a broad glob holds only the text of the files read ahead. A read that
+   fails fails in its turn, and one started ahead of it is never awaited. */
+export async function* readAhead<Item, Read>(
+  items: Iterable<Item>,
+  read: (item: Item) => Promise<Read>,
+): AsyncGenerator<[Item, Read]> {
+  const iterator = items[Symbol.iterator]();
+  const ahead: [Item, Promise<Read>][] = [];
+  let next = iterator.next();
+  const askAhead = (): void => {
+    for (; next.done !== true && ahead.length < READ_AHEAD; next = iterator.next()) {
+      const reading = read(next.value);
+
+      // oxlint-disable-next-line promise/prefer-await-to-then -- awaited in its turn, which rethrows
+      reading.catch(() => undefined);
+      ahead.push([next.value, reading]);
+    }
+  };
+
+  for (askAhead(); ahead.length > 0; askAhead()) {
+    const [item, reading] = ahead.shift()!;
+
+    // oxlint-disable-next-line no-await-in-loop -- one item at a time, in order
+    yield [item, await reading];
+  }
+}

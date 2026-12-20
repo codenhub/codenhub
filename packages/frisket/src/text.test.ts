@@ -2,10 +2,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { readFiles } from "@codenhub/file-scanner";
+import { isBinary, readFiles } from "@codenhub/file-scanner";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { readText, readTextAsync } from "./text.ts";
+import { readText, readTextAsync, readTextUnlessBinary } from "./text.ts";
 
 describe("readText", () => {
   const folder = mkdtempSync(path.join(tmpdir(), "frisket-text-"));
@@ -42,5 +42,38 @@ describe("readText", () => {
     expect(readText(inner)).toBeUndefined();
     expect(await readTextAsync(path.join(folder, "gone.html"))).toBeUndefined();
     expect(await readTextAsync(inner)).toBeUndefined();
+    expect(await readTextUnlessBinary(path.join(folder, "gone.html"))).toBeUndefined();
+  });
+});
+
+describe("readTextUnlessBinary", () => {
+  const folder = mkdtempSync(path.join(tmpdir(), "frisket-binary-"));
+  const text = (length: number) => Buffer.from("card ".repeat(length).slice(0, length));
+
+  afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
+  it.each([
+    ["text shorter than the probe", text(7999)],
+    ["text as long as the probe", text(8000)],
+    ["text longer than the probe", Buffer.concat([text(8000), Buffer.from("é"), text(9000)])],
+    ["a character split across the end of the probe", Buffer.concat([text(7999), Buffer.from("é"), text(10)])],
+    ["a NUL at the start", Buffer.concat([Buffer.from([0]), text(10)])],
+    ["a NUL at the last byte of the probe", Buffer.concat([text(7999), Buffer.from([0]), text(10)])],
+    ["a NUL past the probe", Buffer.concat([text(8000), Buffer.from([0]), text(10)])],
+    [
+      "UTF-16 LE, which holds NUL bytes",
+      Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("card ".repeat(2000), "utf16le")]),
+    ],
+    [
+      "UTF-16 BE, which holds NUL bytes",
+      Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(" card", "utf16le").swap16()]),
+    ],
+    ["nothing", Buffer.alloc(0)],
+  ])("reads %s as the scanner's isBinary and readFiles do", async (name, bytes) => {
+    const file = path.join(folder, `${name.replaceAll(/\W+/g, "-")}.html`);
+
+    writeFileSync(file, bytes);
+
+    expect(await readTextUnlessBinary(file)).toBe(isBinary(file) ? undefined : [...readFiles([file])][0]);
   });
 });

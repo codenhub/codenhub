@@ -13,13 +13,23 @@ const SETTLED_MS = 2000;
    time, or its size. Nothing when it changed too close to the scan for a
    later write to show, or when it cannot be read, which reading it says. */
 export function stampOf(file: string, startedAt: number): string | undefined {
-  let stats: fs.BigIntStats | undefined;
-
   try {
-    stats = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
+    return stampFrom(fs.statSync(file, { bigint: true, throwIfNoEntry: false }), startedAt);
   } catch {
     return undefined;
   }
+}
+
+// `stampOf` without waiting on the disk, for a scan that reads ahead.
+export async function stampOfAsync(file: string, startedAt: number): Promise<string | undefined> {
+  try {
+    return stampFrom(await fs.promises.stat(file, { bigint: true }), startedAt);
+  } catch {
+    return undefined;
+  }
+}
+
+function stampFrom(stats: fs.BigIntStats | undefined, startedAt: number): string | undefined {
   if (stats === undefined) {
     return undefined;
   }

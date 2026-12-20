@@ -22,6 +22,40 @@ export async function readTextAsync(file: string): Promise<string | undefined> {
   }
 }
 
+// How much of a file git reads to call it binary, as `isBinary` of @codenhub/file-scanner reads.
+const BINARY_PROBE = 8000;
+
+/* `readTextAsync` for a file a walk found, or nothing for a binary one, by `isBinary`'s rule of
+   @codenhub/file-scanner: a NUL byte in its first 8,000 bytes, unless it starts with a UTF-16 byte
+   order mark. The file is opened once, where `isBinary` opens it again, and only those bytes are
+   read of a binary one, so a video costs nothing. */
+export async function readTextUnlessBinary(file: string): Promise<string | undefined> {
+  let handle: fs.promises.FileHandle;
+
+  try {
+    handle = await fs.promises.open(file, "r");
+  } catch (error) {
+    return absent(file, error);
+  }
+
+  try {
+    // Read from where the file is, so `readFile` goes on from there.
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(BINARY_PROBE), 0, BINARY_PROBE, null);
+    const head = buffer.subarray(0, bytesRead);
+    const isUtf16 = (head[0] === 0xff && head[1] === 0xfe) || (head[0] === 0xfe && head[1] === 0xff);
+
+    if (!isUtf16 && head.includes(0)) {
+      return undefined;
+    }
+
+    return decode(bytesRead < BINARY_PROBE ? head : Buffer.concat([head, await handle.readFile()]));
+  } catch (error) {
+    return absent(file, error);
+  } finally {
+    await handle.close();
+  }
+}
+
 // Nothing for a file gone since it was found, and otherwise the error, naming the file.
 function absent(file: string, error: unknown): undefined {
   const { code } = error as { code?: unknown };

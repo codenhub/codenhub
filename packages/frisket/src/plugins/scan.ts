@@ -4,7 +4,6 @@ import path from "node:path";
 import {
   findFiles,
   ignoreFilesAbove,
-  isBinary,
   isInside,
   isWalked,
   UnmatchedEntryError,
@@ -19,10 +18,11 @@ import { type Candidates, type Claims, type ModuleUses, NO_CANDIDATES, type Show
 import { composedNames, expandCompose, hasCompose } from "../compose.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "../content.ts";
 import { GLOB_CHARACTERS, STYLESHEET } from "../core/files.ts";
+import { readAhead } from "../core/reads.ts";
 import { addReads } from "../modules.ts";
 import { css, type Source } from "../source.ts";
-import { stampOf } from "../stamp.ts";
-import { readText } from "../text.ts";
+import { stampOfAsync } from "../stamp.ts";
+import { readTextAsync, readTextUnlessBinary } from "../text.ts";
 import type { Inside } from "../tree.ts";
 import { cannotRead, pluginError } from "./errors.ts";
 
@@ -96,9 +96,10 @@ export class ProjectScan {
     const byFile = new Map<string, Candidates>();
     const stamps = new Map<string, string>();
     const dependent = new Set<string>();
-    const readOrReuse = async (file: string, isNamed: boolean): Promise<void> => {
+    // What the scan before found in a file unchanged since, or its text.
+    const readOrReuse = async ([file, isNamed]: readonly [string, boolean]) => {
       // Taken before reading, so a write while it is read changes the stamp the next scan compares.
-      const stamp = stampOf(file, startedAt);
+      const stamp = await stampOfAsync(file, startedAt);
       const reused =
         stamp !== undefined &&
         before.stamps.get(file) === stamp &&
@@ -106,7 +107,14 @@ export class ProjectScan {
         before.named.has(file) === isNamed
           ? before.byFile.get(file)
           : undefined;
-      const read = reused === undefined ? await this.#read(file, isNamed) : { candidates: reused, isDependent: false };
+
+      return reused === undefined ? { stamp, text: await this.#readText(file, isNamed) } : { stamp, reused };
+    };
+
+    for await (const [[file, isNamed], { stamp, reused, text }] of readAhead(this.#toRead(named), readOrReuse)) {
+      // oxlint-disable-next-line no-await-in-loop -- one file at a time, in order, as the scan reads them
+      const read =
+        reused === undefined ? await this.#show(file, isNamed, text) : { candidates: reused, isDependent: false };
 
       byFile.set(file, read.candidates);
       if (read.isDependent) {
@@ -114,17 +122,6 @@ export class ProjectScan {
       }
       if (stamp !== undefined) {
         stamps.set(file, stamp);
-      }
-    };
-
-    for (const file of named) {
-      // oxlint-disable-next-line no-await-in-loop -- one file at a time, so a large project holds one file's text
-      await readOrReuse(file, true);
-    }
-    for (const file of walk(this.#options.label, { root: this.#options.root, skip: this.#skip })) {
-      if (!named.has(file) && this.#isRead(file) && !this.#isExcluded(file)) {
-        // oxlint-disable-next-line no-await-in-loop -- as above
-        await readOrReuse(file, false);
       }
     }
 
@@ -387,17 +384,38 @@ export class ProjectScan {
   /* Whether the walk reads a file: a stylesheet only for what `dropUnreferenced`
      keeps, never for classes. A property value is a word too, and
      `border: 1px solid` would keep `.solid`. */
+  // The files a scan reads, each with whether a `content` entry names it: those, then those the walk finds.
+  *#toRead(named: Set<string>): Iterable<readonly [string, boolean]> {
+    for (const file of named) {
+      yield [file, true];
+    }
+    for (const file of walk(this.#options.label, { root: this.#options.root, skip: this.#skip })) {
+      if (!named.has(file) && this.#isRead(file) && !this.#isExcluded(file)) {
+        yield [file, false];
+      }
+    }
+  }
+
   #isRead(file: string): boolean {
     return this.#options.claims.isMentioning || !STYLESHEET.test(file);
   }
 
-  /* What a file shows, a `content` entry's as the command reads it and one
-     the walk found as the walk reads it: a stylesheet the walk found shows only
+  async #read(file: string, isNamed: boolean): Promise<Read> {
+    return this.#show(file, isNamed, await this.#readText(file, isNamed));
+  }
+
+  // A file's text, a `content` entry's as the command reads it and one the walk found as the walk reads it.
+  #readText(file: string, isNamed: boolean): Promise<string | undefined> {
+    const { label } = this.#options;
+
+    return isNamed ? readNamed(label, file) : readWalked(label, file);
+  }
+
+  /* What a file shows from its text: a stylesheet the walk found shows only
      what `dropUnreferenced` keeps. A file a source takes for a copy of its own
      shows nothing while it is one, so its read depends on the sources. */
-  async #read(file: string, isNamed: boolean): Promise<Read> {
-    const { claims, label } = this.#options;
-    const text = isNamed ? readNamed(label, file) : readWalked(label, file);
+  async #show(file: string, isNamed: boolean, text: string | undefined): Promise<Read> {
+    const { claims } = this.#options;
 
     if (text === undefined) {
       return { candidates: NO_CANDIDATES, isDependent: false };
@@ -542,28 +560,20 @@ function toWalkedPath({ root, viteRoot }: Pick<ScanOptions, "root" | "viteRoot">
 }
 
 // A file a `content` entry names, read as the command reads it, or nothing when it was deleted since.
-function readNamed(label: string, file: string): string | undefined {
+async function readNamed(label: string, file: string): Promise<string | undefined> {
   try {
-    return readText(file);
+    return await readTextAsync(file);
   } catch (error) {
     throw cannotRead({ label, file, error, remedy: "remove it from content" });
   }
 }
 
 // A file's text, or nothing for a binary file or one deleted since the walk found it.
-function readWalked(label: string, file: string): string | undefined {
+async function readWalked(label: string, file: string): Promise<string | undefined> {
   try {
-    if (isBinary(file)) {
-      return undefined;
-    }
     // Decoded as the command decodes content.
-    return readText(file);
+    return await readTextUnlessBinary(file);
   } catch (error) {
-    // The binary check reads the file too.
-    if ((error as { code?: string }).code === "ENOENT") {
-      return undefined;
-    }
-
     throw unreadable(label, file, error);
   }
 }
