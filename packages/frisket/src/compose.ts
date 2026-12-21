@@ -1,7 +1,7 @@
 /* `@compose` in a project's stylesheet: a rule whose selector is one class
    takes the rules of the classes it names, which the sources give through
    `compose`, with that class for `&` (packages/frisket/docs/internal/design.md#compose). */
-import { askAsync } from "./claims.ts";
+import { askAsync, closestKey } from "./claims.ts";
 import { type Source, stylesheetOf } from "./core/stylesheet.ts";
 import {
   classSelector,
@@ -248,7 +248,7 @@ export async function expandParts(
     const own = ownRules(name);
 
     if (answer === undefined && own === undefined) {
-      fail(at, `no source composes "${name}"`);
+      fail(at, `no source composes "${name}"${meantOf(name, sources)}`);
     }
 
     const set = sets?.bySource.get(name);
@@ -488,6 +488,18 @@ interface Sets {
 interface Answer {
   source: Source;
   rules: string;
+}
+
+/* A hint after a class no source composes, from the classes the sources
+   suggest for its start, up to its last `-`, as `mt-` for `mt-44`. */
+function meantOf(name: string, sources: readonly Source[]): string {
+  const prefix = name.slice(0, Math.max(1, name.lastIndexOf("-") + 1));
+  const meant = closestKey(
+    name,
+    sources.flatMap((source) => source.suggest?.(prefix) ?? []),
+  );
+
+  return meant === undefined ? "" : `; did you mean "${meant}"?`;
 }
 
 // The first source in `sources` that composes `name`, with its rules, or `undefined` when none does.

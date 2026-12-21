@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { composedNames, expandCompose } from "./compose.ts";
+import { presetSource } from "./core/preset.ts";
 import { cssFile as css, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "./source.ts";
 
 // A source that composes `btn` and `primary`, each with a rule in its own layer, as a package's would.
@@ -133,6 +134,25 @@ describe("expandCompose", () => {
     ],
   ])("fails on %j", async (css, message) => {
     await expect(expand(css)).rejects.toThrow(message);
+  });
+
+  it("suggests a class a preset writes after one no source composes", async () => {
+    const preset = presetSource({
+      name: "kit",
+      delivery: { replaces: ["kit"] },
+      rules: [
+        { name: "flex", css: "display:flex" },
+        { root: "mt", write: (value) => (value?.text === "4" ? "margin-top:1rem" : undefined) },
+      ],
+      suggest: (prefix) => (prefix === "mt-" ? ["mt-4"] : []),
+    });
+
+    await expect(expand(".x{@compose mt-44}", [preset])).rejects.toThrow(
+      'src/app.css:1: no source composes "mt-44"; did you mean "mt-4"?',
+    );
+    await expect(expand(".x{@compose flx}", [preset])).rejects.toThrow(
+      'src/app.css:1: no source composes "flx"; did you mean "flex"?',
+    );
   });
 
   it("fails on a composed class defined twice", async () => {

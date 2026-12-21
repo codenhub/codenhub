@@ -869,7 +869,7 @@ function inWords(words: readonly string[]): string {
 }
 
 // The first of `known` closest to `key`, in any case, within a third of its letters, and at least one.
-function closestKey(key: string, known: readonly string[]): string | undefined {
+export function closestKey(key: string, known: readonly string[]): string | undefined {
   let closest: { key: string; distance: number } | undefined;
 
   for (const candidate of known) {
