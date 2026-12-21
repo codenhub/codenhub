@@ -633,7 +633,7 @@ readonly css: string;
 readonly keys?: Readonly<Record<string, readonly (number | null)[]>>;
 ```
 
-Where the classes the rules write go: for each layer, the sort key of each node of the stylesheet's top-level `@layer` of that name, or `null` for one a written rule never stops at. A stylesheet without keys takes none of them.
+Where the classes the rules write go: for each layer, the sort key of each node of the stylesheet's top-level `@layer` of that name, or `null` for one a written rule never stops at. Each class goes into one stylesheet with keys, the first with a block of its layer, or else the first. A stylesheet without keys takes none of them.
 
 ### ReaderResult
 

@@ -1090,7 +1090,7 @@ export default {
 - **It trims only what `stylesheets` lists.** `app.css` is trimmed, as always. `base.css` and `normalize.css` are written whole, since you never asked `frisket` to trim them; list one in `stylesheets` and it is trimmed right where its import was. With no `stylesheets` or `presets`, and `app.css` named on the command line, `base.css` is trimmed too, being yours, and `normalize.css` is still written whole, as [With no stylesheets or presets](#with-no-stylesheets-or-presets) explains. Their relative paths are rewritten to reach the same files from the output, as a listed stylesheet's are.
 - **A file is resolved the way the [PostCSS plugin](docs/postcss.md) resolves it.** A path is relative to the stylesheet that imports it. A package's name is looked up in `node_modules`, by its `exports` with the `style` condition, then its `style` field. Webpack's `~`, Parcel's `npm:`, and Sass's `pkg:` before a package's name are dropped, so `@import "npm:bootstrap/dist/css/bootstrap.css"` reaches the file `@import "bootstrap/dist/css/bootstrap.css"` does.
 - **An import's conditions wrap what it brings in**, as the browser would apply them: `layer(reset)` as `@layer reset { … }`, a media query as `@media`, and `supports(…)` as `@supports`.
-- **A file two imports reach goes in once, at the last**, where a browser that loads both lets the later copy win. With `@import "./x.css"; @import "./y.css"; @import "./x.css";`, `x.css` goes in after `y.css`, so its rules win, as in the browser. Two imports with different conditions, such as one plain and one with `layer(base)`, each bring a copy, since a browser weighs them differently. A copy in a layer takes that layer's place in the order from where it lands. If the order of layers an earlier copy named matters, name the order at the top, such as `@layer reset, base;`.
+- **A file two imports reach goes in once, at the last**, where a browser that loads both lets the later copy win. With `@import "./x.css"; @import "./y.css"; @import "./x.css";`, `x.css` goes in after `y.css`, so its rules win, as in the browser. Two imports with different conditions, such as one plain and one with `layer(base)`, each bring a copy, since a browser weighs them differently. A browser orders layers where the page first names them, so where the earlier copy named a layer first, an `@layer` statement such as `@layer reset;` stays in its place, and the layers keep the order the browser gives them.
 - **An import of a URL stays an `@import`**, such as Google Fonts' `@import url("https://fonts.googleapis.com/…")`, and so does a path from your site's root, such as `/print.css`: there is no file on disk to write in their place. A browser still ignores one that follows a rule, so the build fails if it would; put it first. One that only a preset's rules would precede moves to the top of the output for you, as [What it writes](docs/command.md#what-it-writes) describes.
 - **An import that reaches no file fails the build**, naming the stylesheet and the import, rather than ship an `@import` that 404s.
 - **[`dropUnreferenced`](#dropunreferenced) leaves a bundled file whole**, and keeps whatever it uses in the stylesheets you listed.
@@ -1548,7 +1548,7 @@ Every failure prints one line to standard error, starting with `frisket:`, and e
 - `./src/app.css: @import "./bsae.css" names no file frisket can find to bundle; fix the path, or install the package it names.` — with `bundle`, an import must reach a file to be written in its place. Fix a typo in the path, or install the package, such as `npm install normalize.css`.
 - `src/fonts.css: @import "https://fonts.googleapis.com/css2?family=Inter" would follow the rules of src/base.css in the output, where browsers ignore it; import src/fonts.css before src/base.css.` — with `bundle`, the rules of each file land where its import was, so an import of a URL in a file imported later lands after them. Import that file first, or move the URL's `@import` to the top of the first stylesheet. A conditions error that names such an import says only to import the outer file plainly, since a URL cannot be listed in `stylesheets`.
 - `./src/app.css:4: no source composes "btn"` — a `@compose` in a `css(file)` stylesheet the command cannot expand. [Composing classes](docs/composing.md#errors) lists each message.
-- `./src/app.css:1002: nests more than 1000 levels deep` — a stylesheet nested past 1,000 levels, or a selector past 1,000 parentheses, which a tool generated. See [A stylesheet nests too deep](docs/troubleshooting.md#a-stylesheet-nests-too-deep). Nothing is written.
+- `./src/app.css:1001: nests more than 1000 levels deep` — a stylesheet nested past 1,000 levels, or a selector past 1,000 parentheses, which a tool generated. See [A stylesheet nests too deep](docs/troubleshooting.md#a-stylesheet-nests-too-deep). Nothing is written.
 - `./src/app.css: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out` — from `check`, `why`, or a build that writes the report: selector lists nested in one another, which a tool generated, multiply the length of a removed selector written out with its parents. See [A nested selector is too long](docs/troubleshooting.md#a-nested-selector-is-too-long). Nothing is written.
 
 **Minifying**
@@ -1958,7 +1958,7 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 - `frisket/vite: cannot write to "/home/me/app/node_modules/.vite/frisket/…": permission denied (EACCES); fix that, or set cacheDir to a folder you can write to.`
 - `frisket/vite: a file changed before the plugin read the project; restart Vite.` — a change arrived before startup finished. Restart.
 - `frisket/vite: src/app.css:4: no source composes "btn"` — a `@compose` the plugin cannot expand. [Composing classes](docs/composing.md#errors) lists each message.
-- `frisket/vite: src/app.css:1002: nests more than 1000 levels deep` — a stylesheet nested past 1,000 levels, or a selector past 1,000 parentheses. See [A stylesheet nests too deep](docs/troubleshooting.md#a-stylesheet-nests-too-deep).
+- `frisket/vite: src/app.css:1001: nests more than 1000 levels deep` — a stylesheet nested past 1,000 levels, or a selector past 1,000 parentheses. See [A stylesheet nests too deep](docs/troubleshooting.md#a-stylesheet-nests-too-deep).
 - `frisket/vite: src/app.css: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out` — with `report`, or the guard on the dev server, selector lists nested in one another multiply the length of a removed selector written out with its parents. See [A nested selector is too long](docs/troubleshooting.md#a-nested-selector-is-too-long).
 
 A preset that fails is named in the message, as described in [The command](docs/command.md#errors).
@@ -2155,7 +2155,7 @@ The rest stop the processing of the stylesheet. Each names a file or folder with
 - `frisket/postcss: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the working directory.`, or a likelier cause, as in [Troubleshooting](docs/troubleshooting.md#a-content-entry-matches-no-file);
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;
 - a `@compose` that cannot be expanded, such as `frisket/postcss: src/app.css:4: no source composes "btn"`, which [Composing classes](docs/composing.md#errors) lists;
-- a stylesheet nested past 1,000 levels, such as `frisket/postcss: src/app.css:1002: nests more than 1000 levels deep`, which [Troubleshooting](docs/troubleshooting.md#a-stylesheet-nests-too-deep) explains;
+- a stylesheet nested past 1,000 levels, such as `frisket/postcss: src/app.css:1001: nests more than 1000 levels deep`, which [Troubleshooting](docs/troubleshooting.md#a-stylesheet-nests-too-deep) explains;
 - with `report`, a removed nested selector past 1,000,000 characters with its parents written in, such as `frisket/postcss: src/app.css: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out`, which [Troubleshooting](docs/troubleshooting.md#a-nested-selector-is-too-long) explains;
 - a preset that fails, named in the message.
 
@@ -2625,14 +2625,14 @@ The values of the custom properties your rules read, by name, such as `{ "--bran
 
 ### `stylesheets` and `classes`
 
-`stylesheets(entry)` returns the stylesheets you ship whole for `entry`, the import being replaced, or without one, for the stylesheet `frisket build` writes: each `{ css, keys }`, or a promise of the list. `frisket` trims each to the classes found, and writes your rules into the ones with `keys`:
+`stylesheets(entry)` returns the stylesheets you ship whole for `entry`, the import being replaced, or without one, for the stylesheet `frisket build` writes: each `{ css, keys }`, or a promise of the list. `frisket` trims each to the classes found, and writes each of your rules once, into one with `keys`: the first that has a top-level `@layer` block of the rule's layer, or else the first with `keys`.
 
-- **`keys`** gives, for a layer, the sort key of each node of the stylesheet's top-level `@layer` of that name, or `null` for a node a written rule never stops at. Each written rule goes before the first node with a larger key, so your rules fall among the stylesheet's own where your [order](#the-order-of-the-rules) puts them. A count that differs from the nodes fails, naming the layer. A layer it gives no keys for takes its rules at the end. The [theme values](#theme) they read go into the stylesheet's first rule of your first layer, unless it declares them, or into a new `@layer` block of your first layer when the stylesheet has none.
+- **`keys`** gives, for a layer, the sort key of each node of the stylesheet's top-level `@layer` of that name, or `null` for a node a written rule never stops at. Each written rule goes before the first node with a larger key, so your rules fall among the stylesheet's own where your [order](#the-order-of-the-rules) puts them. A count that differs from the nodes fails, naming the layer. A layer it gives no keys for takes its rules at the end. The [theme values](#theme) your rules read go into the first stylesheet with `keys` that has a block of your first layer, or else the first: into that block's first `:root` rule, or a new `:root` at its end, or into a new `@layer` block of your first layer when the stylesheet has none. A value one of your stylesheets declares in a `:root` of your first layer is not written again.
 - **A stylesheet without `keys`** is trimmed and takes none of your rules, as an add-on theme you ship beside the main one.
 
 `classes` lists the classes of your stylesheets that a page must name to keep, plain and under each variant you compiled, such as `["card", "md:card"]`. A rule naming any other class always stays, since it is one a script or the browser sets, such as `.is-open`.
 
-With `stylesheets`, your rules go only into stylesheets with keys; without it, `frisket` writes the theme values, then each layer's rules, then those of no layer.
+With `stylesheets`, your rules go only into stylesheets with keys, each into one; without it, `frisket` writes the theme values, then each layer's rules, then those of no layer.
 
 ### `css(found, entry)` (optional)
 
@@ -2880,10 +2880,10 @@ The build continues. For each open block in a [`css(file)` stylesheet](docs/conf
 ## A stylesheet nests too deep
 
 ```text
-frisket: src/widgets.css:1002: nests more than 1000 levels deep
+frisket: src/widgets.css:1001: nests more than 1000 levels deep
 ```
 
-frisket reads a stylesheet up to 1,000 levels deep. Every block counts one level, whether a rule, an at-rule such as `@media`, or a rule nested in another. The selectors nested in one another's parentheses, such as `:is(:not(.a))`, count on their own, up to 1,000 in one selector. A stylesheet a person writes stays far below both, so look at line 1002 of `src/widgets.css` for what a tool generated there, such as a rule nested in itself over and over, or many blocks opened and never closed.
+frisket reads a stylesheet up to 1,000 levels deep. Every block counts one level, whether a rule, an at-rule such as `@media`, or a rule nested in another. The selectors nested in one another's parentheses, such as `:is(:not(.a))`, count on their own, up to 1,000 in one selector. A stylesheet a person writes stays far below both, so look at line 1001 of `src/widgets.css` for what a tool generated there, such as a rule nested in itself over and over, or many blocks opened and never closed.
 
 The build stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's source writes CSS that nests too deep, the message names the source in place of a file, such as `@acme/ui:1: nests more than 1000 levels deep`; report it to the package.
 
@@ -4987,7 +4987,7 @@ A 0.7 config needs changes before it builds. [Upgrading from 0.7](docs/upgrading
 - **Nuxt's dev server kept serving the stylesheet it first loaded**, since a change updated only the server's copy. [Nuxt](docs/build-tools/nuxt.md#what-to-know)
 - **On Vite, a listed stylesheet that another listed one imports shipped whole.** [How an import is replaced](docs/vite.md#how-an-import-is-replaced)
 - **`vite build --watch` did not rebuild when a listed stylesheet changed.** [`vite build --watch`](docs/vite.md#vite-build---watch)
-- **A listed stylesheet two imports reach was written at the first**, where a browser lets the second copy win. It is written at the last now. [`bundle`](docs/configuration.md#bundle)
+- **A listed stylesheet two imports reach was written at the first**, where a browser lets the second copy win. It is written at the last now, with an `@layer` statement where the first was when that copy named a layer first, so the layers keep their order. [`bundle`](docs/configuration.md#bundle)
 - **The command left a package's `@import` in its output**, which a browser requests and gets a 404 for. The package's CSS is written where the import was. [What it writes](docs/command.md#what-it-writes)
 - **The command's first build into a folder not made yet could rewrite paths the long way round**, such as `../../..` back to the root, where the system spells one folder two ways. [Where its CSS goes](docs/configuration.md#where-its-css-goes)
 - **A composed class written with an escape, such as `@compose w-1\/2;`, was not found.** [What a rule may hold](docs/composing.md#what-a-rule-may-hold)
