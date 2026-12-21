@@ -96,7 +96,10 @@ export interface Preset {
   css?(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
   /** Whether `text`, a project file's, is a copy of a file it ships, which names every class it holds. */
   isCopy?(text: string): boolean | Promise<boolean>;
-  /** The rules of `name`, one of its stylesheets' classes, for `@compose`, with `&` for the class; the classes its rules write compose without it. */
+  /**
+   * The rules of `name` for `@compose`, with `&` for the class, or `undefined` for a class it does not offer.
+   * Without it, the classes its rules write compose from their rules, but for one that reads a `theme` value.
+   */
   compose?(name: string): string | undefined | Promise<string | undefined>;
   /** What the class `name` does, in a few words, which `frisket why` prints. */
   describe?(name: string): string | undefined;
@@ -204,15 +207,20 @@ export function presetSource(preset: Preset): Source {
       return withLayerOrder(preset.stylesheets === undefined ? laidOut(written, preset) : css, preset.layers);
     },
     async compose(one) {
-      const given = await preset.compose?.(one);
-
-      if (given !== undefined) {
-        return given;
+      if (preset.compose !== undefined) {
+        return await preset.compose(one);
       }
 
       const written = resolve(one);
 
-      if (written === undefined || written.css === "" || written.candidate.variant !== undefined) {
+      /* A theme value is written only for a class a page names, so a composed
+         rule that reads one would read nothing where the page names none. */
+      if (
+        written === undefined ||
+        written.css === "" ||
+        written.candidate.variant !== undefined ||
+        [...written.raw.matchAll(VAR)].some((match) => Object.hasOwn(preset.theme ?? {}, match[1]!))
+      ) {
         return undefined;
       }
 

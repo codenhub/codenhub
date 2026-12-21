@@ -292,6 +292,7 @@ A preset that ships a stylesheet gives, for each layer, the sort key of each nod
 
 Its layers, declared first after a leading `/*!` comment; then each stylesheet it ships, trimmed, with the written rules merged in, and the theme values they read added to the first rule of its first layer, unless that layer declares them already; or, with no stylesheet, the theme values in its first layer and each layer's rules. A preset with `css` writes that alone, and its rules only claim: `@codenhub/icons` lays out its artwork by hand.
 
+- `@compose` takes a preset's classes from its `compose` alone, when it has one, so a package decides which of its classes a project composes; without one, from the rules that write them, but for a rule that reads a theme value, which is written only for a class a page names, so the composed copy would read nothing on a page that names none. Rejected: composing the classes of the rules beside `compose`, which made every utility of `@codenhub/styles` composable in a release meant to change none of its output.
 - Rejected: `preflight` and `base` members for CSS that ships whole, which `stylesheets` with no `classes` already gives.
 - Rejected: `presets` inside a preset. A package that builds on another lists it in its documentation, and a project lists both, so the order is the project's.
 - Rejected: finding a preset from a stylesheet's `@import`, which would run a package's JavaScript at build time because a CSS file names it ([CSS build → Out of scope](../../../../docs/specs/css-build.md#out-of-scope)).

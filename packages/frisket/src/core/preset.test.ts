@@ -178,11 +178,15 @@ describe("presetSource", () => {
     expect(await source.compose?.("mt-5")).toBeUndefined();
   });
 
-  it("asks the preset's compose first, for a class of its stylesheets", async () => {
+  it("composes no class whose rule reads a theme value, which a page naming none goes without", async () => {
+    expect(await presetSource(kit()).compose?.("brand")).toBeUndefined();
+  });
+
+  it("leaves every class to the preset's compose when it has one", async () => {
     const source = presetSource(kit({ compose: (name) => (name === "card" ? "&{padding:0}" : undefined) }));
 
     expect(await source.compose?.("card")).toBe("&{padding:0}");
-    expect(await source.compose?.("flex")).toBe("@layer utilities{&{display:flex}}");
+    expect(await source.compose?.("flex")).toBeUndefined();
   });
 
   it("suggests its static classes and stylesheet classes, then the preset's", () => {
