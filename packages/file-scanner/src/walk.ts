@@ -102,8 +102,13 @@ function* walkFolder(
   entries: readonly fs.Dirent[],
   rules: IgnoreRules,
 ): Generator<string, void, undefined> {
+  /* Joined by hand: the folder is resolved and a listed name holds no
+     separator, so `path.join`'s normalizing changed nothing, and it was most of
+     the walk's own time on a project of 2,000 files. */
+  const prefix = withSeparator(folder);
+
   for (const entry of entries) {
-    const file = path.join(folder, entry.name);
+    const file = prefix + entry.name;
 
     // A link to a folder is never followed, so a link cycle cannot hang the walk; a link to a file is read.
     if (entry.isDirectory()) {
@@ -154,10 +159,12 @@ interface PatternList {
    repository's folder down to it, the deepest last. */
 class IgnoreRules {
   readonly #top: string;
+  readonly #topPrefix: string;
   readonly #lists: readonly PatternList[];
 
   private constructor(top: string, lists: readonly PatternList[]) {
     this.#top = top;
+    this.#topPrefix = withSeparator(top);
     this.#lists = lists;
   }
 
@@ -196,6 +203,11 @@ class IgnoreRules {
 
   // git's `last_matching_pattern_from_lists`: the deepest file decides, and in it the last line that matches.
   isIgnored(file: string, isFolderPath: boolean): boolean {
+    // With no `.gitignore` from the repository down to here, nothing is, and no path need be worked out.
+    if (this.#lists.length === 0) {
+      return false;
+    }
+
     const name = this.#relative(file);
     const baseName = name.slice(name.lastIndexOf("/") + 1);
 
@@ -217,8 +229,14 @@ class IgnoreRules {
     return false;
   }
 
+  /* `path.relative` resolves both paths again, so a path the walk built under
+     the repository's folder, every one it asks about, is cut instead. */
   #relative(file: string): string {
-    return toBytes(path.relative(this.#top, file).split(path.sep).join("/"));
+    const relative = file.startsWith(this.#topPrefix)
+      ? file.slice(this.#topPrefix.length)
+      : path.relative(this.#top, file);
+
+    return toBytes(path.sep === "/" ? relative : relative.replaceAll(path.sep, "/"));
   }
 }
 
@@ -234,8 +252,16 @@ function findRepository(root: string): string | undefined {
   }
 }
 
+// An ASCII path is its own bytes, and most paths are.
 function toBytes(text: string): string {
-  return Buffer.from(text, "utf8").toString("latin1");
+  return ASCII.test(text) ? text : Buffer.from(text, "utf8").toString("latin1");
+}
+
+const ASCII = /^[^\u0080-\uffff]*$/;
+
+// The folder with one separator after it, which a drive's root or `/` already ends with.
+function withSeparator(folder: string): string {
+  return folder.endsWith(path.sep) ? folder : folder + path.sep;
 }
 
 // git's `add_patterns_from_buffer`.

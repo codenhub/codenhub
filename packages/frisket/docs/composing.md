@@ -1,7 +1,7 @@
 ---
 title: Composing classes
-description: Build a class of your own from the classes your sources write, with @compose, on the command and both plugins.
-order: 6
+description: Build a class of your own from the classes your presets and stylesheets write, with @compose, on the command and both plugins.
+order: 9
 ---
 
 # Composing classes
@@ -23,17 +23,17 @@ A design system's classes are meant to be combined: a save button is `btn primar
 
 `frisket` replaces the rule with the rules of `btn`, `primary`, `soft`, and `sm`, in that order, with `.btn-save` wherever they had their own class. The page gets the same styles as `class="btn primary soft sm"`, and every rule stays in the `@layer` its source put it in, so `.btn-save` weighs what the four classes weigh together.
 
-The classes come from your sources: a source that offers them gives `frisket` their rules, as [Writing a source](writing-a-source.md#composename-optional) describes. A `css(file)` source offers the classes of its stylesheet, as [A plain stylesheet](#a-plain-stylesheet) describes, and your stylesheet offers its own, as [Your stylesheet's own classes](#your-stylesheets-own-classes) describes. Check a package's own documentation for whether its source composes.
+The classes come from your sources, which is what the messages below call the presets and the stylesheets you list. A preset that offers them gives `frisket` their rules, as [Writing a preset](writing-a-preset.md#composename-optional) describes. A stylesheet in `stylesheets` offers its classes, as [A plain stylesheet](#a-plain-stylesheet) describes, and your stylesheet offers its own, as [Your stylesheet's own classes](#your-stylesheets-own-classes) describes. Check a package's own documentation for whether its preset composes.
 
 ## A plain stylesheet
 
-A project on Bootstrap, or on a stylesheet of its own, lists it as a source and composes its classes the same way, and Bootstrap never has to know:
+A project on Bootstrap, or on a stylesheet of its own, lists it in `stylesheets` and composes its classes the same way, and Bootstrap never has to know:
 
 ```js
 // frisket.config.js
 import { css } from "frisket";
 
-export default { sources: [css("node_modules/bootstrap/dist/css/bootstrap.css")] };
+export default { stylesheets: [css("node_modules/bootstrap/dist/css/bootstrap.css")] };
 ```
 
 ```css
@@ -63,7 +63,7 @@ The classes one rule composes from the same stylesheet compose together, so a se
 | `.button.is-primary`       | `.btn-save.btn-save`, which weighs what `.button.is-primary` does                            |
 | `.button:not(.is-primary)` | `.btn-save:not(.btn-save)`, which matches nothing, as the original matches no primary button |
 
-Neither row is a typo. Each such rule comes once, with whichever of its classes `@compose` names last, so `.button.is-primary` comes with `is-primary`'s rules, after `button`'s. Your stylesheet's own classes compose together the same way, after the source's, even the ones a source gives too: with `.button.is-primary { color: white; }` in your stylesheet, `.btn-save.btn-save` gets Bulma's rule, then yours. A class another source gives, one under a variant, and one that itself holds `@compose` each compose alone. To put two classes under a variant, compose them into a class of their own, as `.primary-button { @compose button is-primary; }`, and compose `md:primary-button`.
+Neither row is a typo. Each such rule comes once, with whichever of its classes `@compose` names last, so `.button.is-primary` comes with `is-primary`'s rules, after `button`'s. Your stylesheet's own classes compose together the same way, after the source's, even the ones a source gives too: with `.button.is-primary { color: white; }` in your stylesheet, `.btn-save.btn-save` gets Bulma's rule, then yours. A class another source gives, one under a variant, and one that itself holds `@compose` each compose alone. To put two classes under a variant, compose them into a class of their own, such as `.primary-button { @compose button is-primary; }`, and compose `md:primary-button`.
 
 Where the result differs from writing the classes in your markup, write the rule by hand, or keep the class in the markup:
 
@@ -103,10 +103,10 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
   }
   ```
 
-  `.btn-save` gets Bootstrap's `.btn` rules, then `border-radius: 0`, so it is as square as every `class="btn"` button. When two sources compose the class, the first in `sources` gives the source's part. On the command, where your stylesheet is listed too, its rules come once, after the other sources', wherever the list puts it. Under a variant, `@compose md:btn` wraps both.
+  `.btn-save` gets Bootstrap's `.btn` rules, then `border-radius: 0`, so it is as square as every `class="btn"` button. When two presets compose the class, the first in `presets` gives the source's part. On the command, where your stylesheet is listed too, its rules come once, after the other sources', wherever the list puts it. Under a variant, `@compose md:btn` wraps both.
 
-- **The stylesheet itself, as you wrote it.** A class of a file it `@import`s does not compose; list that file as a [`css(file)`](configuration.md#a-stylesheet-of-your-own-cssfile) source, which composes on every route. A `@compose` in a file another stylesheet imports reaches the classes of the stylesheet that imports it.
-- **On Vite, a stylesheet in CSS, or one you list.** A Sass, Less, or Stylus stylesheet offers no classes of its own, since `frisket` reads it as you wrote it, unless you [list it as a source](configuration.md#a-sass-less-or-stylus-stylesheet): then its classes come from the CSS Vite compiles, and compose as a listed `.css` file's do. On PostCSS, `frisket` reads the stylesheet as PostCSS hands it over, after the plugins before it, so one an earlier step compiled works, listed or not.
+- **The stylesheet itself, as you wrote it.** A class of a file it `@import`s does not compose; list that file in [`stylesheets`](configuration.md#stylesheets-and-presets), which composes on every route. A `@compose` in a file another stylesheet imports reaches the classes of the stylesheet that imports it.
+- **On Vite, a stylesheet in CSS, or one you list.** A Sass, Less, or Stylus stylesheet offers no classes of its own, since `frisket` reads it as you wrote it, unless you [list it in `stylesheets`](configuration.md#a-sass-less-or-stylus-stylesheet): then its classes come from the CSS Vite compiles, and compose as a listed `.css` file's do. On PostCSS, `frisket` reads the stylesheet as PostCSS hands it over, after the plugins before it, so one an earlier step compiled works, listed or not.
 
 ## What a rule may hold
 
@@ -120,8 +120,8 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
   }
   ```
 
-- **A class you composed in the same stylesheet**, in any order: `.btn-danger { @compose btn-save destructive; }` takes every rule `.btn-save` has, as `class="btn-save"` would: what its `@compose` gives and its declarations, where its rule stands, and its other rules, as `.btn-save:hover` or one inside `@media`, in your stylesheet's order. A class composed in another stylesheet cannot be composed, since each stylesheet is expanded on its own.
-- **A class under a variant**, as `@compose btn md:primary`: the rules `md:primary` gets in your markup, from the same [`variants`](writing-a-source.md#variants-optional) table, with `.btn-save` in place of the class. A class composed in the same stylesheet takes one too. An escaped colon is part of the class, so `@compose md\:p-4` composes Tailwind's `md:p-4` with no variant. Each class takes one variant: `md:hover:btn` fails. To stack two, compose the inner one into a class of its own, as `.btn-hover { @compose hover:btn; }`, and compose that under the outer one, as `@compose md:btn-hover`. A variant two sources give different CSS, or a rule the variant cannot wrap, fails at the `@compose` that names it, as [Under a variant](#under-a-variant) describes for your markup.
+- **A class you composed in the same stylesheet**, in any order: `.btn-danger { @compose btn-save destructive; }` takes every rule `.btn-save` has, as `class="btn-save"` would: what its `@compose` gives and its declarations, where its rule stands, and its other rules, such as `.btn-save:hover` or one inside `@media`, in your stylesheet's order. A class composed in another stylesheet cannot be composed, since each stylesheet is expanded on its own.
+- **A class under a variant**, such as `@compose btn md:primary`: the rules `md:primary` gets in your markup, from the same [`variants`](writing-a-preset.md#variants) table, with `.btn-save` in place of the class. A class composed in the same stylesheet takes one too. An escaped colon is part of the class, so `@compose md\:p-4` composes Tailwind's `md:p-4` with no variant. Each class takes one variant: `md:hover:btn` fails. To stack two, compose the inner one into a class of its own, such as `.btn-hover { @compose hover:btn; }`, and compose that under the outer one, such as `@compose md:btn-hover`. A variant two sources give different CSS, or a rule the variant cannot wrap, fails at the `@compose` that names it, as [Under a variant](#under-a-variant) describes for your markup.
 
 ## Under a variant
 
@@ -132,7 +132,7 @@ A composed class takes the variants of your sources, in your markup, as any of t
 <a class="link md:btn-save" href="/save">Save</a>
 ```
 
-`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` and its other rules, as `.btn-save:hover`, included, inside the variant's media query. The variants are the ones your sources list in their [`variants`](writing-a-source.md#variants-optional) table; with no source that lists one, `md:btn-save` gets no rule.
+`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` and its other rules, such as `.btn-save:hover`, included, inside the variant's media query. The variants are the ones your sources list in their [`variants`](writing-a-preset.md#variants) table; with no source that lists one, `md:btn-save` gets no rule.
 
 - **Only the forms your files name are written**, on every route, so a class you compose costs nothing under the variants no page uses. In `vite dev`, the stylesheet updates when a page first names a new one.
 - **After your stylesheet's own rules**, in the `@layer` its rule was in, and in the order of the variants in the table: a variant the table lists later comes after one it lists earlier, so it wins between selectors of the same specificity. With a table that lists `md` before `lg`, `lg:btn-save` overrides `md:btn-save`, which overrides `btn-save`. A variant that adds to the selector, as `hover` writes `.hover\:btn-save:hover`, outweighs `btn-save` wherever it matches, wherever the table lists it.
@@ -145,15 +145,15 @@ The same stylesheet works on every route, with no option to set:
 
 - **[Vite](vite.md):** every stylesheet Vite builds, in CSS or compiled from Sass, Less, or Stylus, including a file one `@import`s; a compiled one composes its own classes only once you list it, as [Your stylesheet's own classes](#your-stylesheets-own-classes) says. An edit updates the page as any CSS edit does, and so does an edit to a `css(file)` stylesheet your stylesheet composes from, unless it is under `node_modules`, which Vite's watcher leaves out: restart `vite dev` after changing one there.
 - **[PostCSS](postcss.md):** every stylesheet the plugin runs on, including the files `postcss-import` inlines, whichever runs first.
-- **[The command](command.md):** list your stylesheet as a `css(file)` source, as you would to trim it, and the command expands it before trimming it.
+- **[The command](command.md):** list your stylesheet in `stylesheets`, as you would to trim it, and the command expands it before trimming it.
 
 On the command, a composed class no file names is trimmed with the rest of the stylesheet. On the plugins it is always written, as every rule of your own stylesheet is. A composed class under a variant is written only where a file names it, on every route.
 
 ## Errors
 
-Each names the stylesheet and the line, after the route's own prefix, as `frisket/vite: src/app.css:4: …`:
+Each names the stylesheet and the line, after the route's own prefix, such as `frisket/vite: src/app.css:4: …`:
 
-- `no source composes "btn"` — no source in the configuration offers that class, and your stylesheet does not define it. Check the spelling, that the package's source is listed and composes classes, and that the class is not in a file your stylesheet imports.
+- `no source composes "btn"` — no source in the configuration offers that class, and your stylesheet does not define it. Check the spelling, that the package's preset is in `presets` and composes classes, and that the class is not in a file your stylesheet imports. When a preset writes the class for a page but does not compose it, the message says so, such as `no source composes "mt-4"; @codenhub/styles writes it for a page but does not compose it`.
 - `@compose is only allowed in a rule whose selector is one class, not ".toolbar .btn-save"`, and `@compose is only allowed in a rule at the top level of the stylesheet whose selector is one class` for one inside `@media` or another rule.
 - `@compose names no class`.
 - `no source gives the variant "sm" in "sm:primary"` — no listed source has `sm` in its `variants` table. Check the spelling, and that the source that lists it is in the configuration.
@@ -162,8 +162,8 @@ Each names the stylesheet and the line, after the route's own prefix, as `friske
 - `.btn-save is composed twice in this stylesheet` — merge the two rules.
 - `@compose forms a cycle: btn-save, btn-danger, btn-save` — each class composes the next; remove one of the links.
 
-A `css(file)` source whose stylesheet holds `@compose`, read outside the command and the plugins, as in a script of your own, fails with `src/app.css uses @compose, which only the frisket command and plugins expand.`
+A `css(file)` stylesheet that holds `@compose`, read outside the command and the plugins, as in a script of your own, fails with `src/app.css uses @compose, which only the frisket command and plugins expand.`
 
 ## Next
 
-[Writing a source](writing-a-source.md) shows how a package offers its classes to `@compose`, with the rest of the source interface.
+[Writing a preset](writing-a-preset.md) shows how a package offers its classes to `@compose`, with the rest of the `Preset` type.

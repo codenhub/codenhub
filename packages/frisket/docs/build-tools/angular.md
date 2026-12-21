@@ -23,7 +23,7 @@ List the global stylesheet in `frisket.config.mjs`, at the workspace root, next 
 import { css } from "frisket";
 
 export default {
-  sources: [css("./src/styles.css")],
+  stylesheets: [css("./src/styles.css")],
 };
 ```
 

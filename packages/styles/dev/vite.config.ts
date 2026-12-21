@@ -45,7 +45,7 @@ export default defineConfig({
     /* Draws the `ic-*` glyphs the forms fixtures use, as the
        `virtual:icons.css` stylesheet `frisket/vite` links from every page.
        Only Lucide is registered; the fixtures need nothing else. */
-    frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] }),
+    frisket({ presets: [icons({ families: [lucide], defaultPrefix: "lucide" })] }),
     liveTw,
     tailwindcss(),
   ],

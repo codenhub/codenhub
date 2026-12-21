@@ -13,6 +13,7 @@ export function readOptions(
 ): {
   sources: CheckedConfig["sources"];
   content: readonly string[];
+  isScanning: boolean;
   keep: Shown;
   languages: LanguageTable;
   dropUnreferenced: ReadonlySet<UnreferencedKind>;
@@ -23,21 +24,28 @@ export function readOptions(
   const content = readContentOption(label, (config ?? {}) as Config);
 
   try {
-    const { sources, keep, languages, dropUnreferenced, report } = checkConfig(
+    const { sources, scan, keep, languages, dropUnreferenced, report } = checkConfig(
       config,
       "the configuration",
-      "pass frisket({ sources: [...] })",
+      "pass frisket({ stylesheets: [...] })",
       listedStylesheets,
       // With none, the plugin lists the project's own stylesheets when it starts.
       true,
     );
 
+    if (scan === false && splitContent(content).include.length === 0) {
+      throw new Error(
+        'the configuration: scan is false, so only content is read, and it names no file; list the files to read, as in content: ["src/**/*.html"], or remove scan: false.',
+      );
+    }
+
     return {
       sources,
       content,
+      isScanning: scan !== false,
       keep: shownByKeep(keep ?? [], "the configuration"),
       languages: languagesOf(languages ?? {}, "the configuration"),
-      dropUnreferenced: kindsOf(dropUnreferenced),
+      dropUnreferenced: kindsOf(dropUnreferenced ?? true),
       report: report?.trim(),
     };
   } catch (error) {

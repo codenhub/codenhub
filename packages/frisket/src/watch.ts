@@ -2,6 +2,8 @@ import { existsSync, type FSWatcher, realpathSync, statSync, watch as watchFolde
 import path from "node:path";
 
 import { isCopyName } from "./assets.ts";
+import { slashed } from "./core/paths.ts";
+import { systemReason } from "./output.ts";
 
 export interface WatchOptions {
   /** The folders to watch, with every folder inside them. */
@@ -11,8 +13,11 @@ export interface WatchOptions {
   readonly signal: AbortSignal;
   /** How long changes must settle, in milliseconds, before a build. */
   readonly delay?: number;
-  /** Builds again; reports its own failure. */
-  rebuild(): Promise<void>;
+  /**
+   * Builds again; reports its own failure. `changed` holds each file that changed since the last build,
+   * once, and is empty when the system named none.
+   */
+  rebuild(changed: readonly string[]): Promise<void>;
   configChanged(): void;
 }
 
@@ -34,16 +39,17 @@ export interface Watch {
   add(folders: readonly string[]): void;
   /**
    * Judges each change held since the watch started, then builds again each time a file in a watched
-   * folder changes, once changes settle, until `signal` aborts. A change during a build starts one more after it.
+   * folder changes, once changes settle, until `signal` aborts or the watch closes. A change during a
+   * build starts one more after it. Rejects when a folder cannot be watched.
    */
   run(built: Built): Promise<void>;
-  /** Stops watching, as when the first build fails. */
+  /** Stops watching, as when the first build fails or another watch stops. */
   close(): void;
 }
 
 /**
  * Watches `folders` from now on, so a change made while the first build reads a file builds again
- * after it.
+ * after it. Throws, watching nothing, when one cannot be watched.
  */
 export function watch(options: WatchOptions): Watch {
   const { signal, delay = 100 } = options;
@@ -55,7 +61,17 @@ export function watch(options: WatchOptions): Watch {
   let timer: NodeJS.Timeout | undefined;
   let building: Promise<void> | undefined;
   let isDirty = false;
+  // Each file whose change makes the build dirty, which the next build is told.
+  const dirtied = new Set<string>();
   let hasConfigChanged = false;
+  // Why the watch stopped, when a folder could not be watched.
+  let failure: Error | undefined;
+  // Once closed, as when another watch stops while this one builds, a build that ends watches and builds no more.
+  let isClosed = false;
+  let end: () => void = () => undefined;
+  const ended = new Promise<void>((resolve) => {
+    end = resolve;
+  });
 
   const settle = (): void => {
     clearTimeout(timer);
@@ -66,17 +82,22 @@ export function watch(options: WatchOptions): Watch {
       hasConfigChanged = false;
       options.configChanged();
     }
-    if (!isDirty || building !== undefined || signal.aborted) {
+    if (!isDirty || building !== undefined || signal.aborted || isClosed) {
       return;
     }
     isDirty = false;
-    building = options.rebuild();
+    const changedFiles = [...dirtied];
+
+    dirtied.clear();
+    building = options.rebuild(changedFiles);
     await building;
     building = undefined;
-    if (!signal.aborted) {
-      watchAll(built?.read?.() ?? []);
+    if (signal.aborted || isClosed) {
+      return;
     }
-    if (isDirty) {
+    watchOrStop(built?.read?.() ?? []);
+    // Unless that stopped the watch.
+    if (isDirty && !isClosed) {
       settle();
     }
   };
@@ -93,47 +114,109 @@ export function watch(options: WatchOptions): Watch {
       (!isIgnored(file, built.written, built.copiedTo) && built.isSkipped?.(file) !== true)
     ) {
       isDirty = true;
+      if (file !== undefined) {
+        dirtied.add(file);
+      }
     } else {
       return;
     }
     settle();
   };
 
-  const watchers: FSWatcher[] = [];
-  const watched: string[] = [];
+  // Each folder watched with every folder inside it, and the config's folder alone.
+  const watchers = new Map<string, FSWatcher>();
+  let configWatcher: FSWatcher | undefined;
+  const close = (): void => {
+    isClosed = true;
+    clearTimeout(timer);
+    for (const watcher of [...watchers.values(), ...(configWatcher === undefined ? [] : [configWatcher])]) {
+      watcher.close();
+    }
+    watchers.clear();
+    end();
+  };
+  const stop = (error: Error): void => {
+    failure ??= error;
+    close();
+  };
   // Each folder no watched folder holds yet, with every folder inside it.
   const watchAll = (folders: readonly string[]): void => {
     for (const folder of outermost(folders)) {
-      if (!watched.some((other) => other === folder || isInside(folder, other))) {
-        watched.push(folder);
-        watchers.push(
-          watchFolder(folder, { recursive: true }, (_event, name) =>
-            changed(name === null ? undefined : path.join(folder, name.toString())),
-          ),
+      if (![...watchers.keys()].some((other) => other === folder || isInside(folder, other))) {
+        watchers.set(
+          folder,
+          watching(folder, { recursive: true }, (event, name) => {
+            if (event === "rename" && !existsSync(folder)) {
+              deleted(folder);
+            } else {
+              changed(name === null ? undefined : path.join(folder, name));
+            }
+          }),
         );
       }
     }
   };
-
-  watchAll(options.folders);
-
-  // The config's own folder alone, which is often the project's root, so as not to watch all it holds.
-  if (configFile !== undefined) {
-    watchers.push(
-      watchFolder(path.dirname(configFile), (_event, name) => {
-        if (name !== null && isSame(path.join(path.dirname(configFile), name.toString()), configFile)) {
-          changed(configFile);
-        }
-      }),
-    );
-  }
-
-  const close = (): void => {
-    clearTimeout(timer);
-    for (const watcher of watchers) {
-      watcher.close();
+  // As when a build again read a folder it cannot watch, which stops the watch rather than end the process.
+  const watchOrStop = (folders: readonly string[]): void => {
+    try {
+      watchAll(folders);
+    } catch (error) {
+      stop(error as Error);
     }
   };
+  /* Windows reports a deleted folder it watches as renamed, by its long name,
+     over and over until the watch closes, so changes never settled and nothing
+     built again; Linux reports it once and then sees nothing there. It builds
+     again once, and watches from the nearest folder that exists, as for a
+     folder missing at the start, so the folder is seen when it comes back. */
+  const deleted = (folder: string): void => {
+    const watcher = watchers.get(folder);
+
+    if (watcher === undefined) {
+      return;
+    }
+    watcher.close();
+    watchers.delete(folder);
+    changed(folder);
+    watchOrStop([folder]);
+  };
+  const watching = (
+    folder: string,
+    recursive: { recursive: true } | undefined,
+    listener: (event: string, name: string | null) => void,
+  ): FSWatcher => {
+    let watcher: FSWatcher;
+
+    try {
+      watcher = watchFolder(folder, { ...recursive, encoding: "utf8" }, (event, name) => {
+        // A closed watch's last events, as Windows reports for a deleted folder.
+        if (watchers.get(folder) === watcher || watcher === configWatcher) {
+          listener(event, name);
+        }
+      });
+    } catch (error) {
+      throw cannotWatch(folder, error);
+    }
+    // Linux reports a folder inside it that it cannot read this way, which would otherwise end the process.
+    watcher.on("error", (error) => stop(cannotWatch(folder, error)));
+
+    return watcher;
+  };
+
+  try {
+    watchAll(options.folders);
+    // The config's own folder alone, which is often the project's root, so as not to watch all it holds.
+    if (configFile !== undefined) {
+      configWatcher = watching(path.dirname(configFile), undefined, (_event, name) => {
+        if (name !== null && isSame(path.join(path.dirname(configFile), name), configFile)) {
+          changed(configFile);
+        }
+      });
+    }
+  } catch (error) {
+    close();
+    throw error;
+  }
 
   return {
     add: watchAll,
@@ -147,18 +230,37 @@ export function watch(options: WatchOptions): Watch {
           changed(file);
         }
       }
-      await new Promise<void>((resolve) => {
-        if (signal.aborted) {
-          resolve();
-        } else {
-          signal.addEventListener("abort", () => resolve(), { once: true });
-        }
-      });
+      if (signal.aborted) {
+        close();
+      } else {
+        signal.addEventListener("abort", close, { once: true });
+      }
+      await ended;
+      signal.removeEventListener("abort", close);
       close();
       await building;
+      if (failure !== undefined) {
+        throw failure;
+      }
     },
     close,
   };
+}
+
+/* The folder Node.js names, which on Linux is the one inside the watched
+   folder that it cannot read, with the system's reason and what to do. */
+function cannotWatch(folder: string, error: unknown): Error {
+  const named = (error as { path?: unknown } | undefined)?.path;
+  const file = slashed(typeof named === "string" && named !== "" ? named : folder, path.sep);
+  const system = systemReason(error);
+  const reason =
+    system === undefined
+      ? error instanceof Error
+        ? error.message
+        : String(error)
+      : `${system.reason} (${system.code}); check that you can read it and every folder in it`;
+
+  return new Error(`cannot watch ${file}: ${reason}.`, { cause: error });
 }
 
 /**

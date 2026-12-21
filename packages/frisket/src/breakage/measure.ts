@@ -86,8 +86,12 @@ export function selectorsOf(minified: string): Map<string, string> {
     for (const node of nodes) {
       if (node.kind === "group") {
         walk(node.children, `${context}${node.prelude} `);
-      } else if (node.kind === "block" && node.isRule) {
-        eachSelector([node], (_, resolved) => selectors.set(context + resolved.trim(), resolved.trim()));
+      } else if (node.kind === "rule") {
+        eachSelector([node], (_, resolved) => {
+          const text = resolved.text.trim();
+
+          selectors.set(context + text, text);
+        });
       }
     }
   };

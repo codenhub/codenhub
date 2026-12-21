@@ -1,4 +1,4 @@
-import { classSelector, type Node, parse, splitTop } from "./tree.ts";
+import { classSelector, isBlock, type Node, parse, serialize, splitTop } from "./tree.ts";
 
 /** A rule to write into a layer, and the sort key that places it among the layer's own rules. */
 export interface KeyedRule {
@@ -13,7 +13,8 @@ export interface KeyedRule {
 export function writeRule(selector: string, body: string, template?: string): string {
   return template === undefined
     ? `${selector}{${body}}`
-    : template.replaceAll("$s", () => selector).replaceAll("$b", () => body);
+    : // One pass, so a `$b` in the selector, or a `$s` in the body, is written as text.
+      template.replaceAll(/\$[sb]/g, (placeholder) => (placeholder === "$s" ? selector : body));
 }
 
 /**
@@ -107,11 +108,34 @@ export function writeComposedUnder(candidate: string, css: string, variants: Rea
   });
 }
 
+/**
+ * The CSS of the class `name` from `css`, a rule's: a declaration list, as `margin-top:1rem`, is
+ * the body of one rule for the class, and rules, as `&{color:red}&:hover{color:blue}`, name the
+ * class `&`. Under a variant, `template` wraps each rule as {@link writeCandidate} does.
+ *
+ * @throws {RangeError} As {@link writeCandidate} does, on a selector that does not name `&`.
+ */
+export function writeClass(name: string, css: string, template?: string): string {
+  if (!css.includes("{")) {
+    return writeRule(classSelector(name), css, template);
+  }
+
+  const nodes = parse(css);
+
+  // A brace in a string or a URL, as `content:'{'`, opens no rule.
+  if (!nodes.some(isBlock)) {
+    return writeRule(classSelector(name), css, template);
+  }
+
+  return writeUnder(nodes, { candidate: name, from: "&", to: classSelector(name), template, named: "&" });
+}
+
 interface Under {
   readonly candidate: string;
   readonly from: string;
   readonly to: string;
-  readonly template: string;
+  // Without one, each rule is only renamed, and an at-rule kept as it is.
+  readonly template: string | undefined;
   // The class a selector must name, as a message names it.
   readonly named: string;
 }
@@ -122,7 +146,7 @@ const IDENT_CHAR = /[\w\-\\\u{80}-\u{10ffff}]/u;
 function writeUnder(nodes: readonly Node[], under: Under): string {
   return nodes
     .map((node) => {
-      if (node.kind === "statement") {
+      if (!isBlock(node)) {
         if (isBlank(node.text)) {
           return "";
         }
@@ -132,11 +156,18 @@ function writeUnder(nodes: readonly Node[], under: Under): string {
       if (node.kind === "group") {
         return `${node.prelude.trim()}{${writeUnder(node.children, under)}}`;
       }
-      if (!node.isRule) {
+      if (node.kind === "at-rule") {
+        if (under.template === undefined) {
+          return serialize([node]).trim();
+        }
         throw new RangeError(`${under.candidate} cannot be written from ${node.prelude.trim()}, which holds no rules.`);
       }
 
       const selectors = splitTop(node.prelude, ",").map((selector) => renameClass(selector.trim(), under));
+
+      if (under.template === undefined) {
+        return `${selectors.join(",")}{${serialize(node.children)}}`;
+      }
 
       // One pass, so a `$s` or `$b` in a selector or the body is written as text. Text around `$s`
       // wraps each selector, so `:is(.group:hover $s)` never joins a list inside one `:is()`.
@@ -144,7 +175,7 @@ function writeUnder(nodes: readonly Node[], under: Under): string {
         /([^{}]*)\$s([^{]*)|\$b/g,
         (_match, prefix: string | undefined, suffix: string | undefined) =>
           suffix === undefined
-            ? node.body
+            ? serialize(node.children)
             : selectors.map((selector) => `${prefix}${withSuffix(selector, suffix)}`).join(","),
       );
     })

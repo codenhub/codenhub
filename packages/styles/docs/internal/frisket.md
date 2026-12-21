@@ -8,7 +8,7 @@ scope: Design decisions, limits, and failure modes of the package's `frisket` so
 
 ## Purpose
 
-`styles()` lets a project that does not run Tailwind get a stylesheet trimmed to the classes its files use, through `frisket build`, `frisket/vite`, or `frisket/postcss`, as [CSS build → A source](../../../../docs/specs/css-build.md#a-source) defines a source. It is the package's only route to a trimmed stylesheet outside Tailwind. Rejected: a compiled file per component family, since each would carry the theme, the reset, and the shared base, about two thirds of a one-button page, so a page using two families loads that floor twice, and a family's file ships every intent, fill, edge, modifier, and variant where the source writes only those a page names.
+`styles()` lets a project that does not run Tailwind get a stylesheet trimmed to the classes its files use, through `frisket build`, `frisket/vite`, or `frisket/postcss`, as [CSS build → A preset](../../../../docs/specs/css-build.md#a-preset) defines one. It is the package's only route to a trimmed stylesheet outside Tailwind. Rejected: a compiled file per component family, since each would carry the theme, the reset, and the shared base, about two thirds of a one-button page, so a page using two families loads that floor twice, and a family's file ships every intent, fill, edge, modifier, and variant where the source writes only those a page names.
 
 The command line, globs, output file, the plugins, and which files a route reads are frisket's, as its [design](../../../frisket/docs/internal/design.md) records.
 

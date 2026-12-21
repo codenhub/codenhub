@@ -6,7 +6,8 @@ import postcss, { type ChildNode, type Container } from "postcss";
 import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
 
-import { hasNested, type Node, parse, serialize } from "./tree.ts";
+import * as syntax from "./syntax/index.ts";
+import { type Node, parse, serialize } from "./tree.ts";
 
 /* The parser is hand-written, so it is checked against PostCSS on stylesheets
    projects ship: both must find the same rules and at-rules, nested ones
@@ -33,7 +34,7 @@ const squeeze = (text: string) =>
 
 function ours(nodes: readonly Node[]): Outline[] {
   return nodes.flatMap((node): Outline[] => {
-    if (node.kind === "statement") {
+    if (!syntax.isBlock(node)) {
       const text = node.text.trim();
 
       return text.startsWith("@") ? [{ head: squeeze(text.replace(/;$/, "")) }] : [];
@@ -48,7 +49,7 @@ function ours(nodes: readonly Node[]): Outline[] {
       return [{ head }];
     }
 
-    return [{ head, children: hasNested(node.body) ? ours(parse(node.body)) : [] }];
+    return [{ head, children: ours(node.children) }];
   });
 }
 

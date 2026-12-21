@@ -1,6 +1,6 @@
 ---
 title: "/source"
-description: "What a source needs to write a package's CSS for `frisket`: the `Source` type, finding classes in text, the stylesheet tree and the tree-shaker, and writing a class under a variant. Experimental, and still so after 1.0: it can change in any minor release."
+description: "What a preset needs besides its rules, for the stylesheets it ships and the CSS it writes on its own: finding classes in text, the stylesheet tree and the tree-shaker, and writing a class under a variant. The `Preset` type is the root's. Experimental, and still so after 1.0: it can change in any minor release."
 order: 1
 ---
 
@@ -52,27 +52,17 @@ export declare function format(nodes: readonly Node[], indent?: string): string;
 
 Writes the tree one declaration to a line, for `--no-minify`.
 
-### insertByKey
-
-```ts
-export declare function insertByKey(children: readonly Node[], keys: readonly (number | null)[], written: readonly KeyedRule[]): Node[];
-```
-
-Returns `children` with each rule of `written`, in the order of their keys, before the first child whose key is larger, and the rest after the last child. `keys` holds one key per child, or `null` for a child whose place relative to a written rule does not matter, which a written rule never stops at. `children` itself is left as it was.
-
 ### parse
 
 ```ts
-export declare function parse(css: string, start?: number, end?: number): Node[];
+export declare function parse(css: string): Node[];
 ```
 
-Reads a stylesheet into a tree, a nested rule kept in its parent's body as text. [`serialize`](#serialize) writes it back to the same bytes. A stylesheet that nests more than 1,000 levels deep fails, naming the line where it passes the limit.
+Reads a stylesheet into a tree. [`serialize`](#serialize) writes it back to the same bytes, and closes a block never closed. A stylesheet that nests more than 1,000 levels deep fails, naming the line where it passes the limit.
 
 **Parameters**
 
 - `css` — The stylesheet.
-- `start` — Where to start reading, `0` by default.
-- `end` — Where to stop reading, the end of `css` by default.
 
 **Returns** — The stylesheet's top-level nodes, in order.
 
@@ -82,7 +72,7 @@ Reads a stylesheet into a tree, a nested rule kept in its parent's body as text.
 export declare function purge(nodes: readonly Node[], used: ClassSet): Node[];
 ```
 
-Returns the tree without the rules that cannot match `used`. A selector list keeps only its selectors that can. A `@layer` block emptied this way stays, because where it first stands fixes the layer's place in the cascade, unless it is all that is left of a `@media` or `@supports` block: those hold a variant's rules, which come after the layer's first block. A nested rule is judged with its parent's selector in place of `&`, a parent that keeps a nested rule keeps its whole selector list, whose specificity `&` takes, and a parent left with neither a declaration nor a nested rule goes. A nested selector that passes 1,000,000 characters with its parents written in fails, naming the line of its rule.
+Returns the tree without the rules that cannot match `used`. A selector list keeps only its selectors that can. A `@layer` block emptied this way stays, because where it first stands fixes the layer's place in the cascade, unless it is all that is left of a `@media` or `@supports` block: those hold a variant's rules, which come after the layer's first block. A nested rule is judged with its parent's selector in place of `&`, a parent that keeps a nested rule keeps its whole selector list, whose specificity `&` takes, and a parent left with neither a declaration nor a nested rule goes.
 
 ### serialize
 
@@ -90,7 +80,7 @@ Returns the tree without the rules that cannot match `used`. A selector list kee
 export declare function serialize(nodes: readonly Node[]): string;
 ```
 
-Writes a tree back to CSS, minified as [`parse`](#parse) read it.
+Writes a tree back to CSS, as [`parse`](#parse) read it, closing each block never closed.
 
 **Parameters**
 
@@ -116,14 +106,6 @@ The CSS of `candidate`, such as `md:ic-lg`, from `css`, the rules of its class w
 
 **Throws** — `RangeError` — On a selector that does not name the class, and on an at-rule whose body is not rules, such as `@keyframes`, which no variant applies to.
 
-### writeRule
-
-```ts
-export declare function writeRule(selector: string, body: string, template?: string): string;
-```
-
-The CSS of one rule: `selector{body}`, or, under a variant, the variant's template with `$s` replaced by the selector and `$b` by the body, as in `@media (width>=48rem){$s{$b}}`.
-
 ## Interfaces
 
 ### ClassSet
@@ -142,132 +124,145 @@ The classes a project uses: anything that answers whether a class name is one of
 has(name: string): boolean;
 ```
 
-### KeyedRule
-
-```ts
-export interface KeyedRule {
-    readonly key: number;
-    readonly css: string;
-}
-```
-
-A rule to write into a layer, and the sort key that places it among the layer's own rules.
-
-#### KeyedRule › css
-
-```ts
-readonly css: string;
-```
-
-#### KeyedRule › key
-
-```ts
-readonly key: number;
-```
-
-### Source
-
-```ts
-export interface Source {
-    readonly name: string;
-    readonly delivery: Delivery;
-    isClass(word: string): boolean;
-    isCopy?(text: string): boolean | Promise<boolean>;
-    css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
-    compose?(name: string): string | undefined | Promise<string | undefined>;
-    readonly variants?: Readonly<Record<string, string>>;
-}
-```
-
-A package's code that writes the CSS for the classes a project names. `frisket` reads the project's files, hands each source the words it claims, and writes what the sources return; it knows nothing about any one package.
-
-#### Source › delivery
-
-```ts
-readonly delivery: Delivery;
-```
-
-Where its CSS is delivered.
-
-#### Source › name
-
-```ts
-readonly name: string;
-```
-
-Named in messages, as `@codenhub/icons`.
-
-#### Source › variants
-
-```ts
-readonly variants?: Readonly<Record<string, string>>;
-```
-
-The variants a class composed in a project's stylesheet takes, as `md:btn-save`: each variant's CSS by name, with `$s` for the selector and `$b` for the body, the table `writeCandidate` takes. The forms are written in the table's order, its properties' order as JavaScript enumerates them, which puts a name that is a whole number, as `2`, before the others. A composed class written under a variant two sources give different CSS fails, naming both sources.
-
-#### Source › compose
-
-```ts
-compose?(name: string): string | undefined | Promise<string | undefined>;
-```
-
-The rules of `name`, one of its classes, for `@compose` in a project's stylesheet: written with `&` for the class wherever it is the subject, each inside the `@layer` it belongs in. `undefined` when `name` is not a class it composes, so the next source is asked.
-
-#### Source › css
-
-```ts
-css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
-```
-
-The CSS for `found`, the classes it claimed in the project's files. For a source that replaces imports, `entry` is the one to write, and without it the stylesheet the command writes.
-
-#### Source › isClass
-
-```ts
-isClass(word: string): boolean;
-```
-
-Whether `word` is one of its classes, as `px-1.5` or `md:ic-heart/1.5`.
-
-#### Source › isCopy
-
-```ts
-isCopy?(text: string): boolean | Promise<boolean>;
-```
-
-Whether `text`, a project file's, is a copy of a file it ships, which names every class it holds.
-
 ## Type aliases
-
-### Delivery
-
-```ts
-export type Delivery = {
-    readonly replaces: readonly string[];
-} | {
-    readonly module: string;
-    readonly after: string;
-};
-```
-
-Where a source's CSS is delivered: in place of the imports it names, or as a stylesheet of its own, the module it names, beside the import `after` names.
 
 ### Node
 
 ```ts
-export type Node = {
-    kind: "statement";
-    text: string;
-} | {
-    kind: "group";
-    prelude: string;
-    children: Node[];
-} | {
-    kind: "block";
-    prelude: string;
-    body: string;
-    isRule: boolean;
-};
+export type Node = Comment | Statement | Declaration | Rule | Group | AtRule;
 ```
 
-One piece of a stylesheet that [`parse`](#parse) reads: a `statement` such as an `@import`, a `@layer` statement, or a comment, kept as its text; a `group`, an at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), with its prelude and the nodes inside; or a `block`, a style rule (`isRule`) or an at-rule whose body is kept whole, such as `@keyframes` or `@property`.
+One piece of a stylesheet that [`parse`](#parse) reads.
+
+## Internal types
+
+### AtRule
+
+```ts
+interface AtRule extends BlockOf<"at-rule"> {
+    /** The at-rule's name as written, with its `@`. */
+    readonly name: string;
+}
+```
+
+Any other at-rule with a block, which a trim keeps whole, as `@keyframes` or `@font-face`.
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### BlockOf
+
+```ts
+interface BlockOf<Kind extends string> extends Edited {
+    readonly kind: Kind;
+    /** Everything before the `{`, its leading whitespace included. */
+    readonly prelude: string;
+    readonly children: readonly Node[];
+    /** Where its `{` is. */
+    readonly open: number;
+    /** Where its `}` is, or the end of the text for a block never closed, which writing closes. */
+    readonly close: number;
+    readonly isClosed: boolean;
+}
+```
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Comment
+
+```ts
+interface Comment extends Edited {
+    readonly kind: "comment";
+    readonly text: string;
+}
+```
+
+A comment that starts a statement, with the whitespace before it.
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Declaration
+
+```ts
+interface Declaration extends Edited {
+    readonly kind: "declaration";
+    readonly text: string;
+}
+```
+
+A declaration in a block, as `color: red;`, with its `;` when it has one.
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Edited
+
+```ts
+interface Edited extends Located {
+    /** Where each part of a head a pass rewrote comes from; none for a head as read. */
+    readonly pieces?: readonly Piece[];
+}
+```
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Group
+
+```ts
+interface Group extends BlockOf<"group"> {
+    /** The at-rule's name as written, with its `@`. */
+    readonly name: string;
+}
+```
+
+An at-rule that holds rules: `@media`, `@supports`, `@layer`, `@container`, `@scope`, or `@starting-style`.
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Located
+
+```ts
+interface Located {
+    /** Where the node starts in the text it was read from, its leading whitespace included. */
+    readonly start: number;
+    /** Whether the node was written by a pass rather than read, so all of it maps to `start`. */
+    readonly fixed?: true;
+}
+```
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Piece
+
+```ts
+interface Piece {
+    readonly at: number;
+    readonly source: number;
+    readonly isFixed: boolean;
+}
+```
+
+Where a part of a node's head, from `at` in it, comes from in the text the tree was read from: from `source` on, character for character, or, `isFixed`, all of it from `source`, as text a pass wrote does.
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Rule
+
+```ts
+type Rule = BlockOf<"rule">;
+```
+
+A style rule: its selector list, and its declarations and nested rules.
+
+Not exported; declared in `src/syntax/tree.ts`.
+
+### Statement
+
+```ts
+interface Statement extends Edited {
+    readonly kind: "statement";
+    readonly text: string;
+}
+```
+
+An at-rule without a block, as `@import`, or text that is no rule, with its `;` when it has one.
+
+Not exported; declared in `src/syntax/tree.ts`.

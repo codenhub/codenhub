@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-20
+last_updated: 2026-12-21
 scope: How `frisket` is built, the invariants its code keeps, the decisions of its Vite plugin, and how a change to it is validated.
 ---
 
@@ -12,25 +12,37 @@ The entry points are the root (configuration, `css()`, `build()`), `frisket/sour
 
 ## The stylesheet as a tree
 
-`src/tree.ts` reads and writes minified CSS as Lightning CSS writes it, and `classSelector` escapes a class as Lightning CSS does. Parsing and writing back gives the same bytes; `@codenhub/styles` holds this on every stylesheet it ships (`tests/integration/purge.test.ts`). A nested rule stays in its parent's body as text, so the tree has one shape for nested and flat CSS, and the output keeps the author's nesting.
+`src/syntax/` reads a stylesheet into a lossless tree: `tokens.ts` tokenizes it as CSS Syntax Level 3 does, `tree.ts` builds comments, statements, declarations, rules, and grouping and other at-rules from the tokens, each node with its span in the text, and `selectors.ts` reads a rule's prelude once into a list of complex selectors, compounds, and simple selectors, cached per rule. A nested rule is a child node of its parent, read once. What the tree does not know, as a stray `}` or an unclosed block, stays in the text of the node beside it, so printing the tree unchanged gives the bytes read; `tree.corpus.test.ts` holds this, and the shape against PostCSS's, on every stylesheet of the corpus. `src/tree.ts` judges the tree and keeps the names the rest of the package imports.
 
-For a plugin delivering `css(file)`, `Positions` (`src/positions.ts`) follows offsets back through each pass over the text (expansion, both selector trims, rebasing, `dropUnreferenced`), so source maps point at the original lines without adding fields to the public tree.
+The passes return a new tree: they drop, replace, or insert nodes, and a node they change records the pieces of its source it still holds. `print` (`src/syntax/print.ts`) is the one writer: `serialize` writes minified CSS as Lightning CSS writes it, `format` the readable layout the command writes with `--no-minify`, and `print` the text with a `Mapping` from each offset of the output back to the source, which a plugin delivering `css(file)` turns into a source map. Expansion, both selector trims, rebasing, and `dropUnreferenced` all work on the tree, so the mapping holds through each of them without adding fields to the public tree. `classSelector` escapes a class as Lightning CSS does; `@codenhub/styles` holds the round trip on every stylesheet it ships (`tests/integration/purge.test.ts`), and the output keeps the author's nesting.
 
 ## Trimming
 
 `purge`, `canMatch`, and `classesOf` judge selectors as [Design → What a selector needs](design.md#what-a-selector-needs) says. An emptied `@layer` block stays, since its first place fixes the layer's order, unless it is all that remains of a `@media` or `@supports` block.
 
-`trimFound` judges elements, ids, and attributes on every source's CSS (`cssOf` in `src/claims.ts`), leaving classes to the source. It is not exported, so `Source` did not change.
+`trimFound` judges elements, ids, and attributes on every source's CSS (`cssOf` in `src/core/engine.ts`), leaving classes to the source. It is not exported, so `Source` did not change.
 
-`Claims` asks each source's `isClass` once per word and gives a word two sources claim to both. It skips a file whose first 1,024 bytes start with the head `/*! frisket */`, and a file a source's `isCopy` claims. `checkConfig` refuses a key `CONFIG_KEYS` does not hold; `CONFIG_KEYS` is typed by `Config`, so the two cannot drift. Its suggestion is the known key within edit distance of a third of the key's length, at least one, compared in any case.
+`Claims` asks each source's `isClass` once per word and gives a word two sources claim to both. `read` returns a file's `Candidates`, what it shows before any source is asked about a word; `classesOf` claims one run of text, memoized until `forget`, which `Engine.load` and `update` call when the sources change. It skips a file whose first 1,024 bytes start with the head `/*! frisket */`, and a file a source's `isCopy` claims. `checkConfig` refuses a key `CONFIG_KEYS` does not hold; `CONFIG_KEYS` is typed by `Config`, so the two cannot drift. Its suggestion is the known key within edit distance of a third of the key's length, at least one, compared in any case.
 
 ## Reading files
 
 `readByLanguage` (`src/readers.ts`) picks a reader as [Design → Reading files](design.md#reading-files) says. `LANGUAGES` lists each language's endings, reader, and template syntax; each kind of template code is a `TemplateCode` the markup reader tries between tags, inside a tag, and inside a value. A language is one entry there and one page in `src/readers.test.ts`, and the tests fail on an entry with no page. `readImports` (`src/modules.ts`) reads what a script reads from each CSS module it imports, or `"all"`.
 
+The markup reader jumps from one stop, a character a tag, a comment, template code, or a script expression starts with, to the next, rather than trying each character between. Each syntax marks its stops and the first characters of its template code in `units`, a table of the ASCII characters, so telling one is an index into it, and a tag's name and attributes are read by comparing characters, with no regular expression run for each tag.
+
+A scan (`findUsed` in `src/core/build.ts`, `ProjectScan` in `src/plugins/scan.ts`) reads files through `readAhead` (`src/core/reads.ts`), which keeps 8 reads in flight and hands them over in order, so the first file that fails fails the scan as before. On Windows, opening a file costs more than reading it, and 2,000 small files read in a third of the time. Each file is read by `readText` of `@codenhub/file-scanner`, which opens a file the walk found once for the binary check and the read, rather than through `readFiles`, which resolves and stats each path again. With no sources, the plugins' first scan reads the files of the walk that listed the project's stylesheets (`projectStylesheets`) rather than walking again, when it leaves out the same folders: a Vite plugin configured after frisket can move an output folder, and the scan then walks for itself.
+
+A scan of files on disk keeps each file's `Candidates` by its stamp (`src/stamp.ts`): size, change times, and inode, or none for a file changed within 2 seconds of the scan. The command's `--watch` keeps a `Reads` per config and output; `ProjectScan` keeps its own maps, since it also counts files per run and per name to tell what a change gained and lost. Neither keeps a copy or the `Candidates` of a stylesheet that composes, which depend on the sources: `ProjectScan.reclaim` reads only those again after a stylesheet changes. `build()` and `frisket/browser` keep nothing between calls; a run of text two files hold is claimed once within a call.
+
+For `dropUnreferenced`, a file's `Candidates` hold its `Mentions` (`src/unreferenced.ts`): the custom properties it names, and its text in lower case. The trim asks every file at once for the keyframes names and font families its stylesheets define, with one regular expression over all of them, and each word is answered by the first file that names it, rather than splitting each file into words that most builds never ask about. A file is asked whether it is a stylesheet's own only when it names one of those words or a custom property. What a file holds depends on its text alone, so the stamped record holds whatever the stylesheets come to define.
+
 ## Writing rules
 
-`writeRule` writes a rule plain or in a variant's template; `insertByKey` merges rules into a layer by sort key, as styles' [generator](../../../styles/docs/internal/generator.md#where-a-utility-sits-in-the-cascade) records. `writeCandidate` writes a candidate such as `md:ic-lg` from its class's plain rules and a variant table its caller passes. The data (classes, bodies, ranks, layers, variants) stays with each package, as [CSS packages](../../../../docs/specs/css-packages.md#what-a-package-gives-frisket) settles.
+`writeRule` writes a rule plain or in a variant's template, and `writeClass` a declaration list or `&` rules for one class; `insertByKey` merges rules into a layer by sort key, as styles' [generator](../../../styles/docs/internal/generator.md#where-a-utility-sits-in-the-cascade) records. `writeCandidate` writes a candidate such as `md:ic-lg` from its class's plain rules and a variant table its caller passes. The data (classes, bodies, ranks, layers, variants) stays with each package, as [CSS packages](../../../../docs/specs/css-packages.md#what-a-package-gives-frisket) settles.
+
+## Presets
+
+`presetSource` (`src/core/preset.ts`) compiles a `Preset` into the internal `Source` every route reads, so the engine, claims, `@compose`, and delivery know no preset. It checks the rules the first time a word is asked about, so a preset may build its tables lazily, and keeps each word's answer: the scan asks once per word in the project, and `css`, `compose`, and `describe` ask again. `css(found)` writes the claimed classes, sorts them by key and then name, and either merges them into the preset's stylesheets (`withWritten`), each parsed once and trimmed with `purge`, or lays them out by layer (`laidOut`); `withLayerOrder` puts the `@layer` statement after the leading `/*!` comments. `arbitraryValue` is the one check of a bracketed value. `checkPreset` (`src/claims.ts`) reads an object with `isClass` as a 0.7 source and passes it through unchanged, until 1.0. Its tests use a fixture preset in `src/core/preset.test.ts`, never `@codenhub/styles` or `@codenhub/icons`, which depend on `frisket`.
 
 ## `@compose`
 
@@ -47,12 +59,22 @@ For a plugin delivering `css(file)`, `Positions` (`src/positions.ts`) follows of
 
 - `loadConfigSync`, for `frisket()` from `frisket/vite` given no config, uses `createRequire`, since the Vite plugin returns its plugins before Vite awaits anything. A config that awaits at top level fails with `ERR_REQUIRE_ASYNC_MODULE`, and the message says to pass the config to the plugin.
 - A list's configs must write different outputs and reports, compared as the system resolves the paths, case aside on Windows.
-- An output is written to a temporary file beside it and renamed over it (`src/output.ts`), keeping the old file's permission bits outside Windows, so a reader never sees half a file. It replaces only a file starting with this tool's head or `chs build`'s, or only whitespace, and refuses a folder, pipe, socket, or device.
+- An output is written to a temporary file beside it and renamed over it (`src/output.ts`), keeping the old file's permission bits outside Windows, so a reader never sees half a file. It replaces only a file starting with this tool's head, or only whitespace, and refuses a folder, pipe, socket, or device.
 - `copyAssets` checks every target before writing any, so a clash leaves the output unwritten too.
-- The kept line measures both sizes as the output writes them, so `buildCss` lays each stylesheet out twice more when measuring, which only the command and the Vite build log do.
+- The kept line's sizes come from the engine's `Output.sizes`, measured on the trimmed tree before it is rebased, so every route measures alike and none lays a stylesheet out again to measure it.
 - `--watch` watches the config's folder alone, not recursively, so a config at the root does not watch the project. The config is the module Node.js loaded first: importing the same URL returns it, so a change only prints a restart line. It ignores the output, report, and their temporary files, comparing folders as the system resolves them, so a link to the output folder starts no build.
 - Only a missing `lightningcss` gives the notice; a broken native binary fails rather than passing for an absent package. The command's tests mock `minify`, so they read what was trimmed, not what Lightning CSS merged.
-- `why` keeps what each file showed through `findUsed`'s `onFile` hook; the readers record no positions, so it rereads at most three files per name for the line.
+- `why` keeps what each file showed through `findUsed`'s `onFile` hook and claims it once the stylesheets are loaded; the readers record no positions, so it rereads at most three files per name for the line.
+
+## The engine
+
+`Engine` (`src/core/engine.ts`) is the one trim every route runs: the command, `build()`, `frisket/browser`, `frisket why`, and both plugins. It holds the sources, the `Claims` the scan reads the project with, and a `Host`. A route loads the plain stylesheets (`load`, or `update` for one, with the text a bundler hands over), gives it what its scan found (`use`), and calls `emit` with its targets: a source, the import it replaces, how to rebase its paths, and whether to map it for a source map. `emit` trims the targets in the order of `sources`, whatever order the route found them in, judges them together for `dropUnreferenced`, and returns each target's CSS in the order given, with the selectors each source dropped and the report. A source two imports reach lists each dropped rule once. `report` joins what several emits dropped, for a route that writes in more than one pass: Vite's copies written on different changes, and PostCSS's `Once` and the rules an inliner writes in after it.
+
+Each route is an adapter that reads, scans, and delivers. `buildCss` (`src/core/build.ts`) places the CSS where imports reach it and bundles; `why` reads one emit that drops nothing unreferenced; the Vite `Builder` (`src/vite/builder.ts`) tracks which copies are stale and writes them; the PostCSS plugin matches imports and puts the trimmed nodes in place. `src/routes.test.ts` holds every route to the command's CSS and report on the same fixtures.
+
+- **One failure policy.** The first target that fails fails the emit, naming its source, and nothing is returned to write, so no route writes part of a pass. [Design](design.md) names no other, and the command already stopped at the first failure; the Vite plugin, which wrote the copies that succeeded beside one that failed, now writes none of that pass.
+- **A plain stylesheet is its own kind of input.** `CssFile` (`src/core/stylesheet.ts`) implements `Source`, so the checked configuration's `sources`, the presets then the stylesheets, stays one list for every route, and `stylesheetOf` tells it from a preset by its class. `css()` returns it typed as the public `Stylesheet`, which shows only its `name`. It reads its file through the `readText` it is given, so `frisket/browser`'s `css()` makes one from text.
+- **One home per helper.** The stylesheet endings and glob characters are in `src/core/files.ts`, `realPathOf` in `src/host.ts`, and the elements a browser sets in `src/tree.ts`.
 
 ## The core and the browser
 
@@ -80,11 +102,11 @@ Everything under the Vite root, as Tailwind's source detection reads it, less:
 - **`node_modules` and `.git`**, at any depth.
 - **Each build output folder inside the root**, `build.outDir` and each environment's, resolved through the nearest existing folder so a root spelled other than its real path still leaves it out; a folder that is or holds the root never is. An output only another configuration names is read unless `.gitignore` excludes it. Rejected: recording each build's folder in the cache, a file to keep for a case `.gitignore` covers.
 - **Vite's cache folder and the plugin's.**
-- **Stylesheets**, every extension Vite processes as CSS, since `border: 1px solid` would keep `.solid`. A Vue or Svelte file's CSS is read with the file.
+- **Stylesheets**, every extension Vite processes as CSS, since `border: 1px solid` would keep `.solid`. With `dropUnreferenced` on, the default, they are read for their mentions alone: `ProjectScan`'s `#show` on the plugins, and on the command and `build()` a walked stylesheet marked `isMentionOnly`, which `findUsed` reads with `Claims.mentions`. A Vue or Svelte file's CSS is read with the file.
 - **Binary files**, by git's rule: a NUL in the first 8,000 bytes, unless the file starts with a UTF-16 byte order mark; only those bytes are read. Rejected: a list of binary extensions, never complete.
 - **Copies** a source's `isCopy` claims.
 
-A link to a file is read; a link to a folder is not followed, so a cycle cannot hang the scan. A file or folder the scan cannot read fails startup naming it rather than building without its classes. `content` entries resolve from the root as Vite resolves its own paths, and are read whatever the filters say, except copies.
+`scan: false` turns the walk off: `ProjectScan` takes `isScanning: false` and reads only `content`, and the command's `walkOf` returns no walk. A link to a file is read; a link to a folder is not followed, so a cycle cannot hang the scan. A file or folder the scan cannot read fails startup naming it rather than building without its classes. `content` entries resolve from the root as Vite resolves its own paths, and are read whatever the filters say, except copies.
 
 ### Live update
 
@@ -96,7 +118,8 @@ A link to a file is read; a link to a folder is not followed, so a cycle cannot 
 - `content` outside the root is added to the watcher from each entry's path up to its first wildcard, `node_modules` aside.
 - A changed file that is empty is waited on for at most 100 ms, as Vite's own `read()` waits, since a write empties the file first and chokidar drops a second change within 50 ms; the wait is in the scan, so it covers every route.
 - A copy that cannot be written shows on the page and in the terminal, where Vite prints no hook error from a change, and is written on the next change.
-- `vite build --watch` watches each file read, under the root as Vite names it, and rereads the whole project in each rebuild's `buildStart`, keeping what a file showed while its stamp is the same. Rejected: new files only on restart, which kept a new component's classes out until a restart nobody knew to do.
+- A change to a listed stylesheet claims again what each file showed and reads no file but a copy or a stylesheet that composes (`reclaim`).
+- `vite build --watch` watches each file read, under the root as Vite names it, and walks the whole project again in each rebuild's `buildStart`, keeping what a file showed while its stamp is the same. Rejected: new files only on restart, which kept a new component's classes out until a restart nobody knew to do.
 - On Vite 5 to 7, `shouldTransformCachedModule` asks for every CSS module again after a copy changed, since Rollup keeps a module whose own text did not change. On Vite 8 the `config` hook adds the copies' folder to `build.watch.exclude`, since its watcher sees the cache and started a second build per change. Rejected: watching the root with `addWatchFile`, which rebuilt without end.
 
 ### The cache folder

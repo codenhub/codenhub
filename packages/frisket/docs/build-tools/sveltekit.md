@@ -21,7 +21,7 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/widgets.css"],
+  stylesheets: ["./src/widgets.css"],
 };
 ```
 
@@ -70,7 +70,7 @@ The following plugins may not work correctly because they use the `transformInde
   - frisket
 ```
 
-SvelteKit writes its own HTML, so `frisket` cannot add a `<link>` to it. That changes nothing for a stylesheet of your own, which you import. A package that ships a stylesheet of its own, such as `@codenhub/icons`, gets no automatic link here: import its module from the root layout, as `import "virtual:icons.css";`, as [A source's own stylesheet](../vite.md#a-sources-own-stylesheet) explains.
+SvelteKit writes its own HTML, so `frisket` cannot add a `<link>` to it. That changes nothing for a stylesheet of your own, which you import. A package that ships a stylesheet of its own, such as `@codenhub/icons`, gets no automatic link here: import its module from the root layout, such as `import "virtual:icons.css";`, as [A preset's own stylesheet](../vite.md#a-presets-own-stylesheet) explains.
 
 ## Next
 

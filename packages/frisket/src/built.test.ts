@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { addBuilt, type Built, builtNotices } from "./built.ts";
 import { shownByKeep } from "./claims.ts";
-import { css, type Source } from "./source.ts";
+import { cssFile as css, type Source } from "./source.ts";
 
 const cwd = path.resolve("project");
 const file = (name: string) => path.join(cwd, name);
@@ -14,12 +14,13 @@ function notices(
   builds: Record<string, string[]>,
   used: string[] = [],
   inside?: ReadonlySet<string>,
+  words: Record<string, string[]> = {},
 ): string[] {
   const source = css("app.css", { text: stylesheet });
   const built: Built = new Map();
 
   for (const [name, prefixes] of Object.entries(builds)) {
-    addBuilt(built, file(name), prefixes);
+    addBuilt(built, file(name), prefixes, new Set(words[name]));
   }
 
   return builtNotices(built, [source], new Map<Source, Set<string>>([[source, new Set(used)]]), inside, cwd);
@@ -62,6 +63,22 @@ describe("builtNotices", () => {
     );
   });
 
+  it("suggests first the classes whose rest a file that builds the start writes as a string", () => {
+    const variants = ["check", "close", "group", "lg", "link", "outline-dark", "primary", "secondary", "sm", "toolbar"];
+    const classes = variants.map((variant) => `.btn-${variant}{a:b}`).join("");
+    const [notice] = notices(
+      classes,
+      { "Button.js": ["btn-"], "Other.js": [] },
+      [],
+      undefined,
+      // `"btn-" + variant` with `variant = "secondary"`; another file's words do not count.
+      { "Button.js": ["btn", "btn-", "secondary", "outline-dark"], "Other.js": ["primary"] },
+    );
+
+    expect(notice).toContain("no file writes 10 classes, as .btn-outline-dark, .btn-secondary, .btn-check whole");
+    expect(notice).toContain('add those to keep, as ".btn-{outline-dark,secondary,check}"');
+  });
+
   it("gives one notice for starts that overlap, under the shortest", () => {
     const found = notices(".d-none{a:b}.d-block{a:b}.d-md-none{a:b}.text-red{a:b}", {
       "a.js": ["d-"],
@@ -74,6 +91,19 @@ describe("builtNotices", () => {
       'b.js builds class names that start with "text-" at runtime, and no file writes .text-red whole, so their rules ' +
         'were dropped. If the code can build them, add them to keep, as ".text-red".',
     ]);
+  });
+
+  it("suggests first, among starts that overlap, the classes whose rest after its own start a file writes", () => {
+    const [notice] = notices(
+      ".d-none{a:b}.d-block{a:b}.d-md-none{a:b}.d-md-flex{a:b}",
+      { "a.js": ["d-"], "b.js": ["d-md-"] },
+      [],
+      undefined,
+      // `"d-md-" + size` with `size = "none"`, which is not `d-none`.
+      { "b.js": ["none"] },
+    );
+
+    expect(notice).toContain('add them to keep, as ".d-{md-none,block,md-flex,none}"');
   });
 
   it("writes each name as keep reads it, escaping the characters keep reserves", () => {

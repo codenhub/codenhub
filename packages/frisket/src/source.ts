@@ -4,22 +4,24 @@ import path from "node:path";
 import { findFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
 import { checkOptions } from "./claims.ts";
-import { type Config, type Source, stylesheet } from "./core/stylesheet.ts";
+import { GLOB_CHARACTERS, PREPROCESSED } from "./core/files.ts";
+import { slashed } from "./core/paths.ts";
+import { type Config, CssFile, type Source, type Stylesheet, stylesheetOf } from "./core/stylesheet.ts";
 import { NODE_PATHS } from "./rebase.ts";
 
 export { loadStylesheets, rebaseComposed, stylesheetOf } from "./core/stylesheet.ts";
-export type { CheckedConfig, Config, Delivery, Source } from "./core/stylesheet.ts";
+export type { CheckedConfig, Config, Delivery, Source, Stylesheet } from "./core/stylesheet.ts";
 
 /**
  * Returns `config` as given, typed as a `Config`, so an editor checks a config file and completes
- * its keys: `export default defineConfig({ sources: [css("./src/app.css")] })`.
+ * its keys: `export default defineConfig({ stylesheets: [css("./src/app.css")] })`.
  */
 export function defineConfig(config: Config): Config;
 /**
  * Returns `configs` as given, each typed as a `Config`, for a config file whose entries the
- * `frisket` command builds each as its own stylesheet: `export default defineConfig([{ sources: ["./site.css"],
- * output: "dist/site.css" }, { sources: ["./admin.css"], output: "dist/admin.css" }])`. The plugins
- * take one config.
+ * `frisket` command builds each as its own stylesheet: `export default defineConfig([{
+ * stylesheets: ["./site.css"], output: "dist/site.css" }, { stylesheets: ["./admin.css"], output:
+ * "dist/admin.css" }])`. The plugins take one config.
  */
 export function defineConfig(configs: readonly Config[]): readonly Config[];
 export function defineConfig(config: Config | readonly Config[]): Config | readonly Config[] {
@@ -42,8 +44,8 @@ const CSS_OPTIONS: Readonly<Record<keyof CssOptions, true>> = { text: true };
  * compiles it, as `md:card` beside `card`.
  *
  * The file is read the first time it is needed, and again after the plugins see it change. The
- * command and the plugins expand each `@compose` in it from the configuration's sources; read
- * directly, a stylesheet that holds one fails. It composes its own classes too: for `@compose`,
+ * command and the plugins expand each `@compose` in it from the configuration's presets and
+ * stylesheets; read directly, a stylesheet that holds one fails. It composes its own classes too: for `@compose`,
  * a class is every rule of the whole file whose selector names it outside `:not()`, and every rule
  * inside an `@scope` whose root names it.
  *
@@ -58,7 +60,12 @@ const CSS_OPTIONS: Readonly<Record<keyof CssOptions, true>> = { text: true };
  * An option it does not take fails, naming the option it likely meant, as
  * `css(): unknown option "txt"; did you mean "text"?`.
  */
-export function css(file: string, options: CssOptions = {}): Source {
+export function css(file: string, options: CssOptions = {}): Stylesheet {
+  return cssFile(file, options);
+}
+
+/** {@link css}, as the engine reads it. */
+export function cssFile(file: string, options: CssOptions = {}): CssFile {
   checkOptions(options, CSS_OPTIONS, "css()");
 
   const given = options.text;
@@ -70,7 +77,7 @@ export function css(file: string, options: CssOptions = {}): Source {
   if (PREPROCESSED.test(file)) {
     if (/\.module\.[^.]+$/i.test(file)) {
       throw new Error(
-        `css(${file}): frisket trims a CSS module only as a .module.css file; leave this one out of sources, and it ships whole.`,
+        `css(${file}): frisket trims a CSS module only as a .module.css file; leave this one out of stylesheets, and it ships whole.`,
       );
     }
     if (given !== undefined) {
@@ -79,16 +86,21 @@ export function css(file: string, options: CssOptions = {}): Source {
       );
     }
 
-    return checkedBy(stylesheet(file, path.resolve(file), undefined, NODE_PATHS), () => {
-      try {
-        closeSync(openSync(path.resolve(file), "r"));
-      } catch (error) {
-        throw cannotRead(file, error);
-      }
+    return new CssFile(file, {
+      resolved: path.resolve(file),
+      readText: undefined,
+      paths: NODE_PATHS,
+      check() {
+        try {
+          closeSync(openSync(path.resolve(file), "r"));
+        } catch (error) {
+          throw cannotRead(file, error);
+        }
+      },
     });
   }
   if (given !== undefined) {
-    return stylesheet(file, path.resolve(file), () => given, NODE_PATHS);
+    return new CssFile(file, { resolved: path.resolve(file), readText: () => given, paths: NODE_PATHS });
   }
 
   const read = (): string => {
@@ -99,30 +111,28 @@ export function css(file: string, options: CssOptions = {}): Source {
     }
   };
 
-  return checkedBy(stylesheet(file, path.resolve(file), read, NODE_PATHS), read);
+  return new CssFile(file, { resolved: path.resolve(file), readText: read, paths: NODE_PATHS, check: read });
 }
 
-export const PREPROCESSED = /\.(?:scss|sass|less|styl|stylus)$/i;
-
-// How each `css()` source fails when its file cannot be read: every one but `css(file, { text })`, which reads none.
-const checks = new WeakMap<Source, () => unknown>();
-
-function checkedBy(source: Source, check: () => unknown): Source {
-  checks.set(source, check);
-
-  return source;
+/** The scanner's message for an entry that matches no file, naming the folder it was read from with `/`. */
+export function unmatchedMessage({ message, cwd }: { readonly message: string; readonly cwd: string }): string {
+  return message.replaceAll(cwd, slashed(cwd, path.sep));
 }
 
-/* The failure for `file`, a path in `sources`, that cannot be read, which
+/* The failure for `file`, a path in `stylesheets`, that cannot be read, which
    names the path to list when a package under node_modules holds it. */
 function cannotRead(file: string, error: unknown): Error {
-  const reason = error instanceof Error ? error.message : String(error);
+  const { path: named } = (error ?? {}) as { path?: unknown };
+  const message = error instanceof Error ? error.message : String(error);
+  // Node.js names the file in its message too, as `open 'C:\app\x.css'`.
+  const reason =
+    typeof named === "string" && named !== "" ? message.replaceAll(named, slashed(named, path.sep)) : message;
   const hint =
     isBare(file) && !existsSync(path.resolve(file)) && existsSync(path.resolve("node_modules", file))
       ? `; a package's stylesheet is listed by its path, as "./node_modules/${file}"`
       : "";
 
-  return new Error(`cannot read ${file}${hint}: ${reason}`, { cause: error });
+  return new Error(`cannot read ${slashed(file, path.sep)}${hint}: ${reason}`, { cause: error });
 }
 
 /**
@@ -132,7 +142,7 @@ function cannotRead(file: string, error: unknown): Error {
  */
 export function assertReadable(sources: readonly Source[]): void {
   for (const source of sources) {
-    checks.get(source)?.();
+    stylesheetOf(source)?.check();
   }
 }
 
@@ -141,10 +151,7 @@ function isBare(file: string): boolean {
   return !/^(?:\.{0,2}|node_modules)[/\\]/.test(file) && !path.isAbsolute(file);
 }
 
-// `(` starts every extglob, as `@codenhub/file-scanner` reads them.
-const GLOB_CHARACTERS = /[*?[\]{}(]/;
-
-/* The stylesheets a path in `sources`, read from `cwd`, lists: the file it
+/* The stylesheets a path in `stylesheets`, read from `cwd`, lists: the file it
    names, or, when it names none and holds a glob, each file the glob matches,
    in path order. A glob that matches nothing fails, as a `content` entry does.
    Each is named by its path from the working directory, as `css()` reads it. */
@@ -153,7 +160,7 @@ export function listedStylesheets(entry: string, label: string, cwd = process.cw
 
   if (existsSync(path.resolve(base, entry)) || !GLOB_CHARACTERS.test(entry)) {
     return [
-      css(
+      cssFile(
         base === process.cwd() || path.isAbsolute(entry)
           ? entry
           : path.relative(process.cwd(), path.resolve(base, entry)).replaceAll("\\", "/"),
@@ -171,11 +178,11 @@ export function listedStylesheets(entry: string, label: string, cwd = process.cw
       skipNodeModules: true,
     });
   } catch (error) {
-    throw error instanceof UnmatchedEntryError ? new Error(`${label}: sources ${error.message}`) : error;
+    throw error instanceof UnmatchedEntryError ? new Error(`${label}: stylesheets ${unmatchedMessage(error)}`) : error;
   }
 
   return files
     .map((file) => path.relative(process.cwd(), file).replaceAll("\\", "/"))
     .toSorted()
-    .map((file) => css(file));
+    .map((file) => cssFile(file));
 }

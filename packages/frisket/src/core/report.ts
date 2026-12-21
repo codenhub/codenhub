@@ -1,4 +1,3 @@
-import type { OnDrop } from "../tree.ts";
 import type { Dropped } from "../unreferenced.ts";
 
 /** A selector a build removed: the source it came from, the selector as written, and the names it lacks. */
@@ -21,11 +20,6 @@ export interface Report {
   readonly selectors: readonly DroppedSelector[];
   /** The custom properties, keyframes, and fonts `dropUnreferenced` removed. */
   readonly unreferenced: readonly Dropped[];
-}
-
-/** A hook for `cssOf` that adds each selector `source` drops to `selectors`. */
-export function collectInto(selectors: DroppedSelector[], source: string): OnDrop {
-  return (selector, missing) => selectors.push({ source, selector, missing });
 }
 
 export function reportOf(selectors: readonly DroppedSelector[], unreferenced: readonly Dropped[]): Report {

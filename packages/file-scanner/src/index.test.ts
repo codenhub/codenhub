@@ -99,13 +99,16 @@ describe("findFiles", () => {
     );
 
     // The listing check walks the entry again, and has to leave node_modules out as the first walk does.
-    it("keeps the listing check out of node_modules too, with failOnUnreadable", () => {
+    it.each([
+      ["**/*.html", ["app/views/a.html", "app/views/nested/b.html"]],
+      ["*/*/a.html", ["app/views/a.html"]],
+    ])("keeps the listing check of %s out of node_modules too, with failOnUnreadable", (entry, files) => {
       const opened = vi.spyOn(fs, "opendirSync");
 
       try {
-        expect(
-          relative(findFiles(["**/*.html"], { cwd: root, skipNodeModules: true, failOnUnreadable: true })),
-        ).toEqual(["app/views/a.html", "app/views/nested/b.html"]);
+        expect(relative(findFiles([entry], { cwd: root, skipNodeModules: true, failOnUnreadable: true }))).toEqual(
+          files,
+        );
         expect(
           opened.mock.calls.map(([folder]) => String(folder)).filter((folder) => folder.includes("node_modules")),
         ).toEqual([]);
@@ -125,15 +128,66 @@ describe("findFiles", () => {
     });
   });
 
-  it("follows a link a glob matches to the file it names", (context) => {
-    try {
-      fs.symlinkSync(path.join(root, "app", "views", "a.html"), path.join(root, "app", "linked.html"), "file");
-    } catch {
-      // Windows refuses a symbolic link without developer mode or elevation.
-      context.skip();
+  /* A folder of 8 matches or more is listed for the types of its files, and
+     one of fewer has each match checked: links behave the same either way. */
+  describe.each([
+    ["few matches", 0],
+    ["many matches", 8],
+  ])("in a folder of %s", (_, count) => {
+    const pages = Array.from({ length: count }, (_, index) => `app/page-${index}.html`);
+
+    beforeEach(() => {
+      for (const page of pages) {
+        fs.writeFileSync(path.join(root, page), "page");
+      }
+    });
+
+    it("follows a link a glob matches to the file it names", (context) => {
+      try {
+        fs.symlinkSync(path.join(root, "app", "views", "a.html"), path.join(root, "app", "linked.html"), "file");
+      } catch {
+        // Windows refuses a symbolic link without developer mode or elevation.
+        context.skip();
+      }
+
+      expect(relative(findFiles(["app/*.html"], { cwd: root }))).toEqual(["app/linked.html", ...pages].sort());
+    });
+
+    // A junction needs no privilege on Windows, and is listed as a link as a symbolic one is.
+    it("names no file for a link a glob matches to a folder", () => {
+      fs.symlinkSync(path.join(root, "app", "views"), path.join(root, "app", "linked"), "junction");
+
+      expect(relative(findFiles(["app/*"], { cwd: root }))).toEqual(pages);
+    });
+
+    it("names no file for a link a glob matches to nothing", (context) => {
+      try {
+        fs.symlinkSync(path.join(root, "app", "gone.html"), path.join(root, "app", "broken.html"), "file");
+      } catch {
+        // Windows refuses a symbolic link without developer mode or elevation.
+        context.skip();
+      }
+
+      expect(relative(findFiles(["app/*.html"], { cwd: root }))).toEqual(pages);
+    });
+  });
+
+  // Checking each of 2,000 files a glob matched in one folder took as long as the glob.
+  it("checks no file of a folder of many matches on its own", () => {
+    const pages = Array.from({ length: 8 }, (_, index) => `app/page-${index}.html`);
+
+    for (const page of pages) {
+      fs.writeFileSync(path.join(root, page), "page");
     }
 
-    expect(relative(findFiles(["app/*.html"], { cwd: root }))).toEqual(["app/linked.html"]);
+    const checked = vi.spyOn(fs, "statSync");
+
+    try {
+      expect(relative(findFiles(["app/*.html"], { cwd: root }))).toEqual(pages);
+      expect(checked).not.toHaveBeenCalled();
+    } finally {
+      checked.mockRestore();
+    }
   });
 
   it("names no file for a literal folder", () => {

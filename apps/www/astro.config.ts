@@ -36,7 +36,7 @@ export default defineConfig({
       // which the plugin does not read, so `content` names its sources:
       // the shell's markup and the shared stylesheet, whose text keeps rules alive.
       frisket({
-        sources: [styles()],
+        presets: [styles()],
         content: ["../../packages/site/src/**/*", "../../packages/style-system/src/site.css"],
       }),
       // Inline SVG mode: every literal `<i class="ic-…">` tag in this app's

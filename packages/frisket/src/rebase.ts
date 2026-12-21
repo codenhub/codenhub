@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { IMPORTED_STYLESHEET } from "./core/files.ts";
 import type { Paths } from "./core/paths.ts";
 import { rebase as rebaseWith } from "./core/rebase.ts";
-import type { Edits } from "./positions.ts";
 
 /** `node:path`, and whether a file is on disk, as the command, `build()`, and the plugins read paths. */
 export const NODE_PATHS: Paths = {
@@ -29,14 +29,8 @@ export const NODE_PATHS: Paths = {
  * fonts, images, and imports; a package it imports stays as written, and its source map
  * comment goes. `reach` names the file an `@import` of a file reaches instead.
  */
-export function rebase(
-  css: string,
-  from: string,
-  to: string,
-  edits?: Edits,
-  reach?: (file: string) => string | undefined,
-): string {
-  return rebaseWith(css, from, to, edits, NODE_PATHS, reach);
+export function rebase(css: string, from: string, to: string, reach?: (file: string) => string | undefined): string {
+  return rebaseWith(css, from, to, NODE_PATHS, reach);
 }
 
 /* A replaced import that names a file, as the source of a plain stylesheet,
@@ -44,11 +38,7 @@ export function rebase(
    a path relative to the importer: the file, as the system resolves it,
    relative to the working directory, as the source reads it. */
 export function fileOf(specifier: string): string | undefined {
-  if (
-    !/^\.{0,2}[\\/]/.test(specifier) &&
-    !path.isAbsolute(specifier) &&
-    !/\.(?:css|scss|sass|less|styl|stylus)$/i.test(specifier)
-  ) {
+  if (!/^\.{0,2}[\\/]/.test(specifier) && !path.isAbsolute(specifier) && !IMPORTED_STYLESHEET.test(specifier)) {
     return undefined;
   }
 

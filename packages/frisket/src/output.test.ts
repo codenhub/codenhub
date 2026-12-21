@@ -33,7 +33,7 @@ beforeEach(async () => {
   await writeFile(path.join(project, "app", "show.html"), '<button class="btn">Save</button>\n');
   await writeFile(
     path.join(project, "frisket.config.mjs"),
-    'export default { sources: [{ name: "x", delivery: { replaces: ["x"] }, isClass: (w) => w === "btn", css: (found) => [...found].map((c) => "." + c + "{color:red}").join("") }] };\n',
+    'export default { presets: [{ name: "x", delivery: { replaces: ["x"] }, isClass: (w) => w === "btn", css: (found) => [...found].map((c) => "." + c + "{color:red}").join("") }] };\n',
   );
   stderr = [];
   opened = [];

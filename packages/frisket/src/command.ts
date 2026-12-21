@@ -1,14 +1,14 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
 import {
   findFiles,
-  isBinary,
   isInside,
   isWalked,
   readFiles,
+  readText,
   UnmatchedEntryError,
   UnreadablePathError,
   walkProject,
@@ -18,10 +18,10 @@ import { assetsFolderOf, copyAssets } from "./assets.ts";
 import { loadPeers, type Match, matchPages, type RemovedSelector } from "./check.ts";
 import {
   ask,
+  type Candidates,
   checkConfig,
   checkContent,
   checkOptions,
-  cssOf,
   HEAD_BYTES,
   MIN_NODE_MAJOR,
   OWN_HEAD,
@@ -36,30 +36,34 @@ import {
   COMPILES_NOTHING,
   type Content,
   type CopyAssets,
+  type FileContent,
   type ScanOptions as CoreScanOptions,
   scanProject,
 } from "./core/build.ts";
+import { PREPROCESSED, STYLESHEET } from "./core/files.ts";
+import { slashed } from "./core/paths.ts";
 import { stylesheetsReached } from "./core/place.ts";
-import { NODE_HOST } from "./host.ts";
+import { Reads } from "./core/reads.ts";
+import { NODE_HOST, realPathOf, realPathsOf } from "./host.ts";
 import { fileOfHref, stylesheetHrefs } from "./links.ts";
 import { minify } from "./minify.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
-import { STYLESHEET } from "./plugins/scan.ts";
 import { isMarkup, languagesOf } from "./readers.ts";
-import { assertReportReplaceable, collectInto, type DroppedSelector, type Report, writeReport } from "./report.ts";
+import { assertReportReplaceable, type Report, writeReport } from "./report.ts";
 import { type Kept, keptLine } from "./savings.ts";
 import {
   type CheckedConfig,
   type Config,
-  css as stylesheet,
+  cssFile as stylesheet,
   listedStylesheets,
-  PREPROCESSED,
   type Source,
   stylesheetOf,
+  unmatchedMessage,
 } from "./source.ts";
+import { stampOf } from "./stamp.ts";
 import { eachSelector, parse } from "./tree.ts";
 import { kindsOf } from "./unreferenced.ts";
-import { folderOf, isSame, watch } from "./watch.ts";
+import { folderOf, isSame, type Watch, watch } from "./watch.ts";
 import { explain, type FileShown, parseQuery, type Query, showsUnclaimed, type SourceOutcome } from "./why.ts";
 
 export interface CliIo {
@@ -73,22 +77,19 @@ export interface CliIo {
 }
 
 const BIN = "frisket";
-/* What `chs build` of `@codenhub/styles` wrote, before this command took its
-   place: the package's head, after Tailwind's banner. */
-const CHS_HEAD = /^\s*(?:\/\*! tailwindcss [^*]*\*\/\s*)?\/\*! @codenhub\/styles\b/;
 
 const USAGE = `Usage: ${BIN} build [<stylesheet.css> ...] [--content <glob> ...] [--output <file>] [options]
        ${BIN} why <query> [<stylesheet.css> ...] [--content <glob> ...] [options]
        ${BIN} check [<stylesheet.css> ...] --pages <glob> [--content <glob> ...] [options]
 
-build writes one stylesheet from the sources a config file lists, and the
-stylesheets the command names, holding only the classes the project's files
-name. With a stylesheet named, the config is optional, and so are its sources:
-with none, --bundle trims each stylesheet of the project the one named imports.
-With no stylesheet named and no sources, it builds each stylesheet the
-project's pages link, into the folder --output names, at its path in the
-project. A config file that exports a list of configs writes one stylesheet
-for each, to its own output.
+build writes one stylesheet from the presets and stylesheets a config file
+lists, and the stylesheets the command names, holding only the classes the
+project's files name. With a stylesheet named, the config is optional, and so
+are its stylesheets: with none, --bundle trims each stylesheet of the project
+the one named imports. With no stylesheet named and nothing in stylesheets or
+presets, it builds each stylesheet the project's pages link, into the folder
+--output names, at its path in the project. A config file that exports a
+list of configs writes one stylesheet for each, to its own output.
 
 why reads the same inputs and writes nothing. It says where the project shows
 the query, a name such as .card, table, #main, or [data-state], or a whole
@@ -100,11 +101,15 @@ css-select installed.
 
 Options:
   -c, --content <glob>   Files to read for classes, relative to the current
-                         directory, added to the config's content. Repeat for
-                         more globs. Quote each glob. A glob that starts with
-                         ! leaves out the files it matches, as '!**/*.test.*'.
-                         With none, every file of the project is read but what
-                         .gitignore excludes and node_modules.
+                         directory, besides the project's own, added to the
+                         config's content. Repeat for more globs. Quote each
+                         glob. A glob that starts with ! leaves out the files
+                         it matches, as '!**/*.test.*'. Every file of the
+                         project is read too, but what .gitignore excludes,
+                         node_modules, and binary files.
+  --no-scan              Read only the files --content and the config's
+                         content name, not the rest of the project, as scan:
+                         false in each config does.
   --keep <name>          A name to keep though no file shows it, added to the
                          config's keep: an element, .class, #id, [attribute],
                          or --property, with braces for several, as
@@ -137,7 +142,7 @@ interface CommandOptions {
   query: Query | undefined;
   /** `--pages`, the built pages `check` reads. */
   pages: string[];
-  /** The stylesheets the command names, trimmed after the config's sources. */
+  /** The stylesheets the command names, trimmed after the config's stylesheets. */
   stylesheets: string[];
   content: string[];
   /** `--output`, which takes the place of the config's `output`. */
@@ -151,6 +156,8 @@ interface CommandOptions {
   isWatching: boolean;
   /** `--bundle`, which turns on each config's `bundle`. */
   isBundling: boolean;
+  // Off with `--no-scan`, which turns off each config's `scan`.
+  isScanning: boolean;
 }
 
 export async function run(argv: readonly string[], io: CliIo): Promise<number> {
@@ -170,7 +177,7 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     } else if (parsed.isWatching) {
       await watchAndBuild(parsed, io);
     } else {
-      await buildAndTell(parsed, entriesOf(await configsOf(parsed, io), parsed, io), io);
+      await buildAndTell(parsed, await entriesOf(await configsOf(parsed, io), parsed, io), io);
     }
 
     return 0;
@@ -181,42 +188,43 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   }
 }
 
-// Builds each config, returning the files each one's bundle read.
+// Builds each config, returning the files each one's bundle read, with what a watch keeps of each one's read, when it keeps one.
 async function buildAndTell(
   options: CommandOptions,
   { entries, read }: Entries,
   io: CliIo,
+  readsOf?: (entry: Entry) => Reads,
 ): Promise<(readonly string[])[]> {
   const bundled: (readonly string[])[] = [];
 
   for (const entry of entries) {
     // oxlint-disable-next-line no-await-in-loop -- one config at a time, so its lines stay together and a failure stops the rest
-    bundled.push(await buildEntryAndTell(options, entry, io, read));
+    bundled.push(await buildEntryAndTell(options, entry, io, { read, reads: readsOf?.(entry) }));
   }
 
   return bundled;
 }
 
-/* Builds one config, from `read` when given, returning the files its bundle
-   read or copied, with its stylesheets, which a config that lists no sources
-   finds anew each build. */
+/* Builds one config, from `scan.read` when given, returning the files its
+   bundle read or copied, with its stylesheets, which a config that lists no
+   sources finds anew each build. */
 async function buildEntryAndTell(
   options: CommandOptions,
   entry: Entry,
   io: CliIo,
-  read?: readonly Content[],
+  scan: Pick<ScanOptions, "read" | "reads"> = {},
 ): Promise<readonly string[]> {
   const { output, report, notices, kept, bundled } = await within(entry, () =>
-    buildFile(optionsFor(options, entry), entry.config, io, read),
+    buildFile(optionsFor(options, entry), entry.config, io, scan),
   );
   const { size } = await fs.stat(output);
 
   for (const notice of notices) {
     io.stderr(`${BIN}: ${entry.label === undefined ? "" : `${entry.label}: `}${notice}`);
   }
-  io.stdout(`${output} ${size} bytes`);
+  io.stdout(`${slashed(output, path.sep)} ${size} bytes`);
   if (report !== undefined) {
-    io.stdout(`${report.file}: ${report.summary}`);
+    io.stdout(`${slashed(report.file, path.sep)}: ${report.summary}`);
   }
   // Both as the system resolves them, so a stylesheet named and one the bundle found are named alike from a link.
   const root = NODE_HOST.realPath(io.cwd);
@@ -226,6 +234,15 @@ async function buildEntryAndTell(
   }
 
   return [...stylesheetFiles(entry.config), ...bundled];
+}
+
+/** A build again's line: the local time it started, how long it took, and the files that changed, relative to the project. */
+function rebuiltLine(at: Date, ms: number, isBuilt: boolean, changed: readonly string[]): string {
+  const time = [at.getHours(), at.getMinutes(), at.getSeconds()].map((part) => String(part).padStart(2, "0")).join(":");
+  const what =
+    changed.length === 0 ? "a file" : changed.length === 1 ? slashed(changed[0]!, path.sep) : `${changed.length} files`;
+
+  return `${time} ${isBuilt ? "built again" : "failed to build again"} in ${Math.round(ms)} ms, after ${what} changed.`;
 }
 
 /* Watches the folders the build reads, then builds, then builds again on each
@@ -251,16 +268,31 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
   const readBy = (index: number): string[] =>
     builtBy(index).flatMap((each) => [...stylesheetFiles(entries[each]!.config), ...bundled[each]!]);
   const tell = (error: unknown): void => io.stderr(`${BIN}: ${error instanceof Error ? error.message : String(error)}`);
-  // The configs again, as the first build loaded them, with their stylesheets read afresh, and the project read once.
-  const buildAgain = async (indexes: readonly number[]): Promise<void> => {
+  // What each config's last build read, by the config and its output, so a build again reads only the files changed since.
+  const reads = new Map<string, Reads>();
+  const readsOf = (entry: Entry): Reads => {
+    const key = JSON.stringify([entry.label, entry.output ?? options.output ?? entry.config.output]);
+    let kept = reads.get(key);
+
+    if (kept === undefined) {
+      kept = new Reads();
+      reads.set(key, kept);
+    }
+
+    return kept;
+  };
+  /* The configs again, as the first build loaded them, with their stylesheets read afresh, and the project read once.
+     Whether every one built. */
+  const buildAgain = async (indexes: readonly number[]): Promise<boolean> => {
     let again: Entries;
+    let isBuilt = true;
 
     try {
-      again = entriesOf(await configsOf(options, io), options, io);
+      again = await entriesOf(await configsOf(options, io), options, io);
     } catch (error) {
       tell(error);
 
-      return;
+      return false;
     }
     for (const index of indexes) {
       const { output } = entries[index]!;
@@ -272,27 +304,63 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
 
       try {
         // oxlint-disable-next-line no-await-in-loop -- one stylesheet at a time, so its lines stay together
-        bundled[index] = await buildEntryAndTell(options, entry, io, again.read);
+        bundled[index] = await buildEntryAndTell(options, entry, io, { read: again.read, reads: readsOf(entry) });
       } catch (error) {
         tell(error);
+        isBuilt = false;
       }
     }
+
+    return isBuilt;
   };
-  const watches = watched.map((_, index) =>
-    watch({
-      // With no content, the build reads the project, so the watcher does too.
-      folders: includes[index]!.length === 0 ? [io.cwd] : includes[index]!.map((entry) => folderOf(entry, io.cwd)),
-      // Watched once, so a change asks for a restart once.
-      configFile: index === 0 ? configFile : undefined,
-      signal: io.signal ?? new AbortController().signal,
-      // oxlint-disable-next-line promise/prefer-await-to-then -- a chain, so the watches build one at a time
-      rebuild: () => (building = building.then(() => buildAgain(builtBy(index)))),
-      configChanged: () => io.stderr(`${BIN}: ${label!} changed; restart the command to use it.`),
-    }),
-  );
+  // Then says when it started, how long it took, and what changed.
+  const buildAgainAndTell = async (indexes: readonly number[], changed: readonly string[]): Promise<void> => {
+    const at = new Date();
+    const start = performance.now();
+    const isBuilt = await buildAgain(indexes);
+
+    io.stdout(
+      rebuiltLine(
+        at,
+        performance.now() - start,
+        isBuilt,
+        changed.map((file) => path.relative(io.cwd, file)),
+      ),
+    );
+  };
+  const watches: Watch[] = [];
+  // Every watch, so that one that stops, or cannot start, leaves no other holding the process open.
+  const closeAll = (): void => {
+    for (const watching of watches) {
+      watching.close();
+    }
+  };
 
   try {
-    const first = entriesOf(configs, options, io);
+    for (const index of watched.keys()) {
+      watches.push(
+        watch({
+          // Unless scan is false, the build reads the project, so the watcher does too.
+          folders: [
+            ...(watched[index]!.scan === false ? [] : [io.cwd]),
+            ...includes[index]!.map((entry) => folderOf(entry, io.cwd)),
+          ],
+          // Watched once, so a change asks for a restart once.
+          configFile: index === 0 ? configFile : undefined,
+          signal: io.signal ?? new AbortController().signal,
+          // oxlint-disable-next-line promise/prefer-await-to-then -- a chain, so the watches build one at a time
+          rebuild: (changed) => (building = building.then(() => buildAgainAndTell(builtBy(index), changed))),
+          configChanged: () => io.stderr(`${BIN}: ${label!} changed; restart the command to use it.`),
+        }),
+      );
+    }
+  } catch (error) {
+    closeAll();
+    throw error;
+  }
+
+  try {
+    const first = await entriesOf(configs, options, io);
 
     entries = first.entries;
     // Each stylesheet's folder, before the build reads the stylesheet, though only the read of the project found it.
@@ -301,11 +369,9 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
         builtBy(index).flatMap((each) => stylesheetFiles(entries[each]!.config).map((file) => path.dirname(file))),
       );
     }
-    bundled = await buildAndTell(options, first, io);
+    bundled = await buildAndTell(options, first, io, readsOf);
   } catch (error) {
-    for (const watching of watches) {
-      watching.close();
-    }
+    closeAll();
     throw error;
   }
 
@@ -324,16 +390,24 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
   );
 
   io.stdout("watching for changes; press Ctrl+C to stop.");
-  await Promise.all(
-    watches.map((watching, index) =>
-      watching.run({
-        read: () => readBy(index).map((file) => path.dirname(file)),
-        written,
-        copiedTo,
-        isSkipped: includes[index]!.length === 0 ? (file) => isLeftOut(file, io.cwd, readBy(index)) : undefined,
-      }),
-    ),
-  );
+  try {
+    await Promise.all(
+      watches.map((watching, index) =>
+        watching.run({
+          read: () => readBy(index).map((file) => path.dirname(file)),
+          written,
+          copiedTo,
+          // A file the content names is read though the walk leaves it out. The glob matcher of `!` entries tells it.
+          isSkipped:
+            watched[index]!.scan === false
+              ? undefined
+              : (file) => !isExcluded(includes[index]!, io.cwd, file) && isLeftOut(file, io.cwd, readBy(index)),
+        }),
+      ),
+    );
+  } finally {
+    closeAll();
+  }
 }
 
 /** One config the command builds, and its name in messages when the file exports a list. */
@@ -365,7 +439,7 @@ async function within<T>(entry: Entry, step: () => Promise<T>): Promise<T> {
 interface Configs {
   /** Each config, or none when the stylesheets to build are those the project's pages link. */
   readonly entries: readonly Entry[];
-  /** With no stylesheet named and no sources, the config whose stylesheets the pages link, and its name in messages. */
+  /** With no stylesheet named and nothing in stylesheets or presets, the config whose stylesheets the pages link, and its name in messages. */
   readonly linked?: { readonly config: CheckedConfig; readonly label: string | undefined };
   readonly file: string | undefined;
   readonly label: string | undefined;
@@ -388,10 +462,14 @@ async function configsOf(options: CommandOptions, io: CliIo): Promise<Configs> {
   const hasFile = options.config !== undefined || CONFIG_FILES.some((name) => existsSync(path.join(io.cwd, name)));
 
   const keepOf = (config: CheckedConfig) => [...(config.keep ?? []), ...options.keep];
-  const bundled = (config: CheckedConfig): CheckedConfig => (options.isBundling ? { ...config, bundle: true } : config);
+  const flagged = (config: CheckedConfig): CheckedConfig => ({
+    ...config,
+    ...(options.isBundling && { bundle: true }),
+    ...(!options.isScanning && { scan: false }),
+  });
 
   if (!hasFile) {
-    const config = bundled({ sources: [], keep: options.keep });
+    const config = flagged({ sources: [], keep: options.keep });
 
     return named.length === 0
       ? { entries: [], linked: { config, label: undefined }, file: undefined, label: undefined }
@@ -401,14 +479,14 @@ async function configsOf(options: CommandOptions, io: CliIo): Promise<Configs> {
   const other = `name it with --config, or name a stylesheet, as in ${BIN} build app.css`;
   const loaded = await loadConfigs(options.config, io.cwd, other);
   const { isList, file, label } = loaded;
-  const entries = loaded.entries.map((entry) => ({ ...entry, config: bundled(entry.config) }));
+  const entries = loaded.entries.map((entry) => ({ ...entry, config: flagged(entry.config) }));
 
   if (isList) {
     const list = `${label} exports a list of configs, so`;
 
     if (options.stylesheets.length > 0) {
       throw new Error(
-        `${list} ${options.stylesheets[0]!} belongs to no one config; list it in the sources of the config it is for.`,
+        `${list} ${options.stylesheets[0]!} belongs to no one config; list it in the stylesheets of the config it is for.`,
       );
     }
     for (const [flag, value] of [
@@ -450,14 +528,14 @@ async function configsOf(options: CommandOptions, io: CliIo): Promise<Configs> {
 /* The configs to build. For one whose stylesheets the pages link, reads the
    project once, finds them in what it read, and hands that read to each one's
    build, which reads nothing again. */
-function entriesOf(configs: Configs, options: CommandOptions, io: CliIo): Entries {
+async function entriesOf(configs: Configs, options: CommandOptions, io: CliIo): Promise<Entries> {
   if (configs.linked === undefined) {
     return { entries: configs.entries, read: undefined };
   }
 
   const { config, label } = configs.linked;
-  const read = [
-    ...fromDisk({
+  const read = await textsOf(
+    fromDisk({
       entries: [...(config.content ?? []), ...options.content],
       files: [],
       cwd: io.cwd,
@@ -466,7 +544,7 @@ function entriesOf(configs: Configs, options: CommandOptions, io: CliIo): Entrie
       walk: walkOf(config, reportOf(options, config, io.cwd)),
       nodeVersion: io.nodeVersion,
     }).contents(),
-  ];
+  );
   const folder = options.output ?? config.output?.trim();
   const { found, inside } = stylesheetsLinked(config, read, io, folder);
 
@@ -477,7 +555,7 @@ function entriesOf(configs: Configs, options: CommandOptions, io: CliIo): Entrie
   }
   if (found.length === 0) {
     throw new Error(
-      `${label === undefined ? "no stylesheet is named" : `${label} lists no sources`}, and no page of the project links one of its stylesheets; name the stylesheet to build, as in ${BIN} build src/app.css --bundle, which trims each stylesheet it imports too.`,
+      `${label === undefined ? "no stylesheet is named" : `${label} lists no stylesheets or presets`}, and no page of the project links one of its stylesheets; name the stylesheet to build, as in ${BIN} build src/app.css --bundle, which trims each stylesheet it imports too.`,
     );
   }
   if (folder === undefined && options.command === "build") {
@@ -506,7 +584,7 @@ function entriesOf(configs: Configs, options: CommandOptions, io: CliIo): Entrie
   };
 }
 
-/* A config that lists no sources trims the stylesheets named, and, when it
+/* A config that lists no stylesheets or presets trims the stylesheets named, and, when it
    bundles, each of the project's own that they import, as the plugins do. */
 function unsourced(config: CheckedConfig, stylesheets: readonly Source[]): CheckedConfig {
   const reached =
@@ -617,6 +695,7 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
       config: values.config,
       keep,
       isBundling: values.bundle === true,
+      isScanning: values["no-scan"] !== true,
     };
   }
   if (count("pages") > 0) {
@@ -653,6 +732,7 @@ function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "v
     shouldMinify: !values["no-minify"],
     isWatching: values.watch === true,
     isBundling: values.bundle === true,
+    isScanning: values["no-scan"] !== true,
   };
 }
 
@@ -669,6 +749,7 @@ const OPTIONS = {
   config: { type: "string" },
   report: { type: "string" },
   bundle: { type: "boolean" },
+  "no-scan": { type: "boolean" },
   "no-minify": { type: "boolean" },
   watch: { type: "boolean" },
   help: { type: "boolean" },
@@ -737,17 +818,23 @@ export interface BuildFile {
 
 /** What `build()` takes besides the configuration. */
 export interface BuildOptions {
-  /** Files to read for classes, as paths or globs, added to the configuration's `content`. */
+  /**
+   * Files to read for classes, as paths or globs, added to the configuration's `content`, besides
+   * the files under `cwd`, which are read unless the configuration sets `scan: false`.
+   */
   readonly content?: readonly string[];
   /**
-   * Files held in memory, read for classes beside `content`. Each `path`, relative to `cwd`, picks
-   * how its `text` is read, as a file's extension does. With files, `content` may be left out.
+   * Files held in memory, read for classes beside `content` and the files under `cwd`. Each `path`,
+   * relative to `cwd`, picks how its `text` is read, as a file's extension does; a file on disk at
+   * the same path is read from here instead. With `scan: false`, these and `content` are all it
+   * reads, and one of the two is required.
    */
   readonly files?: readonly BuildFile[];
   /**
-   * The folder `content`, `files`, and `output` are relative to, with the configuration's
-   * `content`, `output`, and each path in its `sources`. A `css(file)` source still reads its file
-   * from the working directory. Defaults to the working directory.
+   * The folder whose files are read, unless the configuration sets `scan: false`, and that
+   * `content`, `files`, and `output` are relative to, with the configuration's `content`, `output`,
+   * and each path in its `stylesheets`. A `css(file)` source still reads its
+   * file from the working directory. Defaults to the working directory.
    */
   readonly cwd?: string;
   /**
@@ -790,11 +877,13 @@ export interface BuildResult {
 /**
  * Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and
  * returns it rather than writing it, with what it removed: the head comment `/*! frisket *\/`, then
- * each source's CSS in the configuration's order, a listed stylesheet another imports written where
- * that import was. It writes no file, the report included. It fails as the command does, on a
- * `content` entry that matches no file or a file it cannot read.
+ * each preset's CSS, then each stylesheet's, in the configuration's order, a listed stylesheet or
+ * preset another imports written where that import was. It writes no file, the report included.
+ * It reads the files under `options.cwd` as the command does, then `content` and `files` beside
+ * them, or, with `scan: false`, those two alone, and fails when neither is given. It fails as the
+ * command does, on a `content` entry that matches no file or a file it cannot read.
  *
- * It reads the configuration as the command run from `options.cwd` does: each path in `sources`
+ * It reads the configuration as the command run from `options.cwd` does: each path in `stylesheets`
  * and `content` from there, and, without `options.output`, the configuration's `output`, so a
  * script can write the stylesheet it returns there.
  *
@@ -805,7 +894,7 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
   checkOptions(options, BUILD_OPTIONS, "build()");
 
   const cwd = options.cwd ?? process.cwd();
-  const checked = checkConfig(config, "build()", "build({ sources: [...] })", (entry, label) =>
+  const checked = checkConfig(config, "build()", "build({ stylesheets: [...] })", (entry, label) =>
     listedStylesheets(entry, label, cwd),
   );
 
@@ -815,13 +904,22 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
 
   const given = checkOutput(options.output ?? checked.output?.trim());
   const output = given === undefined ? undefined : path.resolve(cwd, given);
+  const entries = [...(checked.content ?? []), ...(options.content ?? [])];
+  const files = checkFiles(options.files ?? []);
+
+  if (checked.scan === false && entries.length === 0 && files.length === 0) {
+    throw new Error(
+      'build(): scan is false, so only content and files are read, and neither is given; pass them, as in build(config, { content: ["src/**/*.html"] }).',
+    );
+  }
 
   const { css, report, notices } = await buildCss(checked, {
-    entries: [...(checked.content ?? []), ...(options.content ?? [])],
-    files: checkFiles(options.files ?? []).map((file) => ({ file: path.resolve(cwd, file.path), text: file.text })),
+    entries,
+    files: files.map((file) => ({ file: path.resolve(cwd, file.path), text: file.text })),
     cwd,
-    output: output === undefined ? undefined : await resolvedOutput(output),
+    output: output === undefined ? undefined : resolvedOutput(output),
     given,
+    walk: walkOf(checked, undefined),
     shouldMinify: options.minify ?? true,
     isReporting: true,
     nodeVersion: process.versions.node,
@@ -834,7 +932,7 @@ async function buildFile(
   options: CommandOptions,
   config: CheckedConfig,
   io: CliIo,
-  read?: readonly Content[],
+  { read, reads }: Pick<ScanOptions, "read" | "reads"> = {},
 ): Promise<{
   output: string;
   report: { file: string; summary: string } | undefined;
@@ -867,11 +965,12 @@ async function buildFile(
     await reportOrFail(reportGiven!, () => assertReportReplaceable(reportFile));
   }
 
-  const resolved = await resolvedOutput(output);
+  const resolved = resolvedOutput(output);
   const built = await buildCss(config, {
     entries,
     files: [],
     read,
+    reads,
     cwd: io.cwd,
     output: resolved,
     given,
@@ -906,7 +1005,7 @@ async function buildFile(
 async function checkAndTell(options: CommandOptions, io: CliIo): Promise<number> {
   assertNodeVersion(io.nodeVersion);
 
-  const { entries, read } = entriesOf(await configsOf(options, io), options, io);
+  const { entries, read } = await entriesOf(await configsOf(options, io), options, io);
   // Each config's own pages, or --pages for one that names none; every config needs some.
   const pagesOf = entries.map((entry) =>
     within(entry, async () => {
@@ -969,7 +1068,7 @@ async function checkEntry(
     (function* () {
       for (const file of pages) {
         for (const text of readFiles([file], { cwd: io.cwd, failOnUnreadable: true })) {
-          yield { file: path.relative(io.cwd, file), text };
+          yield { file: slashed(path.relative(io.cwd, file), path.sep), text };
         }
       }
     })(),
@@ -1042,7 +1141,7 @@ function findPages(entries: readonly string[], cwd: string, name: string): Set<s
         pages.add(file);
       }
     } catch (error) {
-      throw error instanceof UnmatchedEntryError ? new Error(`${name} ${error.message}`) : error;
+      throw error instanceof UnmatchedEntryError ? new Error(`${name} ${unmatchedMessage(error)}`) : error;
     }
   }
 
@@ -1062,8 +1161,8 @@ async function reportOrFail(given: string, step: () => Promise<void>): Promise<v
    a glob that reaches the output by another spelling, such as a Windows 8.3
    short name, still leaves it out. The output itself is not followed: a link
    there is replaced, as other build tools replace one. */
-async function resolvedOutput(output: string): Promise<string> {
-  return path.join(await realPathOf(path.dirname(output)), path.basename(output));
+function resolvedOutput(output: string): string {
+  return path.join(realPathOf(path.dirname(output)), path.basename(output));
 }
 
 /* The shared build, reading the content from disk. */
@@ -1108,13 +1207,15 @@ interface ScanOptions {
   files: readonly { file: string; text: string }[];
   /** The project as one read found it, read in place of the entries and the walk, but for the output. */
   read?: readonly Content[];
+  /** What the last build of the same config read, for a watch, which this build reuses and replaces. */
+  reads?: Reads;
   cwd: string;
   /** The output, resolved, which is never read, or nothing when there is none. */
   output: string | undefined;
   /** The output as given, for messages. */
   given: string | undefined;
-  /** How the command reads the project when no entry names a file to read; `build()` reads none. */
-  walk?: Walk;
+  /** How the project is read besides the entries, or nothing when `scan` is `false`. */
+  walk: Walk | undefined;
   nodeVersion: string;
 }
 
@@ -1125,8 +1226,10 @@ interface Walk {
   readonly isMentioning: boolean;
 }
 
-function walkOf(config: CheckedConfig, report: string | undefined): Walk {
-  return { report, isMentioning: kindsOf(config.dropUnreferenced).size > 0 };
+function walkOf(config: CheckedConfig, report: string | undefined): Walk | undefined {
+  return config.scan === false
+    ? undefined
+    : { report, isMentioning: kindsOf(config.dropUnreferenced ?? true).size > 0 };
 }
 
 function reportOf(options: CommandOptions, config: CheckedConfig, cwd: string): string | undefined {
@@ -1136,32 +1239,41 @@ function reportOf(options: CommandOptions, config: CheckedConfig, cwd: string): 
 }
 
 /* The shared scan's options for files on disk: the content entries, read one
-   file at a time, then the files held in memory. */
+   file at a time, then the project's other files, then the files held in memory. */
 function fromDisk(options: ScanOptions): CoreScanOptions {
-  const { entries, files, read, cwd, output, given, walk } = options;
+  const { entries, files, read, reads, cwd, output, given, walk } = options;
+  // Every file of a build is resolved, each read for classes among them.
+  const realPath = realPathsOf();
 
   return {
     cwd,
-    host: NODE_HOST,
+    host: { ...NODE_HOST, realPath },
+    reads,
     contents: () => {
       if (read !== undefined) {
         return output === undefined ? read : read.filter(({ file }) => !isOutput(file, output));
       }
 
       // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.
-      const { include, exclude } = splitContent(entries);
-      const isEmpty = include.length === 0 && files.length === 0;
-
-      if ((isEmpty && walk === undefined) || entries.some((entry) => entry.trim() === "")) {
+      if (entries.some((entry) => entry.trim() === "")) {
         throw new Error(
           'missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
         );
       }
+
+      const { include, exclude } = splitContent(entries);
+
+      if (walk === undefined && include.length === 0 && files.length === 0) {
+        throw new Error(
+          'scan is off, so only content is read, and nothing names a file; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
+        );
+      }
       assertNoFolder(exclude, cwd);
 
-      return isEmpty && walk !== undefined
-        ? walkedContent(cwd, exclude, [output, walk.report], walk.isMentioning)
-        : contentOf({ include, exclude }, files, cwd, output, given);
+      // Stamped only for a watch, which reuses what a file showed while its stamp holds.
+      const startedAt = reads === undefined ? undefined : Date.now();
+
+      return contentOf({ include, exclude }, files, { cwd, output, given, startedAt }, walk, realPath);
     },
   };
 }
@@ -1220,44 +1332,86 @@ function isFile(file: string): boolean {
   }
 }
 
-/* The project's files as the plugins read them, when no entry names any:
+/* The project's files as the plugins read them, unless `scan` is `false`:
    every file under the working directory but what `.gitignore` leaves out,
    `node_modules`, `.git`, stylesheets, which are read only for what they
    mention, binaries, a `!` entry's files, and what the build writes. */
-function* walkedContent(
-  cwd: string,
-  exclude: readonly string[],
-  written: readonly (string | undefined)[],
-  isMentioning: boolean,
-): Generator<{ file: string; text: string }, void, undefined> {
+function* walkedContent({
+  cwd,
+  exclude,
+  written,
+  isMentioning,
+  startedAt,
+}: {
+  cwd: string;
+  exclude: readonly string[];
+  written: readonly (string | undefined)[];
+  isMentioning: boolean;
+  startedAt: number | undefined;
+}): Generator<FileContent, void, undefined> {
   const root = NODE_HOST.realPath(cwd);
   const skipped = new Set(written.flatMap((file) => (file === undefined ? [] : [NODE_HOST.realPath(file)])));
   let file = root;
 
   try {
     for (file of walkProject({ root, skip: new Set() })) {
-      if (
-        skipped.has(file) ||
-        (!isMentioning && STYLESHEET.test(file)) ||
-        isExcluded(exclude, root, file) ||
-        isBinary(file)
-      ) {
+      if (skipped.has(file) || (!isMentioning && STYLESHEET.test(file)) || isExcluded(exclude, root, file)) {
         continue;
       }
-      for (const text of readFiles([file], { failOnUnreadable: true })) {
-        yield { file, text };
-      }
+
+      const walked = file;
+
+      // A binary file is read for nothing, checked only when the scan reads it, so a watch checks no file it kept.
+      const content = onDisk(walked, startedAt, async () => {
+        try {
+          return await readText(walked, { skipBinary: true, skipMissing: true });
+        } catch (error) {
+          throw unreadableIn(root, walked, error);
+        }
+      });
+
+      yield STYLESHEET.test(walked) ? { ...content, isMentionOnly: true } : content;
     }
   } catch (error) {
-    const unreadable = error instanceof UnreadablePathError ? error : undefined;
-    const cause = unreadable?.cause ?? error;
-    const { code } = cause as { code?: unknown };
-
-    throw new Error(
-      `cannot read "${path.relative(root, unreadable?.path ?? file)}"${typeof code === "string" ? ` (${code})` : ""}; fix its permissions or ${unreadable?.isIgnoreFile === true ? "remove it" : "add it to .gitignore"}.`,
-      { cause },
-    );
+    throw unreadableIn(root, file, error);
   }
+}
+
+// A file the walk cannot read, or one it found and cannot read, in the command's words.
+function unreadableIn(root: string, file: string, error: unknown): Error {
+  const unreadable = error instanceof UnreadablePathError ? error : undefined;
+  const cause = unreadable?.cause ?? error;
+  const { code } = cause as { code?: unknown };
+
+  return new Error(
+    `cannot read "${slashed(path.relative(root, unreadable?.path ?? file), path.sep)}"${typeof code === "string" ? ` (${code})` : ""}; fix its permissions or ${unreadable?.isIgnoreFile === true ? "remove it" : "add it to .gitignore"}.`,
+    { cause },
+  );
+}
+
+// A file on disk, stamped when a watch's scan started at `startedAt`, read when the scan asks for it.
+function onDisk(file: string, startedAt: number | undefined, read: FileContent["read"]): FileContent {
+  return { file, stamp: startedAt === undefined ? undefined : stampOf(file, startedAt), read };
+}
+
+// The files with their text, each on disk read now, one at a time.
+async function textsOf(contents: Iterable<Content | FileContent>): Promise<Content[]> {
+  const read: Content[] = [];
+
+  for (const content of contents) {
+    // oxlint-disable-next-line no-await-in-loop -- one file at a time, in order
+    const text = "text" in content ? content.text : await content.read();
+
+    if (text !== undefined) {
+      read.push(
+        content.isMentionOnly === true
+          ? { file: content.file, text, isMentionOnly: true }
+          : { file: content.file, text },
+      );
+    }
+  }
+
+  return read;
 }
 
 /* Whether a change to `file` starts no build when the command reads the
@@ -1283,7 +1437,7 @@ function isLeftOut(file: string, cwd: string, read: readonly string[]): boolean 
 
 /* Answers `frisket why` for each config, under its name when the file exports a list. */
 async function explainQueries(options: CommandOptions, query: Query, io: CliIo): Promise<string[]> {
-  const { entries, read } = entriesOf(await configsOf(options, io), options, io);
+  const { entries, read } = await entriesOf(await configsOf(options, io), options, io);
   const lines: string[] = [];
 
   for (const entry of entries) {
@@ -1310,35 +1464,32 @@ async function explainQuery(
   assertNodeVersion(io.nodeVersion);
 
   const given = options.output ?? config.output?.trim();
-  const shown: FileShown[] = [];
-  // Whether the query is a class no source claims, which the scan does not look for, so each file is read for it again.
-  let isUnclaimed: boolean | undefined;
-  const unclaimed = (): boolean =>
-    (isUnclaimed ??=
-      query.kind === "name" &&
-      query.name.role === "class" &&
-      !config.sources.some((source) => ask(source, () => source.isClass(query.name.name))));
+  const found: [file: string, candidates: Candidates][] = [];
   const languages = languagesOf(config.languages ?? {}, "the config");
-  const { classes, found, claims } = await scanProject(
+  const engine = await scanProject(
     config,
     fromDisk({
       entries: [...(config.content ?? []), ...options.content],
       files: [],
       read,
       cwd: io.cwd,
-      output: given === undefined ? undefined : await resolvedOutput(path.resolve(io.cwd, given)),
+      output: given === undefined ? undefined : resolvedOutput(path.resolve(io.cwd, given)),
       given,
       walk: walkOf(config, reportOf(options, config, io.cwd)),
       nodeVersion: io.nodeVersion,
     }),
-    async (file, text, seen) => {
-      shown.push({
-        file,
-        shown: seen,
-        showsUnclaimed: unclaimed() && (await showsUnclaimed(query, file, text, seen, languages)),
-      });
-    },
+    (file, candidates) => found.push([file, candidates]),
   );
+  // Whether the query is a class no source claims, which the scan does not look for, so each file's runs of text are read for it again.
+  const isUnclaimed =
+    query.kind === "name" &&
+    query.name.role === "class" &&
+    !config.sources.some((source) => ask(source, () => source.isClass(query.name.name)));
+  const shown: FileShown[] = found.map(([file, candidates]) => {
+    const seen = engine.claims.shown(file, candidates);
+
+    return { file, shown: seen, showsUnclaimed: isUnclaimed && showsUnclaimed(query, candidates, seen) };
+  });
   const sources: SourceOutcome[] = [];
   // A stylesheet as the command line or the config named it, relative to the folder the command runs in.
   const nameOf = (source: Source): string => {
@@ -1347,14 +1498,19 @@ async function explainQuery(
     return file === undefined ? source.name : path.relative(io.cwd, file).replaceAll("\\", "/");
   };
 
-  for (const source of config.sources) {
-    const dropped: DroppedSelector[] = [];
-    // oxlint-disable-next-line no-await-in-loop -- one source at a time, as a build asks them
-    const css = await cssOf(source, classes.get(source)!, found, undefined, collectInto(dropped, source.name));
+  // Trimmed as a build trims them, before `dropUnreferenced`: `why` explains selectors, not what nothing reads.
+  const { outputs, selectors } = await engine.emit(
+    config.sources.map((source) => ({ source })),
+    { isNoting: true, isDropping: false },
+  );
+
+  for (const [index, source] of config.sources.entries()) {
+    const css = outputs[index]!.trimmed;
     const kept: { selector: string; resolved: string; comment?: string }[] = [];
     const byComment = stylesheetOf(source)?.keptByComment() ?? [];
 
-    eachSelector(parse(css), (selector, resolved) => {
+    eachSelector(parse(css), (selector, full) => {
+      const resolved = full.text;
       const by = byComment.find((entry) => entry.selector === selector && entry.resolved === resolved);
 
       kept.push({ selector, resolved, ...(by && { comment: `${by.comment} at ${nameOf(source)}:${by.line}` }) });
@@ -1369,7 +1525,7 @@ async function explainQuery(
       name: nameOf(source),
       isStylesheet: stylesheetOf(source) !== undefined,
       kept,
-      dropped,
+      dropped: [...(selectors.get(source) ?? [])],
       ...(importers.length > 0 && { importers }),
     });
   }
@@ -1379,8 +1535,14 @@ async function explainQuery(
     files: shown,
     keep: config.keep ?? [],
     languages,
-    found,
-    claimants: (name) => claims.claimants(name).map(nameOf),
+    found: engine.found(),
+    claimants: (name) => engine.claims.claimants(name).map(nameOf),
+    descriptions: (name) =>
+      engine.claims.claimants(name).flatMap((source) => {
+        const said = source.describe?.(name);
+
+        return said === undefined ? [] : [`${nameOf(source)}: ${said}`];
+      }),
     sources,
   });
 }
@@ -1459,11 +1621,11 @@ function describeWriteError(error: unknown): string {
 
 /* The output is replaced whole, so a file this command did not write is
    refused rather than lost: a template named as the output by mistake, or a
-   stylesheet written by hand. A file that starts with this command's head, or
-   with the head `chs build` of `@codenhub/styles` wrote before it, is replaced;
-   another banner or a layer order does not tell a stylesheet written by hand
-   from a built one. A file of no bytes, or of whitespace alone, holds nothing
-   to lose and is replaced too. What is not a file, after any link, is refused:
+   stylesheet written by hand. A file that starts with this command's head is
+   replaced; another tool's banner or a layer order does not tell a stylesheet
+   written by hand from a built one. A file of no bytes, or of whitespace
+   alone, holds nothing to lose and is replaced too. What is not a file, after
+   any link, is refused:
    renaming over a pipe, or as root over a device such as `/dev/null`, would
    replace it with the stylesheet. A file that cannot be read is refused: a
    directory can let a file be renamed over that it does not let be read. */
@@ -1518,7 +1680,7 @@ async function assertReplaceable(
   if (head.trim() === "" && Buffer.byteLength(head) === size) {
     return;
   }
-  if (!OWN_HEAD.test(head) && !CHS_HEAD.test(head)) {
+  if (!OWN_HEAD.test(head)) {
     throw new Error(`--output ${given} holds something this command did not write; move it or name another file.`);
   }
 }
@@ -1549,24 +1711,55 @@ function kindOf(stats: { isDirectory(): boolean; isFIFO(): boolean; isSocket(): 
    case Windows ignores. A wildcard stays out of `node_modules` unless the
    entry names it: a dependency's demo page would keep classes no template
    uses. */
-/* The files held in memory after the content's, which is read one file at a time. */
+/* The files the content names, read one file at a time, then the project's
+   other files, then the files held in memory. Each file is read once: one held
+   in memory in place of the same file on disk, one the content names as named. */
 function* contentOf(
   entries: ContentEntries,
   files: readonly { file: string; text: string }[],
-  cwd: string,
-  output: string | undefined,
-  given: string | undefined,
-): Generator<{ file: string; text: string }, void, undefined> {
-  yield* readContent(entries, cwd, output, given);
+  read: ContentRead,
+  walk: Walk | undefined,
+  realPath: (file: string) => string,
+): Generator<Content | FileContent, void, undefined> {
+  const { cwd, output, startedAt } = read;
+  const named = namedFiles(entries, read);
+  const realOf = (file: string) => realPath(path.resolve(cwd, file));
+  const held = new Set(files.map(({ file }) => realOf(file)));
+
+  // One file at a time, each named, so its language picks its reader.
+  for (const file of named) {
+    if (held.size === 0 || !held.has(realOf(file))) {
+      yield onDisk(file, startedAt, () => readText(path.resolve(cwd, file), { skipMissing: true }));
+    }
+  }
+  if (walk !== undefined) {
+    const given = new Set([...held, ...named.map(realOf)]);
+    const walked = walkedContent({
+      cwd,
+      exclude: entries.exclude,
+      written: [output, walk.report],
+      isMentioning: walk.isMentioning,
+      startedAt,
+    });
+
+    for (const content of walked) {
+      if (!given.has(content.file)) {
+        yield content;
+      }
+    }
+  }
   yield* files;
 }
 
-function* readContent(
-  { include, exclude }: ContentEntries,
-  cwd: string,
-  output: string | undefined,
-  given: string | undefined,
-): Generator<{ file: string; text: string }, void, undefined> {
+// How the content is read: from where, never the output, which messages name as given, and stamped for a watch from when.
+interface ContentRead {
+  readonly cwd: string;
+  readonly output: string | undefined;
+  readonly given: string | undefined;
+  readonly startedAt: number | undefined;
+}
+
+function namedFiles({ include, exclude }: ContentEntries, { cwd, output, given }: ContentRead): string[] {
   const files = new Set<string>();
 
   for (const entry of include) {
@@ -1580,11 +1773,10 @@ function* readContent(
         skipNodeModules: true,
       });
     } catch (error) {
-      throw error instanceof UnmatchedEntryError ? new Error(`--content ${error.message}`) : error;
+      throw error instanceof UnmatchedEntryError ? new Error(`--content ${unmatchedMessage(error)}`) : error;
     }
 
-    const content =
-      output === undefined ? matched : matched.filter((file) => path.relative(realPathSyncOf(file), output) !== "");
+    const content = output === undefined ? matched : matched.filter((file) => !isOutput(file, output));
 
     if (content.length === 0) {
       throw new Error(
@@ -1602,12 +1794,7 @@ function* readContent(
     }
   }
 
-  // One file at a time, each named, so its language picks its reader.
-  for (const file of files) {
-    for (const text of readFiles([file], { cwd, failOnUnreadable: true })) {
-      yield { file, text };
-    }
-  }
+  return [...files];
 }
 
 function assertNodeVersion(nodeVersion: string): void {
@@ -1616,42 +1803,10 @@ function assertNodeVersion(nodeVersion: string): void {
   }
 }
 
-/* The path as the system resolves it. What is not there yet is kept as given
-   after the nearest folder that is, resolved: kept whole, an output folder a
-   build has yet to make was spelled otherwise than the stylesheets, as through
-   a Windows 8.3 short name or a link, so the paths rewritten to reach their
-   files from it came out as `../../..` back to the root and down again. */
-async function realPathOf(file: string): Promise<string> {
-  try {
-    return await fs.realpath(file);
-  } catch (error) {
-    if ((error as { code?: string }).code !== "ENOENT") {
-      throw error;
-    }
-
-    const parent = path.dirname(file);
-
-    // A root that is not there, as a drive letter no disk holds, fails when the output is written.
-    return parent === file ? file : path.join(await realPathOf(parent), path.basename(file));
-  }
-}
-
 // Whether `file` is `output`, as the system resolves it. Only a file of the same name is resolved.
 function isOutput(file: string, output: string): boolean {
   return (
     path.basename(file).toLowerCase() === path.basename(output).toLowerCase() &&
-    path.relative(realPathSyncOf(file), output) === ""
+    path.relative(realPathOf(file), output) === ""
   );
-}
-
-/* The native resolver, as `fs.realpath` above uses: on Windows the JavaScript
-   one keeps an 8.3 short name or a `subst` drive as written, so the output and
-   a content file naming it compared unequal and the output was read back. */
-function realPathSyncOf(file: string): string {
-  try {
-    return realpathSync.native(file);
-  } catch {
-    // The read that follows reports a file it cannot reach.
-    return file;
-  }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { findClasses, findWords } from "./classes.ts";
+import { growth, MAX_GROWTH } from "./test-utils.ts";
 
 const known = new Set(["btn", "primary", "md:flex", "px-1", "px-1.5", "w-1/2"]);
 const found = (content: string) => [...findClasses(content, known)];
@@ -39,19 +40,17 @@ describe("findClasses", () => {
     expect(found("buttons btn-group")).toEqual([]);
   });
 
-  it("reads a long run of dots in linear time", () => {
-    const start = performance.now();
+  it("reads a long run of dots in linear time", async () => {
+    expect(await growth((scale) => expect(found(`${".".repeat(6250 * scale)}x btn`)).toEqual(["btn"]))).toBeLessThan(
+      MAX_GROWTH,
+    );
+  }, 30_000);
 
-    expect(found(`${".".repeat(100_000)}x btn`)).toEqual(["btn"]);
-    expect(performance.now() - start).toBeLessThan(1000);
-  });
-
-  it("reads a long run of quotes inside a word in linear time", () => {
-    const start = performance.now();
-
-    expect(found(`a${'"'.repeat(100_000)}a btn`)).toEqual(["btn"]);
-    expect(performance.now() - start).toBeLessThan(1000);
-  });
+  it("reads a long run of quotes inside a word in linear time", async () => {
+    expect(await growth((scale) => expect(found(`a${'"'.repeat(6250 * scale)}a btn`)).toEqual(["btn"]))).toBeLessThan(
+      MAX_GROWTH,
+    );
+  }, 30_000);
 });
 
 describe("findWords", () => {

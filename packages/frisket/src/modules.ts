@@ -2,7 +2,7 @@
    module's own rules keep. [Design](../docs/internal/design.md#css-modules)
    settles both. */
 
-import { canMatch, hasNested, type Node, parse, splitTop } from "./tree.ts";
+import { canMatch, isBlock, type Node, serialize, splitTop } from "./tree.ts";
 
 /** What an importer reads from a module: the names it reads, or `"all"` when it uses the object in a way not followed. */
 export type ModuleReads = ReadonlySet<string> | "all";
@@ -234,11 +234,11 @@ export function moduleRulesOf(nodes: readonly Node[]): ModuleRules {
     for (const node of children) {
       if (node.kind === "group") {
         walk(node.children);
-      } else if (node.kind === "block" && node.isRule) {
+      } else if (node.kind === "rule") {
         const classes = new Set<string>();
 
         canMatch(node.prelude, classes, (name) => classes.add(name));
-        for (const [, value] of node.body.matchAll(COMPOSES)) {
+        for (const [, value] of serialize(node.children).matchAll(COMPOSES)) {
           const composed = value!.trim();
           const other = COMPOSES_FROM.get(composed.at(-1) ?? "")?.exec(composed) ?? null;
           const names = (other?.[1] ?? value!).split(/[\s,]+/).filter(Boolean);
@@ -254,8 +254,8 @@ export function moduleRulesOf(nodes: readonly Node[]): ModuleRules {
         for (const selector of splitTop(node.prelude, ",")) {
           addGlobals(selector, globals);
         }
-        if (hasNested(node.body)) {
-          walk(parse(node.body));
+        if (node.children.some(isBlock)) {
+          walk(node.children);
         }
       }
     }

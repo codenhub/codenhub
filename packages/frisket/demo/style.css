@@ -1,0 +1,243 @@
+@import "@codenhub/styles/native";
+@import "@codenhub/style-system/site.css";
+
+:root {
+  /* The documentation site's measure and gutter, as the other package demos
+     take them, so the header and footer sit where they sit there. */
+  --shell-gutter: var(--layout-gutter);
+  --shell-max-width: var(--container-wide);
+}
+
+.shell-header,
+.shell-footer {
+  font-size: 1rem;
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-background);
+}
+
+.demo-main {
+  flex: 1 1 auto;
+  padding-block: 2rem 4rem;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+.intro-lede {
+  max-width: 68ch;
+  color: var(--color-text-secondary);
+}
+
+/* The example the inputs hold, until an edit makes them someone's own. */
+#preset-list .btn[aria-pressed="true"] {
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+
+.preset-summary {
+  max-width: 80ch;
+
+  /* A name such as `--brand` breaks at its hyphens otherwise. */
+  & .code {
+    white-space: nowrap;
+  }
+}
+
+/* Input beside result on a wide screen, one above the other below it. */
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: start;
+}
+
+@media (min-width: 64rem) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 3rem;
+  }
+
+  /* The result follows the edits down a long input. */
+  .result {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+  }
+}
+
+.pane {
+  min-width: 0;
+}
+
+.code-input {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  tab-size: 2;
+  resize: vertical;
+  white-space: pre;
+}
+
+.keep-input {
+  min-height: 5rem;
+}
+
+/* Markup files: tabs that scroll sideways rather than wrap, so the panel stays put. */
+.file-tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  border-bottom: var(--border-width, 1px) solid var(--color-border);
+}
+
+.file-tab {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: calc(var(--border-width, 1px) * -1);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--color-text);
+  }
+
+  &[aria-selected="true"] {
+    border-bottom-color: var(--color-primary);
+    color: var(--color-text-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+  }
+}
+
+.file-name-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+
+  & .ipt {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: var(--font-mono);
+  }
+}
+
+#file-name-error:empty {
+  display: none;
+}
+
+.options {
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  & legend {
+    padding: 0;
+    margin-bottom: 0.5rem;
+  }
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+
+  & label {
+    min-height: 2.75rem;
+    cursor: pointer;
+  }
+}
+
+.share-status:empty {
+  display: none;
+}
+
+#result-error:empty,
+#notices:empty {
+  display: none;
+}
+
+.result-body[aria-busy="true"] {
+  cursor: progress;
+}
+
+/* Before, after, and what was trimmed, as three figures read across. */
+.sizes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+
+.size {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.125rem;
+
+  & dt {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  & dd {
+    margin: 0;
+    color: var(--color-text-strong);
+    font-size: var(--text-xl);
+    font-weight: var(--font-weight-semibold);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+}
+
+.dropped-table {
+  & td:first-child {
+    width: 40%;
+    overflow-wrap: anywhere;
+  }
+}
+
+.output {
+  margin: 0;
+  max-height: 32rem;
+  overflow: auto;
+  font-size: var(--text-sm);
+
+  & code:empty::before {
+    content: "Nothing is left.";
+    color: var(--color-text-secondary);
+    font-family: var(--font-default);
+  }
+}
+
+/* A small button is 32px tall; a finger needs about 44. */
+@media (pointer: coarse) {
+  .btn.sm {
+    min-height: 2.75rem;
+  }
+}

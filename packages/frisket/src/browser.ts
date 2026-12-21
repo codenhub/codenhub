@@ -6,20 +6,27 @@
  * @packageDocumentation
  */
 import { checkConfig, checkOptions } from "./claims.ts";
-import { buildCss, checkFiles, checkOutput, type Host } from "./core/build.ts";
+import { buildCss, checkFiles, checkOutput } from "./core/build.ts";
+import type { Host } from "./core/engine.ts";
 import { posix } from "./core/paths.ts";
 import type { Report } from "./core/report.ts";
-import { type Config as RootConfig, type Source, stylesheet } from "./core/stylesheet.ts";
+import { type Config as RootConfig, CssFile, type Stylesheet } from "./core/stylesheet.ts";
 
 export type { DroppedSelector, Report } from "./core/report.ts";
-export type { Delivery, Source } from "./core/stylesheet.ts";
+export type { Candidate, DynamicRule, Preset, PresetStylesheet, Rule, StaticRule, Value } from "./core/preset.ts";
+export type { Delivery, Stylesheet } from "./core/stylesheet.ts";
 export type { LanguageName, Reader, ReaderResult } from "./readers.ts";
 export type { Dropped, UnreferencedKind } from "./unreferenced.ts";
 
-/** What `build()` takes: the root's configuration, with each source given whole, since the browser reads no file. */
-export interface Config extends Omit<RootConfig, "sources"> {
-  /** The inputs, in the order their CSS is written: a stylesheet from `css(file, { text })`, or a package's source. */
-  readonly sources: readonly Source[];
+/**
+ * What `build()` takes: the root's configuration, without what reads a file, since the browser
+ * reads none. It has no `content` or `scan`, takes each stylesheet whole, and does not bundle.
+ */
+export interface Config extends Omit<RootConfig, "stylesheets" | "content" | "scan" | "bundle"> {
+  /** The stylesheets to trim, each from `css(file, { text })`, in the order their CSS is written after the presets'. */
+  readonly stylesheets?: readonly Stylesheet[];
+  /** `false`, as when it is left out: a bundle reads the files the stylesheets import, which the browser cannot. */
+  readonly bundle?: false;
 }
 
 /** A file held in memory, for `build()` to read for classes. */
@@ -51,6 +58,22 @@ export interface BuildResult {
   readonly report: Report;
   /** What the command would print on stderr without failing, such as an unclosed block in a stylesheet. */
   readonly notices: readonly string[];
+  /** How much of each stylesheet the trim kept, in the configuration's order. A preset has no entry. */
+  readonly sizes: readonly StylesheetSize[];
+}
+
+/**
+ * The size of a stylesheet before and after the trim, in UTF-8 bytes, as the line
+ * `frisket build` prints for it measures them: as the stylesheet lays its rules out, with no
+ * path rewritten.
+ */
+export interface StylesheetSize {
+  /** The stylesheet, named as the report names it. */
+  readonly source: string;
+  /** Its size before the trim, as its file lays it out, with each `@compose` expanded. */
+  readonly before: number;
+  /** The size of the rules it kept, laid out as the stylesheet lays them out. */
+  readonly after: number;
 }
 
 /** Options for `css()` in the browser. */
@@ -77,8 +100,9 @@ const CSS_OPTIONS: Readonly<Record<keyof CssOptions, true>> = { text: true };
 
 /**
  * Builds the stylesheet the root's `build()` builds with `minify: false`, from `files` alone: the
- * head comment `/*! frisket *\/`, then each source's CSS in the configuration's order, a listed
- * stylesheet another imports written where that import was, with what it removed. Each path names
+ * head comment `/*! frisket *\/`, then each preset's CSS, then each stylesheet's, in the
+ * configuration's order, a listed stylesheet or preset another imports written where that import
+ * was, with what it removed. Each path names
  * its file in messages, and is read as a POSIX path. Without `options.output`, it takes the
  * configuration's `output`, as the root's `build()` does.
  *
@@ -90,9 +114,9 @@ const CSS_OPTIONS: Readonly<Record<keyof CssOptions, true>> = { text: true };
  * `build(): unknown option "Files"; did you mean "files"?`.
  */
 export async function build(config: Config, options: BuildOptions): Promise<BuildResult> {
-  const checked = checkConfig(config, "build()", "build({ sources: [...] })", (entry, label) => {
+  const checked = checkConfig(config, "build()", "build({ stylesheets: [...] })", (entry, label) => {
     throw new TypeError(
-      `${label}: sources names ${JSON.stringify(entry)}, a file the browser cannot read; pass css(${JSON.stringify(entry)}, { text }).`,
+      `${label}: stylesheets names ${JSON.stringify(entry)}, a file the browser cannot read; pass css(${JSON.stringify(entry)}, { text }).`,
     );
   });
   const { files, output, ...rest } = (options ?? {}) as BuildOptions & { content?: unknown; minify?: unknown };
@@ -111,9 +135,14 @@ export async function build(config: Config, options: BuildOptions): Promise<Buil
       "build(): content in the config names files to read, which the browser cannot; pass their text as files.",
     );
   }
+  if (checked.scan !== undefined) {
+    throw new TypeError(
+      "build(): scan in the config reads the project's files, which the browser cannot; leave it out, and pass the files' text as files.",
+    );
+  }
   if (checked.bundle === true) {
     throw new TypeError(
-      "build(): bundle in the config reads the files the stylesheets import, which the browser cannot; list each as a source, as css(file, { text }).",
+      "build(): bundle in the config reads the files the stylesheets import, which the browser cannot; list each in stylesheets, as css(file, { text }).",
     );
   }
   if (files === undefined) {
@@ -127,16 +156,22 @@ export async function build(config: Config, options: BuildOptions): Promise<Buil
   }
 
   const given = checkOutput(output ?? checked.output?.trim());
-  const { css, report, notices } = await buildCss(checked, {
+  const { css, report, notices, kept } = await buildCss(checked, {
     cwd: ".",
     contents: () => contents,
     host: HOST,
     output: given === undefined ? undefined : posix.resolve(given),
     minify: undefined,
     isReporting: true,
+    isMeasuring: true,
   });
 
-  return { css, report: report!, notices };
+  return {
+    css,
+    report: report!,
+    notices,
+    sizes: kept.map(({ name, before, after }) => ({ source: name, before, after })),
+  };
 }
 
 /**
@@ -144,7 +179,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Buil
  * path names the source in messages, and where its relative paths start. An option it does not
  * take fails, naming the option it likely meant, as `css(): unknown option "txt"; did you mean "text"?`.
  */
-export function css(file: string, options: CssOptions): Source {
+export function css(file: string, options: CssOptions): Stylesheet {
   checkOptions(options ?? {}, CSS_OPTIONS, "css()");
 
   const text = (options as Partial<CssOptions> | undefined)?.text;
@@ -155,5 +190,5 @@ export function css(file: string, options: CssOptions): Source {
     );
   }
 
-  return stylesheet(file, posix.resolve(file), () => text, posix);
+  return new CssFile(file, { resolved: posix.resolve(file), readText: () => text, paths: posix });
 }

@@ -1,7 +1,7 @@
 ---
 title: PostCSS plugin
 description: Setup, its place before postcss-import, a Sass, Less, or Stylus stylesheet, the import-order rules it enforces, and what it reads on each run.
-order: 5
+order: 7
 ---
 
 # PostCSS plugin
@@ -26,12 +26,12 @@ export default {
 
 **It goes before `postcss-import`.** `postcss-import` inlines every `@import` it can resolve, so after it runs there is no import left for `frisket` to replace, and the full stylesheet ships. `postcss-import` itself is optional: without it, the imports `frisket` does not replace stay as `@import` rules for the browser or the next tool to load.
 
-If your JavaScript imports `./app.css`, list `css("./src/app.css")` in `sources` and keep that import. The plugin trims `src/app.css` in place. With the PostCSS API, pass the file's path as `from` so the plugin knows which file it has.
+If your JavaScript imports `./app.css`, list `css("./src/app.css")` in `stylesheets` and keep that import. The plugin trims `src/app.css` in place. With the PostCSS API, pass the file's path as `from` so the plugin knows which file it has.
 
-With no `sources`, the plugin lists each `.css` file of the project outside `node_modules` when it starts, and trims each one it processes or an import reaches, as [With no sources](configuration.md#with-no-sources) explains. The CSS compiled from a Sass, Less, or Stylus file is not one of them: it passes through whole until you list that file, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows. When the project holds no `.css` file, the plugin adds one warning to `result.warnings()`:
+With no `stylesheets` or `presets`, the plugin lists each `.css` file of the project outside `node_modules` when it starts, and trims each one it processes or an import reaches, as [With no stylesheets or presets](configuration.md#with-no-stylesheets-or-presets) explains. The CSS compiled from a Sass, Less, or Stylus file is not one of them: it passes through whole until you list that file, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows. When the project holds no `.css` file, the plugin adds one warning to `result.warnings()`:
 
 ```text
-the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.
+the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in stylesheets.
 ```
 
 The stylesheet can itself import another listed file.
@@ -45,11 +45,11 @@ The stylesheet can itself import another listed file.
 }
 ```
 
-With `css("./src/vendor/widgets.css")` among the sources, the `@import` becomes the rules of `widgets.css` that your files use. List both files and the plugin trims each once, keeping `.page` only if your files use it or `keep` names it.
+With `css("./src/vendor/widgets.css")` among the stylesheets, the `@import` becomes the rules of `widgets.css` that your files use. List both files and the plugin trims each once, keeping `.page` only if your files use it or `keep` names it.
 
 ### A framework that names plugins
 
-Next.js and Angular take a PostCSS plugin by its name, with options they read from JSON or pass on as given, so a configuration holding sources cannot be written there. Name the plugin with empty options, and it loads the [config file](configuration.md#the-config-file) the command reads, from the working directory, when it first runs:
+Next.js and Angular take a PostCSS plugin by its name, with options they read from JSON or pass on as given, so a configuration holding presets or `css(file)` cannot be written there. Name the plugin with empty options, and it loads the [config file](configuration.md#the-config-file) the command reads, from the working directory, when it first runs:
 
 ```js
 // postcss.config.mjs, in Next.js
@@ -62,12 +62,12 @@ export default {
 
 ### A Sass, Less, or Stylus stylesheet
 
-A build that compiles Sass, Less, or Stylus runs PostCSS on the compiled CSS and names the source file as the one processed, as webpack's `postcss-loader`, Next.js, and Angular do. Turbopack, Next.js's default bundler, names it with `.css` added for good measure, as `app/globals.scss.css`, and the plugin takes that name as the Sass file's. List that file, and the plugin trims its compiled CSS in place, as it trims a listed `.css` file:
+A build that compiles Sass, Less, or Stylus runs PostCSS on the compiled CSS and names the source file as the one processed, as webpack's `postcss-loader`, Next.js, and Angular do. Turbopack, Next.js's default bundler, names it with `.css` added for good measure, such as `app/globals.scss.css`, and the plugin takes that name as the Sass file's. List that file, and the plugin trims its compiled CSS in place, as it trims a listed `.css` file:
 
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/styles.scss"],
+  stylesheets: ["./src/styles.scss"],
 };
 ```
 
@@ -75,8 +75,8 @@ Its classes are read from the CSS each run hands over, never from the Sass. So a
 
 ## Which imports it replaces
 
-- **A package's import** by its exact name: `@import "@codenhub/styles";` is replaced, `@import "@codenhub/styles/tw";` is not, unless the source lists it too. Both `@import "…"` and `@import url("…")` count, and so do webpack's `~`, as `@import "~@codenhub/styles"`, Parcel's `npm:`, as `@import "npm:@codenhub/styles"`, and Sass's `pkg:`, as `@import "pkg:@codenhub/styles"`.
-- **A stylesheet's import** by the file it reaches from the importing stylesheet, however it spells it. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` in `sources`, each of these is replaced:
+- **A package's import** by its exact name: `@import "@codenhub/styles";` is replaced, `@import "@codenhub/styles/tw";` is not, unless the source lists it too. Both `@import "…"` and `@import url("…")` count, and so do webpack's `~`, such as `@import "~@codenhub/styles"`, Parcel's `npm:`, such as `@import "npm:@codenhub/styles"`, and Sass's `pkg:`, such as `@import "pkg:@codenhub/styles"`.
+- **A stylesheet's import** by the file it reaches from the importing stylesheet, however it spells it. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` in `stylesheets`, each of these is replaced:
 
   ```css
   @import "bootstrap/dist/css/bootstrap.css";
@@ -87,27 +87,27 @@ Its classes are read from the CSS each run hands over, never from the Sass. So a
   @import "bootstrap"; /* the package's own stylesheet */
   ```
 
-  A package is found as Node.js finds it, in the nearest `node_modules` above the importing stylesheet, and through a pnpm link too. Its name alone reaches the file its `exports` give under the `style` condition, else its `style` field, as `postcss-import` and webpack's `css-loader` read it. A relative or absolute path, as `./vendor/widgets.css` or `../vendor/widgets`, reaches its file the same way, with `.css` added when the path has no such file. Another file is left alone, even one named `widgets.css` elsewhere, or `bootstrap.min.css` beside the listed `bootstrap.css`.
+  A package is found as Node.js finds it, in the nearest `node_modules` above the importing stylesheet, and through a pnpm link too. Its name alone reaches the file its `exports` give under the `style` condition, else its `style` field, as `postcss-import` and webpack's `css-loader` read it. A relative or absolute path, such as `./vendor/widgets.css` or `../vendor/widgets`, reaches its file the same way, with `.css` added when the path has no such file. Another file is left alone, even one named `widgets.css` elsewhere, or `bootstrap.min.css` beside the listed `bootstrap.css`.
 
-- **From Sass, list the Sass file, or import plain CSS.** Sass compiles in a stylesheet it loads by `@use`, `@forward`, or an `@import` without `.css` before PostCSS runs, a Sass `pkg:` URL such as `@use "pkg:bootstrap/dist/css/bootstrap"` included, so there is no import left to replace: with only `bootstrap.css` listed, the whole stylesheet ships without a warning. List your own Sass file instead, as `css("./src/styles.scss")`, and the plugin trims everything compiled into it, Bootstrap's rules with yours, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) describes. To keep listing `bootstrap.css`, write an `@import` with `.css`, which Sass leaves as written for the plugin: `@import "bootstrap/dist/css/bootstrap.css"`, or `@import "pkg:bootstrap/dist/css/bootstrap.css"`, which reaches the file Sass's package importer would.
+- **From Sass, list the Sass file, or import plain CSS.** Sass compiles in a stylesheet it loads by `@use`, `@forward`, or an `@import` without `.css` before PostCSS runs, a Sass `pkg:` URL such as `@use "pkg:bootstrap/dist/css/bootstrap"` included, so there is no import left to replace: with only `bootstrap.css` listed, the whole stylesheet ships without a warning. List your own Sass file instead, such as `css("./src/styles.scss")`, and the plugin trims everything compiled into it, Bootstrap's rules with yours, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) describes. To keep listing `bootstrap.css`, write an `@import` with `.css`, which Sass leaves as written for the plugin: `@import "bootstrap/dist/css/bootstrap.css"`, or `@import "pkg:bootstrap/dist/css/bootstrap.css"`, which reaches the file Sass's package importer would.
 
-An import of a listed stylesheet may carry conditions, and the trimmed rules land inside the blocks they name, as a browser applies them to the file it imports. `@import "./vendor/widgets.css" layer(vendor) print;` becomes `@media print { @layer vendor { … } }`: `@media` outermost, then `@supports`, then `@layer`, nested the way `postcss-import` nests them. A layer the stylesheet declares lands inside `vendor`, as `vendor.base`, which is what your browser does with the native import too.
+An import of a listed stylesheet may carry conditions, and the trimmed rules land inside the blocks they name, as a browser applies them to the file it imports. `@import "./vendor/widgets.css" layer(vendor) print;` becomes `@media print { @layer vendor { … } }`: `@media` outermost, then `@supports`, then `@layer`, nested the way `postcss-import` nests them. A layer the stylesheet declares lands inside `vendor`, such as `vendor.base`, which is what your browser does with the native import too.
 
 The trimmed rules keep their relative `@import` and `url()` paths reaching the same files, rewritten from the importing stylesheet's folder. That needs PostCSS to know which file it is processing, which every bundler tells it; with the PostCSS API, pass `from`.
 
 When you enable source maps in PostCSS, for example with `map: { inline: false }` in `process()`, rules and declarations from `css("./src/widgets.css")` point to their original lines and columns in `src/widgets.css`. A rule produced by `@compose` points to the rule that asked for it. PostCSS controls whether the map includes the original stylesheet. Sources that generate CSS from code have no original stylesheet to map.
 
-Unlike [the command](command.md) and the [Vite plugin](vite.md), this plugin does not say how much of each stylesheet it kept: PostCSS gives a plugin only warnings to speak through, which tools such as Next.js show as problems to fix, and a smaller stylesheet is not a problem. To see the figures, run the command with the same config. It reads only the files you name and needs a file to write, so name the files your markup lives in and an output outside the project's files:
+Unlike [the command](command.md) and the [Vite plugin](vite.md), this plugin does not say how much of each stylesheet it kept: PostCSS gives a plugin only warnings to speak through, which tools such as Next.js show as problems to fix, and a smaller stylesheet is not a problem. To see the figures, run the command with the same config. It reads the project as the plugin does, and needs a file to write, so name one outside the project's files:
 
 ```sh
-npx frisket build -c "src/**/*.{html,js,jsx,ts,tsx}" -o node_modules/.cache/frisket/figures.css
+npx frisket build -o node_modules/.cache/frisket/figures.css
 ```
 
-The command minifies with Lightning CSS when it is installed, so its figures are the minified sizes, close to what your build ships rather than equal to it.
+Its kept line measures each stylesheet as its file lays it out, before anything is minified, so the figures run larger than what your build ships once its minifier has run.
 
-A source with a stylesheet of its own, such as `@codenhub/icons`, has its CSS appended to the end of each stylesheet that imports the import it follows, `@codenhub/icons` there. Import it from one stylesheet, and its CSS arrives once.
+A preset with a stylesheet of its own, such as `@codenhub/icons`, has its CSS appended to the end of each stylesheet that imports the import it follows, `@codenhub/icons` there. Import it from one stylesheet, and its CSS arrives once.
 
-An unlisted stylesheet that imports nothing any source replaces or follows needs no project scan. Your global stylesheet can be trimmed while a component's CSS module stays whole; list the module too, and it keeps the classes the files that import it read, as [CSS modules](configuration.md#css-modules) explains.
+An unlisted stylesheet that imports nothing a preset or listed stylesheet replaces or follows needs no project scan. Your global stylesheet can be trimmed while a component's CSS module stays whole; list the module too, and it keeps the classes the files that import it read, as [CSS modules](configuration.md#css-modules) explains.
 
 ## The import-order rules
 
@@ -126,7 +126,7 @@ frisket/postcss: @import "./theme.css" follows @import "@codenhub/styles", which
 
 Move the other import above the replaced one. For `@codenhub/styles` and `@codenhub/icons` that changes nothing: their rules sit in cascade layers, so their place in the file does not change which rule wins. Two replaced imports may follow each other, and any import may come before them.
 
-This catches the import a source follows too, since it stays an `@import`. A project with both packages imports `@codenhub/icons` first:
+This catches the import a preset follows too, since it stays an `@import`. A project with both packages imports `@codenhub/icons` first:
 
 ```css
 @import "@codenhub/icons";
@@ -163,7 +163,7 @@ Each error points at the import's line, as PostCSS reports a syntax error.
 
 The plugin reads every file under the working directory, by the rules in [Finding classes](finding-classes.md#the-plugins), and the files `content` names, each entry read relative to the working directory. Run your build from the project root: the working directory is the project as far as the plugin knows.
 
-On every run, and for every stylesheet the plugin changes, it lists the project's files again, but reads only the ones that changed since it last read them, by their size and modification time, and the files created since. A file changed in the two seconds before the plugin read it is read once more on the next run, since a filesystem's clock may not show a second edit that quick. When a `css(file)` stylesheet changes the classes it defines, the plugin reads every file again, since they decide which words are classes; a change that leaves them as they were, as a new color, reads no file again.
+On every run, and for every stylesheet the plugin changes, it lists the project's files again, but reads only the ones that changed since it last read them, by their size and modification time, and the files created since. A file changed in the two seconds before the plugin read it is read once more on the next run, since a filesystem's clock may not show a second edit that quick. When a `css(file)` stylesheet changes the classes it defines, the plugin looks for them in the words it already read from each file, so it reads no file again but a stylesheet of the project that uses `@compose`.
 
 It has no build output folder to leave out, as Vite's plugin does. If your build output is under the project and not in `.gitignore`, its classes are read and their rules kept. Add it to `.gitignore`.
 
@@ -177,23 +177,23 @@ If a `css(file)` stylesheet ends with [an unclosed block](troubleshooting.md#a-b
 
 ## Errors
 
-The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, a key the configuration does not hold, as `frisket/postcss: the configuration: unknown key "keeps"; did you mean "keep"?`, an entry that is not a source, a source with no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.
+The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, a key the configuration does not hold, such as `frisket/postcss: the configuration: unknown key "keeps"; did you mean "keep"?`, an entry in `presets` that is not a preset, a preset with no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.
 
-The rest stop the processing of the stylesheet:
+The rest stop the processing of the stylesheet. Each names a file or folder with `/` between its folders, on Windows too, such as `src/app.css`:
 
-- with no `config`, no config file in the working directory, as `frisket/postcss: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the sources, or pass frisket({ sources: [...] }).`;
-- with no `config`, a config file that fails a check above, named by the file, as `frisket/postcss: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?`;
-- with no `config`, a config file that exports a list, as `frisket/postcss: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ sources: [...] }).`;
+- with no `config`, no config file in the working directory, such as `frisket/postcss: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the stylesheets, or pass frisket({ stylesheets: [...] }).`;
+- with no `config`, a config file that fails a check above, named by the file, such as `frisket/postcss: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?`;
+- with no `config`, a config file that exports a list, such as `frisket/postcss: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ stylesheets: [...] }).`;
 - the two import-order errors above;
-- a `css(file)` stylesheet that cannot be read, as `frisket/postcss: cannot read ./app/global.scss: ENOENT: …`. The plugin checks each listed file on its first run, a Sass, Less, or Stylus one too, so a typo in `sources` stops the build even when no stylesheet imports the file, as on the other routes. After a failure it checks again on the next run, so creating the file needs no restart. `css(file, { text })` reads no file, so it is not checked. A path that starts with a name rather than `./`, `../` or `/` adds a hint when `node_modules` holds that file, as `frisket/postcss: cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …`, since a package name in `css()` is read as a folder of the project;
+- a `css(file)` stylesheet that cannot be read, such as `frisket/postcss: cannot read ./app/global.scss: ENOENT: …`. The plugin checks each listed file on its first run, a Sass, Less, or Stylus one too, so a typo in `stylesheets` stops the build even when no stylesheet imports the file, as on the other routes. After a failure it checks again on the next run, so creating the file needs no restart. `css(file, { text })` reads no file, so it is not checked. A path that starts with a name rather than `./`, `../` or `/` adds a hint when `node_modules` holds that file, such as `frisket/postcss: cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …`, since a package name in `css()` is read as a folder of the project;
 - `frisket/postcss: cannot write the report /home/me/app/dist/frisket.json: …`, followed by the reason, when `report` names a file it cannot write;
 - `frisket/postcss: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the working directory.`, or a likelier cause, as in [Troubleshooting](troubleshooting.md#a-content-entry-matches-no-file);
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;
-- a `@compose` that cannot be expanded, as `frisket/postcss: src/app.css:4: no source composes "btn"`, which [Composing classes](composing.md#errors) lists;
-- a stylesheet nested past 1,000 levels, as `frisket/postcss: src/app.css:1002: nests more than 1000 levels deep`, which [Troubleshooting](troubleshooting.md#a-stylesheet-nests-too-deep) explains;
-- a nested selector past 1,000,000 characters with its parents written in, as `frisket/postcss: src/app.css:18: a nested selector, with its parents written in, passes 1,000,000 characters`, which [Troubleshooting](troubleshooting.md#a-nested-selector-is-too-long) explains;
-- a source that fails, named in the message.
+- a `@compose` that cannot be expanded, such as `frisket/postcss: src/app.css:4: no source composes "btn"`, which [Composing classes](composing.md#errors) lists;
+- a stylesheet nested past 1,000 levels, such as `frisket/postcss: src/app.css:1001: nests more than 1000 levels deep`, which [Troubleshooting](troubleshooting.md#a-stylesheet-nests-too-deep) explains;
+- with `report`, a removed nested selector past 1,000,000 characters with its parents written in, such as `frisket/postcss: src/app.css: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out`, which [Troubleshooting](troubleshooting.md#a-nested-selector-is-too-long) explains;
+- a preset that fails, named in the message.
 
 ## Next
 
-[Composing classes](composing.md) builds a class of your own from your sources' classes. [Writing a source](writing-a-source.md) is for an author whose package should take part in a build.
+[Composing classes](composing.md) builds a class of your own from the classes your presets and stylesheets write. [Writing a preset](writing-a-preset.md) is for an author whose package should take part in a build.

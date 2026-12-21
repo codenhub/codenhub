@@ -21,7 +21,7 @@ List your stylesheet in `frisket.config.mjs`, at the project root:
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/widgets.css"],
+  stylesheets: ["./src/widgets.css"],
 };
 ```
 
@@ -38,7 +38,7 @@ export default {
 };
 ```
 
-Import the stylesheet directly from your JavaScript. To trim the template's `src/index.css` too, add `css("./src/index.css")` to `sources` and keep its usual import.
+Import the stylesheet directly from your JavaScript. To trim the template's `src/index.css` too, add `css("./src/index.css")` to `stylesheets` and keep its usual import.
 
 ```js
 // src/index.js

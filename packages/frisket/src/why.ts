@@ -7,12 +7,13 @@ import path from "node:path";
 import { readFiles } from "@codenhub/file-scanner";
 
 import { addBuilt, type Built, keepName } from "./built.ts";
-import { NOTHING, type Shown, shownByKeep } from "./claims.ts";
-import { findClasses } from "./classes.ts";
+import { type Candidates, NO_CANDIDATES, type Shown, shownByKeep } from "./claims.ts";
+import { findClasses, findTokenClasses } from "./classes.ts";
 import { camelCaseOf, type ModuleReads } from "./modules.ts";
-import { type LanguageTable, type Reading, readBuiltIn, readWith } from "./readers.ts";
+import { type LanguageTable, type Reading, readBuiltIn } from "./readers.ts";
 import type { DroppedSelector } from "./report.ts";
 import {
+  ALWAYS,
   type ClassSet,
   classSelector,
   type Found,
@@ -21,6 +22,7 @@ import {
   missingFrom,
   namesIn,
   type SelectorName,
+  SET_BY_BROWSER,
   unescapeIdent,
 } from "./tree.ts";
 
@@ -31,9 +33,6 @@ export type Query =
 
 const ELEMENT = /^[a-z][\w-]*$/i;
 const ATTRIBUTE = /^\[\s*([a-z_][\w:.-]*)\s*\]$/i;
-// The elements every page holds, and the attribute the browser sets, as `tree.ts` treats them.
-const ALWAYS = new Set(["html", "body"]);
-const SET_BY_BROWSER = new Set(["open"]);
 // How many files a name's line lists before it counts the rest.
 const FILES_SHOWN = 3;
 
@@ -123,24 +122,23 @@ export interface FileShown {
 }
 
 /**
- * Whether `text` shows `query`'s class where `shown`, what the scan found in it, does not hold it
- * because no source claims it. Only the queried class is added to what counts, so the file's
- * other words split as they did in the scan.
+ * Whether a file shows `query`'s class, which no source claims, so the scan did not count it.
+ * `candidates` is what the scan read in the file, and `shown` what it found there once the sources
+ * claimed those words. Only the queried class is added to what counts, so the file's other words
+ * split as they did in the scan.
  */
-export async function showsUnclaimed(
-  query: Query,
-  file: string,
-  text: string,
-  shown: Shown,
-  languages: LanguageTable,
-): Promise<boolean> {
-  if (query.kind !== "name" || query.name.role !== "class" || shown === NOTHING) {
+export function showsUnclaimed(query: Query, candidates: Candidates, shown: Shown): boolean {
+  if (query.kind !== "name" || query.name.role !== "class" || candidates === NO_CANDIDATES) {
     return false;
   }
 
   const { name } = query.name;
+  const known: ClassSet = { has: (word) => word === name || shown.classes.has(word) };
 
-  return !shown.classes.has(name) && showsIn(await readWith(languages, file, text), query.name, shown.classes);
+  return (
+    !shown.classes.has(name) &&
+    [...candidates.tokens].some((token) => [...findTokenClasses(token, known)].includes(name))
+  );
 }
 
 // Whether `reading` shows `name` in its role, a class counting when it is `name` or among `classes`.
@@ -184,6 +182,8 @@ export interface Evidence {
   readonly found: Found;
   /** The names of the sources that claim a class. */
   readonly claimants: (name: string) => readonly string[];
+  /** What each source that claims a class says it does, as `kit: margin-top 1rem`. */
+  readonly descriptions?: (name: string) => readonly string[];
   readonly sources: readonly SourceOutcome[];
 }
 
@@ -332,7 +332,10 @@ class Where {
       const claimants = this.#evidence.claimants(name.name);
 
       if (claimants.length > 0) {
-        lines.push(`Claimed by ${claimants.join(", ")}`);
+        lines.push(
+          `Claimed by ${claimants.join(", ")}`,
+          ...(this.#evidence.descriptions?.(name.name) ?? []).map((line) => `  ${line}`),
+        );
       }
     }
 
@@ -418,7 +421,7 @@ class Where {
       .filter(([prefix]) => name.length > prefix.length && name.startsWith(prefix))
       .toSorted(([a], [b]) => b.length - a.length)
       .map(([prefix, files]) => {
-        const named = [...files]
+        const named = [...files.keys()]
           .map((file) =>
             path.relative(this.#evidence.cwd, path.resolve(this.#evidence.cwd, file)).replaceAll("\\", "/"),
           )

@@ -5,6 +5,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { readTextSync } from "./read.ts";
+
 /** How entries are resolved and read. */
 export interface ScanOptions {
   /** The folder relative entries are read from. Defaults to the working directory. */
@@ -134,43 +136,15 @@ function* readEach(files: readonly string[], failOnUnreadable: boolean): Generat
     let text: string;
 
     try {
-      text = decode(fs.readFileSync(file));
+      text = readTextSync(file);
     } catch (error) {
       if (failOnUnreadable) {
-        throw namingFile(error, file);
+        throw error;
       }
       continue;
     }
     yield text;
   }
-}
-
-/* A file is UTF-8 unless it starts with a UTF-16 byte order mark, which
-   Windows PowerShell 5.1 writes for `"card" > safelist.txt`: read as UTF-8,
-   every other byte of that is a NUL, and no word in it is found. The mark is
-   dropped, as UTF-8's is. Without one, a file is UTF-8. */
-function decode(bytes: Buffer): string {
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
-    return bytes.toString("utf16le", 2);
-  }
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
-    // Node.js has no UTF-16 BE decoder, so the pairs are swapped to LE; an odd last byte is dropped, as LE drops it.
-    const body = Buffer.from(bytes.subarray(2, bytes.length - (bytes.length % 2)));
-
-    return body.swap16().toString("utf16le");
-  }
-
-  return bytes.toString("utf8", bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0);
-}
-
-/* Node.js names the path in a system error, such as ENOENT or EACCES, but not
-   in the one for a file too long for a string, which would leave a reader of a
-   broad glob unable to tell which file to leave out. */
-function namingFile(error: unknown, file: string): unknown {
-  if (!(error instanceof Error) || error.message.includes(file)) {
-    return error;
-  }
-  return new Error(`${file}: ${error.message}`, { cause: error });
 }
 
 function resolveEntry(
@@ -194,10 +168,11 @@ function resolveEntry(
       return [];
     }
 
-    matches = fs
-      .globSync(entry, { cwd, exclude: skipNodeModules ? isNodeModules : undefined })
-      .map((match) => path.resolve(cwd, match))
-      .filter(isFileOrUnknown);
+    matches = filesAmong(
+      fs
+        .globSync(entry, { cwd, exclude: skipNodeModules ? isNodeModules : undefined })
+        .map((match) => path.resolve(cwd, match)),
+    );
   } catch (error) {
     // Without strict resolution, a path that cannot be read or a pattern the platform rejects names no file.
     if (isStrict) {
@@ -230,18 +205,14 @@ function assertListable(entry: string, cwd: string, matches: readonly string[], 
   const listed = new Set(matches.map((match) => path.dirname(match)));
 
   for (let index = first; index < segments.length - 1 || segments[index] === "**"; index += 1) {
-    const prefix = segments.slice(0, index + 1).join("/");
-    // Folders only: a `**` matches every file below it too, and opening each of them made the check about three times slower.
-    const matched = fs.globSync(prefix, {
-      cwd,
-      withFileTypes: true,
-      exclude: skipNodeModules ? isNodeModules : undefined,
-    });
+    /* Folders only, as the trailing `/` matches: a `**` matches every file
+       below it too, and opening each of them made the check about three times
+       slower. Asking for each match's type instead took three times as long as
+       the glob of the entry, and kept in a `node_modules` a `*` matched. */
+    const prefix = `${segments.slice(0, index + 1).join("/")}/`;
 
-    for (const match of matched) {
-      if (match.isDirectory()) {
-        folders.add(path.resolve(cwd, match.parentPath, match.name));
-      }
+    for (const match of fs.globSync(prefix, { cwd, exclude: skipNodeModules ? isNodeModules : undefined })) {
+      folders.add(path.resolve(cwd, match));
     }
   }
 
@@ -313,9 +284,58 @@ function reasonUnmatched(entry: string, cwd: string, skipNodeModules: boolean): 
     : undefined;
 }
 
-// Called for each folder the walk would enter too, so it never descends into one. With `withFileTypes`, it is given a `Dirent`.
-function isNodeModules(match: string | fs.Dirent): boolean {
-  return (typeof match === "string" ? path.basename(match) : match.name) === "node_modules";
+// Called for each folder the walk would enter too, so it never descends into one.
+function isNodeModules(match: string): boolean {
+  return path.basename(match) === "node_modules";
+}
+
+/* The matches that are files. A folder holding at least `LISTED` of them is
+   listed once, and the type it gives each settles all but a link, rather than
+   checking each match: for 2,000 files in one folder, 4 ms instead of 28, as
+   long as the glob took. A folder holding fewer is not, since listing a folder
+   of many files for one match costs more than checking it. */
+function filesAmong(matches: readonly string[]): string[] {
+  const counts = new Map<string, number>();
+
+  for (const match of matches) {
+    const folder = path.dirname(match);
+
+    counts.set(folder, (counts.get(folder) ?? 0) + 1);
+  }
+
+  const listings = new Map<string, Map<string, fs.Dirent>>();
+
+  return matches.filter((match) => {
+    const folder = path.dirname(match);
+
+    if (counts.get(folder)! < LISTED) {
+      return isFileOrUnknown(match);
+    }
+
+    let listing = listings.get(folder);
+
+    if (listing === undefined) {
+      listing = listingOf(folder);
+      listings.set(folder, listing);
+    }
+
+    // A name the listing lacks, as one it spells otherwise, is checked on its own.
+    const listed = listing.get(path.basename(match));
+
+    return listed?.isFile() === true || (listed?.isDirectory() !== true && isFileOrUnknown(match));
+  });
+}
+
+// Measured on a project's sources: from 8 matches a folder, listing it cost no more than checking each.
+const LISTED = 8;
+
+// A folder that cannot be listed gives no types, so each match in it is checked on its own.
+function listingOf(folder: string): Map<string, fs.Dirent> {
+  try {
+    return new Map(fs.readdirSync(folder, { withFileTypes: true }).map((entry) => [entry.name, entry]));
+  } catch {
+    return new Map();
+  }
 }
 
 /* A link is followed, so a linked file is read and a linked folder is not, and
@@ -329,7 +349,8 @@ function isFileOrUnknown(file: string): boolean {
   }
 }
 
-export { isBinary, waitUntilWritten } from "./read.ts";
+export { isBinary, readText, readTextSync, waitUntilWritten } from "./read.ts";
+export type { ReadTextOptions } from "./read.ts";
 export { splitWords } from "./words.ts";
 export { ignoreFilesAbove, isInside, isWalked, UnreadablePathError, walkProject } from "./walk.ts";
 export type { WalkOptions } from "./walk.ts";

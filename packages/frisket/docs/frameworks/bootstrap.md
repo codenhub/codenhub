@@ -13,7 +13,7 @@ Bootstrap's scripts add a class or an attribute for every state a component pass
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
+  stylesheets: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
   content: ["templates/**/*.html"],
   output: "static/app.css",
   keep: [
@@ -46,7 +46,7 @@ export default {
 };
 ```
 
-With a plugin, `sources` names the file your code imports, and only that one. Bootstrap ships its stylesheet both as `bootstrap.css` and as the minified `bootstrap.min.css`. List `bootstrap.css` and import `bootstrap.min.css`, and the plugin leaves that import alone, so the whole minified file ships; the [Vite plugin](../vite.md#when-no-import-reaches-a-listed-stylesheet) also warns that no import reached `bootstrap.css`. Import the file you list, as `import "bootstrap/dist/css/bootstrap.css"`, and let your bundler minify it.
+With a plugin, `stylesheets` names the file your code imports, and only that one. Bootstrap ships its stylesheet both as `bootstrap.css` and as the minified `bootstrap.min.css`. List `bootstrap.css` and import `bootstrap.min.css`, and the plugin leaves that import alone, so the whole minified file ships; the [Vite plugin](../vite.md#when-no-import-reaches-a-listed-stylesheet) also warns that no import reached `bootstrap.css`. Import the file you list, such as `import "bootstrap/dist/css/bootstrap.css"`, and let your bundler minify it.
 
 The list is the same on every route: the command, as here, the [Vite plugin](../vite.md), and the [PostCSS plugin](../postcss.md). An entry keeps a rule only when the page already uses everything else the rule needs, so `.show` keeps `.dropdown-menu.show` on a page with a dropdown, and nothing of the carousel on a page without one.
 
@@ -76,19 +76,30 @@ The dropdown, navbar dropdown, modal, collapse, tooltip, popover, offcanvas, toa
 
 Two names the scripts add are left out, because no rule of `bootstrap.css` 5.3.9 uses them: `.modal-open`, which the modal script still sets on `<body>` but no rule styles, and `.hide`, which the toast script still sets for old stylesheets. `.dropdown-menu-end` is left out too: `bootstrap.css` styles it, but the script only reads it from your markup, where `frisket` already finds it.
 
-On that page, the list kept about 11 KB more: `bootstrap.css` is 280,620 bytes, and the trimmed copy, not minified, 25,319 bytes without the list and 36,011 bytes with it.
+The list keeps about 9 KB more. On the page of frisket's [breakage benchmark](../comparison.md), which has each of those components, `bootstrap.css` is 280,620 bytes, and the trimmed copy, not minified, 20,030 bytes without the list and 29,238 bytes with it. Without the list, 36 selectors that match the page once a component opens are lost.
 
 ## Your own scripts
 
-The list covers what Bootstrap's scripts add. A script of your own adds its own names, as the form validation example in Bootstrap's documentation adds `.was-validated`, or a color mode switcher sets `data-bs-theme` on `<html>`. When `content` lists that script, the string `"was-validated"` in it is enough. When it does not, as a script served from a CDN, add the name, as `".was-validated"` or `"[data-bs-theme]"`, to `keep`.
+The list covers what Bootstrap's scripts add. A script of your own adds its own names, as the form validation example in Bootstrap's documentation adds `.was-validated`, or a color mode switcher sets `data-bs-theme` on `<html>`. When `content` lists that script, the string `"was-validated"` in it is enough. When it does not, as a script served from a CDN, add the name, such as `".was-validated"` or `"[data-bs-theme]"`, to `keep`.
 
 ## Reading the bundle instead
 
-Reading the bundle looks like a shortcut, and very nearly is. `content` can name Bootstrap's own script, as `"node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"`, so that every name written in it as a string shows. On the same page, that kept every component working but two: a tooltip's arrow pointed the wrong way and a navbar dropdown lost its gap, since the script builds `bs-tooltip-auto` and `data-bs-popper` from parts at runtime. It also kept more, 39,802 bytes, since every class name a string in the bundle holds counts, for components your pages never use. The list is the smaller and the complete choice.
+Reading the bundle looks like a shortcut, and very nearly is. `content` can name Bootstrap's own script, such as `"node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"`, so that every name written in it as a string shows. It misses three, which the script builds from parts at runtime: `bs-tooltip-auto` and `bs-popover-auto`, from `` `bs-${this.constructor.NAME}-auto` ``, and `data-bs-popper`, from `` `data-bs-${key}` ``. So a tooltip's arrow and a popover's arrow point the wrong way, and a dropdown in a navbar loses its gap below the toggle. `bootstrap.bundle.js`, and `bootstrap.min.js` without Popper, miss the same three.
+
+It also keeps more, since every class name a string in the script holds counts, for components your pages never use. On the benchmark's page, the trimmed `bootstrap.css`, not minified:
+
+| `content` and `keep`                                                                                        | Size         | Selectors lost |
+| ----------------------------------------------------------------------------------------------------------- | ------------ | -------------- |
+| The templates, no `keep`                                                                                    | 20,030 bytes | 36             |
+| The templates, and the list                                                                                 | 29,238 bytes | 0              |
+| The templates and `bootstrap.bundle.min.js`, no `keep`                                                      | 32,155 bytes | 6              |
+| The templates and `bootstrap.bundle.min.js`, and `.bs-tooltip-auto`, `.bs-popover-auto`, `[data-bs-popper]` | 37,732 bytes | 0              |
+
+With the three names it misses in `keep`, the script keeps 8,494 bytes more than the list, 29% more, and alone it still loses the six selectors of the arrows and the gap. The list is the smaller and the complete choice. The figures are frisket 0.8 with Bootstrap 5.3.9, measured by the benchmark against the page's open, opening, and closed states, not in a browser.
 
 ## Component libraries
 
-A React, Vue, or Angular library that wraps Bootstrap writes its class names inside its own code, in `node_modules`. react-bootstrap's `<Button variant="primary">` renders `<button class="btn btn-primary">`, but your file holds neither name: the library builds them from the string `"btn"` and your `variant`, as `` `${prefix}-${variant}` ``. `frisket` reads no file in `node_modules` unless `content` names it, so all it finds is the word `primary`, which no rule of `bootstrap.css` uses, and it drops `.btn` and `.btn-primary`. No warning says so, because the code that builds the names is in a file it never read. reactstrap's `<Button color="primary">`, ng-bootstrap's `<ngb-alert type="success">`, and bootstrap-vue-next's `<BButton variant="primary">` build their classes the same way.
+A React, Vue, or Angular library that wraps Bootstrap writes its class names inside its own code, in `node_modules`. react-bootstrap's `<Button variant="primary">` renders `<button class="btn btn-primary">`, but your file holds neither name: the library builds them from the string `"btn"` and your `variant`, such as `` `${prefix}-${variant}` ``. `frisket` reads no file in `node_modules` unless `content` names it, so all it finds is the word `primary`, which no rule of `bootstrap.css` uses, and it drops `.btn` and `.btn-primary`. No warning says so, because the code that builds the names is in a file it never read. reactstrap's `<Button color="primary">`, ng-bootstrap's `<ngb-alert type="success">`, and bootstrap-vue-next's `<BButton variant="primary">` build their classes the same way.
 
 Name in `keep` each class the library writes for you, with braces for the variants and sizes your pages use:
 
@@ -96,7 +107,7 @@ Name in `keep` each class the library writes for you, with braces for the varian
 keep: [".btn", ".btn-{primary,secondary,outline-primary}", ".btn-{sm,lg}"],
 ```
 
-A name the library writes whole, as react-bootstrap's `"btn"` and `"card-body"`, also shows when `content` names the library's file for that component, as `"node_modules/react-bootstrap/esm/{Button,CardBody}.js"`; a wildcard enters `node_modules` only when the entry names that folder, as this one does. A name the library puts together at runtime, as `btn-primary`, never shows that way, so `keep` still names those. Name only the files of the components you use. On a page with one react-bootstrap 2.10.10 button, `"node_modules/react-bootstrap/esm/*.js"` kept 70,207 bytes of `bootstrap.css`, minified, against 9,210 with the `keep` list above, since every component's own classes count; it printed eight warnings about components the page never uses, and it still dropped `.btn-primary`.
+A name the library writes whole, as react-bootstrap's `"btn"` and `"card-body"`, also shows when `content` names the library's file for that component, such as `"node_modules/react-bootstrap/esm/{Button,CardBody}.js"`; a wildcard enters `node_modules` only when the entry names that folder, as this one does. A name the library puts together at runtime, such as `btn-primary`, never shows that way, so `keep` still names those. Name only the files of the components you use. On a page with one react-bootstrap 2.10.10 button, `"node_modules/react-bootstrap/esm/*.js"` kept 70,207 bytes of `bootstrap.css`, minified, against 9,210 with the `keep` list above, since every component's own classes count; it printed eight warnings about components the page never uses, and it still dropped `.btn-primary`.
 
 ## Bootstrap's Sass
 
@@ -105,7 +116,7 @@ A project that compiles Bootstrap from its Sass, to set its variables, lists its
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./src/styles.scss"],
+  stylesheets: ["./src/styles.scss"],
   keep: [".show", ".showing" /* and the rest of the list above */],
 };
 ```

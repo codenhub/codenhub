@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { rebase } from "./rebase.ts";
+import { growth, MAX_GROWTH } from "./test-utils.ts";
 
 const from = path.resolve("project/src/vendor/widgets.css");
 const to = path.resolve("project/cache/frisket/0-0-widgets.css");
@@ -68,28 +69,37 @@ describe("rebase", () => {
     expect(rebase(`.a{color:red}\n/*# sourceMappingURL=bootstrap.css.map */`, from, to)).toBe(`.a{color:red}\n`);
   });
 
-  it("reads a url() past a long run of whitespace in linear time", () => {
+  it("reads a url() past a long run of whitespace in linear time", async () => {
     for (const space of [" ", "\t", "\n"]) {
-      const spaces = space.repeat(200_000);
-      const start = performance.now();
-      const rebased = rebase(`.a{background:url(${spaces}badge.svg${spaces})}.b{background:url(${spaces}x}`, from, to);
+      // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
+      const grown = await growth((scale) => {
+        const spaces = space.repeat(12_500 * scale);
+        const rebased = rebase(
+          `.a{background:url(${spaces}badge.svg${spaces})}.b{background:url(${spaces}x}`,
+          from,
+          to,
+        );
 
-      expect(performance.now() - start).toBeLessThan(1000);
-      expect(rebased).toBe(`.a{background:url(../../src/vendor/badge.svg)}.b{background:url(${spaces}x}`);
+        expect(rebased).toBe(`.a{background:url(../../src/vendor/badge.svg)}.b{background:url(${spaces}x}`);
+      });
+
+      expect(grown).toBeLessThan(MAX_GROWTH);
     }
-  }, 10_000);
+  }, 30_000);
 
-  it("reads composes repeated without a semicolon in linear time", () => {
-    const unread = `.a{${"composes:b from ".repeat(40_000)}}`;
-    const composes = "composes:b ".repeat(40_000);
-    const start = performance.now();
+  it("reads composes repeated without a semicolon in linear time", async () => {
+    const grown = await growth((scale) => {
+      const unread = `.a{${"composes:b from ".repeat(2500 * scale)}}`;
+      const composes = "composes:b ".repeat(2500 * scale);
 
-    expect(rebase(unread, from, to)).toBe(unread);
-    expect(rebase(`.a{${composes}from "./other.module.css"}`, from, to)).toBe(
-      `.a{${composes}from "../../src/vendor/other.module.css"}`,
-    );
-    expect(performance.now() - start).toBeLessThan(1000);
-  }, 10_000);
+      expect(rebase(unread, from, to)).toBe(unread);
+      expect(rebase(`.a{${composes}from "./other.module.css"}`, from, to)).toBe(
+        `.a{${composes}from "../../src/vendor/other.module.css"}`,
+      );
+    });
+
+    expect(grown).toBeLessThan(MAX_GROWTH);
+  }, 30_000);
 
   it("leaves a url( inside a string alone", () => {
     const css = `.a:before{content:"url(./a.png)"}`;
@@ -129,15 +139,17 @@ describe("rebase", () => {
     );
   });
 
-  it("reads image-set( repeated without a closing parenthesis in linear time", () => {
-    const open = "image-set(".repeat(100_000);
-    const start = performance.now();
-    const closed = rebase(`.a{background:${open}"a.png"}`, from, to);
-    const unclosed = rebase(`.a{background:${open}`, from, to);
+  it("reads image-set( repeated without a closing parenthesis in linear time", async () => {
+    const grown = await growth((scale) => {
+      const open = "image-set(".repeat(6250 * scale);
+      const closed = rebase(`.a{background:${open}"a.png"}`, from, to);
+      const unclosed = rebase(`.a{background:${open}`, from, to);
 
-    expect(performance.now() - start).toBeLessThan(1000);
-    // The end alone, so a failure does not print a megabyte.
-    expect(closed.slice(closed.lastIndexOf("("))).toBe(`("../../src/vendor/a.png"}`);
-    expect(unclosed.length).toBe(`.a{background:${open}`.length);
-  }, 10_000);
+      // The end alone, so a failure does not print a megabyte.
+      expect(closed.slice(closed.lastIndexOf("("))).toBe(`("../../src/vendor/a.png"}`);
+      expect(unclosed.length).toBe(`.a{background:${open}`.length);
+    });
+
+    expect(grown).toBeLessThan(MAX_GROWTH);
+  }, 30_000);
 });

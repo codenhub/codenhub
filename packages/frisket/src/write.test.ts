@@ -17,6 +17,13 @@ describe("writeRule", () => {
   it("reads a `$` in the selector or body as text", () => {
     expect(writeRule(".a", "content:'$&'", "$s:hover{$b}")).toBe(".a:hover{content:'$&'}");
   });
+
+  it("reads a `$b` or `$s` in the selector or body as text, in one pass", () => {
+    expect(writeRule(String.raw`.hover\:content-\[\'\$b\'\]`, "content:'$s'", "$s:hover{$b}")).toBe(
+      String.raw`.hover\:content-\[\'\$b\'\]:hover{content:'$s'}`,
+    );
+    expect(writeRule(".$b", "content:'$s'", "$s:hover{$b}")).toBe(".$b:hover{content:'$s'}");
+  });
 });
 
 describe("insertByKey", () => {

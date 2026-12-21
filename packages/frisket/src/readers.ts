@@ -260,8 +260,26 @@ export interface MarkupSyntax {
   readonly scriptBraces: boolean;
   /** The first character of a component tag, whose attributes count but whose name is no element. */
   readonly componentStart: RegExp | undefined;
-  /** The characters its code starts with, so a reader tries no code anywhere else. */
-  readonly firsts: ReadonlySet<string>;
+  /**
+   * For each ASCII code unit, {@link STOP} when a tag, a comment, code, or a script expression
+   * starts with it, so a reader skips the text between, and {@link CODE} when code does.
+   */
+  readonly units: Uint8Array;
+  /** Each character its code starts with, or nothing when it writes none. */
+  readonly codeStarts: RegExp | undefined;
+}
+
+const STOP = 1;
+const CODE = 2;
+
+/* Whether the code unit at `at` in `text` is one `units` marks with `flag`:
+   never past the end, where `charCodeAt` gives `NaN`, or past ASCII. Asked of
+   each character between tags, where a search by a regular expression made an
+   array for each of the many short runs of text a page holds. */
+function isMarked(units: Uint8Array, text: string, at: number, flag: number): boolean {
+  const unit = text.charCodeAt(at);
+
+  return unit < 128 && (units[unit]! & flag) !== 0;
 }
 
 function syntax(
@@ -269,7 +287,32 @@ function syntax(
   scriptBraces: boolean,
   componentStart = scriptBraces ? /^[A-Z]/ : undefined,
 ): MarkupSyntax {
-  return { code, scriptBraces, componentStart, firsts: new Set(code.map((each) => each.first)) };
+  const firsts = new Set(code.map((each) => each.first));
+  const units = new Uint8Array(128);
+  const mark = (character: string, flag: number) => {
+    const unit = character.charCodeAt(0);
+
+    if (character.length !== 1 || unit >= 128) {
+      throw new Error(`a syntax's code starts with "${character}", which is no ASCII character.`);
+    }
+    units[unit]! |= flag;
+  };
+
+  for (const stop of ["<", ...(scriptBraces ? ["{"] : []), ...firsts]) {
+    mark(stop, STOP);
+  }
+  for (const first of firsts) {
+    mark(first, CODE);
+  }
+
+  return { code, scriptBraces, componentStart, units, codeStarts: firsts.size === 0 ? undefined : anyOf([...firsts]) };
+}
+
+// A search for any of `characters`, each one code unit, as a reader compares `text[i]`.
+function anyOf(characters: readonly string[]): RegExp {
+  const units = characters.map((character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+  return new RegExp(`[${units.join("")}]`, "g");
 }
 
 const TEMPLATE = syntax(TEMPLATE_CODE, false);
@@ -564,11 +607,16 @@ type Reads<T = void> = Generator<ScriptRead, T, undefined>;
    ask for, in the order calls would, on a stack of its own, so code nested deep
    reads without deepening the call stack. */
 function runReads<T>(reads: Reads<T>): T {
+  let step: IteratorResult<ScriptRead, unknown> = reads.next();
+
+  // Most tags hold no script, so their read ends at once, with no stack made.
+  if (step.done === true) {
+    return step.value as T;
+  }
+
   const stack: Reads<unknown>[] = [reads];
 
   for (;;) {
-    const step = stack.at(-1)!.next();
-
     if (!step.done) {
       stack.push(readScript(step.value.text, step.value.reading));
     } else if (stack.length === 1) {
@@ -576,6 +624,7 @@ function runReads<T>(reads: Reads<T>): T {
     } else {
       stack.pop();
     }
+    step = stack.at(-1)!.next();
   }
 }
 
@@ -608,7 +657,7 @@ function readMarkdown(text: string, reading: Reading, syntax: MarkupSyntax): voi
 
 // The template code of `syntax` that starts at `at`, if any.
 function codeAt(text: string, at: number, syntax: MarkupSyntax) {
-  if (!syntax.firsts.has(text[at]!)) {
+  if (!isMarked(syntax.units, text, at, CODE)) {
     return undefined;
   }
   for (const code of syntax.code) {
@@ -643,6 +692,13 @@ function readMarkup(text: string, reading: Reading, syntax: MarkupSyntax, script
   }
 
   while (i < text.length) {
+    // Each branch reads from a stop, so the text up to the next is skipped at once.
+    while (i < text.length && !isMarked(syntax.units, text, i, STOP)) {
+      i++;
+    }
+    if (i === text.length) {
+      return;
+    }
     if (text.startsWith("<!--", i)) {
       i = endOf(text, "-->", i + 4);
       continue;
@@ -669,6 +725,45 @@ function readMarkup(text: string, reading: Reading, syntax: MarkupSyntax, script
 // An attribute name as some syntax writes it: HTML's, and Vue's, Svelte's, Alpine's, Astro's, and Angular's bindings and directives.
 const ATTRIBUTE_NAME = /^[\w@:.#*|[\]()-]+$/;
 
+/* The index past the name of the tag at `start`, or `start` when none starts
+   there: a letter and then `\w`, `:`, `.`, or `-`, or for a component, any of
+   them first. Told code unit by code unit, once for each tag. */
+function endOfTagName(text: string, start: number, isComponent: boolean): number {
+  let i = start;
+
+  for (; i < text.length; i++) {
+    const unit = text.charCodeAt(i);
+    const isLetter = (unit >= 97 && unit <= 122) || (unit >= 65 && unit <= 90);
+
+    // `0` to `9`, and `:` after them, `_`, `.`, and `-`.
+    if (
+      !isLetter &&
+      !((i > start || isComponent) && ((unit >= 48 && unit <= 58) || unit === 95 || unit === 46 || unit === 45))
+    ) {
+      break;
+    }
+  }
+
+  return i;
+}
+
+// Whether `char`, one code unit, is what `\s` matches, told at once for the printable ASCII most text holds.
+function isSpace(char: string): boolean {
+  return char === " " || ((char < "!" || char > "~") && char !== "" && /\s/.test(char));
+}
+
+// The index of the first character from `start` that is no space, or `end`, or the end of the text.
+function afterSpaces(text: string, start: number, end: number): number {
+  const last = Math.min(end, text.length);
+  let i = start;
+
+  while (i < last && isSpace(text[i]!)) {
+    i++;
+  }
+
+  return i;
+}
+
 /* Reads the tag at `start`, and a `<script>` or `<style>` element's content
    after it. Returns the index past what it read. Template code stands anywhere
    in a tag and in its values, and is read as words. A name no attribute syntax
@@ -682,28 +777,37 @@ function* readTag(
   lower: () => string,
 ): Reads<number> {
   const isClosing = text[start + 1] === "/";
-  const tag = text.slice(start + (isClosing ? 2 : 1));
-  const component = syntax.componentStart?.test(tag);
-  const name = (component ? /^[\w:.-]+/ : /^[A-Za-z][\w:.-]*/).exec(tag)?.[0];
+  const nameStart = start + (isClosing ? 2 : 1);
+  const component = syntax.componentStart?.test(text[nameStart] ?? "") === true;
+  const nameEnd = endOfTagName(text, nameStart, component);
 
-  if (name === undefined) {
+  if (nameEnd === nameStart) {
     return start + 1;
   }
+
+  const name = text.slice(nameStart, nameEnd);
+  const element = name.toLowerCase();
+
   if (!component) {
-    reading.elements.add(name.toLowerCase());
-    for (const implied of IMPLIED_BY.get(name.toLowerCase()) ?? []) {
-      reading.elements.add(implied);
+    reading.elements.add(element);
+
+    const implied = IMPLIED_BY.get(element);
+
+    if (implied !== undefined) {
+      for (const each of implied) {
+        reading.elements.add(each);
+      }
     }
   }
 
-  let i = start + (isClosing ? 2 : 1) + name.length;
+  let i = nameStart + name.length;
   let type = "";
   const derived = isClosing ? undefined : DERIVED_CLASSES.get(name);
   // The prop's value; `null` when code sets it, so the classes are not known.
   let base: string | null | undefined = derived?.fallback;
 
   while (i < text.length && text[i] !== ">") {
-    if (/[\s/]/.test(text[i]!)) {
+    if (text[i] === "/" || isSpace(text[i]!)) {
       i++;
       continue;
     }
@@ -734,9 +838,13 @@ function* readTag(
     let isCode = false;
 
     i = nameEnd;
-    if (/^\s*=/.test(text.slice(i, i + 64))) {
-      i = text.indexOf("=", i) + 1;
-      while (/\s/.test(text[i] ?? "")) {
+
+    // An `=` after up to 63 spaces, as a value's.
+    const equals = afterSpaces(text, i, i + 64);
+
+    if (equals < i + 64 && text[equals] === "=") {
+      i = equals + 1;
+      while (isSpace(text[i] ?? "")) {
         i++;
       }
 
@@ -759,14 +867,18 @@ function* readTag(
     }
 
     if (ATTRIBUTE_NAME.test(attribute)) {
-      yield* readAttribute(attribute, value, isCode, reading);
+      const script = readAttribute(attribute, value, isCode, reading);
+
+      if (script !== undefined) {
+        yield { text: script, reading };
+      }
     } else {
       readWords(attribute, reading);
       if (value !== undefined) {
         readWords(value, reading);
       }
     }
-    if (attribute.toLowerCase() === "type" && value !== undefined) {
+    if (value !== undefined && attribute.length === 4 && attribute.toLowerCase() === "type") {
       type = value.trim();
     }
     if (derived !== undefined && attribute.replace(/^(?::|v-bind:)/, "") === derived.prop) {
@@ -777,9 +889,6 @@ function* readTag(
   if (derived !== undefined && typeof base === "string") {
     reading.classText.push(derived.ends.map((end) => `${base}-${end}`).join(" "));
   }
-
-  const element = name.toLowerCase();
-
   if (!isClosing && (element === "script" || element === "style") && text[i - 2] !== "/") {
     const close = lower().indexOf(`</${element}`, i);
     const end = close === -1 ? text.length : close;
@@ -802,16 +911,15 @@ function* readTag(
    or template code, and past each parenthesis to the one that closes it, with
    the strings inside, so `@if($a > 1)` is one name. */
 function endOfAttributeName(text: string, start: number, syntax: MarkupSyntax): number {
-  const firsts = syntax.firsts;
   let i = start;
 
   while (i < text.length) {
     const char = text[i]!;
 
-    if (char === " " || char === "=" || char === ">" || char === "/" || /\s/.test(char)) {
+    if (char === "=" || char === ">" || char === "/" || isSpace(char)) {
       break;
     }
-    if (i > start && firsts.has(char) && codeAt(text, i, syntax) !== undefined) {
+    if (i > start && codeAt(text, i, syntax) !== undefined) {
       break;
     }
     if (char === "(") {
@@ -835,7 +943,7 @@ function endOfValue(text: string, start: number, syntax: MarkupSyntax): number {
 
   let i = start;
 
-  while (i < text.length && text[i] !== ">" && !/\s/.test(text[i]!)) {
+  while (i < text.length && text[i] !== ">" && !isSpace(text[i]!)) {
     i = codeAt(text, i, syntax)?.end ?? i + 1;
   }
 
@@ -845,7 +953,7 @@ function endOfValue(text: string, start: number, syntax: MarkupSyntax): number {
 // The index past the quoted text at `start`, stepping over template code inside it.
 function endOfQuoted(text: string, start: number, syntax: MarkupSyntax): number {
   const quote = text[start]!;
-  const firsts = syntax.firsts;
+  const { codeStarts } = syntax;
   let i = start + 1;
 
   for (;;) {
@@ -855,10 +963,22 @@ function endOfQuoted(text: string, start: number, syntax: MarkupSyntax): number 
       return text.length;
     }
 
+    /* Searched in the quoted text alone, so a file of many values is not
+       searched to its end for each, and by a regular expression, which
+       passes a long class value faster than a test of each character. */
+    const inside = text.slice(i, close);
     let code;
 
-    for (let at = i; at < close && code === undefined; at++) {
-      code = firsts.has(text[at]!) ? codeAt(text, at, syntax) : undefined;
+    for (let at = 0; codeStarts !== undefined && code === undefined; at += 1) {
+      codeStarts.lastIndex = at;
+
+      const start = codeStarts.exec(inside);
+
+      if (start === null) {
+        break;
+      }
+      at = start.index;
+      code = codeAt(text, i + at, syntax);
     }
     if (code === undefined) {
       return close + 1;
@@ -871,7 +991,7 @@ function endOfQuoted(text: string, start: number, syntax: MarkupSyntax): number 
 function readCodeIn(value: string, syntax: MarkupSyntax, reading: Reading): void {
   const isBraced = syntax.scriptBraces && value.includes("{");
 
-  if (!isBraced && ![...syntax.firsts].some((first) => value.includes(first))) {
+  if (!isBraced && (syntax.codeStarts === undefined || value.search(syntax.codeStarts) === -1)) {
     return;
   }
 
@@ -920,37 +1040,55 @@ const JSX_ATTRIBUTES = new Map([
   ["htmlFor", "for"],
 ]);
 
-function* readAttribute(attribute: string, value: string | undefined, isCode: boolean, reading: Reading): Reads {
+/* Reads an attribute, and returns its value when it holds script, for the tag
+   to ask for it to be read: a function rather than a reader, since a tag of
+   many attributes made one of each. */
+function readAttribute(
+  attribute: string,
+  value: string | undefined,
+  isCode: boolean,
+  reading: Reading,
+): string | undefined {
   // The attribute a binding sets, as `data-state` for Vue's `:data-state` or Angular's `[attr.data-state]`.
-  const bound = attribute.replace(/^(?::|v-bind:|\[attr\.)|\]$/g, "");
+  const isBound =
+    attribute.startsWith(":") ||
+    attribute.startsWith("v-bind:") ||
+    attribute.startsWith("[attr.") ||
+    attribute.endsWith("]");
+  const bound = isBound ? attribute.replace(/^(?::|v-bind:|\[attr\.)|\]$/g, "") : attribute;
 
   reading.attributes.add(attribute);
   reading.attributes.add(JSX_ATTRIBUTES.get(bound) ?? bound);
 
-  // Svelte's `class:name` and Angular's `[class.name]` name a class themselves.
-  const named = /^(?:class:(?!list$)|\[class\.)([^\]]+)\]?$/.exec(attribute)?.[1];
+  // Svelte's `class:name` and Angular's `[class.name]` name a class themselves; most attributes start otherwise.
+  const named =
+    attribute.startsWith("class:") || attribute.startsWith("[class.")
+      ? /^(?:class:(?!list$)|\[class\.)([^\]]+)\]?$/.exec(attribute)?.[1]
+      : undefined;
 
   if (named !== undefined) {
     reading.classText.push(named);
   }
   if (value === undefined) {
-    return;
+    return undefined;
   }
   if (named === undefined && CLASS_ATTRIBUTE.test(attribute)) {
     if (isCode || CLASS_EXPRESSION.test(attribute)) {
-      yield { text: value, reading };
+      return value;
     } else {
       reading.classText.push(value);
     }
   } else if (!isCode && ALPINE_TRANSITION.test(attribute)) {
     reading.classText.push(value);
   } else if (isCode || named !== undefined || CODE_ATTRIBUTE.test(attribute)) {
-    yield { text: value, reading };
+    return value;
   } else if (attribute.toLowerCase() === "id") {
     readId(value, reading);
   } else if (!NO_CLASSES.has(attribute.toLowerCase()) && !NO_CLASSES_PREFIX.test(attribute)) {
     reading.classText.push(value);
   }
+
+  return undefined;
 }
 
 function readId(value: string, reading: Reading): void {
@@ -961,6 +1099,9 @@ function readId(value: string, reading: Reading): void {
     reading.ids.add(value.trim());
   }
 }
+
+// An identifier, or a keyword, matched where it starts.
+const SCRIPT_WORD = /[\w$]+/y;
 
 function* readScript(text: string, reading: Reading): Reads {
   // The brackets open where `i` stands, so a shorthand key is told from an argument or an array item.
@@ -984,7 +1125,10 @@ function* readScript(text: string, reading: Reading): Reads {
       const end = endOfString(text, i);
 
       readWords(text.slice(i + 1, end - 1), reading);
-      if (/^\s*\+/.test(text.slice(end, end + 64))) {
+
+      const plus = afterSpaces(text, end, end + 64);
+
+      if (plus < end + 64 && text[plus] === "+") {
         // A string the code adds to, as `"btn-" + kind`.
         notePrefix(text.slice(i + 1, end - 1), reading);
       }
@@ -1000,8 +1144,10 @@ function* readScript(text: string, reading: Reading): Reads {
     ) {
       i = yield* readJsx(text, i, reading, jsx);
       previous = ">";
-    } else if (/[A-Za-z_$]/.test(char)) {
-      const word = /^[\w$]+/.exec(text.slice(i))![0];
+    } else if ((char >= "a" && char <= "z") || (char >= "A" && char <= "Z") || char === "_" || char === "$") {
+      SCRIPT_WORD.lastIndex = i;
+
+      const word = SCRIPT_WORD.exec(text)![0];
       const after = text.slice(i + word.length);
 
       if (word === "dataset") {
@@ -1034,7 +1180,7 @@ function* readScript(text: string, reading: Reading): Reads {
       } else if ("})]".includes(char)) {
         open.pop();
       }
-      if (!/\s/.test(char)) {
+      if (!isSpace(char)) {
         previous = char;
       }
       i++;

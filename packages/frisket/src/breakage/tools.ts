@@ -12,7 +12,8 @@ import { type Case, stylesheetOf } from "./measure.ts";
 
 export async function runFrisket(item: Case): Promise<string> {
   const { css: output } = await build(
-    { sources: [css(stylesheetOf(item))], content: [...item.content], keep: [...item.keep] },
+    // Only `content`: the rest of the case holds `pages/`, the answers the run is measured against.
+    { stylesheets: [css(stylesheetOf(item))], content: [...item.content], keep: [...item.keep], scan: false },
     { cwd: item.dir, minify: false },
   );
 

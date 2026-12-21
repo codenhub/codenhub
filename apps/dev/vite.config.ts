@@ -15,7 +15,7 @@ export default defineConfig({
   },
   plugins: [
     // Writes only the icon rules the page's sources name.
-    frisket({ sources: [icons({ defaultPrefix: "lucide", families: [lucide] })] }),
+    frisket({ presets: [icons({ defaultPrefix: "lucide", families: [lucide] })] }),
     // Applies the saved theme before the first paint; the server allows this script by its hash.
     {
       name: "theme-pre-paint",

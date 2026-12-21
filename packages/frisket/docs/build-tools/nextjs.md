@@ -21,7 +21,7 @@ List the global stylesheet in `frisket.config.mjs` at the project root. Put the 
 ```js
 // frisket.config.mjs
 export default {
-  sources: ["./app/globals.css"],
+  stylesheets: ["./app/globals.css"],
 };
 ```
 
@@ -58,7 +58,7 @@ Run `npm run build`. The stylesheet under `.next/static/chunks/` holds the `.wid
 
 ## What to know
 
-**Only list the stylesheets you want trimmed.** A component's CSS module stays whole unless you list it too, as `"./app/**/*.module.css"`; a listed module keeps the classes the files that import it read, as [CSS modules](../configuration.md#css-modules) explains.
+**Only list the stylesheets you want trimmed.** A component's CSS module stays whole unless you list it too, such as `"./app/**/*.module.css"`; a listed module keeps the classes the files that import it read, as [CSS modules](../configuration.md#css-modules) explains.
 
 **A Sass stylesheet is listed by its own path.** With `sass` installed and the layout importing `app/globals.scss`, list `"./app/globals.scss"`, and [the PostCSS plugin](../postcss.md#a-sass-less-or-stylus-stylesheet) trims the CSS Next.js compiles from it, as long as Next.js names the Sass file as the one PostCSS processes. Tried with Next.js 16.5.2 and `sass` 1.109.0, on the same template, with `next build` on Turbopack and with `--webpack`, and with `next dev` on Turbopack, where a class added to a page got its rule back without a restart.
 

@@ -1,12 +1,11 @@
-import { expandParts, hasCompose, markPlain, rulesNaming } from "../compose.ts";
+import { type Expanded, expandParts, hasCompose, rulesNaming } from "../compose.ts";
 import { type ModuleRules, moduleRulesOf } from "../modules.ts";
-import { Edits, Positions } from "../positions.ts";
 import type { LanguageName, Reader } from "../readers.ts";
 import {
   classesOf,
   eachKeepComment,
   type Inside,
-  locate,
+  lineAt,
   type Node,
   type OnDrop,
   parseFile,
@@ -16,7 +15,8 @@ import {
 } from "../tree.ts";
 import type { UnreferencedKind } from "../unreferenced.ts";
 import { conflictError, formOf, variantTable } from "../variants.ts";
-import type { Paths } from "./paths.ts";
+import { type Paths, slashed } from "./paths.ts";
+import type { Preset } from "./preset.ts";
 import { rebase } from "./rebase.ts";
 
 /**
@@ -26,9 +26,9 @@ import { rebase } from "./rebase.ts";
 export type Delivery = { readonly replaces: readonly string[] } | { readonly module: string; readonly after: string };
 
 /**
- * A package's code that writes the CSS for the classes a project names.
- * `frisket` reads the project's files, hands each source the words it claims, and
- * writes what the sources return; it knows nothing about any one package.
+ * What the engine asks for the CSS of the classes a project names: a stylesheet from `css()`, or a
+ * preset compiled (`preset.ts`). `frisket` reads the project's files, hands each source the words
+ * it claims, and writes what the sources return; it knows nothing about any one package.
  */
 export interface Source {
   /** Named in messages, as `@codenhub/icons`. */
@@ -59,17 +59,46 @@ export interface Source {
    * naming both sources.
    */
   readonly variants?: Readonly<Record<string, string>>;
+  /** What the class `name` does, in a few words, which `frisket why` prints. */
+  describe?(name: string): string | undefined;
+  /** Its classes that start with `prefix`, for a "did you mean" hint after a class no source composes. */
+  suggest?(prefix: string): readonly string[];
+}
+
+/** A stylesheet to trim, as `css()` returns it, for `stylesheets`. */
+export interface Stylesheet {
+  /** The file, as `css()` was given it, with `/` between its parts on Windows too. */
+  readonly name: string;
 }
 
 /** What a configuration file exports, and the plugins take. A key it does not declare fails the build, naming the key. */
 export interface Config {
   /**
-   * The inputs, in the order their CSS is written: a stylesheet's path, as `"./vendor/bootstrap.css"`,
-   * which reads as `css("./vendor/bootstrap.css")`, or a package's source.
+   * The stylesheets to trim, in the order their CSS is written after the presets': a path, as
+   * `"./vendor/bootstrap.css"`, which reads as `css("./vendor/bootstrap.css")`, a glob, which lists
+   * each file it matches in path order, or the result of `css(file, { text })`. A package's source
+   * goes in `presets`. With neither listing anything, the command and the plugins trim the
+   * project's own stylesheets.
    */
-  readonly sources: readonly (Source | string)[];
-  /** Files to read for classes, as paths or globs. */
+  readonly stylesheets?: readonly (Stylesheet | string)[];
+  /**
+   * The packages whose CSS is written for the classes found, as `styles()` or `icons()`, in order,
+   * before the stylesheets'. A preset that a listed stylesheet imports is written where the import is.
+   */
+  readonly presets?: readonly Preset[];
+  /**
+   * Files to read for classes, as paths or globs, besides the project's own files, which are read
+   * unless `scan` is `false`. An entry that starts with `!` leaves out the files it matches, the
+   * project's own included.
+   */
   readonly content?: readonly string[];
+  /**
+   * Whether to read the project's own files for classes: every file under the folder the command
+   * or `build()` runs from, or under Vite's root, but what `.gitignore` leaves out, `node_modules`,
+   * and binary files. `false` reads only the files `content` names, which must then name some.
+   * `frisket/browser` refuses it, since it reads only the files it is given. Defaults to `true`.
+   */
+  readonly scan?: boolean;
   /**
    * What to treat as found though no file shows it, each entry one element, class, id, or
    * attribute name written as in a selector: `"table"`, `".prose"`, `"#app"`, or `"[data-theme]"`,
@@ -93,8 +122,8 @@ export interface Config {
   /**
    * Whether to drop the custom properties, `@property`, `@keyframes`, and `@font-face` rules
    * nothing reads: no CSS that stays, and no project file, stylesheets and `<style>` blocks
-   * included, mentions them. `true` drops every kind, and a list drops only the kinds it names,
-   * as `["keyframes", "font-face"]`. Defaults to `false`.
+   * included, mentions them. `true` drops every kind, a list drops only the kinds it names, as
+   * `["keyframes", "font-face"]`, and `false` drops none. Defaults to `true`.
    */
   readonly dropUnreferenced?: boolean | readonly UnreferencedKind[];
   /**
@@ -110,8 +139,8 @@ export interface Config {
   readonly output?: string;
   /**
    * Whether `frisket build` writes each file an `@import` it keeps reaches, a stylesheet or a
-   * package's, in the import's place, so the output imports nothing. A file `sources` does not
-   * list is written whole. `--bundle` turns it on too. The plugins ignore it, since Vite and a
+   * package's, in the import's place, so the output imports nothing. A file neither `stylesheets`
+   * nor `presets` lists is written whole. `--bundle` turns it on too. The plugins ignore it, since Vite and a
    * PostCSS pipeline bundle on their own. Defaults to `false`.
    */
   readonly bundle?: boolean;
@@ -123,50 +152,12 @@ export interface Config {
   readonly pages?: readonly string[];
 }
 
-/** A configuration once checked, each path in `sources` made the `css()` source it names. */
-export interface CheckedConfig extends Omit<Config, "sources"> {
+/**
+ * A configuration once checked: its presets, then its stylesheets, each path made the `css()`
+ * source it names, as one list in the order the build writes and asks them.
+ */
+export interface CheckedConfig extends Omit<Config, "stylesheets" | "presets"> {
   readonly sources: readonly Source[];
-}
-
-interface Stylesheet {
-  readonly file: string;
-  /**
-   * Whether the file is Sass, Less, or Stylus, whose CSS only a plugin hands over, from the build
-   * that compiles it: its text is the CSS last handed over, and empty before, and its file is never read.
-   */
-  readonly isCompiled: boolean;
-  /** The classes the stylesheet defines, read the first time they are needed. */
-  classes(): ReadonlySet<string>;
-  /**
-   * The words its source takes for its classes: those it defines, and each composed class under a
-   * variant it cannot write. A change to its text that leaves them as they were changes no file's classes.
-   */
-  claimed(): ReadonlySet<string>;
-  /** What its rules keep as a CSS module: what each class composes, and its global classes. */
-  module(): ModuleRules;
-  /**
-   * Reads the file again, or takes `text` in its place, as PostCSS hands the plugin the file it
-   * processes, with each `@compose` in it expanded from `sources`.
-   */
-  load(sources: readonly Source[], onNotice?: (notice: string) => void, text?: string): Promise<void>;
-  /** Whether the file, as last read, holds `@compose`, so its expansion reads other sources. */
-  composes(): boolean;
-  /** The sources whose rules the last load's `@compose` copied. */
-  composedFrom(): ReadonlySet<Source>;
-  /** The rules the last load's `@compose` copied from other sources, as each source names paths. */
-  composed(): readonly ComposedRules[];
-  /**
-   * The source's CSS for `found`, with everything inside each of `inside`'s names, telling
-   * `onDrop`, when given, each selector it removes, for the report, and `edits` what it changed.
-   */
-  cssFor(found: ReadonlySet<string>, inside: Inside | undefined, onDrop: OnDrop | undefined, edits?: Edits): string;
-  positions(): Positions;
-  /** Its size in bytes before trimming, with each `@compose` expanded, to compare the trimmed copy with. */
-  bytes(): number;
-  /** Its CSS before trimming, with each `@compose` expanded, to lay out as the trimmed copy is and measure. */
-  untrimmed(): string;
-  /** Each selector a `frisket keep` comment keeps, as written and as it matches, with the comment and its line. */
-  keptByComment(): { selector: string; resolved: string; comment: string; line: number }[];
 }
 
 /** Rules a `@compose` copied: the class it composes, the source that gave them, and the rules as that source names paths. */
@@ -176,19 +167,9 @@ export interface ComposedRules {
   readonly css: string;
 }
 
-// Each `css()` source's stylesheet, and how to have it read the file again; the command and the plugins use it.
-const stylesheets = new WeakMap<Source, Stylesheet>();
-
 /** The stylesheet a `css()` source reads, as an absolute path, and how to have it read the file again. */
-export function stylesheetOf(source: Source): Stylesheet | undefined {
-  return stylesheets.get(source);
-}
-
-// The line of `text`, counted as `unclosedBlockLines` counts it, that an offset into its expansion falls on.
-function lineIn(text: string, expansion: Edits): (at: number) => number {
-  const positions = new Positions(text, expansion);
-
-  return (at) => text.slice(0, positions.original(at).offset).split(/\r\n?|\n|\f/).length;
+export function stylesheetOf(source: Source): CssFile | undefined {
+  return source instanceof CssFile ? source : undefined;
 }
 
 /**
@@ -207,9 +188,9 @@ export function rebaseComposed(
       givers?.add(source);
     }
 
-    const from = source === undefined ? undefined : stylesheets.get(source)?.file;
+    const from = source === undefined ? undefined : stylesheetOf(source)?.file;
 
-    return from === undefined || to === undefined ? css : rebase(css, from, to, undefined, paths);
+    return from === undefined || to === undefined ? css : rebase(css, from, to, paths);
   };
 }
 
@@ -218,208 +199,285 @@ export async function loadStylesheets(sources: readonly Source[], onNotice?: (no
   await Promise.all(sources.map((source) => stylesheetOf(source)?.load(sources, onNotice)));
 }
 
+/** Where a plain stylesheet's text comes from, and how its paths read. */
+export interface StylesheetOptions {
+  /** The file as the build names it, beside the files it reads, as `paths` reads it. */
+  readonly resolved: string;
+  /**
+   * Reads its text, the first time it is needed and again on each load. Without it, the file is
+   * compiled from Sass, Less, or Stylus, and its text is only what a load hands over.
+   */
+  readonly readText: (() => string) | undefined;
+  readonly paths: Paths;
+  /** Fails as reading the file does, when it cannot be read; without it, the stylesheet reads no file. */
+  readonly check?: () => unknown;
+}
+
 /**
- * The source of a plain stylesheet, `file`, as `css()` makes it: `resolved` is the file as the
- * build names it, beside the files it reads, as `paths` reads it, and `readText` reads its text,
- * the first time it is needed and again on each load. Without `readText`, the file is compiled
- * from Sass, Less, or Stylus, and its text is only what a load hands over.
+ * A plain stylesheet, `file`, as `css()` makes it: a source whose classes are the file's own, and
+ * whose CSS is the file trimmed to the classes found. It is one of the two kinds of input the
+ * engine takes, a package's `Source` the other.
  */
-export function stylesheet(file: string, resolved: string, readText: (() => string) | undefined, paths: Paths): Source {
-  let tree: readonly Node[] | undefined;
+export class CssFile implements Source {
+  readonly name: string;
+  readonly delivery: Delivery;
+  /** The file as the build names it, as an absolute path. */
+  readonly file: string;
+  /**
+   * Whether the file is Sass, Less, or Stylus, whose CSS only a plugin hands over, from the build
+   * that compiles it: its text is the CSS last handed over, and empty before, and its file is never read.
+   */
+  readonly isCompiled: boolean;
+  readonly #paths: Paths;
+  readonly #check: (() => unknown) | undefined;
+  // A compiled stylesheet reads again the CSS it was last handed.
+  readonly #textOf: () => string;
+  #tree: readonly Node[] | undefined;
   // The tree without its composed classes under a variant, which only a page that names one keeps.
-  let plain: readonly Node[] | undefined;
+  #plain: readonly Node[] | undefined;
   // The file as read, before `@compose` is expanded, which `compose` gives the rules of.
-  let original: readonly Node[] | undefined;
-  // The file as read, which a copy of it matches, and as expanded.
-  let text = "";
-  let expansion = new Edits();
-  let classes = new Set<string>();
-  let rules: ModuleRules | undefined;
+  #original: readonly Node[] | undefined;
+  // The file as read, which a copy of it matches, and where each node of the tree comes from.
+  #text = "";
+  #classes = new Set<string>();
+  #rules: ModuleRules | undefined;
   /* Each composed class under a variant that cannot be written, as `md:btn-save` under a variant
      two sources give different CSS, with the error it fails with once a page names it. */
-  let refused = new Map<string, Error>();
-  let givers: ReadonlySet<Source> = new Set();
-  let composed: readonly ComposedRules[] = [];
-  // A compiled stylesheet reads again the CSS it was last handed.
-  const textOf = readText ?? (() => text);
+  #refused = new Map<string, Error>();
+  #givers: ReadonlySet<Source> = new Set();
+  #composed: readonly ComposedRules[] = [];
 
-  const use = (read: string, expanded: string, forms = ""): void => {
-    text = read;
-    original = undefined;
-    plain = parseFile(file, expanded);
-    tree = forms === "" ? plain : [...plain, ...parseFile(file, forms)];
-    classes = classesOf(tree);
-    rules = undefined;
+  constructor(file: string, options: StylesheetOptions) {
+    // As every message and report names it, with `/` on Windows too.
+    this.name = slashed(file, options.paths.sep);
+    this.delivery = { replaces: [file] };
+    this.file = options.resolved;
+    this.isCompiled = options.readText === undefined;
+    this.#paths = options.paths;
+    this.#check = options.check;
+    this.#textOf = options.readText ?? (() => this.#text);
+  }
+
+  /* A `Source`'s members are the stylesheet's own properties, so a copy of
+     it, as `{ ...css(file) }`, is a source that still works. */
+  readonly isClass = (word: string): boolean => {
+    this.#read();
+
+    return this.#classes.has(word) || this.#refused.has(word);
   };
-  const assertWritable = (found: ReadonlySet<string>): void => {
+
+  readonly isCopy = (content: string): boolean => {
+    this.#read();
+
+    return content === this.#text;
+  };
+
+  readonly css = (found: ReadonlySet<string>): string => {
+    this.#assertWritable(found);
+
+    return serialize(purgeWithin(this.#read(), found, new Set()));
+  };
+
+  /* A compiled stylesheet composes for no other: whether the build has
+     compiled it when another expands depends on the order the build runs.
+     `name` is the class, as `w-1/2`, which `.w-1\/2` and `.w-1\2f 2` both name. */
+  readonly compose = (name: string): string | undefined =>
+    this.isCompiled ? undefined : rulesNaming(this.originalNodes(), name);
+
+  /** Fails as reading its file does, when it cannot be read; one given its text reads none. */
+  check(): void {
+    this.#check?.();
+  }
+
+  /** The file as read, before `@compose` is expanded, which `compose` gives the rules of. */
+  originalNodes(): readonly Node[] {
+    this.#original ??= parseFile(this.name, this.#tree === undefined ? this.#textOf() : this.#text);
+
+    return this.#original;
+  }
+
+  /** The classes the stylesheet defines, read the first time they are needed. */
+  classes(): ReadonlySet<string> {
+    this.#read();
+
+    return this.#classes;
+  }
+
+  /**
+   * The words its source takes for its classes: those it defines, and each composed class under a
+   * variant it cannot write. A change to its text that leaves them as they were changes no file's classes.
+   */
+  claimed(): ReadonlySet<string> {
+    this.#read();
+
+    return new Set([...this.#classes, ...this.#refused.keys()]);
+  }
+
+  /** What its rules keep as a CSS module: what each class composes, and its global classes. */
+  module(): ModuleRules {
+    this.#rules ??= moduleRulesOf(this.#read());
+
+    return this.#rules;
+  }
+
+  /** The file as last read, before `@compose` is expanded, which each node of its tree maps to. */
+  text(): string {
+    return this.#text;
+  }
+
+  /** Whether the file, as last read, holds `@compose`, so its expansion reads other sources. */
+  composes(): boolean {
+    return hasCompose(this.#text);
+  }
+
+  /** The sources whose rules the last load's `@compose` copied. */
+  composedFrom(): ReadonlySet<Source> {
+    return this.#givers;
+  }
+
+  /** The rules the last load's `@compose` copied from other sources, as each source names paths. */
+  composed(): readonly ComposedRules[] {
+    return this.#composed;
+  }
+
+  /** Each selector a `frisket keep` comment keeps, as written and as it matches, with the comment and its line. */
+  keptByComment(): { selector: string; resolved: string; comment: string; line: number }[] {
+    const kept: ReturnType<CssFile["keptByComment"]> = [];
+    eachKeepComment(this.#read(), {
+      kept: (selector, resolved, comment, at) =>
+        kept.push({ selector, resolved: resolved.text, comment, line: lineAt(this.#text, at) }),
+      unmatched() {},
+    });
+
+    return kept;
+  }
+
+  /**
+   * Reads the file again, or takes `text` in its place, as PostCSS hands the plugin the file it
+   * processes, with each `@compose` in it expanded from `sources`.
+   */
+  async load(sources: readonly Source[], onNotice?: (notice: string) => void, given?: string): Promise<void> {
+    const file = this.name;
+    const read = given ?? this.#textOf();
+    // Read before expanding, so a `@compose` of this file composes the file's own classes.
+    const original = parseFile(file, read);
+
+    this.#original = original;
+    for (const line of unclosedBlockLines(original, read)) {
+      onNotice?.(`${file}:${line}: a block opened here is never closed; frisket closed it at the end of the file.`);
+    }
+    const variants = variantTable(sources);
+    const unwritable = new Map<string, Error>();
+    const composedFrom = new Set<Source>();
+    const copied: ComposedRules[] = [];
+    const toHere = rebaseComposed(this.file, this.#paths, composedFrom);
+
+    /* Every composed class under every variant, which the trim keeps only
+       where a page names it, as it does the file's other classes. One it
+       cannot write fails only then. */
+    const expanded = await expandParts(read, {
+      file,
+      /* Its own classes come after the other sources', as an unlisted stylesheet's do, so they
+         come once wherever the list puts it; a compiled one's too, though it composes for no other. */
+      sources: sources.filter((other) => other !== this),
+      asWritten: read,
+      rebase(css, giver, name) {
+        if (giver !== undefined) {
+          copied.push({ name, source: giver, css });
+        }
+
+        return toHere(css, giver);
+      },
+      under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)![0]),
+      refuse: (candidate, message) => unwritable.set(candidate, new Error(message)),
+    });
+
+    for (const [variant, conflict] of variants.conflicts) {
+      for (const name of expanded.composed) {
+        unwritable.set(`${variant}:${name}`, conflictError(`${variant}:${name}`, variant, conflict));
+      }
+    }
+    this.#use(read, expanded);
+    this.#refused = unwritable;
+    this.#givers = composedFrom;
+    this.#composed = copied;
+
+    const unmatched: { comment: string; line: number }[] = [];
+
+    eachKeepComment(this.#tree!, {
+      kept() {},
+      unmatched: (comment, at) => unmatched.push({ comment, line: lineAt(read, at) }),
+    });
+    for (const { comment, line } of unmatched.toSorted((a, b) => a.line - b.line)) {
+      onNotice?.(
+        comment.includes("start")
+          ? `${file}:${line}: ${comment} has no end; frisket kept every rule after it to the end of its block.`
+          : `${file}:${line}: ${comment} has no start; frisket ignored it.`,
+      );
+    }
+  }
+
+  /**
+   * The source's CSS for `found`, with everything inside each of `inside`'s names, telling
+   * `onDrop`, when given, each selector it removes, for the report.
+   */
+  cssFor(found: ReadonlySet<string>, inside: Inside | undefined, onDrop: OnDrop | undefined): string {
+    return serialize(this.treeFor(found, inside, onDrop));
+  }
+
+  /** As {@link cssFor}, the tree each node of which maps to where it comes from in {@link text}. */
+  treeFor(found: ReadonlySet<string>, inside: Inside | undefined, onDrop: OnDrop | undefined): readonly Node[] {
+    this.#assertWritable(found);
+
+    return purgeWithin(this.#read(), found, inside ?? new Set(), onDrop);
+  }
+
+  /**
+   * Its size in bytes before trimming, with each `@compose` expanded, to compare the trimmed copy
+   * with, without the composed classes under a variant, which no copy of the file holds.
+   */
+  bytes(): number {
+    return new TextEncoder().encode(this.untrimmed()).length;
+  }
+
+  /** Its CSS before trimming, with each `@compose` expanded, to lay out as the trimmed copy is and measure. */
+  untrimmed(): string {
+    this.#read();
+
+    return serialize(this.#plain!);
+  }
+
+  #use(read: string, expanded: Expanded): void {
+    const forms = expanded.formNodes ?? [];
+
+    this.#text = read;
+    this.#original = undefined;
+    this.#plain = expanded.nodes ?? parseFile(this.name, expanded.css);
+    this.#tree = forms.length === 0 ? this.#plain : [...this.#plain, ...forms];
+    this.#classes = classesOf(this.#tree);
+    this.#rules = undefined;
+  }
+
+  #assertWritable(found: ReadonlySet<string>): void {
     for (const word of found) {
-      const error = refused.get(word);
+      const error = this.#refused.get(word);
 
       if (error !== undefined) {
         throw error;
       }
     }
-  };
-  const read = (): readonly Node[] => {
-    if (tree === undefined) {
-      const read = textOf();
+  }
+
+  #read(): readonly Node[] {
+    if (this.#tree === undefined) {
+      const read = this.#textOf();
 
       if (hasCompose(read)) {
-        throw new Error(`${file} uses @compose, which only the frisket command and plugins expand.`);
+        throw new Error(`${this.name} uses @compose, which only the frisket command and plugins expand.`);
       }
-      use(read, read);
+      this.#use(read, { css: read, forms: "", composed: [] });
     }
 
-    return tree!;
-  };
-  // A walk over the tree, where a nested selector too long fails naming the file and the line as written.
-  const walk = <T>(over: () => T): T => locate(over, (at) => lineIn(text, expansion)(at), file);
-  const originalNodes = (): readonly Node[] => (original ??= parseFile(file, tree === undefined ? textOf() : text));
-  // `name` is the class, as `w-1/2`, which `.w-1\/2` and `.w-1\2f 2` both name.
-  const rulesOf = (name: string): string | undefined => rulesNaming(originalNodes(), name);
-
-  const source: Source = {
-    name: file,
-    delivery: { replaces: [file] },
-    isClass(word) {
-      read();
-
-      return classes.has(word) || refused.has(word);
-    },
-    isCopy(content) {
-      read();
-
-      return content === text;
-    },
-    css(found) {
-      assertWritable(found);
-
-      return serialize(walk(() => purgeWithin(read(), found, new Set())));
-    },
-    /* A compiled stylesheet composes for no other: whether the build has
-       compiled it when another expands depends on the order the build runs. */
-    compose: (name) => (readText === undefined ? undefined : rulesOf(name)),
-  };
-
-  markPlain(source, originalNodes);
-
-  stylesheets.set(source, {
-    file: resolved,
-    isCompiled: readText === undefined,
-    classes() {
-      read();
-
-      return classes;
-    },
-    claimed() {
-      read();
-
-      return new Set([...classes, ...refused.keys()]);
-    },
-    module() {
-      rules ??= moduleRulesOf(read());
-
-      return rules;
-    },
-    positions: () => new Positions(text, expansion),
-    composes: () => hasCompose(text),
-    composedFrom: () => givers,
-    composed: () => composed,
-    keptByComment() {
-      const kept: ReturnType<Stylesheet["keptByComment"]> = [];
-      const lineOf = lineIn(text, expansion);
-
-      walk(() =>
-        eachKeepComment(read(), {
-          kept: (selector, resolved, comment, at) => kept.push({ selector, resolved, comment, line: lineOf(at) }),
-          unmatched() {},
-        }),
-      );
-
-      return kept;
-    },
-    async load(sources, onNotice, given) {
-      const read = given ?? textOf();
-      const edits = new Edits();
-
-      // Expansion can move the opening brace or supply the missing closing brace.
-      for (const line of unclosedBlockLines(read)) {
-        onNotice?.(`${file}:${line}: a block opened here is never closed; frisket closed it at the end of the file.`);
-      }
-      // Read before expanding, so a `@compose` of this file composes the file's own classes.
-      original = parseFile(file, read);
-      const variants = variantTable(sources);
-      const unwritable = new Map<string, Error>();
-      const composedFrom = new Set<Source>();
-      const copied: ComposedRules[] = [];
-      const toHere = rebaseComposed(resolved, paths, composedFrom);
-
-      /* Every composed class under every variant, which the trim keeps only
-         where a page names it, as it does the file's other classes. One it
-         cannot write fails only then. */
-      const expanded = await expandParts(read, {
-        file,
-        /* Its own classes come after the other sources', as an unlisted stylesheet's do, so they
-           come once wherever the list puts it; a compiled one's too, though it composes for no other. */
-        sources: sources.filter((other) => other !== source),
-        asWritten: read,
-        edits,
-        rebase(css, giver, name) {
-          if (giver !== undefined) {
-            copied.push({ name, source: giver, css });
-          }
-
-          return toHere(css, giver);
-        },
-        under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)![0]),
-        refuse: (candidate, message) => unwritable.set(candidate, new Error(message)),
-      });
-
-      for (const [variant, conflict] of variants.conflicts) {
-        for (const name of expanded.composed) {
-          unwritable.set(`${variant}:${name}`, conflictError(`${variant}:${name}`, variant, conflict));
-        }
-      }
-      use(read, expanded.css, expanded.forms);
-      refused = unwritable;
-      givers = composedFrom;
-      composed = copied;
-      expansion = edits;
-
-      const lineOf = lineIn(text, expansion);
-      const unmatched: { comment: string; line: number }[] = [];
-
-      walk(() =>
-        eachKeepComment(tree!, {
-          kept() {},
-          unmatched: (comment, at) => unmatched.push({ comment, line: lineOf(at) }),
-        }),
-      );
-      for (const { comment, line } of unmatched.toSorted((a, b) => a.line - b.line)) {
-        onNotice?.(
-          comment.includes("start")
-            ? `${file}:${line}: ${comment} has no end; frisket kept every rule after it to the end of its block.`
-            : `${file}:${line}: ${comment} has no start; frisket ignored it.`,
-        );
-      }
-    },
-    cssFor(found, inside, onDrop, edits) {
-      assertWritable(found);
-
-      return serialize(walk(() => purgeWithin(read(), found, inside ?? new Set(), onDrop, edits)));
-    },
-    // Without the composed classes under a variant, which no copy of the file holds.
-    bytes() {
-      read();
-
-      return new TextEncoder().encode(serialize(plain!)).length;
-    },
-    untrimmed() {
-      read();
-
-      return serialize(plain!);
-    },
-  });
-
-  return source;
+    return this.#tree!;
+  }
 }

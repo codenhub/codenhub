@@ -6,6 +6,7 @@ import type {
   AtRule,
   ChildNode,
   Container,
+  Document,
   Input,
   Plugin,
   Postcss,
@@ -15,21 +16,23 @@ import type {
   Stringifier,
 } from "postcss";
 
-import { builtNotices } from "../built.ts";
-import { Claims, cssOf, foundIn } from "../claims.ts";
-import { expandCompose, hasCompose } from "../compose.ts";
+import { expandMapped, hasCompose } from "../compose.ts";
 import { loadConfig } from "../config.ts";
 import { splitContent } from "../content.ts";
 import { blocksOf } from "../core/conditions.ts";
-import { realPathOf } from "../host.ts";
+import { Engine } from "../core/engine.ts";
+import { COMPILED_NAME } from "../core/files.ts";
+import { layerOrder, type Scope, TOP, within } from "../core/layers.ts";
+import { slashed } from "../core/paths.ts";
+import { NODE_HOST } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
-import { claimedBy, globBase, ProjectScan, projectStylesheets } from "../plugins/scan.ts";
-import { Edits, type Positions } from "../positions.ts";
-import { fileOf, NODE_PATHS, rebase } from "../rebase.ts";
-import { collectInto, type DroppedSelector, reportOf, type Report, writeReport } from "../report.ts";
-import { assertReadable, type Config, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
-import { type Dropped, dropUnreferenced, mentionsIn, type UnreferencedKind } from "../unreferenced.ts";
+import { globBase, ProjectScan, projectStylesheets, type Walked } from "../plugins/scan.ts";
+import { fileOf, NODE_PATHS } from "../rebase.ts";
+import { type DroppedSelector, type Report, writeReport } from "../report.ts";
+import { assertReadable, type Config, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
+import type { Mapping } from "../tree.ts";
+import { type Dropped, mentionsIn } from "../unreferenced.ts";
 import { variantTable } from "../variants.ts";
 import { resolveImport, withoutPrefix } from "./resolve.ts";
 
@@ -58,7 +61,7 @@ interface Import {
 const trimmedInputs = new WeakSet<Input>();
 
 /**
- * Returns a PostCSS plugin that writes the CSS of `config`'s sources for the
+ * Returns a PostCSS plugin that writes the CSS of `config`'s presets and stylesheets for the
  * classes the files under the working directory, and the files `content`
  * names, use. A stylesheet listed as `css(file)` is trimmed in place when
  * PostCSS processes that file, from the rules earlier plugins left. Each
@@ -76,7 +79,7 @@ const trimmedInputs = new WeakSet<Input>();
  *   entry that matches no file, a file the plugin cannot read, a report it
  *   cannot write, a source that fails, or a `@compose` it cannot expand.
  *
- * @param config - The sources to write and, optionally, `content`: what a
+ * @param config - The presets and stylesheets to write and, optionally, `content`: what a
  *   `frisket.config.js` exports. Without it, or given an empty object, as a
  *   host that names plugins in JSON passes, the plugin loads the config file
  *   the command reads from the working directory when it first runs, and fails
@@ -87,7 +90,7 @@ const trimmedInputs = new WeakSet<Input>();
 export const frisket = (config?: Config): Plugin => {
   let given = isUnset(config) ? undefined : setupOf(config!);
   // Until other plugins have resolved rebased paths, the nodes belong to the importer.
-  const originals = new WeakMap<Input, { input: Input; map: Positions }>();
+  const originals = new WeakMap<Input, { input: Input; map: Mapping }>();
   let loading: Promise<Setup> | undefined;
   let kept: { cwd: string; setup: Setup; scan: ProjectScan } | undefined;
   /* The project read: one scan for this plugin and working directory, kept
@@ -106,12 +109,15 @@ export const frisket = (config?: Config): Plugin => {
           viteRoot: cwd,
           skip: [],
           content: setup.content,
+          isScanning: setup.isScanning,
           keep: setup.keep,
-          claims: setup.claims,
+          claims: setup.engine.claims,
+          walked: setup.walked,
         }),
       };
+      setup.walked = undefined;
     }
-    await kept.scan.scanAll({ isStartup: true, claimed: claimedBy(setup.sources) });
+    await kept.scan.scanAll({ isStartup: true });
 
     return kept.scan;
   };
@@ -200,16 +206,19 @@ export const frisket = (config?: Config): Plugin => {
     {
       entries: ReadonlySet<Replaced>;
       sheets: readonly string[];
-      selectors: readonly DroppedSelector[];
+      selectors: ReadonlyMap<Source, readonly DroppedSelector[]>;
       dropped: readonly Dropped[];
     }
   >();
   /* The rules an import inliner after the plugin, as `postcss-import`, wrote into `root` from a
-     listed stylesheet's file, a level down or more, where `Once` saw no `@import`. The first run of
-     each becomes its trimmed rules, inside whatever blocks hold the run, judged with what `Once`
-     wrote; a later run, or one of a stylesheet `Once` wrote, is removed. A listed stylesheet's
-     rules are trimmed as they stand, with what plugins after the inliner changed, as those of a
-     stylesheet PostCSS processes are. */
+     listed stylesheet's file, a level down or more, where `Once` saw no `@import`. The last copy
+     of each under each set of the blocks the inliner wrote around it, as a bundle keeps it and a
+     browser lets the later copy win, in the runs the rules of the files it imports split it
+     into, becomes its trimmed rules, each inside whatever blocks hold the run it came from,
+     judged with what `Once` wrote; an earlier copy, or one of a stylesheet `Once` wrote, is
+     removed, and an `@layer` statement where it stood names the layers it named first. A listed
+     stylesheet's rules are trimmed as they stand, with what plugins after the inliner changed,
+     as those of a stylesheet PostCSS processes are. */
   const trimInlined = async (root: Root, postcss: Postcss, result: Result): Promise<void> => {
     const setup = await ready();
 
@@ -220,106 +229,149 @@ export const frisket = (config?: Config): Plugin => {
     const from = root.source?.input.file;
     const self = from === undefined ? undefined : listedAs(setup.replaced, from);
     const before = wroteIn.get(root);
-    const first = new Map<Replaced, ChildNode[]>();
-    const later: ChildNode[] = [];
+    // Each entry's copies, in order: the runs of each, and the blocks around it.
+    const copies = new Map<Replaced, { around: string; runs: ChildNode[][] }[]>();
+    // The runs removed: of an import of the stylesheet itself, which a browser skips, and of the copies not kept.
+    const skipped: ChildNode[][] = [];
+    const removed: ChildNode[][] = [];
 
     for (const { entry, nodes } of inlinedRuns(root, listedByInput(setup.replaced, from))) {
-      if (entry.source === self || before?.entries.has(entry) || first.has(entry)) {
-        later.push(...nodes);
+      const each = copies.get(entry) ?? [];
+      const last = each.at(-1);
+
+      if (entry.source === self) {
+        skipped.push(nodes);
+      } else if (before?.entries.has(entry)) {
+        removed.push(nodes);
+      } else if (last !== undefined && continues(last.runs.at(-1)!, nodes)) {
+        last.runs.push(nodes);
       } else {
-        first.set(entry, nodes);
+        const { path, conditions } = scopeOf(nodes[0]!);
+
+        copies.set(entry, [...each, { around: `${path.join(".")} ${conditions}`, runs: [nodes] }]);
       }
     }
-    if (first.size > 0) {
+
+    /* The runs of each entry's copies kept, in order: the last under each set of conditions, each
+       inside the blocks it differs from the others by, which its trimmed rules go in. */
+    const kept = new Map<Replaced, ChildNode[][][]>();
+
+    for (const [entry, each] of copies) {
+      if (each.length === 1) {
+        kept.set(entry, [each[0]!.runs]);
+        continue;
+      }
+
+      /* The conditions of a copy are the blocks around it and those the inliner wrote around its
+         rules, which postcss-import gives the file's source as it gives its rules: two copies of
+         the file under the same conditions read the same. */
+      const conditions = each.map((copy) => `${copy.around}\n${copy.runs.flat().join("")}`);
+      const last = new Map(conditions.map((key, index) => [key, index]));
+      const lasts = each.filter((_, index) => last.get(conditions[index]!) === index).map((copy) => copy.runs);
+      const inside = insideBlocks(lasts);
+
+      kept.set(entry, inside ?? [lasts.at(-1)!]);
+      removed.push(
+        ...each.filter((_, index) => last.get(conditions[index]!) !== index).flatMap((copy) => copy.runs),
+        ...(inside === undefined ? lasts.slice(0, -1).flat() : []),
+      );
+    }
+    if (kept.size > 0) {
       await oneAtATime(async () => {
-        const { sources, report, claims } = setup;
+        const { sources, report, engine } = setup;
         const wasLoaded = loaded.has(root);
 
-        await loadOrFail(() => loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" })));
+        await loadOrFail(() => engine.load(warnTo(result)));
         loaded.add(root);
         if (self !== undefined) {
-          await loadOrFail(() => stylesheetOf(self)!.load(sources, undefined, handedOver.get(root)));
+          await loadOrFail(() => engine.update(self, { text: handedOver.get(root) }));
         }
-        claims.forget();
 
         // Read before each listed stylesheet takes the text written in, as `Once` reads it, so only the files changed since are read again.
         const scan = await scanned(setup);
-        const reads = new Map<Replaced, ReturnType<typeof originsOf>>();
+        const reads = new Map<Replaced, ReturnType<typeof originsOf> & { starts: number[] }>();
 
-        for (const [entry, nodes] of first) {
-          const sheet = stylesheetOf(entry.source);
-
-          if (sheet !== undefined) {
-            const read = originsOf(postcss.root().append(nodes.map((node) => node.clone())), postcss.stringify);
+        for (const [entry, [runs]] of kept) {
+          if (stylesheetOf(entry.source) !== undefined) {
+            // The runs as one stylesheet, as the file reads, and where each starts in it.
+            const clones = runs!.map((nodes) => nodes.map((node) => node.clone()));
+            const at = new Map<ChildNode, number>();
+            const read = {
+              ...originsOf(postcss.root().append(clones.flat()), postcss.stringify, at),
+              starts: clones.map((nodes) => at.get(nodes[0]!)!),
+            };
 
             reads.set(entry, read);
             // oxlint-disable-next-line no-await-in-loop -- one stylesheet at a time, so a failure names the first that failed
-            await loadOrFail(() => sheet.load(sources, undefined, read.text));
+            await loadOrFail(() => engine.update(entry.source, { text: read.text }));
           }
         }
-        claims.forget();
 
         const cwd = process.cwd();
-        const classes = claims.split(scan.classes(), scan.patterns(), scan.modules());
-        const found = foundIn(scan.names(), scan.patterns(), scan.inside());
 
-        for (const notice of builtNotices(scan.built(), sources, classes, scan.inside(), cwd)) {
+        engine.use(scan.usage());
+        // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
+        for (const notice of engine.notices(cwd, new Set([...kept.keys()].map(({ source }) => source)))) {
           warnOnce(result, notice);
         }
 
-        const selectors: DroppedSelector[] = [];
-        const written: string[] = [];
-        const positions: (Positions | undefined)[] = [];
-
-        for (const entry of first.keys()) {
-          const map = reads.has(entry) ? stylesheetOf(entry.source)!.positions() : undefined;
-          const onDrop = report === undefined ? undefined : collectInto(selectors, entry.source.name);
-
-          positions.push(map);
-          // oxlint-disable-next-line no-await-in-loop -- as above
-          written.push(await cssOf(entry.source, classes.get(entry.source)!, found, entry.specifier, onDrop, map));
-        }
-
         // Judged with what `Once` wrote and what each listed stylesheet neither writes mentions.
-        const writers = new Set([self, ...[...(before?.entries ?? []), ...first.keys()].map(({ source }) => source)]);
-        const names = withMentionsOf(
-          sources.filter((source) => !writers.has(source)),
-          scan.names(),
+        const writers = new Set([self, ...[...(before?.entries ?? []), ...kept.keys()].map(({ source }) => source)]);
+        const { outputs, selectors, unreferenced } = await engine.emit(
+          [...kept.keys()].map((entry) => ({ source: entry.source, entry: entry.specifier, isMapped: true })),
+          {
+            isNoting: report !== undefined,
+            read: () => {
+              const names = mentionsOf(sources.filter((source) => !writers.has(source)));
+
+              for (const sheet of before?.sheets ?? []) {
+                mentionsIn(sheet, names);
+              }
+
+              return names;
+            },
+          },
         );
-
-        for (const sheet of before?.sheets ?? []) {
-          mentionsIn(sheet, names);
-        }
-
-        const { sheets, dropped } = claims.isMentioning
-          ? dropUnreferenced(written, names, scan.patterns(), setup.kinds, positions)
-          : { sheets: written, dropped: [] };
 
         if (report !== undefined) {
           await writeReportOrFail(
             path.resolve(cwd, report),
-            reportOf([...(before?.selectors ?? []), ...selectors], [...(before?.dropped ?? []), ...dropped]),
+            engine.report([before?.selectors ?? new Map(), selectors], [...(before?.dropped ?? []), ...unreferenced]),
           );
         }
-        for (const [index, [entry, nodes]] of [...first].entries()) {
+        for (const [index, [entry, each]] of [...kept].entries()) {
           const read = reads.get(entry);
-          const map = positions[index];
-          const sheet = postcss.parse(sheets[index]!, { from: nodes[0]!.source?.input.file });
+          const { css, mapping: map } = outputs[index]!;
+          const sheet = postcss.parse(css, { from: each[0]![0]![0]!.source?.input.file });
+          // The rules for each run: those from where it starts in the file on, and a source's all for the first.
+          const placed = each[0]!.map((): ChildNode[] => []);
 
+          for (const node of sheet.nodes) {
+            const at = read === undefined ? 0 : map!.original(node.source!.start!.offset).offset;
+
+            placed[Math.max(0, read?.starts.findLastIndex((start) => start <= at) ?? 0)]!.push(node);
+          }
           sheet.walk((node) => {
             if (read !== undefined) {
               node.source = read.origins.get(map!.original(node.source!.start!.offset).offset) ?? node.source;
             }
             trimmedInputs.add(node.source!.input);
           });
-          nodes[0]!.replaceWith(sheet.nodes);
-          for (const node of nodes.slice(1)) {
-            node.remove();
+          // Each copy after the first is read the same, and a copy whose runs differ takes the rest at its last.
+          for (const [copy, runs] of each.entries()) {
+            for (const [run, nodes] of runs.entries()) {
+              const rules = run === runs.length - 1 ? placed.slice(run).flat() : (placed[run] ?? []);
+
+              nodes[0]!.replaceWith(copy === 0 ? rules : rules.map((node) => node.clone()));
+              for (const node of nodes.slice(1)) {
+                node.remove();
+              }
+            }
           }
         }
         dependOn(
           result,
-          [...first.keys()].flatMap((entry) => [
+          [...kept.keys()].flatMap((entry) => [
             entry.file ?? entry.resolved,
             ...[...(stylesheetOf(entry.source)?.composedFrom() ?? [])].map((giver) =>
               fileOfListed(setup.replaced, giver),
@@ -332,7 +384,8 @@ export const frisket = (config?: Config): Plugin => {
         }
       });
     }
-    for (const node of later) {
+    nameLayersOf(root, removed);
+    for (const node of [...skipped, ...removed].flat()) {
       node.remove();
     }
   };
@@ -343,12 +396,12 @@ export const frisket = (config?: Config): Plugin => {
       handedOver.set(root, root.toString());
 
       const setup = await ready();
-      const { sources, kinds, report, claims, replaced, own } = setup;
+      const { sources, report, replaced, own } = setup;
 
       if (setup.isUnsourced && sources.length === 0) {
         warnOnce(
           result,
-          "the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in sources.",
+          "the project holds no .css file outside node_modules, so nothing was trimmed; list the stylesheet to trim in stylesheets.",
         );
       }
       const from = root.source?.input.file;
@@ -378,84 +431,70 @@ export const frisket = (config?: Config): Plugin => {
       }
       assertReplaceable(imports, matched);
       await oneAtATime(async () => {
+        const { engine } = setup;
+
         // A plain stylesheet may have changed since the run before, and with it the classes it claims.
-        await loadOrFail(() => loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" })));
+        await loadOrFail(() => engine.load(warnTo(result)));
         loaded.add(root);
         /* The stylesheet being processed is trimmed as PostCSS hands it over,
            with what earlier plugins changed, rather than as the file reads. */
         const read = self === undefined ? undefined : originsOf(root, postcss.stringify);
 
         if (self !== undefined) {
-          await loadOrFail(() => stylesheetOf(self)!.load(sources, undefined, read!.text));
+          await loadOrFail(() => engine.update(self, { text: read!.text }));
         }
-        claims.forget();
 
         const cwd = process.cwd();
         const scan = await scanned(setup);
 
-        const classes = claims.split(scan.classes(), scan.patterns(), scan.modules());
-        const found = foundIn(scan.names(), scan.patterns(), scan.inside());
-
-        for (const notice of builtNotices(scan.built(), sources, classes, scan.inside(), cwd)) {
-          warnOnce(result, notice);
-        }
-
-        const written: string[] = [];
-        const positions = matched.map(({ match }) => stylesheetOf(match.source)?.positions());
-        const ownMap = self === undefined ? undefined : stylesheetOf(self)!.positions();
-        const selectors: DroppedSelector[] = [];
-        const onDropOf = (source: Source) => (report === undefined ? undefined : collectInto(selectors, source.name));
-
-        if (self !== undefined) {
-          // Its own relative paths already start from where it is.
-          written.push(await cssOf(self, classes.get(self)!, found, undefined, onDropOf(self), ownMap));
-        }
-        for (const [index, { match }] of matched.entries()) {
-          const map = positions[index];
-          // oxlint-disable-next-line no-await-in-loop -- one import at a time, so a failure names the first that failed
-          const css = await cssOf(
-            match.source,
-            classes.get(match.source)!,
-            found,
-            match.specifier,
-            onDropOf(match.source),
-            map,
-          );
-
-          written.push(
-            match.file === undefined || from === undefined ? css : rebase(css, match.file, from, map?.pass()),
-          );
-        }
-        for (const source of appended) {
-          // oxlint-disable-next-line no-await-in-loop -- as above
-          written.push(await cssOf(source, classes.get(source)!, found, undefined, onDropOf(source)));
-        }
+        engine.use(scan.usage());
 
         /* Judged together, so a custom property one source declares and another reads stays,
            with what each listed stylesheet this run does not write mentions. */
         const writtenHere = new Set([self, ...matched.map(({ match }) => match.source)]);
-        const { sheets, dropped } = claims.isMentioning
-          ? dropUnreferenced(
-              written,
-              withMentionsOf(
-                sources.filter((source) => !writtenHere.has(source)),
-                scan.names(),
-              ),
-              scan.patterns(),
-              kinds,
-              self === undefined ? positions : [ownMap, ...positions],
-            )
-          : { sheets: written, dropped: [] };
+
+        // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
+        for (const notice of engine.notices(cwd, new Set([...writtenHere].filter((source) => source !== undefined)))) {
+          warnOnce(result, notice);
+        }
+        const {
+          outputs,
+          selectors,
+          unreferenced,
+          report: written,
+        } = await engine.emit(
+          [
+            // Its own relative paths already start from where it is.
+            ...(self === undefined ? [] : [{ source: self, isMapped: true }]),
+            ...matched.map(({ match }) => ({
+              source: match.source,
+              entry: match.specifier,
+              isMapped: true,
+              ...(match.file === undefined || from === undefined ? {} : { rebase: { from: match.file, to: from } }),
+            })),
+            ...appended.map((source) => ({ source })),
+          ],
+          {
+            isNoting: report !== undefined,
+            read: () => mentionsOf(sources.filter((source) => !writtenHere.has(source))),
+          },
+        );
 
         if (report !== undefined) {
-          await writeReportOrFail(path.resolve(cwd, report), reportOf(selectors, dropped));
+          await writeReportOrFail(path.resolve(cwd, report), written);
         }
-        wroteIn.set(root, { entries: new Set(matched.map(({ match }) => match)), sheets, selectors, dropped });
+        wroteIn.set(root, {
+          entries: new Set(matched.map(({ match }) => match)),
+          sheets: outputs.map(({ css }) => css),
+          selectors,
+          dropped: unreferenced,
+        });
 
-        let rest = sheets;
+        let rest = outputs;
 
         if (self !== undefined) {
-          const sheet = postcss.parse(rest[0]!, { from });
+          const { css, mapping: ownMap } = rest[0]!;
+          const sheet = postcss.parse(css, { from });
 
           // Each node keeps the source of the node it came from, in the file or from an earlier plugin.
           sheet.walk((node) => {
@@ -472,8 +511,8 @@ export const frisket = (config?: Config): Plugin => {
           ? matched
           : matchesIn(importsOf(root))
         ).entries()) {
-          const sheet = postcss.parse(rest[index]!, { from });
-          const map = positions[index];
+          const { css, mapping: map } = rest[index]!;
+          const sheet = postcss.parse(css, { from });
 
           trimmedInputs.add(sheet.source!.input);
           if (map) {
@@ -508,7 +547,7 @@ export const frisket = (config?: Config): Plugin => {
             ?.append(sheet.nodes);
           imported.rule.replaceWith(blocks[0] ?? sheet.nodes);
         }
-        for (const css of rest.slice(matched.length)) {
+        for (const { css } of rest.slice(matched.length)) {
           const sheet = postcss.parse(css, { from });
 
           trimmedInputs.add(sheet.source!.input);
@@ -564,17 +603,15 @@ export const frisket = (config?: Config): Plugin => {
       const setup = await ready();
       const { sources } = setup;
       const from = root.source?.input.file;
-      const edits = new Edits();
       // The sources whose rules the expansion copies, each listed one's file a dependency.
       const givers = new Set<Source>();
-      let expanded: string;
+      let expanded: { css: string; mapping: Mapping };
 
       try {
         expanded = await oneAtATime(async () => {
           // A run that only composes loaded nothing, and a plain stylesheet may have changed since the run before.
           if (!loaded.has(root)) {
-            await loadOrFail(() => loadStylesheets(sources, (notice) => result.warn(notice, { plugin: "frisket" })));
-            setup.claims.forget();
+            await loadOrFail(() => setup.engine.load(warnTo(result)));
           }
 
           // The composed classes under a variant the project names, read only when a source gives variants.
@@ -593,10 +630,9 @@ export const frisket = (config?: Config): Plugin => {
           // A listed stylesheet's classes come as its own, after the other sources', not again as a source's.
           const self = from === undefined ? undefined : listedAs(setup.replaced, from);
 
-          return expandCompose(css, {
-            file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
+          return expandMapped(css, {
+            file: from === undefined ? "the stylesheet" : slashed(path.relative(process.cwd(), from), path.sep),
             sources: self === undefined ? sources : sources.filter((source) => source !== self),
-            edits,
             rebase: rebaseComposed(from, NODE_PATHS, givers),
             under: (candidate) => shown.has(candidate),
             asWritten: handedOver.get(root),
@@ -610,10 +646,10 @@ export const frisket = (config?: Config): Plugin => {
       }
       // Expansion reparses the whole root, including the files inlined by other plugins.
       const { origins } = originsOf(root, postcss.stringify);
-      const sheet = postcss.parse(expanded, { from });
+      const sheet = postcss.parse(expanded.css, { from });
 
       sheet.walk((node) => {
-        node.source = origins.get(edits.original(node.source!.start!.offset)) ?? node.source;
+        node.source = origins.get(expanded.mapping.source(node.source!.start!.offset)) ?? node.source;
       });
       root.removeAll();
       root.append(sheet.nodes);
@@ -629,13 +665,21 @@ export const frisket = (config?: Config): Plugin => {
 frisket.postcss = true;
 
 // The stylesheet's text, and each node's source by the offset it starts at in that text.
-function originsOf(root: Root, stringify: Stringifier): { text: string; origins: Map<number, PostcssSource> } {
+function originsOf(
+  root: Root,
+  stringify: Stringifier,
+  // Where each of the root's nodes starts in the text, when given.
+  starts?: Map<ChildNode, number>,
+): { text: string; origins: Map<number, PostcssSource> } {
   const origins = new Map<number, PostcssSource>();
   let text = "";
 
   stringify(root, (part, node, type) => {
     if (node?.source && type !== "end") {
       origins.set(text.length, node.source);
+    }
+    if (starts !== undefined && node !== undefined && node.parent === root && !starts.has(node as ChildNode)) {
+      starts.set(node as ChildNode, text.length);
     }
     text += part;
   });
@@ -645,7 +689,7 @@ function originsOf(root: Root, stringify: Stringifier): { text: string; origins:
 
 /* `shift` is how far past a node's last character PostCSS counts its end offset, from
    `endShiftOf`; a start offset is the character itself. PostCSS counts lines and columns from one. */
-function location(map: Positions, at: number, shift = 0) {
+function location(map: Mapping, at: number, shift = 0) {
   const { line, column, offset } = map.original(at - shift);
 
   return { line: line + 1, column: column + 1, offset: offset + shift };
@@ -659,20 +703,27 @@ function endShiftOf(postcss: Postcss): number {
   return postcss.parse(probe).first!.source!.end!.offset - (probe.length - 1);
 }
 
-/* `names`, with what each plain stylesheet among `sources` mentions, as this
-   run read it, for `dropUnreferenced`: a bundler processes a listed stylesheet
-   in a run of its own, so what it reads stays. A compiled one's own file is
-   read by the scan already. */
-function withMentionsOf(sources: readonly Source[], names: Set<string>): Set<string> {
+/* What each plain stylesheet among `sources` mentions, as this run read it,
+   for `dropUnreferenced`: a bundler processes a listed stylesheet in a run of
+   its own, so what it reads stays. A compiled one's own file is read by the
+   scan already. */
+function mentionsOf(sources: readonly Source[]): Set<string> {
+  const names = new Set<string>();
+
   for (const source of sources) {
     const sheet = stylesheetOf(source);
 
     if (sheet !== undefined && !sheet.isCompiled) {
-      mentionsIn(sheet.composes() ? sheet.untrimmed() : sheet.positions().text, names);
+      mentionsIn(sheet.composes() ? sheet.untrimmed() : sheet.text(), names);
     }
   }
 
   return names;
+}
+
+// The notices of loading the sources' stylesheets, as warnings of the stylesheet processed.
+function warnTo(result: Result): (notice: string) => void {
+  return (notice) => result.warn(notice, { plugin: "frisket" });
 }
 
 // The config file's setup, failing as the plugin does.
@@ -680,7 +731,7 @@ async function loadSetup(): Promise<Setup> {
   let config: Config;
 
   try {
-    config = await loadConfig(undefined, process.cwd(), "or pass frisket({ sources: [...] })");
+    config = await loadConfig(undefined, process.cwd(), "or pass frisket({ stylesheets: [...] })");
   } catch (error) {
     throw pluginError(LABEL, error instanceof Error ? error.message : String(error), error);
   }
@@ -692,36 +743,41 @@ async function loadSetup(): Promise<Setup> {
 interface Setup {
   sources: readonly Source[];
   content: readonly string[];
+  isScanning: boolean;
   keep: ReturnType<typeof readOptions>["keep"];
-  // The kinds `dropUnreferenced` drops; none when it is off.
-  kinds: ReadonlySet<UnreferencedKind>;
   report: string | undefined;
-  claims: Claims;
+  engine: Engine;
   replaced: Replaced[];
   own: Source[];
   // No sources given, so the project's own stylesheets stand in for them.
   isUnsourced: boolean;
+  // The walk that listed them, until a scan reads it.
+  walked: Walked | undefined;
 }
 
 function setupOf(config: Config): Setup {
-  const { sources: given, content, keep, languages, dropUnreferenced: kinds, report } = readOptions(LABEL, config);
+  const {
+    sources: given,
+    content,
+    isScanning,
+    keep,
+    languages,
+    dropUnreferenced: kinds,
+    report,
+  } = readOptions(LABEL, config);
   const isUnsourced = given.length === 0;
   // Listed once, as the plugin starts: a stylesheet added later ships whole until it starts again.
-  const sources = isUnsourced ? projectStylesheets(LABEL, fs.realpathSync.native(process.cwd())) : given;
+  const { sources, walked } = isUnsourced
+    ? projectStylesheets(LABEL, fs.realpathSync.native(process.cwd()))
+    : { sources: given, walked: undefined };
 
   return {
     sources,
     content,
+    isScanning,
     keep,
-    kinds,
     report,
-    claims: new Claims(sources, {
-      isMentioning: kinds.size > 0,
-      languages,
-      kept: keep.classes,
-      paths: path,
-      realPath: realPathOf,
-    }),
+    engine: new Engine({ sources, keep, kinds, languages, host: NODE_HOST }),
     replaced: sources.flatMap((source) =>
       "replaces" in source.delivery
         ? source.delivery.replaces.map((specifier) => {
@@ -737,6 +793,7 @@ function setupOf(config: Config): Setup {
     ),
     own: sources.filter((source) => "module" in source.delivery),
     isUnsourced,
+    walked,
   };
 }
 
@@ -812,6 +869,138 @@ function inlinedRuns(
   return runs;
 }
 
+/* The layers `node` itself names, standing in `scope`, and where its children stand, if it has
+   any. A block of conditions, as `@media`, names its layers only where its conditions apply. An
+   `@import` is not read, as an inliner moves the ones it keeps to the top. */
+function layersAt(node: ChildNode, scope: Scope): { named: Scope[]; inner?: Scope } {
+  const name = node.type === "atrule" ? node.name.toLowerCase() : undefined;
+
+  if (node.type === "atrule" && name === "layer") {
+    if (node.nodes === undefined) {
+      return { named: node.params.split(",").map((each) => within(scope, [{ name: "layer", params: each }])) };
+    }
+
+    const inner = within(scope, [{ name: "layer", params: node.params }]);
+
+    return { named: [inner], inner };
+  }
+  if (node.type === "atrule" && (name === "media" || name === "supports" || name === "container")) {
+    return { named: [], inner: { path: scope.path, conditions: `${scope.conditions}@${name} ${node.params}{` } };
+  }
+
+  return { named: [], inner: "nodes" in node && node.nodes !== undefined ? scope : undefined };
+}
+
+// Where `node` stands, inside the blocks around it.
+function scopeOf(node: ChildNode): Scope {
+  const around: ChildNode[] = [];
+
+  let block: Container | Document | undefined = node.parent;
+
+  while (block !== undefined && block.type !== "root" && block.type !== "document") {
+    around.unshift(block as ChildNode);
+    block = block.parent;
+  }
+
+  return around.reduce((scope, block) => layersAt(block, scope).inner ?? scope, TOP);
+}
+
+/* The runs of each copy of one file, inside the blocks an inliner wrote around them, as
+   postcss-import writes `@media`, `@supports`, and `@layer` for an import's conditions: copies
+   under different conditions differ by those blocks alone, so the longest run is taken out of
+   its block until each copy's run reads the same. A block taken out is the inliner's, and no
+   listed stylesheet's, so a later run trims it no more. None when the copies differ otherwise. */
+function insideBlocks(copies: readonly ChildNode[][][]): ChildNode[][][] | undefined {
+  if (copies.length === 1) {
+    return [...copies];
+  }
+  if (copies.some((runs) => runs.length !== copies[0]!.length)) {
+    return undefined;
+  }
+
+  const inside = copies.map((runs) => [...runs]);
+
+  for (let run = 0; run < copies[0]!.length; run++) {
+    let texts = inside.map((runs) => runs[run]!.join(""));
+
+    while (texts.some((text) => text !== texts[0])) {
+      const longest = texts.indexOf(texts.reduce((most, text) => (text.length > most.length ? text : most)));
+      const [block, ...rest] = inside[longest]![run]!;
+
+      if (block?.type !== "atrule" || block.nodes === undefined || block.nodes.length === 0 || rest.length > 0) {
+        return undefined;
+      }
+      if (block.source !== undefined) {
+        trimmedInputs.add(block.source.input);
+      }
+      inside[longest]![run] = [...block.nodes];
+      texts = inside.map((runs) => runs[run]!.join(""));
+    }
+  }
+
+  return inside;
+}
+
+/* Writes, where each of the runs `removed` stood, an `@layer` statement naming each layer it
+   named that nothing before it named, as a bundle does where it drops an earlier copy, so each
+   layer keeps the place in the order the page gives it where it first names it. */
+function nameLayersOf(root: Root, removed: readonly (readonly ChildNode[])[]): void {
+  if (removed.length === 0) {
+    return;
+  }
+
+  const runs = new Map(removed.map((nodes) => [nodes[0]!, nodes]));
+  const isRemoved = new Set(removed.flat());
+  const ordered = layerOrder();
+  const named = (nodes: readonly ChildNode[], scope: Scope, found: Scope[] = []): Scope[] => {
+    for (const node of nodes) {
+      const { named: own, inner } = layersAt(node, scope);
+
+      found.push(...own);
+      if (inner !== undefined && "nodes" in node) {
+        named(node.nodes ?? [], inner, found);
+      }
+    }
+
+    return found;
+  };
+  const visit = (nodes: readonly ChildNode[], scope: Scope): void => {
+    for (const node of nodes) {
+      const run = runs.get(node);
+
+      if (run !== undefined) {
+        const statements = ordered.statementsOf(named(run, scope), scope);
+
+        if (statements !== "") {
+          node.before(statements);
+        }
+      }
+      if (!isRemoved.has(node)) {
+        const { named: own, inner } = layersAt(node, scope);
+
+        ordered.order(own);
+        if (inner !== undefined && "nodes" in node) {
+          visit(node.nodes ?? [], inner);
+        }
+      }
+    }
+  };
+
+  visit([...root.nodes], TOP);
+}
+
+/* Whether the run `next` goes on the file the run `previous` came from, which the rules of an
+   import it holds split: the same input, read further on. A second copy an inliner writes of the
+   file is read again, or starts again. */
+function continues(previous: readonly ChildNode[], next: readonly ChildNode[]): boolean {
+  const end = previous.at(-1)!.source?.end?.offset;
+  const start = next[0]!.source?.start?.offset;
+
+  return (
+    previous[0]!.source?.input === next[0]!.source?.input && end !== undefined && start !== undefined && start >= end
+  );
+}
+
 /* The listed import whose file a node's input is, matched by its real path as an import is: a
    package's by the file its name reaches from the folder of `from`, the stylesheet processed. None
    for a node of `from` or one the plugin wrote. The listed files are found once an input from
@@ -884,8 +1073,6 @@ function listedAs(replaced: readonly Replaced[], from: string): Source | undefin
 
   return undefined;
 }
-
-const COMPILED_NAME = /\.(?:scss|sass|less|styl|stylus)\.css$/i;
 
 /* Whether an import names what a source replaces: a package by its exact
    name, a file by the file `target` is, the one the import reaches from the

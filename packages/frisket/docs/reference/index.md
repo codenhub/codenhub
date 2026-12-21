@@ -1,6 +1,6 @@
 ---
 title: "frisket"
-description: "The configuration, `css()` for a plain stylesheet, and `build()` for a build run from code. What a source needs to write a package's CSS is in `frisket/source`."
+description: "The configuration, `css()` for a plain stylesheet, `build()` for a build run from code, and the `Preset` a package gives. What a preset needs besides is in `frisket/source`."
 group: "Reference"
 ---
 
@@ -16,21 +16,21 @@ group: "Reference"
 export declare function build(config: Config, options?: BuildOptions): Promise<BuildResult>;
 ```
 
-Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and returns it rather than writing it, with what it removed: the head comment `/*! frisket */`, then each source's CSS in the configuration's order, a listed stylesheet another imports written where that import was. It writes no file, the report included. It fails as the command does, on a `content` entry that matches no file or a file it cannot read.
+Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and returns it rather than writing it, with what it removed: the head comment `/*! frisket */`, then each preset's CSS, then each stylesheet's, in the configuration's order, a listed stylesheet or preset another imports written where that import was. It writes no file, the report included. It reads the files under `options.cwd` as the command does, then `content` and `files` beside them, or, with `scan: false`, those two alone, and fails when neither is given. It fails as the command does, on a `content` entry that matches no file or a file it cannot read.
 
-It reads the configuration as the command run from `options.cwd` does: each path in `sources` and `content` from there, and, without `options.output`, the configuration's `output`, so a script can write the stylesheet it returns there.
+It reads the configuration as the command run from `options.cwd` does: each path in `stylesheets` and `content` from there, and, without `options.output`, the configuration's `output`, so a script can write the stylesheet it returns there.
 
 An option it does not take fails before any file is read, naming the option it likely meant, as `build(): unknown option "minfy"; did you mean "minify"?`.
 
 ### css
 
 ```ts
-export declare function css(file: string, options?: CssOptions): Source;
+export declare function css(file: string, options?: CssOptions): Stylesheet;
 ```
 
 The source of a plain stylesheet, `file`, relative to the working directory. It claims the classes the stylesheet defines and writes the rules that can match those found, with every rule that names no class. It writes no variant: a class under one is claimed only when the stylesheet compiles it, as `md:card` beside `card`.
 
-The file is read the first time it is needed, and again after the plugins see it change. The command and the plugins expand each `@compose` in it from the configuration's sources; read directly, a stylesheet that holds one fails. It composes its own classes too: for `@compose`, a class is every rule of the whole file whose selector names it outside `:not()`, and every rule inside an `@scope` whose root names it.
+The file is read the first time it is needed, and again after the plugins see it change. The command and the plugins expand each `@compose` in it from the configuration's presets and stylesheets; read directly, a stylesheet that holds one fails. It composes its own classes too: for `@compose`, a class is every rule of the whole file whose selector names it outside `:not()`, and every rule inside an `@scope` whose root names it.
 
 With `options.text`, that text is the stylesheet, and the file is never read: it need not exist, and still names the source, the imports it replaces, and where its relative paths start.
 
@@ -44,13 +44,13 @@ An option it does not take fails, naming the option it likely meant, as `css(): 
 export declare function defineConfig(config: Config): Config;
 ```
 
-Returns `config` as given, typed as a `Config`, so an editor checks a config file and completes its keys: `export default defineConfig({ sources: [css("./src/app.css")] })`.
+Returns `config` as given, typed as a `Config`, so an editor checks a config file and completes its keys: `export default defineConfig({ stylesheets: [css("./src/app.css")] })`.
 
 ```ts
 export declare function defineConfig(configs: readonly Config[]): readonly Config[];
 ```
 
-Returns `configs` as given, each typed as a `Config`, for a config file whose entries the `frisket` command builds each as its own stylesheet: `export default defineConfig([{ sources: ["./site.css"], output: "dist/site.css" }, { sources: ["./admin.css"], output: "dist/admin.css" }])`. The plugins take one config.
+Returns `configs` as given, each typed as a `Config`, for a config file whose entries the `frisket` command builds each as its own stylesheet: `export default defineConfig([{ stylesheets: ["./site.css"], output: "dist/site.css" }, { stylesheets: ["./admin.css"], output: "dist/admin.css" }])`. The plugins take one config.
 
 ## Interfaces
 
@@ -101,7 +101,7 @@ What `build()` takes besides the configuration.
 readonly content?: readonly string[];
 ```
 
-Files to read for classes, as paths or globs, added to the configuration's `content`.
+Files to read for classes, as paths or globs, added to the configuration's `content`, besides the files under `cwd`, which are read unless the configuration sets `scan: false`.
 
 #### BuildOptions › cwd
 
@@ -109,7 +109,7 @@ Files to read for classes, as paths or globs, added to the configuration's `cont
 readonly cwd?: string;
 ```
 
-The folder `content`, `files`, and `output` are relative to, with the configuration's `content`, `output`, and each path in its `sources`. A `css(file)` source still reads its file from the working directory. Defaults to the working directory.
+The folder whose files are read, unless the configuration sets `scan: false`, and that `content`, `files`, and `output` are relative to, with the configuration's `content`, `output`, and each path in its `stylesheets`. A `css(file)` source still reads its file from the working directory. Defaults to the working directory.
 
 #### BuildOptions › files
 
@@ -117,7 +117,7 @@ The folder `content`, `files`, and `output` are relative to, with the configurat
 readonly files?: readonly BuildFile[];
 ```
 
-Files held in memory, read for classes beside `content`. Each `path`, relative to `cwd`, picks how its `text` is read, as a file's extension does. With files, `content` may be left out.
+Files held in memory, read for classes beside `content` and the files under `cwd`. Each `path`, relative to `cwd`, picks how its `text` is read, as a file's extension does; a file on disk at the same path is read from here instead. With `scan: false`, these and `content` are all it reads, and one of the two is required.
 
 #### BuildOptions › minify
 
@@ -171,12 +171,75 @@ readonly report: Report;
 
 What the build removed and why, as `--report` writes it, whether or not the configuration names `report`.
 
+### Candidate
+
+```ts
+export interface Candidate {
+    readonly name: string;
+    readonly variant?: string;
+    readonly negative: boolean;
+    readonly root: string;
+    readonly value?: Value;
+    readonly modifier?: Value;
+}
+```
+
+A class as a preset's rule reads it, as `md:-mt-[13px]`.
+
+#### Candidate › modifier
+
+```ts
+readonly modifier?: Value;
+```
+
+What follows the last `/` outside brackets, for a rule that takes a modifier, as `50` in `bg-red/50`.
+
+#### Candidate › name
+
+```ts
+readonly name: string;
+```
+
+The class as written.
+
+#### Candidate › negative
+
+```ts
+readonly negative: boolean;
+```
+
+Whether a `-` starts it after the variant, as in `-mt-4`.
+
+#### Candidate › root
+
+```ts
+readonly root: string;
+```
+
+The root of the rule that writes it, as `mt`; for a static rule, its name.
+
+#### Candidate › value
+
+```ts
+readonly value?: Value;
+```
+
+#### Candidate › variant
+
+```ts
+readonly variant?: string;
+```
+
+The variant before its first `:`, as `md`.
+
 ### Config
 
 ```ts
 export interface Config {
-    readonly sources: readonly (Source | string)[];
+    readonly stylesheets?: readonly (Stylesheet | string)[];
+    readonly presets?: readonly Preset[];
     readonly content?: readonly string[];
+    readonly scan?: boolean;
     readonly keep?: readonly (string | RegExp)[];
     readonly languages?: Readonly<Record<string, LanguageName | "words" | (string & {}) | Reader>>;
     readonly dropUnreferenced?: boolean | readonly UnreferencedKind[];
@@ -195,7 +258,7 @@ What a configuration file exports, and the plugins take. A key it does not decla
 readonly bundle?: boolean;
 ```
 
-Whether `frisket build` writes each file an `@import` it keeps reaches, a stylesheet or a package's, in the import's place, so the output imports nothing. A file `sources` does not list is written whole. `--bundle` turns it on too. The plugins ignore it, since Vite and a PostCSS pipeline bundle on their own. Defaults to `false`.
+Whether `frisket build` writes each file an `@import` it keeps reaches, a stylesheet or a package's, in the import's place, so the output imports nothing. A file neither `stylesheets` nor `presets` lists is written whole. `--bundle` turns it on too. The plugins ignore it, since Vite and a PostCSS pipeline bundle on their own. Defaults to `false`.
 
 #### Config › content
 
@@ -203,7 +266,7 @@ Whether `frisket build` writes each file an `@import` it keeps reaches, a styles
 readonly content?: readonly string[];
 ```
 
-Files to read for classes, as paths or globs.
+Files to read for classes, as paths or globs, besides the project's own files, which are read unless `scan` is `false`. An entry that starts with `!` leaves out the files it matches, the project's own included.
 
 #### Config › dropUnreferenced
 
@@ -211,7 +274,7 @@ Files to read for classes, as paths or globs.
 readonly dropUnreferenced?: boolean | readonly UnreferencedKind[];
 ```
 
-Whether to drop the custom properties, `@property`, `@keyframes`, and `@font-face` rules nothing reads: no CSS that stays, and no project file, stylesheets and `<style>` blocks included, mentions them. `true` drops every kind, and a list drops only the kinds it names, as `["keyframes", "font-face"]`. Defaults to `false`.
+Whether to drop the custom properties, `@property`, `@keyframes`, and `@font-face` rules nothing reads: no CSS that stays, and no project file, stylesheets and `<style>` blocks included, mentions them. `true` drops every kind, a list drops only the kinds it names, as `["keyframes", "font-face"]`, and `false` drops none. Defaults to `true`.
 
 #### Config › keep
 
@@ -245,6 +308,14 @@ readonly pages?: readonly string[];
 
 The built pages `frisket check` reads for this config, as paths or globs relative to the folder it runs in, in the place of `--pages`, which then reads for each config that names none. In a list of configs, each config's pages are the ones that load its stylesheet. Everything else ignores it.
 
+#### Config › presets
+
+```ts
+readonly presets?: readonly Preset[];
+```
+
+The packages whose CSS is written for the classes found, as `styles()` or `icons()`, in order, before the stylesheets'. A preset that a listed stylesheet imports is written where the import is.
+
 #### Config › report
 
 ```ts
@@ -253,13 +324,21 @@ readonly report?: string;
 
 A JSON file to write what the build removed to, and why: each selector dropped, with the names it lacks, and what `dropUnreferenced` dropped. The command's `--report` takes its place. `build()` writes no file, and returns the report instead.
 
-#### Config › sources
+#### Config › scan
 
 ```ts
-readonly sources: readonly (Source | string)[];
+readonly scan?: boolean;
 ```
 
-The inputs, in the order their CSS is written: a stylesheet's path, as `"./vendor/bootstrap.css"`, which reads as `css("./vendor/bootstrap.css")`, or a package's source.
+Whether to read the project's own files for classes: every file under the folder the command or `build()` runs from, or under Vite's root, but what `.gitignore` leaves out, `node_modules`, and binary files. `false` reads only the files `content` names, which must then name some. `frisket/browser` refuses it, since it reads only the files it is given. Defaults to `true`.
+
+#### Config › stylesheets
+
+```ts
+readonly stylesheets?: readonly (Stylesheet | string)[];
+```
+
+The stylesheets to trim, in the order their CSS is written after the presets': a path, as `"./vendor/bootstrap.css"`, which reads as `css("./vendor/bootstrap.css")`, a glob, which lists each file it matches in path order, or the result of `css(file, { text })`. A package's source goes in `presets`. With neither listing anything, the command and the plugins trim the project's own stylesheets.
 
 ### CssOptions
 
@@ -333,6 +412,228 @@ readonly selector: string;
 ```ts
 readonly source: string;
 ```
+
+### DynamicRule
+
+```ts
+export interface DynamicRule {
+    readonly root: string;
+    readonly layer?: string;
+    readonly rank?: number;
+    readonly negative?: boolean;
+    readonly arbitrary?: boolean;
+    readonly modifier?: boolean;
+    write(value: Value | undefined, candidate: Candidate): string | undefined;
+}
+```
+
+The classes that start with `root`, as `mt-4` and `mt-[13px]` for `mt`, and `root` alone. `write` returns their CSS, as a static rule's, or `undefined` for a value the rule does not take, which leaves the class unclaimed. `""` claims the class and writes nothing.
+
+#### DynamicRule › arbitrary
+
+```ts
+readonly arbitrary?: boolean;
+```
+
+Whether it takes an arbitrary value, as `mt-[13px]`, checked before `write` sees it.
+
+#### DynamicRule › layer
+
+```ts
+readonly layer?: string;
+```
+
+#### DynamicRule › modifier
+
+```ts
+readonly modifier?: boolean;
+```
+
+Whether it takes a modifier after the last `/`, as `bg-red/50`; without it, the `/` is part of the value, as in `w-1/2`.
+
+#### DynamicRule › negative
+
+```ts
+readonly negative?: boolean;
+```
+
+Whether it takes `-` before the root, as `-mt-4`.
+
+#### DynamicRule › rank
+
+```ts
+readonly rank?: number;
+```
+
+#### DynamicRule › root
+
+```ts
+readonly root: string;
+```
+
+#### DynamicRule › write
+
+```ts
+write(value: Value | undefined, candidate: Candidate): string | undefined;
+```
+
+### Preset
+
+```ts
+export interface Preset {
+    readonly name: string;
+    readonly delivery: Delivery;
+    readonly layers?: readonly string[];
+    readonly variants?: Readonly<Record<string, string>>;
+    readonly rules?: readonly Rule[];
+    readonly theme?: Readonly<Record<string, string>>;
+    readonly classes?: Iterable<string>;
+    stylesheets?(entry?: string): readonly PresetStylesheet[] | Promise<readonly PresetStylesheet[]>;
+    css?(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
+    isCopy?(text: string): boolean | Promise<boolean>;
+    compose?(name: string): string | undefined | Promise<string | undefined>;
+    describe?(name: string): string | undefined;
+    suggest?(prefix: string): readonly string[];
+    sort?(candidate: Candidate, rank: number): number;
+}
+```
+
+A package's classes for `frisket`, as `presets: [styles()]` lists it: its rules, which `frisket` writes for each class a project names, and the stylesheets it ships, which `frisket` trims.
+
+#### Preset › classes
+
+```ts
+readonly classes?: Iterable<string>;
+```
+
+The classes of its stylesheets a page must name to keep, as `md:card`; any other class there always stays.
+
+#### Preset › delivery
+
+```ts
+readonly delivery: Delivery;
+```
+
+Where its CSS is delivered.
+
+#### Preset › layers
+
+```ts
+readonly layers?: readonly string[];
+```
+
+Its layers, in order, which the CSS declares first, as `@layer theme,base,components,utilities;`.
+
+#### Preset › name
+
+```ts
+readonly name: string;
+```
+
+Named in messages, as `@codenhub/styles`.
+
+#### Preset › rules
+
+```ts
+readonly rules?: readonly Rule[];
+```
+
+#### Preset › theme
+
+```ts
+readonly theme?: Readonly<Record<string, string>>;
+```
+
+The values of the custom properties its rules read, by name, written in its first layer when a written rule, or a value written, reads one.
+
+#### Preset › variants
+
+```ts
+readonly variants?: Readonly<Record<string, string>>;
+```
+
+Each variant's CSS by name, with `$s` for the selector and `$b` for the body, as `{ md: "@media (width>=48rem){$s{$b}}" }`. Their order, as JavaScript lists the keys, a whole-number name first, is the order classes with them sort in. A class composed under a variant two presets write differently fails, naming both.
+
+#### Preset › compose
+
+```ts
+compose?(name: string): string | undefined | Promise<string | undefined>;
+```
+
+The rules of `name` for `@compose`, with `&` for the class, or `undefined` for a class it does not offer. Without it, each class its rules write composes from its rule, except a class whose rule reads a `theme` value, which is written only for a class a page names.
+
+#### Preset › css
+
+```ts
+css?(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
+```
+
+Its CSS for `found`, written whole in place of what its rules and stylesheets write, which then only claim.
+
+#### Preset › describe
+
+```ts
+describe?(name: string): string | undefined;
+```
+
+What the class `name` does, in a few words, which `frisket why` prints.
+
+#### Preset › isCopy
+
+```ts
+isCopy?(text: string): boolean | Promise<boolean>;
+```
+
+Whether `text`, a project file's, is a copy of a file it ships, which names every class it holds.
+
+#### Preset › sort
+
+```ts
+sort?(candidate: Candidate, rank: number): number;
+```
+
+The sort key of `candidate`, from its rule's `rank`, lowest first. Defaults to the rank for a class without a variant; a class with one sorts after every class without, by its variant's place in `variants`, then by rank.
+
+#### Preset › stylesheets
+
+```ts
+stylesheets?(entry?: string): readonly PresetStylesheet[] | Promise<readonly PresetStylesheet[]>;
+```
+
+The stylesheets it ships for `entry`, an import it replaces, or without one, for the stylesheet the command writes.
+
+#### Preset › suggest
+
+```ts
+suggest?(prefix: string): readonly string[];
+```
+
+Classes it writes that start with `prefix`, for a hint after a class it does not know, beside its static and stylesheet classes.
+
+### PresetStylesheet
+
+```ts
+export interface PresetStylesheet {
+    readonly css: string;
+    readonly keys?: Readonly<Record<string, readonly (number | null)[]>>;
+}
+```
+
+A stylesheet a preset ships whole, trimmed to the classes found.
+
+#### PresetStylesheet › css
+
+```ts
+readonly css: string;
+```
+
+#### PresetStylesheet › keys
+
+```ts
+readonly keys?: Readonly<Record<string, readonly (number | null)[]>>;
+```
+
+Where the classes the rules write go: for each layer, the sort key of each node of the stylesheet's top-level `@layer` of that name, or `null` for one a written rule never stops at. Each class goes into one stylesheet with keys, the first with a block of its layer, or else the first. A stylesheet without keys takes none of them.
 
 ### ReaderResult
 
@@ -414,77 +715,89 @@ readonly unreferenced: readonly Dropped[];
 
 The custom properties, keyframes, and fonts `dropUnreferenced` removed.
 
-### Source
+### StaticRule
 
 ```ts
-export interface Source {
+export interface StaticRule {
     readonly name: string;
-    readonly delivery: Delivery;
-    isClass(word: string): boolean;
-    isCopy?(text: string): boolean | Promise<boolean>;
-    css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
-    compose?(name: string): string | undefined | Promise<string | undefined>;
-    readonly variants?: Readonly<Record<string, string>>;
+    readonly css: string;
+    readonly layer?: string;
+    readonly rank?: number;
 }
 ```
 
-A package's code that writes the CSS for the classes a project names. `frisket` reads the project's files, hands each source the words it claims, and writes what the sources return; it knows nothing about any one package.
+A class with fixed CSS: a declaration list, as `display:flex`, or rules that name the class `&`, as `&{color:red}&:hover{color:blue}`.
 
-#### Source › delivery
+#### StaticRule › css
 
 ```ts
-readonly delivery: Delivery;
+readonly css: string;
 ```
 
-Where its CSS is delivered.
+#### StaticRule › layer
 
-#### Source › name
+```ts
+readonly layer?: string;
+```
+
+The layer its CSS goes in, one of the preset's `layers`.
+
+#### StaticRule › name
 
 ```ts
 readonly name: string;
 ```
 
-Named in messages, as `@codenhub/icons`.
-
-#### Source › variants
+#### StaticRule › rank
 
 ```ts
-readonly variants?: Readonly<Record<string, string>>;
+readonly rank?: number;
 ```
 
-The variants a class composed in a project's stylesheet takes, as `md:btn-save`: each variant's CSS by name, with `$s` for the selector and `$b` for the body, the table `writeCandidate` takes. The forms are written in the table's order, its properties' order as JavaScript enumerates them, which puts a name that is a whole number, as `2`, before the others. A composed class written under a variant two sources give different CSS fails, naming both sources.
+Where it sorts in its layer, lowest first. Defaults to its index in `rules`.
 
-#### Source › compose
+### Stylesheet
 
 ```ts
-compose?(name: string): string | undefined | Promise<string | undefined>;
+export interface Stylesheet {
+    readonly name: string;
+}
 ```
 
-The rules of `name`, one of its classes, for `@compose` in a project's stylesheet: written with `&` for the class wherever it is the subject, each inside the `@layer` it belongs in. `undefined` when `name` is not a class it composes, so the next source is asked.
+A stylesheet to trim, as `css()` returns it, for `stylesheets`.
 
-#### Source › css
+#### Stylesheet › name
 
 ```ts
-css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
+readonly name: string;
 ```
 
-The CSS for `found`, the classes it claimed in the project's files. For a source that replaces imports, `entry` is the one to write, and without it the stylesheet the command writes.
+The file, as `css()` was given it, with `/` between its parts on Windows too.
 
-#### Source › isClass
+### Value
 
 ```ts
-isClass(word: string): boolean;
+export interface Value {
+    readonly kind: "named" | "arbitrary";
+    readonly text: string;
+}
 ```
 
-Whether `word` is one of its classes, as `px-1.5` or `md:ic-heart/1.5`.
+A value a class gives its rule: a name, as `4` in `mt-4`, or an arbitrary one, as `13px` in `w-[13px]`.
 
-#### Source › isCopy
+#### Value › kind
 
 ```ts
-isCopy?(text: string): boolean | Promise<boolean>;
+readonly kind: "named" | "arbitrary";
 ```
 
-Whether `text`, a project file's, is a copy of a file it ships, which names every class it holds.
+#### Value › text
+
+```ts
+readonly text: string;
+```
+
+The value as the rule reads it: an arbitrary one with each `_` a space, and `\_` an underscore.
 
 ## Type aliases
 
@@ -516,6 +829,14 @@ export type Reader = (text: string, file: string) => ReaderResult | Promise<Read
 ```
 
 A reader of the `languages` option: given a file's text and its name, what it shows. It may return a promise. A failure, or a result of another shape, fails the build, naming the file.
+
+### Rule
+
+```ts
+export type Rule = StaticRule | DynamicRule;
+```
+
+One entry of a preset's `rules`: a class with fixed CSS, or the classes of a root.
 
 ### UnreferencedKind
 

@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { REPORT_HEAD, type Report } from "./core/report.ts";
 
-export { collectInto, REPORT_HEAD, reportOf } from "./core/report.ts";
+export { REPORT_HEAD, reportOf } from "./core/report.ts";
 export type { DroppedSelector, Report } from "./core/report.ts";
 
 /** Writes the report as JSON to `file`, creating its folder. */

@@ -32,7 +32,7 @@ export default defineConfig({
          whose text keeps rules alive. The aggregated package demos are
          built on their own and are unaffected. */
       frisket({
-        sources: [styles(), icons({ families: [lucide, simpleIcons], defaultPrefix: "lucide" })],
+        presets: [styles(), icons({ families: [lucide, simpleIcons], defaultPrefix: "lucide" })],
         content: ["../../packages/site/src/**/*", "../../packages/style-system/src/site.css"],
       }),
     ],

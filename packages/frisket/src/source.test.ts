@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { css, loadStylesheets, type Source, stylesheetOf } from "./source.ts";
+import { cssFile as css, loadStylesheets, type Source, stylesheetOf } from "./source.ts";
 
 const STYLESHEET = String.raw`/*! widgets | MIT */
 .card { color: red; }
@@ -15,6 +15,11 @@ body { margin: 0; }
 
 let folder: string;
 let file: string;
+
+/** `file` as messages name it, with `/` on Windows too. */
+function slashed(file: string): string {
+  return file.replaceAll("\\", "/");
+}
 
 beforeEach(async () => {
   folder = await mkdtemp(path.join(tmpdir(), "frisket-source-"));
@@ -30,7 +35,7 @@ describe("css", () => {
   it("is named after the file and replaces imports of it", () => {
     const source = css(file);
 
-    expect(source.name).toBe(file);
+    expect(source.name).toBe(slashed(file));
     expect(source.delivery).toEqual({ replaces: [file] });
   });
 
@@ -88,11 +93,11 @@ describe("css", () => {
     const missing = path.join(folder, "missing.css");
     const source = css(missing, { text: ".chip{color:red}.gone{color:blue}" });
 
-    expect(source.name).toBe(missing);
+    expect(source.name).toBe(slashed(missing));
     expect(source.isClass("chip")).toBe(true);
     expect(source.isClass("card")).toBe(false);
     expect(source.isCopy?.(".chip{color:red}.gone{color:blue}")).toBe(true);
-    expect(await source.css(new Set(["chip"]), undefined)).toBe(".chip{color:red}");
+    expect(await source.css(new Set(["chip"]))).toBe(".chip{color:red}");
   });
 
   it("expands a @compose in the text it is given once loaded", async () => {
@@ -107,7 +112,7 @@ describe("css", () => {
 
     await loadStylesheets([kit, source]);
 
-    expect(await source.css(new Set(["btn-save"]), undefined)).toBe(".btn-save{padding:1rem}");
+    expect(await source.css(new Set(["btn-save"]))).toBe(".btn-save{padding:1rem}");
   });
 
   it.each([
@@ -128,7 +133,7 @@ describe("css", () => {
   it("names the file it cannot read", () => {
     const missing = path.join(folder, "missing.css");
 
-    expect(() => css(missing).isClass("card")).toThrow(`cannot read ${missing}`);
+    expect(() => css(missing).isClass("card")).toThrow(`cannot read ${slashed(missing)}`);
   });
 
   describe("a path that names no file, from the folder it is read from", () => {
@@ -226,7 +231,7 @@ describe("css", () => {
       const compiled = path.join(folder, name);
 
       expect(() => css(compiled)).toThrow(
-        `css(${compiled}): frisket trims a CSS module only as a .module.css file; leave this one out of sources, and it ships whole.`,
+        `css(${compiled}): frisket trims a CSS module only as a .module.css file; leave this one out of stylesheets, and it ships whole.`,
       );
     },
   );
@@ -235,7 +240,7 @@ describe("css", () => {
     await writeFile(file, ".btn-save{@compose btn}");
 
     expect(() => css(file).isClass("btn-save")).toThrow(
-      `${file} uses @compose, which only the frisket command and plugins expand.`,
+      `${slashed(file)} uses @compose, which only the frisket command and plugins expand.`,
     );
   });
 

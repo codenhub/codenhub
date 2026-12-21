@@ -16,13 +16,13 @@ order: 3
 export declare function frisket(config?: Config, options?: ViteOptions): Plugin[];
 ```
 
-Returns a Vite plugin that writes the CSS of `config`'s sources for the classes the project's files under Vite's `root`, and the files `content` names, use. A source that replaces imports has each import it names resolve to the CSS it writes for it; a source with a stylesheet of its own has it served as the virtual module it names and linked from every HTML entry. Each `@compose` in a stylesheet becomes the rules of the classes it names.
+Returns a Vite plugin that writes the CSS of `config`'s presets and stylesheets for the classes the project's files under Vite's `root`, and the files `content` names, use. A source that replaces imports has each import it names resolve to the CSS it writes for it; a source with a stylesheet of its own has it served as the virtual module it names and linked from every HTML entry. Each `@compose` in a stylesheet becomes the rules of the classes it names.
 
 In `vite dev`, it also watches each page for an element that matches a selector the trim removed, as Bootstrap's `.dropdown-menu.show` once a script opens the dropdown, and prints the selector and the `keep` entry that brings it back. `options.guard: false` turns that off.
 
 **Parameters**
 
-- `config` — The sources to write and, optionally, `content`: what a `frisket.config.js` exports. Without it, the plugin reads the config file the command reads from the working directory, at once, as `require` loads it.
+- `config` — The presets and stylesheets to write and, optionally, `content`: what a `frisket.config.js` exports. Without it, the plugin reads the config file the command reads from the working directory, at once, as `require` loads it.
 - `options` — What the plugin does in `vite dev` beyond the trim.
 
 **Returns** — The plugins to add to Vite's `plugins`, as one entry.

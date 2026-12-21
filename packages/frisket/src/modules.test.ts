@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { camelCaseOf, moduleRulesOf, readImports } from "./modules.ts";
+import { growth, MAX_GROWTH } from "./test-utils.ts";
 import { parse } from "./tree.ts";
 
 // What `text`, a script beside `Button.module.css`, reads from it: its names, `"all"`, or nothing when it does not import it.
@@ -109,25 +110,31 @@ export const C = () => <button className={styles.card}>Don't</button>;`),
     ).toEqual(["ghost", "large", "primary", "wide"]);
   });
 
-  it("reads an import past long runs of whitespace in linear time", () => {
+  it("reads an import past long runs of whitespace in linear time", async () => {
     for (const space of [" ", "\t", "\n"]) {
-      const unread = `import${space.repeat(1990)}x"./Button.module.css";\n`.repeat(50);
-      const start = performance.now();
+      // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
+      const grown = await growth((scale) => {
+        const unread = `import${space.repeat(1990)}x"./Button.module.css";\n`.repeat(4 * scale);
 
-      expect(reads(`${unread}import styles from "./Button.module.css";\nstyles.primary;`)).toEqual(["primary"]);
-      expect(performance.now() - start).toBeLessThan(1000);
+        expect(reads(`${unread}import styles from "./Button.module.css";\nstyles.primary;`)).toEqual(["primary"]);
+      });
+
+      expect(grown).toBeLessThan(MAX_GROWTH);
     }
-  }, 10_000);
+  }, 30_000);
 
-  it("reads the uses of an import past long runs of whitespace in linear time", () => {
+  it("reads the uses of an import past long runs of whitespace in linear time", async () => {
     for (const space of [" ", "\t", "\n"]) {
-      const uses = `const { primary } = styles${space.repeat(200)};\n`.repeat(8000);
-      const start = performance.now();
+      // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
+      const grown = await growth((scale) => {
+        const uses = `const { primary } = styles${space.repeat(200)};\n`.repeat(500 * scale);
 
-      expect(reads(`import styles from "./Button.module.css";\n${uses}`)).toEqual(["primary"]);
-      expect(performance.now() - start).toBeLessThan(1000);
+        expect(reads(`import styles from "./Button.module.css";\n${uses}`)).toEqual(["primary"]);
+      });
+
+      expect(grown).toBeLessThan(MAX_GROWTH);
     }
-  }, 10_000);
+  }, 30_000);
 });
 
 describe("camelCaseOf", () => {
@@ -153,25 +160,30 @@ describe("moduleRulesOf", () => {
     expect([...rules.globals].toSorted()).toEqual(["left", "q", "right", "top"]);
   });
 
-  it("reads what a class composes from another module past a long run of whitespace in linear time", () => {
+  it("reads what a class composes from another module past a long run of whitespace in linear time", async () => {
     for (const space of [" ", "\t", "\n"]) {
-      const spaces = space.repeat(200_000);
-      const start = performance.now();
-      const rules = moduleRulesOf(parse(`.a{composes:b${spaces}c from "./other.module.css"}`));
+      // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
+      const grown = await growth((scale) => {
+        const rules = moduleRulesOf(parse(`.a{composes:b${space.repeat(12_500 * scale)}c from "./other.module.css"}`));
 
-      expect(performance.now() - start).toBeLessThan(1000);
-      expect(rules.from).toEqual([{ names: ["b", "c"], specifier: "./other.module.css" }]);
+        expect(rules.from).toEqual([{ names: ["b", "c"], specifier: "./other.module.css" }]);
+      });
+
+      expect(grown).toBeLessThan(MAX_GROWTH);
     }
-  }, 10_000);
+  }, 30_000);
 
-  it("reads a composes value that repeats from and a quote it never closes in linear time", () => {
+  it("reads a composes value that repeats from and a quote it never closes in linear time", async () => {
     for (const end of ["", "'"]) {
-      const start = performance.now();
-      const rules = moduleRulesOf(parse(`.a{composes:b${' from "c'.repeat(40_000)}${end}}`));
+      // oxlint-disable-next-line no-await-in-loop -- one ending at a time
+      const grown = await growth((scale) => {
+        const rules = moduleRulesOf(parse(`.a{composes:b${' from "c'.repeat(2500 * scale)}${end}}`));
 
-      expect(performance.now() - start).toBeLessThan(1000);
-      expect(rules.from).toEqual([]);
-      expect([...rules.composes.get("a")!]).toEqual(["b", "from", '"c', ...(end === "" ? [] : [`"c${end}`])]);
+        expect(rules.from).toEqual([]);
+        expect([...rules.composes.get("a")!]).toEqual(["b", "from", '"c', ...(end === "" ? [] : [`"c${end}`])]);
+      });
+
+      expect(grown).toBeLessThan(MAX_GROWTH);
     }
-  }, 10_000);
+  }, 30_000);
 });

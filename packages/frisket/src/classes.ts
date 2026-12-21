@@ -19,14 +19,26 @@ import type { ClassSet } from "./tree.ts";
  * @yields Each known class the content names, in the order it appears.
  */
 export function* findClasses(content: string, known: ClassSet): Generator<string, void, undefined> {
-  for (const [token] of content.matchAll(/\S+/g)) {
-    const whole = trimEdges(token);
+  for (const token of tokensOf(content)) {
+    yield* findTokenClasses(token, known);
+  }
+}
 
-    if (whole !== "" && known.has(whole)) {
-      yield whole;
-    } else {
-      yield* findWordClasses(token, known);
-    }
+/* Each run of text between spaces, which `findTokenClasses` reads alone, as
+   `findClasses` reads text. An array, as a set of a file's runs is made faster
+   from one than from an iterator. */
+export function tokensOf(content: string): readonly string[] {
+  return content.match(/\S+/g) ?? [];
+}
+
+// The known classes one run of text between spaces names, whole or by its parts, as `findClasses` reads it.
+export function* findTokenClasses(token: string, known: ClassSet): Generator<string, void, undefined> {
+  const whole = trimEdges(token);
+
+  if (whole !== "" && known.has(whole)) {
+    yield whole;
+  } else {
+    yield* findWordClasses(token, known);
   }
 }
 
