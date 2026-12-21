@@ -249,7 +249,7 @@ export async function expandParts(
     const own = ownRules(name);
 
     if (answer === undefined && own === undefined) {
-      fail(at, `no source composes "${name}"${meantOf(unescapeIdent(name), sources)}`);
+      fail(at, `no preset or stylesheet composes "${name}"${meantOf(unescapeIdent(name), sources)}`);
     }
 
     const set = sets?.bySource.get(name);
@@ -387,7 +387,7 @@ export async function expandParts(
       fail(at, `@compose takes one variant per class, not "${name}"`);
     }
     if (!Object.hasOwn(variants.table, variant)) {
-      fail(at, `no source gives the variant "${variant}" in "${name}"`);
+      fail(at, `no preset gives the variant "${variant}" in "${name}"`);
     }
 
     const conflict = variants.conflicts.get(variant);

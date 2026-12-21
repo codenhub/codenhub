@@ -11,8 +11,8 @@ import type { AcceptedPlugin } from "postcss";
 import { compile, NodePackageImporter } from "sass";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { parse, purge, serialize } from "../preset/index.ts";
 import { type Config, css as cssFile, type Source } from "../source.ts";
-import { parse, purge, serialize } from "../source/index.ts";
 import { growth, MAX_GROWTH } from "../test-utils.ts";
 import { frisket } from "./plugin.ts";
 import { inliner } from "./test-utils.ts";
@@ -1832,12 +1832,12 @@ describe("frisket/postcss: @compose", () => {
       postcss([frisket({ presets: [kit()] }), inline]).process(".panel{@compose card}", {
         from: path.join(project, "src", "app.css"),
       }),
-    ).rejects.toThrow('no source composes "card"');
+    ).rejects.toThrow('no preset or stylesheet composes "card"');
   });
 
   it("fails naming the plugin, the stylesheet, and the line", async () => {
     await expect(run(`a{}\n.x{@compose nope}`, { presets: [composing()] })).rejects.toThrow(
-      `frisket/postcss: src/app.css:2: no source composes "nope"`,
+      `frisket/postcss: src/app.css:2: no preset or stylesheet composes "nope"`,
     );
   });
 });

@@ -8,7 +8,7 @@ scope: How `frisket` is built, the invariants its code keeps, the decisions of i
 
 `frisket` reads a project's files and writes the CSS they need, from the sources a configuration lists. [CSS build](../../../../docs/specs/css-build.md) owns the contract with sources and [Design](design.md) the behavior; this page records where the code holds them and what the code must keep true. Reading files is `@codenhub/file-scanner`'s, which stays private and is inlined into this package's build (`codenhub.bundled`).
 
-The entry points are the root (configuration, `css()`, `build()`), `frisket/source` (`src/source/index.ts`, for source authors, kept apart so the trimmer's surface can be stable while the source interface stays experimental), `frisket/postcss`, `frisket/vite`, `frisket/browser`, and the `frisket` bin (`src/cli.ts`).
+The entry points are the root (configuration, `css()`, `build()`), `frisket/preset` (`src/preset/index.ts`, for preset authors, kept apart so the trimmer's surface can be stable while the preset interface stays experimental), `frisket/postcss`, `frisket/vite`, `frisket/browser`, and the `frisket` bin (`src/cli.ts`).
 
 ## The stylesheet as a tree
 
@@ -173,7 +173,7 @@ pnpm build frisket
 
 `bench/` times a change, outside the published files: `node bench/gen.mjs node_modules/bootstrap/dist/css/bootstrap.css <folder> 2000` writes a project as [Timing scripts](../comparison.md#timing-scripts) does, and `node bench/time.mjs <runs> <stylesheet> <folder> <dist>...` times `build()` and the command of each built copy on it, cold and alternating, with each output's bytes. Write the project outside the repository, whose `.gitignore` would leave it out of the scan, and copy `dist` under `node_modules/` to keep a build to compare against.
 
-`@codenhub/styles` and `@codenhub/icons` export sources and declare `frisket` an optional peer, so for a change to the source interface or its helpers, run `pnpm verify frisket styles icons`.
+`@codenhub/styles` and `@codenhub/icons` export presets and declare `frisket` an optional peer, so for a change to the preset contract or its helpers, run `pnpm verify frisket styles icons`.
 
 ## Testing
 

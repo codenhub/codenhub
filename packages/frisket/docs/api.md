@@ -92,4 +92,4 @@ const { css: trimmed, sizes } = await build({ stylesheets: [css("widgets.css", {
 
 ## Next
 
-[Writing a preset](writing-a-preset.md) shows how a package gives `frisket` its rules, and the [API reference](reference/index.md) has every export's signature: [`frisket`](reference/index.md), [`frisket/source`](reference/source.md), [`frisket/vite`](reference/vite.md), [`frisket/postcss`](reference/postcss.md), and [`frisket/browser`](reference/browser.md).
+[Writing a preset](writing-a-preset.md) shows how a package gives `frisket` its rules, and the [API reference](reference/index.md) has every export's signature: [`frisket`](reference/index.md), [`frisket/preset`](reference/preset.md), [`frisket/vite`](reference/vite.md), [`frisket/postcss`](reference/postcss.md), and [`frisket/browser`](reference/browser.md).

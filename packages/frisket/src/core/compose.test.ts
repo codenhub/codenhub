@@ -114,7 +114,7 @@ describe("expandCompose", () => {
 
   it.each([
     [".x{@compose}", "src/app.css:1: @compose names no class"],
-    [".x{@compose nope}", 'src/app.css:1: no source composes "nope"'],
+    [".x{@compose nope}", 'src/app.css:1: no preset or stylesheet composes "nope"'],
     [
       "a{}\n\n.a .x{@compose btn}",
       'src/app.css:3: @compose is only allowed in a rule whose selector is one class, not ".a .x"',
@@ -148,10 +148,10 @@ describe("expandCompose", () => {
     });
 
     await expect(expand(".x{@compose mt-44}", [preset])).rejects.toThrow(
-      'src/app.css:1: no source composes "mt-44"; did you mean "mt-4"?',
+      'src/app.css:1: no preset or stylesheet composes "mt-44"; did you mean "mt-4"?',
     );
     await expect(expand(".x{@compose flx}", [preset])).rejects.toThrow(
-      'src/app.css:1: no source composes "flx"; did you mean "flex"?',
+      'src/app.css:1: no preset or stylesheet composes "flx"; did you mean "flex"?',
     );
   });
 
@@ -165,10 +165,10 @@ describe("expandCompose", () => {
     });
 
     await expect(expand(".x{@compose mt-4}", [preset])).rejects.toThrow(
-      'src/app.css:1: no source composes "mt-4"; kit writes it for a page but does not compose it',
+      'src/app.css:1: no preset or stylesheet composes "mt-4"; kit writes it for a page but does not compose it',
     );
     await expect(expand(String.raw`.x{@compose mt\-4}`, [preset])).rejects.toThrow(
-      String.raw`src/app.css:1: no source composes "mt\-4"; kit writes it for a page but does not compose it`,
+      String.raw`src/app.css:1: no preset or stylesheet composes "mt\-4"; kit writes it for a page but does not compose it`,
     );
   });
 
@@ -570,16 +570,16 @@ describe("a variant inside @compose", () => {
   });
 
   it.each([
-    ["a{}\n.x{@compose sm:primary}", 'src/app.css:2: no source gives the variant "sm" in "sm:primary"'],
+    ["a{}\n.x{@compose sm:primary}", 'src/app.css:2: no preset gives the variant "sm" in "sm:primary"'],
     [".x{@compose md:hover:primary}", 'src/app.css:1: @compose takes one variant per class, not "md:hover:primary"'],
-    [".x{@compose md:nope}", 'src/app.css:1: no source composes "nope"'],
+    [".x{@compose md:nope}", 'src/app.css:1: no preset or stylesheet composes "nope"'],
   ])("fails on %j", async (css, message) => {
     await expect(expandWith(css)).rejects.toThrow(message);
   });
 
   it("fails on a variant no source gives when no source gives any", async () => {
     await expect(expandWith(".x{@compose md:primary}", [kit()])).rejects.toThrow(
-      'src/app.css:1: no source gives the variant "md" in "md:primary"',
+      'src/app.css:1: no preset gives the variant "md" in "md:primary"',
     );
   });
 
@@ -698,7 +698,7 @@ describe("the stylesheet's own classes", () => {
 
   it("reads them from the stylesheet as written, not from the text it expands", async () => {
     await expect(own(".card{color:blue}\n.x{@compose card}", ".x{@compose card}")).rejects.toThrow(
-      'src/app.css:2: no source composes "card"',
+      'src/app.css:2: no preset or stylesheet composes "card"',
     );
   });
 

@@ -226,7 +226,7 @@ describe("a configuration's stylesheets and presets", () => {
 
   it("fails on sources, saying which keys it was split into", () => {
     expect(() => check({ sources: [preset] })).toThrow(
-      'frisket.config.mjs: sources was split in 0.8: list stylesheets in "stylesheets" and package sources such as styles() in "presets".',
+      'frisket.config.mjs: sources was split in 0.8: list stylesheets in "stylesheets" and package presets such as styles() in "presets".',
     );
   });
 
@@ -244,7 +244,7 @@ describe("a configuration's stylesheets and presets", () => {
 
   it("fails on a package's source in stylesheets, naming presets", () => {
     expect(() => check({ stylesheets: [preset] })).toThrow(
-      "frisket.config.mjs: stylesheet 1, kit, is a package's source; list it in presets, as in presets: [styles()].",
+      "frisket.config.mjs: stylesheet 1, kit, is a package's preset; list it in presets, as in presets: [styles()].",
     );
   });
 
