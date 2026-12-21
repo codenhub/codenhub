@@ -198,10 +198,10 @@ The build continues. For each open block in a [`css(file)` stylesheet](configura
 ## A stylesheet nests too deep
 
 ```text
-frisket: src/widgets.css:1002: nests more than 1000 levels deep
+frisket: src/widgets.css:1001: nests more than 1000 levels deep
 ```
 
-frisket reads a stylesheet up to 1,000 levels deep. Every block counts one level, whether a rule, an at-rule such as `@media`, or a rule nested in another. The selectors nested in one another's parentheses, such as `:is(:not(.a))`, count on their own, up to 1,000 in one selector. A stylesheet a person writes stays far below both, so look at line 1002 of `src/widgets.css` for what a tool generated there, such as a rule nested in itself over and over, or many blocks opened and never closed.
+frisket reads a stylesheet up to 1,000 levels deep. Every block counts one level, whether a rule, an at-rule such as `@media`, or a rule nested in another. The selectors nested in one another's parentheses, such as `:is(:not(.a))`, count on their own, up to 1,000 in one selector. A stylesheet a person writes stays far below both, so look at line 1001 of `src/widgets.css` for what a tool generated there, such as a rule nested in itself over and over, or many blocks opened and never closed.
 
 The build stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's source writes CSS that nests too deep, the message names the source in place of a file, such as `@acme/ui:1: nests more than 1000 levels deep`; report it to the package.
 

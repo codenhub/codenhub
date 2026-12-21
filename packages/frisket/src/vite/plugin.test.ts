@@ -442,7 +442,7 @@ describe("frisket/vite: a plain stylesheet", () => {
     });
 
     await expect(build([cssFile("src/widgets.css")])).rejects.toThrow(
-      "src/widgets.css:1002: nests more than 1000 levels deep",
+      "src/widgets.css:1001: nests more than 1000 levels deep",
     );
   });
 

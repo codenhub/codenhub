@@ -154,9 +154,9 @@ describe("parse", () => {
   });
 
   it("fails on a stylesheet nested more than 1,000 levels deep, naming the line", () => {
-    expect(() => parse(".a{\n".repeat(MAX_DEPTH + 1))).not.toThrow();
-    expect(() => parse(".a{\n".repeat(MAX_DEPTH + 2))).toThrow(
-      new NestingError(MAX_DEPTH + 2, "nests more than 1000 levels deep"),
+    expect(() => parse(".a{\n".repeat(MAX_DEPTH))).not.toThrow();
+    expect(() => parse(".a{\n".repeat(MAX_DEPTH + 1))).toThrow(
+      new NestingError(MAX_DEPTH + 1, "nests more than 1000 levels deep"),
     );
     expect(() => parse(`${":is(\n".repeat(MAX_DEPTH + 1)}.a${")".repeat(MAX_DEPTH + 1)}{}`)).toThrow(
       "line 1001: nests more than 1000 levels deep",

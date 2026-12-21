@@ -3356,7 +3356,7 @@ describe("bundle", () => {
 
     await expect(
       buildCss({ stylesheets: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
-    ).rejects.toThrow(`src/deep.css:1002: nests more than 1000 levels deep`);
+    ).rejects.toThrow(`src/deep.css:1001: nests more than 1000 levels deep`);
   });
 
   /* Each import's conditions nest what it imports one block deeper, so a chain

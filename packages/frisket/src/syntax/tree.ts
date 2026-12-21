@@ -26,7 +26,7 @@ export class NestingError extends Error {
     this.#problem = problem;
   }
 
-  /** The error naming `file`, as other stylesheet errors do: `app.css:1002: …`. */
+  /** The error naming `file`, as other stylesheet errors do: `app.css:1001: …`. */
   in(file: string): Error {
     return new Error(`${file}:${this.line}: ${this.#problem}`, { cause: this });
   }
@@ -157,7 +157,7 @@ export function parseAt(css: string, anchor: number): Node[] {
   return new Reader(css, anchor).read();
 }
 
-/** {@link parse} of the stylesheet `file`, which a {@link NestingError} it fails with then names, as in `app.css:1002: …`. */
+/** {@link parse} of the stylesheet `file`, which a {@link NestingError} it fails with then names, as in `app.css:1001: …`. */
 export function parseFile(file: string, css: string): Node[] {
   try {
     return parse(css);
@@ -268,7 +268,7 @@ class Reader {
           if (past !== undefined) {
             throw new NestingError(lineAt(css, past));
           }
-          if (this.#frames.length > MAX_DEPTH) {
+          if (this.#frames.length >= MAX_DEPTH) {
             throw new NestingError(lineAt(css, tokens.start));
           }
           this.#open(index, tokens.start);

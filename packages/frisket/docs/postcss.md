@@ -190,7 +190,7 @@ The rest stop the processing of the stylesheet. Each names a file or folder with
 - `frisket/postcss: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the working directory.`, or a likelier cause, as in [Troubleshooting](troubleshooting.md#a-content-entry-matches-no-file);
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;
 - a `@compose` that cannot be expanded, such as `frisket/postcss: src/app.css:4: no source composes "btn"`, which [Composing classes](composing.md#errors) lists;
-- a stylesheet nested past 1,000 levels, such as `frisket/postcss: src/app.css:1002: nests more than 1000 levels deep`, which [Troubleshooting](troubleshooting.md#a-stylesheet-nests-too-deep) explains;
+- a stylesheet nested past 1,000 levels, such as `frisket/postcss: src/app.css:1001: nests more than 1000 levels deep`, which [Troubleshooting](troubleshooting.md#a-stylesheet-nests-too-deep) explains;
 - with `report`, a removed nested selector past 1,000,000 characters with its parents written in, such as `frisket/postcss: src/app.css: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out`, which [Troubleshooting](troubleshooting.md#a-nested-selector-is-too-long) explains;
 - a preset that fails, named in the message.
 
