@@ -168,6 +168,7 @@ pnpm build frisket
 ## Testing
 
 - **Each reader**, against fixtures of each file type, including what it must not miss: `clsx({ switch: on })`, `createElement("table")`, `dataset.state`, Svelte's `class:active`, Vue's `:class`, Astro's `class:list`, a Django template, a Markdown table, and Pug.
+- **Random markup and script**, made of seeded random pieces that open and close tags, values, strings, comments, template code, and blocks: every language reads any of them without failing, and a few repeated, nesting what they open, in time that grows linearly with the repeats. Random stylesheets, seeded too, are written back byte for byte, and the tokenizer covers them end to end cut anywhere. A failure names its seed.
 - **`languages`**: validation, the longest ending winning, a built-in language by name, a reader returning a promise, a reader failure naming the file, and a build with a reader of its own.
 - **The judging**, with selectors of every kind, nesting, and never-matching selectors.
 - **The breakage benchmark**: a project per stack in `fixtures/breakage`, written as that stack writes classes, with the HTML its pages render in each state. A build fails a test when it removes a selector an element of those pages matches, as `frisket check` tests. `src/breakage/compare.ts` runs PurgeCSS on the same cases for the [comparison page](../comparison.md#what-each-breaks).

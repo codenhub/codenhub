@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { seeded } from "../test-utils.ts";
 import {
   type Block,
   format,
@@ -266,5 +267,99 @@ describe("parseSelectors", () => {
     expect(complex!.leading).toBe(">");
     expect(complex!.hasNesting).toBe(true);
     expect(pseudo.kind === "pseudo" && pseudo.selectors!.complexes.map((each) => each.text)).toEqual([".a", " & .b"]);
+  });
+});
+
+/* Random stylesheets, of what the tokenizer and the tree read specially:
+   strings, comments, and url()s holding braces, escapes, custom properties
+   holding blocks, nested rules, and at-rules with and without blocks. */
+const SELECTORS = [
+  ".a",
+  "#b",
+  "div",
+  "&",
+  "> .c",
+  ":is(.a, .b)",
+  '[data-x="}"]',
+  ".a\\{",
+  "::before",
+  "svg|a",
+  "*",
+  ".a,.b",
+];
+const VALUES = [
+  "red",
+  '"};{"',
+  "'{'",
+  "url(a}b.png)",
+  'url("x")',
+  "/* } */",
+  "1px",
+  "var(--x)",
+  "calc(1px + 2%)",
+  "\\}",
+  "!important",
+];
+const GAPS = ["", " ", "\n", "\t", "/*x*/"];
+const HEADS = [
+  "@media (width > 1px)",
+  "@supports (a:b)",
+  "@layer a",
+  "@font-face",
+  "@keyframes k",
+  "@container c (width > 1px)",
+  "@scope (.a)",
+];
+const STATEMENTS = ["@import url(a.css);", "@layer a, b;", '@charset "utf-8";', "@namespace svg url(x);"];
+
+function randomCss(random: ReturnType<typeof seeded>, depth: number): string {
+  let css = "";
+
+  for (let count = random.below(4); count >= 0; count--) {
+    const gap = random.pick(GAPS);
+    const kind = random.below(depth > 6 ? 3 : 6);
+
+    if (kind === 0) {
+      css += `${gap}${random.pick(["color", "--v", "margin", "-webkit-x"])}:${gap}${random.pick(VALUES)};`;
+    } else if (kind === 1) {
+      css += `${gap}${random.pick(STATEMENTS)}`;
+    } else if (kind === 2) {
+      css += `${gap}--block:{${random.pick(VALUES)};${random.pick(VALUES)}}`;
+    } else if (kind < 5) {
+      css += `${gap}${random.pick(SELECTORS)}${random.pick(GAPS)}{${randomCss(random, depth + 1)}}`;
+    } else {
+      css += `${gap}${random.pick(HEADS)}${random.pick(GAPS)}{${randomCss(random, depth + 1)}}`;
+    }
+  }
+
+  return css;
+}
+
+describe("random stylesheets", () => {
+  it("are written back byte for byte, as read and with their source map", () => {
+    for (let seed = 1; seed <= 2000; seed++) {
+      const css = randomCss(seeded(seed), 0);
+      const nodes = parse(css);
+
+      expect(serialize(nodes), `seed ${seed}: ${JSON.stringify(css)}`).toBe(css);
+      expect(print(nodes, css).css, `seed ${seed}: ${JSON.stringify(css)}`).toBe(css);
+    }
+  });
+
+  it("are read by the tokenizer into tokens that cover them end to end, cut anywhere", () => {
+    for (let seed = 1; seed <= 2000; seed++) {
+      const random = seeded(seed);
+      const whole = randomCss(random, 0);
+      const css = whole.slice(0, random.below(whole.length + 1));
+      const tokenizer = new Tokenizer(css);
+      // Where the tokens read so far end, or -1 once one does not start there.
+      let end = 0;
+
+      while (tokenizer.next() !== Token.eof) {
+        end = tokenizer.start === end ? tokenizer.end : -1;
+      }
+
+      expect(end, `seed ${seed}: ${JSON.stringify(css)}`).toBe(css.length);
+    }
   });
 });
