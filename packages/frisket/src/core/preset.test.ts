@@ -179,6 +179,52 @@ describe("presetSource", () => {
     );
   });
 
+  it("writes each rule once, into the first stylesheet with keys that holds its layer", async () => {
+    const preset = kit({
+      classes: ["base", "card"],
+      stylesheets: () => [
+        { css: "@layer theme{.base{margin:0}}", keys: {} },
+        { css: "@layer theme{:root{--kit-ink:#111}}@layer utilities{.card{padding:0}}", keys: {} },
+      ],
+    });
+
+    expect(await cssOf(preset, ["brand", "flex", "base", "card"])).toBe(
+      "@layer theme,utilities;@layer theme{.base{margin:0}:root{--kit-brand:#0af}}" +
+        "@layer theme{:root{--kit-ink:#111}}@layer utilities{.card{padding:0}.flex{display:flex}.brand{color:var(--kit-brand)}}",
+    );
+  });
+
+  it("writes no theme value another of its stylesheets declares in a :root of the first layer", async () => {
+    const preset = kit({
+      classes: ["card"],
+      rules: [{ name: "duo", css: "color:var(--kit-ink);background:var(--kit-brand)", layer: "utilities" }],
+      stylesheets: () => [
+        { css: "@layer theme{.card{--kit-brand:red}}@layer utilities{.card{padding:0}}", keys: {} },
+        { css: "@layer theme{:root{--kit-ink:#222}}" },
+      ],
+    });
+
+    expect(await cssOf(preset, ["duo", "card"])).toBe(
+      "@layer theme,utilities;@layer theme{.card{--kit-brand:red}:root{--kit-brand:#0af}}" +
+        "@layer utilities{.card{padding:0}.duo{color:var(--kit-ink);background:var(--kit-brand)}}" +
+        "@layer theme{:root{--kit-ink:#222}}",
+    );
+  });
+
+  it("writes each rule once, at the end of the first stylesheet with keys, when none holds its layer", async () => {
+    const preset = kit({
+      classes: ["a", "b"],
+      stylesheets: () => [
+        { css: ".a{margin:0}", keys: {} },
+        { css: ".b{margin:0}", keys: {} },
+      ],
+    });
+
+    expect(await cssOf(preset, ["flex", "a", "b"])).toBe(
+      "@layer theme,utilities;.a{margin:0}@layer utilities{.flex{display:flex}}.b{margin:0}",
+    );
+  });
+
   it("writes the theme values its rules read in a new first layer, when the stylesheet has none", async () => {
     const preset = kit({
       classes: ["card"],

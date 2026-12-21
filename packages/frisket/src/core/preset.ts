@@ -67,6 +67,7 @@ export interface PresetStylesheet {
   /**
    * Where the classes the rules write go: for each layer, the sort key of each node of the
    * stylesheet's top-level `@layer` of that name, or `null` for one a written rule never stops at.
+   * Each class goes into one stylesheet with keys, the first with a block of its layer, or else the first.
    * A stylesheet without keys takes none of them.
    */
   readonly keys?: Readonly<Record<string, readonly (number | null)[]>>;
@@ -193,21 +194,42 @@ export function presetSource(preset: Preset): Source {
 
       const { classes } = tables();
       const used = { has: (one: string) => found.has(one) || !classes.has(one) };
+      const trees = sheets.map((sheet: PresetStylesheet, index) => {
+        if (typeof sheet?.css !== "string") {
+          throw new TypeError(`${name}: stylesheet ${index + 1} has no css.`);
+        }
+
+        let tree = parsed.get(sheet.css);
+
+        if (tree === undefined) {
+          tree = parse(sheet.css);
+          parsed.set(sheet.css, tree);
+        }
+
+        return tree;
+      });
+      /* Each rule goes into one stylesheet with keys, the first that holds its layer, or else the
+         first, and the theme values into the first that holds the first layer, or else the first. */
+      const keyed = sheets.flatMap((sheet: PresetStylesheet, index) => (sheet.keys === undefined ? [] : [index]));
+      const into = (layer: string | undefined): number | undefined =>
+        keyed.find((index) => layer !== undefined && layerIn(trees[index]!, layer) !== undefined) ?? keyed[0];
+      const first = preset.layers?.[0];
+      const themed = into(first);
+      // A value any of them declares for the page is not written again.
+      const declared = new Set(first === undefined ? [] : trees.flatMap((tree) => [...declaredIn(tree, first)]));
+      const theme = themed === undefined ? "" : themeOf(written, preset, declared);
       const css = sheets
         .map((sheet: PresetStylesheet, index) => {
-          if (typeof sheet?.css !== "string") {
-            throw new TypeError(`${name}: stylesheet ${index + 1} has no css.`);
-          }
-
-          let tree = parsed.get(sheet.css);
-
-          if (tree === undefined) {
-            tree = parse(sheet.css);
-            parsed.set(sheet.css, tree);
-          }
+          const tree = trees[index]!;
+          const own = written.filter(({ layer }) => into(layer) === index);
 
           return serialize(
-            purge(sheet.keys === undefined ? tree : withWritten(tree, sheet.keys, written, preset), used),
+            purge(
+              sheet.keys === undefined
+                ? tree
+                : withWritten(tree, sheet.keys, own, index === themed ? theme : "", preset),
+              used,
+            ),
           );
         })
         .join("");
@@ -499,24 +521,25 @@ function compareNames(first: string, second: string): number {
   return first < second ? -1 : first > second ? 1 : 0;
 }
 
-/* `tree`, a stylesheet with `keys`, with each written rule in the top-level
+/* `tree`, a stylesheet with `keys`, with each of `written` in the top-level
    `@layer` its rule names, where `keys` sorts it, and at the end of the layer
-   without keys for it, and the theme values they read that it does not
-   declare in its first layer's first rule, or in a new first layer, or
+   without keys for it, and `theme`, the theme values to write, in its first
+   layer's first `:root` rule, or in a new first layer, or
    `:root` without layers, before its other layers when it has none. */
 function withWritten(
   tree: readonly Node[],
   keys: Readonly<Record<string, readonly (number | null)[]>>,
   written: readonly Written[],
+  theme: string,
   preset: Preset,
 ): readonly Node[] {
-  if (written.length === 0) {
+  const first = preset.layers?.[0];
+
+  if (written.length === 0 && theme === "") {
     return tree;
   }
 
   const byLayer = Map.groupBy(written, ({ layer }) => layer ?? "");
-  const first = preset.layers?.[0];
-  const theme = themeOf(written, preset, first === undefined ? new Set() : declaredIn(tree, first));
   const placed = new Set<string>();
   let isThemed = theme === "";
   const merged = tree.map((node) => {
@@ -579,17 +602,21 @@ const cssOf = (rules: readonly Written[]): string => rules.map(({ css }) => css)
 // The custom properties declared in each top-level `@layer` named `layer`.
 function declaredIn(tree: readonly Node[], layer: string): Set<string> {
   const declared = new Set<string>();
-  const visit = (nodes: readonly Node[]): void => {
-    for (const node of nodes) {
-      if (node.kind === "declaration") {
-        declared.add(node.text.slice(0, node.text.indexOf(":")).trim());
-      } else if (node.kind === "rule" || node.kind === "group") {
-        visit(node.children);
+
+  // Only a `:root` of the layer declares a value for the page, not one a selector or condition scopes.
+  for (const group of tree) {
+    if (group.kind === "group" && group.prelude.trim() === `@layer ${layer}`) {
+      for (const rule of group.children) {
+        if (isRoot(rule)) {
+          for (const node of rule.children) {
+            if (node.kind === "declaration") {
+              declared.add(node.text.slice(0, node.text.indexOf(":")).trim());
+            }
+          }
+        }
       }
     }
-  };
-
-  visit(tree.filter((node) => node.kind === "group" && node.prelude.trim() === `@layer ${layer}`));
+  }
 
   return declared;
 }
@@ -615,16 +642,25 @@ function themeOf(written: readonly Written[], preset: Preset, declared: Readonly
     .join(";");
 }
 
-// The theme values in the layer's first rule, after its own, or in a new `:root`.
+// The theme values in the layer's first `:root`, after its own, or in a new one at its end.
+function isRoot(node: Node): node is Extract<Node, { kind: "rule" }> {
+  return node.kind === "rule" && node.prelude.trim() === ":root";
+}
+
+// The top-level `@layer` block of `tree` named `layer`, if it has one.
+function layerIn(tree: readonly Node[], layer: string): Node | undefined {
+  return tree.find((node) => node.kind === "group" && node.prelude.trim() === `@layer ${layer}`);
+}
+
 function withTheme(children: readonly Node[], declarations: string): Node[] {
-  const first = children.findIndex((child) => child.kind === "rule");
+  const first = children.findIndex(isRoot);
 
   if (first === -1) {
     return [...children, ...parse(`:root{${declarations}}`)];
   }
 
   return children.map((child, index) => {
-    if (index !== first || child.kind !== "rule") {
+    if (index !== first || !isRoot(child)) {
       return child;
     }
 

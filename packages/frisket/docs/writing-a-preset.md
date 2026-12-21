@@ -206,14 +206,14 @@ The values of the custom properties your rules read, by name, such as `{ "--bran
 
 ### `stylesheets` and `classes`
 
-`stylesheets(entry)` returns the stylesheets you ship whole for `entry`, the import being replaced, or without one, for the stylesheet `frisket build` writes: each `{ css, keys }`, or a promise of the list. `frisket` trims each to the classes found, and writes your rules into the ones with `keys`:
+`stylesheets(entry)` returns the stylesheets you ship whole for `entry`, the import being replaced, or without one, for the stylesheet `frisket build` writes: each `{ css, keys }`, or a promise of the list. `frisket` trims each to the classes found, and writes each of your rules once, into one with `keys`: the first that has a top-level `@layer` block of the rule's layer, or else the first with `keys`.
 
-- **`keys`** gives, for a layer, the sort key of each node of the stylesheet's top-level `@layer` of that name, or `null` for a node a written rule never stops at. Each written rule goes before the first node with a larger key, so your rules fall among the stylesheet's own where your [order](#the-order-of-the-rules) puts them. A count that differs from the nodes fails, naming the layer. A layer it gives no keys for takes its rules at the end. The [theme values](#theme) they read go into the stylesheet's first rule of your first layer, unless it declares them, or into a new `@layer` block of your first layer when the stylesheet has none.
+- **`keys`** gives, for a layer, the sort key of each node of the stylesheet's top-level `@layer` of that name, or `null` for a node a written rule never stops at. Each written rule goes before the first node with a larger key, so your rules fall among the stylesheet's own where your [order](#the-order-of-the-rules) puts them. A count that differs from the nodes fails, naming the layer. A layer it gives no keys for takes its rules at the end. The [theme values](#theme) your rules read go into the first stylesheet with `keys` that has a block of your first layer, or else the first: into that block's first `:root` rule, or a new `:root` at its end, or into a new `@layer` block of your first layer when the stylesheet has none. A value one of your stylesheets declares in a `:root` of your first layer is not written again.
 - **A stylesheet without `keys`** is trimmed and takes none of your rules, as an add-on theme you ship beside the main one.
 
 `classes` lists the classes of your stylesheets that a page must name to keep, plain and under each variant you compiled, such as `["card", "md:card"]`. A rule naming any other class always stays, since it is one a script or the browser sets, such as `.is-open`.
 
-With `stylesheets`, your rules go only into stylesheets with keys; without it, `frisket` writes the theme values, then each layer's rules, then those of no layer.
+With `stylesheets`, your rules go only into stylesheets with keys, each into one; without it, `frisket` writes the theme values, then each layer's rules, then those of no layer.
 
 ### `css(found, entry)` (optional)
 
