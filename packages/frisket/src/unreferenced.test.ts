@@ -233,14 +233,26 @@ describe("Mentions", () => {
     const mentions = new Mentions(text);
 
     expect(words.map((word) => mentions.hasWord(word))).toEqual(words.map((word) => marked.has(`~${word}`)));
-    expect(new MentionIndex([mentions]).has("--Brand")).toBe(marked.has("--Brand"));
+    expect(new MentionIndex([["a.html", mentions]]).has("--Brand")).toBe(marked.has("--Brand"));
     expect([...mentions.names()].toSorted()).toEqual([...marked].toSorted());
   });
 
-  it("finds a word or a custom property in any of several files", () => {
-    const index = new MentionIndex([new Mentions("<p>Spin</p>"), new Mentions("var(--brand)")]);
-    const names = ["~spin", "~--brand", "~brand", "~fade", "--brand", "--spin"];
+  it("finds a word or a custom property in any of several files, but those it does not count", () => {
+    const files = [
+      ["a.html", new Mentions("<p>Spin</p>")],
+      ["b.js", new Mentions("var(--brand)")],
+      ["own.css", new Mentions(".fade{animation:fade;color:var(--own)}")],
+    ] as const;
+    const asked: string[] = [];
+    const index = new MentionIndex(files, (file) => {
+      asked.push(file);
+
+      return file !== "own.css";
+    });
+    const names = ["~spin", "~--brand", "~brand", "~fade", "--brand", "--spin", "--own"];
 
     expect(names.filter((name) => index.has(name))).toEqual(["~spin", "~--brand", "--brand"]);
+    // Asked once for each file that holds what was asked about.
+    expect(asked.toSorted()).toEqual(["a.html", "b.js", "own.css"]);
   });
 });

@@ -136,12 +136,30 @@ export class Mentions {
 
 /** What several files mention together, each asked only about what `dropUnreferenced` asks. */
 export class MentionIndex implements Mentioned {
-  readonly #files: readonly Mentions[];
+  readonly #files: readonly (readonly [file: string, mentions: Mentions])[];
+  readonly #isCounted: (file: string) => boolean;
+  readonly #counted = new Map<string, boolean>();
   readonly #words = new Map<string, boolean>();
   #properties: Set<string> | undefined;
 
-  constructor(files: readonly Mentions[]) {
+  /** `isCounted` tells whether a file's mentions count, asked only of a file that holds one asked about. */
+  constructor(
+    files: readonly (readonly [file: string, mentions: Mentions])[],
+    isCounted: (file: string) => boolean = () => true,
+  ) {
     this.#files = files;
+    this.#isCounted = isCounted;
+  }
+
+  #counts(file: string): boolean {
+    let isCounted = this.#counted.get(file);
+
+    if (isCounted === undefined) {
+      isCounted = this.#isCounted(file);
+      this.#counted.set(file, isCounted);
+    }
+
+    return isCounted;
   }
 
   has(name: string): boolean {
@@ -151,7 +169,7 @@ export class MentionIndex implements Mentioned {
       if (isMentioned === undefined) {
         const word = name.slice(1);
 
-        isMentioned = this.#files.some((file) => file.hasWord(word));
+        isMentioned = this.#files.some(([file, mentions]) => mentions.hasWord(word) && this.#counts(file));
         this.#words.set(name, isMentioned);
       }
 
@@ -159,9 +177,11 @@ export class MentionIndex implements Mentioned {
     }
     if (this.#properties === undefined) {
       this.#properties = new Set();
-      for (const file of this.#files) {
-        for (const property of file.properties) {
-          this.#properties.add(property);
+      for (const [file, mentions] of this.#files) {
+        if (mentions.properties.size > 0 && this.#counts(file)) {
+          for (const property of mentions.properties) {
+            this.#properties.add(property);
+          }
         }
       }
     }

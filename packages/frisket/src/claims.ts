@@ -60,13 +60,6 @@ export interface Candidates {
 
 export const NO_CANDIDATES: Candidates = { tokens: new Set(), names: new Set() };
 
-/** `candidates` with what the file mentions among its names, for a scan that counts each name. */
-export function withMentionNames(candidates: Candidates): Candidates {
-  const { mentions, ...rest } = candidates;
-
-  return mentions === undefined ? candidates : { ...rest, names: new Set([...candidates.names, ...mentions.names()]) };
-}
-
 /** What the project's files show, `keep`'s classes and names among them, as a scan finds it. */
 export interface Usage {
   readonly classes: ReadonlySet<string>;
@@ -192,6 +185,20 @@ export class Claims {
   }
 
   /**
+   * `candidates`, what `file` shows, with what it mentions among its names, for a scan that counts
+   * each name, or without it for a `css()` source's own stylesheet.
+   */
+  withMentionNames(file: string, candidates: Candidates): Candidates {
+    const { mentions, ...rest } = candidates;
+
+    if (mentions === undefined) {
+      return candidates;
+    }
+
+    return this.isOwnFile(file) ? rest : { ...rest, names: new Set([...candidates.names, ...mentions.names()]) };
+  }
+
+  /**
    * Whether `file` is a `css()` source's own stylesheet. A Sass, Less, or Stylus file is not: its
    * source still shows what it mentions, before a build compiles it and after.
    */
@@ -264,7 +271,7 @@ export class Claims {
     return {
       tokens,
       names,
-      ...(this.isMentioning && !this.isOwnFile(file) && { mentions: new Mentions(text) }),
+      ...(this.isMentioning && { mentions: new Mentions(text) }),
       prefixes: reading.prefixes,
       imports: this.#readImports(file, text),
     };
@@ -325,7 +332,7 @@ export class Claims {
   usage(files: Iterable<readonly [file: string, candidates: Candidates]>, keep: Shown): Usage {
     const tokens = new Set<string>();
     const names = new Set(keep.names);
-    const mentions: Mentions[] = [];
+    const mentions: [file: string, mentions: Mentions][] = [];
     const built: Built = new Map();
     const modules = new Map<Source, Set<string> | "all">();
 
@@ -337,7 +344,7 @@ export class Claims {
         names.add(name);
       }
       if (candidates.mentions !== undefined) {
-        mentions.push(candidates.mentions);
+        mentions.push([file, candidates.mentions]);
       }
       addBuilt(built, file, candidates.prefixes, candidates.tokens);
       addReads(modules, this.modulesRead(file, candidates.imports));
@@ -346,7 +353,8 @@ export class Claims {
     return {
       classes: this.classesIn(tokens, new Set(keep.classes)),
       names,
-      mentioned: new MentionIndex(mentions),
+      // A `css()` source's own stylesheet keeps nothing of its own, asked only of a file that mentions something asked about.
+      mentioned: new MentionIndex(mentions, (file) => !this.isOwnFile(file)),
       modules,
       built,
     };

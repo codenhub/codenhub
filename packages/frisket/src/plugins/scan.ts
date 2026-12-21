@@ -15,15 +15,7 @@ import {
 } from "@codenhub/file-scanner";
 
 import { addBuilt, type Built } from "../built.ts";
-import {
-  type Candidates,
-  type Claims,
-  type ModuleUses,
-  NO_CANDIDATES,
-  type Shown,
-  type Usage,
-  withMentionNames,
-} from "../claims.ts";
+import { type Candidates, type Claims, type ModuleUses, NO_CANDIDATES, type Shown, type Usage } from "../claims.ts";
 import { composedNames, expandCompose, hasCompose } from "../compose.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "../content.ts";
 import { GLOB_CHARACTERS, STYLESHEET } from "../core/files.ts";
@@ -477,7 +469,10 @@ export class ProjectScan {
 
     const isMentionOnly = !isNamed && STYLESHEET.test(file);
     // Counted name by name, so what a change gained and lost is told from the names.
-    const candidates = withMentionNames(isMentionOnly ? claims.mentions(file, text) : await claims.read(file, text));
+    const candidates = claims.withMentionNames(
+      file,
+      isMentionOnly ? claims.mentions(file, text) : await claims.read(file, text),
+    );
 
     if (candidates === NO_CANDIDATES) {
       return { candidates, isDependent: !isMentionOnly };
@@ -513,7 +508,7 @@ export class ProjectScan {
     return {
       candidates: {
         ...candidates,
-        names: new Set([...candidates.names, ...withMentionNames(claims.mentions(file, expanded)).names]),
+        names: new Set([...candidates.names, ...claims.withMentionNames(file, claims.mentions(file, expanded)).names]),
       },
       isDependent: true,
     };
