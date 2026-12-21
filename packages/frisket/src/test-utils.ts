@@ -18,33 +18,40 @@ const MIN_RUNS = 3;
 /**
  * How many times longer `work(SCALE)` takes than `work(1)`, the fastest of a few runs at each size,
  * after one to warm up, so a pause from the machine or the garbage collector in one run does not
- * count. The sizes take turns, so a stretch of load on the machine slows both alike: run all of
- * one size first and the other can land in a busier stretch, which on three suites run side by
- * side measured a linear reader at 85. It stops once the growth is within {@link MAX_GROWTH} after
- * {@link MIN_RUNS} turns, since more runs only lower the fastest.
+ * count.
+ *
+ * A busy machine still slows a long run more than a short one, since a run longer than the
+ * scheduler's turn waits for other work in the middle: three suites run side by side measured a
+ * linear reader at 71 to 85 when the small size ran once, in about 2 ms against 38 ms. So the small
+ * size runs {@link SCALE} times in a row, as long as linear work at the large size takes, and the
+ * sizes take turns, so a stretch of load slows both alike. It stops once the growth is within
+ * {@link MAX_GROWTH} after {@link MIN_RUNS} turns, since more runs only lower the fastest.
  *
  * @param work - The work at `scale` times its smallest input, which checks its own result.
  */
 export async function growth(work: (scale: number) => unknown): Promise<number> {
-  const timed = async (scale: number): Promise<number> => {
+  const timed = async (scale: number, times: number): Promise<number> => {
     const start = performance.now();
 
-    await work(scale);
+    for (let time = 0; time < times; time++) {
+      // oxlint-disable-next-line no-await-in-loop -- runs at once would slow each other
+      await work(scale);
+    }
 
     return performance.now() - start;
   };
 
-  await timed(1);
-  await timed(SCALE);
+  await timed(1, SCALE);
+  await timed(SCALE, 1);
 
   let small = Number.POSITIVE_INFINITY;
   let large = Number.POSITIVE_INFINITY;
 
   for (let run = 0; run < RUNS && (run < MIN_RUNS || large / small >= MAX_GROWTH); run++) {
-    // oxlint-disable-next-line no-await-in-loop -- runs at once would slow each other
-    small = Math.min(small, await timed(1));
     // oxlint-disable-next-line no-await-in-loop -- as above
-    large = Math.min(large, await timed(SCALE));
+    small = Math.min(small, (await timed(1, SCALE)) / SCALE);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    large = Math.min(large, await timed(SCALE, 1));
   }
 
   return large / Math.max(small, 0.01);
