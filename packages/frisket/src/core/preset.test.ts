@@ -126,7 +126,7 @@ describe("presetSource", () => {
       "@layer theme,utilities;@layer theme{:root{--kit-brand:#0af;--kit-ink:#111}}" +
         "@layer utilities{.duo{color:var( --kit-brand );background:VAR(\n--kit-ink)}}",
     );
-    expect(await presetSource(preset).compose?.("duo")).toBeUndefined();
+    expect(await presetSource(preset).themeOf?.(["duo"])).toBe("@layer theme{:root{--kit-brand:#0af;--kit-ink:#111}}");
   });
 
   it("writes no theme value a variant's CSS reads, only those the rules do", async () => {
@@ -401,8 +401,28 @@ describe("presetSource", () => {
     expect(await source.compose?.("open")).toBe("@layer utilities{&{content:'{'}}");
   });
 
-  it("composes no class whose rule reads a theme value, which a page naming none goes without", async () => {
-    expect(await presetSource(kit()).compose?.("brand")).toBeUndefined();
+  it("composes a class whose rule reads a theme value, and gives the theme values the classes composed read", async () => {
+    const source = presetSource(
+      kit({ theme: { "--kit-blue": "#00f", "--kit-brand": "var(--kit-blue)", "--kit-ink": "#111" } }),
+    );
+
+    expect(await source.compose?.("brand")).toBe("@layer utilities{&{color:var(--kit-brand)}}");
+    expect(await source.themeOf?.(["brand", "flex"])).toBe(
+      "@layer theme{:root{--kit-blue:#00f;--kit-brand:var(--kit-blue)}}",
+    );
+    expect(await source.themeOf?.(["flex"])).toBe("");
+    expect(
+      await presetSource(
+        kit({ layers: undefined, rules: [{ name: "brand", css: "color:var(--kit-brand)" }] }),
+      ).themeOf?.(["brand"]),
+    ).toBe(":root{--kit-brand:#0af}");
+  });
+
+  it("gives no theme value its stylesheets declare, nor any for a preset's own compose", async () => {
+    const declaring = kit({ stylesheets: () => [{ css: "@layer theme{:root{--kit-brand:#0af}}" }] });
+
+    expect(await presetSource(declaring).themeOf?.(["brand"])).toBe("");
+    expect(await presetSource(kit({ compose: () => "&{color:var(--kit-brand)}" })).themeOf?.(["brand"])).toBe("");
   });
 
   it("leaves every class to the preset's compose when it has one", async () => {
@@ -501,6 +521,22 @@ describe("a preset in a build", () => {
 
     expect(css).toContain("@media (width>=48rem) {\n    .md\\:mt-\\[13px\\] {\n      margin-top: 13px;");
     expect(css).toContain(".flex {\n    display: flex;");
+  });
+
+  it("composes a class whose rule reads a theme value, with the theme values it reads, on a page that names none", async () => {
+    const { css } = await build(
+      {
+        presets: [kit()],
+        stylesheets: [stylesheet("app.css", { text: '@charset "utf-8";@import "kit";.btn{@compose brand}' })],
+      },
+      { files: [{ path: "page.html", text: '<b class="btn">' }] },
+    );
+
+    // After the stylesheet's leading statements, the layer order its import of the preset gives included.
+    expect(css).toContain(
+      '@charset "utf-8";\n@layer theme,utilities;\n@layer theme {\n  :root {\n    --kit-brand:#0af;',
+    );
+    expect(css).toContain(".btn {\n    color: var(--kit-brand);");
   });
 
   it("composes a class it writes into a stylesheet", async () => {

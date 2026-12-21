@@ -227,7 +227,7 @@ Whether `text`, a project file's contents, is a copy of a file your package ship
 
 ### `compose(name)` (optional)
 
-The rules of `name` for a project that writes `@compose name`, as [Composing classes](composing.md) describes: written with `&` for the class, inside its `@layer`. Return `undefined` for a class you do not offer. Without `compose`, `frisket` composes each class of your rules from its rule, so `@compose mt-4` gives the composing class `margin-top:1rem` in your `mt` rule's layer, but not a class whose rule reads one of your `theme` values, which is written only for a class a page names. With it, `compose` answers for every class, those of your rules too. `name` never holds a variant: for `@compose md:badge-hot`, `frisket` asks for `badge-hot` and wraps it as your `variants` say.
+The rules of `name` for a project that writes `@compose name`, as [Composing classes](composing.md) describes: written with `&` for the class, inside its `@layer`. Return `undefined` for a class you do not offer. Without `compose`, `frisket` composes each class of your rules from its rule, so `@compose mt-4` gives the composing class `margin-top:1rem` in your `mt` rule's layer. A class whose rule reads one of your `theme` values brings them along: the composing stylesheet gets a `:root` rule of them in your first layer, once, after its leading `@charset`, `@import`, and `@layer` statements, leaving out the values your `stylesheets` declare. With it, `compose` answers for every class, those of your rules too. `name` never holds a variant: for `@compose md:badge-hot`, `frisket` asks for `badge-hot` and wraps it as your `variants` say.
 
 ### `describe(name)` and `suggest(prefix)` (optional)
 

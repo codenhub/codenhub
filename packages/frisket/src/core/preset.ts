@@ -106,8 +106,8 @@ export interface Preset {
   isCopy?(text: string): boolean | Promise<boolean>;
   /**
    * The rules of `name` for `@compose`, with `&` for the class, or `undefined` for a class it does not offer.
-   * Without it, each class its rules write composes from its rule, except a class whose rule reads a `theme`
-   * value, which is written only for a class a page names.
+   * Without it, each class its rules write composes from its rule, and the stylesheet that composes it gets
+   * the `theme` values the rule reads.
    */
   compose?(name: string): string | undefined | Promise<string | undefined>;
   /** What the class `name` does, in a few words, which `frisket why` prints. */
@@ -248,14 +248,8 @@ export function presetSource(preset: Preset): Source {
 
       const written = resolve(one);
 
-      /* A theme value is written only for a class a page names, so a composed
-         rule that reads one would read nothing where the page names none. */
-      if (
-        written === undefined ||
-        written.css === "" ||
-        written.candidate.variant !== undefined ||
-        [...written.raw.matchAll(VAR)].some((match) => Object.hasOwn(preset.theme ?? {}, match[1]!))
-      ) {
+      // A class under a variant is composed as `@compose md:flex`, which wraps the class's rules.
+      if (written === undefined || written.css === "" || written.candidate.variant !== undefined) {
         return undefined;
       }
 
@@ -263,6 +257,27 @@ export function presetSource(preset: Preset): Source {
       const css = written.raw.includes("{") && parse(written.raw).some(isBlock) ? written.raw : `&{${written.raw}}`;
 
       return written.layer === undefined ? css : `@layer ${written.layer}{${css}}`;
+    },
+    /* The theme values the rules composed read, as a page that names the classes gets them, so a
+       composed class reads them on a page that names none; none for a preset's own `compose`. */
+    async themeOf(composed) {
+      if (preset.compose !== undefined || preset.css !== undefined) {
+        return "";
+      }
+
+      const written = composed.flatMap((one) => resolve(one) ?? []);
+      const first = preset.layers?.[0];
+      const sheets = written.length === 0 ? [] : ((await preset.stylesheets?.()) ?? []);
+      const declared = new Set(
+        first === undefined || !Array.isArray(sheets)
+          ? []
+          : sheets.flatMap((sheet: PresetStylesheet) =>
+              typeof sheet?.css === "string" ? [...declaredIn(parse(sheet.css), first)] : [],
+            ),
+      );
+      const theme = themeOf(written, preset, declared);
+
+      return theme === "" ? "" : first === undefined ? `:root{${theme}}` : `@layer ${first}{:root{${theme}}}`;
     },
     describe(one) {
       const said = preset.describe?.(one);

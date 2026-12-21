@@ -579,6 +579,30 @@ describe("a variant inside @compose", () => {
     );
   });
 
+  it("writes the theme values a composed class reads once, after the stylesheet's leading statements", async () => {
+    const preset = presetSource({
+      name: "kit",
+      delivery: { replaces: ["kit"] },
+      layers: ["theme", "utilities"],
+      variants: { md: "@media (width>=48rem){$s{$b}}" },
+      theme: { "--kit-brand": "#0af", "--kit-ink": "#111", "--kit-gap": "1rem" },
+      rules: [
+        { name: "brand", css: "color:var(--kit-brand)", layer: "utilities" },
+        { name: "ink", css: "color:var(--kit-ink)", layer: "utilities" },
+        { name: "flex", css: "display:flex", layer: "utilities" },
+      ],
+    });
+
+    await expect(
+      expandWith('@charset "utf-8";\n@import "a.css";\n.x{@compose md:brand flex}\n.y{@compose brand ink}', [preset]),
+    ).resolves.toBe(
+      '@charset "utf-8";\n@import "a.css";@layer theme{:root{--kit-brand:#0af;--kit-ink:#111}}\n' +
+        "@layer utilities{@media (width>=48rem){.x{color:var(--kit-brand)}}}@layer utilities{.x{display:flex}}\n" +
+        "@layer utilities{.y{color:var(--kit-brand)}}@layer utilities{.y{color:var(--kit-ink)}}",
+    );
+    await expect(expandWith(".x{@compose flex}", [preset])).resolves.toBe("@layer utilities{.x{display:flex}}");
+  });
+
   it("fails on a class under more variants than a class takes", async () => {
     const variants = Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`v${index}`, "$s{$b}"]));
 

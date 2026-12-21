@@ -29,6 +29,18 @@ const ONE_CLASS = new RegExp(`^\\.(${IDENT.source.slice(1)})$`, "u");
 const VARIANT = /^(?:\\[\s\S]|[^\\:])*:/u;
 // Each class a `@compose` names, its escapes whole, so a hex escape's space stays in it: `w-1\2f 2` is one.
 const NAME = /(?:\\[0-9a-fA-F]{1,6}\s?|\\[\s\S]|[^\s\\])+/gu;
+// A statement a stylesheet may start with before its rules, or a comment.
+const LEADING = /^\s*(?:\/\*|@(?:charset|import|layer)\b[^{]*;?\s*$|$)/i;
+
+/**
+ * How many of `nodes` lead the stylesheet before its rules: comments, whitespace, and its
+ * `@charset`, `@import`, and `@layer` statements, which CSS written ahead of its rules follows.
+ */
+export function leadingCount(nodes: readonly Node[]): number {
+  const index = nodes.findIndex((node) => !LEADING.test(node.kind === "comment" ? "/*" : serialize([node])));
+
+  return index === -1 ? nodes.length : index;
+}
 // Whitespace and comments alone.
 const BLANK = /^(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*$/;
 
@@ -204,13 +216,23 @@ export async function expandParts(
   const answers = new Map<string, Promise<Answer | undefined>>();
   const variants = variantTable(sources);
 
+  // The source that answered for each class, by the name as `answers` holds it.
+  const answered = new Map<string, Source>();
   // A source's answer for the class `name` names, however it is escaped.
   const answerOf = (name: string): Promise<Answer | undefined> => {
     const unescaped = unescapeIdent(name);
     let answer = answers.get(unescaped);
 
     if (answer === undefined) {
-      answer = fromSources(unescaped, sources);
+      answer = (async () => {
+        const given = await fromSources(unescaped, sources);
+
+        if (given !== undefined) {
+          answered.set(unescaped, given.source);
+        }
+
+        return given;
+      })();
       answers.set(unescaped, answer);
     }
 
@@ -427,10 +449,16 @@ export async function expandParts(
 
   let written = "";
   const writtenNodes: Node[] = [];
+  // The stylesheet's leading `@charset`, `@import`, and `@layer` statements, which the theme values follow.
+  const leading = leadingCount(nodes);
+  let leadingLength = 0;
 
-  for (const node of nodes) {
+  for (const [index, node] of nodes.entries()) {
     const own = byNode.get(node);
 
+    if (index === leading) {
+      leadingLength = written.length;
+    }
     if (own === undefined) {
       written += serialize([node]);
       writtenNodes.push(node);
@@ -488,6 +516,25 @@ export async function expandParts(
       formNodes.push(...parseAt(copy, own.at));
       forms += copy;
     }
+  }
+
+  /* The theme values the classes composed from each source read, written once, before the
+     stylesheet's rules, as a preset writes them before its own for a page that names the classes. */
+  let theme = "";
+
+  for (const source of sources) {
+    const names = [...answered].flatMap(([name, giver]) => (giver === source ? [name] : []));
+
+    if (source.themeOf !== undefined && names.length > 0) {
+      // oxlint-disable-next-line no-await-in-loop -- in the order of the sources, so the first failure is theirs
+      theme += await askAsync(source, () => source.themeOf!(names));
+    }
+  }
+  if (theme !== "") {
+    const at = leading === nodes.length ? written.length : leadingLength;
+
+    written = written.slice(0, at) + theme + written.slice(at);
+    writtenNodes.splice(leading, 0, ...parseAt(theme, directives[0]!));
   }
 
   return { css: written, forms, composed: [...composed.keys()], nodes: writtenNodes, formNodes };
