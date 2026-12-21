@@ -32,7 +32,7 @@ export function frisketBuild(files: Readonly<Record<string, string>>, aesthetics
     );
     execFileSync(
       process.execPath,
-      [FRISKET, "build", ...Object.keys(files).flatMap((name) => ["-c", name]), "-o", "out.css"],
+      [FRISKET, "build", ...Object.keys(files).flatMap((name) => ["--content", name]), "-o", "out.css"],
       { cwd: project, stdio: "pipe" },
     );
 

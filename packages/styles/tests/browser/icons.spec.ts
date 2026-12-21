@@ -49,7 +49,9 @@ test.beforeAll(async () => {
   try {
     await writeFile(path.join(project, "page.html"), MARKUP);
     await writeFile(path.join(project, "frisket.config.mjs"), ICONS_CONFIG);
-    await executeFile(process.execPath, [FRISKET, "build", "-c", "page.html", "-o", "icons.css"], { cwd: project });
+    await executeFile(process.execPath, [FRISKET, "build", "--content", "page.html", "-o", "icons.css"], {
+      cwd: project,
+    });
     styles = frisketBuild({ "page.html": MARKUP });
     icons = await readFile(path.join(project, "icons.css"), "utf8");
   } finally {
