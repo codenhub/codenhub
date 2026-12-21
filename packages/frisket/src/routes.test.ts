@@ -346,16 +346,11 @@ svg { display: block; }
       ],
       [],
     ),
-    /* The command writes a preset without a delivery in the configuration's order, before the
-       stylesheet that imports the kit, so its layers come first; the plugins write it at the top
-       of that stylesheet after its statements, the kit's import among them, so the kit's layer
-       comes first and the two cascade differently. Vite's inliner then moves the preset's
-       `@layer` statement above the kit, so only the text order differs there. */
-    diverges: {
-      "frisket/vite": ["css"],
-      "frisket/postcss": ["css"],
-      "frisket/postcss after an import inliner": ["css"],
-    },
+    /* Every route writes the preset without a delivery at the top of the stylesheet, after its
+       statements, the kit's import among them, so the kit's layer comes first. Vite's inliner
+       then moves the preset's `@layer` statement above the inlined kit, which orders the kit's
+       layer last there. */
+    diverges: { "frisket/vite": ["css"] },
   },
   {
     name: "nested rules under conditions, and an import of a listed stylesheet with layer() and media",

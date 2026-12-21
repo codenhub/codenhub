@@ -89,11 +89,13 @@ export interface Target {
  * The presets of `sources` without a delivery, as `presets: [{ name: "app", rules }]` writes one,
  * or with `replaces: []`, and the first listed stylesheet, which a route writes them with.
  *
- * @throws {Error} Naming `label`, when there is such a preset and no stylesheet to write it with.
+ * @throws {Error} Naming `label`, when there is such a preset and no stylesheet to write it with,
+ *   unless `isRequired` is `false`, as for the command, which then writes it in its place.
  */
 export function withFirstStylesheet(
   sources: readonly Source[],
   label: string,
+  isRequired = true,
 ): { first: Source | undefined; with: readonly Source[] } {
   const undelivered = sources.filter(
     (source) =>
@@ -101,7 +103,7 @@ export function withFirstStylesheet(
   );
   const first = sources.find((source) => stylesheetOf(source) !== undefined);
 
-  if (undelivered.length > 0 && first === undefined) {
+  if (isRequired && undelivered.length > 0 && first === undefined) {
     throw new Error(
       `${label}: the preset ${undelivered[0]!.name} has no delivery, so its CSS is written with the first stylesheet, and stylesheets lists none; list the stylesheet to write it with, as in stylesheets: ["./app.css"].`,
     );

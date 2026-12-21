@@ -10,7 +10,7 @@ import type { Mapping } from "../syntax/index.ts";
 import { format, parse } from "../trim.ts";
 import { kindsOf, mentionsIn } from "../unreferenced.ts";
 import { type Candidates, type Claims, HEAD, NO_CANDIDATES, type Shown, type Usage } from "./claims.ts";
-import { Engine, type Host } from "./engine.ts";
+import { Engine, type Host, withFirstStylesheet } from "./engine.ts";
 import { shownByKeep } from "./keep.ts";
 import { slashed } from "./paths.ts";
 import { type Bundled, bundle, placed } from "./place.ts";
@@ -141,26 +141,50 @@ export async function buildCss(
     return replaces?.map((specifier) => host.fileOf(specifier)).find(Boolean);
   };
   let bundled: Bundled[] = [];
-  const { outputs, report, removed } = await engine.emit(
-    config.sources.map((source) => {
+  /* A preset without a delivery is written with the first stylesheet, after its leading
+     statements, as the plugins write it; with no stylesheet, in its place among the sources. */
+  const joined = withFirstStylesheet(config.sources, "the config", false);
+  const isJoined = (source: Source): boolean => joined.first !== undefined && joined.with.includes(source);
+  const emitted = await engine.emit(
+    config.sources.flatMap((source) => {
       const from = fromOf(source);
 
       // A plain stylesheet's relative paths, rewritten to reach the same files from the output.
-      return {
-        source,
-        ...(from !== undefined && output !== undefined && { rebase: { from, to: output } }),
-        ...(isMapping && { isMapped: true }),
-      };
+      return isJoined(source)
+        ? []
+        : [
+            {
+              source,
+              ...(from !== undefined && output !== undefined && { rebase: { from, to: output } }),
+              ...(isMapping && { isMapped: true }),
+              ...(source === joined.first && joined.with.length > 0 && { with: joined.with }),
+            },
+          ];
     }),
     {
       isNoting: options.isReporting || options.removed !== undefined,
       // What a file the bundle writes whole reads stays, as what a project's file mentions does.
       read(trimmed) {
-        bundled = config.bundle === true ? bundleOf(config, trimmed, options) : [];
+        const each = trimmed.values();
+
+        bundled =
+          config.bundle === true
+            ? bundleOf(
+                config,
+                config.sources.map((source) => (isJoined(source) ? "" : each.next().value!)),
+                options,
+              )
+            : [];
 
         return bundled.reduce((all, { css }) => mentionsIn(css, all), new Set<string>());
       },
     },
+  );
+  const { report, removed } = emitted;
+  // Each source's output, by its place in the configuration, a preset written with a stylesheet writing none of its own.
+  const written = emitted.outputs.values();
+  const outputs = config.sources.map((source) =>
+    isJoined(source) ? { css: "", trimmed: "", mapping: undefined, sizes: undefined } : written.next().value!,
   );
   const trimmed = outputs.map((each) => each.trimmed);
 
