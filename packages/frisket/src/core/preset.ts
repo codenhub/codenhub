@@ -407,12 +407,12 @@ function valueFrom(text: string, rule: DynamicRule): Value | undefined {
  * The text of an arbitrary value, as between the brackets of `w-[calc(100%_-_2rem)]`, with each `_` a
  * space and `\_` an underscore, or `undefined` when it could end the declaration, the rule, or the
  * `<style>` it is written in: empty, with a `;`, `{`, or `}` outside a string, brackets, parentheses,
- * or quotes that do not pair, a comment, `</`, `<!--`, or `-->`, a control character, or a
+ * or quotes that do not pair, a comment, `</`, `<!--`, `-->`, or `--!>`, a control character, or a
  * backslash that escapes nothing.
  */
 export function arbitraryValue(text: string): string | undefined {
   // oxlint-disable-next-line no-control-regex -- a control character is what it refuses
-  if (text === "" || /[\u0000-\u001f\u007f]|\/\*|\*\/|<\/|<!--|-->/.test(text)) {
+  if (text === "" || /[\u0000-\u001f\u007f]|\/\*|\*\/|<\/|<!--|--!?>/.test(text)) {
     return undefined;
   }
 

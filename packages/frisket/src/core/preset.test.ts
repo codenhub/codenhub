@@ -232,6 +232,8 @@ describe("arbitraryValue", () => {
     ["a comment", "a/*b*/"],
     ["the end of a <style>", "a</style>"],
     ["an HTML comment", "<!--a"],
+    ["the end of an HTML comment", "a-->"],
+    ["the end of an HTML comment, as browsers also read it", "a--!>"],
     ["a control character", "a\u0001"],
     ["a trailing backslash", "a\\"],
   ])("refuses %s", (_case, text) => {

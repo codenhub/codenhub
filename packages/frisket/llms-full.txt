@@ -2598,7 +2598,7 @@ A value in brackets reaches `write` only when it cannot end the declaration, the
 
 - a `;`, `{`, or `}` outside a string;
 - brackets, parentheses, or quotes that do not pair;
-- a comment, `</`, `<!--`, or `-->`;
+- a comment, `</`, `<!--`, `-->`, or `--!>`;
 - a control character, or a backslash that escapes nothing.
 
 In the value, `_` is a space, since a class holds none, and `\_` an underscore: `w-[calc(100%_-_2rem)]` gives `calc(100% - 2rem)`. Check the value is one your property takes, as a length; `frisket` checks only that it stays inside its declaration.
