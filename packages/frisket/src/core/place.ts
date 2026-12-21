@@ -16,6 +16,7 @@
 import { isBlock, MAX_DEPTH, type Node, parseFile, serialize } from "../tree.ts";
 import { blocksOf } from "./conditions.ts";
 import type { Host } from "./engine.ts";
+import { layerOrder, type Scope, TOP, within } from "./layers.ts";
 import type { Paths } from "./paths.ts";
 import { type Source, stylesheetOf } from "./stylesheet.ts";
 
@@ -235,18 +236,78 @@ export function place(
       (ruleFrom === undefined && opened.length === 0 ? named : layers).add(layer);
     }
   };
+  // Each layer the output names, in order.
+  const ordered = layerOrder();
+  // Each copy a dropped copy reaches whose layers are named already.
+  const nameless = new Set<string>();
+  // How many times each stylesheet is being written or read, which an import of it is inside.
+  const inside = new Map<number, number>();
+  /* Whether the copy `copy` of the stylesheet at `target` names layers no copy written or
+     named so far named: one neither written nor read before, nor one the walk is inside,
+     which a browser skips. Marks it read. */
+  const isUnnamed = (target: number, copy: string): boolean => {
+    if (placed.has(copy) || nameless.has(copy) || (inside.get(target) ?? 0) > 0) {
+      return false;
+    }
+    nameless.add(copy);
+
+    return true;
+  };
+  /* Adds to `found` each layer the copy of the stylesheet at `index` inside the blocks `context`
+     opens names, standing in `scope`, through the stylesheets its imports reach, as a browser
+     applies them. */
+  const namedBy = function* (index: number, context: string, scope: Scope, found: Scope[]): Walk {
+    inside.set(index, (inside.get(index) ?? 0) + 1);
+
+    let nth = 0;
+
+    for (const node of parseFile(names[index]!, outputs[index]!)) {
+      layersIn([node], scope, found);
+      if (node.kind === "statement" && /^\s*@import\b/i.test(node.text)) {
+        const { request, conditions } = imports[index]![nth++] ?? { request: "", conditions: "" };
+        const target = graph.targetOf(index, request);
+        const opening = openingOf(conditions);
+
+        if (target !== undefined && isUnnamed(target, copyOf(target, context + opening))) {
+          yield namedBy(target, context + opening, within(scope, blocksOf(conditions)), found);
+        }
+      }
+    }
+    inside.set(index, inside.get(index)! - 1);
+  };
+  // Notes what `node`, written next in the stylesheet at `index`, starts or declares.
+  const account = (node: Node, index: number): void => {
+    if (isBlock(node) || !BEFORE_RULES.test(node.text)) {
+      if (ruleFrom === undefined) {
+        hoistAt = namespaceAt ?? opened[0] ?? out.length;
+      }
+      ruleFrom ??= index;
+      if (!isPreset(index)) {
+        ownRuleFrom ??= index;
+      }
+      if (node.kind === "group" && /^@layer$/i.test(node.name)) {
+        noteLayers([node.prelude.trim().slice(node.name.length)]);
+      }
+    } else if (/^\s*@layer\b/i.test(node.text)) {
+      noteLayers(node.text.trim().slice("@layer".length).replace(/;$/, "").split(","));
+    } else if (/^\s*@namespace\b/i.test(node.text) && ruleFrom === undefined) {
+      namespaceAt ??= out.length;
+    }
+  };
 
   /* Writes the stylesheet at `index`, inside the blocks of `outer`, the nearest
      import with conditions that reached it, where no `@import` may stand, and
      `depth` blocks the conditions of the imports that reach it open, which the
-     output may nest no deeper than a stylesheet. */
+     output may nest no deeper than a stylesheet, standing in `scope`. */
   const write = function* (
     index: number,
     outer?: { name: string; request: string; conditions: string },
     context = "",
     depth = 0,
+    scope: Scope = TOP,
   ): Walk {
     placed.add(copyOf(index, context));
+    inside.set(index, (inside.get(index) ?? 0) + 1);
 
     const name = names[index]!;
     let nth = 0;
@@ -290,17 +351,32 @@ export function place(
               noteLayers(layersOf(conditions));
               opened.push(out.length);
             }
+            ordered.order(layersIn([node], scope));
             out.push(opening);
             yield write(
               target,
               blocks.length === 0 ? outer : { name, request, conditions },
               context + opening,
               depth + blocks.length,
+              within(scope, blocks),
             );
             out.push("}".repeat(blocks.length));
             if (blocks.length > 0) {
               opened.pop();
             }
+          } else if (isUnnamed(target, copy)) {
+            /* An earlier copy, which a later one replaces: the layers it names first keep their
+               place in the order, named where it stood. */
+            const found = layersIn([node], scope);
+
+            yield namedBy(target, context + opening, within(scope, blocks), found);
+
+            const statements = ordered.statementsOf(found, scope);
+
+            for (const each of parseFile(name, statements)) {
+              account(each, index);
+            }
+            out.push(statements);
           }
           continue;
         }
@@ -323,6 +399,7 @@ export function place(
              the config, and the import came first in its own file: moved to the top, where
              a browser reads it, it comes before the preset's rules rather than after them. */
           if (ownRuleFrom === undefined && !isPreset(index)) {
+            ordered.order(layersIn([node], TOP));
             hoist(text, conditions);
             continue;
           }
@@ -340,24 +417,13 @@ export function place(
           );
         }
         noteLayers(layersOf(conditions));
-      } else if (isBlock(node) || !BEFORE_RULES.test(node.text)) {
-        if (ruleFrom === undefined) {
-          hoistAt = namespaceAt ?? opened[0] ?? out.length;
-        }
-        ruleFrom ??= index;
-        if (!isPreset(index)) {
-          ownRuleFrom ??= index;
-        }
-        if (node.kind === "group" && /^@layer$/i.test(node.name)) {
-          noteLayers([node.prelude.trim().slice(node.name.length)]);
-        }
-      } else if (/^\s*@layer\b/i.test(node.text)) {
-        noteLayers(node.text.trim().slice("@layer".length).replace(/;$/, "").split(","));
-      } else if (/^\s*@namespace\b/i.test(node.text) && ruleFrom === undefined) {
-        namespaceAt ??= out.length;
+      } else {
+        account(node, index);
       }
+      ordered.order(layersIn([node], scope));
       out.push(text);
     }
+    inside.set(index, inside.get(index)! - 1);
   };
 
   for (const index of roots) {
@@ -629,6 +695,40 @@ function importsIn(css: string, name: string): { request: string; conditions: st
 // The layer an import's conditions name, if any.
 function layersOf(conditions: string): string[] {
   return blocksOf(conditions).flatMap((block) => (block.name === "layer" ? [block.params] : []));
+}
+
+/* Adds to `found` each layer `nodes` name, standing in `scope`, in the order they name them:
+   with an `@layer` statement or block, or an import's `layer()`. A block of conditions, as
+   `@media`, names its layers only where its conditions apply. */
+function layersIn(nodes: readonly Node[], scope: Scope, found: Scope[] = []): Scope[] {
+  for (const node of nodes) {
+    if (node.kind === "statement") {
+      const text = node.text.trim().replace(/;$/, "").trimEnd();
+
+      if (/^@layer\b/i.test(text)) {
+        for (const name of text.slice("@layer".length).split(",")) {
+          found.push(within(scope, [{ name: "layer", params: name }]));
+        }
+      } else if (/^@import\b/i.test(text)) {
+        const blocks = blocksOf(IMPORT.exec(text)?.[6] ?? "");
+
+        if (blocks.some((block) => block.name === "layer")) {
+          found.push(within(scope, blocks));
+        }
+      }
+    } else if (node.kind === "group" && /^@layer$/i.test(node.name)) {
+      const layer = within(scope, [{ name: "layer", params: node.prelude.trim().slice(node.name.length) }]);
+
+      found.push(layer);
+      layersIn(node.children, layer, found);
+    } else if (node.kind === "group" && /^@(?:media|supports|container)$/i.test(node.name)) {
+      layersIn(node.children, { path: scope.path, conditions: `${scope.conditions}${node.prelude.trim()}{` }, found);
+    } else if (isBlock(node)) {
+      layersIn(node.children, scope, found);
+    }
+  }
+
+  return found;
 }
 
 // What an import names, without a query or a fragment.

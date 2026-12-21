@@ -2441,7 +2441,8 @@ describe("build()", () => {
       { cwd: project, files, output: "dist/app.css" },
     );
 
-    expect(css).toBe("/*! frisket */\n@layer components{.btn{--kit:1}}.card{padding:0}");
+    // The dropped first copy names its layer where it stood.
+    expect(css).toBe("/*! frisket */\n@layer components;@layer components{.btn{--kit:1}}.card{padding:0}");
   });
 
   it("writes a package's source where a listed stylesheet imports it through Parcel's npm:", async () => {
@@ -3303,6 +3304,78 @@ describe("bundle", () => {
     );
 
     expect(css).toBe("/*! frisket */\n.t{color:red}.t{color:blue}");
+  });
+
+  /* A layer takes its place in the order where the page first names it, so where an earlier copy
+     is dropped, a statement names the layers it named first, in the blocks it was in. */
+  it.each([
+    [
+      "names",
+      { "app.css": '@import "./a.css";@import "./b.css";@import "./a.css";', "a.css": "@layer a{.t{color:red}}" },
+      "@layer a;@layer b{.t{color:blue}}@layer a{.t{color:red}}",
+    ],
+    [
+      "names inside a layer it names",
+      {
+        "app.css": '@import "./a.css";@import "./b.css";@import "./a.css";',
+        "a.css": "@layer a{@layer inner{.t{color:red}}}",
+      },
+      "@layer a, a.inner;@layer b{.t{color:blue}}@layer a{@layer inner{.t{color:red}}}",
+    ],
+    [
+      "is put in by its import's layer()",
+      {
+        "app.css": '@import "./a.css" layer(base);@import "./b.css";@import "./a.css" layer(base);',
+        "a.css": "@layer reset{.t{color:red}}",
+      },
+      "@layer base, base.reset;@layer b{.t{color:blue}}@layer base{@layer reset{.t{color:red}}}",
+    ],
+    [
+      "names under its import's media query",
+      {
+        "app.css": '@import "./a.css" print;@import "./b.css";@import "./a.css" print;',
+        "a.css": "@layer a{.t{color:red}}",
+      },
+      "@media print{@layer a;}@layer b{.t{color:blue}}@media print{@layer a{.t{color:red}}}",
+    ],
+    [
+      "names through a file it imports",
+      {
+        "app.css": '@import "./x.css";@import "./b.css";@import "./x.css";',
+        "x.css": '@import "./a.css";',
+        "a.css": "@layer a{.t{color:red}}",
+      },
+      "@layer a;@layer b{.t{color:blue}}@layer a{.t{color:red}}",
+    ],
+    [
+      "names, only those the page has not named before",
+      {
+        "app.css": '@layer reset;@import "./a.css";@import "./b.css";@import "./a.css";',
+        "a.css": "@layer reset{.t{color:green}}@layer a{.t{color:red}}",
+      },
+      "@layer reset;@layer a;@layer b{.t{color:blue}}@layer reset{.t{color:green}}@layer a{.t{color:red}}",
+    ],
+    [
+      "names, none when the page named them all before",
+      {
+        "app.css": '@layer a, b;@import "./a.css";@import "./b.css";@import "./a.css";',
+        "a.css": "@layer a{.t{color:red}}",
+      },
+      "@layer a, b;@layer b{.t{color:blue}}@layer a{.t{color:red}}",
+    ],
+  ])("keeps the place in the layer order of each layer a dropped earlier copy %s", async (_, files, expected) => {
+    await writeFile(src("b.css"), "@layer b{.t{color:blue}}");
+    for (const [name, text] of Object.entries(files)) {
+      // oxlint-disable-next-line no-await-in-loop -- a few small files
+      await writeFile(src(name), text);
+    }
+
+    const { css } = await buildCss(
+      { stylesheets: [cssFile(src("app.css"))], bundle: true },
+      { cwd: project, files: [{ path: "page.html", text: '<b class="t">' }] },
+    );
+
+    expect(css).toBe(`/*! frisket */\n${expected}`);
   });
 
   it("keeps an import of a URL or from the site's root, which names no file to bundle", async () => {
