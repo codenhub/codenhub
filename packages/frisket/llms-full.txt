@@ -4463,14 +4463,14 @@ Most of what stays without the second row is Bulma's custom properties: it decla
 
 Generated projects of 200 and 2,000 pages, each of 40 elements with one to four classes, picked from 15% of the stylesheet's classes, and a script naming ten of them for every ten pages. Each command ran 12 times, alternating among the three, counting the whole process from start to exit, Node.js's own start included. The first run of each is left out, and the table gives the median and range of the other 11, in milliseconds.
 
-| Project                | `frisket` 0.8         | `frisket` 0.7         | PurgeCSS 9.1.0  |
-| ---------------------- | --------------------- | --------------------- | --------------- |
-| Bootstrap, 200 pages   | 391, 377 to 433       | 391, 384 to 403       | 294, 287 to 326 |
-| Bootstrap, 2,000 pages | 1,544, 1,501 to 2,123 | 1,286, 1,225 to 1,525 | 466, 451 to 624 |
-| Bulma, 200 pages       | 465, 445 to 584       | 657, 624 to 743       | 362, 347 to 449 |
-| Bulma, 2,000 pages     | 1,700, 1,618 to 2,272 | 1,551, 1,516 to 1,908 | 540, 525 to 633 |
+| Project                | `frisket` 0.8     | `frisket` 0.7         | PurgeCSS 9.1.0  |
+| ---------------------- | ----------------- | --------------------- | --------------- |
+| Bootstrap, 200 pages   | 314, 306 to 328   | 414, 402 to 425       | 314, 300 to 340 |
+| Bootstrap, 2,000 pages | 778, 760 to 1,069 | 1,350, 1,280 to 1,778 | 488, 476 to 581 |
+| Bulma, 200 pages       | 373, 369 to 383   | 654, 644 to 659       | 371, 361 to 379 |
+| Bulma, 2,000 pages     | 893, 866 to 1,128 | 1,604, 1,559 to 1,979 | 557, 543 to 746 |
 
-PurgeCSS was the fastest on every project: `frisket` 0.8 took about 1.3 times as long on 200 pages, and over three times as long on 2,000. Against 0.7, 0.8 took the same time on Bootstrap's 200 pages, less on Bulma's, and 1.1 to 1.2 times as long on 2,000 pages. A second session gave medians of 445, 426, and 350 ms and 1,765, 1,392, and 487 ms for Bootstrap, and 517, 690, and 386 ms and 1,949, 1,889, and 624 ms for Bulma: single figures moved by up to 22%, and PurgeCSS stayed the fastest on each project. 0.8 stayed faster than 0.7 on Bulma's 200 pages and slower on Bootstrap's 2,000, and came within 5% of it on the other two.
+On 200 pages, `frisket` 0.8 took as long as PurgeCSS, within 1%. On 2,000, PurgeCSS was the fastest, and 0.8 took 1.6 times as long. Most of that difference is [`dropUnreferenced`](docs/configuration.md#dropunreferenced), which reads every word of every file for the names it keeps: given a config with `dropUnreferenced: false`, in a session of its own, 0.8 took 525 ms on Bootstrap's 2,000 pages and 622 on Bulma's, where PurgeCSS took 464 and 586. Against 0.7, 0.8 took 0.56 to 0.76 times as long on every project. A second session gave medians of 312, 410, and 307 ms and 780, 1,335, and 490 ms for Bootstrap, and 375, 651, and 370 ms and 885, 1,591, and 549 ms for Bulma, each within 3% of the first.
 
 The two versions of `frisket` minified their output with Lightning CSS 1.33.0, and PurgeCSS does not minify. Each wrote, for 200 pages:
 
