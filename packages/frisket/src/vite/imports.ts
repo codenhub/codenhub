@@ -200,6 +200,13 @@ export class Imports {
   }
 }
 
+/** What each plain CSS `@import` in `code` names, as written, without its query, those inside comments left out. */
+export function importRequestsIn(code: string): string[] {
+  return [...code.replaceAll(COMMENT, "").matchAll(IMPORT_STATEMENT)]
+    .filter((match) => match[1] === "import")
+    .map((match) => match[3]!.replace(/[?#][^]*$/, ""));
+}
+
 /**
  * `code`, a stylesheet's, with each import of a replaced stylesheet naming the file it is written
  * to instead, or `undefined` when it imports none. Vite resolves a stylesheet's imports with its

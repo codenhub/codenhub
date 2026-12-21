@@ -68,23 +68,33 @@ A relative path, as `./vendor/widgets.css` from `src/main.js` or `../vendor/widg
 
 Another file is left whole, even one with the same name or the same rules. That includes another copy of the listed stylesheet: with `bootstrap.css` listed, `import "bootstrap/dist/css/bootstrap.min.css"` loads the whole minified file. List the file your code imports, or import the file you listed.
 
-The trimmed copy's relative `@import` and `url()` paths are rewritten to reach the same files from the cache folder, so its fonts and images still resolve and Vite still bundles them. An `@import` of another stylesheet `stylesheets` lists reaches that stylesheet's trimmed copy instead, so with `app.css` and `base.css` listed, `@import "./base.css"` in `app.css` ships `base.css` trimmed too, at any depth. An `@import` of a package, as `@import "bootstrap-icons/font/bootstrap-icons.css"`, stays as written, and the original's `sourceMappingURL` comment is dropped, since that map describes the untrimmed file.
+The trimmed copy's relative `@import` and `url()` paths are rewritten to reach the same files from the cache folder, so its fonts and images still resolve and Vite still bundles them. An `@import` of another stylesheet `stylesheets` lists reaches that stylesheet's trimmed copy instead, so with `app.css` and `base.css` listed, `@import "./base.css"` in `app.css` ships `base.css` trimmed too, at any depth. An `@import` of a package, as `@import "bootstrap-icons/font/bootstrap-icons.css"`, stays as written, and Vite ships that stylesheet whole, with [a warning](#a-packages-stylesheet-stylesheets-does-not-list) unless a preset names its package; the original's `sourceMappingURL` comment is dropped, since that map describes the untrimmed file.
 
 ### When no import reaches a listed stylesheet
 
 After a build, the plugin warns for each `css(file)` stylesheet that no import reached, since nothing was trimmed for it:
 
 ```text
-frisket/vite: no import reached node_modules/bootstrap/dist/css/bootstrap.css, so nothing was trimmed for it; import the file sources lists, as an import of another copy of it, such as a .min.css, ships whole.
+frisket/vite: no import reached node_modules/bootstrap/dist/css/bootstrap.css, so nothing was trimmed for it; import the file stylesheets lists, as an import of another copy of it, such as a .min.css, ships whole.
 ```
 
 Either the project imports another copy, as above, and ships it whole, or it imports none and the stylesheet is not part of the build at all. Import the file `stylesheets` lists, or remove it from `stylesheets`. A package source no import reached gets its own line, `no import of "@codenhub/styles" reached the build, so none of its CSS was written.` A server-side build, as a framework's SSR pass, warns of nothing, since the client build makes the imports; neither does a source whose import [your own alias](#your-own-alias-wins) keeps, which was warned of when Vite started.
 
-With no `stylesheets` or `presets`, a stylesheet of the project that no import reaches gets no line. A build that reached none of them prints one:
+With no `stylesheets` or `presets`, a stylesheet of the project that no import reaches gets no line. A build that reached none of them, and imported no package's stylesheet, which gets [its own line](#a-packages-stylesheet-stylesheets-does-not-list) instead, prints one:
 
 ```text
 frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in stylesheets.
 ```
+
+### A package's stylesheet `stylesheets` does not list
+
+After a build, the plugin warns once for each stylesheet in `node_modules` that the build imports as it is, by a script's `import` or a stylesheet's `@import`, since Vite ships it whole:
+
+```text
+frisket/vite: node_modules/bootstrap/dist/css/bootstrap.css ships whole, all 280620 bytes of it, as stylesheets does not list it; to trim it, add "./node_modules/bootstrap/dist/css/bootstrap.css" to stylesheets.
+```
+
+The size is the file's, and the entry is its path from the working directory, through the `node_modules` folder there that holds the package, so it is the entry to paste into `stylesheets`. A stylesheet `stylesheets` lists gets no such line, nor does one in a package a preset names, as `@codenhub/styles` names the stylesheet its CSS comes after, nor a stylesheet imported as text, by `?inline`, `?raw`, or `?url`. A package with a listed stylesheet no import reached gets [the line above](#when-no-import-reaches-a-listed-stylesheet) alone, which says to import the listed file. A server-side build warns of nothing, as above, and neither does the dev server.
 
 ### Source maps in development
 

@@ -392,6 +392,8 @@ With no stylesheet named, no stylesheets or presets, and one config, each styles
 
 After a production build the plugin logs the kept line per `css(file)` stylesheet once, with paths from Vite's root; the dev server logs none.
 
+It also warns once per stylesheet in a package that the build loads as it is, by a script's import or a plain CSS `@import`, with its size and the `stylesheets` entry to add, named through the `node_modules` folder the working directory finds the package in, so pnpm's store does not show. Not for a listed stylesheet, a package a preset's delivery names, a server-only build, or a package with a listed stylesheet no import reached, whose warning already says what to import; with no stylesheets or presets, it takes the place of the warning that nothing was trimmed. Rejected: no warning, which shipped an unlisted Bootstrap at 230 kB with only the kept line of the project's own stylesheet.
+
 ### A compiled stylesheet under Vite
 
 A listed Sass, Less, or Stylus file cannot be served through the alias a `.css` file uses, since Vite would compile the copy as Sass again. The plugin's own `transform`, with no `enforce`, takes the CSS after Vite has compiled it, run PostCSS, inlined imports, and resolved `url()`s, and returns the trimmed copy.

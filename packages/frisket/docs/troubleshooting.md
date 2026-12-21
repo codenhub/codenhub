@@ -53,7 +53,7 @@ Start with [`frisket why .card`](command.md#why-a-rule-stayed-or-went) with your
 ## A listed stylesheet ships whole under Vite
 
 ```text
-frisket/vite: no import reached node_modules/bootstrap/dist/css/bootstrap.css, so nothing was trimmed for it; import the file sources lists, as an import of another copy of it, such as a .min.css, ships whole.
+frisket/vite: no import reached node_modules/bootstrap/dist/css/bootstrap.css, so nothing was trimmed for it; import the file stylesheets lists, as an import of another copy of it, such as a .min.css, ships whole.
 ```
 
 The plugin trims the file `stylesheets` lists and nothing else. An import of `bootstrap.min.css` with `bootstrap.css` listed reaches another file, which ships whole. Import the file you list, and let Vite minify it. If nothing imports the stylesheet at all, it was never part of the build: remove it from `stylesheets`. [The Vite plugin](vite.md#when-no-import-reaches-a-listed-stylesheet) has the rest. Under PostCSS, the same import ships whole without a warning, so check which file the stylesheet imports.
@@ -63,6 +63,12 @@ frisket/vite: no import reached src/scss/_buttons.scss, so nothing was trimmed f
 ```
 
 A Sass partial is compiled into the stylesheet that `@use`s it, and only that stylesheet reaches Vite. List the stylesheet your script or page imports, as `src/styles.scss`, in place of the partial.
+
+```text
+frisket/vite: node_modules/bootstrap/dist/css/bootstrap.css ships whole, all 280620 bytes of it, as stylesheets does not list it; to trim it, add "./node_modules/bootstrap/dist/css/bootstrap.css" to stylesheets.
+```
+
+The project imports a package's stylesheet that `stylesheets` does not list, so Vite ships all of it. Add the entry the line gives to `stylesheets`. [A package's stylesheet `stylesheets` does not list](vite.md#a-packages-stylesheet-stylesheets-does-not-list) has the rest.
 
 ## A build says nothing was trimmed
 

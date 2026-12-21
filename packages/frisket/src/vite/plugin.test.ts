@@ -896,6 +896,78 @@ describe("frisket/vite: every way an import names a plain stylesheet", () => {
   });
 });
 
+describe("frisket/vite: a package's stylesheet stylesheets does not list", () => {
+  const WIDGETS = ".widget{color:red}.gadget{color:blue}";
+  const UNLISTED = "node_modules/fixture-css/dist/widgets.css";
+  const PACKAGE = {
+    "node_modules/fixture-css/package.json": '{ "name": "fixture-css", "style": "dist/widgets.css" }\n',
+    [UNLISTED]: WIDGETS,
+  };
+  const WARNING = `frisket/vite: ${UNLISTED} ships whole, all 37 bytes of it, as stylesheets does not list it; to trim it, add "./${UNLISTED}" to stylesheets.`;
+
+  it("warns once that a stylesheet scripts import ships whole, naming its size and the entry to add", async () => {
+    await writeFiles({
+      ...PACKAGE,
+      "index.html": PAGE(`<p class="widget card">Hi</p>`),
+      "main.js": `import "fixture-css/dist/widgets.css";\nimport "./other.js";\nimport "./src/app.css";`,
+      "other.js": 'import "fixture-css/dist/widgets.css";',
+      "src/app.css": ".card{margin:0}",
+    });
+    const warnings: string[] = [];
+
+    const { css } = await build([cssFile("src/app.css")], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "gadget")).toBe(true);
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([WARNING]);
+  });
+
+  it("warns that a stylesheet a listed stylesheet's @import reaches ships whole", async () => {
+    await writeFiles({
+      ...PACKAGE,
+      "index.html": PAGE(`<p class="widget card">Hi</p>`),
+      "main.js": 'import "./src/app.css";',
+      "src/app.css": '@import "fixture-css";.card{margin:0}.unused{margin:1px}',
+    });
+    const warnings: string[] = [];
+
+    const { css } = await build([cssFile("src/app.css")], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "gadget")).toBe(true);
+    expect(hasRuleFor(css, "unused")).toBe(false);
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([WARNING]);
+  });
+
+  it("does not warn of the stylesheet a preset's own CSS comes after", async () => {
+    await writeFiles({
+      "node_modules/fixture-marks/package.json": '{ "name": "fixture-marks", "style": "base.css" }\n',
+      "node_modules/fixture-marks/base.css": ".mk-base{margin:0}",
+      "index.html": PAGE(`<p class="mk-star">Hi</p>`),
+      "main.js": 'import "fixture-marks/base.css";',
+    });
+    const warnings: string[] = [];
+
+    await build([marks()], { customLogger: collectingLogger(warnings) });
+
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([]);
+  });
+
+  it("does not warn of a build only for the server", async () => {
+    await writeFiles({
+      ...PACKAGE,
+      "entry.js": 'import "fixture-css/dist/widgets.css";\nimport "./src/app.css";\nexport const x = 1;',
+      "src/app.css": ".card{margin:0}",
+    });
+    const warnings: string[] = [];
+
+    await build([cssFile("src/app.css")], {
+      customLogger: collectingLogger(warnings),
+      build: { ssr: "entry.js" },
+    });
+
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([]);
+  });
+});
+
 describe("frisket/vite: a CSS module", () => {
   const FILES = {
     "index.html": PAGE(`<p class="ghost">Hi</p>`, "/src/main.js"),
@@ -3488,7 +3560,7 @@ describe("frisket/vite: no sources", () => {
     "node_modules/fixture-css/widgets.css": ".widget{color:red}.gadget{color:blue}",
   };
 
-  it("trims each stylesheet of the project an import reaches, and writes a package's whole, warning of none unreached", async () => {
+  it("trims each stylesheet of the project an import reaches, and writes a package's whole, warning of it alone", async () => {
     const warnings: string[] = [];
 
     await writeFiles({
@@ -3504,7 +3576,9 @@ describe("frisket/vite: no sources", () => {
     expect(hasRuleFor(css, "card")).toBe(true);
     expect(hasRuleFor(css, "unused-app")).toBe(false);
     expect(hasRuleFor(css, "gadget")).toBe(true);
-    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([]);
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([
+      'frisket/vite: node_modules/fixture-css/widgets.css ships whole, all 37 bytes of it, as stylesheets does not list it; to trim it, add "./node_modules/fixture-css/widgets.css" to stylesheets.',
+    ]);
   });
 
   it("walks the project once to list its stylesheets and find the files that use them", async () => {
@@ -3596,7 +3670,7 @@ describe("frisket/vite: no sources", () => {
     expect(await copies()).toEqual(first);
   });
 
-  it("says in one line that a build no import of the project's stylesheets reached trimmed nothing", async () => {
+  it("says only that a package's stylesheet ships whole when no import of the project's stylesheets reached one", async () => {
     const warnings: string[] = [];
 
     await writeFiles({
@@ -3610,7 +3684,7 @@ describe("frisket/vite: no sources", () => {
 
     expect(hasRuleFor(css, "gadget")).toBe(true);
     expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([
-      "frisket/vite: no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in stylesheets.",
+      'frisket/vite: node_modules/fixture-css/widgets.css ships whole, all 37 bytes of it, as stylesheets does not list it; to trim it, add "./node_modules/fixture-css/widgets.css" to stylesheets.',
     ]);
   });
 
