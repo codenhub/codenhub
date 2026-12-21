@@ -157,7 +157,7 @@ A `!` entry names no file to read: it leaves out the files it matches from the p
 - a `!` entry that names a folder, since a glob names files: write `!stories/**`, not `!stories`;
 - a `!` with no glob after it, or a second `!`.
 
-A `!` entry that matches no file is fine, so one config file serves projects that have no stories yet. On the command line, quote a `!` entry with single quotes, such as `-c '!**/*.stories.*'`, since an interactive Bash or Zsh reads `!` inside double quotes as its history.
+A `!` entry that matches no file is fine, so one config file serves projects that have no stories yet. On the command line, quote a `!` entry with single quotes, such as `--content '!**/*.stories.*'`, since an interactive Bash or Zsh reads `!` inside double quotes as its history.
 
 `content` must be a list of strings, and none may be empty. Anything else fails, and a plugin's error shows the right form.
 

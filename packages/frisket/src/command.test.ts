@@ -155,7 +155,7 @@ async function writeConfig(name: string, presets: string, content?: string[]): P
 
 describe("build", () => {
   it("writes the head, then each source's CSS in the order the config lists them, and no layer order of its own", async () => {
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
     expect(await readOutput()).toBe(
       `/*! frisket */\n@layer components{.btn{--styles:1}.primary{--styles:1}}@layer utilities{}`,
@@ -178,7 +178,7 @@ describe("build", () => {
           "build",
           sheet,
           "--no-scan",
-          "-c",
+          "--content",
           "app/views/*.html",
           "-o",
           path.join("dist", "app.css"),
@@ -232,7 +232,7 @@ describe("build", () => {
         "--no-scan",
         "--config",
         "elements.config.mjs",
-        "-c",
+        "--content",
         "app/views/**/*.html",
         "-o",
         "app.css",
@@ -252,7 +252,16 @@ export default { dropUnreferenced: false, presets: [fixture("styles", ["btn", "p
     );
 
     expect(
-      await build("build", "--no-scan", "--config", "languages.config.mjs", "-c", "app/views/*.tpl", "-o", "app.css"),
+      await build(
+        "build",
+        "--no-scan",
+        "--config",
+        "languages.config.mjs",
+        "--content",
+        "app/views/*.tpl",
+        "-o",
+        "app.css",
+      ),
     ).toBe(0);
 
     // Read as words, `primary` in the prose would keep its rule too.
@@ -273,7 +282,16 @@ export default {
     );
 
     expect(
-      await build("build", "--no-scan", "--config", "keep.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css"),
+      await build(
+        "build",
+        "--no-scan",
+        "--config",
+        "keep.config.mjs",
+        "--content",
+        "app/views/**/*.html",
+        "-o",
+        "app.css",
+      ),
     ).toBe(0);
 
     expect(await readOutput()).toBe(
@@ -289,7 +307,16 @@ export default {
     );
 
     expect(
-      await build("build", "--no-scan", "--config", "braces.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css"),
+      await build(
+        "build",
+        "--no-scan",
+        "--config",
+        "braces.config.mjs",
+        "--content",
+        "app/views/**/*.html",
+        "-o",
+        "app.css",
+      ),
     ).toBe(0);
     expect(await readOutput()).toBe("/*! frisket */\n@layer components{.btn-danger{--kit:1}.btn-primary{--kit:1}}");
   });
@@ -310,7 +337,9 @@ export default {
 `,
     );
 
-    expect(await build("build", "--config", "prose.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(
+      await build("build", "--config", "prose.config.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(0);
 
     expect(await readOutput()).toBe(
       "/*! frisket */\n.col-1{order:1}.col-2{order:2}.col-3{order:3}.prose{margin:0}.prose h1{color:red}.prose>ul .tag[data-x]{color:blue}\n",
@@ -339,7 +368,16 @@ export default {
     );
 
     expect(
-      await build("build", "--no-scan", "--config", "pattern.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css"),
+      await build(
+        "build",
+        "--no-scan",
+        "--config",
+        "pattern.config.mjs",
+        "--content",
+        "app/views/**/*.html",
+        "-o",
+        "app.css",
+      ),
     ).toBe(0);
 
     expect(await readOutput()).toBe(
@@ -365,7 +403,9 @@ export default {
 `,
     );
 
-    expect(await build("build", "--config", "unused.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(
+      await build("build", "--config", "unused.config.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(0);
 
     expect(await readOutput()).toBe(
       "/*! frisket */\n:root{--brand:navy;--kept:teal;--mentioned:gray}@keyframes spin{to{rotate:1turn}}@font-face{font-family:Inter;src:url(./inter.woff2)}\n.btn{color:var(--brand);animation:spin 1s;font:1rem Inter}\n",
@@ -393,9 +433,9 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "tokens.c
 `,
       );
 
-      expect(await build("build", "--config", "default.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
-        0,
-      );
+      expect(
+        await build("build", "--config", "default.config.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+      ).toBe(0);
 
       return readOutput();
     };
@@ -439,7 +479,9 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "tokens.c
 `,
     );
 
-    expect(await build("build", "--config", "kinds.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(
+      await build("build", "--config", "kinds.config.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(0);
 
     const output = await readOutput();
 
@@ -463,7 +505,9 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "widgets.
 `,
     );
 
-    expect(await build("build", "--config", "report.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(
+      await build("build", "--config", "report.config.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(0);
 
     const file = path.join(project, "reports", "frisket.json");
 
@@ -495,9 +539,9 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "widgets.
         "build",
         "--config",
         "report.config.mjs",
-        "-c",
+        "--content",
         "app/views/**/*.html",
-        "-c",
+        "--content",
         "reports/*.json",
         "-o",
         "app.css",
@@ -540,9 +584,9 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.css"
         "build",
         "--config",
         "issue.config.mjs",
-        "-c",
+        "--content",
         "app/views/show.html",
-        "-c",
+        "--content",
         "app/views/app.js",
         "-o",
         "app.out.css",
@@ -565,9 +609,9 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.css"
 `,
     );
 
-    expect(await build("build", "--config", "widgets.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
-      0,
-    );
+    expect(
+      await build("build", "--config", "widgets.config.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(0);
 
     expect(await readOutput()).toBe(
       `/*! frisket */
@@ -586,7 +630,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.css"
     await writeFile(path.join(project, "css", "part.css"), ".primary{color:blue}.unused{color:gray}");
 
     expect(
-      await run(["build", "css/app.css", "--bundle", "-c", "app/views/**/*.html", "-o", "dist/app.css"], {
+      await run(["build", "css/app.css", "--bundle", "--content", "app/views/**/*.html", "-o", "dist/app.css"], {
         cwd: link,
         nodeVersion,
         stdout: (line) => stdout.push(line),
@@ -635,7 +679,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.css"
       '.btn{background-image:image-set("./s1.png" 1x,"./s2.png" 2x)}.primary{background-image:-webkit-image-set("./s1.png" 1x,"./s2.png" 2x),url(./s1.png)}',
     );
 
-    expect(await build("build", "css/app.css", "-c", "app/views/**/*.html", "-o", "static/app.css")).toBe(0);
+    expect(await build("build", "css/app.css", "--content", "app/views/**/*.html", "-o", "static/app.css")).toBe(0);
     expect(await readOutput("static/app.css")).toBe(
       '/*! frisket */\n.btn{background-image:image-set("../css/s1.png" 1x,"../css/s2.png" 2x)}.primary{background-image:-webkit-image-set("../css/s1.png" 1x,"../css/s2.png" 2x),url(../css/s1.png)}',
     );
@@ -656,9 +700,9 @@ export default { presets: [fixture("kit", [], "components", { compose: (name) =>
     );
     await writeFile(path.join(project, "app", "views", "show.html"), '<button class="btn-save">Save</button>\n');
 
-    expect(await build("build", "--config", "compose.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
-      0,
-    );
+    expect(
+      await build("build", "--config", "compose.config.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(0);
 
     expect(await readOutput()).toBe(
       `/*! frisket */
@@ -679,9 +723,9 @@ export default { presets: [fixture("kit", [], "components", { compose: (name) =>
     );
     await writeFile(path.join(project, "app", "views", "show.html"), '<button class="md:btn-save">Save</button>\n');
 
-    expect(await build("build", "--config", "compose.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
-      0,
-    );
+    expect(
+      await build("build", "--config", "compose.config.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(0);
 
     expect(await readOutput()).toBe(
       String.raw`/*! frisket */
@@ -711,7 +755,16 @@ export default { dropUnreferenced: true, stylesheets: [css(${JSON.stringify(kit)
     await writeFile(path.join(project, "app", "views", "show.html"), '<button class="btn-save">Save</button>\n');
 
     expect(
-      await build("build", "--no-scan", "--config", "kit.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css"),
+      await build(
+        "build",
+        "--no-scan",
+        "--config",
+        "kit.config.mjs",
+        "--content",
+        "app/views/**/*.html",
+        "-o",
+        "app.css",
+      ),
     ).toBe(0);
 
     expect(await readOutput()).toBe(
@@ -738,18 +791,18 @@ export default { presets: [fixture("kit", [], "components", { compose, variants 
   it("writes a composed class whose rules no variant can wrap when no file names it under one", async () => {
     await writeSpinning('<button class="btn-save">Save</button>');
 
-    expect(await build("build", "--config", "compose.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
-      0,
-    );
+    expect(
+      await build("build", "--config", "compose.config.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(0);
     expect(await readOutput()).toContain("@keyframes spin");
   });
 
   it("fails naming the stylesheet and line of a composed class whose rules no variant can wrap, named under one", async () => {
     await writeSpinning('<button class="md:btn-save">Save</button>');
 
-    expect(await build("build", "--config", "compose.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
-      1,
-    );
+    expect(
+      await build("build", "--config", "compose.config.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(1);
     expect(stderr).toEqual([expect.stringMatching(/^frisket: .*app\.src\.css:2: /)]);
   });
 
@@ -762,12 +815,14 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
 `,
     );
 
-    expect(await build("build", "--config", "broken.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(1);
+    expect(
+      await build("build", "--config", "broken.config.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(1);
     expect(stderr).toEqual([`frisket: ${slashed(path.join(project, "app.src.css"))}:2: no source composes "nope"`]);
   });
 
   it("reports the output path and its size in bytes", async () => {
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
     const { size } = await stat(path.join(project, "app.css"));
 
@@ -778,7 +833,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
   it("hands each source only the words it claimed", async () => {
     await writeFile(path.join(project, "app", "views", "icon.html"), '<i class="ic-heart unknown"></i>\n');
 
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
     const css = await readOutput();
 
@@ -794,7 +849,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
       '<div class="px-1.5"></div><a class:primary={on}></a><script>el.className = styles.btn;</script>\n',
     );
 
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
     const css = await readOutput();
 
@@ -808,12 +863,12 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
       'fixture("one", ["btn"], "components"), fixture("two", ["btn"], "utilities")',
     );
 
-    expect(await build("build", "--config", config, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--config", config, "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
     expect(await readOutput()).toContain("@layer components{.btn{--one:1}}@layer utilities{.btn{--two:1}}");
   });
 
   it("asks a source for the stylesheet the command writes, with no entry", async () => {
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
     const { log } = (await import(path.join(project, "fixtures.mjs"))) as {
       log: { name: string; found: string[]; entry: unknown }[];
@@ -830,7 +885,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
   it("reads classes from every --content entry", async () => {
     await writeFile(path.join(project, "app", "table.erb"), '<table class="data-table">\n');
 
-    expect(await build("build", "-c", "app/views/**/*.html", "-c", "app/*.erb", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "--content", "app/*.erb", "-o", "app.css")).toBe(0);
     expect(await readOutput()).toContain(".data-table{");
   });
 
@@ -843,7 +898,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     expect(await build("build", "--no-scan", "--config", config, "-o", "only.css")).toBe(0);
     expect(await readOutput("only.css")).toContain("@layer components{.btn{--styles:1}}");
 
-    expect(await build("build", "--no-scan", "--config", config, "-c", "app/*.erb", "-o", "both.css")).toBe(0);
+    expect(await build("build", "--no-scan", "--config", config, "--content", "app/*.erb", "-o", "both.css")).toBe(0);
     expect(await readOutput("both.css")).toContain("@layer components{.btn{--styles:1}.data-table{--styles:1}}");
   });
 
@@ -872,7 +927,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
       `import { fixture } from "./fixtures.mjs";\nexport default { presets: [fixture("styles", ["btn"], "components")], output: ${value} };\n`,
     );
 
-    expect(await build("build", "--config", name, "-c", "app/views/**/*.html")).toBe(1);
+    expect(await build("build", "--config", name, "--content", "app/views/**/*.html")).toBe(1);
     expect(stderr[0]).toBe(
       `frisket: --config ${name}: output is not a file to write; name a stylesheet, as in output: "static/app.css".`,
     );
@@ -884,7 +939,9 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     await writeFile(path.join(project, "vendor", "kit.css"), ".btn{color:red}.card{color:blue}");
     await writeFile(path.join(project, "site.css"), ".primary{color:green}.unused{color:gray}");
 
-    expect(await build("build", "vendor/kit.css", "site.css", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(
+      await build("build", "vendor/kit.css", "site.css", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(0);
 
     const css = await readOutput();
 
@@ -896,7 +953,9 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     await rm(path.join(project, "frisket.config.mjs"));
     await writeFile(path.join(project, "site.css"), ".primary{color:green}.unused{color:gray}");
 
-    expect(await build("build", "site.css", "-c", "app/views/**/*.html", "-o", "app.css", "--no-minify")).toBe(0);
+    expect(await build("build", "site.css", "--content", "app/views/**/*.html", "-o", "app.css", "--no-minify")).toBe(
+      0,
+    );
 
     const { size } = await stat(path.join(project, "app.css"));
 
@@ -915,7 +974,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     vi.mocked(minify).mockImplementation(real);
 
     try {
-      expect(await build("build", "site.css", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+      expect(await build("build", "site.css", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
     } finally {
       vi.mocked(minify).mockImplementation(async (css: string) => ({ css, notice: undefined }));
     }
@@ -934,7 +993,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     vi.mocked(minify).mockImplementation(real);
 
     try {
-      expect(await build("build", "site.css", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+      expect(await build("build", "site.css", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
     } finally {
       vi.mocked(minify).mockImplementation(async (css: string) => ({ css, notice: undefined }));
     }
@@ -950,9 +1009,9 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
       // Rewritten to reach the image from dist, the path grows in the output, but not in what is measured.
       await writeFile(path.join(project, "src", "styles.css"), ".primary{background:url(./img.png)}");
 
-      expect(await build("build", "src/styles.css", "-c", "app/views/**/*.html", "-o", "dist/app.css", ...flags)).toBe(
-        0,
-      );
+      expect(
+        await build("build", "src/styles.css", "--content", "app/views/**/*.html", "-o", "dist/app.css", ...flags),
+      ).toBe(0);
 
       expect(await readOutput("dist/app.css")).toContain("../src/img.png");
       expect(stdout[1]).toBe("src/styles.css: kept 35 of 35 bytes, 0% trimmed");
@@ -962,7 +1021,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
   it("adds each stylesheet the command names after the config's presets and stylesheets", async () => {
     await writeFile(path.join(project, "site.css"), ".primary{color:green}");
 
-    expect(await build("build", "site.css", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "site.css", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
     expect(await readOutput()).toMatch(/--styles:1[^]*\.primary\{color:green\}/);
   });
 
@@ -974,7 +1033,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     process.chdir(project);
 
     try {
-      const code = await build("build", "site.css", "-c", "app/views/**/*.html", "-o", "app.css", "--no-minify");
+      const code = await build("build", "site.css", "--content", "app/views/**/*.html", "-o", "app.css", "--no-minify");
 
       expect(stderr).toEqual([]);
       expect(code).toBe(0);
@@ -990,7 +1049,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     await writeFile(path.join(project, "package.json"), '{ "type": "module" }\n');
     await writeConfig(name, 'fixture("named", ["btn"], "components")');
 
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
     expect(await readOutput()).toContain(".btn{--named:1}");
   });
 
@@ -1001,7 +1060,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
       'import { fixture } from "./fixtures.mjs";\nconst presets: unknown[] = [fixture("typed", ["btn"], "components")];\nexport default { dropUnreferenced: false, presets };\n',
     );
 
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
     expect(await readOutput()).toContain(".btn{--typed:1}");
   });
 
@@ -1013,7 +1072,9 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
       'import { fixture } from "./fixtures.mjs";\nexport default { dropUnreferenced: false, presets: [fixture("given", ["btn"], "components")] };\n',
     );
 
-    expect(await build("build", "--config", "config/build.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(
+      await build("build", "--config", "config/build.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(0);
     expect(await readOutput()).toContain(".btn{--given:1}");
   });
 
@@ -1027,14 +1088,16 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
       })`,
     );
 
-    expect(await build("build", "--no-scan", "--config", config, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(
+      await build("build", "--no-scan", "--config", config, "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(0);
     expect(await readOutput()).toContain("@layer components{.btn{}}");
   });
 
   it("does not scan the directory it runs in beyond its content", async () => {
     await writeFile(path.join(project, "notes.html"), '<div class="data-table"></div>\n');
 
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
     expect(await readOutput()).not.toContain("data-table");
   });
 
@@ -1042,15 +1105,17 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     await mkdir(path.join(project, "node_modules", "dep"), { recursive: true });
     await writeFile(path.join(project, "node_modules", "dep", "demo.htm"), '<div class="data-table"></div>\n');
 
-    expect(await build("build", "-c", "**/*.html", "-c", "**/*.htm", "-o", "skipped.css")).toBe(1);
+    expect(await build("build", "--content", "**/*.html", "--content", "**/*.htm", "-o", "skipped.css")).toBe(1);
     expect(stderr.join("\n")).toContain('"**/*.htm" matches no file');
 
-    expect(await build("build", "-c", "**/*.html", "-c", "node_modules/**/*.htm", "-o", "named.css")).toBe(0);
+    expect(
+      await build("build", "--content", "**/*.html", "--content", "node_modules/**/*.htm", "-o", "named.css"),
+    ).toBe(0);
     expect(await readOutput("named.css")).toContain(".data-table{");
   });
 
   it("does not read its own output as content when a glob matches it", async () => {
-    const argv = ["build", "-c", "app/views/**/*", "-o", "app/views/app.css"];
+    const argv = ["build", "--content", "app/views/**/*", "-o", "app/views/app.css"];
 
     expect(await build(...argv)).toBe(0);
     const first = await readOutput("app/views/app.css");
@@ -1066,7 +1131,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     await mkdir(path.join(project, "staticfiles"));
     await writeFile(path.join(project, "staticfiles", "old.css"), "/*! frisket */\n.data-table{}\n");
 
-    expect(await build("build", "-c", "app/views/**/*", "-c", "staticfiles/*", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*", "--content", "staticfiles/*", "-o", "app.css")).toBe(0);
     expect(await readOutput()).not.toContain("data-table");
   });
 
@@ -1077,12 +1142,14 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
       'fixture("styles", ["btn", "data-table"], "components", { isCopy: (text) => text.startsWith("[") })',
     );
 
-    expect(await build("build", "--no-scan", "--config", config, "-c", "app/views/**/*", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--no-scan", "--config", config, "--content", "app/views/**/*", "-o", "app.css")).toBe(
+      0,
+    );
     expect(await readOutput()).toContain("@layer components{.btn{--styles:1}}");
   });
 
   it("keeps the output readable with --no-minify", async () => {
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css", "--no-minify")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css", "--no-minify")).toBe(0);
 
     const css = await readOutput();
 
@@ -1094,7 +1161,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     const { minify: real } = await vi.importActual<typeof MinifyModule>("./minify.ts");
     vi.mocked(minify).mockImplementationOnce(real);
 
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
     expect(await readOutput()).toBe(`/*! frisket */\n@layer components{.btn,.primary{--styles:1}}@layer utilities;`);
     expect(stderr).toEqual([]);
@@ -1106,7 +1173,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
       notice: NOT_MINIFIED,
     }));
 
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
     expect(await readOutput()).toBe(
       `/*! frisket */\n@layer components{.btn{--styles:1}.primary{--styles:1}}@layer utilities{}`,
@@ -1115,7 +1182,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
   });
 
   it("leaves Lightning CSS out with --no-minify", async () => {
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css", "--no-minify")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css", "--no-minify")).toBe(0);
 
     expect(minify).not.toHaveBeenCalled();
     expect(stderr).toEqual([]);
@@ -1125,7 +1192,9 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     const file = path.join(project, "widgets.css");
 
     await writeFile(file, '/* { */\n.btn\n{ content:"}"; color:red');
-    expect(await build("build", "widgets.css", "-c", "app/views/**/*.html", "-o", "app.css", "--no-minify")).toBe(0);
+    expect(
+      await build("build", "widgets.css", "--content", "app/views/**/*.html", "-o", "app.css", "--no-minify"),
+    ).toBe(0);
     expect(await readOutput()).toContain('.btn {\n  content: "}";\n  color: red;\n}');
     expect(stderr).toEqual([
       `frisket: ${slashed(path.relative(process.cwd(), file))}:3: a block opened here is never closed; frisket closed it at the end of the file.`,
@@ -1136,7 +1205,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     await writeFile(path.join(project, "widgets.css"), ".size-sm{a:b}.size-lg{a:b}.btn{a:b}");
     await writeFile(path.join(project, "app", "size.js"), "export const size = (s) => `btn size-${s}`;\n");
 
-    expect(await build("build", "widgets.css", "-c", "app/**/*.{html,js}", "-o", "app.css")).toBe(0);
+    expect(await build("build", "widgets.css", "--content", "app/**/*.{html,js}", "-o", "app.css")).toBe(0);
     expect(stderr).toEqual([
       'frisket: app/size.js builds class names that start with "size-" at runtime, and no file writes .size-lg, ' +
         '.size-sm whole, so their rules were dropped. If the code can build them, add them to keep, as ".size-{lg,sm}".',
@@ -1149,24 +1218,33 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     );
     stderr = [];
     expect([
-      await build("build", "--config", "kept.config.mjs", "-c", "app/**/*.{html,js}", "-o", "app.css", "--no-minify"),
+      await build(
+        "build",
+        "--config",
+        "kept.config.mjs",
+        "--content",
+        "app/**/*.{html,js}",
+        "-o",
+        "app.css",
+        "--no-minify",
+      ),
       stderr,
     ]).toEqual([0, []]);
     expect(await readOutput()).toContain(".size-lg");
   });
 
   it("creates the output's parent directories", async () => {
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "public/assets/app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "public/assets/app.css")).toBe(0);
     expect(await readOutput("public/assets/app.css")).toContain(".btn{");
   });
 
   it("leaves no temporary file beside the output", async () => {
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
     expect((await readdir(project)).sort()).toEqual(["app", "app.css", "fixtures.mjs", "frisket.config.mjs"]);
   });
 
   it.skipIf(!canSymlink)("does not read its own output through a link a glob matches", async () => {
-    const argv = ["build", "-c", "app/views/*", "-o", "app.css"];
+    const argv = ["build", "--content", "app/views/*", "-o", "app.css"];
 
     expect(await build(...argv)).toBe(0);
     await symlink(path.join(project, "app.css"), path.join(project, "app", "views", "alias.css"), "file");
@@ -1180,7 +1258,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     await writeFile(path.join(project, "real.css"), "");
     await symlink(path.join(project, "real.css"), path.join(project, "app.css"), "file");
 
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
     expect((await lstat(path.join(project, "app.css"))).isSymbolicLink()).toBe(false);
     expect(await readOutput("real.css")).toBe("");
   });
@@ -1193,9 +1271,9 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
   ])("keeps the mode %s of the stylesheet it replaces", async (_, mode) => {
     const file = path.join(project, "app.css");
 
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
     await chmod(file, mode);
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css", "--no-minify")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css", "--no-minify")).toBe(0);
     expect((await stat(file)).mode & 0o777).toBe(mode);
   });
 });
@@ -1208,7 +1286,7 @@ describe("why", () => {
       path.join(project, "site.mjs"),
       CONFIG.replace("presets:", 'output: "out.css", report: "log.json", content: ["page.html"], presets:'),
     );
-    const inputs = ["vendor.css", "--config", "site.mjs", "-c", "app/views/*.html"];
+    const inputs = ["vendor.css", "--config", "site.mjs", "--content", "app/views/*.html"];
 
     expect(await build("why", ".btn", ...inputs)).toBe(0);
     expect(stdout.join("\n")).toBe(
@@ -1262,7 +1340,7 @@ describe("why", () => {
     );
     await writeFile(path.join(project, "src", "Card.jsx"), 'import s from "./Button.module.css";\nrender(s);');
 
-    expect(await build("why", ".icon-only", "src/Button.module.css", "-c", "src/*.jsx")).toBe(0);
+    expect(await build("why", ".icon-only", "src/Button.module.css", "--content", "src/*.jsx")).toBe(0);
     expect(stdout).toEqual([
       ".icon-only read from src/Button.module.css in src/Button.jsx, src/Card.jsx (the whole object)",
       "Claimed by src/Button.module.css",
@@ -1278,7 +1356,7 @@ describe("why", () => {
     );
     await writeFile(path.join(project, "vendor.css"), "TABLE.modal-open{color:red}");
 
-    expect(await build("why", "table", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(await build("why", "table", "vendor.css", "--content", "app/views/*.html")).toBe(0);
     expect(stdout.join("\n")).toBe(
       'table from keep "table"\nvendor.css: TABLE.modal-open kept\n  table from keep "table"\n  .modal-open from keep /^modal-/',
     );
@@ -1296,7 +1374,7 @@ describe("why", () => {
     await writeFile(path.join(project, "page.tpl"), '<p>card</p>\n<p class="card"></p>');
     await writeFile(path.join(project, "page.pug"), "p nothing here");
 
-    expect(await build("why", ".card", "vendor.css", "-c", "page.tpl")).toBe(0);
+    expect(await build("why", ".card", "vendor.css", "--content", "page.tpl")).toBe(0);
     expect(stdout).toEqual([
       ".card found in page.tpl:2",
       "Claimed by vendor.css",
@@ -1304,7 +1382,7 @@ describe("why", () => {
       "  .card from page.tpl:2",
     ]);
     stdout.length = 0;
-    expect(await build("why", ".spare", "vendor.css", "-c", "page.pug")).toBe(0);
+    expect(await build("why", ".spare", "vendor.css", "--content", "page.pug")).toBe(0);
     expect(stdout).toEqual([".spare found in page.pug", ".spare appears in no stylesheet."]);
   });
 
@@ -1316,7 +1394,7 @@ describe("why", () => {
     await writeFile(path.join(project, "vendor.css"), ".btn-danger{color:red}.prose td .cell{color:blue}");
     await writeFile(path.join(project, "page.html"), '<article class="prose"></article>');
 
-    expect(await build("why", ".btn-danger", "vendor.css", "-c", "page.html")).toBe(0);
+    expect(await build("why", ".btn-danger", "vendor.css", "--content", "page.html")).toBe(0);
     expect(stdout).toEqual([
       '.btn-danger from keep ".btn-{primary,danger}"',
       "Claimed by vendor.css",
@@ -1324,7 +1402,7 @@ describe("why", () => {
       '  .btn-danger from keep ".btn-{primary,danger}"',
     ]);
     stdout.length = 0;
-    expect(await build("why", ".prose td .cell", "vendor.css", "-c", "page.html")).toBe(0);
+    expect(await build("why", ".prose td .cell", "vendor.css", "--content", "page.html")).toBe(0);
     expect(stdout).toEqual([
       "vendor.css: .prose td .cell kept",
       "  .prose from page.html:1",
@@ -1339,7 +1417,7 @@ describe("why", () => {
       ".tip{a:b}\n/* frisket keep */\n.tip.show, #tip{opacity:1}\n/* frisket keep start */\n@media print{.tip{color:red}}",
     );
 
-    expect(await build("why", ".tip", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(await build("why", ".tip", "vendor.css", "--content", "app/views/*.html")).toBe(0);
     expect(stdout).toEqual([
       ".tip not found",
       "Claimed by vendor.css",
@@ -1356,7 +1434,7 @@ describe("why", () => {
       path.join(project, "vendor.css"),
       ".btn:is(.primary,.off) #main[data-state]{color:red}.btn:not(.btn){color:blue}",
     );
-    expect(await build("why", ".btn", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(await build("why", ".btn", "vendor.css", "--content", "app/views/*.html")).toBe(0);
     expect(stdout).toContain(
       "vendor.css: .btn:is(.primary,.off) #main[data-state] dropped (missing #main, [data-state])",
     );
@@ -1366,7 +1444,7 @@ describe("why", () => {
   it("matches a whole selector across whitespace and prints it as written", async () => {
     await rm(path.join(project, "frisket.config.mjs"));
     await writeFile(path.join(project, "vendor.css"), ".nav, .nav   .dropdown-menu{color:red}");
-    expect(await build("why", ".nav .dropdown-menu", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(await build("why", ".nav .dropdown-menu", "vendor.css", "--content", "app/views/*.html")).toBe(0);
     expect(stdout).toEqual(["vendor.css: .nav   .dropdown-menu dropped (missing .nav, .dropdown-menu)"]);
   });
 
@@ -1376,7 +1454,7 @@ describe("why", () => {
         writeFile(path.join(project, `${name}.tsx`), '// spare\nconst view = <div>\n<span className="spare" /></div>'),
       ),
     );
-    expect(await build("why", ".spare", "-c", "*.tsx")).toBe(0);
+    expect(await build("why", ".spare", "--content", "*.tsx")).toBe(0);
     expect(stdout[0]).toMatch(/^\.spare found in (?:[a-e]\.tsx:3, ){2}[a-e]\.tsx:3 and 2 more files$/);
     expect(stdout).toContain(".spare appears in no stylesheet.");
   });
@@ -1384,7 +1462,7 @@ describe("why", () => {
   it("finds escaped names and ignores the wrong role", async () => {
     await writeFile(path.join(project, "vendor.css"), ".md\\:flex{display:flex}");
     await writeFile(path.join(project, "page.html"), '<div id="md:flex">');
-    expect(await build("why", ".md\\:flex", "vendor.css", "-c", "page.html")).toBe(0);
+    expect(await build("why", ".md\\:flex", "vendor.css", "--content", "page.html")).toBe(0);
     expect(stdout).toEqual([
       ".md\\:flex not found",
       "Claimed by vendor.css",
@@ -1395,7 +1473,7 @@ describe("why", () => {
   it("names the files that build a class not found at runtime, and the keep entry for it", async () => {
     await writeFile(path.join(project, "vendor.css"), ".size-sm{a:b}");
     await writeFile(path.join(project, "size.js"), "export const a = `size-${s}`, b = 'size-' + s;");
-    expect(await build("why", ".size-sm", "vendor.css", "-c", "size.js")).toBe(0);
+    expect(await build("why", ".size-sm", "vendor.css", "--content", "size.js")).toBe(0);
     expect(stdout).toEqual([
       ".size-sm not found",
       'size.js builds class names that start with "size-" at runtime; if it builds this one, add ".size-sm" to keep',
@@ -1406,11 +1484,11 @@ describe("why", () => {
 
   it("tells a selector with a pseudo-class from an escaped class, and says how to ask about the class", async () => {
     await writeFile(path.join(project, "vendor.css"), ".btn:hover{color:red}.md\\:flex{display:flex}");
-    expect(await build("why", ".btn:hover", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(await build("why", ".btn:hover", "vendor.css", "--content", "app/views/*.html")).toBe(0);
     expect(stdout).toEqual(["vendor.css: .btn:hover kept", "  .btn from app/views/show.html:1"]);
 
     stdout.length = 0;
-    expect(await build("why", "md:flex", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(await build("why", "md:flex", "vendor.css", "--content", "app/views/*.html")).toBe(0);
     expect(stdout).toEqual(["No selector matches md:flex. To ask about the class md:flex, write '.md\\:flex'."]);
   });
 
@@ -1418,33 +1496,33 @@ describe("why", () => {
     await writeFile(path.join(project, "vendor.css"), ".dropdown-menu{a:b}#dropdown-menu{a:b}.panel{a:b}#sidebar{a:b}");
     await writeFile(path.join(project, "menu.html"), '<ul class="dropdown-menu"></ul>');
 
-    expect(await build("why", "dropdown-menu", "vendor.css", "-c", "menu.html")).toBe(0);
+    expect(await build("why", "dropdown-menu", "vendor.css", "--content", "menu.html")).toBe(0);
     expect(stdout).toEqual([
       "dropdown-menu not found",
       "dropdown-menu appears in no stylesheet, as an element; .dropdown-menu and #dropdown-menu do, so ask about one of them, as in frisket why .dropdown-menu.",
     ]);
 
     stdout.length = 0;
-    expect(await build("why", "panel", "vendor.css", "-c", "menu.html")).toBe(0);
+    expect(await build("why", "panel", "vendor.css", "--content", "menu.html")).toBe(0);
     expect(stdout.at(-1)).toBe(
       "panel appears in no stylesheet, as an element; .panel does, so ask about it, as in frisket why .panel.",
     );
 
     // Quoted, since a shell reads an unquoted # as the start of a comment.
     stdout.length = 0;
-    expect(await build("why", "sidebar", "vendor.css", "-c", "menu.html")).toBe(0);
+    expect(await build("why", "sidebar", "vendor.css", "--content", "menu.html")).toBe(0);
     expect(stdout.at(-1)).toBe(
       'sidebar appears in no stylesheet, as an element; #sidebar does, so ask about it, as in frisket why "#sidebar".',
     );
 
     stdout.length = 0;
-    expect(await build("why", "aside", "vendor.css", "-c", "menu.html")).toBe(0);
+    expect(await build("why", "aside", "vendor.css", "--content", "menu.html")).toBe(0);
     expect(stdout.at(-1)).toBe("aside appears in no stylesheet.");
   });
 
   it("names the source that kept a class no file shows", async () => {
     await writeConfig("own.mjs", 'fixture("styles", ["btn"], "components", { css: () => ".dark .btn{color:red}" })');
-    expect(await build("why", "--no-scan", ".btn", "--config", "own.mjs", "-c", "app/views/*.html")).toBe(0);
+    expect(await build("why", "--no-scan", ".btn", "--config", "own.mjs", "--content", "app/views/*.html")).toBe(0);
     expect(stdout).toEqual([
       ".btn found in app/views/show.html:1",
       "Claimed by styles",
@@ -1459,7 +1537,7 @@ describe("why", () => {
       path.join(project, "own.mjs"),
       'import { fixture } from "./fixtures.mjs";\nexport default { keep: [/^dark$/], presets: [fixture("styles", ["btn", "dark"], "components", { css: () => ".dark .btn{color:red}" })] };\n',
     );
-    expect(await build("why", "--no-scan", ".dark", "--config", "own.mjs", "-c", "app/views/*.html")).toBe(0);
+    expect(await build("why", "--no-scan", ".dark", "--config", "own.mjs", "--content", "app/views/*.html")).toBe(0);
     expect(stdout).toEqual([
       ".dark not found",
       "Claimed by styles",
@@ -1471,12 +1549,12 @@ describe("why", () => {
 
   it("reads no element name in a pseudo-class argument that is not a selector", async () => {
     await writeFile(path.join(project, "vendor.css"), ":lang(en) .btn{color:red}li:nth-child(2n+1 of en){color:blue}");
-    expect(await build("why", "en", "vendor.css", "-c", "app/views/*.html")).toBe(0);
+    expect(await build("why", "en", "vendor.css", "--content", "app/views/*.html")).toBe(0);
     expect(stdout).toEqual(["en not found", "vendor.css: li:nth-child(2n+1 of en) dropped (missing li)"]);
   });
 
   it("refuses --watch", async () => {
-    expect(await build("why", ".btn", "-c", "app/views/*.html", "--watch")).toBe(1);
+    expect(await build("why", ".btn", "--content", "app/views/*.html", "--watch")).toBe(1);
     expect(stderr).toEqual(['frisket: --watch works only with build; run "frisket why" again after a change.']);
   });
 
@@ -1487,7 +1565,7 @@ describe("why", () => {
 });
 
 describe("check", () => {
-  const args = ["check", "site.css", "-c", "app/views/**/*.html"];
+  const args = ["check", "site.css", "--content", "app/views/**/*.html"];
 
   beforeEach(async () => {
     await mkdir(path.join(project, "dist"));
@@ -1537,7 +1615,7 @@ describe("check", () => {
       '<p class="card gone"></p><b class="btn-danger"></b><article class="prose"><table><tr><td><i class="cell"></i></td></tr></table></article>',
     );
 
-    expect(await build("check", "site.css", "-c", "page.pug", "--pages", "dist/*.html")).toBe(1);
+    expect(await build("check", "site.css", "--content", "page.pug", "--pages", "dist/*.html")).toBe(1);
     expect(stdout).toEqual([
       expect.stringMatching(
         /^\.gone \([^)]*site\.css\) matches dist\/index\.html \(1 page\)\. Add to keep: \["\.gone"\]$/,
@@ -1632,7 +1710,7 @@ describe("check", () => {
 
   it("refuses --pages for build", async () => {
     expect(
-      await build("build", "site.css", "-c", "app/views/**/*.html", "-o", "app.css", "--pages", "dist/*.html"),
+      await build("build", "site.css", "--content", "app/views/**/*.html", "-o", "app.css", "--pages", "dist/*.html"),
     ).toBe(1);
     expect(stderr).toEqual([
       'frisket: --pages is for frisket check; run "frisket check --pages <glob>" after the build.',
@@ -1647,7 +1725,9 @@ describe("check", () => {
 
     await writeFile(path.join(project, "dist", "gone.html"), '<p class="unused"></p>');
 
-    expect(await build("check", "--no-scan", "--config", "check-pages.mjs", "-c", "app/views/**/*.html")).toBe(1);
+    expect(await build("check", "--no-scan", "--config", "check-pages.mjs", "--content", "app/views/**/*.html")).toBe(
+      1,
+    );
     expect(stdout).toContainEqual(expect.stringMatching(/^\.unused \([^)]*\) matches dist\/gone\.html/));
   });
 
@@ -1757,7 +1837,7 @@ describe("--watch", () => {
 
   it("says when each build again ran, how long it took, and which file changed", async () => {
     writeNow(path.join("app", "views", "index.html"), '<p class="btn">x</p>\n');
-    const { stop, done } = await watching("-c", "app/views/*.html", "-o", "app.css");
+    const { stop, done } = await watching("--content", "app/views/*.html", "-o", "app.css");
 
     await settled();
     writeNow(path.join("app", "views", "show.html"), '<p class="primary">x</p>\n');
@@ -1777,7 +1857,7 @@ describe("--watch", () => {
 
   it("says how many files changed when more than one did", async () => {
     writeNow(path.join("app", "views", "index.html"), '<p class="btn">x</p>\n');
-    const { stop, done } = await watching("-c", "app/views/*.html", "-o", "app.css");
+    const { stop, done } = await watching("--content", "app/views/*.html", "-o", "app.css");
 
     await settled();
     writeNow(path.join("app", "views", "show.html"), '<p class="primary">x</p>\n');
@@ -1790,7 +1870,7 @@ describe("--watch", () => {
 
   it("reads again only the files changed since the build before", async () => {
     writeNow(path.join("app", "views", "index.html"), '<p class="btn">x</p>\n');
-    const { stop, done } = await watching("-c", "app/views/*.html", "-o", "app.css");
+    const { stop, done } = await watching("--content", "app/views/*.html", "-o", "app.css");
 
     await settled();
     /* A file changed this close to the build that read it is read again, so
@@ -1823,7 +1903,7 @@ describe("--watch", () => {
       path.join("app", "views", "layout.html"),
       '<link rel="stylesheet" href="/a.css"><link rel="stylesheet" href="/b.css">',
     );
-    const { stop, done } = await watching("-c", "app/views/**/*.html", "-o", "static");
+    const { stop, done } = await watching("--content", "app/views/**/*.html", "-o", "static");
 
     await settled();
     writeNow(path.join("app", "views", "show.html"), '<p class="later">x</p>\n');
@@ -1877,7 +1957,7 @@ describe("--watch", () => {
     [
       "a stylesheet a page links",
       "--content in another folder",
-      ["-c", "app/views/**/*.html"],
+      ["--content", "app/views/**/*.html"],
       "css/a.css",
       ".btn{color:green}.later{color:blue}",
       ".btn{color:green}",
@@ -1905,7 +1985,14 @@ describe("--watch", () => {
   });
 
   it("watches no folder for a ! entry, which names no file to read", async () => {
-    const { stop, done } = await watching("-c", "app/views/**/*.html", "-c", "!**/*.stories.*", "-o", "app.css");
+    const { stop, done } = await watching(
+      "--content",
+      "app/views/**/*.html",
+      "--content",
+      "!**/*.stories.*",
+      "-o",
+      "app.css",
+    );
 
     await settled();
     writeNow("notes.html", '<i class="ic-heart"></i>\n');
@@ -1918,7 +2005,7 @@ describe("--watch", () => {
 
   it("builds again when a content file changes, and not when it writes its own output", async () => {
     // The output sits in the folder it watches, so a build that saw its own write would never stop.
-    const { stop, done } = await watching("-c", "app/views/**/*.html", "-o", "app/views/app.css");
+    const { stop, done } = await watching("--content", "app/views/**/*.html", "-o", "app/views/app.css");
 
     await settled();
     expect(builds()).toBe(1);
@@ -1937,7 +2024,7 @@ describe("--watch", () => {
     await rm(path.join(project, "frisket.config.mjs"));
     writeNow("site.css", ".btn{color:red}.later{color:blue}");
     writeNow("index.html", '<b class="btn">x</b>\n');
-    const { stop, done } = await watching("site.css", "-c", "*.html", "-o", "static/app.css");
+    const { stop, done } = await watching("site.css", "--content", "*.html", "-o", "static/app.css");
 
     await settled();
     expect(builds()).toBe(1);
@@ -1960,7 +2047,7 @@ describe("--watch", () => {
     writeNow("index.html", '<b class="btn">x</b>\n');
     // Its writes land before the watch starts, which builds again for a change it sees as it starts.
     await settled();
-    const { stop, done } = await watching("site.css", "--bundle", "-c", "*.html", "-o", "dist/app.css");
+    const { stop, done } = await watching("site.css", "--bundle", "--content", "*.html", "-o", "dist/app.css");
 
     await settled();
     // Under load, Windows can report the folder made above after the first build, which builds once more.
@@ -1984,7 +2071,7 @@ describe("--watch", () => {
       path.join(project, "alias"),
       process.platform === "win32" ? "junction" : "dir",
     );
-    const { stop, done } = await watching("-c", "alias/**/*.html", "-o", "app/views/app.css");
+    const { stop, done } = await watching("--content", "alias/**/*.html", "-o", "app/views/app.css");
 
     writeNow("app/views/new.html", '<i class="ic-heart"></i>\n');
     await vi.waitFor(async () => expect(await readOutput("app/views/app.css")).toContain(".ic-heart{"), WAIT);
@@ -2005,7 +2092,14 @@ describe("--watch", () => {
       path.join(project, "sheet.config.mjs"),
       `import { css } from ${JSON.stringify(source)};\nexport default { stylesheets: [css(${JSON.stringify(sheet)})] };\n`,
     );
-    const { stop, done } = await watching("--config", "sheet.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css");
+    const { stop, done } = await watching(
+      "--config",
+      "sheet.config.mjs",
+      "--content",
+      "app/views/**/*.html",
+      "-o",
+      "app.css",
+    );
 
     await writeFile(sheet, ".btn{color:blue}\n");
     await vi.waitFor(async () => expect(await readOutput()).toContain("color:blue"), WAIT);
@@ -2020,7 +2114,7 @@ describe("--watch", () => {
     await rm(path.join(project, "frisket.config.mjs"));
     await mkdir(path.dirname(sheet));
     await writeFile(sheet, ".btn{color:red}\n");
-    const { stop, done } = await watching(sheet, "-c", "app/views/**/*.html", "-o", "app.css");
+    const { stop, done } = await watching(sheet, "--content", "app/views/**/*.html", "-o", "app.css");
 
     await writeFile(sheet, ".btn{color:blue}\n");
     await vi.waitFor(async () => expect(await readOutput()).toContain("color:blue"), WAIT);
@@ -2043,7 +2137,14 @@ describe("--watch", () => {
     // With no sources, extra.css is the project's own and trimmed, so it holds a class the page uses.
     await writeFile(extra, ".btn{color:green}\n");
     writeNow(path.join("src", "app.css"), '@import "kit";\n');
-    const { stop, done } = await watching("src/app.css", "-c", "app/views/**/*.html", "-o", "app.css", "--bundle");
+    const { stop, done } = await watching(
+      "src/app.css",
+      "--content",
+      "app/views/**/*.html",
+      "-o",
+      "app.css",
+      "--bundle",
+    );
 
     await writeFile(path.join(kit, "kit.css"), ".btn{color:blue}\n");
     await vi.waitFor(async () => expect(await readOutput()).toContain("color:blue"), WAIT);
@@ -2066,7 +2167,14 @@ describe("--watch", () => {
     await mkdir(path.join(project, "src"));
     await writeFile(dot, "dot");
     writeNow(path.join("src", "app.css"), ".btn{background:url(../../vendor/dot.png)}\n");
-    const { stop, done } = await watching("src/app.css", "-c", "app/views/**/*.html", "-o", "app.css", "--bundle");
+    const { stop, done } = await watching(
+      "src/app.css",
+      "--content",
+      "app/views/**/*.html",
+      "-o",
+      "app.css",
+      "--bundle",
+    );
 
     expect(await readOutput()).toContain(`url(./assets/${named("dot")})`);
     await writeFile(dot, "a bigger dot");
@@ -2078,7 +2186,7 @@ describe("--watch", () => {
   });
 
   it("prints a failed build's error, keeps the last stylesheet, and keeps watching", async () => {
-    const { stop, done } = await watching("-c", "app/views/*.html", "-o", "app.css");
+    const { stop, done } = await watching("--content", "app/views/*.html", "-o", "app.css");
     const page = path.join(project, "app", "views", "show.html");
 
     await rm(page);
@@ -2100,7 +2208,7 @@ describe("--watch", () => {
   });
 
   it("asks for a restart when the config changes, rather than build with the one it loaded", async () => {
-    const { stop, done } = await watching("-c", "app/views/**/*.html", "-o", "app.css");
+    const { stop, done } = await watching("--content", "app/views/**/*.html", "-o", "app.css");
 
     await writeFile(path.join(project, "frisket.config.mjs"), `${CONFIG}\n// edited\n`);
     await vi.waitFor(
@@ -2114,7 +2222,7 @@ describe("--watch", () => {
   });
 
   it("exits with 1 when the first build fails, without watching", async () => {
-    expect(await build("build", "-c", "missing/*.html", "-o", "app.css", "--watch")).toBe(1);
+    expect(await build("build", "--content", "missing/*.html", "-o", "app.css", "--watch")).toBe(1);
     expect(stdout).toEqual([]);
   });
 });
@@ -2824,7 +2932,7 @@ describe("reading the project", () => {
     await writeFile(path.join(project, "app", "views", "card.stories.html"), '<p class="storied">x</p>\n');
     await writeFile(path.join(project, "site.css"), ".btn{color:red}.storied{color:blue}");
 
-    expect(await build("build", "site.css", "-c", "!**/*.stories.*", "-o", "static/app.css")).toBe(0);
+    expect(await build("build", "site.css", "--content", "!**/*.stories.*", "-o", "static/app.css")).toBe(0);
     expect(await readOutput("static/app.css")).toBe("/*! frisket */\n.btn{color:red}");
   });
 
@@ -2841,9 +2949,9 @@ describe("reading the project", () => {
       await build(
         "build",
         "site.css",
-        "-c",
+        "--content",
         "app/views/**/*.html",
-        "-c",
+        "--content",
         "node_modules/kit/*.html",
         "-o",
         "static/app.css",
@@ -2863,7 +2971,9 @@ describe("reading the project", () => {
     await writeFile(path.join(project, "site.css"), ".btn{color:red}.scripted{color:blue}");
     await writeFile(path.join(project, "unscanned.config.mjs"), "export default { scan: false };\n");
 
-    expect(await build("build", "site.css", ...flag, "-c", "app/views/**/*.html", "-o", "static/app.css")).toBe(0);
+    expect(await build("build", "site.css", ...flag, "--content", "app/views/**/*.html", "-o", "static/app.css")).toBe(
+      0,
+    );
     expect(await readOutput("static/app.css")).toBe("/*! frisket */\n.btn{color:red}");
   });
 
@@ -2902,7 +3012,7 @@ describe("reading the project", () => {
 
 describe("no stylesheets or presets", () => {
   const src = (name: string) => path.join(project, "src", name);
-  const content = ["-c", "app/views/**/*.html"];
+  const content = ["--content", "app/views/**/*.html"];
 
   beforeEach(async () => {
     await rm(path.join(project, "frisket.config.mjs"));
@@ -3145,7 +3255,7 @@ describe("no stylesheets or presets", () => {
 describe("a chain of 5000 stylesheets, each importing the next", () => {
   const files = Array.from({ length: 5000 }, (_, index) => path.join("chain", `s${index}.css`));
   const classes = files.map((_, index) => `c${index}`);
-  const content = ["-c", path.join("chain", "page.html")];
+  const content = ["--content", path.join("chain", "page.html")];
   // The last stylesheet's rule comes first, since each one's import comes before its rule.
   const rules = classes.map((name, index) => `.${name}{z-index:${index}}`).reverse();
   const expected = `/*! frisket */\n${rules.join("")}`;
@@ -3658,7 +3768,7 @@ describe("bundle", () => {
       return `${path.basename(name, ext)}-${createHash("sha256").update(bytes).digest("hex").slice(0, 8)}${ext}`;
     };
     const bundled = (stylesheets = ["src/app.css"]) =>
-      build("build", ...stylesheets, "--bundle", "-c", "app/views/**/*.html", "-o", "dist/app.css");
+      build("build", ...stylesheets, "--bundle", "--content", "app/views/**/*.html", "-o", "dist/app.css");
     // A stylesheet the command names is named from the process's folder, which is the project's where it runs.
     const named = (file = src("app.css")) => slashed(path.relative(process.cwd(), file));
     // What a build did: its exit code, what it printed, and whether it wrote the output's folder.
@@ -3936,13 +4046,15 @@ describe("content ! entries", () => {
   });
 
   it("reads a file no ! entry matches", async () => {
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
 
     expect(await readOutput()).toContain(".data-table{");
   });
 
   it("leaves out the files a ! entry matches, from every other entry", async () => {
-    expect(await build("build", "-c", "app/views/**/*.html", "-c", "!**/*.stories.*", "-o", "app.css")).toBe(0);
+    expect(
+      await build("build", "--content", "app/views/**/*.html", "--content", "!**/*.stories.*", "-o", "app.css"),
+    ).toBe(0);
 
     expect(await readOutput()).toBe(
       `/*! frisket */\n@layer components{.btn{--styles:1}.primary{--styles:1}}@layer utilities{}`,
@@ -3961,7 +4073,9 @@ describe("content ! entries", () => {
   });
 
   it("builds with a ! entry that matches no file", async () => {
-    expect(await build("build", "-c", "app/views/**/*.html", "-c", "!**/*.none.*", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "--content", "!**/*.none.*", "-o", "app.css")).toBe(
+      0,
+    );
 
     expect(await readOutput()).toContain(".data-table{");
   });
@@ -3970,11 +4084,11 @@ describe("content ! entries", () => {
     expect(
       await failureOf(
         "build",
-        "-c",
+        "--content",
         "app/views/**/*.html",
-        "-c",
+        "--content",
         "app/views/*.stories.html",
-        "-c",
+        "--content",
         "!**/*.stories.*",
         "-o",
         "app.css",
@@ -3992,13 +4106,17 @@ describe("content ! entries", () => {
       'frisket: content "!!**/*.stories.*" starts with more than one !; write one, as in "!**/*.stories.*".',
     ],
   ])("fails on the ! entry %j", async (entry, message) => {
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-c", entry, "-o", "app.css")).toBe(message);
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "--content", entry, "-o", "app.css")).toBe(
+      message,
+    );
   });
 
   it.each(["app/views", "app/views/"])(
     "fails on a ! entry that names the folder %j, with the glob that does",
     async (folder) => {
-      expect(await failureOf("build", "-c", "app/views/**/*.html", "-c", `!${folder}`, "-o", "app.css")).toBe(
+      expect(
+        await failureOf("build", "--content", "app/views/**/*.html", "--content", `!${folder}`, "-o", "app.css"),
+      ).toBe(
         `frisket: content "!${folder}" is a folder, and leaves out no file; leave out the files in it, as in "!app/views/**".`,
       );
     },
@@ -4028,7 +4146,9 @@ describe("content ! entries", () => {
   });
 
   it("answers why from the files left after the ! entries", async () => {
-    expect(await build("why", ".data-table", "-c", "app/views/**/*.html", "-c", "!**/*.stories.*")).toBe(0);
+    expect(await build("why", ".data-table", "--content", "app/views/**/*.html", "--content", "!**/*.stories.*")).toBe(
+      0,
+    );
 
     expect(stdout[0]).toBe(".data-table not found");
   });
@@ -4211,7 +4331,7 @@ describe("--keep", () => {
       await build(
         "build",
         "site.css",
-        "-c",
+        "--content",
         "app/views/**/*.html",
         "--keep",
         ".show",
@@ -4238,7 +4358,7 @@ describe("--keep", () => {
         "build",
         "--config",
         "more.config.mjs",
-        "-c",
+        "--content",
         "app/views/**/*.html",
         "--keep",
         ".beta",
@@ -4253,7 +4373,7 @@ describe("--keep", () => {
   it("is the keep entry why gives as the reason", async () => {
     await writeFile(path.join(project, "vendor.css"), "TABLE{color:red}");
 
-    expect(await build("why", "table", "vendor.css", "-c", "app/views/*.html", "--keep", "table")).toBe(0);
+    expect(await build("why", "table", "vendor.css", "--content", "app/views/*.html", "--keep", "table")).toBe(0);
     expect(stdout.join("\n")).toBe('table from keep "table"\nvendor.css: TABLE kept\n  table from keep "table"');
   });
 });
@@ -4291,45 +4411,57 @@ describe("failures", () => {
 
   // A quoted variable left empty by a script would name the working directory.
   it.each(["", "  "])("takes a --content of %j as missing", async (entry) => {
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-c", entry, "-o", "app.css")).toMatch(
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "--content", entry, "-o", "app.css")).toMatch(
       /^frisket: missing --content;/,
     );
   });
 
   it("rejects a build without --output", async () => {
-    expect(await failureOf("build", "-c", "app/views/**/*.html")).toBe(
+    expect(await failureOf("build", "--content", "app/views/**/*.html")).toBe(
       "frisket: missing --output; name the stylesheet to write, as in --output static/app.css, or set output in the config.",
     );
   });
 
   it("takes an --output of only spaces as missing", async () => {
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "  ")).toMatch(/^frisket: missing --output;/);
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", "  ")).toMatch(
+      /^frisket: missing --output;/,
+    );
   });
 
   it("rejects an unknown flag by name", async () => {
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css", "--purge")).toBe(
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", "app.css", "--purge")).toBe(
       'frisket: unknown option "--purge"; run "frisket --help" for the options.',
     );
   });
 
   it("rejects a flag given without its value", async () => {
-    expect(await failureOf("build", "-o", "app.css", "-c")).toMatch(/"--content" is missing its value/);
+    expect(await failureOf("build", "-o", "app.css", "--content")).toMatch(/"--content" is missing its value/);
   });
+
+  // `-c` is the config file in Vite, ESLint, and postcss-cli, and was `--content` here until 0.8.
+  it.each([["-c", "app/views/**/*.html"], ["-capp/views/**/*.html"], ["-c"]])(
+    "refuses %j, naming --content and --config",
+    async (...args) => {
+      expect(await failureOf("build", ...args, "-o", "app.css")).toBe(
+        "frisket: -c is not an option, since other tools read it as the config file; write --content <glob> for the files to read for classes, or --config <file> for the config file.",
+      );
+    },
+  );
 
   it.each([
     ["-o", "--output"],
     ["--content", "--content"],
     ["--keep", "--keep"],
   ])("says how to give %s a value that starts with a dash", async (flag, name) => {
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css", flag, "-a.css")).toBe(
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", "app.css", flag, "-a.css")).toBe(
       `frisket: option "${name}" is missing its value; to give it a value that starts with a dash, write ${name}=-a.css.`,
     );
   });
 
   it.each([
-    [["-c", "-o", "out.css"], "--content"],
-    [["-c", "a.html", "-o", "--no-minify"], "--output"],
-    [["-c", "a.html", "--output", "--config", "x.mjs"], "--output"],
+    [["--content", "-o", "out.css"], "--content"],
+    [["--content", "a.html", "-o", "--no-minify"], "--output"],
+    [["--content", "a.html", "--output", "--config", "x.mjs"], "--output"],
   ])("says only that a value is missing when %j gives the next option instead", async (args, name) => {
     expect(await failureOf("build", ...args)).toBe(
       `frisket: option "${name}" is missing its value; run "frisket --help" for the options.`,
@@ -4337,7 +4469,7 @@ describe("failures", () => {
   });
 
   it("refuses a pattern in --keep, which only the config can hold", async () => {
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "--keep", "/^modal-/", "-o", "app.css")).toBe(
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "--keep", "/^modal-/", "-o", "app.css")).toBe(
       'frisket: --keep "/^modal-/" is a pattern, which the command line cannot give; name each class, as --keep ".modal-{open,backdrop}", or put the pattern in the config\'s keep, as keep: [/^modal-/].',
     );
   });
@@ -4349,20 +4481,22 @@ describe("failures", () => {
     ],
     [".col-{1..3", 'frisket: --keep: keep holds ".col-{1..3", which has a { that is never closed.'],
   ])("refuses --keep %j", async (entry, message) => {
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "--keep", entry, "-o", "app.css")).toBe(message);
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "--keep", entry, "-o", "app.css")).toBe(
+      message,
+    );
   });
 
   it.each([[["why", ".btn"]], [["check", "--pages", "dist/*.html"]]])(
     "refuses a --keep entry that is not one name for %j too",
     async (command) => {
-      expect(await failureOf(...command, "-c", "app/views/**/*.html", "--keep", "table td")).toMatch(
+      expect(await failureOf(...command, "--content", "app/views/**/*.html", "--keep", "table td")).toMatch(
         /^frisket: --keep: keep holds "table td"/,
       );
     },
   );
 
   it("refuses --output given twice", async () => {
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "a.css", "--output=b.css")).toBe(
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", "a.css", "--output=b.css")).toBe(
       "frisket: --output is given more than once; name one stylesheet to write.",
     );
   });
@@ -4378,11 +4512,13 @@ describe("failures", () => {
     [["--report", "-"], "--report is not a file to write; name one, as in --report frisket-report.json."],
     [["--report", " "], "--report is not a file to write; name one, as in --report frisket-report.json."],
   ])("refuses the report options %j", async (args, message) => {
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "a.css", ...args)).toBe(`frisket: ${message}`);
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", "a.css", ...args)).toBe(
+      `frisket: ${message}`,
+    );
   });
 
   it("refuses a report that is the output", async () => {
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css", "--report", "./app.css")).toBe(
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", "app.css", "--report", "./app.css")).toBe(
       "frisket: the report and the output are both app.css; name another file for the report.",
     );
   });
@@ -4391,7 +4527,7 @@ describe("failures", () => {
     const page = path.join(project, "app", "views", "show.html");
 
     expect(
-      await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css", "--report", "app/views/show.html"),
+      await failureOf("build", "--content", "app/views/**/*.html", "-o", "app.css", "--report", "app/views/show.html"),
     ).toBe(
       "frisket: cannot write --report app/views/show.html: it holds something other than a report frisket wrote; name another file, or delete it first.",
     );
@@ -4399,24 +4535,24 @@ describe("failures", () => {
     await expect(readFile(path.join(project, "app.css"), "utf8")).rejects.toThrow(/ENOENT/);
 
     await writeFile(path.join(project, "old.json"), '{ "frisket": "report", "summary": "Dropped 0 selectors." }\n');
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css", "--report", "old.json")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css", "--report", "old.json")).toBe(0);
     expect(JSON.parse(await readFile(path.join(project, "old.json"), "utf8"))).toMatchObject({ frisket: "report" });
   });
 
   it("refuses - as the output, which would name a file -", async () => {
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "-")).toMatch(
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", "-")).toMatch(
       /^frisket: --output - would write/,
     );
   });
 
   it("rejects extra arguments, which an unquoted glob expanded by the shell produces", async () => {
-    expect(await failureOf("build", "-c", "app/views/a.html", "app/views/b.html", "-o", "app.css")).toMatch(
+    expect(await failureOf("build", "--content", "app/views/a.html", "app/views/b.html", "-o", "app.css")).toMatch(
       /"app\/views\/b\.html".*quote/,
     );
   });
 
   it("names the stylesheet argument it cannot read", async () => {
-    expect(await failureOf("build", "missing.css", "-c", "app/views/**/*.html", "-o", "app.css")).toMatch(
+    expect(await failureOf("build", "missing.css", "--content", "app/views/**/*.html", "-o", "app.css")).toMatch(
       /^frisket: cannot read \S*missing\.css: /,
     );
   });
@@ -4429,7 +4565,7 @@ describe("failures", () => {
       "build",
       "--config",
       "sass.config.mjs",
-      "-c",
+      "--content",
       "app/views/**/*.html",
       "-o",
       "app.css",
@@ -4446,7 +4582,7 @@ describe("failures", () => {
     async (name) => {
       await writeFile(path.join(project, name), ".primary { color: green; }\n");
 
-      expect(await failureOf("build", name, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+      expect(await failureOf("build", name, "--content", "app/views/**/*.html", "-o", "app.css")).toBe(
         `frisket: ${name}: the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.`,
       );
     },
@@ -4456,16 +4592,18 @@ describe("failures", () => {
     await writeFile(path.join(project, "site.css"), ".primary{color:green}");
 
     expect(
-      await failureOf("build", "site.css", "--config", "nope.mjs", "-c", "app/views/**/*.html", "-o", "app.css"),
+      await failureOf("build", "site.css", "--config", "nope.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
     ).toMatch(/^frisket: --config nope\.mjs names no file/);
   });
 
   it("rejects a missing command", async () => {
-    expect(await failureOf("-c", "app/views/**/*.html", "-o", "app.css")).toMatch(/^frisket: missing command;.*build/);
+    expect(await failureOf("--content", "app/views/**/*.html", "-o", "app.css")).toMatch(
+      /^frisket: missing command;.*build/,
+    );
   });
 
   it("rejects an unknown command", async () => {
-    expect(await failureOf("watch", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+    expect(await failureOf("watch", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(
       'frisket: unknown command "watch"; use "build", "why" or "check".',
     );
   });
@@ -4474,7 +4612,7 @@ describe("failures", () => {
     const floor = Number(/^>=(\d+)$/.exec(manifest.engines.node)?.[1]);
     nodeVersion = `${floor - 1}.12.0`;
 
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(
       `frisket: this command needs Node.js ${floor} or newer; this is Node.js ${floor - 1}.12.0.`,
     );
   });
@@ -4482,23 +4620,23 @@ describe("failures", () => {
   it("with no config and no stylesheet named, fails when no page links one", async () => {
     await rm(path.join(project, "frisket.config.mjs"));
 
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(
       "frisket: no stylesheet is named, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.",
     );
   });
 
   it("rejects a --config that names no file", async () => {
-    expect(await failureOf("build", "--config", "missing.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
-      `frisket: --config missing.mjs names no file in ${slashed(project)}.`,
-    );
+    expect(
+      await failureOf("build", "--config", "missing.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(`frisket: --config missing.mjs names no file in ${slashed(project)}.`);
   });
 
   it("names the config when loading it fails", async () => {
     await writeFile(path.join(project, "broken.mjs"), "export default {;\n");
 
-    expect(await failureOf("build", "--config", "broken.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toMatch(
-      /^frisket: cannot load --config broken\.mjs: /,
-    );
+    expect(
+      await failureOf("build", "--config", "broken.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toMatch(/^frisket: cannot load --config broken\.mjs: /);
   });
 
   it.each([
@@ -4642,7 +4780,9 @@ describe("failures", () => {
 
     await writeFile(path.join(project, name), `${text}\n`);
 
-    expect(await failureOf("build", "--config", name, "-c", "app/views/**/*.html", "-o", "app.css")).toContain(message);
+    expect(await failureOf("build", "--config", name, "--content", "app/views/**/*.html", "-o", "app.css")).toContain(
+      message,
+    );
   });
 
   it("names the file and the ending when a reader languages maps fails", async () => {
@@ -4661,7 +4801,7 @@ export default {
       "build",
       "--config",
       "pug-throws.config.mjs",
-      "-c",
+      "--content",
       "app/views/*.pug",
       "-o",
       "app.css",
@@ -4676,7 +4816,7 @@ export default {
       'fixture("broken", ["btn"], "components", { css: () => { throw new Error("no data for btn"); } })',
     );
 
-    expect(await failureOf("build", "--config", config, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+    expect(await failureOf("build", "--config", config, "--content", "app/views/**/*.html", "-o", "app.css")).toBe(
       "frisket: broken: no data for btn",
     );
   });
@@ -4687,7 +4827,7 @@ export default {
       'fixture("odd", ["btn"], "components", { css: () => undefined })',
     );
 
-    expect(await failureOf("build", "--config", config, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+    expect(await failureOf("build", "--config", config, "--content", "app/views/**/*.html", "-o", "app.css")).toBe(
       "frisket: odd: its CSS is undefined, not a string.",
     );
   });
@@ -4698,7 +4838,7 @@ export default {
       'fixture("deep", ["btn"], "components", { css: () => ".btn{".repeat(1002) + "color:red" + "}".repeat(1002) })',
     );
 
-    expect(await failureOf("build", "--config", config, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+    expect(await failureOf("build", "--config", config, "--content", "app/views/**/*.html", "-o", "app.css")).toBe(
       "frisket: deep:1: nests more than 1000 levels deep",
     );
   });
@@ -4709,13 +4849,13 @@ export default {
       'fixture("lists", ["btn"], "components", { css: () => ".btn,.b{\\n".repeat(30) + "color:red" + "}".repeat(30) })',
     );
 
-    expect(await build("build", "--config", config, "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--config", config, "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
   }, 10_000);
 
   it("builds a stylesheet whose nested selector passes a million characters with its parents written in", async () => {
     await writeFile(path.join(project, "lists.css"), `${".a,.b{\n".repeat(30)}color:red${"}".repeat(30)}`);
 
-    expect(await build("build", "lists.css", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "lists.css", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
   }, 10_000);
 
   // Both write each selector out with its parents written in, which no string holds past a few dozen levels.
@@ -4729,7 +4869,7 @@ export default {
 
       await writeFile(file, `${".a,.b{\n".repeat(30)}color:red${"}".repeat(30)}`);
 
-      expect(await failureOf(...argv, "-c", "app/views/**/*.html")).toBe(
+      expect(await failureOf(...argv, "--content", "app/views/**/*.html")).toBe(
         `frisket: ${slashed(path.relative(process.cwd(), file))}: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out`,
       );
     },
@@ -4737,20 +4877,20 @@ export default {
   );
 
   it("rejects a --content entry that matches no file, naming it and the folder it was read from with /", async () => {
-    expect(await failureOf("build", "-c", "app/view/**/*.html", "-o", "app.css")).toBe(
+    expect(await failureOf("build", "--content", "app/view/**/*.html", "-o", "app.css")).toBe(
       `frisket: --content "app/view/**/*.html" matches no file in ${slashed(project)}; check the path, or run from the project root.`,
     );
     stderr = [];
-    expect(await failureOf("build", "-c", "app/views", "-o", "app.css")).toBe(
+    expect(await failureOf("build", "--content", "app/views", "-o", "app.css")).toBe(
       `frisket: --content "app/views" is a folder in ${slashed(project)}, not a file; name the files in it, as in "app/views/**/*".`,
     );
   });
 
   it("rejects a --content entry that matches only the --output", async () => {
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "public/s.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "public/s.css")).toBe(0);
     stdout = [];
 
-    expect(await failureOf("build", "-c", "public/*.css", "-o", "public/s.css")).toBe(
+    expect(await failureOf("build", "--content", "public/*.css", "-o", "public/s.css")).toBe(
       'frisket: --content "public/*.css" matches only --output public/s.css, which is never read for classes; name the files to read.',
     );
   });
@@ -4758,7 +4898,7 @@ export default {
   it("refuses an --output that is a folder, and leaves it", async () => {
     await mkdir(path.join(project, "app.css"));
 
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(
       "frisket: --output app.css is a folder, not a file; name a stylesheet to write.",
     );
   });
@@ -4766,7 +4906,7 @@ export default {
   it.each(["static/", "static\\"])(
     "refuses an --output of %j, which names a folder, and writes nothing",
     async (output) => {
-      expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", output)).toBe(
+      expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", output)).toBe(
         `frisket: --output ${output} is a folder, not a file; name a stylesheet to write.`,
       );
       expect((await readdir(project)).filter((name) => name.startsWith("static"))).toEqual([]);
@@ -4779,7 +4919,7 @@ export default {
       'import { fixture } from "./fixtures.mjs";\nexport default { presets: [fixture("styles", ["btn"], "components")], output: "dist/" };\n',
     );
 
-    expect(await failureOf("build", "--config", "folder.config.mjs", "-c", "app/views/**/*.html")).toBe(
+    expect(await failureOf("build", "--config", "folder.config.mjs", "--content", "app/views/**/*.html")).toBe(
       "frisket: --output dist/ is a folder, not a file; name a stylesheet to write.",
     );
     expect((await readdir(project)).filter((name) => name.startsWith("dist"))).toEqual([]);
@@ -4790,14 +4930,14 @@ export default {
 
     execFileSync("mkfifo", [pipe]);
 
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(
       "frisket: --output app.css is a pipe, not a file; name a stylesheet to write.",
     );
     expect((await lstat(pipe)).isFIFO()).toBe(true);
   });
 
   it("refuses an output that is also a --content file, and leaves it", async () => {
-    expect(await failureOf("build", "-c", "app/views/show.html", "-o", "app/views/show.html")).toBe(
+    expect(await failureOf("build", "--content", "app/views/show.html", "-o", "app/views/show.html")).toBe(
       "frisket: --output app/views/show.html is also a --content file; name a stylesheet to write.",
     );
     expect(await readFile(path.join(project, "app", "views", "show.html"), "utf8")).toContain("btn primary");
@@ -4817,7 +4957,7 @@ export default {
   ])("refuses to replace a file that starts with %s, and leaves it", async (_, css) => {
     await writeFile(path.join(project, "app.css"), css);
 
-    expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
+    expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(
       "frisket: --output app.css holds something this command did not write; move it or name another file.",
     );
     expect(await readOutput()).toBe(css);
@@ -4831,7 +4971,7 @@ export default {
       await writeFile(file, ".mine { color: red; }");
       await chmod(file, 0o200);
 
-      expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "app.css")).toMatch(
+      expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", "app.css")).toMatch(
         /^frisket: cannot read --output app\.css to check/,
       );
       await chmod(file, 0o600);
@@ -4844,7 +4984,7 @@ export default {
       await mkdir(path.join(project, "locked"), { mode: 0o555 });
 
       try {
-        expect(await failureOf("build", "-c", "app/views/**/*.html", "-o", "locked/app.css")).toBe(
+        expect(await failureOf("build", "--content", "app/views/**/*.html", "-o", "locked/app.css")).toBe(
           "frisket: cannot write --output locked/app.css: permission denied (EACCES); check that you can write to it and to its folder, or name another file.",
         );
       } finally {
@@ -4918,7 +5058,7 @@ describe("a list of configs", () => {
       `{ stylesheets: [${sheet("admin.css")}], content: ["admin/**/*.html"], output: "dist/admin.css" }`,
     ]);
 
-    expect(await build("build", "--config", name, "-c", "app/views/**/*.html", "--no-minify")).toBe(0);
+    expect(await build("build", "--config", name, "--content", "app/views/**/*.html", "--no-minify")).toBe(0);
     expect(await readOutput("dist/site.css")).toMatch(/\.hero[^]*\.primary/);
     expect(await readOutput("dist/admin.css")).toMatch(/\.hero[^]*\.panel/);
   });
@@ -5156,7 +5296,7 @@ describe("replacing an output", () => {
   ])("replaces a file %s", async (_, css) => {
     await writeFile(path.join(project, "app.css"), css);
 
-    expect(await build("build", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(0);
+    expect(await build("build", "--content", "app/views/**/*.html", "-o", "app.css")).toBe(0);
     expect(await readOutput()).toMatch(/^\/\*! frisket \*\/\n/);
   });
 });
@@ -5172,7 +5312,7 @@ describe("the command", () => {
     });
 
   it("builds and prints one line on stdout", async () => {
-    const result = spawn("build", "-c", "app/views/**/*.html", "-o", "app.css");
+    const result = spawn("build", "--content", "app/views/**/*.html", "-o", "app.css");
     const { size } = await stat(path.join(project, "app.css"));
 
     expect(result.stderr).toBe("");
@@ -5181,7 +5321,7 @@ describe("the command", () => {
   });
 
   it("fails with one frisket: line on stderr", () => {
-    const result = spawn("build", "-c", "missing/**/*.html", "-o", "app.css");
+    const result = spawn("build", "--content", "missing/**/*.html", "-o", "app.css");
 
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");

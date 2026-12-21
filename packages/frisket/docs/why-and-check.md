@@ -107,7 +107,7 @@ nav appears in no stylesheet, as an element; .nav does, so ask about it, as in f
 
 ### What it reads
 
-`why` checks each stylesheet and the CSS each preset actually wrote, so it cannot show a rule a package never sent. It reads the same config, stylesheets, and content as `build`, including `--config`, extra `-c` globs, and a stylesheet named on the command line, such as `npx frisket why .dropdown-menu bootstrap.css -c "templates/**/*.html"`. It leaves the output out of the files it reads, as `build` does. It writes no file, even with `output` and `report` in the config, and ignores `--report` and `--no-minify`. Whatever the answer, it exits with `0`.
+`why` checks each stylesheet and the CSS each preset actually wrote, so it cannot show a rule a package never sent. It reads the same config, stylesheets, and content as `build`, including `--config`, extra `--content` globs, and a stylesheet named on the command line, such as `npx frisket why .dropdown-menu bootstrap.css --content "templates/**/*.html"`. It leaves the output out of the files it reads, as `build` does. It writes no file, even with `output` and `report` in the config, and ignores `--report` and `--no-minify`. Whatever the answer, it exits with `0`.
 
 With a config file that exports [a list of configs](configuration.md#several-stylesheets), `why` answers for each config, under its label, each line indented:
 
@@ -129,7 +129,7 @@ The shop's dropdown opens when Bootstrap's script adds `show` to its menu. No te
 npm install -D htmlparser2 css-select
 ```
 
-Then, after your site has written its HTML, give `check` the same stylesheets, config, and `-c` entries as `build`, and the built pages separately. Here `dist/index.html` is the page as a visitor's browser holds it once the menu opens, with `class="dropdown-menu show"`. Without `keep` in the config:
+Then, after your site has written its HTML, give `check` the same stylesheets, config, and `--content` entries as `build`, and the built pages separately. Here `dist/index.html` is the page as a visitor's browser holds it once the menu opens, with `class="dropdown-menu show"`. Without `keep` in the config:
 
 ```sh
 npx frisket check node_modules/bootstrap/dist/css/bootstrap.css --pages "dist/**/*.html"

@@ -48,7 +48,7 @@ afterEach(async () => {
 });
 
 function build(): Promise<number> {
-  return run(["build", "-c", "app/*.html", "-o", "app.css"], {
+  return run(["build", "--content", "app/*.html", "-o", "app.css"], {
     cwd: project,
     nodeVersion: process.versions.node,
     stdout: () => undefined,

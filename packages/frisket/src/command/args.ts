@@ -29,7 +29,7 @@ removes matches an element of a built page. It needs htmlparser2 and
 css-select installed.
 
 Options:
-  -c, --content <glob>   Files to read for classes, relative to the current
+  --content <glob>       Files to read for classes, relative to the current
                          directory, besides the project's own, added to the
                          config's content. Repeat for more globs. Quote each
                          glob. A glob that starts with ! leaves out the files
@@ -224,7 +224,7 @@ export const MISSING_OUTPUT =
   "missing --output; name the stylesheet to write, as in --output static/app.css, or set output in the config.";
 
 const OPTIONS = {
-  content: { type: "string", short: "c", multiple: true },
+  content: { type: "string", multiple: true },
   keep: { type: "string", multiple: true },
   pages: { type: "string", multiple: true },
   output: { type: "string", short: "o" },
@@ -249,6 +249,15 @@ function isOwnOption(arg: string): boolean {
 }
 
 function parseFlags(argv: readonly string[]) {
+  // Before `--`, which ends the options; `-c` alone or with its value attached, as `-capp/**`.
+  const options = argv.includes("--") ? argv.slice(0, argv.indexOf("--")) : argv;
+
+  if (options.some((arg) => arg.startsWith("-c") && !arg.startsWith("--"))) {
+    throw new Error(
+      "-c is not an option, since other tools read it as the config file; write --content <glob> for the files to read for classes, or --config <file> for the config file.",
+    );
+  }
+
   try {
     return parseArgs({
       args: [...argv],
