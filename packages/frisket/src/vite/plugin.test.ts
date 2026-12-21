@@ -3863,6 +3863,26 @@ describe("frisket/vite: the configuration", () => {
     expect(() => frisket(config as never)).toThrow(new RegExp(`^frisket/vite: .*${message}`));
   });
 
+  it("takes a preset with no delivery beside a listed stylesheet, read once Vite's root is known", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="mt-4 used"></p>`),
+      "main.js": `import "./vendor/widgets.css";\n`,
+      "vendor/widgets.css": ".used{color:red}.unused{color:blue}",
+    });
+
+    const plugins = frisket({
+      stylesheets: ["./vendor/widgets.css"],
+      presets: [{ name: "app", rules: [{ name: "mt-4", css: "margin-top:1rem" }] }],
+    });
+
+    await vite.build({ root: project, configFile: false, logLevel: "silent", plugins });
+
+    const folder = path.join(project, "dist", "assets");
+    const [file] = (await readdir(folder)).filter((name) => name.endsWith(".css"));
+
+    expect(await readFile(path.join(folder, file ?? ""), "utf8")).toBe(".mt-4{margin-top:1rem}.used{color:red}\n");
+  });
+
   it("reads frisket.config.* from Vite's root, given no configuration, and its paths from there", async () => {
     await writeFiles({
       "web/frisket.config.mjs": `export default { stylesheets: ["./vendor/widgets.css"] };\n`,

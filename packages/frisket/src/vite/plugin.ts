@@ -92,8 +92,13 @@ export interface ViteOptions {
 export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   // A configuration passed in is checked now, so a mistake fails where the plugin is called; its paths are read from Vite's root once it is known.
   if (config !== undefined) {
-    // A preset without a delivery is written with the first stylesheet, which there must be.
-    withFirstStylesheet(readOptions(LABEL, config, undefined).sources, LABEL);
+    const { sources: checked } = readOptions(LABEL, config, undefined);
+
+    /* A preset without a delivery is written with the first stylesheet, which there must be. The
+       listed paths stay unread until the root is known, so only a list with none fails now. */
+    if ((config.stylesheets ?? []).length === 0) {
+      withFirstStylesheet(checked, LABEL);
+    }
   }
 
   const isGuarding = guardOption(options);
