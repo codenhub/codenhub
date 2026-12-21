@@ -512,6 +512,49 @@ describe("frisket/vite: a plain stylesheet", () => {
     ]);
   });
 
+  const BUTTONS = ["check", "close", "group", "lg", "link", "primary", "secondary", "sm", "toolbar"]
+    .map((variant) => `.btn-${variant}{color:red}`)
+    .join("");
+  const BUTTON_FILES = {
+    "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
+    "src/main.js": 'import "./widgets.css";\nimport { button } from "./Button.js";\nbutton();',
+    "src/Button.js": "export const button = (variant = 'secondary') => 'btn ' + 'btn-' + variant;",
+    "src/widgets.css": `.widget{color:red}.btn{color:blue}${BUTTONS}`,
+  };
+
+  it("warns of a class built at runtime after Vite's banner, suggesting first what its file writes", async () => {
+    const lines: string[] = [];
+    const logger = collectingLogger(lines);
+
+    await writeFiles(BUTTON_FILES);
+    await build([cssFile("src/widgets.css")], {
+      customLogger: { ...logger, info: (message) => lines.push(message) },
+    });
+
+    const banner = lines.findIndex((line) => line.includes("building"));
+    const notice = lines.findIndex((line) => line.includes("at runtime"));
+
+    expect(banner).toBeGreaterThanOrEqual(0);
+    expect(notice).toBeGreaterThan(banner);
+    expect(lines[notice]).toContain('add those to keep, as ".btn-{secondary,check,close}"');
+  });
+
+  it("warns in dev of a class built at runtime once a page loads the stylesheet, not as the server starts", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles(BUTTON_FILES);
+
+    const server = await serve([cssFile("src/widgets.css")], { customLogger: collectingLogger(warnings) });
+
+    try {
+      expect(warnings.filter((warning) => warning.includes("at runtime"))).toEqual([]);
+      await server.transformRequest("/src/main.js");
+      await vi.waitFor(() => expect(warnings.filter((warning) => warning.includes("at runtime"))).toHaveLength(1));
+    } finally {
+      await server.close();
+    }
+  });
+
   it.each(["script", "stylesheet"])("maps the CSS a %s imports back to the original rules in dev", async (route) => {
     const original = ".unused{\n  color:red\n}\n  .widget{background:url(./badge.svg);color:blue}.widget{color:tan}";
 
@@ -890,6 +933,25 @@ describe("frisket/vite: every way an import names a plain stylesheet", () => {
 
     expect(hasRuleFor(css, "gadget")).toBe(true);
     expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([]);
+    expect(warnings).toEqual([
+      `frisket/vite: no import reached ${LISTED}, so nothing was trimmed for it; import the file stylesheets lists, as an import of another copy of it, such as a .min.css, ships whole.`,
+    ]);
+  });
+
+  it("says no rules of a class built at runtime were dropped from a listed stylesheet no import reached", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      ...PACKAGE,
+      "node_modules/fixture-css/dist/widgets.min.css": WIDGETS,
+      "index.html": PAGE(`<p class="widget">Hi</p>`),
+      // The shipped copy holds every rule, `gadget-`'s among them.
+      "main.js": 'import "fixture-css/dist/widgets.min.css";\nexport const gadget = (s) => `gadget-${s}`;',
+      [LISTED]: `${WIDGETS}.gadget-lg{color:tan}`,
+    });
+
+    await build([cssFile(LISTED)], { customLogger: collectingLogger(warnings) });
+
     expect(warnings).toEqual([
       `frisket/vite: no import reached ${LISTED}, so nothing was trimmed for it; import the file stylesheets lists, as an import of another copy of it, such as a .min.css, ships whole.`,
     ]);

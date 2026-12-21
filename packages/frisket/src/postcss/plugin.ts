@@ -276,7 +276,8 @@ export const frisket = (config?: Config): Plugin => {
         const cwd = process.cwd();
 
         engine.use(scan.usage());
-        for (const notice of engine.notices(cwd)) {
+        // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
+        for (const notice of engine.notices(cwd, new Set([...first.keys()].map(({ source }) => source)))) {
           warnOnce(result, notice);
         }
 
@@ -407,13 +408,15 @@ export const frisket = (config?: Config): Plugin => {
         const scan = await scanned(setup);
 
         engine.use(scan.usage());
-        for (const notice of engine.notices(cwd)) {
-          warnOnce(result, notice);
-        }
 
         /* Judged together, so a custom property one source declares and another reads stays,
            with what each listed stylesheet this run does not write mentions. */
         const writtenHere = new Set([self, ...matched.map(({ match }) => match.source)]);
+
+        // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
+        for (const notice of engine.notices(cwd, new Set([...writtenHere].filter((source) => source !== undefined)))) {
+          warnOnce(result, notice);
+        }
         const {
           outputs,
           selectors,

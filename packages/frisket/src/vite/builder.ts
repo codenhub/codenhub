@@ -94,6 +94,9 @@ export class Builder {
   readonly #changed: Written = { files: [], modules: [] };
   // The notices given, each once, so a rewrite in the dev server repeats none.
   readonly #warned = new Set<string>();
+  // How many writes ran, and the write and stylesheets the notices were last given for.
+  #writes = 0;
+  #noticedFor = "";
   // The classes under a variant no source claims that the last write found, as `md:btn-save`.
   #forms: string | undefined;
   // Of each stylesheet compiled from Sass, Less, or Stylus: the CSS Vite last compiled, its file as Vite names it, and the CSS last trimmed.
@@ -198,6 +201,28 @@ export class Builder {
     return this.#options.scan.files();
   }
 
+  /**
+   * The notices of class names built at runtime whose rules a stylesheet in `trimmed` dropped,
+   * each once. Nothing is judged again while neither the last write nor `trimmed` has changed.
+   */
+  notices(trimmed: ReadonlySet<Source>): string[] {
+    const { engine, scan } = this.#options;
+    const noticedFor = `${this.#writes}:${engine.sources.map((source) => (trimmed.has(source) ? 1 : 0)).join("")}`;
+
+    if (noticedFor === this.#noticedFor) {
+      return [];
+    }
+    this.#noticedFor = noticedFor;
+
+    const fresh = engine.notices(scan.root, trimmed).filter((notice) => !this.#warned.has(notice));
+
+    for (const notice of fresh) {
+      this.#warned.add(notice);
+    }
+
+    return fresh;
+  }
+
   /** `sources`, and every listed source their copies import, at any depth. */
   withImported(sources: Iterable<Source>): Set<Source> {
     const reached = new Set(sources);
@@ -253,17 +278,11 @@ export class Builder {
       .join(" ");
 
     engine.use({ classes: shown, names, modules: scan.modules(), built: scan.built() });
+    this.#writes++;
     if (this.#forms !== undefined && forms !== this.#forms) {
       this.#changed.files.push(...(this.#options.composing?.() ?? []));
     }
     this.#forms = forms;
-
-    for (const notice of engine.notices(scan.root)) {
-      if (!this.#warned.has(notice)) {
-        this.#warned.add(notice);
-        this.#options.warn(notice);
-      }
-    }
 
     if (!isSame(this.#namesWritten, names)) {
       this.#writtenFor.clear();

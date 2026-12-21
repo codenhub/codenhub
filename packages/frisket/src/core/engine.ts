@@ -178,12 +178,14 @@ export class Engine {
 
   /**
    * A notice for each start of a class name the project builds at runtime whose classes, in a
-   * plain stylesheet, lost rules, its files named from `cwd`.
+   * plain stylesheet, lost rules, its files named from `cwd`. With `trimmed`, only the stylesheets
+   * in it count, so one the route did not trim, as a listed stylesheet no import reached, gets none.
    */
-  notices(cwd: string): string[] {
+  notices(cwd: string, trimmed?: ReadonlySet<Source>): string[] {
     const { usage, classes } = this.#used();
+    const sources = trimmed === undefined ? this.sources : this.sources.filter((source) => trimmed.has(source));
 
-    return builtNotices(usage.built, this.sources, classes, this.keep.inside, cwd, this.host.paths);
+    return builtNotices(usage.built, sources, classes, this.keep.inside, cwd, this.host.paths);
   }
 
   /** Writes the CSS of each target, as the class comment describes. */

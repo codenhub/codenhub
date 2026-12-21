@@ -232,6 +232,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       for (const server of serversWithoutHmr) {
         invalidateWritten(server, withComposing(written, file));
       }
+      warnBuilt();
 
       return written;
     } catch (error) {
@@ -260,6 +261,17 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
     }
 
     return builder;
+  };
+  // The listed stylesheets trimmed so far: those an import reached, with every listed one their copies import.
+  const trimmedSoFar = (): Set<Source> => started().withImported([...replacing.delivered(), ...trimmedCompiled]);
+  /* Warns of the class names built at runtime whose rules a trimmed stylesheet dropped, each once.
+     Not as Vite starts, before its banner, and not for a listed stylesheet no import reached,
+     which ships whole if at all: a build warns once it is done, and the dev server once a page
+     loads a trimmed stylesheet, and after each change. */
+  const warnBuilt = (): void => {
+    for (const notice of started().notices(trimmedSoFar())) {
+      logger?.warn(pluginError(notice).message, { timestamp: isServe });
+    }
   };
   /* Notes the stylesheet of a package that `id`, a stylesheet a build loads, is, or that one of
      its plain CSS imports reaches, which Vite writes as it is. A copy the plugin writes is none. */
@@ -470,7 +482,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         try {
           const { trimmed, written } = await started().compiled(sass, file, code);
 
+          trimmedCompiled.add(sass);
           if (isServe) {
+            warnBuilt();
             // What else the trim rewrote: another stylesheet `dropUnreferenced` judged with it, or the guard.
             const others = { ...written, files: written.files.filter((each) => each !== file) };
 
@@ -482,8 +496,6 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
                 void reloadWritten(devServer, () => Promise.resolve(others));
               }
             }
-          } else {
-            trimmedCompiled.add(sass);
           }
 
           return {
@@ -695,7 +707,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         hasLogged = true;
 
         // A listed stylesheet another one's copy imports is delivered with it, past every hook.
-        const delivered = started().withImported([...replacing.delivered(), ...trimmedCompiled]);
+        const delivered = trimmedSoFar();
 
         for (const kept of started().kept(delivered)) {
           logger?.info(`${LABEL}: ${keptLine(kept, root.real)}`);
@@ -732,6 +744,10 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
             logger?.warn(pluginError(shippedWholeLine(file, root.real)).message);
           }
         }
+      }
+      // After each build of `--watch` too, for a name built since.
+      if (!isServe) {
+        warnBuilt();
       }
     },
     // The dev server calls this too, before `hotUpdate`, which handles the change there.
@@ -790,6 +806,10 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       }
       // An alias led here, to a written file, which Vite resolves as it is.
       if (replacing.isWritten(id)) {
+        if (isServe) {
+          warnBuilt();
+        }
+
         return undefined;
       }
 
@@ -804,7 +824,14 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         "script",
       );
 
-      return replaced === undefined ? undefined : `${toPosix(replaced.file)}${query}`;
+      if (replaced === undefined) {
+        return undefined;
+      }
+      if (isServe) {
+        warnBuilt();
+      }
+
+      return `${toPosix(replaced.file)}${query}`;
     },
     async transform(code, id) {
       if (isPreview || !CSS_REQUEST.test(id) || id.startsWith("\0")) {

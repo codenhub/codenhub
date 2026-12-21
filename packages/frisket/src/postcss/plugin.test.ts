@@ -223,6 +223,21 @@ describe("frisket/postcss: a plain stylesheet", () => {
     expect(second.warnings()).toEqual([]);
   });
 
+  it("says no rules of a class built at runtime were dropped from a listed stylesheet the run did not trim", async () => {
+    await writeFiles({
+      "index.html": '<p class="app">Hi</p>',
+      "src/size.js": "export const size = (s) => `size-${s}`;",
+      "src/widgets.css": ".widget{color:red}.size-sm{color:blue}.size-lg{color:tan}",
+      "src/app.css": ".app{color:red}",
+    });
+
+    // `app.css` is trimmed; `widgets.css`, imported by nothing, is not.
+    const plugin = frisket({ stylesheets: [cssFile("src/widgets.css"), cssFile("src/app.css")] });
+    const result = await postcss([plugin]).process(".app{color:red}", { from: path.join(project, "src", "app.css") });
+
+    expect(result.warnings().filter(({ text }) => text.includes("at runtime"))).toEqual([]);
+  });
+
   it("maps rules and declarations to the original file after trimming and rebasing", async () => {
     const original =
       ".unused{\n  color:red\n}\n  .widget{background:url(./badge.svg);--unused:0;color:blue}.widget{color:tan}";
