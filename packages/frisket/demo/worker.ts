@@ -12,9 +12,18 @@ export type TrimResponse =
 /* `frisket/browser` bounds neither the size of what it reads nor the time it
    takes, so the page runs it here and terminates this worker when a build runs
    too long, rather than freeze the tab. */
+let latest = 0;
+
 addEventListener("message", async (event: MessageEvent<TrimRequest>) => {
   const { id, state } = event.data;
 
+  latest = id;
+  // A build holds this thread to its end, so requests sent meanwhile wait in line. Waiting one
+  // turn lets them arrive, and every one but the newest, which alone the page still reads, is skipped.
+  await new Promise((resolve) => setTimeout(resolve));
+  if (id !== latest) {
+    return;
+  }
   try {
     respond({ id, ok: true, result: await trim(state) });
   } catch (error) {

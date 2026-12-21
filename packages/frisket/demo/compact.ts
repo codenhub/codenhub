@@ -8,7 +8,6 @@
 const TIGHT = new Set(["{", "}", ";", ","]);
 const HEX = /[0-9a-f]/i;
 const WHITESPACE = /[ \t\n\r\f]/;
-const NAME_CHAR = /[\w\-\\\u0080-\uffff]/;
 
 export function compactCss(css: string): string {
   let out = "";
@@ -30,13 +29,22 @@ export function compactCss(css: string): string {
       const close = css.indexOf("*/", index + 2);
       const end = close === -1 ? css.length : close + 2;
       const comment = css.slice(index, end);
+      const next = css[end];
 
       index = end;
       if (comment.startsWith("/*!")) {
         flushSpace();
         write(comment, "");
-      } else if (NAME_CHAR.test(out.at(-1) ?? "") && NAME_CHAR.test(css[index] ?? "") && !pendingSpace) {
-        // `div/**/span` is two tokens; without the comment it would read as one name.
+      } else if (
+        !pendingSpace &&
+        out !== "" &&
+        !TIGHT.has(last) &&
+        next !== undefined &&
+        !TIGHT.has(next) &&
+        !WHITESPACE.test(next)
+      ) {
+        // Whitespace or `{};,` beside a comment already ends the token before it. Anywhere else,
+        // dropping it can join two tokens: `div/**/span`, `1/**/.5px`, `and/**/(`, `//**/*`.
         write("/**/", "");
       }
       continue;

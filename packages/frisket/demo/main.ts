@@ -172,6 +172,9 @@ function restartWorker(): void {
 function requestBuild(): void {
   showFileNameProblem(fileNameProblem(state.files, activeFile));
   if (state.files.some((_, index) => fileNameProblem(state.files, index) !== undefined)) {
+    // The build in flight is for the inputs before this edit; its answer would replace this message.
+    latestRequest += 1;
+    finishBuild();
     showError("Give each markup file its own name to trim again. The result below is from the last build.");
     return;
   }
@@ -203,7 +206,7 @@ function finishBuild(): void {
 }
 
 function receive(response: TrimResponse): void {
-  // An answer to an edit typed over since is stale; the newer request is already on its way.
+  // An answer to inputs edited since is stale: a newer request is on its way, or the edit cannot build.
   if (response.id !== latestRequest) {
     return;
   }
@@ -220,6 +223,7 @@ let typingTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleBuild(delay: number): void {
   clearTimeout(typingTimer);
   typingTimer = setTimeout(() => {
+    typingTimer = undefined;
     requestBuild();
     void writeHash("replace");
   }, delay);
@@ -406,6 +410,7 @@ function load(next: PlaygroundState, preset?: Preset): void {
   renderInputs();
   showPreset(preset);
   clearTimeout(typingTimer);
+  typingTimer = undefined;
   requestBuild();
 }
 
@@ -481,7 +486,8 @@ function initInputs(): void {
 
 // ---- The link: the inputs live in the hash, so nothing leaves the browser.
 
-async function writeHash(mode: "push" | "replace"): Promise<boolean> {
+// The hash for the inputs as they were when called, or undefined when they make no link.
+async function writeHash(mode: "push" | "replace"): Promise<string | undefined> {
   const snapshot = state;
   let hash: string;
 
@@ -492,26 +498,35 @@ async function writeHash(mode: "push" | "replace"): Promise<boolean> {
       throw error;
     }
     ui.shareStatus.textContent = `No link for this input: ${error.message}`;
-    return false;
+    return undefined;
   }
-  // A later edit already wrote a newer hash.
-  if (snapshot !== state) {
-    return true;
+  ui.shareStatus.textContent = "";
+  // An edit made meanwhile writes its own hash once the typing delay ends.
+  if (snapshot === state) {
+    writtenHash = hash;
+    if (location.hash !== hash) {
+      history[mode === "push" ? "pushState" : "replaceState"](null, "", hash);
+    }
   }
-  writtenHash = hash;
-  if (location.hash !== hash) {
-    history[mode === "push" ? "pushState" : "replaceState"](null, "", hash);
-  }
-  return true;
+  return hash;
 }
 
 async function copyLink(): Promise<void> {
-  clearTimeout(typingTimer);
-  if (!(await writeHash("replace"))) {
+  // An edit the typing delay still holds back is in the link, so the result it promises is built now.
+  if (typingTimer !== undefined) {
+    clearTimeout(typingTimer);
+    typingTimer = undefined;
+    requestBuild();
+  }
+  const hash = await writeHash("replace");
+
+  if (hash === undefined) {
     return;
   }
+  const link = new URL(location.href);
+  link.hash = hash;
   try {
-    await navigator.clipboard.writeText(location.href);
+    await navigator.clipboard.writeText(link.href);
     ui.shareStatus.textContent = "Link copied. It holds every input, so whoever opens it sees this result.";
   } catch {
     ui.shareStatus.textContent = "This browser kept the link from the clipboard. Copy it from the address bar.";
@@ -519,18 +534,27 @@ async function copyLink(): Promise<void> {
 }
 
 async function loadHash(): Promise<void> {
-  if (location.hash === writtenHash && writtenHash !== "") {
+  const hash = location.hash;
+
+  if (hash === writtenHash && writtenHash !== "") {
     return;
   }
   try {
-    const decoded = await decodeState(location.hash);
+    const decoded = await decodeState(hash);
 
-    writtenHash = location.hash;
+    // The hash changed while this one decoded; its own load, or the edit that wrote it, wins.
+    if (location.hash !== hash) {
+      return;
+    }
+    writtenHash = hash;
     load(decoded ?? firstPreset.state, decoded ? undefined : firstPreset);
     ui.shareStatus.textContent = "";
   } catch (error) {
     if (!(error instanceof StateError)) {
       throw error;
+    }
+    if (location.hash !== hash) {
+      return;
     }
     load(firstPreset.state, firstPreset);
     ui.shareStatus.textContent = `This link could not be opened: ${error.message} The first example is shown instead.`;

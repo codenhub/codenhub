@@ -8,6 +8,8 @@ describe("compactCss", () => {
     ["the last semicolon in a block", ".a { color: red; }", ".a{color: red}"],
     ["a comment", ".a { /* note */ color: red }", ".a{color: red}"],
     ["a comment between two names that whitespace already separates", "div /* x */ span {}", "div span{}"],
+    ["a comment that whitespace follows", "div/* x */ span {}", "div span{}"],
+    ["a comment beside a brace or a semicolon", ".a{/* x */color: red;/* y */}", ".a{color: red}"],
     ["leading and trailing whitespace", "\n  .a{}\n\n", ".a{}"],
   ])("drops %s", (_, css, compacted) => {
     expect(compactCss(css)).toBe(compacted);
@@ -26,7 +28,16 @@ describe("compactCss", () => {
     ["an escaped quote in a string", ".a::before { content: 'it\\'s ;' }", ".a::before{content: 'it\\'s ;'}"],
     ["a /*! comment", "/*! license */\n.a {}", "/*! license */ .a{}"],
     ["a comment that is all that separates two names", "div/**/span {}", "div/**/span{}"],
-    ["an escaped semicolon before }", ".a\\; {}", ".a\\;{}"],
+    ["a comment between a number and a dot", ".a { b: 1/**/.5px }", ".a{b: 1/**/.5px}"],
+    ["a comment between a number and %", ".a { b: 1/**/% }", ".a{b: 1/**/%}"],
+    [
+      "a comment between a name and (",
+      "@media screen and/**/(min-width: 1px) {}",
+      "@media screen and/**/(min-width: 1px){}",
+    ],
+    ["a comment between / and *", ".a { b: 1 //**/* 2 }", ".a{b: 1 //**/* 2}"],
+    ["a comment after an escaped semicolon", ".a\\;/**/b {}", ".a\\;/**/b{}"],
+    ["the space after an escaped semicolon", ".a\\; .b {}", ".a\\; .b{}"],
     ["an escaped semicolon that ends a block", ".a { b: \\; }", ".a{b: \\;}"],
     ["an escaped space", ".a\\ b {}", ".a\\ b{}"],
     ["a hex escape's ending space, and a combinator after it", ".\\31  a {}", ".\\31  a{}"],
