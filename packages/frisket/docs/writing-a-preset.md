@@ -146,7 +146,7 @@ Where your CSS goes. It is one of two shapes, and the [Vite](vite.md) and [PostC
 
 `frisket build` writes either kind into its one output file, at the preset's place in `presets`, before the stylesheets.
 
-Leave `delivery` out for a preset of your own, written in your project's configuration, such as `presets: [{ name: "app", rules: [{ name: "stack", css: "display:flex;flex-direction:column" }] }]`. Its CSS is written with the first stylesheet `stylesheets` lists: by `frisket build`, `build()`, and `frisket/browser`, with the other presets, before the stylesheets; by the Vite and PostCSS plugins, at the top of that stylesheet, after its leading `@charset`, `@import`, and `@layer` statements. A configuration that lists such a preset and no stylesheet fails, naming the preset. `{ replaces: [] }` means the same as leaving `delivery` out.
+Leave `delivery` out for a preset of your own, written in your project's configuration, such as `presets: [{ name: "app", rules: [{ name: "stack", css: "display:flex;flex-direction:column" }] }]`. Its CSS is written with the first stylesheet `stylesheets` lists, at the top of it, after its leading `@charset`, `@import`, and `@layer` statements, by `frisket build`, `build()`, `frisket/browser`, and the Vite and PostCSS plugins alike. A configuration that lists such a preset and no stylesheet fails, naming the preset. `{ replaces: [] }` means the same as leaving `delivery` out.
 
 ### `rules`
 
@@ -221,7 +221,7 @@ With `stylesheets`, your rules go only into stylesheets with keys, each into one
 
 ### `css(found, entry)` (optional)
 
-Your whole CSS for `found`, the classes you claimed, in place of what `frisket` writes from your rules and stylesheets, which then only claim. It is for a package whose output is not one rule per class, such as `@codenhub/icons`, which writes one rule for the icons that share their artwork. It may return a string or a promise of one, and fails beside `stylesheets`. Return the same CSS for the same set, with no timestamps or random ids.
+Your whole CSS for `found`, the classes you claimed, in place of what `frisket` writes from your rules and stylesheets, which then only claim. It is for a package whose output is not one rule per class, such as `@codenhub/icons`, which writes one rule for the icons that share their artwork. It may return a string or a promise of one, and fails beside `stylesheets`. None of your classes then composes: `@compose` fails, saying your preset writes the class from its own stylesheet. Return the same CSS for the same set, with no timestamps or random ids.
 
 ### `isCopy(text)` (optional)
 
@@ -229,7 +229,7 @@ Whether `text`, a project file's contents, is a copy of a file your package ship
 
 ### `compose(name)` (optional)
 
-The rules of `name` for a project that writes `@compose name`, as [Composing classes](composing.md) describes: written with `&` for the class, inside its `@layer`. Return `undefined` for a class you do not offer. Without `compose`, `frisket` composes each class of your rules from its rule, so `@compose mt-4` gives the composing class `margin-top:1rem` in your `mt` rule's layer. A class whose rule reads one of your `theme` values brings them along: the composing stylesheet gets a `:root` rule of them in your first layer, once, after its leading `@charset`, `@import`, and `@layer` statements, leaving out the values your `stylesheets` declare. With it, `compose` answers for every class, those of your rules too. `name` never holds a variant: for `@compose md:badge-hot`, `frisket` asks for `badge-hot` and wraps it as your `variants` say.
+The rules of `name` for a project that writes `@compose name`, as [Composing classes](composing.md) describes: written with `&` for the class, inside its `@layer`. Return `undefined` for a class you do not offer. Without `compose`, `frisket` composes each class of your rules from its rule, so `@compose mt-4` gives the composing class `margin-top:1rem` in your `mt` rule's layer. A class whose rule reads one of your `theme` values brings them along: the composing stylesheet gets a `:root` rule of them in your first layer, once, after its leading `@charset`, `@import`, and `@layer` statements, leaving out the values your `stylesheets` declare. With it, `compose` answers first, and a class it returns `undefined` for composes from its rule, as without it; a class `compose` gives brings no theme values. `name` never holds a variant: for `@compose md:badge-hot`, `frisket` asks for `badge-hot` and wraps it as your `variants` say.
 
 ### `describe(name)` and `suggest(prefix)` (optional)
 

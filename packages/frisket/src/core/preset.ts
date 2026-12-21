@@ -4,7 +4,7 @@
 import { classSelector, isBlock, type Node, parse, purge, serialize } from "../trim.ts";
 import { insertByKey, wrapEach, writeClass } from "../write.ts";
 import type { Delivery, Source } from "./stylesheet.ts";
-import { MAX_VARIANTS } from "./variants.ts";
+import { keyOf, variantsOf } from "./variants.ts";
 
 /** A value a class gives its rule: a name, as `4` in `mt-4`, or an arbitrary one, as `13px` in `w-[13px]`. */
 export interface Value {
@@ -109,8 +109,8 @@ export interface Preset {
   isCopy?(text: string): boolean | Promise<boolean>;
   /**
    * The rules of `name` for `@compose`, with `&` for the class, or `undefined` for a class it does not offer.
-   * Without it, each class its rules write composes from its rule, and the stylesheet that composes it gets
-   * the `theme` values the rule reads.
+   * A class it does not give, or each class without it, composes from the rule that writes it, and the
+   * stylesheet that composes it gets the `theme` values the rule reads; with `css`, no class composes.
    */
   compose?(name: string): string | undefined | Promise<string | undefined>;
   /** What the class `name` does, in a few words, which `frisket why` prints. */
@@ -245,8 +245,11 @@ export function presetSource(preset: Preset): Source {
       return withLayerOrder(preset.stylesheets === undefined ? laidOut(written, preset) : css, preset.layers);
     },
     async compose(one) {
-      if (preset.compose !== undefined) {
-        return await preset.compose(one);
+      // The preset's own compose answers first; a class it does not give composes from its rule.
+      const own: unknown = await preset.compose?.(one);
+
+      if (own !== undefined) {
+        return own as string;
       }
 
       const written = resolve(one);
@@ -262,13 +265,17 @@ export function presetSource(preset: Preset): Source {
       return written.layer === undefined ? css : `@layer ${written.layer}{${css}}`;
     },
     /* The theme values the rules composed read, as a page that names the classes gets them, so a
-       composed class reads them on a page that names none; none for a preset's own `compose`. */
+       composed class reads them on a page that names none; none for a class the preset's own
+       `compose` gives, which answers for it, nor for a preset with `css`. */
     async themeOf(composed) {
-      if (preset.compose !== undefined || preset.css !== undefined) {
+      if (preset.css !== undefined) {
         return "";
       }
 
-      const written = composed.flatMap((one) => resolve(one) ?? []);
+      const fromRules = await Promise.all(
+        composed.map(async (one) => (preset.compose === undefined || (await preset.compose(one)) === undefined) && one),
+      );
+      const written = fromRules.flatMap((one) => (one === false ? [] : (resolve(one) ?? [])));
       const first = preset.layers?.[0];
       const sheets = written.length === 0 ? [] : ((await preset.stylesheets?.()) ?? []);
       const declared = new Set(
@@ -281,6 +288,9 @@ export function presetSource(preset: Preset): Source {
       const theme = themeOf(written, preset, declared);
 
       return theme === "" ? "" : first === undefined ? `:root{${theme}}` : `@layer ${first}{:root{${theme}}}`;
+    },
+    writesWhole(one) {
+      return preset.css !== undefined && resolve(one) !== undefined;
     },
     describe(one) {
       const said = preset.describe?.(one);
@@ -453,45 +463,6 @@ function resolveWith(
   return undefined;
 }
 
-/* The variants of `word`, outermost first, and the class after them: the text before each `:`
-   outside brackets and parentheses, each in `table`, none twice, and at most `MAX_VARIANTS`, or
-   `undefined`, so the word is not the preset's. */
-function variantsOf(
-  word: string,
-  table: Readonly<Record<string, string>>,
-): { variants: string[]; rest: string } | undefined {
-  const variants: string[] = [];
-  let rest = word;
-
-  for (let colon = topIndex(rest, ":"); colon !== -1; colon = topIndex(rest, ":")) {
-    const variant = rest.slice(0, colon);
-
-    if (!Object.hasOwn(table, variant) || variants.includes(variant) || variants.length === MAX_VARIANTS) {
-      return undefined;
-    }
-    variants.push(variant);
-    rest = rest.slice(colon + 1);
-  }
-
-  return { variants, rest };
-}
-
-/* The sort key of a class under the variants at `indices` in `variants`, from its rule's rank, as
-   Tailwind CSS v4 sorts by the variants' places as the bits of a number: a class without one by
-   its rank, a class under one at `(index + 1) × stride + rank`, the key `@codenhub/styles` sorted
-   by before 0.8, and a stack after every class under its highest variant alone and before the
-   next, by its other variants' bits, then by rank, in the last unit of that range. */
-function keyOf(indices: readonly number[], stride: number, rank: number): number {
-  if (indices.length < 2) {
-    return ((indices[0] ?? -1) + 1) * stride + rank;
-  }
-
-  const highest = Math.max(...indices);
-  const lower = indices.reduce((bits, index) => (index === highest ? bits : bits + 2 ** index), 0);
-
-  return (highest + 2) * stride - 1 + (lower * stride + rank + 1) / (2 ** highest * stride + 1);
-}
-
 // The value and modifier in `text`, what follows a root's `-`, as the rule takes them.
 function valueOf(text: string, rule: DynamicRule): { value: Value; modifier?: Value } | undefined {
   const slash = rule.modifier === true ? lastTopIndex(text, "/") : -1;
@@ -638,25 +609,6 @@ function withMathSpaces(text: string): string {
   }
 
   return written;
-}
-
-// The first `char` in `text` outside brackets and parentheses, or -1.
-function topIndex(text: string, char: string): number {
-  let depth = 0;
-
-  for (let at = 0; at < text.length; at += 1) {
-    const one = text[at];
-
-    if (one === "[" || one === "(") {
-      depth += 1;
-    } else if (one === "]" || one === ")") {
-      depth -= 1;
-    } else if (one === char && depth === 0) {
-      return at;
-    }
-  }
-
-  return -1;
 }
 
 // The last `char` in `text` outside brackets and parentheses, or -1.

@@ -6,29 +6,18 @@
 import type { RemovedSelector } from "../check.ts";
 import { languagesOf } from "../readers.ts";
 import type { Kept } from "../savings.ts";
-import type { Mapping } from "../syntax/index.ts";
 import { format, parse } from "../trim.ts";
 import { kindsOf, mentionsIn } from "../unreferenced.ts";
+import type { BuildMaps } from "./build-map.ts";
 import { type Candidates, type Claims, HEAD, NO_CANDIDATES, type Shown, type Usage } from "./claims.ts";
-import { Engine, type Host } from "./engine.ts";
+import { Engine, type Host, withFirstStylesheet } from "./engine.ts";
 import { shownByKeep } from "./keep.ts";
 import { slashed } from "./paths.ts";
 import { type Bundled, bundle, placed } from "./place.ts";
 import { type ReadOf, readEach, type Reads } from "./reads.ts";
 import { rebase } from "./rebase.ts";
 import type { Report } from "./report.ts";
-import {
-  followNodes,
-  lineOrigins,
-  mapOf,
-  nodeOrigins,
-  type Origin,
-  placedOrigins,
-  type RawMap,
-  shifted,
-  type SourceMap,
-  withoutSource,
-} from "./sourcemap.ts";
+import type { RawMap, SourceMap } from "./sourcemap.ts";
 import { type CheckedConfig, loadStylesheets, type Source, stylesheetOf } from "./stylesheet.ts";
 
 /**
@@ -117,6 +106,11 @@ export async function buildCss(
     removed?: RemovedSelector[];
     /** Whether to measure how much of each plain stylesheet the trim kept, as `Sizes` measures it. */
     isMeasuring?: boolean;
+    /**
+     * Writes the source map `sourceMap` asks for, which only a route that writes one hands over, so
+     * `frisket/browser`, which refuses `sourceMap`, leaves the code out.
+     */
+    maps?: BuildMaps;
   },
 ): Promise<{
   /** The source map of `css`, with `sourceMap`, its sources named from the output's folder, or `cwd` without one. */
@@ -130,7 +124,13 @@ export async function buildCss(
   bundled: readonly string[];
 }> {
   const { output, host } = options;
-  const isMapping = config.sourceMap === true;
+  const maps = config.sourceMap === true ? options.maps : undefined;
+
+  if (config.sourceMap === true && maps === undefined) {
+    throw new Error("sourceMap: this build writes no source map.");
+  }
+
+  const isMapping = maps !== undefined;
   const notices: string[] = [];
   const engine = await scanProject(config, options, undefined, (notice) => notices.push(notice));
 
@@ -141,26 +141,50 @@ export async function buildCss(
     return replaces?.map((specifier) => host.fileOf(specifier)).find(Boolean);
   };
   let bundled: Bundled[] = [];
-  const { outputs, report, removed } = await engine.emit(
-    config.sources.map((source) => {
+  /* A preset without a delivery is written with the first stylesheet, after its leading
+     statements, as the plugins write it; with no stylesheet, in its place among the sources. */
+  const joined = withFirstStylesheet(config.sources, "the config", false);
+  const isJoined = (source: Source): boolean => joined.first !== undefined && joined.with.includes(source);
+  const emitted = await engine.emit(
+    config.sources.flatMap((source) => {
       const from = fromOf(source);
 
       // A plain stylesheet's relative paths, rewritten to reach the same files from the output.
-      return {
-        source,
-        ...(from !== undefined && output !== undefined && { rebase: { from, to: output } }),
-        ...(isMapping && { isMapped: true }),
-      };
+      return isJoined(source)
+        ? []
+        : [
+            {
+              source,
+              ...(from !== undefined && output !== undefined && { rebase: { from, to: output } }),
+              ...(isMapping && { isMapped: true }),
+              ...(source === joined.first && joined.with.length > 0 && { with: joined.with }),
+            },
+          ];
     }),
     {
       isNoting: options.isReporting || options.removed !== undefined,
       // What a file the bundle writes whole reads stays, as what a project's file mentions does.
       read(trimmed) {
-        bundled = config.bundle === true ? bundleOf(config, trimmed, options) : [];
+        const each = trimmed.values();
+
+        bundled =
+          config.bundle === true
+            ? bundleOf(
+                config,
+                config.sources.map((source) => (isJoined(source) ? "" : each.next().value!)),
+                options,
+              )
+            : [];
 
         return bundled.reduce((all, { css }) => mentionsIn(css, all), new Set<string>());
       },
     },
+  );
+  const { report, removed } = emitted;
+  // Each source's output, by its place in the configuration, a preset written with a stylesheet writing none of its own.
+  const written = emitted.outputs.values();
+  const outputs = config.sources.map((source) =>
+    isJoined(source) ? { css: "", trimmed: "", mapping: undefined, sizes: undefined } : written.next().value!,
   );
   const trimmed = outputs.map((each) => each.trimmed);
 
@@ -194,15 +218,13 @@ export async function buildCss(
       ? await options.copyAssets(body, stylesheets)
       : { css: body, files: [], notices: [] };
   // Each node of the stylesheet as copied, with where it came from.
-  const nodes = isMapping
-    ? followNodes(copied.css, body, nodeOrigins(body, placedOrigins(spans, originsOf(config, outputs, bundled))))
-    : [];
+  const nodes = maps?.nodesOf(copied.css, body, spans, config, outputs, bundled) ?? [];
   const layOut = async (css: string): Promise<{ css: string; notice: string | undefined; map?: RawMap }> => {
     if (options.minify !== undefined) {
-      const given = isMapping ? mapOf(css, nodes) : undefined;
+      const given = maps?.mapOf(css, nodes);
       const done = await options.minify(css, given);
 
-      return { ...done, map: done.map === undefined ? given : withoutSource(done.map, MINIFIED_NAME) };
+      return { ...done, map: done.map === undefined ? given : maps?.minified(done.map) };
     }
 
     const formatted = format(parse(css));
@@ -210,16 +232,7 @@ export async function buildCss(
     return {
       css: formatted,
       notice: undefined,
-      map: isMapping
-        ? mapOf(
-            formatted,
-            followNodes(
-              formatted,
-              css,
-              nodes.map(({ origin }) => origin),
-            ),
-          )
-        : undefined,
+      map: maps?.followed(formatted, css, nodes),
     };
   };
   const minified = await layOut(copied.css);
@@ -241,7 +254,9 @@ export async function buildCss(
   }
 
   const map =
-    minified.map === undefined ? undefined : finished(shifted(minified.map, 1), output ?? options.cwd, output, host);
+    minified.map === undefined || maps === undefined
+      ? undefined
+      : maps.finished(minified.map, output ?? options.cwd, output, host);
 
   return {
     css: `${HEAD}\n${minified.css}${output === undefined || map === undefined ? "" : `${minified.css.endsWith("\n") ? "" : "\n"}/*# sourceMappingURL=${encodeURIComponent(`${host.paths.basename(output)}.map`)} */`}`,
@@ -250,60 +265,6 @@ export async function buildCss(
     notices,
     kept,
     bundled: [...bundled.map(({ file }) => file), ...copied.files],
-  };
-}
-
-/* Where each offset of each stylesheet `place` copies from comes from: a plain
-   stylesheet's, through the map its trim printed; a file the bundle writes
-   whole, on the same line; a preset's, from no file. */
-function originsOf(
-  config: CheckedConfig,
-  outputs: readonly { readonly mapping: Mapping | undefined }[],
-  bundled: readonly Bundled[],
-): (unit: number) => ((offset: number) => Origin | undefined) | undefined {
-  const sources = config.sources.length;
-  const each = new Map<number, ((offset: number) => Origin | undefined) | undefined>();
-
-  return (unit) => {
-    if (unit < 0) {
-      return undefined;
-    }
-    if (!each.has(unit)) {
-      if (unit < sources) {
-        const sheet = stylesheetOf(config.sources[unit]!);
-        const { mapping } = outputs[unit]!;
-
-        each.set(
-          unit,
-          sheet === undefined || mapping === undefined
-            ? undefined
-            : (offset) => ({ file: sheet.file, text: mapping.text, ...mapping.original(offset) }),
-        );
-      } else {
-        const { file, css, written } = bundled[unit - sources]!;
-
-        each.set(unit, lineOrigins(file, css, written));
-      }
-    }
-
-    return each.get(unit);
-  };
-}
-
-/* The map as written beside `output`: its sources named from `base`'s folder, or
-   from `base` itself when there is no output, as a browser resolves them from the map. */
-function finished(map: RawMap, base: string, output: string | undefined, host: Host): SourceMap {
-  const { paths } = host;
-  const folder = output === undefined ? base : paths.dirname(output);
-
-  return {
-    version: 3,
-    ...(output !== undefined && { file: paths.basename(output) }),
-    sources: map.sources.map((file) => slashed(paths.relative(folder, file), paths.sep)),
-    sourcesContent: map.sourcesContent,
-    names: [],
-    mappings: map.mappings,
-    x_frisket: true,
   };
 }
 

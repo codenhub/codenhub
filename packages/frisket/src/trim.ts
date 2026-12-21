@@ -90,6 +90,8 @@ interface Judge {
   readonly inside?: Inside;
   // Whether a `frisket keep` comment keeps what follows it whole, as in a `css()` stylesheet.
   readonly isReadingKeep?: boolean;
+  // The `@layer` blocks that go when the trim empties them, as `@compose` wrote them where an earlier block names the layer.
+  readonly sheds?: ReadonlySet<Node>;
 }
 
 /* One judging of selectors. `onClass` is told each class read, and with it or
@@ -1058,10 +1060,17 @@ export function purgeReporting(nodes: readonly Node[], used: ClassSet, onDrop?: 
 /**
  * {@link purge} of a `css()` stylesheet, with nothing required after a compound that holds one of
  * `inside`'s names and a descendant or child combinator, and what a `frisket keep` comment keeps
- * kept whole, telling `onDrop`, when given, each selector it removes.
+ * kept whole, telling `onDrop`, when given, each selector it removes. A `@layer` block of `sheds`
+ * goes when the trim empties it.
  */
-export function purgeWithin(nodes: readonly Node[], used: ClassSet, inside: Inside, onDrop?: OnDrop): Node[] {
-  return purgeIn(nodes, { ...byClasses(used, inside), isReadingKeep: true }, undefined, onDrop);
+export function purgeWithin(
+  nodes: readonly Node[],
+  used: ClassSet,
+  inside: Inside,
+  onDrop?: OnDrop,
+  sheds?: ReadonlySet<Node>,
+): Node[] {
+  return purgeIn(nodes, { ...byClasses(used, inside), isReadingKeep: true, sheds }, undefined, onDrop);
 }
 
 /**
@@ -1112,7 +1121,7 @@ function purgeIn(nodes: readonly Node[], judge: Judge, context: Context | undefi
     } else if (node.kind === "group") {
       const children = purgeIn(node.children, judge, context, onDrop);
 
-      if (isLayer(node) || children.some((child) => !isHollow(child))) {
+      if ((isLayer(node) && judge.sheds?.has(node) !== true) || children.some((child) => !isHollow(child))) {
         kept.push(withChildren(node, children));
       }
     } else if (node.kind === "rule") {

@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { copyAssets } from "../assets.ts";
 import { type RemovedSelector } from "../check.ts";
+import { buildMaps } from "../core/build-map.ts";
 import { buildCss as buildFrom, type CopyAssets } from "../core/build.ts";
 import { slashed } from "../core/paths.ts";
 import type { Reads } from "../core/reads.ts";
@@ -188,5 +189,6 @@ export async function buildCss(
     isReporting: options.isReporting,
     removed: options.removed,
     isMeasuring: options.isMeasuring,
+    maps: buildMaps,
   });
 }

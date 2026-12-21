@@ -587,7 +587,7 @@ Each variant's CSS by name, with `$s` for the selector and `$b` for the body, as
 compose?(name: string): string | undefined | Promise<string | undefined>;
 ```
 
-The rules of `name` for `@compose`, with `&` for the class, or `undefined` for a class it does not offer. Without it, each class its rules write composes from its rule, and the stylesheet that composes it gets the `theme` values the rule reads.
+The rules of `name` for `@compose`, with `&` for the class, or `undefined` for a class it does not offer. A class it does not give, or each class without it, composes from the rule that writes it, and the stylesheet that composes it gets the `theme` values the rule reads; with `css`, no class composes.
 
 #### Preset › css
 

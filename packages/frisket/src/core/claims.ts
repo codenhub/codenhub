@@ -213,8 +213,8 @@ export class Claims {
   }
 
   /**
-   * Whether `word` is a class under one of the sources' variants that no source claims, nor any
-   * part of it, as `md:btn-save` for a class a project's stylesheet composes. It is found whole,
+   * Whether `word` is a class under the sources' variants that no source claims, nor any part of
+   * it, as `md:btn-save` or `md:hover:btn-save` for a class a project's stylesheet composes. It is found whole,
    * so the plugins write it, and reading it by its parts would find no class anyway.
    */
   isUnclaimedForm(word: string): boolean {
@@ -225,7 +225,7 @@ export class Claims {
     return (
       form !== undefined &&
       this.claimants(word).length === 0 &&
-      [form[0], ...form[1].split(/[:./]/)].every((part) => part === "" || this.claimants(part).length === 0)
+      [...form.variants, ...form.name.split(/[./]/)].every((part) => part === "" || this.claimants(part).length === 0)
     );
   }
 

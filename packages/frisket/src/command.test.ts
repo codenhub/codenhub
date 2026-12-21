@@ -706,8 +706,7 @@ export default { presets: [fixture("kit", [], "components", { compose: (name) =>
 
     expect(await readOutput()).toBe(
       `/*! frisket */
-@layer components{}@layer components{.btn-save{padding:1rem}}.btn-save:hover{color:blue}.btn-save{margin:0}
-@layer components{}`,
+@layer components{}@layer components{.btn-save{padding:1rem}}.btn-save:hover{color:blue}.btn-save{margin:0}`,
     );
   });
 
@@ -730,6 +729,33 @@ export default { presets: [fixture("kit", [], "components", { compose: (name) =>
     expect(await readOutput()).toBe(
       String.raw`/*! frisket */
 @layer components{}@media (width >= 48rem){.md\:btn-save{padding:1rem}}@media (width >= 48rem){.md\:btn-save{margin:0}}`,
+    );
+  });
+
+  it("writes a composed class under each stack of variants a file names, as a preset reads and sorts one", async () => {
+    await writeFile(path.join(project, "app.src.css"), ".btn-save{@compose btn;margin:0}\n.card{color:red}");
+    await writeFile(
+      path.join(project, "compose.config.mjs"),
+      `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+import { fixture } from "./fixtures.mjs";
+const variants = { md: "@media (width >= 48rem){$s{$b}}", hover: "$s:hover{$b}" };
+export default { presets: [fixture("kit", [], "components", { compose: (name) => ({ btn: "&{padding:1rem}" })[name], variants })], stylesheets: [css(${JSON.stringify(path.join(project, "app.src.css"))})] };
+`,
+    );
+    await writeFile(
+      path.join(project, "app", "views", "show.html"),
+      '<button class="md:hover:btn-save hover:btn-save md:md:btn-save hover:card:btn-save">Save</button>\n',
+    );
+
+    expect(
+      await build("build", "--config", "compose.config.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
+    ).toBe(0);
+
+    // The parts of md:md:btn-save and hover:card:btn-save keep .btn-save and .card as words; neither is a stack.
+    expect(await readOutput()).toBe(
+      String.raw`/*! frisket */
+@layer components{}.btn-save{padding:1rem}.btn-save{margin:0}
+.card{color:red}.hover\:btn-save:hover{padding:1rem}.hover\:btn-save:hover{margin:0}@media (width >= 48rem){.md\:hover\:btn-save:hover{padding:1rem}}@media (width >= 48rem){.md\:hover\:btn-save:hover{margin:0}}`,
     );
   });
 
