@@ -2,6 +2,9 @@
    (packages/frisket/docs/internal/design.md#a-composed-class-under-a-variant). */
 import type { Source } from "./stylesheet.ts";
 
+/** The most variants a class is written under, as `md:hover:` is two, since each may double the rules it writes. */
+export const MAX_VARIANTS = 8;
+
 export interface VariantTable {
   /**
    * Each variant's CSS, by name, in the order the sources first give them, each source's in its

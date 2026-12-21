@@ -242,7 +242,8 @@ A package source's classes compose one at a time, since `compose(name)` takes on
 - The variant is the text before the first unescaped `:`; `md\:p-4` is Tailwind's class with no variant. Rejected: splitting at any colon. A cycle through a variant is a cycle.
 - A variant no table gives fails. Rejected: composing without it, which applies `sm` rules from the smallest screen.
 - A rule the variant cannot wrap fails whether or not a page names the composing class, since the stylesheet asks for it.
-- One variant per class: `md:hover:btn` fails, since nothing records which wrapper goes inside; a project stacks them through a class of its own. Rejected: picking an order.
+- Variants stack, since the maintainer's decision of 2026-12-21: `md:hover:btn` gives `btn`'s rules under `md`, then `hover` inside it, outermost first as Tailwind CSS v4 reads them, and as a preset's class reads them. The decision that refused a stack weighed no order to follow; Tailwind CSS v4's left-to-right order is one projects already write. A variant named twice, or more than eight, fails: the first is a typo, and each variant may double the rules a class writes.
+- A composed class a page names under a variant, `md:btn-save`, still takes one: no page has asked for more, and each form a page names is written.
 
 ### Where composing differs from markup
 
@@ -267,12 +268,14 @@ A package gives its classes as a preset, a list of rules, and `frisket` reads, o
 
 A word is read once per preset, and the answer kept:
 
-1. **Variant.** With a `variants` table, the text before the first `:` outside brackets and parentheses names one, or the word is not the preset's. One variant per class, as `@compose` takes one.
+1. **Variants.** With a `variants` table, the word splits at each `:` outside brackets and parentheses, and each part before the last names a variant of the table, or the word is not the preset's. A variant named twice, or more than eight, is not the preset's either.
 2. **Static rule** by the rest, exactly.
 3. **Dynamic rule** by root, longest first: the whole rest, then the text before each `-` that comes before any `[`, from the right. A leading `-` is stripped for a rule with `negative`. Rules sharing a root are asked in order, and the first that writes a string claims the word.
 4. **Value.** What follows `root-` is named, or arbitrary in brackets for a rule with `arbitrary`; a rule with `modifier` splits at the last `/` outside brackets first.
 
-Rejected: Tailwind's `!` for `!important`, its `(--var)` shorthand, and stacked variants such as `md:hover:mt-4`. No package of this repository writes them, `@compose` already refuses a stacked variant, and each is grammar every preset would inherit; `mt-[var(--x)]` writes the second.
+Variants stack, as `md:hover:mt-4`, since the maintainer's decision of 2026-12-21, which reversed the rejection of 2026-12-20. That rejection weighed that no package wrote one, not that projects write them from Tailwind CSS, where a preset that refuses them leaves such a class unwritten. The leftmost variant is outermost, as Tailwind CSS v4 reads them: each template is applied in turn, so `md:hover:flex` writes `@media (width>=48rem){.md\:hover\:flex:hover{display:flex}}`, and an at-rule of a later variant nests inside an earlier one's. `frisket why` describes such a class as its plain class under each variant, outermost first, unless the preset's `describe` answers for the whole word.
+
+Rejected: Tailwind's `!` for `!important` and its `(--var)` shorthand. No package of this repository writes them, and each is grammar every preset would inherit; `mt-[var(--x)]` writes the second.
 
 Rejected: a regular expression per rule, as UnoCSS takes. Roots make claiming a map lookup per `-` in the word, where a pattern list is tried in full on every word of every file, and a root says which rules a word can reach, for a suggestion.
 
@@ -284,7 +287,9 @@ A rule takes such values only with `arbitrary: true`, since the maintainer's dec
 
 ### Order
 
-Within a layer, a class sorts by `(variant index + 1) × stride + rank`, where `stride` is one more than the highest rank and a class without a variant has index −1, then by name by code unit, so the output does not depend on the order files were read. It is the key `@codenhub/styles` sorted by before 0.8, so its output stays the same bytes, and the one Tailwind uses: a variant overrides every plain class, and later variants override earlier ones. `sort` replaces the key, for a preset whose stylesheet keeps its own.
+Within a layer, a class sorts by `(variant index + 1) × stride + rank`, where `stride` is one more than the highest rank and a class without a variant has index −1, then by name by code unit, so the output does not depend on the order files were read. It is the key `@codenhub/styles` sorted by before 0.8, so its output stays the same bytes, and the one Tailwind uses: a variant overrides every plain class, and later variants override earlier ones. `sort` replaces the key, for a preset whose stylesheet keeps its own, and gets the stack in `variants`.
+
+A stacked class sorts as Tailwind CSS v4 sorts one: after every class whose highest variant is the same alone, and before the classes of the next variant, then by its other variants as the bits of a number, so `md:hover:flex` follows `md:flex` and precedes `dark:flex` when the table lists `hover`, `md`, `dark` in that order. Its key stays between those of the single variants, so a stack changes no single-variant class's place.
 
 A preset that ships a stylesheet gives, for each layer, the sort key of each node of that layer, or `null` for one a written rule never stops at, and the written rules are merged in by key, in place. Rejected: appending them after the stylesheet's rules, which changes which rule wins when a utility and a shipped rule tie in weight.
 

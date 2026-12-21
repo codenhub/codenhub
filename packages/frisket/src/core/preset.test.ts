@@ -145,6 +145,114 @@ describe("presetSource", () => {
     );
   });
 
+  it("claims a class under stacked variants, each one of its own, once each", () => {
+    const source = presetSource(kit());
+
+    expect(
+      ["md:hover:flex", "hover:md:mt-4", "dark:md:hover:-mt-[13px]", "md:hover:bg-red/50"].filter(
+        (word) => !source.isClass(word),
+      ),
+    ).toEqual([]);
+    expect(
+      ["hover:hover:flex", "md:lg:flex", "lg:md:flex", "md::flex", ":md:flex", "md:hover:"].filter((word) =>
+        source.isClass(word),
+      ),
+    ).toEqual([]);
+  });
+
+  it("splits a class's variants at each : outside brackets and parentheses", async () => {
+    expect(presetSource(kit()).isClass("md:hover:mt-[a:b]")).toBe(true);
+    expect(await cssOf(kit(), ["md:hover:mt-[calc(1px_+_var(--a,b))]"])).toBe(
+      "@layer theme,utilities;@layer utilities{@media (width>=48rem){" +
+        ".md\\:hover\\:mt-\\[calc\\(1px_\\+_var\\(--a\\,b\\)\\)\\]:hover{margin-top:calc(1px + var(--a,b))}}}",
+    );
+  });
+
+  it("writes stacked variants outermost first, each around what the one before it wrote", async () => {
+    expect(await cssOf(kit(), ["md:hover:flex"])).toBe(
+      "@layer theme,utilities;@layer utilities{@media (width>=48rem){.md\\:hover\\:flex:hover{display:flex}}}",
+    );
+    expect(await cssOf(kit(), ["hover:md:flex"])).toBe(
+      "@layer theme,utilities;@layer utilities{@media (width>=48rem){.hover\\:md\\:flex:hover{display:flex}}}",
+    );
+    expect(await cssOf(kit(), ["md:dark:link"])).toBe(
+      "@layer theme,utilities;@layer utilities{@media (width>=48rem){" +
+        "@media (prefers-color-scheme:dark){.md\\:dark\\:link{color:blue}}:root.dark .md\\:dark\\:link{color:blue}}" +
+        "@media (width>=48rem){@media (prefers-color-scheme:dark){.md\\:dark\\:link:hover{color:navy}}" +
+        ":root.dark .md\\:dark\\:link:hover{color:navy}}}",
+    );
+    expect(await cssOf(kit(), ["dark:md:flex"])).toBe(
+      "@layer theme,utilities;@layer utilities{@media (prefers-color-scheme:dark){@media (width>=48rem){.dark\\:md\\:flex{display:flex}}}" +
+        "@media (width>=48rem){:root.dark .dark\\:md\\:flex{display:flex}}}",
+    );
+  });
+
+  it("gives a stacked class the variants it was written with, outermost first", () => {
+    const seen: (readonly string[] | undefined)[] = [];
+    const source = presetSource(
+      kit({
+        rules: [
+          {
+            root: "x",
+            write: (_value, candidate) => {
+              seen.push(candidate.variants);
+
+              return candidate.variant === undefined ? "a:b" : `a:${candidate.variant}`;
+            },
+          },
+        ],
+      }),
+    );
+
+    source.isClass("md:hover:x");
+    source.isClass("hover:x");
+    source.isClass("x");
+    expect(seen).toEqual([["md", "hover"], ["hover"], undefined]);
+  });
+
+  /* As Tailwind CSS v4 sorts them: by the variants' places in `variants` as the bits of a
+     number, so a stack sorts after every class under its last variant alone, and before the next. */
+  it("sorts a stacked class after the classes under its last variant alone, and before the next", async () => {
+    expect(
+      await cssOf(kit(), [
+        "dark:flex",
+        "md:hover:flex",
+        "hover:md:mt-4",
+        "md:mt-4",
+        "md:flex",
+        "flex",
+        "hover:flex",
+        "dark:hover:flex",
+      ]),
+    ).toBe(
+      "@layer theme,utilities;@layer utilities{.flex{display:flex}.hover\\:flex:hover{display:flex}" +
+        "@media (width>=48rem){.md\\:flex{display:flex}}@media (width>=48rem){.md\\:mt-4{margin-top:1rem}}" +
+        "@media (width>=48rem){.md\\:hover\\:flex:hover{display:flex}}@media (width>=48rem){.hover\\:md\\:mt-4:hover{margin-top:1rem}}" +
+        "@media (prefers-color-scheme:dark){.dark\\:flex{display:flex}}:root.dark .dark\\:flex{display:flex}" +
+        "@media (prefers-color-scheme:dark){.dark\\:hover\\:flex:hover{display:flex}}:root.dark .dark\\:hover\\:flex:hover{display:flex}}",
+    );
+  });
+
+  it("claims no class under more than eight variants", () => {
+    const variants = Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`v${index}`, "$s{$b}"]));
+    const source = presetSource(kit({ variants }));
+
+    expect(source.isClass("v0:v1:v2:v3:v4:v5:v6:v7:flex")).toBe(true);
+    expect(source.isClass("v0:v1:v2:v3:v4:v5:v6:v7:v8:flex")).toBe(false);
+  });
+
+  it("describes a class under variants by the class and its variants, unless the preset describes it", () => {
+    const describe = (name: string) =>
+      name === "flex" ? "display: flex" : name === "md:link" ? "a link at md" : undefined;
+    const source = presetSource(kit({ describe }));
+
+    expect(source.describe?.("md:hover:flex")).toBe("display: flex, under md, then hover");
+    expect(source.describe?.("hover:flex")).toBe("display: flex, under hover");
+    expect(source.describe?.("md:link")).toBe("a link at md");
+    expect(source.describe?.("md:hover:mt-4")).toBe("mt-4, under md, then hover");
+    expect(source.describe?.("mt-4")).toBeUndefined();
+  });
+
   it("reads an arbitrary value with each _ a space, a negative, and a modifier", async () => {
     expect(await cssOf(kit(), ["mt-[calc(1px_+_2px)]", "-mt-1", "bg-red/50"])).toBe(
       "@layer theme,utilities;@layer utilities{.-mt-1{margin-top:calc(0.25rem * -1)}" +

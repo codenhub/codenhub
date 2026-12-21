@@ -20,7 +20,7 @@ import { writeCandidate, writeComposedUnder } from "../write.ts";
 import { askAsync } from "./claims.ts";
 import { type Source, stylesheetOf } from "./stylesheet.ts";
 import { closestKey } from "./validate.ts";
-import { conflictError, variantTable } from "./variants.ts";
+import { conflictError, MAX_VARIANTS, variantTable } from "./variants.ts";
 
 const DIRECTIVE = /@compose(?![\w-])/g;
 // One class and nothing else, its name escaped or not, as `.btn-save` or `.btn\:save`.
@@ -377,29 +377,43 @@ export async function expandParts(
 
     return lastCopies(rules);
   };
-  // One variant per class, as `writeCandidate` and a page's forms take, so `md:hover:btn` fails.
+  /* A class under variants, outermost first, as `md:hover:btn`: each variant the text before an
+     unescaped `:`, in the sources' tables, given the same CSS by each, and named once. */
   const underVariant = async (name: string, chain: readonly string[], at: number): Promise<string> => {
-    const colon = VARIANT.exec(name)![0].length - 1;
-    const variant = name.slice(0, colon);
-    const plain = name.slice(colon + 1);
+    const stack: string[] = [];
+    let plain = name;
 
-    if (VARIANT.test(plain)) {
-      fail(at, `@compose takes one variant per class, not "${name}"`);
-    }
-    if (!Object.hasOwn(variants.table, variant)) {
-      fail(at, `no source gives the variant "${variant}" in "${name}"`);
-    }
+    for (let found = VARIANT.exec(plain); found !== null; found = VARIANT.exec(plain)) {
+      const variant = found[0].slice(0, -1);
 
-    const conflict = variants.conflicts.get(variant);
+      if (!Object.hasOwn(variants.table, variant)) {
+        fail(at, `no source gives the variant "${variant}" in "${name}"`);
+      }
+      if (stack.includes(variant)) {
+        fail(at, `"${name}" names the variant "${variant}" twice`);
+      }
+      if (stack.length === MAX_VARIANTS) {
+        fail(at, `"${name}" stacks more than ${MAX_VARIANTS} variants`);
+      }
 
-    if (conflict !== undefined) {
-      fail(at, conflictError(name, variant, conflict).message);
+      const conflict = variants.conflicts.get(variant);
+
+      if (conflict !== undefined) {
+        fail(at, conflictError(name, variant, conflict).message);
+      }
+      stack.push(variant);
+      plain = plain.slice(found[0].length);
     }
 
     const rules = await rulesOf(plain, chain, at);
 
     try {
-      return writeComposedUnder(name, rules, variants.table);
+      return writeComposedUnder(
+        name,
+        rules,
+        stack.map((variant) => variants.table[variant]!),
+        plain,
+      );
     } catch (error) {
       return fail(at, error instanceof Error ? error.message : String(error));
     }

@@ -1,9 +1,10 @@
 /* The generator engine: a preset, a package's classes as rules, compiled to
    the source every route reads (docs/internal/design.md, "Presets"). It reads
    no file, so `frisket/browser` takes presets too. */
-import { isBlock, type Node, parse, purge, serialize } from "../tree.ts";
-import { insertByKey, writeClass } from "../write.ts";
+import { classSelector, isBlock, type Node, parse, purge, serialize } from "../tree.ts";
+import { insertByKey, wrapEach, writeClass } from "../write.ts";
 import type { Delivery, Source } from "./stylesheet.ts";
+import { MAX_VARIANTS } from "./variants.ts";
 
 /** A value a class gives its rule: a name, as `4` in `mt-4`, or an arbitrary one, as `13px` in `w-[13px]`. */
 export interface Value {
@@ -16,8 +17,10 @@ export interface Value {
 export interface Candidate {
   /** The class as written. */
   readonly name: string;
-  /** The variant before its first `:`, as `md`. */
+  /** Its first variant, the outermost, as `md` in `md:hover:mt-4`. */
   readonly variant?: string;
+  /** Its variants, outermost first, as `md` and `hover` in `md:hover:mt-4`. */
+  readonly variants?: readonly string[];
   /** Whether a `-` starts it after the variant, as in `-mt-4`. */
   readonly negative: boolean;
   /** The root of the rule that writes it, as `mt`; for a static rule, its name. */
@@ -113,7 +116,8 @@ export interface Preset {
   suggest?(prefix: string): readonly string[];
   /**
    * The sort key of `candidate`, from its rule's `rank`, lowest first. Defaults to the rank for a class without a
-   * variant; a class with one sorts after every class without, by its variant's place in `variants`, then by rank.
+   * variant; a class with one sorts after every class without, by its variant's place in `variants`, then by rank;
+   * a class under stacked variants after every class under its last variant in `variants` alone, and before the next.
    */
   sort?(candidate: Candidate, rank: number): number;
 }
@@ -260,7 +264,24 @@ export function presetSource(preset: Preset): Source {
 
       return written.layer === undefined ? css : `@layer ${written.layer}{${css}}`;
     },
-    describe: (one) => preset.describe?.(one),
+    describe(one) {
+      const said = preset.describe?.(one);
+
+      if (said !== undefined) {
+        return said;
+      }
+
+      // A class under variants, by its class and variants, as `margin-top: 1rem, under md, then hover`.
+      const variants = resolve(one)?.candidate.variants;
+
+      if (variants === undefined) {
+        return undefined;
+      }
+
+      const plain = one.slice(variants.join(":").length + 1);
+
+      return `${preset.describe?.(plain) ?? plain}, under ${variants.join(", then ")}`;
+    },
     suggest(prefix) {
       const { statics, classes } = tables();
       const known = [...statics.keys(), ...classes].filter((one) => one.startsWith(prefix));
@@ -322,14 +343,15 @@ function resolveWith(
   preset: Preset,
   variantNames: readonly string[],
 ): Written | undefined {
-  const colon = variantNames.length === 0 ? -1 : topIndex(word, ":");
-  const variant = colon === -1 ? undefined : word.slice(0, colon);
+  const split = variantNames.length === 0 ? { variants: [], rest: word } : variantsOf(word, preset.variants!);
 
-  if (variant !== undefined && !Object.hasOwn(preset.variants!, variant)) {
+  if (split === undefined) {
     return undefined;
   }
 
-  const rest = word.slice(colon + 1);
+  const { variants, rest } = split;
+  const variant = variants[0];
+  const stack = variants.length === 0 ? {} : { variant: variant!, variants };
   const written = (candidate: Candidate, css: unknown, rule: Rule, rank: number): Written | undefined => {
     if (css === undefined) {
       return undefined;
@@ -338,13 +360,24 @@ function resolveWith(
       throw new TypeError(`${preset.name}: the rule for ${word} wrote no string.`);
     }
 
-    const variantIndex = variant === undefined ? -1 : variantNames.indexOf(variant);
-    const key = preset.sort?.(candidate, rank) ?? (variantIndex + 1) * stride + rank;
+    const key =
+      preset.sort?.(candidate, rank) ??
+      keyOf(
+        variants.map((one) => variantNames.indexOf(one)),
+        stride,
+        rank,
+      );
+    const templates = variants.map((one) => preset.variants![one]!);
 
     return {
       candidate,
       raw: css,
-      css: css === "" ? "" : writeClass(word, css, variant === undefined ? undefined : preset.variants![variant]),
+      css:
+        css === ""
+          ? ""
+          : templates.length > 1
+            ? wrapEach(word, writeClass(word, css), classSelector(word), templates)
+            : writeClass(word, css, templates[0]),
       layer: rule.layer,
       key,
     };
@@ -352,7 +385,7 @@ function resolveWith(
   const fixed = statics.get(rest);
 
   if (fixed !== undefined) {
-    const candidate = { name: word, ...(variant !== undefined && { variant }), negative: false, root: rest };
+    const candidate = { name: word, ...stack, negative: false, root: rest };
 
     return written(candidate, fixed.rule.css, fixed.rule, fixed.rank);
   }
@@ -385,7 +418,7 @@ function resolveWith(
 
       const candidate: Candidate = {
         name: word,
-        ...(variant !== undefined && { variant }),
+        ...stack,
         negative,
         root,
         ...(parts.value !== undefined && { value: parts.value }),
@@ -400,6 +433,45 @@ function resolveWith(
   }
 
   return undefined;
+}
+
+/* The variants of `word`, outermost first, and the class after them: the text before each `:`
+   outside brackets and parentheses, each in `table`, none twice, and at most `MAX_VARIANTS`, or
+   `undefined`, so the word is not the preset's. */
+function variantsOf(
+  word: string,
+  table: Readonly<Record<string, string>>,
+): { variants: string[]; rest: string } | undefined {
+  const variants: string[] = [];
+  let rest = word;
+
+  for (let colon = topIndex(rest, ":"); colon !== -1; colon = topIndex(rest, ":")) {
+    const variant = rest.slice(0, colon);
+
+    if (!Object.hasOwn(table, variant) || variants.includes(variant) || variants.length === MAX_VARIANTS) {
+      return undefined;
+    }
+    variants.push(variant);
+    rest = rest.slice(colon + 1);
+  }
+
+  return { variants, rest };
+}
+
+/* The sort key of a class under the variants at `indices` in `variants`, from its rule's rank, as
+   Tailwind CSS v4 sorts by the variants' places as the bits of a number: a class without one by
+   its rank, a class under one at `(index + 1) × stride + rank`, the key `@codenhub/styles` sorted
+   by before 0.8, and a stack after every class under its highest variant alone and before the
+   next, by its other variants' bits, then by rank, in the last unit of that range. */
+function keyOf(indices: readonly number[], stride: number, rank: number): number {
+  if (indices.length < 2) {
+    return ((indices[0] ?? -1) + 1) * stride + rank;
+  }
+
+  const highest = Math.max(...indices);
+  const lower = indices.reduce((bits, index) => (index === highest ? bits : bits + 2 ** index), 0);
+
+  return (highest + 2) * stride - 1 + (lower * stride + rank + 1) / (2 ** highest * stride + 1);
 }
 
 // The value and modifier in `text`, what follows a root's `-`, as the rule takes them.

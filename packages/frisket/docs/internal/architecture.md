@@ -55,6 +55,7 @@ For `dropUnreferenced`, a file's `Candidates` hold its `Mentions` (`src/unrefere
 - A stylesheet without the directive comes back byte for byte.
 - On the plugins, the scan expands each project stylesheet that composes for its mentions alone, so `dropUnreferenced` keeps what the copies read; when the whole file fails there, as for a class only the final expansion inlines, it expands each class alone and skips those that fail.
 - In dev, the Vite plugin reloads each stylesheet it expanded when a plain stylesheet's file changes, since its expansion may have read it ([#1028](https://github.com/codenhub/codenhub/issues/1028)), and resolves each relative `url()` of a copy to the file, through `/@fs/` outside the root, or to an emitted asset in a build ([#1026](https://github.com/codenhub/codenhub/issues/1026)).
+- A stack of variants is written by `wrapEach` (`src/write.ts`), which applies each template in turn, outermost first; a preset's stacked class goes through the same function, so both nest alike.
 - The PostCSS plugin expands in `OnceExit`, after every plugin's `Once`, and reports each `css(file)` stylesheet a copy came from as a `dependency`, so a watching bundler reruns it.
 
 ## Configuration and the command
