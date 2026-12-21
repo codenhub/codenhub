@@ -45,10 +45,10 @@ Start with [`frisket why .card`](command.md#why-a-rule-stayed-or-went) with your
 
 - **A file shows the name.** A string that happens to be `"card"` keeps `.card`, a test fixture's `<table>` keeps `table { … }`, and any Markdown file keeps the elements Markdown renders, `table` and `pre` among them. A file read as words, such as `.json`, `.yaml`, or `.py`, shows every word it holds. That is the price of reading without running: an extra rule, never a missing one. Leave the file out with a `!` entry in `content`, such as `"!**/*.stories.*"` for stories, or narrow your `--content` globs.
 - **Build output is read back.** Under PostCSS, a build folder that `.gitignore` does not exclude is read like any other, and it names every class your last build kept. Ignore it. The command never reads its own output, and skips any file that starts with `/*! frisket */`.
-- **A copy of a package's stylesheet is read.** A copy the source does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or leave it out with a `!` entry, such as `"!vendor/**"`.
+- **A copy of a package's stylesheet is read.** A copy the preset does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or leave it out with a `!` entry, such as `"!vendor/**"`.
 - **The rule needs nothing `frisket` checks.** `body`, `:root`, `[open]`, `@font-face`, `@keyframes`, and `@property` always stay, since every page has a body and a root, and the browser sets `open` itself.
 - **A class inside `:not()` or `:where()`.** `.card:not(.flush)` needs only `card`. A rule is dropped only when a class it requires is missing.
-- **The import misses the source.** Import a package by the name its source replaces, such as `@codenhub/styles`. A path into its `dist/` folder misses it. Under PostCSS, Sass compiles in what a `@use` loads before the plugin runs, so list your Sass file itself, or write a plain CSS `@import` with `.css` there, as [the PostCSS plugin](postcss.md#which-imports-it-replaces) explains. For `css(file)`, check that the import reaches that same file. If PostCSS processes the file directly, pass its path as `from` so the plugin can match it.
+- **The import misses the preset.** Import a package by the name its preset replaces, such as `@codenhub/styles`. A path into its `dist/` folder misses it. Under PostCSS, Sass compiles in what a `@use` loads before the plugin runs, so list your Sass file itself, or write a plain CSS `@import` with `.css` there, as [the PostCSS plugin](postcss.md#which-imports-it-replaces) explains. For `css(file)`, check that the import reaches that same file. If PostCSS processes the file directly, pass its path as `from` so the plugin can match it.
 
 ## A listed stylesheet ships whole under Vite
 
@@ -203,7 +203,7 @@ frisket: src/widgets.css:1001: nests more than 1000 levels deep
 
 frisket reads a stylesheet up to 1,000 levels deep. Every block counts one level, whether a rule, an at-rule such as `@media`, or a rule nested in another. The selectors nested in one another's parentheses, such as `:is(:not(.a))`, count on their own, up to 1,000 in one selector. A stylesheet a person writes stays far below both, so look at line 1001 of `src/widgets.css` for what a tool generated there, such as a rule nested in itself over and over, or many blocks opened and never closed.
 
-The build stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's source writes CSS that nests too deep, the message names the source in place of a file, such as `@acme/ui:1: nests more than 1000 levels deep`; report it to the package.
+The build stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's preset writes CSS that nests too deep, the message names the source in place of a file, such as `@acme/ui:1: nests more than 1000 levels deep`; report it to the package.
 
 The command counts the blocks an import's conditions write too, since it writes what `@import "./theme.css" layer(theme) screen` imports inside `@media screen{@layer theme{…}}`, two levels deeper than the file nests. Past the limit it names the import, or the file it imports:
 
@@ -226,7 +226,7 @@ The trim itself has no such limit: it judges each nested rule by its parents' se
 
 Only a hostile or generated stylesheet reaches this limit. Look in `src/widgets.css` for a selector list nested in itself over and over. Write those rules without nesting the list in itself, or remove them if a tool generated them.
 
-The command stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's source writes such CSS, the message names the source in place of a file, such as `@acme/ui: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out`; report it to the package.
+The command stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's preset writes such CSS, the message names the source in place of a file, such as `@acme/ui: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out`; report it to the package.
 
 ## A keep comment has no start or no end
 
@@ -242,7 +242,7 @@ The build continues, and the notice reaches you as for [a block never closed](#a
 ## `@compose` refuses a variant
 
 ```text
-frisket/vite: src/app.css:4: no source gives the variant "sm" in "sm:primary"
+frisket/vite: src/app.css:4: no preset gives the variant "sm" in "sm:primary"
 frisket/vite: src/app.css:4: @compose takes one variant per class, not "md:hover:btn"
 ```
 

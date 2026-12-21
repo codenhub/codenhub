@@ -10,7 +10,7 @@ Se llama así por la frasqueta de las imprentas (_frisket_ en inglés), la hoja 
 
 > [!WARNING]
 >
-> `frisket` es experimental: está por debajo de 1.0, y los únicos proyectos que se publican con él son los sitios de este repositorio. Una versión menor todavía puede cambiar sus opciones y sus valores por defecto, los mensajes que imprime y el CSS que escribe, y `frisket/source`, sobre el que se construyen los presets, sigue siendo experimental también después de 1.0.
+> `frisket` es experimental: está por debajo de 1.0, y los únicos proyectos que se publican con él son los sitios de este repositorio. Una versión menor todavía puede cambiar sus opciones y sus valores por defecto, los mensajes que imprime y el CSS que escribe, y `frisket/preset`, sobre el que se construyen los presets, sigue siendo experimental también después de 1.0.
 
 ## Instalación
 
@@ -68,7 +68,7 @@ La documentación de este paquete está en inglés.
 - [Escribir un preset](docs/writing-a-preset.md): el tipo `Preset` y los helpers, para autores de paquetes.
 - [Solución de problemas](docs/troubleshooting.md): una regla que falta, una regla que debería haber desaparecido y cada mensaje de error.
 - [Actualizar desde 0.7](docs/upgrading.md): cada cambio que puede romper un proyecto de 0.7.
-- [Referencia de la API](docs/reference/index.md): cada export de `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss` y `frisket/browser`.
+- [Referencia de la API](docs/reference/index.md): cada export de `frisket`, `frisket/preset`, `frisket/vite`, `frisket/postcss` y `frisket/browser`.
 - [Registro de cambios](docs/changelog/index.md): qué cambió en cada versión.
 
 ## Requisitos

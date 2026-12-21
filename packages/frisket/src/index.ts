@@ -1,7 +1,7 @@
 /**
  * The configuration, `css()` for a plain stylesheet, `build()` for a build run
  * from code, and the `Preset` a package gives. What a preset needs besides is in
- * `frisket/source`.
+ * `frisket/preset`.
  *
  * @packageDocumentation
  */

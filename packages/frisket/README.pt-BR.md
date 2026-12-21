@@ -10,7 +10,7 @@ O nome vem da frasqueta (_frisket_, em inglês) de uma prensa tipográfica, a fo
 
 > [!WARNING]
 >
-> O `frisket` é experimental: está abaixo da 1.0, e os únicos projetos em produção com ele são os sites deste repositório. Uma versão minor ainda pode mudar as opções e os valores padrão dele, as mensagens que ele imprime e o CSS que ele escreve, e o `frisket/source`, sobre o qual os presets são construídos, continua experimental também depois da 1.0.
+> O `frisket` é experimental: está abaixo da 1.0, e os únicos projetos em produção com ele são os sites deste repositório. Uma versão minor ainda pode mudar as opções e os valores padrão dele, as mensagens que ele imprime e o CSS que ele escreve, e o `frisket/preset`, sobre o qual os presets são construídos, continua experimental também depois da 1.0.
 
 ## Instalação
 
@@ -68,7 +68,7 @@ A documentação deste pacote está em inglês.
 - [Escrevendo um preset](docs/writing-a-preset.md): o tipo `Preset` e os helpers, para autores de pacotes.
 - [Solução de problemas](docs/troubleshooting.md): uma regra que falta, uma regra que deveria ter saído e cada mensagem de erro.
 - [Atualizando a partir da 0.7](docs/upgrading.md): cada mudança que pode quebrar um projeto da 0.7.
-- [Referência da API](docs/reference/index.md): cada export de `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss` e `frisket/browser`.
+- [Referência da API](docs/reference/index.md): cada export de `frisket`, `frisket/preset`, `frisket/vite`, `frisket/postcss` e `frisket/browser`.
 - [Changelog](docs/changelog/index.md): o que mudou em cada versão.
 
 ## Requisitos

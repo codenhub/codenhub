@@ -1,6 +1,6 @@
 ---
 title: Writing a preset
-description: The Preset a package gives frisket, how frisket reads a class into a rule, orders and writes the rules, trims the stylesheets a preset ships, and the helpers in frisket/source.
+description: The Preset a package gives frisket, how frisket reads a class into a rule, orders and writes the rules, trims the stylesheets a preset ships, and the helpers in frisket/preset.
 order: 10
 ---
 
@@ -229,7 +229,7 @@ The rules of `name` for a project that writes `@compose name`, as [Composing cla
 
 ### `describe(name)` and `suggest(prefix)` (optional)
 
-`describe(name)` says what a class of yours does in a few words, such as `margin-top: 1rem`, which `frisket why .mt-4` prints under the line naming your preset. `suggest(prefix)` lists classes you write that start with `prefix`. After `@compose mt-44`, which no preset composes, `frisket` asks each preset for `mt-` and adds the closest, such as `no source composes "mt-44"; did you mean "mt-4"?`. When your `suggest` returns the class itself because you write it but `compose` refuses it, the message names your preset instead. Your static classes and `classes` are suggested without it.
+`describe(name)` says what a class of yours does in a few words, such as `margin-top: 1rem`, which `frisket why .mt-4` prints under the line naming your preset. `suggest(prefix)` lists classes you write that start with `prefix`. After `@compose mt-44`, which no preset composes, `frisket` asks each preset for `mt-` and adds the closest, such as `no preset or stylesheet composes "mt-44"; did you mean "mt-4"?`. When your `suggest` returns the class itself because you write it but `compose` refuses it, the message names your preset instead. Your static classes and `classes` are suggested without it.
 
 ## A source from frisket 0.7
 
@@ -251,7 +251,7 @@ As a peer, `frisket` is the copy the project installed, so your preset and the b
 
 ## The helpers
 
-`frisket/source` exports what a preset needs besides its rules: for its build scripts, its tests, and CSS it writes on its own. Each is listed in the [API reference](reference/source.md) with its full signature.
+`frisket/preset` exports what a preset needs besides its rules: for its build scripts, its tests, and CSS it writes on its own. Each is listed in the [API reference](reference/preset.md) with its full signature.
 
 - **`parse(css)`** reads CSS into a tree of `Node` objects, and **`serialize(nodes)`** writes it back byte for byte. **`format(nodes)`** writes one declaration per line and indents blocks, as [`frisket build --no-minify`](command.md#what-it-writes) does. Each node is a `comment`, `statement`, `declaration`, `rule`, `group` (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), or `at-rule` kept whole, such as `@keyframes`.
 - **`purge(nodes, used)`** returns the tree without the rules that cannot match `used`, by the rules [Configuration](configuration.md#a-stylesheet-of-your-own-cssfile) lists for `css(file)`. `used` is a `ClassSet`: a `Set`, or any object with a `has(name)` method.

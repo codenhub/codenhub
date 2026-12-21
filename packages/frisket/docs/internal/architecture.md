@@ -8,7 +8,7 @@ scope: How `frisket` is built, the invariants its code keeps, the decisions of i
 
 `frisket` reads a project's files and writes the CSS they need, from the sources a configuration lists. [CSS build](../../../../docs/specs/css-build.md) owns the contract with sources and [Design](design.md) the behavior; this page records where the code holds them and what the code must keep true. Reading files is `@codenhub/file-scanner`'s, which stays private and is inlined into this package's build (`codenhub.bundled`).
 
-The entry points are the root (configuration, `css()`, `build()`), `frisket/source` (`src/source/index.ts`, for source authors, kept apart so the trimmer's surface can be stable while the source interface stays experimental), `frisket/postcss`, `frisket/vite`, `frisket/browser`, and the `frisket` bin (`src/cli.ts`).
+The entry points are the root (configuration, `css()`, `build()`), `frisket/preset` (`src/preset/index.ts`, for preset authors, kept apart so the trimmer's surface can be stable while the preset interface stays experimental), `frisket/postcss`, `frisket/vite`, `frisket/browser`, and the `frisket` bin (`src/cli.ts`).
 
 ## The stylesheet as a tree
 

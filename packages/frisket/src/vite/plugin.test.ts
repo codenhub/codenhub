@@ -1700,7 +1700,7 @@ describe("frisket/vite: @compose", () => {
         "src/card.css": ".card{padding:1rem}\n",
       });
 
-      await expect(build([kit()])).rejects.toThrow('no source composes "card"');
+      await expect(build([kit()])).rejects.toThrow('no preset or stylesheet composes "card"');
     });
   });
 
@@ -1711,7 +1711,7 @@ describe("frisket/vite: @compose", () => {
       "src/app.css": `a{color:red}\n.x{@compose nope}\n`,
     });
 
-    await expect(build([composing()])).rejects.toThrow(`src/app.css:2: no source composes "nope"`);
+    await expect(build([composing()])).rejects.toThrow(`src/app.css:2: no preset or stylesheet composes "nope"`);
   });
 });
 
@@ -3513,7 +3513,7 @@ describe("frisket/vite: a stylesheet compiled from Sass", { timeout: 40_000 }, (
   it("offers no classes of its own to compose when it is not listed", async () => {
     await writeFiles({ ...FILES, "src/app.scss": `${SASS}.btn-save { @compose widget; }\n` });
 
-    await expect(build([kit()])).rejects.toThrow('no source composes "widget"');
+    await expect(build([kit()])).rejects.toThrow('no preset or stylesheet composes "widget"');
   });
 
   it("judges, with dropUnreferenced, the custom properties it reads with the other stylesheets'", async () => {

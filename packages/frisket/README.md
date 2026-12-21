@@ -8,7 +8,7 @@ It is named after the frisket of a printing press, the sheet cut open only where
 
 > [!WARNING]
 >
-> `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/source`, which presets build on, stays experimental after 1.0 too.
+> `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/preset`, which presets build on, stays experimental after 1.0 too.
 
 ## Installation
 
@@ -64,7 +64,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - [Writing a preset](docs/writing-a-preset.md): the `Preset` type and the helpers, for package authors.
 - [Troubleshooting](docs/troubleshooting.md): a missing rule, a rule that should be gone, and every error message.
 - [Upgrading from 0.7](docs/upgrading.md): each change that can break a 0.7 project.
-- [API reference](docs/reference/index.md): every export of `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.
+- [API reference](docs/reference/index.md): every export of `frisket`, `frisket/preset`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.
 - [Changelog](docs/changelog/index.md): what changed in each release.
 
 ## Requirements

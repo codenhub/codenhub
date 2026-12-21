@@ -41,7 +41,7 @@ A second argument holds what only the Vite plugin reads. Today that is `guard`, 
 
 A listed stylesheet, or a preset that replaces imports, as `@codenhub/styles` does, names the imports it replaces. For each one, the plugin writes the trimmed CSS to a file in its cache folder and points every import of the original at that file instead.
 
-**A package's import** is matched by its exact name, through `resolve.alias`. `@codenhub/styles` is replaced and `@codenhub/styles/tw` is not, unless the source lists it too. A query, such as `@codenhub/styles?inline`, is kept.
+**A package's import** is matched by its exact name, through `resolve.alias`. `@codenhub/styles` is replaced and `@codenhub/styles/tw` is not, unless the preset lists it too. A query, such as `@codenhub/styles?inline`, is kept.
 
 **A stylesheet's import** is matched by the file it reaches, however the import spells it. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` in `stylesheets`, each of these loads the trimmed copy:
 
@@ -110,7 +110,7 @@ When your `resolve.alias` already maps a package import a preset or listed style
 frisket/vite: resolve.alias already maps "@codenhub/styles", so that import keeps your alias and is not replaced; remove the alias to replace it.
 ```
 
-An alias for a longer name, such as `@codenhub/styles-extra`, does not count. The other imports the source lists are still replaced.
+An alias for a longer name, such as `@codenhub/styles-extra`, does not count. The other imports the preset lists are still replaced.
 
 ### A Sass `pkg:` URL
 
@@ -155,7 +155,7 @@ A preset can also deliver a stylesheet of its own, which replaces nothing: `@cod
 - **In dev**, as a `<script type="module">` in the `<head>`, which Vite updates in place when the CSS changes.
 - **In a build**, as a `<link rel="stylesheet">` to a CSS file the build emits, such as `assets/icons-<hash>.css`. A link rather than an inline `<style>` keeps it loading under a Content Security Policy that refuses inline styles.
 
-A build with no HTML page, such as a library or a framework that writes its own HTML, gets no link. Import the module from your JavaScript entry instead, by the name the source gives it:
+A build with no HTML page, such as a library or a framework that writes its own HTML, gets no link. Import the module from your JavaScript entry instead, by the name the preset gives it:
 
 ```js
 import "virtual:icons.css";
@@ -171,7 +171,7 @@ The dev server follows every file the plugin read, with no reload by hand:
 - **A file outside the root** that `content` names is followed too, as is a new file created in a folder a `content` entry reads from, except under `node_modules`, which Vite's watcher leaves out.
 - **A stylesheet that cannot be written** shows its error on the page and in the terminal, and is written on the next change.
 
-A `css(file)` source reads its stylesheet again when it changes. When the edit changes the classes the stylesheet defines, the plugin looks for them in the words it already read from each file, so it reads no other file again but a stylesheet of the project that uses `@compose`. An edit to it shows up live, as an edit to the files that name its classes does.
+A `css(file)` stylesheet is read again when it changes. When the edit changes the classes the stylesheet defines, the plugin looks for them in the words it already read from each file, so it reads no other file again but a stylesheet of the project that uses `@compose`. An edit to it shows up live, as an edit to the files that name its classes does.
 
 The plugin [warns about an unclosed block](troubleshooting.md#a-block-is-never-closed) through Vite's logger when it reads a `css(file)` stylesheet, including when you edit it.
 
@@ -189,7 +189,7 @@ frisket/vite: .dropdown-menu.show (bootstrap.css) matched an element at /docs; a
 
 Add what it names to [`keep`](configuration.md#keep) and the rule comes back, in dev and in the build. The page's console shows the same line.
 
-- **It covers what the trim removes from a `css(file)` stylesheet.** A package source that generates its CSS, such as `@codenhub/styles`, writes a rule only for a class it finds, so it removes nothing to report.
+- **It covers what the trim removes from a `css(file)` stylesheet.** A package's preset that generates its CSS, such as `@codenhub/styles`, writes a rule only for a class it finds, so it removes nothing to report.
 - **It reports and changes nothing.** The rule stays dropped until `keep` names it, so the page in dev looks like the page a build ships.
 - **Each selector is reported once** while the server runs, from the first page that matches it; a page loaded after that no longer tests it. When one plugin serves two servers, as in Nuxt, that holds across both. A selector the browser cannot test is reported as a match, with the reason, rather than skipped.
 - **It tests the page when it loads and whenever an element is added or an attribute changes**, so it also catches HTML a component in `node_modules` or a CMS puts on the page.
@@ -233,7 +233,7 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 - `frisket/vite: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.` — for a `content` file, the advice is to remove it from `content`; for an unreadable `.gitignore`, to remove it.
 - `frisket/vite: cannot write to "/home/me/app/node_modules/.vite/frisket/…": permission denied (EACCES); fix that, or set cacheDir to a folder you can write to.`
 - `frisket/vite: a file changed before the plugin read the project; restart Vite.` — a change arrived before startup finished. Restart.
-- `frisket/vite: src/app.css:4: no source composes "btn"` — a `@compose` the plugin cannot expand. [Composing classes](composing.md#errors) lists each message.
+- `frisket/vite: src/app.css:4: no preset or stylesheet composes "btn"` — a `@compose` the plugin cannot expand. [Composing classes](composing.md#errors) lists each message.
 - `frisket/vite: src/app.css:1001: nests more than 1000 levels deep` — a stylesheet nested past 1,000 levels, or a selector past 1,000 parentheses. See [A stylesheet nests too deep](troubleshooting.md#a-stylesheet-nests-too-deep).
 - `frisket/vite: src/app.css: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out` — with `report`, or the guard on the dev server, selector lists nested in one another multiply the length of a removed selector written out with its parents. See [A nested selector is too long](troubleshooting.md#a-nested-selector-is-too-long).
 

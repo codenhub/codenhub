@@ -854,7 +854,7 @@ function checkKeys(config: object, label: string): void {
   // The key 0.8 split, which a config written before then still holds.
   if (unknown === "sources") {
     throw new Error(
-      `${label}: sources was split in 0.8: list stylesheets in "stylesheets" and package sources such as styles() in "presets".`,
+      `${label}: sources was split in 0.8: list stylesheets in "stylesheets" and package presets such as styles() in "presets".`,
     );
   }
   // The Vite plugin's own option, the likeliest key to land in the shared config by mistake.
@@ -1039,7 +1039,7 @@ export function checkConfig(
 
     throw new Error(
       typeof name === "string"
-        ? `${label}: stylesheet ${index + 1}, ${name}, is a package's source; list it in presets, as in presets: [styles()].`
+        ? `${label}: stylesheet ${index + 1}, ${name}, is a package's preset; list it in presets, as in presets: [styles()].`
         : `${label}: stylesheet ${index + 1} is neither a path nor css(); name a stylesheet, as in "./app.css" or css("./app.css", { text }).`,
     );
   });

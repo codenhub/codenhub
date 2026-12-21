@@ -762,7 +762,9 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     );
 
     expect(await build("build", "--config", "broken.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(1);
-    expect(stderr).toEqual([`frisket: ${slashed(path.join(project, "app.src.css"))}:2: no source composes "nope"`]);
+    expect(stderr).toEqual([
+      `frisket: ${slashed(path.join(project, "app.src.css"))}:2: no preset or stylesheet composes "nope"`,
+    ]);
   });
 
   it("reports the output path and its size in bytes", async () => {

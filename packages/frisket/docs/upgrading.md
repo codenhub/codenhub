@@ -24,7 +24,7 @@ export default {
 That config now stops every route with:
 
 ```text
-frisket.config.mjs: sources was split in 0.8: list stylesheets in "stylesheets" and package sources such as styles() in "presets".
+frisket.config.mjs: sources was split in 0.8: list stylesheets in "stylesheets" and package presets such as styles() in "presets".
 ```
 
 After:
@@ -39,7 +39,7 @@ export default {
 };
 ```
 
-A path or `css(file)` in `presets` fails, naming `stylesheets`, and a package's source in `stylesheets` fails, naming `presets`. The CSS is written presets first, then the stylesheets, whichever key comes first in the config. [`stylesheets` and `presets`](configuration.md#stylesheets-and-presets) has the rest.
+A path or `css(file)` in `presets` fails, naming `stylesheets`, and a package's preset in `stylesheets` fails, naming `presets`. The CSS is written presets first, then the stylesheets, whichever key comes first in the config. [`stylesheets` and `presets`](configuration.md#stylesheets-and-presets) has the rest.
 
 A package that exports a 0.7 source, an object with `isClass` and `css`, still works in `presets` until 1.0. `@codenhub/styles` 0.17.0 and `@codenhub/icons` 0.9.0 export such a source, but their peer range ends at `frisket` 0.7, so npm refuses to install them beside 0.8 with `ERESOLVE`. Stay on 0.7 with them until a release of each accepts 0.8.
 
@@ -112,9 +112,10 @@ An override written beside `@compose` to make up for 0.7's output can go. To kee
 
 ## For preset and source authors
 
-- **`frisket/source` no longer exports `Source`, `Delivery`, `writeRule`, `insertByKey`, or `KeyedRule`, and `frisket` no longer exports `Source`.** A package writes a preset, typed with `Preset` from `frisket`, and `frisket` orders, merges, and writes its rules. `Delivery` is exported from `frisket`. A 0.7 source imports `Source` only as a type, so only its types break. [Writing a preset](writing-a-preset.md) describes the move.
+- **`frisket/source` is `frisket/preset`.** `import { parse } from "frisket/source"` fails to resolve; import the same helpers from `frisket/preset`. There is no alias for the old path.
+- **`frisket/preset` leaves out `Source`, `Delivery`, `writeRule`, `insertByKey`, and `KeyedRule`, which `frisket/source` exported, and `frisket` no longer exports `Source`.** A package writes a preset, typed with `Preset` from `frisket`, and `frisket` orders, merges, and writes its rules. `Delivery` is exported from `frisket`. A 0.7 source imports `Source` only as a type, so only its types break. [Writing a preset](writing-a-preset.md) describes the move.
 - **`css(file)` returns a `Stylesheet`**, which shows only its `name`. A script that called `css(file).isClass(…)` or `.css(…)` calls [`build()`](api.md#build) instead.
-- **`parse` from `frisket/source` reads a nested rule into child nodes.** A rule's or at-rule's declarations and nested rules are its `children`, in place of `body`, and `serialize(node.children)` gives the text `body` held. Nodes are named `comment`, `statement`, `declaration`, `rule`, `group`, or `at-rule`. `parse` no longer takes `start` and `end`; parse the slice instead. [`Node`](reference/source.md#node) lists the kinds.
+- **`parse` from `frisket/preset` reads a nested rule into child nodes.** A rule's or at-rule's declarations and nested rules are its `children`, in place of `body`, and `serialize(node.children)` gives the text `body` held. Nodes are named `comment`, `statement`, `declaration`, `rule`, `group`, or `at-rule`. `parse` no longer takes `start` and `end`; parse the slice instead. [`Node`](reference/preset.md#node) lists the kinds.
 - **`frisket/browser`'s `Config` type leaves out what it refuses**: `content`, `scan`, and `bundle: true`. A `bundle` typed `boolean` no longer compiles there; pass `false` or leave it out.
 
 ## Next

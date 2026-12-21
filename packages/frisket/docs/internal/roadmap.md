@@ -42,11 +42,11 @@ The maintainer's decisions of 2026-12-21, after an audit of the package against 
 
 1.0 makes the trimmer stable: the configuration, the command and its options, the Vite and PostCSS plugins and how they deliver CSS, and `build()`. A project that only trims stylesheets then upgrades within a major without reading the changelog for breaks.
 
-The `Preset` contract and `frisket/source` stay experimental after 1.0: the preset's types, exported from the root with `Delivery`, and the helpers can change in a minor release, and a package that writes a preset caps its peer range at the next minor. 1.0 stops reading a source written for 0.7, which 0.8 still reads beside presets. Rejected: holding 1.0 until the preset contract is settled, which ties the trimmer's stability to generator work that no project outside this repository has asked for; and stabilizing both together, which would freeze an interface only two packages, both in this repository, have written against.
+The `Preset` contract and `frisket/preset` stay experimental after 1.0: the preset's types, exported from the root with `Delivery`, and the helpers can change in a minor release, and a package that writes a preset caps its peer range at the next minor. 1.0 stops reading a source written for 0.7, which 0.8 still reads beside presets. Rejected: holding 1.0 until the preset contract is settled, which ties the trimmer's stability to generator work that no project outside this repository has asked for; and stabilizing both together, which would freeze an interface only two packages, both in this repository, have written against.
 
 ## Planned
 
-Nothing beyond 0.8 is planned yet; [Current Focus](#current-focus) holds the generator, which the maintainer's decision of 2026-12-16 had planned after 0.8 for its presets being interfaces to keep across releases. That decision did not weigh that `frisket/source` stays experimental after 1.0, as [Toward 1.0](#toward-10) settles, so a preset's interface can still change in a minor release.
+Nothing beyond 0.8 is planned yet; [Current Focus](#current-focus) holds the generator, which the maintainer's decision of 2026-12-16 had planned after 0.8 for its presets being interfaces to keep across releases. That decision did not weigh that `frisket/preset` stays experimental after 1.0, as [Toward 1.0](#toward-10) settles, so a preset's interface can still change in a minor release.
 
 ## Not Planned
 
