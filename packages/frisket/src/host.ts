@@ -27,6 +27,44 @@ export function realPathOf(file: string): string {
   }
 }
 
+/* `realPathOf` for the many files of one build. A file its folder lists by
+   that name, and not as a link, is the folder's real path and the name, so
+   each folder is resolved and listed once, rather than each file opened, which
+   takes a tenth of a millisecond on Windows. Anything else, as a link, a name
+   in another case or an 8.3 short name, or a file the listing does not hold,
+   is resolved alone. A listing is kept for one build, since a folder changes. */
+export function realPathsOf(): (file: string) => string {
+  const folders = new Map<string, { readonly real: string; readonly names: ReadonlySet<string> } | undefined>();
+
+  return (file) => {
+    const resolved = path.resolve(file);
+    const parent = path.dirname(resolved);
+
+    if (!folders.has(parent)) {
+      folders.set(parent, listingOf(parent));
+    }
+
+    const folder = folders.get(parent);
+    const name = path.basename(resolved);
+
+    return folder?.names.has(name) === true ? path.join(folder.real, name) : realPathOf(file);
+  };
+}
+
+// A folder's real path and the names it lists that are not links, or nothing when it cannot be listed.
+function listingOf(folder: string): { real: string; names: ReadonlySet<string> } | undefined {
+  try {
+    const entries = fs.readdirSync(folder, { withFileTypes: true });
+
+    return {
+      real: realPathOf(folder),
+      names: new Set(entries.flatMap((entry) => (entry.isSymbolicLink() ? [] : [entry.name]))),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 /** How the command, `build()`, and the plugins read paths: as Node.js does, on the files on disk. */
 export const NODE_HOST: Host = {
   paths: NODE_PATHS,
