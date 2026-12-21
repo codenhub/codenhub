@@ -414,7 +414,7 @@ The command's build without the command line or the write, for a script or anoth
 
 ### In the browser
 
-`frisket/browser` exports `build()` and `css()` from text alone: `files` is required, `content` and `scan` are no options, `css(file)` requires `text`, and a string in `stylesheets` fails. It never minifies, since Lightning CSS's WebAssembly build weighs megabytes and a playground reads better unminified. A source runs when its own code can. It imports nothing from Node.js, which a test that bundles it holds.
+`frisket/browser` exports `build()` and `css()` from text alone: `files` is required, `content` and `scan` are no options, `css(file)` requires `text`, and a string in `stylesheets` fails. It never minifies, since Lightning CSS's WebAssembly build weighs megabytes and a playground reads better unminified. A source runs when its own code can. It imports nothing from Node.js, which a test that bundles it holds, and no source-map code, which the command hands the shared build.
 
 - Rejected: a `browser` export condition on the root, whose Node.js types TypeScript would still show.
 - Rejected: the browser build as the root, making every Node.js caller pass text it has on disk.
