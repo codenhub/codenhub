@@ -253,10 +253,10 @@ The build continues, and the notice reaches you as for [a block never closed](#a
 
 ```text
 frisket/vite: src/app.css:4: no preset gives the variant "sm" in "sm:primary"
-frisket/vite: src/app.css:4: @compose takes one variant per class, not "md:hover:btn"
+frisket/vite: src/app.css:4: "md:md:btn" names the variant "md" twice
 ```
 
-A class inside `@compose` takes the variants your presets list in their `variants` table, one per class. For the first, check the spelling, and that the preset that lists `sm` is in `presets`: a [`css(file)`](configuration.md#a-stylesheet-of-your-own-cssfile) stylesheet lists none. For the second, compose `hover:btn` into a class of its own and compose that one under `md`. [Composing classes](composing.md#errors) lists every `@compose` error.
+A class inside `@compose` takes the variants your presets list in their `variants` table, stacked as in your markup. For the first, check the spelling, and that the preset that lists `sm` is in `presets`: a [`css(file)`](configuration.md#a-stylesheet-of-your-own-cssfile) stylesheet lists none. For the second, remove the repeated variant. [Composing classes](composing.md#errors) lists every `@compose` error.
 
 ## The command will not write the output
 

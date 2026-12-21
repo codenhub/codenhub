@@ -554,6 +554,66 @@ describe("a variant inside @compose", () => {
     );
   });
 
+  it("writes a class under stacked variants, the first outermost, each around what the one before it wrote", async () => {
+    await expect(expandWith(".x{@compose md:hover:primary}")).resolves.toBe(
+      "@layer utilities{@layer families{@media (width >= 48rem){@media (hover:hover){.x:hover{--intent:blue}}}}}",
+    );
+    await expect(expandWith(".x{@compose hover:md:primary}")).resolves.toBe(
+      "@layer utilities{@layer families{@media (hover:hover){@media (width >= 48rem){.x:hover{--intent:blue}}}}}",
+    );
+  });
+
+  it("writes a stacked variant of a preset's class as the preset writes it for a page", async () => {
+    const preset = presetSource({
+      name: "kit",
+      delivery: { replaces: ["kit"] },
+      variants: { md: "@media (width>=48rem){$s{$b}}", hover: "$s:hover{$b}" },
+      rules: [{ name: "flex", css: "display:flex" }],
+    });
+
+    await expect(expandWith(".x{@compose md:hover:flex}", [preset])).resolves.toBe(
+      "@media (width>=48rem){.x:hover{display:flex}}",
+    );
+    expect(await preset.css(new Set(["md:hover:flex"]))).toBe(
+      String.raw`@media (width>=48rem){.md\:hover\:flex:hover{display:flex}}`,
+    );
+  });
+
+  it("writes the theme values a composed class reads once, after the stylesheet's leading statements", async () => {
+    const preset = presetSource({
+      name: "kit",
+      delivery: { replaces: ["kit"] },
+      layers: ["theme", "utilities"],
+      variants: { md: "@media (width>=48rem){$s{$b}}" },
+      theme: { "--kit-brand": "#0af", "--kit-ink": "#111", "--kit-gap": "1rem" },
+      rules: [
+        { name: "brand", css: "color:var(--kit-brand)", layer: "utilities" },
+        { name: "ink", css: "color:var(--kit-ink)", layer: "utilities" },
+        { name: "flex", css: "display:flex", layer: "utilities" },
+      ],
+    });
+
+    await expect(
+      expandWith('@charset "utf-8";\n@import "a.css";\n.x{@compose md:brand flex}\n.y{@compose brand ink}', [preset]),
+    ).resolves.toBe(
+      '@charset "utf-8";\n@import "a.css";@layer theme{:root{--kit-brand:#0af;--kit-ink:#111}}\n' +
+        "@layer utilities{@media (width>=48rem){.x{color:var(--kit-brand)}}}@layer utilities{.x{display:flex}}\n" +
+        "@layer utilities{.y{color:var(--kit-brand)}}@layer utilities{.y{color:var(--kit-ink)}}",
+    );
+    await expect(expandWith(".x{@compose flex}", [preset])).resolves.toBe("@layer utilities{.x{display:flex}}");
+  });
+
+  it("fails on a class under more variants than a class takes", async () => {
+    const variants = Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`v${index}`, "$s{$b}"]));
+
+    await expect(
+      expandWith(".x{@compose v0:v1:v2:v3:v4:v5:v6:v7:primary}", [withVariants(variants)]),
+    ).resolves.toContain(".x{--intent:blue}");
+    await expect(
+      expandWith(".x{@compose v0:v1:v2:v3:v4:v5:v6:v7:v8:primary}", [withVariants(variants)]),
+    ).rejects.toThrow('src/app.css:1: "v0:v1:v2:v3:v4:v5:v6:v7:v8:primary" stacks more than 8 variants');
+  });
+
   it("reads an escaped colon as part of the class, not the end of a variant", async () => {
     const tailwind = css("vendor/tailwind.css", { text: String.raw`@media (width >= 48rem){.md\:p-4{padding:1rem}}` });
 
@@ -571,7 +631,8 @@ describe("a variant inside @compose", () => {
 
   it.each([
     ["a{}\n.x{@compose sm:primary}", 'src/app.css:2: no preset gives the variant "sm" in "sm:primary"'],
-    [".x{@compose md:hover:primary}", 'src/app.css:1: @compose takes one variant per class, not "md:hover:primary"'],
+    [".x{@compose hover:hover:primary}", 'src/app.css:1: "hover:hover:primary" names the variant "hover" twice'],
+    [".x{@compose md:sm:primary}", 'src/app.css:1: no preset gives the variant "sm" in "md:sm:primary"'],
     [".x{@compose md:nope}", 'src/app.css:1: no preset or stylesheet composes "nope"'],
   ])("fails on %j", async (css, message) => {
     await expect(expandWith(css)).rejects.toThrow(message);

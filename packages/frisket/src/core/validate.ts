@@ -307,7 +307,7 @@ function checkPreset(preset: unknown, index: number, label: string): Source {
     throw new Error(`${label}: preset ${index + 1}, ${name!}, is a stylesheet from css(); list it in stylesheets.`);
   }
   if (typeof preset !== "object" || preset === null || typeof name !== "string") {
-    throw new Error(`${label}: preset ${index + 1} is not a preset; it needs a name, a delivery, and rules.`);
+    throw new Error(`${label}: preset ${index + 1} is not a preset; it needs a name and rules.`);
   }
 
   /* A source as frisket 0.7 took it, with `isClass` and `css`, is still read
@@ -321,9 +321,19 @@ function checkPreset(preset: unknown, index: number, label: string): Source {
   ) {
     throw new Error(`${label}: preset ${index + 1}, ${name}, is not a preset; it needs a delivery and rules.`);
   }
-  if (!isDelivery((preset as Preset).delivery)) {
+  /* A preset may leave its delivery out, and is then written with the first
+     stylesheet; `{ replaces: [] }` means the same, since it replaces nothing.
+     A 0.7 source still names one. */
+  const { delivery } = preset as Partial<Preset>;
+
+  if (isSource && delivery === undefined) {
     throw new Error(
       `${label}: preset ${index + 1}, ${name}, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.`,
+    );
+  }
+  if (delivery !== undefined && !isDelivery(delivery)) {
+    throw new Error(
+      `${label}: preset ${index + 1}, ${name}, has a delivery that is neither { replaces: ["…"] } nor { module: "…", after: "…" }; give it one of those, or leave it out to write the preset with the first stylesheet.`,
     );
   }
 

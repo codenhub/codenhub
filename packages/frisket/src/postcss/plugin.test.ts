@@ -374,6 +374,23 @@ describe("frisket/postcss: a plain stylesheet", () => {
     ]);
   });
 
+  it("writes a preset without a delivery at the top of the first listed stylesheet, after its statements", async () => {
+    await writeFiles({ "templates/page.html": '<p class="widget mt-4"></p>', "src/app.css": WIDGETS });
+    const { css } = await run(`@layer a,b;${WIDGETS}`, {
+      stylesheets: [cssFile("./src/app.css")],
+      presets: [{ name: "app", rules: [{ name: "mt-4", css: "margin-top:1rem" }] }],
+      content: ["templates/*.html"],
+    });
+
+    expect(css).toBe("@layer a,b;.mt-4{margin-top:1rem}.widget{color:red}");
+  });
+
+  it("fails naming the preset without a delivery when it lists no stylesheet to write it with", () => {
+    expect(() => frisket({ presets: [{ name: "app", rules: [] }] })).toThrow(
+      /^frisket\/postcss: the preset app has no delivery, so its CSS is written with the first stylesheet, and stylesheets lists none; /,
+    );
+  });
+
   it("leaves an unlisted file of the same name alone without scanning the project", async () => {
     await writeFiles({ "vendor/app.css": WIDGETS, "src/app.css": WIDGETS });
 

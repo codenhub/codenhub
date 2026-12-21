@@ -51,6 +51,12 @@ export interface Source {
    */
   compose?(name: string): string | undefined | Promise<string | undefined>;
   /**
+   * The theme values the rules `compose` gave the classes of `composed` read, as CSS, as
+   * `@layer theme{:root{--brand:#0af}}`, which `@compose` writes once, before the stylesheet's
+   * rules, or `""` for none.
+   */
+  themeOf?(composed: readonly string[]): string | Promise<string>;
+  /**
    * The variants a class composed in a project's stylesheet takes, as `md:btn-save`: each
    * variant's CSS by name, with `$s` for the selector and `$b` for the body, the table
    * `writeCandidate` takes. The forms are written in the table's order, its properties' order as

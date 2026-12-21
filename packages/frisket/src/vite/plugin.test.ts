@@ -434,6 +434,26 @@ describe("frisket/vite: a plain stylesheet", () => {
     );
   });
 
+  it("writes a preset without a delivery at the top of the first listed stylesheet", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget mt-4">Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";',
+      "src/widgets.css": WIDGETS,
+    });
+
+    const { css } = await build(undefined, {
+      plugins: [
+        frisket({
+          stylesheets: [cssFile("src/widgets.css")],
+          presets: [{ name: "app", rules: [{ name: "mt-4", css: "margin-top:1rem" }] }],
+        }),
+      ],
+    });
+
+    expect(css).toMatch(/\.mt-4\{margin-top:1rem\}\s*\.widget\{color:red\}/);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
+  });
+
   it("fails on a stylesheet nested more than a thousand levels deep, naming it and the line", async () => {
     await writeFiles({
       "index.html": PAGE(`<p class="widget">Hi</p>`, "/src/main.js"),
@@ -3806,7 +3826,11 @@ describe("frisket/vite: no sources", () => {
 
 describe("frisket/vite: the configuration", () => {
   it.each([
-    ["a preset with no delivery", { presets: [{ name: "x" }] }, "preset 1, x, has no delivery"],
+    [
+      "a preset with no delivery and no stylesheet to write it with",
+      { presets: [{ name: "x" }] },
+      "the preset x has no delivery, so its CSS is written with the first stylesheet, and stylesheets lists none",
+    ],
     ["an empty path", { stylesheets: [""] }, "stylesheet 1 is an empty path"],
     [
       "a source with no delivery",
@@ -3816,7 +3840,7 @@ describe("frisket/vite: the configuration", () => {
     [
       "a source whose delivery is neither shape",
       { presets: [{ ...kit(), delivery: { replaces: "fixture-kit" } }] },
-      "preset 1, fixture-kit, has no delivery",
+      "preset 1, fixture-kit, has a delivery that is neither",
     ],
     ["an empty content entry", { presets: [kit()], content: [" "] }, "content holds an empty entry"],
     [

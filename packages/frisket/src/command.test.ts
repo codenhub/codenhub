@@ -1255,6 +1255,29 @@ describe("why", () => {
     );
   });
 
+  it("says what a stacked class does, under each variant from the outermost", async () => {
+    await writeFile(path.join(project, "page.html"), '<p class="md:hover:flex">');
+    await writeFile(
+      path.join(project, "site.mjs"),
+      'export default { scan: false, content: ["page.html"], presets: [{ name: "kit", delivery: { replaces: ["kit"] }, variants: { md: "@media (width>=48rem){$s{$b}}", hover: "$s:hover{$b}" }, rules: [{ name: "flex", css: "display:flex" }], describe: (name) => (name === "flex" ? "display: flex" : undefined) }] };\n',
+    );
+
+    expect(await build("why", ".md\\:hover\\:flex", "--config", "site.mjs")).toBe(0);
+    expect(stdout.join("\n")).toContain("  kit: display: flex, under md, then hover");
+  });
+
+  it("writes a preset without a delivery first, before the stylesheets", async () => {
+    await writeFile(path.join(project, "page.html"), '<p class="mt-4 widget">');
+    await writeFile(path.join(project, "app.css"), ".widget{color:red}.gadget{color:blue}");
+    await writeFile(
+      path.join(project, "site.mjs"),
+      `export default { scan: false, content: ["page.html"], stylesheets: [${JSON.stringify(path.join(project, "app.css"))}], presets: [{ name: "app", rules: [{ name: "mt-4", css: "margin-top:1rem" }] }] };\n`,
+    );
+
+    expect(await build("build", "--config", "site.mjs", "-o", "out.css")).toBe(0);
+    expect(await readOutput("out.css")).toBe("/*! frisket */\n.mt-4{margin-top:1rem}.widget{color:red}");
+  });
+
   it("names the files that import a CSS module and read the class", async () => {
     await mkdir(path.join(project, "src"));
     await writeFile(path.join(project, "src", "Button.module.css"), ".primary{color:red}.icon-only{color:blue}");

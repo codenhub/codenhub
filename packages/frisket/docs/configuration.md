@@ -107,6 +107,8 @@ Each key holds only its own kind, and the message for a mix-up names the right k
 
 A source written for `frisket` 0.7, an object with `isClass` and `css` methods, is still read in `presets` until 1.0, so a package that has not moved to a preset keeps working. [A source from frisket 0.7](writing-a-preset.md#a-source-from-frisket-07) describes it.
 
+A preset of your own goes in `presets` too, written in the config without a `delivery`, such as `presets: [{ name: "app", rules: [{ name: "stack", css: "display:flex;flex-direction:column" }] }]`, as [Writing a preset](writing-a-preset.md#delivery) describes. Its CSS is written with the first stylesheet `stylesheets` lists, so list one: the Vite and PostCSS plugins write it at the top of that stylesheet, after its `@charset`, `@import`, and `@layer` statements, and the command, `build()`, and `frisket/browser` write it with the other presets.
+
 `presets` holds what the packages export, never a name `frisket` looks up. No preset is found from a stylesheet's `@import`, since finding one would run a package's code at build time from a CSS file.
 
 The CSS is written presets first, each in the order `presets` lists them, then the stylesheets, in the order `stylesheets` lists them, whichever key comes first in the config. A preset that a listed stylesheet imports is written once, where that import is. The order matters only where CSS lands in one file, such as the stylesheet the command writes. The packages of this repository write into cascade layers, so their order in the file changes no rule's weight. A stylesheet of your own that uses no layers wins over layered rules whatever its place, and among unlayered rules the later one wins, as anywhere in CSS.
