@@ -197,20 +197,9 @@ export function place(
   const names = [...sources.map((source) => source.name), ...bundled.map((unit) => unit.name)];
   const outputs = [...written, ...bundled.map((unit) => unit.written)];
   const imports = [...trimmed, ...bundled.map((unit) => unit.css)].map((css, index) => importsIn(css, names[index]!));
-  const imported = new Set<number>();
-
-  for (const [index, each] of imports.entries()) {
-    for (const { request } of each) {
-      const target = graph.targetOf(index, request);
-
-      if (target !== undefined) {
-        imported.add(target);
-      }
-    }
-  }
-
+  const { roots, writtenAt } = lastImports(names.length, imports, (index, request) => graph.targetOf(index, request));
   const out: string[] = [];
-  const placed = new Set<number>();
+  const placed = new Set<string>();
   const isPreset = (at: number) => at < sources.length && stylesheetOf(sources[at]!) === undefined;
   // The first source to write a rule, and the first that is no preset.
   let ruleFrom: number | undefined;
@@ -249,8 +238,12 @@ export function place(
 
   /* Writes the stylesheet at `index`, inside the blocks of `outer`, the nearest
      import with conditions that reached it, where no `@import` may stand. */
-  const write = function* (index: number, outer?: { name: string; request: string; conditions: string }): Walk {
-    placed.add(index);
+  const write = function* (
+    index: number,
+    outer?: { name: string; request: string; conditions: string },
+    context = "",
+  ): Walk {
+    placed.add(copyOf(index, context));
 
     const name = names[index]!;
     let nth = 0;
@@ -260,7 +253,8 @@ export function place(
       const text = serialize([node]);
 
       if (node.kind === "statement" && /^\s*@import\b/i.test(node.text)) {
-        const { request, conditions } = imports[index]![nth++] ?? { request: "", conditions: "" };
+        const at = nth++;
+        const { request, conditions } = imports[index]![at] ?? { request: "", conditions: "" };
         const target = graph.targetOf(index, request);
 
         if (target !== undefined) {
@@ -271,15 +265,17 @@ export function place(
             );
           }
           replaced ??= request;
-          if (!placed.has(target)) {
-            const blocks = blocksOf(conditions);
+          const blocks = blocksOf(conditions);
+          const opening = openingOf(conditions);
+          const copy = copyOf(target, context + opening);
 
+          if (writtenAt.get(copy) === `${copyOf(index, context)}:${at}` && !placed.has(copy)) {
             if (blocks.length > 0) {
               noteLayers(layersOf(conditions));
               opened.push(out.length);
             }
-            out.push(blocks.map((block) => `@${block.name}${block.params === "" ? "" : ` ${block.params}`}{`).join(""));
-            yield write(target, blocks.length === 0 ? outer : { name, request, conditions });
+            out.push(opening);
+            yield write(target, blocks.length === 0 ? outer : { name, request, conditions }, context + opening);
             out.push("}".repeat(blocks.length));
             if (blocks.length > 0) {
               opened.pop();
@@ -343,19 +339,116 @@ export function place(
     }
   };
 
-  for (const index of names.keys()) {
-    if (!imported.has(index) && !placed.has(index)) {
-      walk(write(index));
-    }
-  }
-  // Stylesheets that only import each other, which no other source reaches.
-  for (const index of names.keys()) {
-    if (!placed.has(index)) {
+  for (const index of roots) {
+    if (!writtenAt.has(copyOf(index, "")) && !placed.has(copyOf(index, ""))) {
       walk(write(index));
     }
   }
 
   return out.join("");
+}
+
+// A copy of the stylesheet at `index`, inside the blocks `context` opens.
+function copyOf(index: number, context: string): string {
+  return `${index}${context}`;
+}
+
+// The blocks an import's conditions open, as `@media print{@layer b{`.
+function openingOf(conditions: string): string {
+  return blocksOf(conditions)
+    .map((block) => `@${block.name}${block.params === "" ? "" : ` ${block.params}`}{`)
+    .join("");
+}
+
+/* Where each copy of a stylesheet an import reaches is written, a copy being the stylesheet
+   inside the blocks the conditions of the imports that reach it open: at the last import that
+   reaches that copy, in the order a browser applies them, each import's stylesheet whole where
+   the import stands. Each is keyed by its copy and names its parent's copy and the import's
+   place among the parent's, as `0@layer b{:1`. A browser applies every copy, so of those under
+   the same blocks the last wins every tie, and writing it alone gives the same cascade; copies
+   under different blocks each weigh differently, so each is written. The stylesheets no import
+   reaches come first in `roots`, then the first of each set that only import each other, each
+   written where it stands unless an import reaches it last.
+
+   The last import of each copy in that order is its first met walking the order backwards: a
+   stylesheet's imports from its last, each before what it imports. Each copy is walked once,
+   since its others hold the same imports, and an import of a stylesheet the walk is inside is
+   skipped, as a browser skips an import of a stylesheet that imports it. */
+function lastImports(
+  count: number,
+  imports: readonly (readonly { request: string; conditions: string }[])[],
+  targetOf: (index: number, request: string) => number | undefined,
+): { roots: number[]; writtenAt: Map<string, string> } {
+  const targetsOf = imports.map((each, index) => each.map(({ request }) => targetOf(index, request)));
+  const openingsOf = imports.map((each) => each.map(({ conditions }) => openingOf(conditions)));
+  const reached = new Set<number>();
+  const reach = (from: number): void => {
+    const queue = [from];
+
+    reached.add(from);
+    while (queue.length > 0) {
+      for (const target of targetsOf[queue.pop()!]!) {
+        if (target !== undefined && !reached.has(target)) {
+          reached.add(target);
+          queue.push(target);
+        }
+      }
+    }
+  };
+  const imported = new Set(targetsOf.flat().filter((target) => target !== undefined));
+  const roots: number[] = [];
+
+  for (const pass of [(index: number) => !imported.has(index), (index: number) => !reached.has(index)]) {
+    for (let index = 0; index < count; index++) {
+      if (pass(index) && !reached.has(index)) {
+        roots.push(index);
+        reach(index);
+      }
+    }
+  }
+
+  const writtenAt = new Map<string, string>();
+  const walked = new Set<string>();
+
+  for (const root of roots.toReversed()) {
+    if (walked.has(copyOf(root, ""))) {
+      continue;
+    }
+    walked.add(copyOf(root, ""));
+
+    const stack = [{ index: root, context: "", next: targetsOf[root]!.length - 1 }];
+    // How many times each stylesheet is on the stack, which an import of it is inside.
+    const inside = new Map([[root, 1]]);
+
+    while (stack.length > 0) {
+      const top = stack.at(-1)!;
+
+      if (top.next < 0) {
+        stack.pop();
+        inside.set(top.index, inside.get(top.index)! - 1);
+        continue;
+      }
+
+      const at = top.next--;
+      const target = targetsOf[top.index]![at];
+
+      if (target === undefined || (inside.get(target) ?? 0) > 0) {
+        continue;
+      }
+
+      const context = top.context + openingsOf[top.index]![at]!;
+      const copy = copyOf(target, context);
+
+      if (!walked.has(copy)) {
+        walked.add(copy);
+        writtenAt.set(copy, `${copyOf(top.index, top.context)}:${at}`);
+        inside.set(target, (inside.get(target) ?? 0) + 1);
+        stack.push({ index: target, context, next: targetsOf[target]!.length - 1 });
+      }
+    }
+  }
+
+  return { roots, writtenAt };
 }
 
 /* A walk through the stylesheets an import reaches, which yields the walk

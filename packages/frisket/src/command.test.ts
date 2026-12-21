@@ -3201,7 +3201,8 @@ describe("bundle", () => {
     expect(css).toBe("/*! frisket */\n.widget{color:red}.gadget{color:blue}.card{padding:0}");
   });
 
-  it("writes a stylesheet two imports reach once, at the first", async () => {
+  // As a browser applies both: the unlayered copy wins over a layered rule the layered copy loses to.
+  it("writes a stylesheet two imports with different conditions reach once for each", async () => {
     await writeFile(src("app.css"), '@import "./a.css";@import "./b.css";.card{padding:0}');
     await writeFile(src("a.css"), '@import "./shared.css";.a{color:red}');
     await writeFile(src("b.css"), '@import "./shared.css" layer(b);.b{color:blue}');
@@ -3212,7 +3213,9 @@ describe("bundle", () => {
       { cwd: project, files: page },
     );
 
-    expect(css).toBe("/*! frisket */\n.shared{color:green}.a{color:red}.b{color:blue}.card{padding:0}");
+    expect(css).toBe(
+      "/*! frisket */\n.shared{color:green}.a{color:red}@layer b{.shared{color:green}}.b{color:blue}.card{padding:0}",
+    );
   });
 
   it("trims a listed stylesheet where a stylesheet it bundles imports it", async () => {
@@ -3226,6 +3229,47 @@ describe("bundle", () => {
     );
 
     expect(css).toBe("/*! frisket */\n@layer vendor{.btn{color:red}}.p{color:green}.card{padding:0}");
+  });
+
+  /* A browser applies each import, so the copy a file's last import brings wins, as
+     Chrome, Firefox, and Safari agree, and Lightning CSS's bundler writes it there too. */
+  it.each([
+    ["imported twice by one stylesheet", { "app.css": '@import "./x.css";@import "./y.css";@import "./x.css";' }],
+    [
+      "imported by two stylesheets it bundles",
+      {
+        "app.css": '@import "./one.css";@import "./two.css";',
+        "one.css": '@import "./x.css";.t{color:blue}',
+        "two.css": '@import "./x.css";',
+      },
+    ],
+  ])("writes a file %s where its last import is, as a browser applies it", async (_, files) => {
+    await writeFile(src("x.css"), ".t{color:red}");
+    await writeFile(src("y.css"), ".t{color:blue}");
+    for (const [name, text] of Object.entries(files)) {
+      // oxlint-disable-next-line no-await-in-loop -- a few small files
+      await writeFile(src(name), text);
+    }
+
+    const { css } = await buildCss(
+      { stylesheets: [cssFile(src("app.css"))], bundle: true },
+      { cwd: project, files: [{ path: "page.html", text: '<b class="t">' }] },
+    );
+
+    expect(css).toBe("/*! frisket */\n.t{color:blue}.t{color:red}");
+  });
+
+  it("writes a file a stylesheet imports and a file it imports imports too where the last import is", async () => {
+    await writeFile(src("app.css"), '@import "./x.css";@import "./theme.css";');
+    await writeFile(src("theme.css"), '@import "./x.css";.t{color:blue}');
+    await writeFile(src("x.css"), ".t{color:red}");
+
+    const { css } = await buildCss(
+      { stylesheets: [cssFile(src("app.css"))], bundle: true },
+      { cwd: project, files: [{ path: "page.html", text: '<b class="t">' }] },
+    );
+
+    expect(css).toBe("/*! frisket */\n.t{color:red}.t{color:blue}");
   });
 
   it("keeps an import of a URL or from the site's root, which names no file to bundle", async () => {
