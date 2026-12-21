@@ -63,7 +63,7 @@ Each kind of file has its own reader:
   - Vue's `:class`, Svelte's `class:active`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.active]` hold classes.
   - So does every other attribute's value, unless HTML defines it as something else, such as `role`, `aria-*`, `href`, `src`, `alt`, `title`, `type`, or `style`. A component's prop, such as Vue's `enter-active-class` or Headless UI's `enterFrom`, keeps its classes this way. Alpine's `x-transition:enter` holds classes, not script.
   - Vue's `<Transition name="fade">` and `<TransitionGroup>` show the classes Vue builds from the name, such as `fade-enter-active` and `fade-leave-to`, or `v-enter-active` with no name. React Transition Group's `<CSSTransition classNames="fade">` shows `fade-enter`, `fade-enter-active`, and the rest. Both hold only while the name is written as text, not set by code.
-  - A tag that starts with a capital letter in a component file, such as `<DataTable>`, is a component and names no element.
+  - A tag that starts with a capital letter in a component file, such as `<DataTable>`, is a component and names no element. A project whose files render one keeps the element and attribute rules of its own stylesheets, as [Components](#components) explains.
   - A table's row, cell, or column also shows what the browser adds around it, so `<table><tr>` shows `tbody` and `<col>` shows `colgroup`.
   - `<script>` is read as script, and `<style>` is skipped.
 - **Script** covers `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, and `.tsx`.
@@ -176,6 +176,27 @@ A stylesheet's rule stays when every name its selector requires was found. Each 
 - **A nested rule is judged as the browser reads it**, with its outer rule's selector in place of `&`, or in front of it when it has no `&`. In `.card { color: red; .title { … } &:hover { … } }`, the `.title` rule needs `card` and `title`, and goes when `title` is not used while the rest of `.card` stays. An outer rule left with no declaration and no nested rule goes too. The copy keeps the nesting as written.
 - **Inside `@media`, `@supports`, `@layer`, or `@container`**, each rule is judged the same way. A `@layer` block left empty stays, because where a layer first appears fixes its place in the cascade.
 - **An at-rule it does not look inside stays whole**, such as `@page`. `@font-face`, `@keyframes`, and `@property` stay too, unless [`dropUnreferenced`](#what-nothing-reads-dropunreferenced) finds nothing reads them.
+
+### Components
+
+A component's markup is out of sight: `<Link href="/">` in a Next.js page renders an `<a>`, lucide's `<ChevronDown />` an `<svg>`, and next-themes sets `data-theme` on `<html>`, all from code inside `node_modules`, which `frisket` never reads. So when a component file, such as a `.jsx`, `.tsx`, `.vue`, `.svelte`, or `.astro` file, renders a tag that starts with a capital letter, `frisket` treats every element and attribute as found for your own stylesheets, those outside `node_modules`:
+
+```css
+a { color: inherit; }                  /* stays */
+[data-theme="dark"] .card { … }        /* stays while a file uses .card */
+.card a { … }                          /* stays while a file uses .card */
+.nope a { … }                          /* goes: no file uses .nope */
+```
+
+A class or id no file shows still drops a rule. `<Fragment>`, `<StrictMode>`, `<Suspense>`, `<Profiler>`, `<KeepAlive>`, and `<Teleport>` render nothing of their own and do not count. A project of plain HTML or templates trims element rules as before.
+
+A package's stylesheet, such as `bootstrap.css`, and a preset, are still trimmed by the elements and attributes your files show. When one loses a rule a component may need, the build says so once, naming a few of the rules and the [`keep`](#what-no-file-shows-keep) entries that bring them back:
+
+```text
+frisket: node_modules/kit/kit.css lost 2 rules that need elements or attributes no file shows, as img, a[aria-current=page], though the project renders components whose markup frisket does not read, as <ChevronDown>, <Link>. If they render any of them, add those to keep, as "img", "a", "[aria-current]".
+```
+
+It goes where the [names built at runtime](#names-built-at-runtime) warning goes. Add the names your components render to `keep`; the notice ends once nothing it names is lost.
 
 When a name is missing, `frisket why` says which one, as it did for `.nav`:
 

@@ -26,6 +26,16 @@ Try [`frisket why table`](command.md#why-a-rule-stayed-or-went), `frisket why "#
 
 A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads shows the name in its role: a `<table>` tag or a `"table"` string, an `id="main"`, a `data-state` attribute. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. A comment or prose no longer counts, as [Finding classes](finding-classes.md#each-file-by-its-language) explains. Name it in [`keep`](configuration.md#keep), such as `keep: ["table", "#main", "[data-state]"]`, or write it as a string beside the code that renders it.
 
+When your files render components, such as `<Link>` or `<Image>`, your own stylesheets keep their element and attribute rules, as [Components](finding-classes.md#components) explains, so a rule missing there lacked a class or id. A package's stylesheet still loses them, and the build names the rules in a notice, as below.
+
+## A package's stylesheet lost rules a component may render
+
+```text
+frisket: node_modules/kit/kit.css lost 2 rules that need elements or attributes no file shows, as img, a[aria-current=page], though the project renders components whose markup frisket does not read, as <ChevronDown>, <Link>. If they render any of them, add those to keep, as "img", "a", "[aria-current]".
+```
+
+A component's markup sits inside `node_modules`, which `frisket` does not read, so it cannot tell whether `<Link>` renders the `<a>` the rule needs. Add the names your components render to [`keep`](configuration.md#keep), such as `keep: ["a", "[aria-current]"]`, and leave out those they never render; `frisket why a` shows each rule that needs one. The notice is printed on each build until nothing it names is lost.
+
 ## A rule is missing only on the built site
 
 If a CMS or a component writes HTML your templates never mention, [check the built pages](command.md#checking-the-built-pages). With `stylesheets` and `content` in your config, run:
