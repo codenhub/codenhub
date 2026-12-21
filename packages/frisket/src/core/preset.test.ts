@@ -147,6 +147,12 @@ describe("presetSource", () => {
     );
   });
 
+  it("writes a declaration list whose value holds a brace in a string", async () => {
+    const preset = kit({ rules: [{ name: "open", css: "content:'{'", layer: "utilities" }] });
+
+    expect(await cssOf(preset, ["open"])).toBe("@layer theme,utilities;@layer utilities{.open{content:'{'}}");
+  });
+
   it("fails when a stylesheet's keys do not match its layer", async () => {
     const preset = kit({ stylesheets: () => [{ css: "@layer utilities{.a{b:c}}", keys: { utilities: [] } }] });
 

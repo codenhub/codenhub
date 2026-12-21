@@ -119,7 +119,14 @@ export function writeClass(name: string, css: string, template?: string): string
     return writeRule(classSelector(name), css, template);
   }
 
-  return writeUnder(parse(css), { candidate: name, from: "&", to: classSelector(name), template, named: "&" });
+  const nodes = parse(css);
+
+  // A brace in a string or a URL, as `content:'{'`, opens no rule.
+  if (!nodes.some(isBlock)) {
+    return writeRule(classSelector(name), css, template);
+  }
+
+  return writeUnder(nodes, { candidate: name, from: "&", to: classSelector(name), template, named: "&" });
 }
 
 interface Under {
