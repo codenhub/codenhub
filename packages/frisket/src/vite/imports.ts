@@ -18,6 +18,11 @@ const PACKAGE_NAME = /^(?:@[^/\\]+\/)?[^/\\.@][^/\\]*$/;
 // The statements of a stylesheet that import another: CSS's, and Sass's own.
 const IMPORT_STATEMENT = /@(import|use|forward)\s+(?:url\(\s*)?(["']?)([^"'()\s;,]+)\2/g;
 const COMMENT = /\/\*[\s\S]*?(?:\*\/|$)/g;
+/* A comment, a string, or a plain CSS `@import` and what it names, read from the start, so an
+   import written inside one of the first two is passed over. A comment between `@import` and what it
+   names counts as a space, as PostCSS, which inlines the import, reads it. */
+const IMPORT_REQUEST =
+  /\/\*[\s\S]*?(?:\*\/|$)|(["'])(?:\\[\s\S]|(?!\1)[^\\\n])*\1?|@import(?:\s|\/\*[\s\S]*?\*\/)+(?:url\(\s*)?(["']?)([^"'()\s;,]+)\2/g;
 // A Sass file, or a component's Sass style block, as `App.vue?vue&type=style&index=0&lang.scss`.
 const SASS_FILE = /\.s[ac]ss$|[?&]lang\.s[ac]ss(?:&|$)/i;
 
@@ -200,10 +205,10 @@ export class Imports {
   }
 }
 
-/** What each plain CSS `@import` in `code` names, as written, without its query, those inside comments left out. */
+/** What each plain CSS `@import` in `code` names, as written, without its query, those inside comments and strings left out. */
 export function importRequestsIn(code: string): string[] {
-  return [...code.replaceAll(COMMENT, "").matchAll(IMPORT_STATEMENT)]
-    .filter((match) => match[1] === "import")
+  return [...code.matchAll(IMPORT_REQUEST)]
+    .filter((match) => match[3] !== undefined)
     .map((match) => match[3]!.replace(/[?#][^]*$/, ""));
 }
 

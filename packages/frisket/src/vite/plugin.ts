@@ -281,18 +281,17 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
     resolve: (specifier: string, importer: string) => Promise<string | undefined>,
   ): Promise<void> => {
     const file = id.split("?")[0]!;
-    const note = (each: string): boolean => {
+    const note = (each: string): void => {
       const real = realPathOf(each);
-      const isPackaged = !replacing.isWritten(each) && packageNameOf(real) !== undefined;
 
-      if (isPackaged) {
+      if (!replacing.isWritten(each) && packageNameOf(real) !== undefined) {
         imported.add(real);
       }
-
-      return isPackaged;
     };
 
-    if (note(file) || !PLAIN_CSS.test(id)) {
+    // A package's stylesheet ships whole with what its own imports reach, which are noted too.
+    note(file);
+    if (!PLAIN_CSS.test(id)) {
       return;
     }
     for (const request of importRequestsIn(code)) {

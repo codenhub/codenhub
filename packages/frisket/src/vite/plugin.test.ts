@@ -999,6 +999,28 @@ describe("frisket/vite: a package's stylesheet stylesheets does not list", () =>
     expect(warnings.filter((warning) => warning.startsWith("frisket/vite:"))).toEqual([WARNING]);
   });
 
+  it("warns that a stylesheet another package's stylesheet's @import reaches ships whole", async () => {
+    await writeFiles({
+      ...PACKAGE,
+      "node_modules/fixture-theme/package.json": '{ "name": "fixture-theme" }\n',
+      "node_modules/fixture-theme/theme.css": '@import "fixture-css";.theme{margin:0}',
+      "index.html": PAGE(`<p class="widget card">Hi</p>`),
+      "main.js": 'import "fixture-theme/theme.css";\nimport "./src/app.css";',
+      "src/app.css": ".card{margin:0}",
+    });
+    const warnings: string[] = [];
+
+    const { css } = await build([cssFile("src/app.css")], { customLogger: collectingLogger(warnings) });
+
+    expect(hasRuleFor(css, "gadget")).toBe(true);
+    expect(warnings.filter((warning) => warning.startsWith("frisket/vite:")).toSorted()).toEqual(
+      [
+        `frisket/vite: node_modules/fixture-theme/theme.css ships whole, all 38 bytes of it, as stylesheets does not list it; to trim it, add "./node_modules/fixture-theme/theme.css" to stylesheets.`,
+        WARNING,
+      ].toSorted(),
+    );
+  });
+
   it("does not warn of the stylesheet a preset's own CSS comes after", async () => {
     await writeFiles({
       "node_modules/fixture-marks/package.json": '{ "name": "fixture-marks", "style": "base.css" }\n',
