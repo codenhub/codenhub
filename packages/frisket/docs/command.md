@@ -60,7 +60,7 @@ Inside a script, `frisket` is on the path already; outside one, `npx frisket` ru
 
 On success it prints the output's full path and size on one line, `/home/me/site/static/app.css 4127 bytes`, and exits with `0`. With a [report](configuration.md#report), a second line gives its path and what was removed: `/home/me/site/frisket-report.json: Dropped 812 selectors and 34 custom properties.`
 
-Then each plain stylesheet gets a line saying how much of it the trim kept, named from the folder the command runs in: `assets/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Both sizes are in bytes of the stylesheet as its file lays it out, each [`@compose`](composing.md) expanded, before its relative paths are rewritten and before it is minified, so the Vite plugin gives the same sizes for the same stylesheet. The first is what the trim kept, after [`dropUnreferenced`](configuration.md#dropunreferenced), the second the whole stylesheet, so the share is what the trim removed, not what the minifier saved, and it never reads below `0%`. The output line before it gives the size of the file written. A package's source prints no such line, since it generates its CSS and has no original to compare with.
+Then each plain stylesheet gets a line saying how much of it the trim kept, named from the folder the command runs in: `assets/site.css: kept 5210 of 48900 bytes, 89% trimmed`. Both sizes are in bytes of the stylesheet as its file lays it out, each [`@compose`](composing.md) expanded, before its relative paths are rewritten and before it is minified, so the Vite plugin and [`frisket/browser`](#in-the-browser-frisketbrowser) give the same sizes for the same stylesheet. The first is what the trim kept, after [`dropUnreferenced`](configuration.md#dropunreferenced), the second the whole stylesheet, so the share is what the trim removed, not what the minifier saved, and it never reads below `0%`. The output line before it gives the size of the file written. A package's source prints no such line, since it generates its CSS and has no original to compare with.
 
 A stylesheet both named on the command line and listed in the config is trimmed once, at its place in the config, however each spells its path.
 
@@ -314,10 +314,10 @@ import { build, css } from "frisket/browser";
 const { css: trimmed, report } = await build({ stylesheets: [css("widgets.css", { text: stylesheet })] }, { files: [{ path: "page.html", text: markup }] });
 ```
 
-- **It takes text only.** `files` is required, and `content` is not an option; `css(file)` needs its `text`. A configuration whose `content` names files, one with `bundle: true` or any `scan`, or a stylesheet given as a file name, fails, since there is no file to read or project to walk. Each path still names its file in every message, and `output` still rewrites a stylesheet's relative paths, read as POSIX paths, as `dist/app.css`. An `output` that ends in `/` or `\` throws, as in `build()`.
+- **It takes text only.** `files` is required, and `content` is not an option; `css(file)` needs its `text`. A configuration whose `content` names files, one with `bundle: true` or any `scan`, or a stylesheet given as a file name, fails, since there is no file to read or project to walk; its `Config` type is the root's without those, so TypeScript refuses them too. Each path still names its file in every message, and `output` still rewrites a stylesheet's relative paths, read as POSIX paths, as `dist/app.css`. An `output` that ends in `/` or `\` throws, as in `build()`.
 - **It does not minify.** The stylesheet comes out as `minify: false` lays it out, one declaration to a line, and `minify` is not an option: a minifier would add megabytes to the page, and a playground shows what was kept, which reads better unminified.
 - **A source runs in the browser when its own code does.** A package source that reads its files with Node.js fails there with its own error.
-- **It returns what `build()` returns**: `css`, `report`, and `notices`.
+- **It returns what `build()` returns**, `css`, `report`, and `notices`, **and `sizes`**: for each stylesheet, in the configuration's order, the two sizes the command's kept line gives, as `{ source: "widgets.css", before: 36, after: 19 }` for `.card{padding:1rem}.unused{margin:0}` and a page with `class="card"`. A preset has none.
 
 ## Errors
 

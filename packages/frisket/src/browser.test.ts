@@ -31,7 +31,28 @@ describe("frisket/browser", () => {
         unreferenced: [],
       },
       notices: [],
+      sizes: [{ source: "widgets.css", before: 50, after: 15 }],
     });
+  });
+
+  it("gives each stylesheet's size before and after, in UTF-8 bytes, as the command's kept line", async () => {
+    const stylesheets = [
+      css("src/a.css", { text: "/* café */\n.btn {\n  color: red;\n}\n.gone{margin:0}" }),
+      css("b.css", { text: ".gone{margin:0}" }),
+    ];
+    const preset = {
+      name: "kit",
+      delivery: { module: "virtual:kit", after: "kit" },
+      isClass: (word: string) => word === "kit",
+      css: () => ".kit{color:blue}",
+    };
+    const { sizes } = await build({ presets: [preset], stylesheets }, { files: [page('<b class="btn kit">')] });
+
+    // The comment's é is two bytes, and the layout as the file has it counts, up to the dropped rule; a preset has no size.
+    expect(sizes).toEqual([
+      { source: "src/a.css", before: 50, after: 34 },
+      { source: "b.css", before: 15, after: 0 },
+    ]);
   });
 
   it("reports a nested selector it drops with its parents written in", async () => {
@@ -186,6 +207,7 @@ describe("frisket/browser", () => {
 
   it("refuses a config that names content, which it cannot read", async () => {
     await expect(
+      // @ts-expect-error -- the type refuses it too, for a caller that checks types
       build({ stylesheets: [css("a.css", { text: ".a{}" })], content: ["*.html"] }, { files: [page("")] }),
     ).rejects.toThrow(
       "build(): content in the config names files to read, which the browser cannot; pass their text as files.",
@@ -194,6 +216,7 @@ describe("frisket/browser", () => {
 
   it("refuses a config that bundles, which reads the files the stylesheets import", async () => {
     await expect(
+      // @ts-expect-error -- the type refuses it too, for a caller that checks types
       build({ stylesheets: [css("a.css", { text: ".a{}" })], bundle: true }, { files: [page("")] }),
     ).rejects.toThrow(
       new TypeError(
@@ -203,6 +226,7 @@ describe("frisket/browser", () => {
   });
 
   it.each([true, false])("refuses a config that holds scan: %s, since it reads only the files given", async (scan) => {
+    // @ts-expect-error -- the type refuses it too, for a caller that checks types
     await expect(build({ stylesheets: [css("a.css", { text: ".a{}" })], scan }, { files: [page("")] })).rejects.toThrow(
       new TypeError(
         "build(): scan in the config reads the project's files, which the browser cannot; leave it out, and pass the files' text as files.",

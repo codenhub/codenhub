@@ -177,7 +177,7 @@ export async function buildCss(
     const { sizes } = outputs[index]!;
 
     if (options.isMeasuring === true && sheet !== undefined && sizes !== undefined) {
-      kept.push({ file: sheet.file, ...sizes() });
+      kept.push({ file: sheet.file, name: source.name, ...sizes() });
     }
   }
 

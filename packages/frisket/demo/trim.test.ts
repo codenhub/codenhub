@@ -43,7 +43,7 @@ describe("buildConfig", () => {
 });
 
 describe("trim", () => {
-  it("returns the trimmed stylesheet, the report, and both sizes in UTF-8 bytes", async () => {
+  it("returns the trimmed stylesheet, the report, and both sizes in UTF-8 bytes, as frisket gives them", async () => {
     const state = { ...STATE, css: `${STATE.css}/* café */\n` };
     const result = await trim(state);
 
@@ -52,15 +52,15 @@ describe("trim", () => {
     expect(result.report.selectors).toEqual([{ source: STYLESHEET_PATH, selector: ".gone", missing: [".gone"] }]);
     expect(result.bytesBefore).toBe(new TextEncoder().encode(state.css).byteLength);
     expect(result.bytesBefore).toBe(state.css.length + 1);
-    expect(result.bytesAfter).toBe(new TextEncoder().encode(result.css).byteLength);
+    // What it kept as the stylesheet lays it out, the comment included, which is what frisket build prints.
+    expect(result.bytesAfter).toBe(new TextEncoder().encode(".card {\n  padding: 1rem;\n}\n/* café */\n").byteLength);
   });
 
-  it("measures both sides compacted when minify is on", async () => {
-    const result = await trim({ ...STATE, minify: true });
+  it("compacts the output when minify is on, and keeps frisket's sizes", async () => {
+    const [compacted, laidOut] = await Promise.all([trim({ ...STATE, minify: true }), trim(STATE)]);
 
-    expect(result.css).toBe("/*! frisket */ .card{padding: 1rem}");
-    expect(result.bytesBefore).toBe(".card{padding: 1rem}.gone{margin: 0}".length);
-    expect(result.bytesAfter).toBe(result.css.length);
+    expect(compacted.css).toBe("/*! frisket */ .card{padding: 1rem}");
+    expect([compacted.bytesBefore, compacted.bytesAfter]).toEqual([laidOut.bytesBefore, laidOut.bytesAfter]);
   });
 
   it("trims the spaces around a file's name, so its extension still picks how it is read", async () => {

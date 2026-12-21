@@ -366,7 +366,7 @@ export class Builder {
       const first = targets.findIndex((target) => target.source === source);
 
       if (sheet !== undefined && first !== -1) {
-        this.#kept.set(source, { file: sheet.file, ...emitted.outputs[first]!.sizes!() });
+        this.#kept.set(source, { file: sheet.file, name: source.name, ...emitted.outputs[first]!.sizes!() });
       }
     }
     // Before the report, whose write can fail once the stylesheets are written.

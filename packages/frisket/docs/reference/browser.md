@@ -93,6 +93,7 @@ export interface BuildResult {
     readonly css: string;
     readonly report: Report;
     readonly notices: readonly string[];
+    readonly sizes: readonly StylesheetSize[];
 }
 ```
 
@@ -122,23 +123,32 @@ readonly report: Report;
 
 What the build removed and why, in the shape of the report `frisket build --report` writes.
 
+#### BuildResult › sizes
+
+```ts
+readonly sizes: readonly StylesheetSize[];
+```
+
+How much of each stylesheet the trim kept, in the configuration's order. A preset has no entry.
+
 ### Config
 
 ```ts
-export interface Config extends Omit<RootConfig, "stylesheets"> {
+export interface Config extends Omit<RootConfig, "stylesheets" | "content" | "scan" | "bundle"> {
     readonly stylesheets?: readonly Source[];
+    readonly bundle?: false;
 }
 ```
 
-What `build()` takes: the root's configuration, with each stylesheet given whole, since the browser reads no file.
+What `build()` takes: the root's configuration, without what reads a file, since the browser reads none. It has no `content` or `scan`, takes each stylesheet whole, and does not bundle.
 
 #### Config › bundle
 
-Inherited from [`Config`](index.md#config--bundle).
+```ts
+readonly bundle?: false;
+```
 
-#### Config › content
-
-Inherited from [`Config`](index.md#config--content).
+`false`, as when it is left out: a bundle reads the files the stylesheets import, which the browser cannot.
 
 #### Config › dropUnreferenced
 
@@ -167,10 +177,6 @@ Inherited from [`Config`](index.md#config--presets).
 #### Config › report
 
 Inherited from [`Config`](index.md#config--report).
-
-#### Config › scan
-
-Inherited from [`Config`](index.md#config--scan).
 
 #### Config › stylesheets
 
@@ -404,6 +410,42 @@ isCopy?(text: string): boolean | Promise<boolean>;
 ```
 
 Whether `text`, a project file's, is a copy of a file it ships, which names every class it holds.
+
+### StylesheetSize
+
+```ts
+export interface StylesheetSize {
+    readonly source: string;
+    readonly before: number;
+    readonly after: number;
+}
+```
+
+The size of a stylesheet before and after the trim, in UTF-8 bytes, as the line `frisket build` prints for it measures them: as the stylesheet lays its rules out, with no path rewritten.
+
+#### StylesheetSize › after
+
+```ts
+readonly after: number;
+```
+
+The size of the rules it kept, laid out as the stylesheet lays them out.
+
+#### StylesheetSize › before
+
+```ts
+readonly before: number;
+```
+
+Its size as given.
+
+#### StylesheetSize › source
+
+```ts
+readonly source: string;
+```
+
+The stylesheet, named as the report names it.
 
 ## Type aliases
 

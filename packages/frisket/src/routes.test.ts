@@ -14,6 +14,7 @@ import { type DroppedSelector, type Report, reportOf } from "./core/report.ts";
 import { build } from "./index.ts";
 import { frisket as postcssFrisket } from "./postcss/plugin.ts";
 import { inliner } from "./postcss/test-utils.ts";
+import { keptLine } from "./savings.ts";
 import type { Config } from "./source.ts";
 import { format, parse } from "./tree.ts";
 import frisketVite from "./vite.ts";
@@ -252,7 +253,14 @@ const ROUTES = {
       ),
     );
 
-    return browserBuild({ ...rest, stylesheets: given }, { files, output: OUTPUT });
+    // No route's config bundles, which the browser refuses.
+    const { css, report, sizes } = await browserBuild(
+      { ...rest, bundle: undefined, stylesheets: given },
+      { files, output: OUTPUT },
+    );
+    const app = sizes.find(({ source }) => source === "src/app.css");
+
+    return { css, report, kept: app && keptLine({ ...app, file: path.join(project, app.source) }, project) };
   },
   async "frisket/vite"(project: string, _: string, config: Config): Promise<Output> {
     const logged: string[] = [];
@@ -310,8 +318,8 @@ type RouteName = keyof typeof ROUTES;
 
 const OTHER_ROUTES = (Object.keys(ROUTES) as RouteName[]).filter((route) => route !== "command");
 
-// The other routes that say how much of a stylesheet the trim kept. PostCSS says nothing, and `build()` returns no sizes.
-const MEASURING_ROUTES: readonly RouteName[] = ["frisket/vite"];
+// The other routes that say how much of a stylesheet the trim kept, in a line or in sizes the line is written from. PostCSS says nothing, and `build()` returns no sizes.
+const MEASURING_ROUTES: readonly RouteName[] = ["frisket/browser", "frisket/vite"];
 
 /* The command, `build()`, and `frisket/browser` start with the head that marks a
    file a build wrote; a plugin hands its CSS to a bundler and writes none. Laid
