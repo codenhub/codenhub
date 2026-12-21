@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { growth, MAX_GROWTH } from "./test-utils.ts";
-import { dropUnreferenced, kindsOf, mentionsIn } from "./unreferenced.ts";
+import { dropUnreferenced, kindsOf, MentionIndex, Mentions, mentionsIn, wordSearch } from "./unreferenced.ts";
 
 const none = new Set<string>();
 
@@ -206,5 +206,99 @@ describe("kindsOf", () => {
 describe("mentionsIn", () => {
   it("marks each custom property and each word, in lowercase", () => {
     expect([...mentionsIn("Spin var(--Brand)")].toSorted()).toEqual(["--Brand", "~--brand", "~spin", "~var"]);
+  });
+});
+
+describe("Mentions", () => {
+  // Texts where finding a word in the lowered text could differ from reading each word.
+  const texts = [
+    'Spin <div class="Fade-In" style="animation: fade-in 1s">spinner</div>',
+    "a\\.spin \\spin spin\\ x spin\\\nnext --Brand a--b",
+    "ΟΔΟΣ.spin, ΟΔΟΣ spin",
+    "İnter Kelvin \u212Aelvin café-au-lait 🙂spin spin🙂",
+    "x-spin spin_ -spin spin- spin",
+    "",
+  ];
+  const words = [
+    "spin",
+    "fade-in",
+    "fade",
+    "in",
+    "inter",
+    "i̇nter",
+    "kelvin",
+    "café-au-lait",
+    "οδος",
+    "οδοσ",
+    "next",
+    "a--b",
+    "--brand",
+    "x",
+    "spin🙂",
+    "fade in",
+    "",
+  ];
+
+  it.each(texts)("finds each word and custom property as mentionsIn marks them, in %j", (text) => {
+    const marked = mentionsIn(text);
+    const mentioned = words.filter((word) => marked.has(`~${word}`));
+
+    // Each word alone, and all together, before and after the text is read for every name.
+    for (const mentions of [new Mentions(text), new Mentions(text)]) {
+      expect(words.filter((word) => new Set(mentions.wordsOf(wordSearch([word]))).size > 0)).toEqual(mentioned);
+      expect(new Set(mentions.wordsOf(wordSearch(words)))).toEqual(new Set(mentioned));
+      expect(new MentionIndex([["a.html", mentions]]).has("--Brand")).toBe(marked.has("--Brand"));
+      expect([...mentions.names()].toSorted()).toEqual([...marked].toSorted());
+    }
+  });
+
+  it("finds words that start alike, each only whole", () => {
+    const mentions = new Mentions("spin spinner-x fade-in-up x-fade");
+    const search = wordSearch(["spin", "spinner", "spinner-x", "fade", "fade-in", "fade-in-up", "x"]);
+
+    expect(new Set(mentions.wordsOf(search))).toEqual(new Set(["spin", "spinner-x", "fade-in-up"]));
+  });
+
+  it("searches for more words than one search holds", () => {
+    const words = Array.from({ length: 600 }, (_, index) => `w${index}`);
+    const mentions = new Mentions("w0 w299 w599 w600");
+
+    expect(new Set(mentions.wordsOf(wordSearch(words)))).toEqual(new Set(["w0", "w299", "w599"]));
+  });
+
+  it("finds a word or a custom property in any of several files, but those it does not count", () => {
+    const files = [
+      ["a.html", new Mentions("<p>Spin</p>")],
+      ["b.js", new Mentions("var(--brand)")],
+      ["own.css", new Mentions(".fade{animation:fade;color:var(--own)}")],
+    ] as const;
+    const asked: string[] = [];
+    const index = new MentionIndex(files, (file) => {
+      asked.push(file);
+
+      return file !== "own.css";
+    });
+    const names = ["~spin", "~--brand", "~brand", "~fade", "--brand", "--spin", "--own"];
+
+    expect(names.filter((name) => index.has(name))).toEqual(["~spin", "~--brand", "--brand"]);
+    // Asked once for each file that holds what was asked about.
+    expect(asked.toSorted()).toEqual(["a.html", "b.js", "own.css"]);
+  });
+
+  it("answers words it was told of before as it does those it was not", () => {
+    const files = [
+      ["a.html", new Mentions("<p>Spin, then fade</p>")],
+      ["own.css", new Mentions("@keyframes pulse{}")],
+      ["b.md", new Mentions("A \\pulse")],
+    ] as const;
+    const told = new MentionIndex(files, (file) => file !== "own.css");
+    const words = ["spin", "fade", "pulse", "glow", "", "fade in"];
+
+    told.ask(words);
+
+    const untold = new MentionIndex(files, (file) => file !== "own.css");
+
+    expect(words.map((word) => told.has(`~${word}`))).toEqual(words.map((word) => untold.has(`~${word}`)));
+    expect(words.filter((word) => told.has(`~${word}`))).toEqual(["spin", "fade"]);
   });
 });

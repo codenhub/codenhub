@@ -1,7 +1,9 @@
 /* What a scan of files on disk read from each, for the next scan of the same
    files, as the command's watch builds again: a file whose stamp is the same
    shows what it showed, whatever the stylesheets came to define. It holds what
-   each file shows, never its text, and only the files the last scan read. */
+   each file shows, and only the files the last scan read; for `dropUnreferenced`,
+   that is the file's text in lower case, which takes half the memory a set of
+   its words took. */
 
 import { type Candidates, NO_CANDIDATES } from "../claims.ts";
 

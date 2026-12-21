@@ -225,11 +225,15 @@ export class Engine {
     const isDropping = (options.isDropping ?? true) && this.kinds.size > 0;
     // Where each target, in the order given, was trimmed.
     const at = new Map(order.map(({ index }, position) => [index, position]));
-    const read = options.read?.(targets.map((_, index) => outputs[at.get(index)!]!.trimmed)) ?? [];
+    const read = new Set(options.read?.(targets.map((_, index) => outputs[at.get(index)!]!.trimmed)));
+    const { names, mentioned } = this.#used().usage;
     const unreferenced = isDropping
       ? dropUnreferencedIn(
           outputs.map(({ tree }) => tree),
-          new Set([...this.#used().usage.names, ...read]),
+          {
+            has: (name) => names.has(name) || read.has(name) || mentioned?.has(name) === true,
+            ask: (words) => mentioned?.ask?.(words),
+          },
           this.keep.patterns,
           this.kinds,
         )

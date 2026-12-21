@@ -89,25 +89,25 @@ Most of what stays without the second row is Bulma's custom properties: it decla
 
 ## Time
 
-Generated projects of 200 and 2,000 pages, each of 40 elements with one to four classes, picked from 15% of the stylesheet's classes, and a script naming ten of them for every ten pages. Each command ran 12 times, alternating among the three, counting the whole process from start to exit, Node.js's own start included. The first run of each is left out, and the table gives the median and range of the other 11, in milliseconds.
+Generated projects of 200 and 2,000 pages, each of 40 elements with one to four classes, picked from 15% of the stylesheet's classes, and a script naming ten of them for every ten pages, so 220 and 2,200 files. `frisket` ran with its defaults in the folder of pages, reading every file there, and again with `--no-scan` and `-c "pages/**/*"`, the 0.7 way. PurgeCSS read the same `.html` and `.js` files, once with its defaults and once with `--font-face --keyframes --variables`, its options closest to [`dropUnreferenced`](configuration.md#dropunreferenced). Each command ran 12 times, alternating among the five, counting the whole process from start to exit, Node.js's own start included. Before each run, the script waited until every core together had been under 12% busy for two seconds in a row, and it ran again, up to six times, a run during which they were over 22% busy, the run's own share included. The first run of each is left out, and the table gives the median and range of the other 11, in milliseconds.
 
-| Project                | `frisket` 0.8     | `frisket` 0.7         | PurgeCSS 9.1.0  |
-| ---------------------- | ----------------- | --------------------- | --------------- |
-| Bootstrap, 200 pages   | 314, 306 to 328   | 414, 402 to 425       | 314, 300 to 340 |
-| Bootstrap, 2,000 pages | 778, 760 to 1,069 | 1,350, 1,280 to 1,778 | 488, 476 to 581 |
-| Bulma, 200 pages       | 373, 369 to 383   | 654, 644 to 659       | 371, 361 to 379 |
-| Bulma, 2,000 pages     | 893, 866 to 1,128 | 1,604, 1,559 to 1,979 | 557, 543 to 746 |
+| Project                | `frisket` 0.8   | 0.8, `--no-scan` | `frisket` 0.7         | PurgeCSS 9.1.0    | PurgeCSS, `-f -K -v` |
+| ---------------------- | --------------- | ---------------- | --------------------- | ----------------- | -------------------- |
+| Bootstrap, 200 pages   | 261, 254 to 266 | 267, 263 to 285  | 398, 391 to 479       | 303, 289 to 385   | 307, 294 to 425      |
+| Bootstrap, 2,000 pages | 528, 515 to 841 | 522, 506 to 731  | 1,248, 1,217 to 1,353 | 470, 454 to 1,224 | 467, 459 to 547      |
+| Bulma, 200 pages       | 324, 316 to 614 | 328, 321 to 374  | 643, 632 to 664       | 359, 348 to 875   | 372, 356 to 485      |
+| Bulma, 2,000 pages     | 617, 606 to 759 | 611, 602 to 634  | 1,556, 1,482 to 2,265 | 549, 520 to 575   | 546, 534 to 569      |
 
-On 200 pages, `frisket` 0.8 took as long as PurgeCSS, within 1%. On 2,000, PurgeCSS was the fastest, and 0.8 took 1.6 times as long. Most of that difference is [`dropUnreferenced`](configuration.md#dropunreferenced), which reads every word of every file for the names it keeps: given a config with `dropUnreferenced: false`, in a session of its own, 0.8 took 525 ms on Bootstrap's 2,000 pages and 622 on Bulma's, where PurgeCSS took 464 and 586. Against 0.7, 0.8 took 0.56 to 0.76 times as long on every project. A second session gave medians of 312, 410, and 307 ms and 780, 1,335, and 490 ms for Bootstrap, and 375, 651, and 370 ms and 885, 1,591, and 549 ms for Bulma, each within 3% of the first.
+On 200 pages, `frisket` 0.8 was the fastest, taking 0.86 to 0.91 of PurgeCSS's time. On 2,000, PurgeCSS was, and 0.8 took 1.11 to 1.12 times as long. `frisket` starts sooner, `frisket --version` taking 81 ms where `purgecss --version` takes 166, but each further file costs it more: 135 to 148 µs, where PurgeCSS takes 84 to 96, since it reads each file by its language rather than splitting it into words. Against 0.7, 0.8 took 0.40 to 0.66 times as long on every project. Reading the whole folder and reading only `content` took the same time, within 3%.
 
-The two versions of `frisket` minified their output with Lightning CSS 1.33.0, and PurgeCSS does not minify. Each wrote, for 200 pages:
+Both versions of `frisket` minified their output with Lightning CSS 1.33.0, and PurgeCSS does not minify, so its output is given as written and as Lightning CSS 1.33.0 minifies it. Each wrote, for 200 pages:
 
-| Stylesheet | Original      | `frisket` 0.8 | `frisket` 0.7 | PurgeCSS      |
-| ---------- | ------------- | ------------- | ------------- | ------------- |
-| Bootstrap  | 280,620 bytes | 27,194 bytes  | 35,407 bytes  | 45,316 bytes  |
-| Bulma      | 763,923 bytes | 68,608 bytes  | 178,597 bytes | 205,897 bytes |
+| Stylesheet | Original      | `frisket` 0.8 | `frisket` 0.7 | PurgeCSS, minified              | PurgeCSS, `-f -K -v`, minified |
+| ---------- | ------------- | ------------- | ------------- | ------------------------------- | ------------------------------ |
+| Bootstrap  | 280,620 bytes | 27,194 bytes  | 35,407 bytes  | 45,316 bytes, 36,743 minified   | 35,827 bytes, 28,011 minified  |
+| Bulma      | 763,923 bytes | 68,608 bytes  | 178,597 bytes | 205,897 bytes, 186,438 minified | 85,530 bytes, 74,135 minified  |
 
-0.8 writes less mostly through [`dropUnreferenced`](configuration.md#dropunreferenced), on by default since 0.8, which drops the custom properties, keyframes, and fonts nothing reads.
+0.8 writes less mostly through [`dropUnreferenced`](configuration.md#dropunreferenced), on by default since 0.8, which drops the custom properties, keyframes, and fonts nothing reads. PurgeCSS's three options drop them too, and its output, minified, is then 1.03 times 0.8's for Bootstrap and 1.08 times for Bulma. On 2,000 pages, 0.8's output grew by under 30 bytes.
 
 Measured on an AMD 4700S 8-Core Processor Desktop Kit with 16 GB of memory, Windows 11 Home, and Node.js 26.13.1. The figures are one machine's, and the ratios are what carries over. The scripts are under [Timing scripts](#timing-scripts).
 
@@ -120,6 +120,7 @@ A fair comparison owes the other side a section. This is PurgeCSS's:
 - **It publishes extractors.** An extractor is a function you give PurgeCSS for a file type, and it publishes extractors for HTML, Pug, JSX, and TSX. `frisket` reads the languages [Finding classes](finding-classes.md) lists, and takes a reader of your own for any other through [`languages`](configuration.md#languages), but publishes none, so a Pug project writes its own, as [A language of your own](finding-classes.md#a-language-of-your-own) shows.
 - **Its safelist does more.** PurgeCSS's `safelist` keeps any selector a pattern matches anywhere in it (`greedy`), and `blocklist` removes selectors even when they are used. `frisket`'s `keep` takes names, patterns of names, braces that expand to names, such as `.col-{1..12}`, and a name with ` *` after it, such as `.prose *`, which keeps everything inside it much as PurgeCSS's `deep` does, as [Configuration](configuration.md#keep) describes. It leaves out the other two on purpose: a pattern over the whole selector keeps rules whose other names no file shows, and a blocklist removes rules a page uses.
 - **It checks attribute values.** PurgeCSS drops `[type=submit]` when no file writes `submit`; `frisket` keeps it whenever a `type` attribute appears, on purpose, since a script can change the value.
+- **It is faster on large projects.** On the 2,000 pages of [Time](#time), PurgeCSS took 0.89 of `frisket`'s time, since each file costs it less to read; on 200, `frisket` was the faster.
 - **It runs on older Node.js.** PurgeCSS 9.1.0 runs on Node.js 22 from 22.12 on, while `frisket` needs Node.js 24 or newer.
 - **It is established.** PurgeCSS has been published since 2017 and is at its ninth major version; `frisket` is below 1.0, and its options can still change between minor versions.
 
@@ -127,7 +128,7 @@ A fair comparison owes the other side a section. This is PurgeCSS's:
 
 UnCSS and DropCSS read the built pages to decide which rules stay. `frisket` trims from source files, then [`frisket check`](why-and-check.md#frisket-check) can test the removed selectors against the HTML your build wrote.
 
-- **UnCSS** loads each page in jsdom and runs its scripts before it looks at the stylesheet, so it sees classes a script adds while the page loads, which neither PurgeCSS nor `frisket` can. Its own documentation notes that it cannot see what a script adds on a click, so a dropdown's `.show` still needs its `ignore` list. It needs the built pages or their URLs, so it runs after a build rather than inside one. Its latest release, 0.17.3, is from February 2020.
+- **UnCSS** loads each page in jsdom and runs its scripts before it looks at the stylesheet, so it sees classes a script adds while the page loads, which neither PurgeCSS nor `frisket` can. Its own documentation notes that it cannot see what a script adds on a click, so a dropdown's `.show` still needs its `ignore` list. It needs the built pages or their URLs, so it runs after a build rather than inside one. Its latest release, 0.17.3, is from February 2020. Given the 200 pages of [Time](#time) and the stylesheet's text, in one run each, it took 22.3 seconds for Bootstrap and 41.5 for Bulma, about 85 and 130 times as long as `frisket`, and wrote 35,943 and 170,691 bytes once minified. Those pages load no script, so UnCSS kept none of the classes only the scripts beside them name, and its sizes are not the others' like for like.
 - **prunecss** is a newer trimmer written in Rust and run as a command. It reads files as lists of words, as PurgeCSS does, and takes PurgeCSS's options. It is below 1.0 and was not measured here.
 - **DropCSS** takes HTML and CSS as strings and matches selectors against the HTML. Like `frisket check`, it runs no scripts.
 - **Lightning CSS** parses, transforms, minifies, and bundles CSS, as [its documentation](https://lightningcss.dev/docs.html) says, and does not look for unused rules. Its `unusedSymbols` option removes the class names, ids, `@keyframes`, and custom properties you list, [when you know they are unused](https://lightningcss.dev/minification.html). Finding those names is the part `frisket` does, and the command hands its output to Lightning CSS to minify when the project has installed it.
@@ -430,28 +431,73 @@ for (let page = 0; page < pages; page++) {
 }
 ```
 
-`time.mjs` runs the three tools on it:
+`time.mjs` runs the five commands on it, each on a quiet machine:
 
 ```js
 // time.mjs: node time.mjs <runs> <stylesheet> <folder>
 import { spawnSync } from "node:child_process";
-import { mkdirSync, statSync } from "node:fs";
+import { mkdirSync, rmSync, statSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const [runs, sheet, folder] = [Number(process.argv[2]), process.argv[3], process.argv[4]];
+const cli = path.resolve("node_modules/frisket/dist/cli.js");
+// PurgeCSS reads --css as a pattern, so the stylesheet is given relative, with forward slashes.
+const purgecss = ["node_modules/purgecss/bin/purgecss.js", "--css", sheet, "--content", `${folder}/**/*.html`, `${folder}/**/*.js`];
+// Each command: the folder it runs in, and its arguments.
 const commands = {
-  "frisket 0.8": ["node_modules/frisket/dist/cli.js", "build", sheet, "--no-scan", "-c", `${folder}/**/*`, "-o", "out/frisket-0.8.css"],
-  "frisket 0.7": ["f07/node_modules/frisket/dist/cli.js", "build", sheet, "-c", `${folder}/**/*`, "-o", "out/frisket-0.7.css"],
-  PurgeCSS: ["node_modules/purgecss/bin/purgecss.js", "--css", sheet, "--content", `${folder}/**/*.html`, `${folder}/**/*.js`, "--output", "out/purgecss.css"],
+  "frisket 0.8": [folder, [cli, "build", path.resolve(sheet), "-o", path.resolve("out/frisket-0.8.css")]],
+  "0.8, --no-scan": [".", [cli, "build", sheet, "--no-scan", "-c", `${folder}/**/*`, "-o", "out/frisket-no-scan.css"]],
+  "frisket 0.7": [".", ["f07/node_modules/frisket/dist/cli.js", "build", sheet, "-c", `${folder}/**/*`, "-o", "out/frisket-0.7.css"]],
+  PurgeCSS: [".", [...purgecss, "--output", "out/purgecss.css"]],
+  "PurgeCSS, -f -K -v": [".", [...purgecss, "-f", "-K", "-v", "--output", "out/purgecss-fkv/"]],
+};
+const sample = () => os.cpus().map((cpu) => cpu.times);
+// The share of all cores that was busy between two samples, in percent.
+const busy = (before, after) => {
+  let idle = 0;
+  let total = 0;
+
+  before.forEach((times, core) => {
+    for (const key of Object.keys(times)) {
+      const spent = after[core][key] - times[key];
+
+      total += spent;
+      if (key === "idle") idle += spent;
+    }
+  });
+
+  return 100 * (1 - idle / total);
+};
+// Waits until the cores have been under 12% busy for two seconds in a row.
+const quiet = async () => {
+  for (let streak = 0; streak < 2;) {
+    const before = sample();
+
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    streak = busy(before, sample()) < 12 ? streak + 1 : 0;
+  }
 };
 const times = Object.fromEntries(Object.keys(commands).map((name) => [name, []]));
 
-mkdirSync("out", { recursive: true });
+rmSync("out", { recursive: true, force: true });
+mkdirSync("out/purgecss-fkv", { recursive: true });
 for (let run = 0; run < runs; run++) {
-  for (const [name, args] of Object.entries(commands)) {
-    const start = process.hrtime.bigint();
+  for (const [name, [cwd, args]] of Object.entries(commands)) {
+    // A run during which the cores were over 22% busy, its own share included, runs again, up to six times.
+    for (let attempt = 1; ; attempt++) {
+      await quiet();
+      const before = sample();
+      const start = process.hrtime.bigint();
 
-    if (spawnSync("node", args).status !== 0) throw new Error(`${name} failed`);
-    times[name].push(Number(process.hrtime.bigint() - start) / 1e6);
+      if (spawnSync("node", args, { cwd }).status !== 0) throw new Error(`${name} failed`);
+      const ms = Number(process.hrtime.bigint() - start) / 1e6;
+
+      if (busy(before, sample()) < 22 || attempt === 6) {
+        times[name].push(ms);
+        break;
+      }
+    }
   }
 }
 // The first run of each warms the disk cache, so it is left out.
@@ -460,7 +506,9 @@ for (const [name, list] of Object.entries(times)) {
 
   console.log(`${name}: median ${warm[Math.floor(warm.length / 2)].toFixed(0)} ms, ${warm[0].toFixed(0)} to ${warm.at(-1).toFixed(0)}`);
 }
-for (const file of ["frisket-0.8", "frisket-0.7", "purgecss"]) console.log(`${file}.css: ${statSync(`out/${file}.css`).size} bytes`);
+for (const file of ["frisket-0.8.css", "frisket-no-scan.css", "frisket-0.7.css", "purgecss.css", `purgecss-fkv/${path.basename(sheet)}`]) {
+  console.log(`${file}: ${statSync(`out/${file}`).size} bytes`);
+}
 ```
 
 ```sh
@@ -469,6 +517,25 @@ node time.mjs 12 node_modules/bootstrap/dist/css/bootstrap.css pages/bootstrap-2
 ```
 
 Run the same pair with `2000` pages, and with `node_modules/bulma/css/bulma.css`, for the other rows.
+
+The minified sizes of PurgeCSS's output are the length of the code Lightning CSS's `transform` returns with `minify: true`. UnCSS 0.17.3, installed with `npm install -D uncss@0.17.3`, ran through `uncss.cjs`, timed as one whole process; it is given the stylesheet's text, since a `file://` path to it failed on Windows:
+
+```js
+// uncss.cjs: node uncss.cjs <stylesheet> <folder> <output>
+const { readdirSync, readFileSync, writeFileSync } = require("node:fs");
+const path = require("node:path");
+const uncss = require("uncss");
+
+const [sheet, folder, output] = process.argv.slice(2);
+const pages = readdirSync(folder)
+  .filter((file) => file.endsWith(".html"))
+  .map((file) => path.join(folder, file));
+
+uncss(pages, { raw: readFileSync(sheet, "utf8"), timeout: 0 }, (error, css) => {
+  if (error) throw error;
+  writeFileSync(output, css);
+});
+```
 
 ## Next
 

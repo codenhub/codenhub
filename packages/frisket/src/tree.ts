@@ -168,7 +168,10 @@ export class Resolved {
    */
   get text(): string {
     if (resolvedLength(this.complex, this.context) > MAX_PRINTED_LENGTH) {
-      throw new Error(TOO_LONG);
+      // Formatted only here: formatting a number loads the locale data, which took 20 ms of every start.
+      throw new Error(
+        `a nested selector, with its parents written in, passes ${MAX_PRINTED_LENGTH.toLocaleString("en-US")} characters, too long to write out`,
+      );
     }
 
     return resolvedText(this.complex, this.context);
@@ -177,8 +180,6 @@ export class Resolved {
 
 /** How many characters a nested selector may hold with its parents written in, for `why`, `check`, and the report to write it. */
 export const MAX_PRINTED_LENGTH = 1_000_000;
-
-const TOO_LONG = `a nested selector, with its parents written in, passes ${MAX_PRINTED_LENGTH.toLocaleString("en-US")} characters, too long to write out`;
 
 // How long `resolvedText` would be, counted without writing it.
 function resolvedLength(complex: Complex, context: Context | undefined): number {

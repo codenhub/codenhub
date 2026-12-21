@@ -51,6 +51,187 @@ export function mentionsIn(text: string, names = new Set<string>()): Set<string>
   return names;
 }
 
+/** What `dropUnreferenced` asks a project's names: whether something mentions a custom property, or a word. */
+export interface Mentioned {
+  /** Whether `name`, marked as {@link mentionsIn} marks it, is mentioned. */
+  has(name: string): boolean;
+  /** Told the words, in lower case, `has` will be asked about, as `~word`, before it is, so it can look for them together. */
+  ask?(words: Iterable<string>): void;
+}
+
+/* Whether a code unit is one `WORD` takes without a backslash, as `[\w-]`
+   or any non-ASCII unit, given text in lower case. */
+function isWordUnit(unit: number): boolean {
+  return (unit >= 97 && unit <= 122) || (unit >= 48 && unit <= 57) || unit === 45 || unit === 95 || unit > 127;
+}
+
+// The units `isWordUnit` takes, in a character class.
+const WORD_UNITS = String.raw`a-z0-9_\-\u0080-\uffff`;
+// How many words one search holds, far below the size a regular expression may compile to.
+const WORDS_IN_A_SEARCH = 256;
+
+/**
+ * A search for several words at once, each in lower case, made once and run on each file.
+ * One regular expression of them all passes a file's text about as fast as a search for one,
+ * so a stylesheet of many keyframes names is not a pass over every file for each.
+ */
+export interface WordSearch {
+  readonly words: ReadonlySet<string>;
+  // In plain text, a word is a longest run of the units `WORD` takes, so the others are never found.
+  readonly patterns: readonly RegExp[];
+}
+
+export function wordSearch(words: Iterable<string>): WordSearch {
+  const all = new Set(words);
+  const plain = [...all].filter((word) => word !== "" && [...word].every((char) => isWordUnit(char.charCodeAt(0))));
+  const patterns: RegExp[] = [];
+
+  for (let start = 0; start < plain.length; start += WORDS_IN_A_SEARCH) {
+    // Every unit of these words is a letter, a digit, `_`, `-`, or past ASCII, none of them special.
+    const alternatives = plain.slice(start, start + WORDS_IN_A_SEARCH).join("|");
+
+    patterns.push(new RegExp(`(?<![${WORD_UNITS}])(?:${alternatives})(?![${WORD_UNITS}])`, "g"));
+  }
+
+  return { words: all, patterns };
+}
+
+/**
+ * What one file mentions, as {@link mentionsIn} marks it, kept as the file's text in lower case
+ * and read for a word only when `dropUnreferenced` asks about it. A stylesheet defines a handful
+ * of keyframes names and font families, so asking the text for each is cheaper than making a
+ * string of each of a file's words, which most builds never ask about. What it holds depends on
+ * the text alone, so a scan's record of a file holds whatever the stylesheets come to define.
+ */
+export class Mentions {
+  /** The custom properties the text mentions. */
+  readonly properties: ReadonlySet<string>;
+  // The text in lower case, or as written when lowering it whole could differ from lowering each word.
+  readonly #text: string;
+  readonly #isLowered: boolean;
+  // Whether a word is found in `#text` by the units around it: lowered, and with no backslash to escape one.
+  readonly #isPlain: boolean;
+  #names: ReadonlySet<string> | undefined;
+
+  constructor(text: string) {
+    this.properties = new Set(text.includes("--") ? text.match(PROPERTY) : []);
+    /* Lowering the whole text lowers each word as lowering it alone does, but
+       for a capital sigma, which lowers by what stands after the word. */
+    this.#isLowered = !text.includes("\u03a3");
+    this.#text = this.#isLowered ? text.toLowerCase() : text;
+    this.#isPlain = this.#isLowered && !text.includes("\\");
+  }
+
+  /** Every name the text mentions, as {@link mentionsIn} gives them. */
+  names(): ReadonlySet<string> {
+    if (this.#names === undefined) {
+      if (this.#isLowered) {
+        const names = new Set(this.properties);
+
+        for (const word of this.#text.match(WORD) ?? []) {
+          names.add(`~${word}`);
+        }
+        this.#names = names;
+      } else {
+        this.#names = mentionsIn(this.#text);
+      }
+    }
+
+    return this.#names;
+  }
+
+  /** The words of `search` the text mentions as one of its words, each as often as it does. */
+  wordsOf(search: WordSearch): string[] {
+    if (!this.#isPlain || this.#names !== undefined) {
+      const names = this.names();
+
+      return [...search.words].filter((word) => names.has(`~${word}`));
+    }
+
+    return search.patterns.flatMap((pattern) => this.#text.match(pattern) ?? []);
+  }
+}
+
+/** What several files mention together, each asked only about what `dropUnreferenced` asks. */
+export class MentionIndex implements Mentioned {
+  readonly #files: readonly (readonly [file: string, mentions: Mentions])[];
+  readonly #isCounted: (file: string) => boolean;
+  readonly #counted = new Map<string, boolean>();
+  readonly #words = new Map<string, boolean>();
+  #properties: Set<string> | undefined;
+
+  /** `isCounted` tells whether a file's mentions count, asked only of a file that holds one asked about. */
+  constructor(
+    files: readonly (readonly [file: string, mentions: Mentions])[],
+    isCounted: (file: string) => boolean = () => true,
+  ) {
+    this.#files = files;
+    this.#isCounted = isCounted;
+  }
+
+  #counts(file: string): boolean {
+    let isCounted = this.#counted.get(file);
+
+    if (isCounted === undefined) {
+      isCounted = this.#isCounted(file);
+      this.#counted.set(file, isCounted);
+    }
+
+    return isCounted;
+  }
+
+  /* Looks for every word not yet looked for in each file in turn, and stops
+     looking for one once a file that counts mentions it, so a common word is
+     found in the first files and a word nothing mentions costs one pass. */
+  ask(words: Iterable<string>): void {
+    const pending = new Set([...words].filter((word) => !this.#words.has(word)));
+    let search = wordSearch(pending);
+
+    for (const [file, mentions] of this.#files) {
+      if (pending.size === 0) {
+        break;
+      }
+
+      const found = mentions.wordsOf(search);
+
+      if (found.length > 0 && this.#counts(file)) {
+        for (const word of found) {
+          this.#words.set(word, true);
+          pending.delete(word);
+        }
+        search = wordSearch(pending);
+      }
+    }
+    for (const word of pending) {
+      this.#words.set(word, false);
+    }
+  }
+
+  has(name: string): boolean {
+    if (name.startsWith("~")) {
+      const word = name.slice(1);
+
+      if (!this.#words.has(word)) {
+        this.ask([word]);
+      }
+
+      return this.#words.get(word)!;
+    }
+    if (this.#properties === undefined) {
+      this.#properties = new Set();
+      for (const [file, mentions] of this.#files) {
+        if (mentions.properties.size > 0 && this.#counts(file)) {
+          for (const property of mentions.properties) {
+            this.#properties.add(property);
+          }
+        }
+      }
+    }
+
+    return this.#properties.has(name);
+  }
+}
+
 // One declaration: the custom property it declares, if any, and its value.
 interface Declaration {
   readonly property: string | undefined;
@@ -74,7 +255,7 @@ interface Found {
  */
 export function dropUnreferenced(
   sheets: readonly string[],
-  names: ReadonlySet<string>,
+  names: Mentioned,
   patterns: readonly RegExp[],
   kinds: ReadonlySet<UnreferencedKind> = new Set(UNREFERENCED_KINDS),
 ): { sheets: string[]; dropped: Dropped[] } {
@@ -91,7 +272,7 @@ export function dropUnreferenced(
 /** {@link dropUnreferenced} of stylesheets read into trees, each given back as it was when nothing is dropped. */
 export function dropUnreferencedIn(
   trees: readonly (readonly Node[])[],
-  names: ReadonlySet<string>,
+  names: Mentioned,
   patterns: readonly RegExp[],
   kinds: ReadonlySet<UnreferencedKind> = new Set(UNREFERENCED_KINDS),
 ): { trees: (readonly Node[])[]; dropped: Dropped[] } {
@@ -100,6 +281,10 @@ export function dropUnreferencedIn(
   for (const tree of trees) {
     collect(tree, found);
   }
+  names.ask?.([
+    ...(kinds.has("keyframes") ? [...found.keyframes].map((name) => name.toLowerCase()) : []),
+    ...(kinds.has("font-face") ? [...found.fonts].flatMap((family) => family.toLowerCase().match(WORD) ?? []) : []),
+  ]);
 
   const kept = keptOf(found, names, patterns, kinds);
   const dropped: Dropped[] = [
@@ -124,7 +309,7 @@ interface Kept {
 // What stays, grown from what the files mention until no kept declaration reads anything more.
 function keptOf(
   found: Found,
-  names: ReadonlySet<string>,
+  names: Mentioned,
   patterns: readonly RegExp[],
   kinds: ReadonlySet<UnreferencedKind>,
 ): Kept {
