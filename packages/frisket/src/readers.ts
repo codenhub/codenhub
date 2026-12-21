@@ -18,6 +18,12 @@ export interface Reading {
    * which no file writes whole.
    */
   readonly prefixes: Set<string>;
+  /**
+   * Each component the file renders, as `Link` in `<Link href="/">`, whose elements and attributes
+   * no file of the project shows, since its markup is a package's or another file's. A built-in that
+   * renders nothing of its own, as `<Fragment>`, is none.
+   */
+  readonly components: Set<string>;
 }
 
 /* The start of a class name text ends with, where code adds the rest: a
@@ -60,6 +66,16 @@ const IMPLIED_BY = new Map([
   ["th", ["tr", "tbody"]],
   ["col", ["colgroup"]],
 ]);
+
+/* The components React, Vue, and Astro give that render no element or
+   attribute of their own, only their children. Any other capitalised tag
+   counts as a component, `<Transition>` too, which Headless UI renders as a
+   `<div>`, and names a project may give its own components, as `<Show>`. */
+const RENDERS_NOTHING = new Set(
+  "Fragment React.Fragment StrictMode React.StrictMode Suspense React.Suspense Profiler React.Profiler KeepAlive Teleport".split(
+    " ",
+  ),
+);
 
 // Attributes whose value holds classes, and of those, the ones whose value is an expression.
 const CLASS_ATTRIBUTE = /^(?:class|className|class:list|(?:[:@\w-]*:)?class|\[ngClass\]|\[className\])$/i;
@@ -596,6 +612,7 @@ export async function readWith(languages: LanguageTable, file: string, text: str
     ids: new Set(ids),
     attributes: new Set(attributes),
     prefixes: new Set(),
+    components: new Set(),
   };
 }
 
@@ -626,8 +643,8 @@ function readAs(language: Language | undefined, text: string): Reading {
 }
 
 // A reading of nothing yet, noting prefixes in `prefixes`.
-function emptyReading(prefixes = new Set<string>()): Reading {
-  return { classText: [], elements: new Set(), ids: new Set(), attributes: new Set(), prefixes };
+function emptyReading(prefixes = new Set<string>(), components = new Set<string>()): Reading {
+  return { classText: [], elements: new Set(), ids: new Set(), attributes: new Set(), prefixes, components };
 }
 
 // A script a reader asks to have read into `reading` before it goes on.
@@ -857,7 +874,11 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
   const name = text.slice(nameStart, nameEnd);
   const element = name.toLowerCase();
 
-  if (!component) {
+  if (component) {
+    if (!isClosing && !RENDERS_NOTHING.has(name)) {
+      reading.components.add(name);
+    }
+  } else {
     reading.elements.add(element);
 
     const implied = IMPLIED_BY.get(element);
@@ -1332,7 +1353,7 @@ function* readJsx(text: string, start: number, reading: Reading, pass: JsxPass):
       i++;
     }
     if (depth === 0) {
-      const children = emptyReading(reading.prefixes);
+      const children = emptyReading(reading.prefixes, reading.components);
 
       for (const [at, end] of parts) {
         if (text[at] === "{") {

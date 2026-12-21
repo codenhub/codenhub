@@ -501,6 +501,58 @@ describe("class names built at runtime", () => {
   });
 });
 
+describe("components a file renders", () => {
+  const components = (file: string, text: string) => [...readByLanguage(file, text).components];
+
+  it.each([
+    [
+      "Next.js's Link in JSX",
+      "app.tsx",
+      `export default () => <Link href="/"><Image src="/a.png" /></Link>;`,
+      ["Link", "Image"],
+    ],
+    ["a component inside a JSX expression", "app.jsx", "const a = open && <ChevronDown size={16} />;", ["ChevronDown"]],
+    [
+      "a component under a namespace",
+      "app.tsx",
+      "<Dialog.Trigger asChild><button /></Dialog.Trigger>",
+      ["Dialog.Trigger"],
+    ],
+    ["a provider", "layout.tsx", `<ThemeProvider attribute="class">{children}</ThemeProvider>`, ["ThemeProvider"]],
+    ["Vue Router's link", "a.vue", `<template><RouterLink to="/">Home</RouterLink></template>`, ["RouterLink"]],
+    ["a Svelte component", "a.svelte", "<Icon name={name} />", ["Icon"]],
+    ["an Astro component", "a.astro", "---\nimport Card from './Card.astro';\n---\n<Card />", ["Card"]],
+    ["an MDX component", "a.mdx", "# Title\n\n<Chart />\n", ["Chart"]],
+    [
+      "a component a framework renders nothing for beside one it does",
+      "a.tsx",
+      "<Suspense><Nav /></Suspense>",
+      ["Nav"],
+    ],
+  ])("finds %s", (_, file, text, expected) => {
+    expect(components(file, text)).toEqual(expected);
+  });
+
+  it.each([
+    ["plain elements", "app.tsx", `<a href="/"><svg /></a>`],
+    ["a fragment", "app.tsx", "<><Fragment key={1}><React.Fragment>a</React.Fragment></Fragment></>"],
+    [
+      "React's wrappers that render nothing",
+      "main.tsx",
+      "<StrictMode><Suspense fallback={null}><Profiler id='a' /></Suspense></StrictMode>",
+    ],
+    [
+      "Vue's built-ins that render nothing",
+      "a.vue",
+      "<template><KeepAlive><Teleport to='body' /></KeepAlive></template>",
+    ],
+    ["a capitalised tag in HTML, which is an element", "page.html", "<DIV>Hi</DIV>"],
+    ["a capitalised word in script outside a tag", "app.ts", `const a = "Link"; type B = Array<Link>;`],
+  ])("finds none in %s", (_, file, text) => {
+    expect(components(file, text)).toEqual([]);
+  });
+});
+
 describe("markdown", () => {
   it("shows every element Markdown can render, and nothing for prose", () => {
     const read = shown("post.md", `# Title\n\nA surface and a switch.\n`);
