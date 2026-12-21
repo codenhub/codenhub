@@ -3661,17 +3661,17 @@ Nine small projects, each written the way one stack writes classes, with the HTM
 | React Transition Group's `<CSSTransition classNames>`                      | 0 of 5 lost, 279 bytes      | 4 of 5 lost, 37 bytes       |
 | A table written without `<tbody>`                                          | 0 of 4 lost, 156 bytes      | 3 of 4 lost, 31 bytes       |
 | Headless UI's `<Transition enterFrom>` in React                            | 0 of 11 lost, 406 bytes     | 0 of 11 lost, 405 bytes     |
-| Alpine's `x-transition` and `:class`                                       | 0 of 12 lost, 477 bytes     | 0 of 12 lost, 476 bytes     |
+| Alpine's `x-transition` and `:class`                                       | 0 of 13 lost, 477 bytes     | 0 of 13 lost, 476 bytes     |
 | Livewire's `wire:loading.class` and Blade's `@class`                       | 0 of 6 lost, 194 bytes      | 0 of 6 lost, 193 bytes      |
 | `clsx` with shorthand keys, in React                                       | 0 of 7 lost, 243 bytes      | 0 of 7 lost, 242 bytes      |
-| Bootstrap 5.3.9 and its script, with the `keep` list of the Bootstrap page | 0 of 137 lost, 30,976 bytes | 0 of 137 lost, 31,746 bytes |
-| Bulma 1.0.4 and the script of its documentation                            | 0 of 76 lost, 142,869 bytes | 0 of 76 lost, 142,871 bytes |
+| Bootstrap 5.3.9 and its script, with the `keep` list of the Bootstrap page | 0 of 137 lost, 24,832 bytes | 0 of 137 lost, 31,746 bytes |
+| Bulma 1.0.4 and the script of its documentation                            | 0 of 76 lost, 21,008 bytes  | 0 of 76 lost, 142,871 bytes |
 
 - **Vue's named transitions.** `<Transition name="fade">` makes Vue add `fade-enter-active`, `fade-leave-to`, and four more while an element enters or leaves, and `v-enter-active` and the rest with no name. No file writes those names, so PurgeCSS drops the rules, and the element appears and vanishes at once. `frisket` reads the name and keeps them. Both keep the classes written in `enter-active-class` and its siblings.
 - **React Transition Group.** `<CSSTransition classNames="alert">` adds `alert-enter`, `alert-enter-active`, `alert-exit`, and `alert-exit-active`; PurgeCSS keeps only `.alert`.
 - **A table without `<tbody>`.** The browser adds `<tbody>` around rows written straight in a `<table>`, and `<colgroup>` around a `<col>`, so `tbody tr:nth-child(odd)` stripes them. PurgeCSS finds no `tbody` in the file and drops the rule.
 
-Where neither loses anything, the sizes differ by a byte or two. Where PurgeCSS is smaller, it is smaller by the rules the pages needed. The Bootstrap case caught us too: it found one name missing from the Bootstrap page's list, `h3`, which the popover's header is; the page now lists it.
+Where neither loses anything, the sizes differ by a byte or two, but for Bootstrap and Bulma: there `frisket` also drops the custom properties, keyframes, and fonts no rule that stays reads, as [`dropUnreferenced`](docs/configuration.md#dropunreferenced) does by default, which PurgeCSS keeps unless its `variables`, `keyframes`, and `fontFace` options are on. Where PurgeCSS is smaller, it is smaller by the rules the pages needed. The Bootstrap case caught us too: it found one name missing from the Bootstrap page's list, `h3`, which the popover's header is; the page now lists it.
 
 The projects are in [`fixtures/breakage`](https://github.com/codenhub/codenhub/tree/main/packages/frisket/fixtures/breakage), and every change to `frisket` runs them as tests that fail when it loses a needed rule. `node src/breakage/compare.ts`, run in `packages/frisket` of the repository, prints this table.
 
