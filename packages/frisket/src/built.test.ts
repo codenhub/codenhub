@@ -93,6 +93,19 @@ describe("builtNotices", () => {
     ]);
   });
 
+  it("suggests first, among starts that overlap, the classes whose rest after its own start a file writes", () => {
+    const [notice] = notices(
+      ".d-none{a:b}.d-block{a:b}.d-md-none{a:b}.d-md-flex{a:b}",
+      { "a.js": ["d-"], "b.js": ["d-md-"] },
+      [],
+      undefined,
+      // `"d-md-" + size` with `size = "none"`, which is not `d-none`.
+      { "b.js": ["none"] },
+    );
+
+    expect(notice).toContain('add them to keep, as ".d-{md-none,block,md-flex,none}"');
+  });
+
   it("writes each name as keep reads it, escaping the characters keep reserves", () => {
     const entryOf = (notice: string) => JSON.parse(/as (".*")\.$/.exec(notice)![1]!) as string;
 

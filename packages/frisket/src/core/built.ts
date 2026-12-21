@@ -85,21 +85,20 @@ export function builtNotices(
   /* One notice for starts that overlap, as "d-" and "d-md-", under the
      shortest, whose classes hold the others': a start sorts before each that
      begins with it. */
-  const groups = new Map<string, Map<string, ReadonlySet<string>>>();
+  const groups = new Map<string, string[]>();
 
   for (const prefix of [...built.keys()].toSorted()) {
     const shorter = [...groups.keys()].find((each) => prefix.startsWith(each));
 
     if (shorter === undefined) {
-      groups.set(prefix, new Map(built.get(prefix)));
+      groups.set(prefix, [prefix]);
     } else {
-      for (const [file, words] of built.get(prefix)!) {
-        groups.get(shorter)!.set(file, words);
-      }
+      groups.get(shorter)!.push(prefix);
     }
   }
 
-  for (const [prefix, files] of groups) {
+  for (const [prefix, starts] of groups) {
+    const files = new Set(starts.flatMap((start) => [...built.get(start)!.keys()]));
     const dropped = new Set<string>();
 
     for (const source of sources) {
@@ -119,7 +118,7 @@ export function builtNotices(
     }
     if (dropped.size > 0) {
       notices.push(
-        noticeOf(prefix, ranked([...dropped], prefix, files), [...files.keys()], (file) => paths.relative(cwd, file)),
+        noticeOf(prefix, ranked([...dropped], starts, built), [...files], (file) => paths.relative(cwd, file)),
       );
     }
   }
@@ -129,10 +128,19 @@ export function builtNotices(
 
 /* `dropped` in the order a notice suggests them: first each whose rest a file
    that builds the start writes, as `secondary` beside `"btn-" + variant`, the
-   class the code most likely builds, then the others, each part by name. */
-function ranked(dropped: readonly string[], prefix: string, files: ReadonlyMap<string, ReadonlySet<string>>): string[] {
+   class the code most likely builds, then the others, each part by name. Of
+   starts that overlap, each file's own counts, so `"d-md-" + size` with
+   `size = "none"` suggests `d-md-none`, not `d-none`. */
+function ranked(
+  dropped: readonly string[],
+  starts: readonly string[],
+  built: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>,
+): string[] {
   const isWritten = (name: string): boolean =>
-    [...files.values()].some((words) => words.has(name.slice(prefix.length)));
+    starts.some(
+      (start) =>
+        name.startsWith(start) && [...built.get(start)!.values()].some((words) => words.has(name.slice(start.length))),
+    );
   const sorted = dropped.toSorted();
 
   return [...sorted.filter(isWritten), ...sorted.filter((name) => !isWritten(name))];
