@@ -76,9 +76,6 @@ export interface CliIo {
 }
 
 const BIN = "frisket";
-/* What `chs build` of `@codenhub/styles` wrote, before this command took its
-   place: the package's head, after Tailwind's banner. */
-const CHS_HEAD = /^\s*(?:\/\*! tailwindcss [^*]*\*\/\s*)?\/\*! @codenhub\/styles\b/;
 
 const USAGE = `Usage: ${BIN} build [<stylesheet.css> ...] [--content <glob> ...] [--output <file>] [options]
        ${BIN} why <query> [<stylesheet.css> ...] [--content <glob> ...] [options]
@@ -1604,11 +1601,11 @@ function describeWriteError(error: unknown): string {
 
 /* The output is replaced whole, so a file this command did not write is
    refused rather than lost: a template named as the output by mistake, or a
-   stylesheet written by hand. A file that starts with this command's head, or
-   with the head `chs build` of `@codenhub/styles` wrote before it, is replaced;
-   another banner or a layer order does not tell a stylesheet written by hand
-   from a built one. A file of no bytes, or of whitespace alone, holds nothing
-   to lose and is replaced too. What is not a file, after any link, is refused:
+   stylesheet written by hand. A file that starts with this command's head is
+   replaced; another tool's banner or a layer order does not tell a stylesheet
+   written by hand from a built one. A file of no bytes, or of whitespace
+   alone, holds nothing to lose and is replaced too. What is not a file, after
+   any link, is refused:
    renaming over a pipe, or as root over a device such as `/dev/null`, would
    replace it with the stylesheet. A file that cannot be read is refused: a
    directory can let a file be renamed over that it does not let be read. */
@@ -1663,7 +1660,7 @@ async function assertReplaceable(
   if (head.trim() === "" && Buffer.byteLength(head) === size) {
     return;
   }
-  if (!OWN_HEAD.test(head) && !CHS_HEAD.test(head)) {
+  if (!OWN_HEAD.test(head)) {
     throw new Error(`--output ${given} holds something this command did not write; move it or name another file.`);
   }
 }

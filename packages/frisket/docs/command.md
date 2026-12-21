@@ -254,10 +254,9 @@ The command does not write the link into your pages itself. It cannot know the t
 Every build tool is eventually handed the wrong output path. The output is replaced whole, so the command replaces only a file that holds nothing to lose:
 
 - a file it wrote, starting with `/*! frisket */`;
-- a file `chs build` of `@codenhub/styles` wrote, starting with that package's own head comment, so a project moving from `chs` keeps its output path;
 - an empty file, or one of whitespace alone.
 
-Anything else is refused with `--output static/app.css holds something this command did not write; move it or name another file.` That protects a template or a hand-written stylesheet named as the output by mistake. The old output of `chi build` from `@codenhub/icons` carries no head comment, so it is refused too: delete or move it once, and `frisket build` owns the path from then on.
+Anything else is refused with `--output static/app.css holds something this command did not write; move it or name another file.` That protects a template or a hand-written stylesheet named as the output by mistake. Another tool's build is refused too, as the old output of `chs build` from `@codenhub/styles` or `chi build` from `@codenhub/icons`: delete or move it once, and `frisket build` owns the path from then on.
 
 A folder, a pipe, a socket, or a device at the output path is refused as well, and so is an output that is also one of the `--content` files.
 

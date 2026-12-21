@@ -4672,6 +4672,11 @@ export default {
     ["another banner", "/*! normalize.css v8.0.1 | MIT License */\nhtml { line-height: 1.15; }\n"],
     ["a rule before the head", ".mine { color: red; }\n/*! frisket */\n"],
     ["whitespace past the bytes it reads", `${" ".repeat(2048)}.mine { color: red; }`],
+    // Another tool's build, as the retired `chs build` of `@codenhub/styles` wrote, which frisket did not write either.
+    [
+      "another tool's head",
+      "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n/*! @codenhub/styles | Apache-2.0 */\n.btn{}",
+    ],
   ])("refuses to replace a file that starts with %s, and leaves it", async (_, css) => {
     await writeFile(path.join(project, "app.css"), css);
 
@@ -4954,11 +4959,6 @@ describe("a list of configs", () => {
 describe("replacing an output", () => {
   it.each([
     ["it wrote", "/*! frisket */\n@layer theme{}"],
-    [
-      "chs wrote",
-      "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n/*! @codenhub/styles | Apache-2.0 */\n.btn{}",
-    ],
-    ["chs wrote without Tailwind's banner", "/*! @codenhub/styles | Apache-2.0 */\n.btn{}"],
     ["of no bytes", ""],
     ["of whitespace alone", "﻿\r\n  \n"],
   ])("replaces a file %s", async (_, css) => {

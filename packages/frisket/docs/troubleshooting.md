@@ -241,7 +241,7 @@ A class inside `@compose` takes the variants your sources list in their `variant
 
 ## The command will not write the output
 
-`holds something this command did not write` means the file at `--output` does not start with the head `frisket build` or `chs build` writes, and is not empty. The command will not replace a file it cannot tell is a build, so a mistyped path never wipes a template. If it is an old build, such as `chi build`'s output, which has no head, delete or move it once.
+`holds something this command did not write` means the file at `--output` does not start with the head `frisket build` writes, and is not empty. The command will not replace a file it cannot tell is its own build, so a mistyped path never wipes a template. If it is another tool's old build, such as the output of `chs build` or `chi build`, delete or move it once.
 
 ## An import is ignored or refused under PostCSS
 
