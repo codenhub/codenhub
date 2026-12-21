@@ -4363,9 +4363,9 @@
               }
             },
             "dist/vite.js": {
-              "bytes": 27374,
+              "bytes": 27390,
               "declarations": {
-                "frisket": 9597,
+                "frisket": 9613,
                 "Builder": 4465,
                 "Imports": 1926,
                 "runGuard": 1553,
@@ -4593,8 +4593,8 @@
               }
             }
           },
-          "gzip": 51882,
-          "minified": 150962
+          "gzip": 51891,
+          "minified": 150978
         },
         "frisket": {
           "files": {
@@ -4961,9 +4961,9 @@
               }
             },
             "dist/vite.js": {
-              "bytes": 27374,
+              "bytes": 27390,
               "declarations": {
-                "frisket": 9597,
+                "frisket": 9613,
                 "Builder": 4465,
                 "Imports": 1926,
                 "runGuard": 1553,
@@ -5191,8 +5191,8 @@
               }
             }
           },
-          "gzip": 51878,
-          "minified": 150962
+          "gzip": 51887,
+          "minified": 150978
         }
       },
       "files": {
@@ -5559,9 +5559,9 @@
           }
         },
         "dist/vite.js": {
-          "bytes": 27374,
+          "bytes": 27390,
           "declarations": {
-            "frisket": 9597,
+            "frisket": 9613,
             "Builder": 4465,
             "Imports": 1926,
             "runGuard": 1553,
@@ -5789,9 +5789,9 @@
           }
         }
       },
-      "gzip": 51887,
-      "minified": 150976,
-      "sha256": "29af47abdb307cddb349232fa27285baa53da818972856cfec97f1ded5b1b789"
+      "gzip": 51895,
+      "minified": 150992,
+      "sha256": "e78d038ff87c2525d3706bdeb8a47c940df9965c3bb441b56b4c2540b9c102ec"
     },
     "./browser": {
       "exports": {
