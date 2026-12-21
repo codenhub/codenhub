@@ -44,7 +44,7 @@ import { PREPROCESSED, STYLESHEET } from "./core/files.ts";
 import { slashed } from "./core/paths.ts";
 import { stylesheetsReached } from "./core/place.ts";
 import { Reads } from "./core/reads.ts";
-import { NODE_HOST, realPathOf } from "./host.ts";
+import { NODE_HOST, realPathOf, realPathsOf } from "./host.ts";
 import { fileOfHref, stylesheetHrefs } from "./links.ts";
 import { minify } from "./minify.ts";
 import { createTemporary, replaceFile, systemReason } from "./output.ts";
@@ -1224,10 +1224,12 @@ function reportOf(options: CommandOptions, config: CheckedConfig, cwd: string): 
    file at a time, then the project's other files, then the files held in memory. */
 function fromDisk(options: ScanOptions): CoreScanOptions {
   const { entries, files, read, reads, cwd, output, given, walk } = options;
+  // Every file of a build is resolved, each read for classes among them.
+  const realPath = realPathsOf();
 
   return {
     cwd,
-    host: NODE_HOST,
+    host: { ...NODE_HOST, realPath },
     reads,
     contents: () => {
       if (read !== undefined) {
@@ -1253,7 +1255,7 @@ function fromDisk(options: ScanOptions): CoreScanOptions {
       // Stamped only for a watch, which reuses what a file showed while its stamp holds.
       const startedAt = reads === undefined ? undefined : Date.now();
 
-      return contentOf({ include, exclude }, files, { cwd, output, given, startedAt }, walk);
+      return contentOf({ include, exclude }, files, { cwd, output, given, startedAt }, walk, realPath);
     },
   };
 }
@@ -1699,15 +1701,16 @@ function* contentOf(
   files: readonly { file: string; text: string }[],
   read: ContentRead,
   walk: Walk | undefined,
+  realPath: (file: string) => string,
 ): Generator<Content | FileContent, void, undefined> {
   const { cwd, output, startedAt } = read;
   const named = namedFiles(entries, read);
-  const realOf = (file: string) => realPathOf(path.resolve(cwd, file));
+  const realOf = (file: string) => realPath(path.resolve(cwd, file));
   const held = new Set(files.map(({ file }) => realOf(file)));
 
   // One file at a time, each named, so its language picks its reader.
   for (const file of named) {
-    if (!held.has(realOf(file))) {
+    if (held.size === 0 || !held.has(realOf(file))) {
       yield onDisk(file, startedAt, () => readText(path.resolve(cwd, file), { skipMissing: true }));
     }
   }
