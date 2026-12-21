@@ -240,6 +240,7 @@ A package source's classes compose one at a time, since `compose(name)` takes on
 - Only forms a page names are written, on every route, since writing every variant multiplies the cost; in Vite dev the composing stylesheet is expanded again when the scan first finds one.
 - Two tables that give one variant different CSS fail on use; a form the variant cannot wrap fails only when a page names it.
 - Forms come after the stylesheet's rules, in their rules' layers, in table order.
+- Variants stack, since the maintainer's decision of 2026-12-21: `md:hover:btn-save` gets `btn-save`'s rules under `md`, then `hover` inside it, read as a preset reads a stacked class: split at each `:` outside brackets and parentheses, outermost first, at most eight, and a variant named twice is no form. Stacks come after the single forms, sorted as a preset sorts them. The answer it replaces, one variant, weighed that no page had asked for more, not that a page naming `md:hover:btn-save` got no rule and no error.
 - This is not the renaming [CSS build](../../../../docs/specs/css-build.md#a-css-file) rejects: a composed class's rules are exactly what composing gives.
 - Rejected: only the tables of the sources a class composes from, which gives a project-only class no variant. Rejected: a `variants` option in the configuration, a copy of tables packages hold.
 
@@ -251,7 +252,7 @@ A package source's classes compose one at a time, since `compose(name)` takes on
 - A variant no table gives fails. Rejected: composing without it, which applies `sm` rules from the smallest screen.
 - A rule the variant cannot wrap fails whether or not a page names the composing class, since the stylesheet asks for it.
 - Variants stack, since the maintainer's decision of 2026-12-21: `md:hover:btn` gives `btn`'s rules under `md`, then `hover` inside it, outermost first as Tailwind CSS v4 reads them, and as a preset's class reads them. The decision that refused a stack weighed no order to follow; Tailwind CSS v4's left-to-right order is one projects already write. A variant named twice, or more than eight, fails: the first is a typo, and each variant may double the rules a class writes.
-- A composed class a page names under a variant, `md:btn-save`, still takes one: no page has asked for more, and each form a page names is written.
+- A composed class a page names under variants, `md:hover:btn-save`, stacks them too, as [A composed class under a variant](#a-composed-class-under-a-variant) says.
 
 ### Where composing differs from markup
 

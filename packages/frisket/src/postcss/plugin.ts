@@ -664,6 +664,7 @@ export const frisket = (config?: Config): Plugin => {
             sources: self === undefined ? sources : sources.filter((source) => source !== self),
             rebase: rebaseComposed(from, NODE_PATHS, givers),
             under: (candidate) => shown.has(candidate),
+            stacked: shown,
             asWritten: handedOver.get(root),
           });
         });

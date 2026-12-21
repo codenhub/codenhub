@@ -470,7 +470,11 @@ async function cssOf(
   const onClassDrop: OnDrop | undefined =
     onDrop && ((selector, _, resolved) => onDrop(selector, missing(resolved), resolved));
   if (stylesheet !== undefined) {
-    const nodes = await askAsync(source, () => stylesheet.treeFor(classes, found.inside, onClassDrop));
+    const nodes = await askAsync(source, async () => {
+      await stylesheet.withStacks(classes);
+
+      return stylesheet.treeFor(classes, found.inside, onClassDrop);
+    });
 
     // As `ask`, so a selector too long to write out for `onDrop` names the source.
     return ask(source, () => trimFound(nodes, found, onFoundDrop, true));

@@ -133,7 +133,7 @@ A composed class takes the variants of your presets, in your markup, as any of t
 <a class="link md:btn-save" href="/save">Save</a>
 ```
 
-`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` and its other rules, such as `.btn-save:hover`, included, inside the variant's media query. The variants are the ones your presets list in their [`variants`](writing-a-preset.md#variants) table; with no preset that lists one, `md:btn-save` gets no rule.
+`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` and its other rules, such as `.btn-save:hover`, included, inside the variant's media query. The variants are the ones your presets list in their [`variants`](writing-a-preset.md#variants) table; with no preset that lists one, `md:btn-save` gets no rule. Variants stack, as on a preset's class: `md:hover:btn-save` gets the rules on hover, inside `md`'s media query, after every single-variant form; a variant named twice, as `md:md:btn-save`, gives no rule.
 
 - **Only the forms your files name are written**, on every route, so a class you compose costs nothing under the variants no page uses. In `vite dev`, the stylesheet updates when a page first names a new one.
 - **After your stylesheet's own rules**, in the `@layer` its rule was in, and in the order of the variants in the table: a variant the table lists later comes after one it lists earlier, so it wins between selectors of the same specificity. With a table that lists `md` before `lg`, `lg:btn-save` overrides `md:btn-save`, which overrides `btn-save`. A variant that adds to the selector, as `hover` writes `.hover\:btn-save:hover`, outweighs `btn-save` wherever it matches, wherever the table lists it.

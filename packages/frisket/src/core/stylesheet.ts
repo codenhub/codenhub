@@ -17,7 +17,7 @@ import { type Expanded, expandParts, hasCompose, rulesNaming } from "./compose.t
 import { type Paths, slashed } from "./paths.ts";
 import type { Preset } from "./preset.ts";
 import { rebase } from "./rebase.ts";
-import { conflictError, formOf, variantTable } from "./variants.ts";
+import { conflictError, formOf, type VariantTable, variantTable } from "./variants.ts";
 
 /**
  * Where a source's CSS is delivered: in place of the imports it names, or as a stylesheet of its
@@ -268,6 +268,11 @@ export class CssFile implements Source {
   #refused = new Map<string, Error>();
   #givers: ReadonlySet<Source> = new Set();
   #composed: readonly ComposedRules[] = [];
+  // What the last load expanded from: its sources, their variants, the classes it composes, and the stacks it wrote.
+  #sources: readonly Source[] = [];
+  #variants: VariantTable = { table: {}, conflicts: new Map() };
+  #composedNames: ReadonlySet<string> = new Set();
+  #stacks: ReadonlySet<string> = new Set();
 
   constructor(file: string, options: StylesheetOptions) {
     // As every message and report names it, with `/` on Windows too.
@@ -294,7 +299,7 @@ export class CssFile implements Source {
   readonly isClass = (word: string): boolean => {
     this.#read();
 
-    return this.#classes.has(word) || this.#refused.has(word);
+    return this.#classes.has(word) || this.#refused.has(word) || this.#isStack(word);
   };
 
   readonly isCopy = (content: string): boolean => {
@@ -385,9 +390,15 @@ export class CssFile implements Source {
 
   /**
    * Reads the file again, or takes `text` in its place, as PostCSS hands the plugin the file it
-   * processes, with each `@compose` in it expanded from `sources`.
+   * processes, with each `@compose` in it expanded from `sources`, and each composed class under
+   * the stacked variants of `stacks`, as `md:hover:btn-save`.
    */
-  async load(sources: readonly Source[], onNotice?: (notice: string) => void, given?: string): Promise<void> {
+  async load(
+    sources: readonly Source[],
+    onNotice?: (notice: string) => void,
+    given?: string,
+    stacks: ReadonlySet<string> = new Set(),
+  ): Promise<void> {
     const file = this.name;
     const read = given ?? this.#textOf();
     // Read before expanding, so a `@compose` of this file composes the file's own classes.
@@ -419,7 +430,8 @@ export class CssFile implements Source {
 
         return toHere(css, giver);
       },
-      under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)![0]),
+      under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)!.variants[0]!),
+      stacked: stacks,
       refuse: (candidate, message) => unwritable.set(candidate, new Error(message)),
     });
 
@@ -432,6 +444,10 @@ export class CssFile implements Source {
     this.#refused = unwritable;
     this.#givers = composedFrom;
     this.#composed = copied;
+    this.#sources = sources;
+    this.#variants = variants;
+    this.#composedNames = new Set(expanded.composed);
+    this.#stacks = stacks;
 
     const unmatched: { comment: string; line: number }[] = [];
 
@@ -454,6 +470,18 @@ export class CssFile implements Source {
    */
   cssFor(found: ReadonlySet<string>, inside: Inside | undefined, onDrop: OnDrop | undefined): string {
     return serialize(this.treeFor(found, inside, onDrop));
+  }
+
+  /**
+   * Expands the file again with each composed class under stacked variants in `found` it has not
+   * written, as `md:hover:btn-save`, which only a page that names one gets, before it is trimmed.
+   */
+  async withStacks(found: ReadonlySet<string>): Promise<void> {
+    const unwritten = [...found].filter((word) => this.#isStack(word) && !this.#stacks.has(word));
+
+    if (unwritten.length > 0) {
+      await this.load(this.#sources, undefined, this.#text, new Set([...this.#stacks, ...unwritten]));
+    }
   }
 
   /** As {@link cssFor}, the tree each node of which maps to where it comes from in {@link text}. */
@@ -487,6 +515,17 @@ export class CssFile implements Source {
     this.#tree = forms.length === 0 ? this.#plain : [...this.#plain, ...forms];
     this.#classes = classesOf(this.#tree);
     this.#rules = undefined;
+  }
+
+  // Whether `word` is a class this stylesheet composes under more than one variant, as `md:hover:btn-save`.
+  #isStack(word: string): boolean {
+    if (this.#composedNames.size === 0) {
+      return false;
+    }
+
+    const form = formOf(word, this.#variants);
+
+    return form !== undefined && form.variants.length > 1 && this.#composedNames.has(form.name);
   }
 
   #assertWritable(found: ReadonlySet<string>): void {

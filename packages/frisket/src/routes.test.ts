@@ -292,13 +292,14 @@ svg { display: block; }
       "src/Ui.jsx": `export function Ui() {
   return (
     <Menu>
-      <div className="flex md:hover:flex hover:md:p-2 p-[3px] md:p-[1.5rem] md:p-4 dark:text-brand ui-card cta" />
+      <div className="flex md:hover:flex hover:md:p-2 p-[3px] md:p-[1.5rem] md:p-4 dark:text-brand ui-card cta md:hover:cta" />
     </Menu>
   );
 }
 `,
     },
-    // A preset class reading a theme value, composed under a variant and not; the second rule composes for no page.
+    /* A preset class reading a theme value, composed under a variant and not; the second rule
+       composes for no page, and a page names the first under two variants. */
     stylesheet: `.cta { @compose md:text-brand gap-ui; }
 .cta-ghost { @compose text-brand; }
 .cta:hover { opacity: .9; }

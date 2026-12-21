@@ -562,6 +562,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
           rebase: (rules: string, source: Source | undefined) =>
             resolveUrls(rebase(rules, source), path.dirname(file), assetUrl),
           under: (candidate: string) => shown.has(candidate),
+          stacked: shown,
           asWritten: textAsWritten.get(id),
         };
 
