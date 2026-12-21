@@ -8,8 +8,7 @@ On nine small projects, each written the way one stack writes classes, `frisket`
 
 It is named after the frisket of a printing press, the sheet cut open only where the page should print: ink reaches only those parts, and only the CSS your classes use reaches your stylesheet. Same idea, with a lot more parsing.
 
-> [!WARNING]
-> `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/source`, which presets build on, stays experimental after 1.0 too.
+> [!WARNING] `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/source`, which presets build on, stays experimental after 1.0 too.
 
 ## Installation
 
@@ -128,8 +127,7 @@ It also generates. A package can give a _preset_, rules such as `mt-*` for `mt-4
 
 And it explains itself. `frisket why .nav` names the file that showed a class and what happened to each rule that names it, and `frisket check` tests what the trim removed against the HTML your site built, failing CI when a removed rule would have matched. [Why and check](docs/why-and-check.md) shows both.
 
-> [!WARNING]
-> `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/source`, which presets build on, stays experimental after 1.0 too.
+> [!WARNING] `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/source`, which presets build on, stays experimental after 1.0 too.
 
 To try it before installing anything, [the playground](https://demo.codenhub.dev/frisket/) trims a stylesheet against markup you paste, in your browser, and lists each rule it dropped and why.
 
@@ -2883,6 +2881,15 @@ frisket reads a stylesheet up to 1,000 levels deep. Every block counts one level
 
 The build stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's source writes CSS that nests too deep, the message names the source in place of a file, such as `@acme/ui:1: nests more than 1000 levels deep`; report it to the package.
 
+The command counts the blocks an import's conditions write too, since it writes what `@import "./theme.css" layer(theme) screen` imports inside `@media screen{@layer theme{…}}`, two levels deeper than the file nests. Past the limit it names the import, or the file it imports:
+
+```text
+frisket: src/s500.css: @import "./s501.css" has conditions (layer(a) screen) that, with those of the imports that reach it, nest its rules more than 1000 levels deep; import some of them plainly.
+frisket: src/theme.css: nests more than 1000 levels deep inside the conditions of @import "./theme.css" in src/app.css and the imports that reach it; import it plainly.
+```
+
+Only a chain of imports that each add conditions reaches it. Import some of them without conditions, or put the rules of the chain in fewer files.
+
 ## A nested selector is too long
 
 ```text
@@ -4887,7 +4894,7 @@ A 0.7 config needs changes before it builds. [Upgrading from 0.7](docs/upgrading
 - **Breaking, for source authors: `parse` reads nested rules into children.** `frisket/source`'s `parse` names each node `comment`, `statement`, `declaration`, `rule`, `group`, or `at-rule`, and a rule's contents are its `children`, where 0.7.0 had `body`. [`Node`](docs/reference/source.md#node) lists the kinds.
 - **The report names a nested selector with its parents.** A rule `.title` nested in `.card` is listed as `:is(.card) .title`, as `frisket why` and `frisket check` write it. [`report`](docs/configuration.md#report) describes it.
 - **The kept line measures one way on every route.** Both sizes in `kept 5210 of 48900 bytes` are the stylesheet as its file lays it out, before anything is minified, so the command, the Vite plugin, and `frisket/browser` give the same figures. The output line still gives the size of the file written. [The command](docs/command.md) describes it.
-- **A stylesheet nested more than 1,000 levels deep fails**, naming the file and line, and a deeply nested selector is judged without writing out every combination of its parents. [A stylesheet nests too deep](docs/troubleshooting.md#a-stylesheet-nests-too-deep) describes it.
+- **A stylesheet nested more than 1,000 levels deep fails**, naming the file and line, and a deeply nested selector is judged without writing out every combination of its parents. On the command, the blocks an import's conditions write count too: a chain of 1,000 imports each with `layer(a) screen`, which crashed Lightning CSS with no message, fails naming the import that passes the limit. [A stylesheet nests too deep](docs/troubleshooting.md#a-stylesheet-nests-too-deep) describes it.
 - **`frisket check` tests a removed selector only on the pages that name its classes**, and `vite dev` and the PostCSS plugin read no file again for an edit to a listed stylesheet.
 - **The warning for a class name built at runtime suggests what the code writes first.** With `` `btn btn-${variant}` `` beside `variant = "secondary"`, it suggests `".btn-{secondary,check,close}"`. [Names built at runtime](docs/finding-classes.md#names-built-at-runtime) shows it.
 - **Faster.** The command takes 0.56 to 0.76 of 0.7.0's time on projects of 200 and 2,000 pages, with `dropUnreferenced` on: Bootstrap on 2,000 pages takes 778 ms where 0.7.0 took 1,350. [Time](docs/comparison.md#time) gives the method and every figure.

@@ -3345,6 +3345,49 @@ describe("bundle", () => {
     ).rejects.toThrow(`src/deep.css:1002: nests more than 1000 levels deep`);
   });
 
+  /* Each import's conditions nest what it imports one block deeper, so a chain
+     of them nests the output past what the stylesheets themselves nest, which
+     crashed Lightning CSS (#1109). */
+  it("fails on a chain of imports whose conditions nest the output more than a thousand levels deep, naming the import", async () => {
+    await Promise.all(
+      Array.from({ length: 1002 }, (_, index) =>
+        writeFile(
+          src(`s${index}.css`),
+          `${index < 1001 ? `@import "./s${index + 1}.css" layer(a);` : ""}.c{color:red}`,
+        ),
+      ),
+    );
+
+    for (const stylesheets of [[src("s0.css")], Array.from({ length: 1002 }, (_, index) => src(`s${index}.css`))]) {
+      // oxlint-disable-next-line no-await-in-loop -- bundled, then listed
+      await expect(
+        buildCss(
+          { stylesheets: stylesheets.map((file) => cssFile(file)), bundle: stylesheets.length === 1 },
+          { cwd: project, files: page },
+        ),
+      ).rejects.toThrow(
+        'src/s1000.css: @import "./s1001.css" has conditions (layer(a)) that, with those of the imports that reach it, nest its rules more than 1000 levels deep; import some of them plainly.',
+      );
+    }
+  }, 60_000);
+
+  it("fails on a stylesheet nested past a thousand levels by the conditions of the import that reaches it, naming both", async () => {
+    await writeFile(src("app.css"), '@import "./deep.css" layer(a) screen;.card{padding:0}');
+    await writeFile(src("deep.css"), `${".b{".repeat(999)}color:red${"}".repeat(999)}`);
+
+    await expect(
+      buildCss({ stylesheets: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
+    ).rejects.toThrow(
+      `src/deep.css: nests more than 1000 levels deep inside the conditions of @import "./deep.css" in ${slashed(src("app.css"))} and the imports that reach it; import it plainly.`,
+    );
+
+    // A level less fits.
+    await writeFile(src("deep.css"), `${".b{".repeat(998)}color:red${"}".repeat(998)}`);
+    await expect(
+      buildCss({ stylesheets: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
+    ).resolves.toBeDefined();
+  });
+
   it("moves an import of a URL that a preset's rules would precede to the top of the output", async () => {
     await writeFile(src("app.css"), '@import "./fonts.css";.card{padding:0}');
     await writeFile(src("fonts.css"), '@import url("https://fonts.example/css") layer(fonts);');

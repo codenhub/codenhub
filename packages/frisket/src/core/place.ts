@@ -13,7 +13,7 @@
    every other `@import` the output keeps that names a file is written in its
    place the same way, the file whole. */
 
-import { isBlock, parseFile, serialize } from "../tree.ts";
+import { isBlock, MAX_DEPTH, type Node, parseFile, serialize } from "../tree.ts";
 import { blocksOf } from "./conditions.ts";
 import type { Host } from "./engine.ts";
 import type { Paths } from "./paths.ts";
@@ -237,11 +237,14 @@ export function place(
   };
 
   /* Writes the stylesheet at `index`, inside the blocks of `outer`, the nearest
-     import with conditions that reached it, where no `@import` may stand. */
+     import with conditions that reached it, where no `@import` may stand, and
+     `depth` blocks the conditions of the imports that reach it open, which the
+     output may nest no deeper than a stylesheet. */
   const write = function* (
     index: number,
     outer?: { name: string; request: string; conditions: string },
     context = "",
+    depth = 0,
   ): Walk {
     placed.add(copyOf(index, context));
 
@@ -250,6 +253,12 @@ export function place(
     let replaced: string | undefined;
 
     for (const node of parseFile(name, outputs[index]!)) {
+      if (outer !== undefined && depth + depthOf(node) > MAX_DEPTH) {
+        throw new Error(
+          `${name}: nests more than ${MAX_DEPTH} levels deep inside the conditions of @import "${outer.request}" in ${outer.name} and the imports that reach it; import it plainly.`,
+        );
+      }
+
       const text = serialize([node]);
 
       if (node.kind === "statement" && /^\s*@import\b/i.test(node.text)) {
@@ -266,6 +275,13 @@ export function place(
           }
           replaced ??= request;
           const blocks = blocksOf(conditions);
+
+          if (depth + blocks.length > MAX_DEPTH) {
+            throw new Error(
+              `${name}: @import "${request}" has conditions (${conditions}) that, with those of the imports that reach it, nest its rules more than ${MAX_DEPTH} levels deep; import some of them plainly.`,
+            );
+          }
+
           const opening = openingOf(conditions);
           const copy = copyOf(target, context + opening);
 
@@ -275,7 +291,12 @@ export function place(
               opened.push(out.length);
             }
             out.push(opening);
-            yield write(target, blocks.length === 0 ? outer : { name, request, conditions }, context + opening);
+            yield write(
+              target,
+              blocks.length === 0 ? outer : { name, request, conditions },
+              context + opening,
+              depth + blocks.length,
+            );
             out.push("}".repeat(blocks.length));
             if (blocks.length > 0) {
               opened.pop();
@@ -346,6 +367,25 @@ export function place(
   }
 
   return out.join("");
+}
+
+// How many blocks deep `node` nests, itself counted: none for a leaf.
+function depthOf(node: Node): number {
+  let deepest = 0;
+  const open: [Node, number][] = [[node, 1]];
+
+  for (let each = open.pop(); each !== undefined; each = open.pop()) {
+    const [inner, depth] = each;
+
+    if (isBlock(inner)) {
+      deepest = Math.max(deepest, depth);
+      for (const child of inner.children) {
+        open.push([child, depth + 1]);
+      }
+    }
+  }
+
+  return deepest;
 }
 
 // A copy of the stylesheet at `index`, inside the blocks `context` opens.

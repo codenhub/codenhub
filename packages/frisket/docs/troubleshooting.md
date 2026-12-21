@@ -205,6 +205,15 @@ frisket reads a stylesheet up to 1,000 levels deep. Every block counts one level
 
 The build stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's source writes CSS that nests too deep, the message names the source in place of a file, such as `@acme/ui:1: nests more than 1000 levels deep`; report it to the package.
 
+The command counts the blocks an import's conditions write too, since it writes what `@import "./theme.css" layer(theme) screen` imports inside `@media screen{@layer theme{…}}`, two levels deeper than the file nests. Past the limit it names the import, or the file it imports:
+
+```text
+frisket: src/s500.css: @import "./s501.css" has conditions (layer(a) screen) that, with those of the imports that reach it, nest its rules more than 1000 levels deep; import some of them plainly.
+frisket: src/theme.css: nests more than 1000 levels deep inside the conditions of @import "./theme.css" in src/app.css and the imports that reach it; import it plainly.
+```
+
+Only a chain of imports that each add conditions reaches it. Import some of them without conditions, or put the rules of the chain in fewer files.
+
 ## A nested selector is too long
 
 ```text
