@@ -1,4 +1,4 @@
-<!-- source: 7efa8a85c121541896fc7396c4f02030bd373a8a -->
+<!-- source: de1e866163a0f776265ad3c986b0ad02ee82b0f7 -->
 
 # frisket
 
@@ -8,7 +8,9 @@ En nueve proyectos pequeños, cada uno escrito como una pila escribe sus clases,
 
 Se llama así por la frasqueta de las imprentas (_frisket_ en inglés), la hoja que se recorta solo donde la página debe imprimirse: la tinta llega solo a esas partes, y a tu hoja de estilos llega solo el CSS que usan tus clases. La misma idea, con muchísimo más parseo.
 
-> [!WARNING] `frisket` es experimental: está por debajo de 1.0, y los únicos proyectos que se publican con él son los sitios de este repositorio. Una versión menor todavía puede cambiar sus opciones y sus valores por defecto, los mensajes que imprime y el CSS que escribe, y `frisket/source`, sobre el que se construyen los presets, sigue siendo experimental también después de 1.0.
+> [!WARNING]
+>
+> `frisket` es experimental: está por debajo de 1.0, y los únicos proyectos que se publican con él son los sitios de este repositorio. Una versión menor todavía puede cambiar sus opciones y sus valores por defecto, los mensajes que imprime y el CSS que escribe, y `frisket/source`, sobre el que se construyen los presets, sigue siendo experimental también después de 1.0.
 
 ## Instalación
 

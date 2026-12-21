@@ -6,7 +6,9 @@ On nine small projects, each written the way one stack writes classes, `frisket`
 
 It is named after the frisket of a printing press, the sheet cut open only where the page should print: ink reaches only those parts, and only the CSS your classes use reaches your stylesheet. Same idea, with a lot more parsing.
 
-> [!WARNING] `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/source`, which presets build on, stays experimental after 1.0 too.
+> [!WARNING]
+>
+> `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/source`, which presets build on, stays experimental after 1.0 too.
 
 ## Installation
 

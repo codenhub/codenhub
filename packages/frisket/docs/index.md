@@ -39,7 +39,9 @@ It also generates. A package can give a _preset_, rules such as `mt-*` for `mt-4
 
 And it explains itself. `frisket why .nav` names the file that showed a class and what happened to each rule that names it, and `frisket check` tests what the trim removed against the HTML your site built, failing CI when a removed rule would have matched. [Why and check](why-and-check.md) shows both.
 
-> [!WARNING] `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/source`, which presets build on, stays experimental after 1.0 too.
+> [!WARNING]
+>
+> `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/source`, which presets build on, stays experimental after 1.0 too.
 
 To try it before installing anything, [the playground](https://demo.codenhub.dev/frisket/) trims a stylesheet against markup you paste, in your browser, and lists each rule it dropped and why.
 

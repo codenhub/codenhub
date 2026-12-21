@@ -1,4 +1,4 @@
-<!-- source: 7efa8a85c121541896fc7396c4f02030bd373a8a -->
+<!-- source: de1e866163a0f776265ad3c986b0ad02ee82b0f7 -->
 
 # frisket
 
@@ -8,7 +8,9 @@ Em nove projetos pequenos, cada um escrito do jeito que uma stack escreve classe
 
 O nome vem da frasqueta (_frisket_, em inglês) de uma prensa tipográfica, a folha recortada só onde a página deve ser impressa: a tinta chega só a essas partes, e só o CSS que as suas classes usam chega à sua folha de estilos. Mesma ideia, com bem mais parsing.
 
-> [!WARNING] O `frisket` é experimental: está abaixo da 1.0, e os únicos projetos em produção com ele são os sites deste repositório. Uma versão minor ainda pode mudar as opções e os valores padrão dele, as mensagens que ele imprime e o CSS que ele escreve, e o `frisket/source`, sobre o qual os presets são construídos, continua experimental também depois da 1.0.
+> [!WARNING]
+>
+> O `frisket` é experimental: está abaixo da 1.0, e os únicos projetos em produção com ele são os sites deste repositório. Uma versão minor ainda pode mudar as opções e os valores padrão dele, as mensagens que ele imprime e o CSS que ele escreve, e o `frisket/source`, sobre o qual os presets são construídos, continua experimental também depois da 1.0.
 
 ## Instalação
 
