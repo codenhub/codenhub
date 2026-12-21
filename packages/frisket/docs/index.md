@@ -43,7 +43,7 @@ And it explains itself. `frisket why .nav` names the file that showed a class an
 >
 > `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/source`, which presets build on, stays experimental after 1.0 too.
 
-To try it before installing anything, [the playground](https://demo.codenhub.dev/frisket/) trims a stylesheet against markup you paste, in your browser, and lists each rule it dropped and why.
+To try it before installing anything, [the playground](https://demo.codenhub.dev/frisket/) trims a stylesheet against markup you paste, in your browser, and tells why it dropped or kept each rule.
 
 ## Installation
 
