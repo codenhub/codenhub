@@ -20,7 +20,7 @@ import { loadConfig } from "../config.ts";
 import { splitContent } from "../content.ts";
 import { expandMapped, hasCompose } from "../core/compose.ts";
 import { blocksOf } from "../core/conditions.ts";
-import { Engine } from "../core/engine.ts";
+import { Engine, withFirstStylesheet } from "../core/engine.ts";
 import { COMPILED_NAME } from "../core/files.ts";
 import { layerOrder, type Scope, TOP, within } from "../core/layers.ts";
 import { slashed } from "../core/paths.ts";
@@ -396,7 +396,7 @@ export const frisket = (config?: Config): Plugin => {
       handedOver.set(root, root.toString());
 
       const setup = await ready();
-      const { sources, report, replaced, own } = setup;
+      const { sources, report, replaced, own, joined } = setup;
 
       if (setup.isUnsourced && sources.length === 0) {
         warnOnce(
@@ -452,6 +452,16 @@ export const frisket = (config?: Config): Plugin => {
         /* Judged together, so a custom property one source declares and another reads stays,
            with what each listed stylesheet this run does not write mentions. */
         const writtenHere = new Set([self, ...matched.map(({ match }) => match.source)]);
+        // The presets without a delivery go with the first stylesheet, once, where this run writes it.
+        const isJoining = joined.first !== undefined && writtenHere.has(joined.first);
+        const withFirst = (source: Source | undefined) =>
+          isJoining && source === joined.first ? { with: joined.with } : {};
+
+        if (isJoining) {
+          for (const source of joined.with) {
+            writtenHere.add(source);
+          }
+        }
 
         // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
         for (const notice of engine.notices(cwd, new Set([...writtenHere].filter((source) => source !== undefined)))) {
@@ -465,11 +475,15 @@ export const frisket = (config?: Config): Plugin => {
         } = await engine.emit(
           [
             // Its own relative paths already start from where it is.
-            ...(self === undefined ? [] : [{ source: self, isMapped: true }]),
-            ...matched.map(({ match }) => ({
+            ...(self === undefined ? [] : [{ source: self, isMapped: true, ...withFirst(self) }]),
+            ...matched.map(({ match }, index) => ({
               source: match.source,
               entry: match.specifier,
               isMapped: true,
+              // Once, where its first import is.
+              ...(matched.findIndex((each) => each.match.source === match.source) === index && self !== match.source
+                ? withFirst(match.source)
+                : {}),
               ...(match.file === undefined || from === undefined ? {} : { rebase: { from: match.file, to: from } }),
             })),
             ...appended.map((source) => ({ source })),
@@ -749,6 +763,8 @@ interface Setup {
   engine: Engine;
   replaced: Replaced[];
   own: Source[];
+  // The first listed stylesheet, and the presets without a delivery written with it.
+  joined: ReturnType<typeof withFirstStylesheet>;
   // No sources given, so the project's own stylesheets stand in for them.
   isUnsourced: boolean;
   // The walk that listed them, until a scan reads it.
@@ -792,6 +808,7 @@ function setupOf(config: Config): Setup {
         : [],
     ),
     own: sources.filter((source) => "module" in source.delivery),
+    joined: withFirstStylesheet(sources, LABEL),
     isUnsourced,
     walked,
   };

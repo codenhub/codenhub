@@ -83,8 +83,11 @@ export interface PresetStylesheet {
 export interface Preset {
   /** Named in messages, as `@codenhub/styles`. */
   readonly name: string;
-  /** Where its CSS is delivered. */
-  readonly delivery: Delivery;
+  /**
+   * Where its CSS is delivered. Left out, or as `{ replaces: [] }`, its CSS is written with the
+   * first stylesheet `stylesheets` lists, as a project's own preset in its configuration is.
+   */
+  readonly delivery?: Delivery;
   /** Its layers, in order, which the CSS declares first, as `@layer theme,base,components,utilities;`. */
   readonly layers?: readonly string[];
   /**
@@ -180,7 +183,7 @@ export function presetSource(preset: Preset): Source {
 
   const source: Source = {
     name,
-    delivery: preset.delivery,
+    delivery: preset.delivery ?? { replaces: [] },
     ...(preset.variants !== undefined && { variants: preset.variants }),
     isClass: (word) => tables().classes.has(word) || resolve(word) !== undefined,
     ...(preset.isCopy !== undefined && { isCopy: (text: string) => preset.isCopy!(text) }),

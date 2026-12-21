@@ -3,7 +3,7 @@ import path from "node:path";
 import { waitUntilWritten } from "@codenhub/file-scanner";
 
 import type { RemovedSelector } from "../check.ts";
-import type { Engine, Target } from "../core/engine.ts";
+import { type Engine, type Target, withFirstStylesheet } from "../core/engine.ts";
 import { realPathOf } from "../host.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import { fileOf } from "../rebase.ts";
@@ -12,6 +12,7 @@ import type { Kept } from "../savings.ts";
 import { type Source, stylesheetOf } from "../source.ts";
 import type { Mapping } from "../tree.ts";
 import type { Dropped } from "../unreferenced.ts";
+import { LABEL } from "./errors.ts";
 import type { GuardEntry } from "./guard-client.ts";
 import { GUARD_MODULE, guardEntriesOf } from "./guard.ts";
 import { sourceMap } from "./map.ts";
@@ -289,7 +290,12 @@ export class Builder {
       this.#namesWritten = names;
     }
 
-    const isStale = (source: Source): boolean => !isSame(this.#writtenFor.get(source), engine.classesOf(source));
+    // The plugin checked there is a stylesheet to write the presets without a delivery with.
+    const joined = withFirstStylesheet(engine.sources, LABEL);
+    const isOwnStale = (source: Source): boolean => !isSame(this.#writtenFor.get(source), engine.classesOf(source));
+    // The first stylesheet is written again when a preset written with it is.
+    const isStale = (source: Source): boolean =>
+      isOwnStale(source) || (source === joined.first && joined.with.some(isOwnStale));
     /* A copy's import of another listed stylesheet names that one's copy in the same cache folder,
        each in a folder of its own there, since Vite inlines a CSS file's imports from disk, past every plugin. */
     const reach =
@@ -314,6 +320,7 @@ export class Builder {
         ? engine.sources
         : []
       : engine.sources.filter(isStale);
+    const withFirst = (source: Source) => (source === joined.first ? { with: joined.with } : {});
     const targets: (Target & { delivery: Destination })[] = stale.flatMap(
       (source): (Target & { delivery: Destination })[] => {
         this.#writtenFor.delete(source);
@@ -322,13 +329,16 @@ export class Builder {
         const sheet = stylesheetOf(source);
 
         return [
-          ...(sheet?.isCompiled === true ? [{ source, isMapped: maps, delivery: { compiled: source } }] : []),
+          ...(sheet?.isCompiled === true
+            ? [{ source, isMapped: maps, ...withFirst(source), delivery: { compiled: source } }]
+            : []),
           ...imports
             .filter((replaced) => replaced.source === source)
             .map(({ specifier, file, from }) => ({
               source,
               entry: specifier,
               isMapped: maps,
+              ...withFirst(source),
               ...(from !== undefined && { rebase: { from, to: file, reach: reach(source, file) } }),
               delivery: { file, from: maps ? sheet?.file : undefined },
             })),

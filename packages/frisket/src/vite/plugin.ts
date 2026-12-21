@@ -8,7 +8,7 @@ import type { Alias, AliasOptions, HtmlTagDescriptor, Logger, Plugin, ViteDevSer
 import { loadConfigSync } from "../config.ts";
 import { splitContent } from "../content.ts";
 import { expandCompose, expandMapped, hasCompose } from "../core/compose.ts";
-import { Engine } from "../core/engine.ts";
+import { Engine, withFirstStylesheet } from "../core/engine.ts";
 import { CSS_REQUEST } from "../core/files.ts";
 import { slashed } from "../core/paths.ts";
 import { packageOf } from "../core/place.ts";
@@ -98,6 +98,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   const engineOf = (listed: readonly Source[]): Engine =>
     new Engine({ sources: listed, keep, kinds: dropUnreferenced, languages, host: NODE_HOST });
   let engine = engineOf(sources);
+
+  // A preset without a delivery is written with the first stylesheet, which there must be.
+  withFirstStylesheet(sources, LABEL);
   // The walk that listed the project's stylesheets, until the scan reads it.
   let walked: Walked | undefined;
   const modules: OwnModule[] = sources.flatMap((source) =>

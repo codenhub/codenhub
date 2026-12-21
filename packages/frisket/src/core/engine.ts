@@ -14,6 +14,7 @@ import {
   type Node,
   type OnDrop,
   parseFile,
+  parseAt,
   print,
   serialize,
   trimFound,
@@ -21,6 +22,7 @@ import {
 import { type Dropped, dropUnreferencedIn, type UnreferencedKind } from "../unreferenced.ts";
 import { builtNotices } from "./built.ts";
 import { ask, askAsync, Claims, foundIn, type Shown, type Usage } from "./claims.ts";
+import { leadingCount } from "./compose.ts";
 import type { Paths } from "./paths.ts";
 import { rebaseTree } from "./rebase.ts";
 import { type DroppedSelector, type Report, reportOf } from "./report.ts";
@@ -66,6 +68,37 @@ export interface Target {
   };
   /** Whether to map a plain stylesheet's CSS to its file, for a source map. */
   readonly isMapped?: boolean;
+  /**
+   * The presets without a delivery, written with the first stylesheet: their CSS first, in order,
+   * after the target's leading `@charset`, `@import`, and `@layer` statements, its paths as written,
+   * and mapped to the stylesheet's start.
+   */
+  readonly with?: readonly Source[];
+}
+
+/**
+ * The presets of `sources` without a delivery, as `presets: [{ name: "app", rules }]` writes one,
+ * or with `replaces: []`, and the first listed stylesheet, which a route writes them with.
+ *
+ * @throws {Error} Naming `label`, when there is such a preset and no stylesheet to write it with.
+ */
+export function withFirstStylesheet(
+  sources: readonly Source[],
+  label: string,
+): { first: Source | undefined; with: readonly Source[] } {
+  const undelivered = sources.filter(
+    (source) =>
+      stylesheetOf(source) === undefined && "replaces" in source.delivery && source.delivery.replaces.length === 0,
+  );
+  const first = sources.find((source) => stylesheetOf(source) !== undefined);
+
+  if (undelivered.length > 0 && first === undefined) {
+    throw new Error(
+      `${label}: the preset ${undelivered[0]!.name} has no delivery, so its CSS is written with the first stylesheet, and stylesheets lists none; list the stylesheet to write it with, as in stylesheets: ["./app.css"].`,
+    );
+  }
+
+  return { first, with: undelivered };
 }
 
 /** A target's CSS, written. */
@@ -196,12 +229,10 @@ export class Engine {
     const order = targets
       .map((target, index) => ({ target, index }))
       .toSorted((a, b) => (rank.get(a.target.source) ?? rank.size) - (rank.get(b.target.source) ?? rank.size));
-    const outputs: { tree: readonly Node[]; trimmed: string; target: Target }[] = [];
+    const outputs: { tree: readonly Node[]; trimmed: string; target: Target; joined: (readonly Node[])[] }[] = [];
     const noted = new Map<Source, DroppedSelector[][]>();
     const removed = new Map<Source, RemovedSelector[]>();
-
-    for (const { target } of order) {
-      const { source } = target;
+    const trim = async (source: Source, entry: string | undefined): Promise<readonly Node[]> => {
       const selectors: DroppedSelector[] = [];
       const removedHere = removed.get(source) ?? [];
       const onDrop: OnDrop | undefined =
@@ -214,12 +245,24 @@ export class Engine {
               removedHere.push(dropped);
             }
           : undefined;
-      // oxlint-disable-next-line no-await-in-loop -- one target at a time, so a failure names the first that failed
-      const tree = await cssOf(source, classes.get(source)!, found, target.entry, onDrop);
+      const tree = await cssOf(source, classes.get(source)!, found, entry, onDrop);
 
       noted.set(source, [...(noted.get(source) ?? []), selectors]);
       removed.set(source, removedHere);
-      outputs.push({ tree, trimmed: serialize(tree), target });
+
+      return tree;
+    };
+
+    for (const { target } of order) {
+      // oxlint-disable-next-line no-await-in-loop -- one target at a time, so a failure names the first that failed
+      const tree = await trim(target.source, target.entry);
+      const joined: (readonly Node[])[] = [];
+
+      for (const source of target.with ?? []) {
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        joined.push(await trim(source, undefined));
+      }
+      outputs.push({ tree, trimmed: serialize(tree), target, joined });
     }
 
     const isDropping = (options.isDropping ?? true) && this.kinds.size > 0;
@@ -227,9 +270,11 @@ export class Engine {
     const at = new Map(order.map(({ index }, position) => [index, position]));
     const read = new Set(options.read?.(targets.map((_, index) => outputs[at.get(index)!]!.trimmed)));
     const { names, mentioned } = this.#used().usage;
+    // Each target's tree, then the trees written with each, in order.
+    const trees = [...outputs.map(({ tree }) => tree), ...outputs.flatMap(({ joined }) => joined)];
     const unreferenced = isDropping
       ? dropUnreferencedIn(
-          outputs.map(({ tree }) => tree),
+          trees,
           {
             has: (name) => names.has(name) || read.has(name) || mentioned?.has(name) === true,
             ask: (words) => mentioned?.ask?.(words),
@@ -237,16 +282,26 @@ export class Engine {
           this.keep.patterns,
           this.kinds,
         )
-      : { trees: outputs.map(({ tree }) => tree), dropped: [] };
+      : { trees, dropped: [] };
+    const joinedAt: number[] = [];
+
+    outputs.reduce((next, { joined }) => {
+      joinedAt.push(next);
+
+      return next + joined.length;
+    }, outputs.length);
     const selectors = new Map([...noted].map(([source, lists]) => [source, mergeNoted(lists)]));
 
     return {
       outputs: targets.map((_, index) => {
         const position = at.get(index)!;
-        const { trimmed, target } = outputs[position]!;
+        const { trimmed, target, joined } = outputs[position]!;
         const sheet = stylesheetOf(target.source);
         const kept = unreferenced.trees[position]!;
-        const tree = this.#rebasedTree(target, kept);
+        const tree = withJoined(
+          this.#rebasedTree(target, kept),
+          joined.map((_, each) => unreferenced.trees[joinedAt[position]! + each]!),
+        );
         const written = target.isMapped === true && sheet !== undefined ? print(tree, sheet.text()) : undefined;
 
         return {
@@ -292,6 +347,19 @@ export class Engine {
 
     return paths === undefined ? nodes : rebaseTree(nodes, paths.from, paths.to, this.host.paths, paths.reach);
   }
+}
+
+// `tree` with the nodes of `joined` after its leading statements, each mapped to the start of its text.
+function withJoined(tree: readonly Node[], joined: readonly (readonly Node[])[]): readonly Node[] {
+  const css = joined.map((nodes) => serialize(nodes)).join("");
+
+  if (css === "") {
+    return tree;
+  }
+
+  const leading = leadingCount(tree);
+
+  return [...tree.slice(0, leading), ...parseAt(css, 0), ...tree.slice(leading)];
 }
 
 /* One list of what a source dropped from the lists of its targets: every

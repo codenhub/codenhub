@@ -146,6 +146,8 @@ Where your CSS goes. It is one of two shapes, and the [Vite](vite.md) and [PostC
 
 `frisket build` writes either kind into its one output file, at the preset's place in `presets`, before the stylesheets.
 
+Leave `delivery` out for a preset of your own, written in your project's configuration, such as `presets: [{ name: "app", rules: [{ name: "stack", css: "display:flex;flex-direction:column" }] }]`. Its CSS is written with the first stylesheet `stylesheets` lists: by `frisket build`, `build()`, and `frisket/browser`, with the other presets, before the stylesheets; by the Vite and PostCSS plugins, at the top of that stylesheet, after its leading `@charset`, `@import`, and `@layer` statements. A configuration that lists such a preset and no stylesheet fails, naming the preset. `{ replaces: [] }` means the same as leaving `delivery` out.
+
 ### `rules`
 
 Each class you write, as one of two kinds of rule:
