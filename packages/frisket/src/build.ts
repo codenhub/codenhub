@@ -20,18 +20,20 @@ export interface BuildFile {
 export interface BuildOptions {
   /**
    * Files to read for classes, as paths or globs, added to the configuration's `content`, besides
-   * the files under `cwd`, which are read unless the configuration sets `scan: false`.
+   * the files under `cwd`, which are read unless `files` is given or the configuration sets
+   * `scan: false`.
    */
   readonly content?: readonly string[];
   /**
-   * Files held in memory, read for classes beside `content` and the files under `cwd`. Each `path`,
-   * relative to `cwd`, picks how its `text` is read, as a file's extension does; a file on disk at
-   * the same path is read from here instead. With `scan: false`, these and `content` are all it
-   * reads, and one of the two is required.
+   * Files held in memory, read for classes beside `content`. Each `path`, relative to `cwd`, picks
+   * how its `text` is read, as a file's extension does; a file on disk at the same path is read from
+   * here instead. Given these, they and `content` are all it reads, unless the configuration sets
+   * `scan: true`, which reads the files under `cwd` too.
    */
   readonly files?: readonly BuildFile[];
   /**
-   * The folder whose files are read, unless the configuration sets `scan: false`, and that
+   * The folder whose files are read, unless `files` is given or the configuration sets
+   * `scan: false`, and that
    * `content`, `files`, and `output` are relative to, with every relative path of the
    * configuration: its `content`, `output`, each path in its `stylesheets`, and each `css(file)`.
    * Defaults to the working directory.
@@ -79,8 +81,9 @@ export interface BuildResult {
  * returns it rather than writing it, with what it removed: the head comment `/*! frisket *\/`, then
  * each preset's CSS, then each stylesheet's, in the configuration's order, a listed stylesheet or
  * preset another imports written where that import was. It writes no file, the report included.
- * It reads the files under `options.cwd` as the command does, then `content` and `files` beside
- * them, or, with `scan: false`, those two alone, and fails when neither is given. It fails as the
+ * It reads the files under `options.cwd` as the command does, then `content` beside them. Given
+ * `options.files`, it reads those and `content` alone, unless the configuration sets `scan: true`.
+ * With `scan: false`, it reads `content` and `files` alone, and fails when neither is given. It fails as the
  * command does, on a `content` entry that matches no file or a file it cannot read.
  *
  * It reads the configuration as the command does a config file in `options.cwd`: each relative path
@@ -124,7 +127,8 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
     cwd,
     output: output === undefined ? undefined : resolvedOutput(output),
     given,
-    walk: walkOf(checked, undefined),
+    // Files held in memory are what a calling tool has to read, so the project is read only when asked for.
+    walk: files.length > 0 && checked.scan !== true ? undefined : walkOf(checked, undefined),
     shouldMinify: options.minify ?? true,
     isReporting: true,
     nodeVersion: process.versions.node,

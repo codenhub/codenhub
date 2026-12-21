@@ -2852,9 +2852,24 @@ export default { stylesheets: ["./src/app.css", css("src/more.css")], content: [
     expect(css).toBe(`/*! frisket */\n@layer components{.btn{--api:1}.primary{--api:1}}`);
   });
 
-  it("reads the files it is given beside the project", async () => {
+  it("given files, reads only those and content, not the project", async () => {
+    await writeFile(path.join(project, "app", "extra.html"), '<i class="px-1"></i>\n');
+
     const { css } = await buildCss(
       { dropUnreferenced: false, presets: await sourcesOf("api") },
+      {
+        cwd: path.join(project, "app"),
+        content: ["extra.html"],
+        files: [{ path: "page.html", text: '<b class="btn">' }],
+      },
+    );
+
+    expect(css).toBe(`/*! frisket */\n@layer components{.btn{--api:1}.px-1{--api:1}}`);
+  });
+
+  it("given files and scan: true, reads them beside the project", async () => {
+    const { css } = await buildCss(
+      { scan: true, dropUnreferenced: false, presets: await sourcesOf("api") },
       { cwd: path.join(project, "app"), files: [{ path: "extra.html", text: '<b class="px-1">' }] },
     );
 
@@ -2862,11 +2877,11 @@ export default { stylesheets: ["./src/app.css", css("src/more.css")], content: [
   });
 
   it.each([
-    ["the project", {}],
-    ["content", { content: ["views/show.html"] }],
-  ])("reads a file held in memory in place of the same file in %s", async (_, given) => {
+    ["the project", { scan: true }, {}],
+    ["content", {}, { content: ["views/show.html"] }],
+  ])("reads a file held in memory in place of the same file in %s", async (_, config, given) => {
     const { css } = await buildCss(
-      { dropUnreferenced: false, presets: await sourcesOf("api") },
+      { ...config, dropUnreferenced: false, presets: await sourcesOf("api") },
       { cwd: path.join(project, "app"), ...given, files: [{ path: "views/show.html", text: '<b class="px-1">' }] },
     );
 

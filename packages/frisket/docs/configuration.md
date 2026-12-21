@@ -140,7 +140,7 @@ A package's stylesheet is trimmed only once you list it. Its classes are often w
 
 `content` lists extra files to read for classes, as paths or globs. It is to `frisket` what `@source` is to Tailwind CSS: where to look for class names. It is optional, and it adds to the project's files on every route:
 
-- **Every route reads the project's files**: the command under the folder it runs in, `build()` under its `cwd`, the Vite plugin under the Vite root, and the PostCSS plugin under the working directory. They leave out what `.gitignore` names, `node_modules`, `.git`, binaries, and what the build writes. A stylesheet is read only for the custom properties and names it mentions, for [`dropUnreferenced`](#dropunreferenced). [The routes read different files](finding-classes.md#the-routes-read-different-files) has the details.
+- **Every route reads the project's files**: the command under the folder it runs in, `build()` under its `cwd` unless it is given `files`, the Vite plugin under the Vite root, and the PostCSS plugin under the working directory. They leave out what `.gitignore` names, `node_modules`, `.git`, binaries, and what the build writes. A stylesheet is read only for the custom properties and names it mentions, for [`dropUnreferenced`](#dropunreferenced). [The routes read different files](finding-classes.md#the-routes-read-different-files) has the details.
 - **`content` adds files** the project's files leave out, such as a template folder shared by several apps in a monorepo, a component library linked from another folder, or a file `.gitignore` names. A file both name is read once.
 
 ```js
@@ -189,7 +189,7 @@ export default {
 };
 ```
 
-With `scan: false`, `content` must name a file to read, not only `!` entries, and fails saying so. `build()` takes its `files` in its place.
+With `scan: false`, `content` must name a file to read, not only `!` entries, and fails saying so. `build()` takes its `files` in its place, and given `files` it reads no more than them and `content` unless `scan` is `true`.
 
 ## `keep`
 
