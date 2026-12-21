@@ -593,9 +593,10 @@ describe("frisket/vite: a plain stylesheet", () => {
     expect(hasRuleFor(css, "unused")).toBe(false);
     // It reached the page through app.css's copy, which imports its copy.
     expect(warnings).toEqual([]);
+    // Each measured as its file writes it, the @import as written too, not as it names the copy.
     expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([
       "frisket/vite: src/vendor/widgets.css: kept 18 of 37 bytes, 51% trimmed",
-      "frisket/vite: src/app.css: kept 44 of 63 bytes, 30% trimmed",
+      "frisket/vite: src/app.css: kept 46 of 65 bytes, 29% trimmed",
     ]);
   });
 

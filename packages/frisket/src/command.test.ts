@@ -888,15 +888,14 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
 
     const { size } = await stat(path.join(project, "app.css"));
 
-    // What it writes of the stylesheet, laid out as written, after the head.
-    expect(size - Buffer.byteLength("/*! frisket */\n")).toBe(29);
+    // The stylesheet as its file lays it out, 40 bytes, and the rule it kept, not the output laid out again.
     expect(stdout).toEqual([
       `${slashed(path.join(project, "app.css"))} ${size} bytes`,
-      "site.css: kept 29 of 56 bytes, 48% trimmed",
+      "site.css: kept 21 of 40 bytes, 47% trimmed",
     ]);
   });
 
-  it("writes what it kept when the minifier refuses only a rule the trim removed, with no line of what it kept", async () => {
+  it("writes and measures what it kept when the minifier refuses only a rule the trim removed", async () => {
     await rm(path.join(project, "frisket.config.mjs"));
     // An old browser's hack, which Lightning CSS cannot parse.
     await writeFile(path.join(project, "site.css"), ".primary{color:green}.legacy{*zoom:1}");
@@ -909,12 +908,15 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
       vi.mocked(minify).mockImplementation(async (css: string) => ({ css, notice: undefined }));
     }
     expect(await readFile(path.join(project, "app.css"), "utf8")).toBe("/*! frisket */\n.primary{color:green}");
-    expect(stdout).toEqual([expect.stringMatching(/app\.css \d+ bytes$/)]);
+    expect(stdout).toEqual([
+      expect.stringMatching(/app\.css \d+ bytes$/),
+      "site.css: kept 21 of 37 bytes, 43% trimmed",
+    ]);
   });
 
-  it("measures what it kept after Lightning CSS minifies it, as it writes it", async () => {
+  it("measures what it kept as the stylesheet's file lays it out, not as Lightning CSS minifies it", async () => {
     await rm(path.join(project, "frisket.config.mjs"));
-    // Lightning CSS writes `#ff0000` as `red` and drops the spaces: 56 bytes as written, 38 minified.
+    // Lightning CSS writes `#ff0000` as `red` and drops the spaces, which the sizes leave out: 54 bytes as written.
     await writeFile(path.join(project, "site.css"), ".primary { color: #ff0000; }\n.unused { color: gray; }\n");
     const { minify: real } = await vi.importActual<typeof MinifyModule>("./minify.ts");
     vi.mocked(minify).mockImplementation(real);
@@ -925,24 +927,23 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
       vi.mocked(minify).mockImplementation(async (css: string) => ({ css, notice: undefined }));
     }
     expect(await readFile(path.join(project, "app.css"), "utf8")).toBe("/*! frisket */\n.primary{color:red}");
-    expect(stdout[1]).toBe("site.css: kept 19 of 38 bytes, 50% trimmed");
+    expect(stdout[1]).toBe("site.css: kept 29 of 54 bytes, 46% trimmed");
   });
 
   it.each([[["--no-minify"]], [[]]])(
-    "measures the stylesheet before the trim as it measures what it writes (%j)",
+    "measures the stylesheet before its paths are rewritten, minified or not (%j)",
     async (flags) => {
       await rm(path.join(project, "frisket.config.mjs"));
       await mkdir(path.join(project, "src"));
-      // Rewritten to reach the image from dist, the path grows, and the stylesheet with it.
+      // Rewritten to reach the image from dist, the path grows in the output, but not in what is measured.
       await writeFile(path.join(project, "src", "styles.css"), ".primary{background:url(./img.png)}");
 
       expect(await build("build", "src/styles.css", "-c", "app/views/**/*.html", "-o", "dist/app.css", ...flags)).toBe(
         0,
       );
 
-      const written = (await stat(path.join(project, "dist", "app.css"))).size - Buffer.byteLength("/*! frisket */\n");
-
-      expect(stdout[1]).toBe(`src/styles.css: kept ${written} of ${written} bytes, 0% trimmed`);
+      expect(await readOutput("dist/app.css")).toContain("../src/img.png");
+      expect(stdout[1]).toBe("src/styles.css: kept 35 of 35 bytes, 0% trimmed");
     },
   );
 

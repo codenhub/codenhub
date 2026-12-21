@@ -1,6 +1,6 @@
 /* How much of each plain stylesheet a trim kept, in the line the command
-   prints and the Vite plugin logs after a build: both sizes measure the
-   stylesheet the same way, so the share is what the trim removed. */
+   prints and the Vite plugin logs after a build: both sizes are the engine's
+   `Sizes`, measured alike on every route, so the share is what the trim removed. */
 import path from "node:path";
 
 export interface Kept {

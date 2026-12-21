@@ -92,7 +92,7 @@ export async function buildCss(
     isReporting: boolean;
     /** Where to note each selector removed, with nesting resolved, for `check`. */
     removed?: RemovedSelector[];
-    /** Whether to measure how much of each plain stylesheet the trim kept, which lays each out twice more. */
+    /** Whether to measure how much of each plain stylesheet the trim kept, as `Sizes` measures it. */
     isMeasuring?: boolean;
   },
 ): Promise<{
@@ -170,25 +170,14 @@ export async function buildCss(
   }
   notices.push(...copied.notices);
 
-  /* Both sizes are the stylesheet as the output writes it, its paths
-     rewritten and laid out or minified, before the trim and after. */
   const kept: Kept[] = [];
-  const bytesOf = async (css: string): Promise<number> => new TextEncoder().encode((await layOut(css)).css).length;
 
   for (const [index, source] of config.sources.entries()) {
     const sheet = stylesheetOf(source);
-    const { css, untrimmed } = outputs[index]!;
+    const { sizes } = outputs[index]!;
 
-    if (options.isMeasuring === true && sheet !== undefined && untrimmed !== undefined) {
-      /* The minifier may refuse a rule the trim removed, as an old browser's
-         `*zoom:1`, which leaves the stylesheet unmeasured but its output written. */
-      // oxlint-disable-next-line no-await-in-loop -- one stylesheet at a time, as the build lays them out
-      const before = await bytesOf(untrimmed()).catch(() => undefined);
-
-      if (before !== undefined) {
-        // oxlint-disable-next-line no-await-in-loop -- as above
-        kept.push({ file: sheet.file, before, after: await bytesOf(css) });
-      }
+    if (options.isMeasuring === true && sheet !== undefined && sizes !== undefined) {
+      kept.push({ file: sheet.file, ...sizes() });
     }
   }
 
