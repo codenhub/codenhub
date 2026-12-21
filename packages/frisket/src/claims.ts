@@ -322,7 +322,7 @@ export class Claims {
       for (const name of candidates.names) {
         names.add(name);
       }
-      addBuilt(built, file, candidates.prefixes);
+      addBuilt(built, file, candidates.prefixes, candidates.tokens);
       addReads(modules, this.modulesRead(file, candidates.imports));
     }
 

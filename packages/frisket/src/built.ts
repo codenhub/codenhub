@@ -12,7 +12,7 @@ export { addBuilt, type Built, keepName } from "./core/built.ts";
  * everything inside of, and files are named relative to `cwd`.
  */
 export function builtNotices(
-  built: ReadonlyMap<string, ReadonlySet<string>>,
+  built: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>,
   sources: readonly Source[],
   found: ReadonlyMap<Source, ReadonlySet<string>>,
   inside: Inside | undefined,

@@ -236,7 +236,7 @@ export class ProjectScan {
     const built: Built = new Map();
 
     for (const [file, candidates] of this.#byFile) {
-      addBuilt(built, file, candidates.prefixes);
+      addBuilt(built, file, candidates.prefixes, candidates.tokens);
     }
 
     return built;

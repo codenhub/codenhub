@@ -14,12 +14,13 @@ function notices(
   builds: Record<string, string[]>,
   used: string[] = [],
   inside?: ReadonlySet<string>,
+  words: Record<string, string[]> = {},
 ): string[] {
   const source = css("app.css", { text: stylesheet });
   const built: Built = new Map();
 
   for (const [name, prefixes] of Object.entries(builds)) {
-    addBuilt(built, file(name), prefixes);
+    addBuilt(built, file(name), prefixes, new Set(words[name]));
   }
 
   return builtNotices(built, [source], new Map<Source, Set<string>>([[source, new Set(used)]]), inside, cwd);
@@ -60,6 +61,22 @@ describe("builtNotices", () => {
         "as .btn-0, .btn-1, .btn-10 whole, so their rules were dropped. If the code builds some of them, add those to keep, " +
         'as ".btn-{0,1,10}"; the pattern /^btn-/ keeps all 12, so add it only if the code can build any of them.',
     );
+  });
+
+  it("suggests first the classes whose rest a file that builds the start writes as a string", () => {
+    const variants = ["check", "close", "group", "lg", "link", "outline-dark", "primary", "secondary", "sm", "toolbar"];
+    const classes = variants.map((variant) => `.btn-${variant}{a:b}`).join("");
+    const [notice] = notices(
+      classes,
+      { "Button.js": ["btn-"], "Other.js": [] },
+      [],
+      undefined,
+      // `"btn-" + variant` with `variant = "secondary"`; another file's words do not count.
+      { "Button.js": ["btn", "btn-", "secondary", "outline-dark"], "Other.js": ["primary"] },
+    );
+
+    expect(notice).toContain("no file writes 10 classes, as .btn-outline-dark, .btn-secondary, .btn-check whole");
+    expect(notice).toContain('add those to keep, as ".btn-{outline-dark,secondary,check}"');
   });
 
   it("gives one notice for starts that overlap, under the shortest", () => {

@@ -421,7 +421,7 @@ class Where {
       .filter(([prefix]) => name.length > prefix.length && name.startsWith(prefix))
       .toSorted(([a], [b]) => b.length - a.length)
       .map(([prefix, files]) => {
-        const named = [...files]
+        const named = [...files.keys()]
           .map((file) =>
             path.relative(this.#evidence.cwd, path.resolve(this.#evidence.cwd, file)).replaceAll("\\", "/"),
           )
