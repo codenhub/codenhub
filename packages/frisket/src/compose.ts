@@ -491,12 +491,20 @@ interface Answer {
 }
 
 /* A hint after a class no source composes, from the classes the sources
-   suggest for its start, up to its last `-`, as `mt-` for `mt-44`. */
+   suggest for its start, up to its last `-`, such as `mt-` for `mt-44`. A
+   source that suggests the class itself writes it but does not compose it. */
 function meantOf(name: string, sources: readonly Source[]): string {
   const prefix = name.slice(0, Math.max(1, name.lastIndexOf("-") + 1));
+  const suggested = sources.map((source) => ({ source, names: source.suggest?.(prefix) ?? [] }));
+  const writer = suggested.find(({ names }) => names.includes(name));
+
+  if (writer !== undefined) {
+    return `; ${writer.source.name} writes it for a page but does not compose it`;
+  }
+
   const meant = closestKey(
     name,
-    sources.flatMap((source) => source.suggest?.(prefix) ?? []),
+    suggested.flatMap(({ names }) => names),
   );
 
   return meant === undefined ? "" : `; did you mean "${meant}"?`;

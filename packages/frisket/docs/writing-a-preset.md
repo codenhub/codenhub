@@ -229,7 +229,7 @@ The rules of `name` for a project that writes `@compose name`, as [Composing cla
 
 ### `describe(name)` and `suggest(prefix)` (optional)
 
-`describe(name)` says what a class of yours does in a few words, such as `margin-top: 1rem`, which `frisket why .mt-4` prints under the line naming your preset. `suggest(prefix)` lists classes you write that start with `prefix`. After `@compose mt-44`, which no preset composes, `frisket` asks each preset for `mt-` and adds the closest, such as `no source composes "mt-44"; did you mean "mt-4"?`. Your static classes and `classes` are suggested without it.
+`describe(name)` says what a class of yours does in a few words, such as `margin-top: 1rem`, which `frisket why .mt-4` prints under the line naming your preset. `suggest(prefix)` lists classes you write that start with `prefix`. After `@compose mt-44`, which no preset composes, `frisket` asks each preset for `mt-` and adds the closest, such as `no source composes "mt-44"; did you mean "mt-4"?`. When your `suggest` returns the class itself because you write it but `compose` refuses it, the message names your preset instead. Your static classes and `classes` are suggested without it.
 
 ## A source from frisket 0.7
 

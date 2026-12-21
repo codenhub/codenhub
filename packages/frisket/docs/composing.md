@@ -153,7 +153,7 @@ On the command, a composed class no file names is trimmed with the rest of the s
 
 Each names the stylesheet and the line, after the route's own prefix, such as `frisket/vite: src/app.css:4: …`:
 
-- `no source composes "btn"` — no source in the configuration offers that class, and your stylesheet does not define it. Check the spelling, that the package's preset is in `presets` and composes classes, and that the class is not in a file your stylesheet imports.
+- `no source composes "btn"` — no source in the configuration offers that class, and your stylesheet does not define it. Check the spelling, that the package's preset is in `presets` and composes classes, and that the class is not in a file your stylesheet imports. When a preset writes the class for a page but does not compose it, the message says so, such as `no source composes "mt-4"; @codenhub/styles writes it for a page but does not compose it`.
 - `@compose is only allowed in a rule whose selector is one class, not ".toolbar .btn-save"`, and `@compose is only allowed in a rule at the top level of the stylesheet whose selector is one class` for one inside `@media` or another rule.
 - `@compose names no class`.
 - `no source gives the variant "sm" in "sm:primary"` — no listed source has `sm` in its `variants` table. Check the spelling, and that the source that lists it is in the configuration.

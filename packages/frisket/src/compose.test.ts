@@ -155,6 +155,20 @@ describe("expandCompose", () => {
     );
   });
 
+  it("names the preset that writes a class it does not compose, rather than suggesting the class", async () => {
+    const preset = presetSource({
+      name: "kit",
+      delivery: { replaces: ["kit"] },
+      rules: [{ root: "mt", write: (value) => (value?.text === "4" ? "margin-top:1rem" : undefined) }],
+      compose: () => undefined,
+      suggest: (prefix) => (prefix === "mt-" ? ["mt-4"] : []),
+    });
+
+    await expect(expand(".x{@compose mt-4}", [preset])).rejects.toThrow(
+      'src/app.css:1: no source composes "mt-4"; kit writes it for a page but does not compose it',
+    );
+  });
+
   it("fails on a composed class defined twice", async () => {
     await expect(expand(".a{@compose btn}\n.a{@compose primary}")).rejects.toThrow(
       "src/app.css:2: .a is composed twice in this stylesheet",
