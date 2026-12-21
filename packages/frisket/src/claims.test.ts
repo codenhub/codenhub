@@ -301,7 +301,8 @@ describe("a configuration's content", () => {
 
 describe("the report of a stylesheet's rules nested a thousand deep", () => {
   it("lists each rule it drops within five seconds", async () => {
-    const text = `${".x{".repeat(1000)}color:red;${".l{color:red}".repeat(500)}${"}".repeat(1000)}`;
+    // The `.l` rules are the thousandth level.
+    const text = `${".x{".repeat(999)}color:red;${".l{color:red}".repeat(500)}${"}".repeat(999)}`;
     const start = performance.now();
     const { css: trimmed, report } = await build(
       { stylesheets: [css("nested.css", { text })] },
@@ -310,9 +311,9 @@ describe("the report of a stylesheet's rules nested a thousand deep", () => {
 
     expect(performance.now() - start).toBeLessThan(5000);
     expect(trimmed).toBe("/*! frisket */\n");
-    expect(report.summary).toBe("Dropped 1500 selectors.");
+    expect(report.summary).toBe("Dropped 1499 selectors.");
     // Each with its parents written in: `.x`, `:is(.x) .x`, `:is(:is(.x) .x) .x`, and so on.
-    const parents = Array.from({ length: 1000 }, () => "");
+    const parents = Array.from({ length: 999 }, () => "");
 
     for (const [depth] of parents.entries()) {
       parents[depth] = depth === 0 ? ".x" : `:is(${parents[depth - 1]}) .x`;
