@@ -7,10 +7,11 @@ import type { AcceptedPlugin, ChildNode, Container, Root } from "postcss";
    of the file it reaches, parsed with that file as their source, after the rules of the files
    that one imports. The rules between a stylesheet's imports go inside a `@layer` or `@media`
    block for each import that reached them, with that stylesheet's root as the block's source.
-   A file reached again under the same conditions is skipped. `plugins` run on each file before
-   it is inlined, as postcss-import's `plugins` option runs them. A package's import reaches
+   A file reached again under the same conditions is skipped, unless `skipDuplicates` is false, as
+   postcss-import's option of that name. `plugins` run on each file before it is inlined, as
+   postcss-import's `plugins` option runs them. A package's import reaches
    `node_modules/<name>/index.css` in the working directory, the project a test runs from. */
-export function inliner(plugins: AcceptedPlugin[] = []): AcceptedPlugin {
+export function inliner(plugins: AcceptedPlugin[] = [], { skipDuplicates = true } = {}): AcceptedPlugin {
   return {
     postcssPlugin: "fixture-import",
     async Once(root, { postcss }) {
@@ -35,7 +36,7 @@ export function inliner(plugins: AcceptedPlugin[] = []): AcceptedPlugin {
             statements.push({ nodes, conditions, source: styles.source });
             nodes = [];
           }
-          if (reached.has(`${target} ${under.join(" ")}`)) {
+          if (skipDuplicates && reached.has(`${target} ${under.join(" ")}`)) {
             continue;
           }
           reached.add(`${target} ${under.join(" ")}`);

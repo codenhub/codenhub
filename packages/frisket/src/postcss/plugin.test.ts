@@ -1121,7 +1121,7 @@ describe("frisket/postcss: an import inliner after it", () => {
     expect(css).toBe("@layer base, kit;.btn{color:red}.widget{color:red}.o{color:red}.page{color:red}");
   });
 
-  it("writes a listed stylesheet two inlined stylesheets import once, at the first", async () => {
+  it("writes a listed stylesheet two inlined stylesheets import under different conditions once under each", async () => {
     await writeFiles({
       ...PARTIALS,
       "src/a.css": `@import "./vendor/widgets.css";.a{color:red}`,
@@ -1132,7 +1132,65 @@ describe("frisket/postcss: an import inliner after it", () => {
       stylesheets: [cssFile("src/vendor/widgets.css")],
     });
 
-    expect(css).toBe(".widget{color:red}.a{color:red}@layer late{.b{color:red}}.page{color:red}");
+    expect(css).toBe(
+      ".widget{color:red}.a{color:red}@layer late{.widget{color:red}}@layer late{.b{color:red}}.page{color:red}",
+    );
+  });
+
+  // As a browser applies each copy, so the last wins, and as frisket's own bundling writes it.
+  it("writes a listed stylesheet an inliner that keeps duplicates wrote twice under the same conditions once, at the last", async () => {
+    await writeFiles({
+      ...PARTIALS,
+      "src/a.css": `@import "./vendor/widgets.css";.a{color:red}`,
+      "src/b.css": `@import "./vendor/widgets.css";.b{color:red}`,
+    });
+
+    const config = { stylesheets: [cssFile("src/vendor/widgets.css")] };
+    const { css } = await inlined(`@import "./a.css";@import "./b.css";.page{color:red}`, config, [
+      frisket(config),
+      inliner([], { skipDuplicates: false }),
+    ]);
+
+    expect(css).toBe(".a{color:red}.widget{color:red}.b{color:red}.page{color:red}");
+  });
+
+  it("writes a listed stylesheet an inliner that keeps duplicates wrote three times once under each set of conditions, at the last", async () => {
+    await writeFiles({
+      ...PARTIALS,
+      "src/a.css": `@import "./vendor/widgets.css";.a{color:red}`,
+      "src/b.css": `@import "./vendor/widgets.css";.b{color:red}`,
+      "src/c.css": `@import "./vendor/widgets.css";.c{color:red}`,
+    });
+
+    const config = { stylesheets: [cssFile("src/vendor/widgets.css")] };
+    const { css } = await inlined(
+      `@import "./a.css";@import "./b.css" layer(late);@import "./c.css";.page{color:red}`,
+      config,
+      [frisket(config), inliner([], { skipDuplicates: false })],
+    );
+
+    expect(css).toBe(
+      ".a{color:red}@layer late{.widget{color:red}}@layer late{.b{color:red}}.widget{color:red}.c{color:red}.page{color:red}",
+    );
+  });
+
+  it("names where it stood each layer the earlier copy it removes named first", async () => {
+    await writeFiles({
+      ...PARTIALS,
+      "src/vendor/widgets.css": "@layer w{@layer inner{.widget{color:red}}}",
+      "src/other.css": "@layer o{.widget{color:blue}}",
+      "src/partials.css": `@import "./vendor/widgets.css";@import "./other.css";@import "./vendor/widgets.css";`,
+    });
+
+    const config = { stylesheets: [cssFile("src/vendor/widgets.css")] };
+    const { css } = await inlined(`@import "./partials.css";.page{color:red}`, config, [
+      frisket(config),
+      inliner([], { skipDuplicates: false }),
+    ]);
+
+    expect(css).toBe(
+      "@layer w, w.inner;@layer o{.widget{color:blue}}@layer w{@layer inner{.widget{color:red}}}.page{color:red}",
+    );
   });
 
   it("trims each stylesheet of the project an inliner writes in when no sources are listed", async () => {

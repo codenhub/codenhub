@@ -6,6 +6,7 @@ import type {
   AtRule,
   ChildNode,
   Container,
+  Document,
   Input,
   Plugin,
   Postcss,
@@ -21,6 +22,7 @@ import { splitContent } from "../content.ts";
 import { blocksOf } from "../core/conditions.ts";
 import { Engine } from "../core/engine.ts";
 import { COMPILED_NAME } from "../core/files.ts";
+import { layerOrder, type Scope, TOP, within } from "../core/layers.ts";
 import { slashed } from "../core/paths.ts";
 import { NODE_HOST } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
@@ -209,12 +211,14 @@ export const frisket = (config?: Config): Plugin => {
     }
   >();
   /* The rules an import inliner after the plugin, as `postcss-import`, wrote into `root` from a
-     listed stylesheet's file, a level down or more, where `Once` saw no `@import`. The first copy
-     of each, in the runs the rules of the files it imports split it into, becomes its trimmed
-     rules, each inside whatever blocks hold the run it came from, judged with what `Once` wrote;
-     a later copy, or one of a stylesheet `Once` wrote, is removed. A listed stylesheet's rules
-     are trimmed as they stand, with what plugins after the inliner changed, as those of a
-     stylesheet PostCSS processes are. */
+     listed stylesheet's file, a level down or more, where `Once` saw no `@import`. The last copy
+     of each under each set of the blocks the inliner wrote around it, as a bundle keeps it and a
+     browser lets the later copy win, in the runs the rules of the files it imports split it
+     into, becomes its trimmed rules, each inside whatever blocks hold the run it came from,
+     judged with what `Once` wrote; an earlier copy, or one of a stylesheet `Once` wrote, is
+     removed, and an `@layer` statement where it stood names the layers it named first. A listed
+     stylesheet's rules are trimmed as they stand, with what plugins after the inliner changed,
+     as those of a stylesheet PostCSS processes are. */
   const trimInlined = async (root: Root, postcss: Postcss, result: Result): Promise<void> => {
     const setup = await ready();
 
@@ -225,24 +229,54 @@ export const frisket = (config?: Config): Plugin => {
     const from = root.source?.input.file;
     const self = from === undefined ? undefined : listedAs(setup.replaced, from);
     const before = wroteIn.get(root);
-    // The runs of each entry's first copy, in order.
-    const first = new Map<Replaced, ChildNode[][]>();
-    const later: ChildNode[] = [];
+    // Each entry's copies, in order: the runs of each, and the blocks around it.
+    const copies = new Map<Replaced, { around: string; runs: ChildNode[][] }[]>();
+    // The runs removed: of an import of the stylesheet itself, which a browser skips, and of the copies not kept.
+    const skipped: ChildNode[][] = [];
+    const removed: ChildNode[][] = [];
 
     for (const { entry, nodes } of inlinedRuns(root, listedByInput(setup.replaced, from))) {
-      const runs = first.get(entry);
+      const each = copies.get(entry) ?? [];
+      const last = each.at(-1);
 
-      if (entry.source === self || before?.entries.has(entry)) {
-        later.push(...nodes);
-      } else if (runs === undefined) {
-        first.set(entry, [nodes]);
-      } else if (continues(runs.at(-1)!, nodes)) {
-        runs.push(nodes);
+      if (entry.source === self) {
+        skipped.push(nodes);
+      } else if (before?.entries.has(entry)) {
+        removed.push(nodes);
+      } else if (last !== undefined && continues(last.runs.at(-1)!, nodes)) {
+        last.runs.push(nodes);
       } else {
-        later.push(...nodes);
+        const { path, conditions } = scopeOf(nodes[0]!);
+
+        copies.set(entry, [...each, { around: `${path.join(".")} ${conditions}`, runs: [nodes] }]);
       }
     }
-    if (first.size > 0) {
+
+    /* The runs of each entry's copies kept, in order: the last under each set of conditions, each
+       inside the blocks it differs from the others by, which its trimmed rules go in. */
+    const kept = new Map<Replaced, ChildNode[][][]>();
+
+    for (const [entry, each] of copies) {
+      if (each.length === 1) {
+        kept.set(entry, [each[0]!.runs]);
+        continue;
+      }
+
+      /* The conditions of a copy are the blocks around it and those the inliner wrote around its
+         rules, which postcss-import gives the file's source as it gives its rules: two copies of
+         the file under the same conditions read the same. */
+      const conditions = each.map((copy) => `${copy.around}\n${copy.runs.flat().join("")}`);
+      const last = new Map(conditions.map((key, index) => [key, index]));
+      const lasts = each.filter((_, index) => last.get(conditions[index]!) === index).map((copy) => copy.runs);
+      const inside = insideBlocks(lasts);
+
+      kept.set(entry, inside ?? [lasts.at(-1)!]);
+      removed.push(
+        ...each.filter((_, index) => last.get(conditions[index]!) !== index).flatMap((copy) => copy.runs),
+        ...(inside === undefined ? lasts.slice(0, -1).flat() : []),
+      );
+    }
+    if (kept.size > 0) {
       await oneAtATime(async () => {
         const { sources, report, engine } = setup;
         const wasLoaded = loaded.has(root);
@@ -257,10 +291,10 @@ export const frisket = (config?: Config): Plugin => {
         const scan = await scanned(setup);
         const reads = new Map<Replaced, ReturnType<typeof originsOf> & { starts: number[] }>();
 
-        for (const [entry, runs] of first) {
+        for (const [entry, [runs]] of kept) {
           if (stylesheetOf(entry.source) !== undefined) {
             // The runs as one stylesheet, as the file reads, and where each starts in it.
-            const clones = runs.map((nodes) => nodes.map((node) => node.clone()));
+            const clones = runs!.map((nodes) => nodes.map((node) => node.clone()));
             const at = new Map<ChildNode, number>();
             const read = {
               ...originsOf(postcss.root().append(clones.flat()), postcss.stringify, at),
@@ -277,14 +311,14 @@ export const frisket = (config?: Config): Plugin => {
 
         engine.use(scan.usage());
         // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
-        for (const notice of engine.notices(cwd, new Set([...first.keys()].map(({ source }) => source)))) {
+        for (const notice of engine.notices(cwd, new Set([...kept.keys()].map(({ source }) => source)))) {
           warnOnce(result, notice);
         }
 
         // Judged with what `Once` wrote and what each listed stylesheet neither writes mentions.
-        const writers = new Set([self, ...[...(before?.entries ?? []), ...first.keys()].map(({ source }) => source)]);
+        const writers = new Set([self, ...[...(before?.entries ?? []), ...kept.keys()].map(({ source }) => source)]);
         const { outputs, selectors, unreferenced } = await engine.emit(
-          [...first.keys()].map((entry) => ({ source: entry.source, entry: entry.specifier, isMapped: true })),
+          [...kept.keys()].map((entry) => ({ source: entry.source, entry: entry.specifier, isMapped: true })),
           {
             isNoting: report !== undefined,
             read: () => {
@@ -305,12 +339,12 @@ export const frisket = (config?: Config): Plugin => {
             engine.report([before?.selectors ?? new Map(), selectors], [...(before?.dropped ?? []), ...unreferenced]),
           );
         }
-        for (const [index, [entry, runs]] of [...first].entries()) {
+        for (const [index, [entry, each]] of [...kept].entries()) {
           const read = reads.get(entry);
           const { css, mapping: map } = outputs[index]!;
-          const sheet = postcss.parse(css, { from: runs[0]![0]!.source?.input.file });
+          const sheet = postcss.parse(css, { from: each[0]![0]![0]!.source?.input.file });
           // The rules for each run: those from where it starts in the file on, and a source's all for the first.
-          const placed = runs.map((): ChildNode[] => []);
+          const placed = each[0]!.map((): ChildNode[] => []);
 
           for (const node of sheet.nodes) {
             const at = read === undefined ? 0 : map!.original(node.source!.start!.offset).offset;
@@ -323,16 +357,21 @@ export const frisket = (config?: Config): Plugin => {
             }
             trimmedInputs.add(node.source!.input);
           });
-          for (const [run, nodes] of runs.entries()) {
-            nodes[0]!.replaceWith(placed[run]!);
-            for (const node of nodes.slice(1)) {
-              node.remove();
+          // Each copy after the first is read the same, and a copy whose runs differ takes the rest at its last.
+          for (const [copy, runs] of each.entries()) {
+            for (const [run, nodes] of runs.entries()) {
+              const rules = run === runs.length - 1 ? placed.slice(run).flat() : (placed[run] ?? []);
+
+              nodes[0]!.replaceWith(copy === 0 ? rules : rules.map((node) => node.clone()));
+              for (const node of nodes.slice(1)) {
+                node.remove();
+              }
             }
           }
         }
         dependOn(
           result,
-          [...first.keys()].flatMap((entry) => [
+          [...kept.keys()].flatMap((entry) => [
             entry.file ?? entry.resolved,
             ...[...(stylesheetOf(entry.source)?.composedFrom() ?? [])].map((giver) =>
               fileOfListed(setup.replaced, giver),
@@ -345,7 +384,8 @@ export const frisket = (config?: Config): Plugin => {
         }
       });
     }
-    for (const node of later) {
+    nameLayersOf(root, removed);
+    for (const node of [...skipped, ...removed].flat()) {
       node.remove();
     }
   };
@@ -827,6 +867,126 @@ function inlinedRuns(
   }
 
   return runs;
+}
+
+/* The layers `node` itself names, standing in `scope`, and where its children stand, if it has
+   any. A block of conditions, as `@media`, names its layers only where its conditions apply. An
+   `@import` is not read, as an inliner moves the ones it keeps to the top. */
+function layersAt(node: ChildNode, scope: Scope): { named: Scope[]; inner?: Scope } {
+  const name = node.type === "atrule" ? node.name.toLowerCase() : undefined;
+
+  if (node.type === "atrule" && name === "layer") {
+    if (node.nodes === undefined) {
+      return { named: node.params.split(",").map((each) => within(scope, [{ name: "layer", params: each }])) };
+    }
+
+    const inner = within(scope, [{ name: "layer", params: node.params }]);
+
+    return { named: [inner], inner };
+  }
+  if (node.type === "atrule" && (name === "media" || name === "supports" || name === "container")) {
+    return { named: [], inner: { path: scope.path, conditions: `${scope.conditions}@${name} ${node.params}{` } };
+  }
+
+  return { named: [], inner: "nodes" in node && node.nodes !== undefined ? scope : undefined };
+}
+
+// Where `node` stands, inside the blocks around it.
+function scopeOf(node: ChildNode): Scope {
+  const around: ChildNode[] = [];
+
+  let block: Container | Document | undefined = node.parent;
+
+  while (block !== undefined && block.type !== "root" && block.type !== "document") {
+    around.unshift(block as ChildNode);
+    block = block.parent;
+  }
+
+  return around.reduce((scope, block) => layersAt(block, scope).inner ?? scope, TOP);
+}
+
+/* The runs of each copy of one file, inside the blocks an inliner wrote around them, as
+   postcss-import writes `@media`, `@supports`, and `@layer` for an import's conditions: copies
+   under different conditions differ by those blocks alone, so the longest run is taken out of
+   its block until each copy's run reads the same. A block taken out is the inliner's, and no
+   listed stylesheet's, so a later run trims it no more. None when the copies differ otherwise. */
+function insideBlocks(copies: readonly ChildNode[][][]): ChildNode[][][] | undefined {
+  if (copies.length === 1) {
+    return [...copies];
+  }
+  if (copies.some((runs) => runs.length !== copies[0]!.length)) {
+    return undefined;
+  }
+
+  const inside = copies.map((runs) => [...runs]);
+
+  for (let run = 0; run < copies[0]!.length; run++) {
+    let texts = inside.map((runs) => runs[run]!.join(""));
+
+    while (texts.some((text) => text !== texts[0])) {
+      const longest = texts.indexOf(texts.reduce((most, text) => (text.length > most.length ? text : most)));
+      const [block, ...rest] = inside[longest]![run]!;
+
+      if (block?.type !== "atrule" || block.nodes === undefined || block.nodes.length === 0 || rest.length > 0) {
+        return undefined;
+      }
+      if (block.source !== undefined) {
+        trimmedInputs.add(block.source.input);
+      }
+      inside[longest]![run] = [...block.nodes];
+      texts = inside.map((runs) => runs[run]!.join(""));
+    }
+  }
+
+  return inside;
+}
+
+/* Writes, where each of the runs `removed` stood, an `@layer` statement naming each layer it
+   named that nothing before it named, as a bundle does where it drops an earlier copy, so each
+   layer keeps the place in the order the page gives it where it first names it. */
+function nameLayersOf(root: Root, removed: readonly (readonly ChildNode[])[]): void {
+  if (removed.length === 0) {
+    return;
+  }
+
+  const runs = new Map(removed.map((nodes) => [nodes[0]!, nodes]));
+  const isRemoved = new Set(removed.flat());
+  const ordered = layerOrder();
+  const named = (nodes: readonly ChildNode[], scope: Scope, found: Scope[] = []): Scope[] => {
+    for (const node of nodes) {
+      const { named: own, inner } = layersAt(node, scope);
+
+      found.push(...own);
+      if (inner !== undefined && "nodes" in node) {
+        named(node.nodes ?? [], inner, found);
+      }
+    }
+
+    return found;
+  };
+  const visit = (nodes: readonly ChildNode[], scope: Scope): void => {
+    for (const node of nodes) {
+      const run = runs.get(node);
+
+      if (run !== undefined) {
+        const statements = ordered.statementsOf(named(run, scope), scope);
+
+        if (statements !== "") {
+          node.before(statements);
+        }
+      }
+      if (!isRemoved.has(node)) {
+        const { named: own, inner } = layersAt(node, scope);
+
+        ordered.order(own);
+        if (inner !== undefined && "nodes" in node) {
+          visit(node.nodes ?? [], inner);
+        }
+      }
+    }
+  };
+
+  visit([...root.nodes], TOP);
 }
 
 /* Whether the run `next` goes on the file the run `previous` came from, which the rules of an
