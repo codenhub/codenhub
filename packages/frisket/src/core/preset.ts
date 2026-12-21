@@ -492,7 +492,8 @@ function compareNames(first: string, second: string): number {
 /* `tree`, a stylesheet with `keys`, with each written rule in the top-level
    `@layer` its rule names, where `keys` sorts it, and at the end of the layer
    without keys for it, and the theme values they read that it does not
-   declare in its first layer's first rule. */
+   declare in its first layer's first rule, or in a new first layer, or
+   `:root` without layers, before its other layers when it has none. */
 function withWritten(
   tree: readonly Node[],
   keys: Readonly<Record<string, readonly (number | null)[]>>,
@@ -507,6 +508,7 @@ function withWritten(
   const first = preset.layers?.[0];
   const theme = themeOf(written, preset, first === undefined ? new Set() : declaredIn(tree, first));
   const placed = new Set<string>();
+  let isThemed = theme === "";
   const merged = tree.map((node) => {
     if (node.kind !== "group" || !node.prelude.trim().startsWith("@layer ")) {
       return node;
@@ -520,12 +522,21 @@ function withWritten(
       placed.add(layer);
       children = mergeRules(children, keys[layer], rules, preset.name, layer);
     }
-    if (layer === first && theme !== "") {
+    if (layer === first && !isThemed) {
+      isThemed = true;
       children = withTheme(children, theme);
     }
 
     return children === node.children ? node : { ...node, children };
   });
+  if (!isThemed) {
+    const at = merged.findIndex((node) => node.kind === "group" && node.prelude.trim().startsWith("@layer "));
+
+    const css = first === undefined ? `:root{${theme}}` : `@layer ${first}{:root{${theme}}}`;
+
+    merged.splice(at === -1 ? merged.length : at, 0, ...parse(css));
+  }
+
   const rest = [...byLayer].filter(([layer]) => !placed.has(layer));
 
   return [

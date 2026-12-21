@@ -147,6 +147,31 @@ describe("presetSource", () => {
     );
   });
 
+  it("writes the theme values its rules read in a new first layer, when the stylesheet has none", async () => {
+    const preset = kit({
+      classes: ["card"],
+      stylesheets: () => [{ css: "@layer utilities{.card{padding:0}}", keys: { utilities: [2] } }],
+    });
+
+    expect(await cssOf(preset, ["brand", "card"])).toBe(
+      "@layer theme,utilities;@layer theme{:root{--kit-brand:#0af}}" +
+        "@layer utilities{.brand{color:var(--kit-brand)}.card{padding:0}}",
+    );
+  });
+
+  it("writes the theme values its rules read in a new :root, when it has no layers", async () => {
+    const preset = kit({
+      layers: undefined,
+      rules: [{ name: "brand", css: "color:var(--kit-brand)" }],
+      classes: ["card"],
+      stylesheets: () => [{ css: ".card{padding:0}", keys: {} }],
+    });
+
+    expect(await cssOf(preset, ["brand", "card"])).toBe(
+      ".card{padding:0}:root{--kit-brand:#0af}.brand{color:var(--kit-brand)}",
+    );
+  });
+
   it("writes a declaration list whose value holds a brace in a string", async () => {
     const preset = kit({ rules: [{ name: "open", css: "content:'{'", layer: "utilities" }] });
 
