@@ -60,8 +60,8 @@ export interface ScanOptions {
   reads?: Reads;
 }
 
-/** Told what each file a scan read showed, before any source is asked about a word. */
-export type OnFile = (file: string, candidates: Candidates) => void;
+/** Told what each file a scan read showed, before any source is asked about a word, with its text, or nothing for a file whose stamp let the scan reuse what it showed. */
+export type OnFile = (file: string, candidates: Candidates, text: string | undefined) => void;
 
 /** Minifies the stylesheet, or returns it with the notice to report. */
 export type Minify = (css: string) => Promise<{ css: string; notice: string | undefined }>;
@@ -338,7 +338,7 @@ async function findUsed(
       // oxlint-disable-next-line no-await-in-loop -- one file at a time, in order, as the scan reads them
       (isMentionOnly === true ? claims.mentions(file, text!) : await claims.read(file, text!));
 
-    onFile?.(file, candidates);
+    onFile?.(file, candidates, text);
     found.push([file, stamp, candidates]);
   }
   reads?.replace(found);

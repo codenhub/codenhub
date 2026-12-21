@@ -42,7 +42,7 @@ async function explainQuery(
   assertNodeVersion(io.nodeVersion);
 
   const given = options.output ?? config.output?.trim();
-  const found: [file: string, candidates: Candidates][] = [];
+  const found: [file: string, candidates: Candidates, text: string | undefined][] = [];
   const languages = languagesOf(config.languages ?? {}, "the config");
   const engine = await scanProject(
     config,
@@ -56,17 +56,17 @@ async function explainQuery(
       walk: walkOf(config, reportOf(options, config, io.cwd)),
       nodeVersion: io.nodeVersion,
     }),
-    (file, candidates) => found.push([file, candidates]),
+    (file, candidates, text) => found.push([file, candidates, text]),
   );
   // Whether the query is a class no source claims, which the scan does not look for, so each file's runs of text are read for it again.
   const isUnclaimed =
     query.kind === "name" &&
     query.name.role === "class" &&
     !config.sources.some((source) => ask(source, () => source.isClass(query.name.name)));
-  const shown: FileShown[] = found.map(([file, candidates]) => {
+  const shown: FileShown[] = found.map(([file, candidates, text]) => {
     const seen = engine.claims.shown(file, candidates);
 
-    return { file, shown: seen, showsUnclaimed: isUnclaimed && showsUnclaimed(query, candidates, seen) };
+    return { file, text, shown: seen, showsUnclaimed: isUnclaimed && showsUnclaimed(query, candidates, seen) };
   });
   const sources: SourceOutcome[] = [];
   // A stylesheet as the command line or the config named it, relative to the folder the command runs in.

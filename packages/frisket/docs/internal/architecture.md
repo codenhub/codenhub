@@ -64,7 +64,7 @@ For `dropUnreferenced`, a file's `Candidates` hold its `Mentions` (`src/unrefere
 - The kept line's sizes come from the engine's `Output.sizes`, measured on the trimmed tree before it is rebased, so every route measures alike and none lays a stylesheet out again to measure it.
 - `--watch` watches the config's folder alone, not recursively, so a config at the root does not watch the project. The config is the module Node.js loaded first: importing the same URL returns it, so a change only prints a restart line. It ignores the output, report, and their temporary files, comparing folders as the system resolves them, so a link to the output folder starts no build.
 - Only a missing `lightningcss` gives the notice; a broken native binary fails rather than passing for an absent package. The command's tests mock `minify`, so they read what was trimmed, not what Lightning CSS merged.
-- `why` keeps what each file showed through `findUsed`'s `onFile` hook and claims it once the stylesheets are loaded; the readers record no positions, so it rereads at most three files per name for the line.
+- `why` keeps what each file showed through `findUsed`'s `onFile` hook, with the text the scan read, and claims it once the stylesheets are loaded. The readers record no positions, so for the line it reads ever longer runs of a file's first lines from that text, halving the range each time, for at most three files per name, and reads no file again.
 
 ## The engine
 
