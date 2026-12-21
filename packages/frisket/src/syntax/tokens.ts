@@ -417,7 +417,8 @@ export class Tokenizer {
       return this.#is(Token.ident, end);
     }
     end++;
-    if (end - at !== 4 || css.slice(at, at + 3).toLowerCase() !== "url") {
+    // CSS compares the name unescaped, so `u\72l(` opens a URL too.
+    if (unescapeIdent(css.slice(at, end - 1)).toLowerCase() !== "url") {
       return this.#is(Token.function, end);
     }
     while (isWhitespace(css.charCodeAt(end)) && isWhitespace(css.charCodeAt(end + 1))) {

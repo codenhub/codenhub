@@ -72,6 +72,20 @@ describe("the tokenizer", () => {
     ]);
   });
 
+  it("reads url( by its unescaped name, as CSS Syntax does", () => {
+    expect(tokens(`u\\72l(a}b) U\\52L(c) ur\\l(d) url2(e)`)).toEqual([
+      "url u\\72l(a}b)",
+      "whitespace  ",
+      "url U\\52L(c)",
+      "whitespace  ",
+      "url ur\\l(d)",
+      "whitespace  ",
+      "function url2(",
+      "ident e",
+      "closeParen )",
+    ]);
+  });
+
   it("ends a string at a line break, as a bad string", () => {
     expect(tokens(`"a\nb"`)).toEqual(['badString "a', "whitespace \n", "ident b", 'string "']);
   });
