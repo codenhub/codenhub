@@ -28,11 +28,14 @@ function sourceOf(options: IconsOptions = {}): Asked {
 /* Icons of both families, by the default family and by prefix, with a
    stroke width and an animated icon's static fallback, under variants, and
    the size, motion, and hover classes of the base rules. The last words are
-   no class of the package. */
+   no class of the package, and `nope:ic-xl`, under a variant the package
+   lacks, is read by its parts. It stands where 0.7's page held
+   `md:hover:ic-xl`, which 0.7 read the same way and a 0.8 preset claims
+   whole, under stacked variants. */
 const PAGE = [
   "ic ic-heart ic-search md:ic-arrow-left ic-lucide-house ic-heart/1.5 ic-search/3 hover:ic-heart",
   "ic-line-md-account-alert-loop ic-line-md-account-add/1.5 md:ic-lg ic-xs dark:ic-sm ic-anim-spin",
-  "ic-on-hover ic-trigger md:hover:ic-xl ic-nope",
+  "ic-on-hover ic-trigger nope:ic-xl ic-nope",
   "icon my-ic-heart ic- ic-heart/x ic-[x] -ic-heart",
 ].join(" ");
 

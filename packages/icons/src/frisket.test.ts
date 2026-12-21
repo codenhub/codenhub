@@ -13,7 +13,10 @@ import { icons, type IconsOptions } from "./frisket.js";
 const { presetSource } = (await import(
   path.resolve(path.dirname(fileURLToPath(import.meta.resolve("frisket"))), "../src/core/preset.ts")
 )) as {
-  presetSource(preset: Preset): { isClass(word: string): boolean; compose(name: string): Promise<string | undefined> };
+  presetSource(preset: Preset): {
+    isClass(word: string): boolean;
+    compose(name: string): Promise<string | undefined>;
+  };
 };
 
 function createFamily(attribution: IconAttribution = "notice"): IconFamilyData {
@@ -22,7 +25,11 @@ function createFamily(attribution: IconAttribution = "notice"): IconFamilyData {
     info: {
       attribution,
       author: { name: "Test Authors", url: "https://test.example" },
-      license: { spdx: "ISC", title: "ISC License", url: "https://test.example/license" },
+      license: {
+        spdx: "ISC",
+        title: "ISC License",
+        url: "https://test.example/license",
+      },
       name: "Test Family",
       strokeWidth: 2,
       tier: attribution === "credit" ? "extended" : "core",
@@ -37,21 +44,33 @@ const PAGE = '<i class="ic ic-search md:ic-lg ic-test-search/1.5 ic-anim-spin"><
 
 // What the preset writes for the classes of `text`, the words `frisket` claims for it.
 function cssOf(options: Omit<IconsOptions, "families">, text: string): string {
-  const preset = icons({ defaultPrefix: "test", families: [createFamily()], ...options });
+  const preset = icons({
+    defaultPrefix: "test",
+    families: [createFamily()],
+    ...options,
+  });
   const source = presetSource(preset);
 
   return preset.css!(new Set(findClasses(text, { has: (word: string) => source.isClass(word) }))) as string;
 }
 
 describe("icons()", () => {
-  it("claims the words shaped like an icon class, with one variant and a stroke width", () => {
+  it("claims the words shaped like an icon class, under stacked variants and with a stroke width", () => {
     const source = presetSource(icons());
 
     expect(
-      ["ic-heart", "md:ic-lg", "ic-heart/1.5", "md:hover:ic-x", "my-ic-heart", "icon", "ic-"].filter((word) =>
-        source.isClass(word),
-      ),
-    ).toEqual(["ic-heart", "md:ic-lg", "ic-heart/1.5"]);
+      [
+        "ic-heart",
+        "md:ic-lg",
+        "ic-heart/1.5",
+        "md:hover:ic-x",
+        "dark:md:ic-lg",
+        "md:md:ic-lg",
+        "my-ic-heart",
+        "icon",
+        "ic-",
+      ].filter((word) => source.isClass(word)),
+    ).toEqual(["ic-heart", "md:ic-lg", "ic-heart/1.5", "md:hover:ic-x", "dark:md:ic-lg"]);
   });
 
   it("follows the class prefix", () => {
@@ -72,7 +91,10 @@ describe("icons()", () => {
   });
 
   it("is delivered beside the @codenhub/icons import", () => {
-    expect(icons().delivery).toEqual({ module: "virtual:icons.css", after: "@codenhub/icons" });
+    expect(icons().delivery).toEqual({
+      module: "virtual:icons.css",
+      after: "@codenhub/icons",
+    });
   });
 
   it("writes the base rules and a rule for each class it found", () => {
@@ -144,7 +166,10 @@ describe("icons()", () => {
   });
 
   it("omits the banner for a family that owes nothing", () => {
-    const css = icons({ defaultPrefix: "test", families: [createFamily("none")] }).css!(new Set(["ic-search"]));
+    const css = icons({
+      defaultPrefix: "test",
+      families: [createFamily("none")],
+    }).css!(new Set(["ic-search"]));
 
     expect((css as string).startsWith("/*!")).toBe(false);
   });
