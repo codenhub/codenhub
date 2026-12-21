@@ -1271,6 +1271,24 @@ describe("why", () => {
     ]);
   });
 
+  it("explains a rule kept for the components a project renders, and a package's rule dropped though one may need it", async () => {
+    await mkdir(path.join(project, "src"));
+    await mkdir(path.join(project, "node_modules", "kit"), { recursive: true });
+    await writeFile(path.join(project, "src", "Nav.jsx"), '<nav className="card"><Link href="/">Home</Link></nav>;');
+    await writeFile(path.join(project, "src", "app.css"), ".card a{color:inherit}");
+    await writeFile(path.join(project, "node_modules", "kit", "kit.css"), "a[aria-current]{font-weight:700}");
+
+    expect(await build("why", "a", "src/app.css", "node_modules/kit/kit.css", "-c", "src/*.jsx")).toBe(0);
+    expect(stdout).toEqual([
+      "a not found",
+      "src/app.css: .card a kept",
+      "  .card from src/Nav.jsx:1",
+      "  a kept, since the project renders components, as <Link>, which may render it",
+      "node_modules/kit/kit.css: a[aria-current] dropped (missing a, [aria-current])",
+      '  the project renders components, as <Link>, which may render a, [aria-current]; keep "a", "[aria-current]" brings the rule back',
+    ]);
+  });
+
   it("explains an element and a class kept by the config", async () => {
     await writeFile(
       path.join(project, "frisket.config.mjs"),
