@@ -42,7 +42,7 @@ export default {
 | `.is-active`  | The navbar burger script, on the burger and on its menu; the modal script; a dropdown opened by click       | On a screen narrower than 1024 px the burger never turns into a cross and its menu never shows; a modal never opens; a dropdown never shows its menu. |
 | `.is-clipped` | Your modal script, on `<html>`, as Bulma's documentation suggests to stop the page scrolling behind a modal | The page behind an open modal keeps its scroll bar and scrolls.                                                                                       |
 
-With the list, and with the script in `content` instead, the burger, the modal, and the dropdown each showed the computed styles of the untrimmed `bulma.css`; without either, each stayed closed. `bulma.css` is 763,923 bytes; the trimmed copy for that page, not minified, was 153,457 bytes without the list and 154,766 bytes with it.
+With the list, and with the script in `content` instead, the burger, the modal, and the dropdown each showed the computed styles of the untrimmed `bulma.css`; without either, each stayed closed. `bulma.css` is 763,923 bytes; the trimmed copy for that page, not minified, was 22,661 bytes without the list and 24,501 bytes with it, with `frisket build --no-minify` and its default `dropUnreferenced`.
 
 Other state classes, such as `.is-loading` on a button that waits for a request, are added by scripts of your own too. They follow the same rule: with the script that adds one listed in `content`, the class needs nothing; with that script served from elsewhere, the class goes in `keep`.
 
@@ -59,11 +59,11 @@ export default {
 };
 ```
 
-On the page of the navbar, the modal, and the dropdown, with its script in `content`, the command's output went from 155,979 bytes to 24,501 bytes with `--no-minify`, and from 142,883 bytes to 21,022 bytes minified. A token a kept rule reads stays, and so does each token it reads in turn. A token only a script out of the build's sight reads or sets, such as one served from a CDN, goes: name it in `keep`, as `"--bulma-primary-h"`.
+On the page of the navbar, the modal, and the dropdown, with its script in `content`, the command's output went from 155,979 bytes to 24,501 bytes with `--no-minify`, and from 142,883 bytes to 21,022 bytes minified. A token a kept rule reads stays, and so does each token it reads in turn. A token only a script out of the build's sight reads or sets, such as one served from a CDN, goes: name it in `keep`, such as `"--bulma-primary-h"`.
 
 ## A theme switcher
 
-Bulma 1 follows the system's light or dark setting on its own, through `prefers-color-scheme`, which needs nothing kept. A switcher that forces one theme sets `data-theme="dark"` or the class `theme-dark` on `<html>`. When that switcher is a script `frisket` does not read, keep the one it sets, as `"[data-theme]"` or `".theme-dark"` and `".theme-light"`.
+Bulma 1 follows the system's light or dark setting on its own, through `prefers-color-scheme`, which needs nothing kept. A switcher that forces one theme sets `data-theme="dark"` or the class `theme-dark` on `<html>`. When that switcher is a script `frisket` does not read, keep the one it sets, such as `"[data-theme]"` or `".theme-dark"` and `".theme-light"`.
 
 ## Bulma's Sass
 

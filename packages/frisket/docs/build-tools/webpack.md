@@ -62,7 +62,7 @@ module.exports = {
 };
 ```
 
-`importLoaders: 1` has `css-loader` run each stylesheet it reaches through an `@import` through `postcss-loader` too. Without it, a listed stylesheet imported by a stylesheet that is itself imported, as `app.css` imports `theme.css`, which imports `widgets.css`, ships whole.
+`importLoaders: 1` has `css-loader` run each stylesheet it reaches through an `@import` through `postcss-loader` too. Without it, a listed stylesheet imported by a stylesheet that is itself imported ships whole: for example, `widgets.css` when `app.css` imports `theme.css`, which imports `widgets.css`.
 
 Import the listed stylesheet directly from JavaScript. If your rules live in `src/app.css`, list `css("./src/app.css")` and keep your usual import of that file.
 
@@ -81,7 +81,7 @@ Run `npx webpack --mode production`. `dist/main.css` holds the `.widget` rule an
 
 **Add the output to `.gitignore`, or the watch never stops.** The plugin reads every file under the project that `.gitignore` does not exclude, and tells webpack it depends on each folder it read, so that a template you edit starts a build. An old bundle in `dist` that names a class keeps its rule, and each build's output starts the next one. If the output must stay out of `.gitignore`, `watchOptions: { ignored: "**/dist" }` stops the loop, though not the stale rules.
 
-**Write the [report](../configuration.md#report) where the watch does not look.** The plugin writes it after each stylesheet it changes, and a report under the project that `.gitignore` does not exclude starts the next build, which writes it again: a `report` of `frisket-report.json` or `src/frisket-report.json` rebuilt hundreds of times in half a minute. Name a folder `.gitignore` excludes, as `report: "node_modules/.cache/frisket/report.json"`.
+**Write the [report](../configuration.md#report) where the watch does not look.** The plugin writes it after each stylesheet it changes, and a report under the project that `.gitignore` does not exclude starts the next build, which writes it again: a `report` of `frisket-report.json` or `src/frisket-report.json` rebuilt hundreds of times in half a minute. Name a folder `.gitignore` excludes, such as `report: "node_modules/.cache/frisket/report.json"`.
 
 **A Sass stylesheet is listed by its own path.** Put `sass-loader` after `postcss-loader`, so that Sass compiles first, and list `"./src/styles.scss"` in `stylesheets`. The plugin trims the CSS Sass compiles from it, as [the PostCSS plugin](../postcss.md#a-sass-less-or-stylus-stylesheet) explains. Tried with `sass-loader` 17.1.1 and `sass` 1.109.0:
 

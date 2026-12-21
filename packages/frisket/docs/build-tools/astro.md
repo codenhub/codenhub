@@ -75,4 +75,4 @@ The command reads the config above. Give it the files Vite reads for names, addi
 
 ## Next
 
-[Troubleshooting](../troubleshooting.md) starts from a rule that is missing or one that should be gone. A package that ships a stylesheet of its own, such as `@codenhub/icons`, is covered by [A source's own stylesheet](../vite.md#a-sources-own-stylesheet).
+[Troubleshooting](../troubleshooting.md) starts from a rule that is missing or one that should be gone. A package that ships a stylesheet of its own, such as `@codenhub/icons`, is covered by [A preset's own stylesheet](../vite.md#a-presets-own-stylesheet).

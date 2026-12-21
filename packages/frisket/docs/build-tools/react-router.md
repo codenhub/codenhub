@@ -52,7 +52,7 @@ import "./app.css";
 import "./widgets.css";
 ```
 
-A stylesheet linked through `links` with a `?url` import, as `import widgetsHref from "./widgets.css?url"`, is trimmed the same way. The file a build writes for it is named after the plugin's copy, as `0-0-._app_widgets.css-<hash>.css`, rather than `widgets-<hash>.css`.
+A stylesheet linked through `links` with a `?url` import, such as `import widgetsHref from "./widgets.css?url"`, is trimmed the same way. The file a build writes for it is named after the plugin's copy, such as `0-0-._app_widgets.css-<hash>.css`, rather than `widgets-<hash>.css`.
 
 ## Check it
 

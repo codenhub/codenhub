@@ -16,7 +16,7 @@ Install `frisket`, and `lightningcss` to minify what it writes:
 npm install -D frisket lightningcss
 ```
 
-Read your templates and write the stylesheet outside the folder Eleventy writes, as `public/app.css`:
+Read your templates and write the stylesheet outside the folder Eleventy writes, such as `public/app.css`:
 
 ```js
 // frisket.config.mjs

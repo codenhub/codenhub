@@ -17,7 +17,7 @@ npm init -y
 npm install -D frisket lightningcss
 ```
 
-Keep the stylesheet you trim out of the folders Django serves, as in `assets/`, and write the trimmed one into `static/`:
+Keep the stylesheet you trim out of the folders Django serves, such as `assets/`, and write the trimmed one into `static/`:
 
 ```js
 // frisket.config.mjs
@@ -65,9 +65,9 @@ A page that extends it uses the class:
 {% endblock %}
 ```
 
-Templates inside an app, as `blog/templates/`, are read only when `content` names them too, as `"blog/templates/**/*.html"`.
+Templates inside an app, such as `blog/templates/`, are read only when `content` names them too, such as `"blog/templates/**/*.html"`.
 
-A form Django renders, as `{{ form }}`, takes its classes from Django's own templates and code, which `content` does not name: `errorlist` on a list of errors, with `nonfield` for the errors of the whole form, and `helptext` on a field's help text. If your stylesheet styles them, add `keep: [".errorlist", ".nonfield", ".helptext"]`. [Classes a framework adds](../finding-classes.md#classes-a-framework-adds) lists others, htmx's among them.
+A form Django renders, such as `{{ form }}`, takes its classes from Django's own templates and code, which `content` does not name: `errorlist` on a list of errors, with `nonfield` for the errors of the whole form, and `helptext` on a field's help text. If your stylesheet styles them, add `keep: [".errorlist", ".nonfield", ".helptext"]`. [Classes a framework adds](../finding-classes.md#classes-a-framework-adds) lists others, htmx's among them.
 
 ## Check it
 

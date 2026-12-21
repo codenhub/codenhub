@@ -46,7 +46,7 @@ export default {
 };
 ```
 
-With a plugin, `stylesheets` names the file your code imports, and only that one. Bootstrap ships its stylesheet both as `bootstrap.css` and as the minified `bootstrap.min.css`. List `bootstrap.css` and import `bootstrap.min.css`, and the plugin leaves that import alone, so the whole minified file ships; the [Vite plugin](../vite.md#when-no-import-reaches-a-listed-stylesheet) also warns that no import reached `bootstrap.css`. Import the file you list, as `import "bootstrap/dist/css/bootstrap.css"`, and let your bundler minify it.
+With a plugin, `stylesheets` names the file your code imports, and only that one. Bootstrap ships its stylesheet both as `bootstrap.css` and as the minified `bootstrap.min.css`. List `bootstrap.css` and import `bootstrap.min.css`, and the plugin leaves that import alone, so the whole minified file ships; the [Vite plugin](../vite.md#when-no-import-reaches-a-listed-stylesheet) also warns that no import reached `bootstrap.css`. Import the file you list, such as `import "bootstrap/dist/css/bootstrap.css"`, and let your bundler minify it.
 
 The list is the same on every route: the command, as here, the [Vite plugin](../vite.md), and the [PostCSS plugin](../postcss.md). An entry keeps a rule only when the page already uses everything else the rule needs, so `.show` keeps `.dropdown-menu.show` on a page with a dropdown, and nothing of the carousel on a page without one.
 
@@ -80,11 +80,11 @@ The list keeps about 9 KB more. On the page of frisket's [breakage benchmark](..
 
 ## Your own scripts
 
-The list covers what Bootstrap's scripts add. A script of your own adds its own names, as the form validation example in Bootstrap's documentation adds `.was-validated`, or a color mode switcher sets `data-bs-theme` on `<html>`. When `content` lists that script, the string `"was-validated"` in it is enough. When it does not, as a script served from a CDN, add the name, as `".was-validated"` or `"[data-bs-theme]"`, to `keep`.
+The list covers what Bootstrap's scripts add. A script of your own adds its own names, as the form validation example in Bootstrap's documentation adds `.was-validated`, or a color mode switcher sets `data-bs-theme` on `<html>`. When `content` lists that script, the string `"was-validated"` in it is enough. When it does not, as a script served from a CDN, add the name, such as `".was-validated"` or `"[data-bs-theme]"`, to `keep`.
 
 ## Reading the bundle instead
 
-Reading the bundle looks like a shortcut, and very nearly is. `content` can name Bootstrap's own script, as `"node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"`, so that every name written in it as a string shows. It misses three, which the script builds from parts at runtime: `bs-tooltip-auto` and `bs-popover-auto`, from `` `bs-${this.constructor.NAME}-auto` ``, and `data-bs-popper`, from `` `data-bs-${key}` ``. So a tooltip's arrow and a popover's arrow point the wrong way, and a dropdown in a navbar loses its gap below the toggle. `bootstrap.bundle.js`, and `bootstrap.min.js` without Popper, miss the same three.
+Reading the bundle looks like a shortcut, and very nearly is. `content` can name Bootstrap's own script, such as `"node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"`, so that every name written in it as a string shows. It misses three, which the script builds from parts at runtime: `bs-tooltip-auto` and `bs-popover-auto`, from `` `bs-${this.constructor.NAME}-auto` ``, and `data-bs-popper`, from `` `data-bs-${key}` ``. So a tooltip's arrow and a popover's arrow point the wrong way, and a dropdown in a navbar loses its gap below the toggle. `bootstrap.bundle.js`, and `bootstrap.min.js` without Popper, miss the same three.
 
 It also keeps more, since every class name a string in the script holds counts, for components your pages never use. On the benchmark's page, the trimmed `bootstrap.css`, not minified:
 
@@ -99,7 +99,7 @@ With the three names it misses in `keep`, the script keeps 8,494 bytes more than
 
 ## Component libraries
 
-A React, Vue, or Angular library that wraps Bootstrap writes its class names inside its own code, in `node_modules`. react-bootstrap's `<Button variant="primary">` renders `<button class="btn btn-primary">`, but your file holds neither name: the library builds them from the string `"btn"` and your `variant`, as `` `${prefix}-${variant}` ``. `frisket` reads no file in `node_modules` unless `content` names it, so all it finds is the word `primary`, which no rule of `bootstrap.css` uses, and it drops `.btn` and `.btn-primary`. No warning says so, because the code that builds the names is in a file it never read. reactstrap's `<Button color="primary">`, ng-bootstrap's `<ngb-alert type="success">`, and bootstrap-vue-next's `<BButton variant="primary">` build their classes the same way.
+A React, Vue, or Angular library that wraps Bootstrap writes its class names inside its own code, in `node_modules`. react-bootstrap's `<Button variant="primary">` renders `<button class="btn btn-primary">`, but your file holds neither name: the library builds them from the string `"btn"` and your `variant`, such as `` `${prefix}-${variant}` ``. `frisket` reads no file in `node_modules` unless `content` names it, so all it finds is the word `primary`, which no rule of `bootstrap.css` uses, and it drops `.btn` and `.btn-primary`. No warning says so, because the code that builds the names is in a file it never read. reactstrap's `<Button color="primary">`, ng-bootstrap's `<ngb-alert type="success">`, and bootstrap-vue-next's `<BButton variant="primary">` build their classes the same way.
 
 Name in `keep` each class the library writes for you, with braces for the variants and sizes your pages use:
 
@@ -107,7 +107,7 @@ Name in `keep` each class the library writes for you, with braces for the varian
 keep: [".btn", ".btn-{primary,secondary,outline-primary}", ".btn-{sm,lg}"],
 ```
 
-A name the library writes whole, as react-bootstrap's `"btn"` and `"card-body"`, also shows when `content` names the library's file for that component, as `"node_modules/react-bootstrap/esm/{Button,CardBody}.js"`; a wildcard enters `node_modules` only when the entry names that folder, as this one does. A name the library puts together at runtime, as `btn-primary`, never shows that way, so `keep` still names those. Name only the files of the components you use. On a page with one react-bootstrap 2.10.10 button, `"node_modules/react-bootstrap/esm/*.js"` kept 70,207 bytes of `bootstrap.css`, minified, against 9,210 with the `keep` list above, since every component's own classes count; it printed eight warnings about components the page never uses, and it still dropped `.btn-primary`.
+A name the library writes whole, as react-bootstrap's `"btn"` and `"card-body"`, also shows when `content` names the library's file for that component, such as `"node_modules/react-bootstrap/esm/{Button,CardBody}.js"`; a wildcard enters `node_modules` only when the entry names that folder, as this one does. A name the library puts together at runtime, such as `btn-primary`, never shows that way, so `keep` still names those. Name only the files of the components you use. On a page with one react-bootstrap 2.10.10 button, `"node_modules/react-bootstrap/esm/*.js"` kept 70,207 bytes of `bootstrap.css`, minified, against 9,210 with the `keep` list above, since every component's own classes count; it printed eight warnings about components the page never uses, and it still dropped `.btn-primary`.
 
 ## Bootstrap's Sass
 

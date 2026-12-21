@@ -2,7 +2,7 @@
 title: Build tools
 description: Which route each build tool takes to frisket, the version each setup was tried with, and a page per tool.
 group: Build tools
-order: 9
+order: 13
 ---
 
 # Build tools
