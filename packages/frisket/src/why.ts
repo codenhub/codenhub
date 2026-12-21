@@ -182,6 +182,8 @@ export interface Evidence {
   readonly found: Found;
   /** The names of the sources that claim a class. */
   readonly claimants: (name: string) => readonly string[];
+  /** What each source that claims a class says it does, as `kit: margin-top 1rem`. */
+  readonly descriptions?: (name: string) => readonly string[];
   readonly sources: readonly SourceOutcome[];
 }
 
@@ -330,7 +332,10 @@ class Where {
       const claimants = this.#evidence.claimants(name.name);
 
       if (claimants.length > 0) {
-        lines.push(`Claimed by ${claimants.join(", ")}`);
+        lines.push(
+          `Claimed by ${claimants.join(", ")}`,
+          ...(this.#evidence.descriptions?.(name.name) ?? []).map((line) => `  ${line}`),
+        );
       }
     }
 

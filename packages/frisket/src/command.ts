@@ -1490,6 +1490,12 @@ async function explainQuery(
     languages,
     found: engine.found(),
     claimants: (name) => engine.claims.claimants(name).map(nameOf),
+    descriptions: (name) =>
+      engine.claims.claimants(name).flatMap((source) => {
+        const said = source.describe?.(name);
+
+        return said === undefined ? [] : [`${nameOf(source)}: ${said}`];
+      }),
     sources,
   });
 }

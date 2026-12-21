@@ -1158,6 +1158,25 @@ describe("why", () => {
     });
   });
 
+  it("says what a preset's class does, as the preset describes it", async () => {
+    await writeFile(path.join(project, "page.html"), '<p class="flex">');
+    await writeFile(
+      path.join(project, "site.mjs"),
+      'export default { scan: false, content: ["page.html"], presets: [{ name: "kit", delivery: { replaces: ["kit"] }, rules: [{ name: "flex", css: "display:flex" }], describe: (name) => (name === "flex" ? "display: flex" : undefined) }] };\n',
+    );
+
+    expect(await build("why", ".flex", "--config", "site.mjs")).toBe(0);
+    expect(stdout.join("\n")).toBe(
+      [
+        ".flex found in page.html:1",
+        "Claimed by kit",
+        "  kit: display: flex",
+        "kit: .flex kept",
+        "  .flex from page.html:1",
+      ].join("\n"),
+    );
+  });
+
   it("names the files that import a CSS module and read the class", async () => {
     await mkdir(path.join(project, "src"));
     await writeFile(path.join(project, "src", "Button.module.css"), ".primary{color:red}.icon-only{color:blue}");
