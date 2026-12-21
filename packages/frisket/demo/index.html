@@ -263,6 +263,34 @@
               </div>
 
               <div class="stack tight">
+                <h3 class="text-label" id="kept-title">Kept</h3>
+                <p class="kept-summary" id="kept-summary"></p>
+                <div class="table-wrap" tabindex="0" role="region" aria-labelledby="kept-title" id="kept-wrap">
+                  <table class="data-table ruled dropped-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Rule</th>
+                        <th scope="col">Why</th>
+                      </tr>
+                    </thead>
+                    <tbody id="kept-rows"></tbody>
+                  </table>
+                </div>
+                <div class="stack tight" id="unjudged-wrap">
+                  <p class="hint" id="unjudged-title">
+                    Kept whatever the markup holds: these rules need nothing frisket checks, as body and :root, which
+                    every page has, and [open], which the browser sets.
+                  </p>
+                  <pre
+                    class="pre output unjudged"
+                    tabindex="0"
+                    role="region"
+                    aria-labelledby="unjudged-title"
+                  ><code id="unjudged"></code></pre>
+                </div>
+              </div>
+
+              <div class="stack tight">
                 <h3 class="text-label" id="output-title">Trimmed stylesheet</h3>
                 <pre
                   class="pre output"

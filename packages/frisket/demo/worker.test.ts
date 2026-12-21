@@ -5,7 +5,11 @@ import type { TrimRequest, TrimResponse } from "./worker.ts";
 
 const trim = vi.hoisted(() => vi.fn(async (state: PlaygroundState) => ({ css: state.css }) as TrimResult));
 
+const KEPT = { selectors: [], unjudged: "" };
+const explainKept = vi.hoisted(() => vi.fn(async () => ({ selectors: [], unjudged: "" })));
+
 vi.mock("./trim.ts", () => ({ trim }));
+vi.mock("./kept.ts", () => ({ explainKept }));
 
 const listeners: ((event: MessageEvent<TrimRequest>) => void)[] = [];
 const responses: TrimResponse[] = [];
@@ -30,6 +34,7 @@ const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve
 describe("the worker", () => {
   beforeEach(() => {
     trim.mockClear();
+    explainKept.mockClear();
     responses.length = 0;
   });
 
@@ -37,7 +42,7 @@ describe("the worker", () => {
     send(1);
     await settled();
 
-    expect(responses).toEqual([{ id: 1, ok: true, result: { css: ".a1 {}" } }]);
+    expect(responses).toEqual([{ id: 1, ok: true, result: { css: ".a1 {}", kept: KEPT } }]);
   });
 
   it("builds only the newest of the requests that arrived while it was busy", async () => {
@@ -47,6 +52,7 @@ describe("the worker", () => {
     await settled();
 
     expect(trim).toHaveBeenCalledTimes(1);
-    expect(responses).toEqual([{ id: 4, ok: true, result: { css: ".a4 {}" } }]);
+    expect(explainKept).toHaveBeenCalledTimes(1);
+    expect(responses).toEqual([{ id: 4, ok: true, result: { css: ".a4 {}", kept: KEPT } }]);
   });
 });
