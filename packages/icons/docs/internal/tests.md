@@ -36,7 +36,7 @@ Each `src/**/*.test.ts` file sits beside the module it covers: the registry and 
 
 - Core resolution, aliasing, tiering, and loader behavior are tested with small hand-written fixtures, never against a real family.
 - Source adapters are tested against a few checked-in SVG fixtures per family, so a layout change upstream fails loudly.
-- The `frisket` preset's tests hand it the classes `findClasses` from `frisket` finds in a page and hold what it writes: the base rules, a rule per class, motion utilities, static masks, and the license banner. The CSS generator's tests hold the icon rules to the `utilities.icons` layer, a variant class such as `md:ic-lg` to the rule it writes, and the variants to their order. The Tailwind plugin's tests compile with Tailwind and hold its output to the same layer.
+- The `frisket` preset's tests hand it the classes `findClasses` from `frisket` finds in a page and hold what it writes: the base rules, a rule per class, motion utilities, static masks, and the license banner. The CSS generator's tests hold the icon rules to the `utilities.icons` layer, a variant class such as `md:ic-lg` and a stacked one such as `md:hover:ic-xl` to the rule it writes, and the variants to their order. `tests/integration/stacked-variants.test.ts` holds stacked classes to the nesting and order frisket writes for a rule-written preset under the same variants. The Tailwind plugin's tests compile with Tailwind and hold its output to the same layer.
 
 ## `tests/integration/`
 

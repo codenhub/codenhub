@@ -2,7 +2,7 @@
 title: Conceitos
 description: Famílias, resolução de nomes, nomes reservados, espessura do traço e as formas de markup — o modelo compartilhado por todo método de entrega.
 order: 1
-source: f1feb82870359c23fda7405ff77c0d33257eb481
+source: f7463b4ba06f50724e2598a6d253292aa5adf203
 ---
 
 # Como o sistema de ícones se encaixa
@@ -365,7 +365,7 @@ Escreva uma variante na frente de uma classe de ícone, de tamanho ou de movimen
 | `sm`, `md`, `lg`, `xl`, `2xl`      | A partir de `40rem`, `48rem`, `64rem`, `80rem` e `96rem` de largura                                                                                                  |
 | `dark`                             | Sob `.dark` na raiz, `.theme-dark` ou `[data-theme="dark"]` em um ancestral, ou com a preferência escura do sistema fora de `.theme-light` ou `[data-theme="light"]` |
 
-São as variantes que o `@codenhub/styles` aceita, com o mesmo significado, uma por vez: `md:hover:ic-anim-spin` não escreve nada. Uma classe com variante é escrita depois de todas as classes sem variante, então `ic-sm md:ic-lg` fica grande a partir de `48rem` seja qual for a ordem no atributo.
+São as variantes que o `@codenhub/styles` aceita, com o mesmo significado. As variantes se empilham, até oito, cada uma nomeada uma única vez: `md:hover:ic-anim-spin` gira no hover a partir de `48rem` de largura, com a variante mais à esquerda como a mais externa. Uma classe com variante é escrita depois de todas as classes sem variante, então `ic-sm md:ic-lg` fica grande a partir de `48rem` seja qual for a ordem no atributo, e uma classe com variantes empilhadas depois de todas as classes só com a sua última variante da tabela.
 
 Variantes precisam de um método que leia sua marcação: o [`frisket`](delivery/frisket.md), por qualquer uma das suas rotas, ou o [Tailwind](delivery/tailwind.md), onde toda variante do Tailwind funciona, `peer-hover:` e as empilhadas incluídas, com o significado que o Tailwind dá a ela. As folhas de estilos de família e a folha base são escritas antes da sua marcação, então não têm regra para uma classe com variante, e o [SVG inline](delivery/vite.md) também não, já que não serve uma folha de estilos própria.
 

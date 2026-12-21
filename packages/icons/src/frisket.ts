@@ -43,8 +43,8 @@ const STROKE_WIDTH = /^[0-9]+(?:\.[0-9]+)?$/;
 
 /**
  * The preset of `@codenhub/icons`. It claims every word shaped like an icon
- * class, as `ic-heart`, `md:ic-lg`, or `ic-heart/1.5`, under one variant at
- * most, and writes the base
+ * class, as `ic-heart`, `md:ic-lg`, `md:hover:ic-lg`, or `ic-heart/1.5`,
+ * under the variants frisket reads, and writes the base
  * rules and the rules of the classes found into a stylesheet of its own
  * beside the `@codenhub/icons` import. Of the size, motion, and hover classes
  * of the base rules, it writes only those found.
@@ -63,9 +63,8 @@ export function icons(options: IconsOptions = {}): Preset {
     name: PACKAGE,
     delivery: { module: "virtual:icons.css", after: PACKAGE },
     variants: VARIANTS,
-    /* The rule only claims a class, with `""`: `css` writes the icons found.
-       `md:hover:ic-x` holds two variants and is no class; the scanner reads it
-       by its parts, which find `ic-x`. */
+    /* The rule only claims a class, with `""`: `css` writes the icons found,
+       under their variants, stacked ones as frisket nests them. */
     rules: [
       {
         root: prefix,

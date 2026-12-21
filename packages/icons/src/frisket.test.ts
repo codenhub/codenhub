@@ -105,6 +105,12 @@ describe("icons()", () => {
     expect(css).toContain("--ic-uri: url(");
   });
 
+  it("writes a class under stacked variants, the leftmost outermost", () => {
+    expect(cssOf({}, PAGE)).toContain(
+      "@media (min-width:48rem) {\n  @media (hover:hover) {\n    .md\\:hover\\:ic-xs:hover {\n      --ic-size: 0.75rem;",
+    );
+  });
+
   it("leaves out the size, motion, and hover rules of a project that names none", () => {
     const css = cssOf({}, '<i class="ic-search"></i>');
 

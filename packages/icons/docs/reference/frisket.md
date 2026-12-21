@@ -16,7 +16,7 @@ order: 1
 export declare function icons(options?: IconsOptions): Preset;
 ```
 
-The preset of `@codenhub/icons`. It claims every word shaped like an icon class, as `ic-heart`, `md:ic-lg`, or `ic-heart/1.5`, under one variant at most, and writes the base rules and the rules of the classes found into a stylesheet of its own beside the `@codenhub/icons` import. Of the size, motion, and hover classes of the base rules, it writes only those found.
+The preset of `@codenhub/icons`. It claims every word shaped like an icon class, as `ic-heart`, `md:ic-lg`, `md:hover:ic-lg`, or `ic-heart/1.5`, under the variants frisket reads, and writes the base rules and the rules of the classes found into a stylesheet of its own beside the `@codenhub/icons` import. Of the size, motion, and hover classes of the base rules, it writes only those found.
 
 Also exported as `default`.
 
