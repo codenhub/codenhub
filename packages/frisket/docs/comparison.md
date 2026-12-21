@@ -1,14 +1,14 @@
 ---
 title: Compared with PurgeCSS
-description: What frisket and PurgeCSS each break on projects written the way nine common stacks write classes, what each keeps and drops from Bootstrap, Bulma, and a stylesheet of edge cases, how long each takes, and where each is the better choice, with the inputs and commands to check it yourself.
-order: 11
+description: What frisket and PurgeCSS each break on projects written the way nine common stacks write classes, what each keeps and drops from Bootstrap, Bulma, and a stylesheet of edge cases, how long each takes on 200 and 2,000 files, where each is the better choice, and how UnCSS, Lightning CSS, UnoCSS, and Tailwind CSS differ, with the inputs and commands to check it yourself.
+order: 15
 ---
 
 # Compared with PurgeCSS
 
 PurgeCSS is the trimmer most projects already run, so it is the one to measure `frisket` against. This page runs both on the same stylesheets and the same files, and lists what each kept, what each dropped, and how long each took. A comparison written by one of the two sides deserves a raised eyebrow, so every input and command is at the [end of the page](#inputs), and you can run it again with the versions you have.
 
-Measured with `frisket` at the version these pages ship with, PurgeCSS 9.1.0 through its own command, Bootstrap 5.3.9, and Bulma 1.0.4, on Node.js 26.13.1 and Windows 11. Outside [What each breaks](#what-each-breaks), neither output is minified, so the sizes compare the rules each kept.
+Measured with `frisket` 0.8.0, PurgeCSS 9.1.0 through its own command, Bootstrap 5.3.9, and Bulma 1.0.4, on Node.js 26.13.1 and Windows 11. Outside [What each breaks](#what-each-breaks) and [Time](#time), neither output is minified, so the sizes compare the rules each kept.
 
 ## How each decides
 
@@ -49,7 +49,7 @@ A page with a navbar, a dropdown, a modal, a collapse, a tooltip, a popover, an 
 
 | What                                                                 | `frisket`    | PurgeCSS     | Why                                                                                                                                                           |
 | -------------------------------------------------------------------- | ------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Output size                                                          | 28,124 bytes | 29,007 bytes |                                                                                                                                                               |
+| Output size                                                          | 28,082 bytes | 29,007 bytes |                                                                                                                                                               |
 | `.h1`, `.h5`                                                         | dropped      | kept         | The page has `<h1>` and `<h5>` tags and no class `h1` or `h5`. Both keep `h1` and `h5`, the elements.                                                         |
 | `.btn.disabled`, `.nav-link.disabled`, `.dropdown-item.disabled`     | dropped      | kept         | The page has a `disabled` attribute and no class `disabled`.                                                                                                  |
 | `.nav`                                                               | dropped      | kept         | The page has a `<nav>` tag and no class `nav`.                                                                                                                |
@@ -58,7 +58,7 @@ A page with a navbar, a dropdown, a modal, a collapse, a tooltip, a popover, an 
 | `[type=submit]`, `[type=reset]`, `[type=search]`, and three variants | kept         | dropped      | The page has a `type` attribute, only ever `button`. `frisket` never requires an attribute's value.                                                           |
 | `.dropdown-menu.show`, `.modal-backdrop`                             | dropped      | dropped      | Bootstrap's script adds `show` and `modal-backdrop`; no file names them. Both need them listed, or the dropdown never opens.                                  |
 
-Every other selector was the same in both outputs. The runtime classes in the last row are the ones the [Bootstrap](frameworks/bootstrap.md) page lists, for `keep` in `frisket` and the same names in PurgeCSS's `safelist`.
+Every other selector was the same in both outputs. With its default `dropUnreferenced`, which also drops the custom properties, keyframes, and fonts nothing reads, `frisket` wrote 19,988 bytes. The runtime classes in the last row are the ones the [Bootstrap](frameworks/bootstrap.md) page lists, for `keep` in `frisket` and the same names in PurgeCSS's `safelist`.
 
 ## Edge cases
 
@@ -81,42 +81,57 @@ A page with a navbar burger, a modal, and a dropdown, and the script from Bulma'
 
 | What                                                                           | `frisket`                              | PurgeCSS                                            |
 | ------------------------------------------------------------------------------ | -------------------------------------- | --------------------------------------------------- |
-| Output size                                                                    | 156,017 bytes                          | 156,037 bytes                                       |
-| Output size, dropping unused custom properties, `@keyframes`, and `@font-face` | 24,539 bytes, `dropUnreferenced: true` | 24,597 bytes, `--variables --keyframes --font-face` |
+| Output size                                                                    | 155,979 bytes                          | 156,037 bytes                                       |
+| Output size, dropping unused custom properties, `@keyframes`, and `@font-face` | 24,501 bytes, `dropUnreferenced: true` | 24,597 bytes, `--variables --keyframes --font-face` |
 | Selectors only one of them kept                                                | none                                   | `dd`, from the id `dd-menu`                         |
 
 Most of what stays without the second row is Bulma's custom properties: it declares hundreds on `:root`, and both tools keep every one unless told to drop those nothing reads.
 
 ## Time
 
-Each command run 15 times, alternating between the two, counting the whole process from start to exit, Node.js's own start included. The figures are one machine's; the ratio is what carries over.
+Generated projects of 200 and 2,000 pages, each of 40 elements with one to four classes, picked from 15% of the stylesheet's classes, and a script naming ten of them for every ten pages. Each command ran 12 times, alternating among the three, counting the whole process from start to exit, Node.js's own start included. The first run of each is left out, and the table gives the median and range of the other 11, in milliseconds.
 
-| Stylesheet | `frisket`, median and range | PurgeCSS, median and range |
-| ---------- | --------------------------- | -------------------------- |
-| Bootstrap  | 129 ms, 127 to 148          | 290 ms, 285 to 312         |
-| Bulma      | 171 ms, 168 to 191          | 345 ms, 340 to 351         |
+| Project                | `frisket` 0.8         | `frisket` 0.7         | PurgeCSS 9.1.0  |
+| ---------------------- | --------------------- | --------------------- | --------------- |
+| Bootstrap, 200 pages   | 391, 377 to 433       | 391, 384 to 403       | 294, 287 to 326 |
+| Bootstrap, 2,000 pages | 1,544, 1,501 to 2,123 | 1,286, 1,225 to 1,525 | 466, 451 to 624 |
+| Bulma, 200 pages       | 465, 445 to 584       | 657, 624 to 743       | 362, 347 to 449 |
+| Bulma, 2,000 pages     | 1,700, 1,618 to 2,272 | 1,551, 1,516 to 1,908 | 540, 525 to 633 |
 
-`frisket` took about half the time on both. A second session, run from the inputs below in a fresh folder, gave medians of 142 and 340 ms for Bootstrap and 182 and 357 ms for Bulma: single figures move by a tenth between sessions, and the ratio stays.
+PurgeCSS was the fastest on every project: `frisket` 0.8 took about 1.3 times as long on 200 pages, and over three times as long on 2,000. Against 0.7, 0.8 took the same time on Bootstrap's 200 pages, less on Bulma's, and 1.1 to 1.2 times as long on 2,000 pages. A second session gave medians of 445, 426, and 350 ms and 1,765, 1,392, and 487 ms for Bootstrap, and 517, 690, and 386 ms and 1,949, 1,889, and 624 ms for Bulma: single figures moved by up to 22%, and PurgeCSS stayed the fastest on each project. 0.8 stayed faster than 0.7 on Bulma's 200 pages and slower on Bootstrap's 2,000, and came within 5% of it on the other two.
+
+The two versions of `frisket` minified their output with Lightning CSS 1.33.0, and PurgeCSS does not minify. Each wrote, for 200 pages:
+
+| Stylesheet | Original      | `frisket` 0.8 | `frisket` 0.7 | PurgeCSS      |
+| ---------- | ------------- | ------------- | ------------- | ------------- |
+| Bootstrap  | 280,620 bytes | 27,194 bytes  | 35,407 bytes  | 45,316 bytes  |
+| Bulma      | 763,923 bytes | 68,608 bytes  | 178,597 bytes | 205,897 bytes |
+
+0.8 writes less mostly through [`dropUnreferenced`](configuration.md#dropunreferenced), on by default since 0.8, which drops the custom properties, keyframes, and fonts nothing reads.
+
+Measured on an AMD 4700S 8-Core Processor Desktop Kit with 16 GB of memory, Windows 11 Home, and Node.js 26.13.1. The figures are one machine's, and the ratios are what carries over. The scripts are under [Timing scripts](#timing-scripts).
 
 ## Where PurgeCSS is the better choice
 
 A fair comparison owes the other side a section. This is PurgeCSS's:
 
 - **It plugs into more tools.** PurgeCSS publishes plugins for PostCSS, webpack, Rollup, Gulp, Grunt, and Vue CLI, and from 9.1.0 its webpack plugin runs under Rspack and its Rollup plugin under Rolldown and Vite 8. `frisket` has a Vite plugin, a PostCSS plugin, and a command, and reaches webpack, Rspack, and Next.js through PostCSS, as [Build tools](build-tools/index.md) shows.
-- **It trims CSS modules unlisted.** From 9.1.0, PurgeCSS keeps the classes of a CSS module that the code uses, when its PostCSS plugin runs after `postcss-modules`, as in Vite, or through its webpack plugin. `frisket` trims only the stylesheets you list, so a component's `.module.css` ships whole until `stylesheets` lists it, as `"./src/**/*.module.css"` does. A listed module is then judged by the files that import it, as [CSS modules](configuration.md#css-modules) describes.
+- **It trims CSS modules unlisted.** From 9.1.0, PurgeCSS keeps the classes of a CSS module that the code uses, when its PostCSS plugin runs after `postcss-modules`, as in Vite, or through its webpack plugin. `frisket` trims only the stylesheets you list, so a component's `.module.css` ships whole until `stylesheets` lists it, for example with `"./src/**/*.module.css"`. A listed module is then judged by the files that import it, as [CSS modules](configuration.md#css-modules) describes.
 - **It publishes extractors.** An extractor is a function you give PurgeCSS for a file type, and it publishes extractors for HTML, Pug, JSX, and TSX. `frisket` reads the languages [Finding classes](finding-classes.md) lists, and takes a reader of your own for any other through [`languages`](configuration.md#languages), but publishes none, so a Pug project writes its own, as [A language of your own](finding-classes.md#a-language-of-your-own) shows.
-- **Its safelist does more.** PurgeCSS's `safelist` keeps any selector a pattern matches anywhere in it (`greedy`), and `blocklist` removes selectors even when they are used. `frisket`'s `keep` takes names, patterns of names, braces that expand to names, as `.col-{1..12}`, and a name with ` *` after it, as `.prose *`, which keeps everything inside it much as PurgeCSS's `deep` does, as [Configuration](configuration.md#keep) describes. It leaves out the other two on purpose: a pattern over the whole selector keeps rules whose other names no file shows, and a blocklist removes rules a page uses.
+- **Its safelist does more.** PurgeCSS's `safelist` keeps any selector a pattern matches anywhere in it (`greedy`), and `blocklist` removes selectors even when they are used. `frisket`'s `keep` takes names, patterns of names, braces that expand to names, such as `.col-{1..12}`, and a name with ` *` after it, such as `.prose *`, which keeps everything inside it much as PurgeCSS's `deep` does, as [Configuration](configuration.md#keep) describes. It leaves out the other two on purpose: a pattern over the whole selector keeps rules whose other names no file shows, and a blocklist removes rules a page uses.
 - **It checks attribute values.** PurgeCSS drops `[type=submit]` when no file writes `submit`; `frisket` keeps it whenever a `type` attribute appears, on purpose, since a script can change the value.
 - **It runs on older Node.js.** PurgeCSS 9.1.0 runs on Node.js 22 from 22.12 on, while `frisket` needs Node.js 24 or newer.
 - **It is established.** PurgeCSS has been published since 2017 and is at its ninth major version; `frisket` is below 1.0, and its options can still change between minor versions.
 
 ## Other tools
 
-UnCSS and DropCSS read the built pages to decide which rules stay. `frisket` trims from source files, then [`frisket check`](command.md#checking-the-built-pages) can test the removed selectors against the HTML your build wrote.
+UnCSS and DropCSS read the built pages to decide which rules stay. `frisket` trims from source files, then [`frisket check`](why-and-check.md#frisket-check) can test the removed selectors against the HTML your build wrote.
 
 - **UnCSS** loads each page in jsdom and runs its scripts before it looks at the stylesheet, so it sees classes a script adds while the page loads, which neither PurgeCSS nor `frisket` can. Its own documentation notes that it cannot see what a script adds on a click, so a dropdown's `.show` still needs its `ignore` list. It needs the built pages or their URLs, so it runs after a build rather than inside one. Its latest release, 0.17.3, is from February 2020.
 - **prunecss** is a newer trimmer written in Rust and run as a command. It reads files as lists of words, as PurgeCSS does, and takes PurgeCSS's options. It is below 1.0 and was not measured here.
 - **DropCSS** takes HTML and CSS as strings and matches selectors against the HTML. Like `frisket check`, it runs no scripts.
+- **Lightning CSS** parses, transforms, minifies, and bundles CSS, as [its documentation](https://lightningcss.dev/docs.html) says, and does not look for unused rules. Its `unusedSymbols` option removes the class names, ids, `@keyframes`, and custom properties you list, [when you know they are unused](https://lightningcss.dev/minification.html). Finding those names is the part `frisket` does, and the command hands its output to Lightning CSS to minify when the project has installed it.
+- **UnoCSS** generates CSS rather than trimming it. It [searches your code for the utilities it uses](https://unocss.dev/guide/extracting), in the files that go through Vite, webpack, or Rollup, or in files you name, and generates CSS for those alone. A stylesheet you add beside it, such as Bootstrap, is one `frisket` can trim, as beside Tailwind CSS below.
 - **Tailwind CSS** does not trim a stylesheet: it [scans your files](https://tailwindcss.com/docs/detecting-classes-in-source-files) and generates only the utilities they name. A project that uses only Tailwind has nothing for a trimmer to do. A project that adds Bootstrap or a stylesheet of its own beside Tailwind can trim those with `frisket`, which keeps Tailwind-style names such as `md:grid` without an extractor.
 
 ## What `frisket` does not do
@@ -133,7 +148,7 @@ Each case runs in an empty folder with the packages installed:
 npm install -D frisket purgecss@9.1.0 bootstrap@5.3.9 bulma@1.0.4
 ```
 
-and a `frisket.config.mjs` naming the stylesheet, as `css("./node_modules/bootstrap/dist/css/bootstrap.css")` for Bootstrap, and keeping every custom property, keyframes, and font, as PurgeCSS does by default:
+and a `frisket.config.mjs` naming the stylesheet, such as `css("./node_modules/bootstrap/dist/css/bootstrap.css")` for Bootstrap, and keeping every custom property, keyframes, and font, as PurgeCSS does by default:
 
 ```js
 // frisket.config.mjs
@@ -143,7 +158,7 @@ export default {
 };
 ```
 
-Each `frisket build` below passes `--no-scan`, so it reads only the files named, as PurgeCSS does.
+Each `frisket build` below passes `--no-scan`, so it reads only the files named, as PurgeCSS does, and `--no-minify`, so its output is laid out as PurgeCSS's is.
 
 ### Bootstrap inputs
 
@@ -219,7 +234,7 @@ Each `frisket build` below passes `--no-scan`, so it reads only the files named,
 ```
 
 ```sh
-npx frisket build --no-scan -c index.html -o frisket.css
+npx frisket build --no-scan --no-minify -c index.html -o frisket.css
 npx purgecss --css node_modules/bootstrap/dist/css/bootstrap.css --content index.html --output purgecss.css
 ```
 
@@ -269,7 +284,7 @@ npx purgecss --css node_modules/bootstrap/dist/css/bootstrap.css --content index
 ```
 
 ```sh
-npx frisket build --no-scan -c index.html -o frisket.css
+npx frisket build --no-scan --no-minify -c index.html -o frisket.css
 npx purgecss --css edge.css --content index.html --output purgecss.css
 ```
 
@@ -357,28 +372,80 @@ document.addEventListener("DOMContentLoaded", () => {
 ```
 
 ```sh
-npx frisket build --no-scan -c index.html -c app.js -o frisket.css
+npx frisket build --no-scan --no-minify -c index.html -c app.js -o frisket.css
 npx purgecss --css node_modules/bulma/css/bulma.css --content index.html app.js --output purgecss.css
 ```
 
 For the second size, `frisket.config.mjs` sets `dropUnreferenced: true`, and PurgeCSS takes `--variables --keyframes --font-face`.
 
-### Timing script
+### Timing scripts
+
+In a folder of its own, with no `frisket.config.mjs`, install the packages, and `frisket` 0.7.0 beside them in `f07`:
+
+```sh
+npm install -D frisket purgecss@9.1.0 bootstrap@5.3.9 bulma@1.0.4 lightningcss@1.33.0
+npm install --prefix f07 frisket@0.7.0
+```
+
+`gen.mjs` writes a project:
 
 ```js
-// time.mjs: node time.mjs <runs> <stylesheet> <content>...
+// gen.mjs: node gen.mjs <stylesheet> <folder> <pages>
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+
+const [sheet, folder, pages] = [process.argv[2], process.argv[3], Number(process.argv[4])];
+let seed = 42;
+const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+const css = readFileSync(sheet, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const names = new Set();
+
+for (const match of css.matchAll(/\.((?:\\.|[\w-])+)/g)) {
+  const name = match[1].replace(/\\(.)/g, "$1");
+
+  if (!/^\d/.test(name)) names.add(name);
+}
+// A site uses some of a framework: 15% of its classes, picked the same way on every run.
+const used = [...names].filter(() => random() < 0.15);
+const pick = () => used[Math.floor(random() * used.length)];
+const tags = ["div", "section", "span", "a", "button", "ul", "li", "p", "h2", "table", "input", "nav"];
+
+rmSync(folder, { recursive: true, force: true });
+mkdirSync(folder, { recursive: true });
+for (let page = 0; page < pages; page++) {
+  let body = "";
+
+  for (let element = 0; element < 40; element++) {
+    const tag = tags[Math.floor(random() * tags.length)];
+    const classes = Array.from({ length: 1 + Math.floor(random() * 4) }, pick).join(" ");
+
+    body += `<${tag} class="${classes}">Lorem ipsum ${page}-${element}</${tag}>\n`;
+  }
+  // One script for every ten pages, naming ten classes in strings.
+  if (page % 10 === 0) {
+    const strings = Array.from({ length: 10 }, () => JSON.stringify(pick())).join(", ");
+
+    writeFileSync(`${folder}/c${page}.js`, `export const classes = [${strings}];\n`);
+  }
+  writeFileSync(`${folder}/p${page}.html`, `<!doctype html><html><head><title>p${page}</title></head><body>\n${body}</body></html>\n`);
+}
+```
+
+`time.mjs` runs the three tools on it:
+
+```js
+// time.mjs: node time.mjs <runs> <stylesheet> <folder>
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 
-const [runs, sheet, ...content] = [Number(process.argv[2]), process.argv[3], ...process.argv.slice(4)];
-// Both tools trim the same stylesheet: frisket reads it from a config, PurgeCSS from --css.
-writeFileSync("time.config.mjs", `import { css } from "frisket";\nexport default { stylesheets: [css(${JSON.stringify(`./${sheet}`)})], dropUnreferenced: false };\n`);
+const [runs, sheet, folder] = [Number(process.argv[2]), process.argv[3], process.argv[4]];
 const commands = {
-  frisket: ["node_modules/frisket/dist/cli.js", "build", "--no-scan", "--config", "time.config.mjs", ...content.flatMap((file) => ["-c", file]), "-o", "frisket.css"],
-  purgecss: ["node_modules/purgecss/bin/purgecss.js", "--css", sheet, "--content", ...content, "--output", "purgecss.css"],
+  "frisket 0.8": ["node_modules/frisket/dist/cli.js", "build", sheet, "--no-scan", "-c", `${folder}/**/*`, "-o", "out/frisket-0.8.css"],
+  "frisket 0.7": ["f07/node_modules/frisket/dist/cli.js", "build", sheet, "-c", `${folder}/**/*`, "-o", "out/frisket-0.7.css"],
+  PurgeCSS: ["node_modules/purgecss/bin/purgecss.js", "--css", sheet, "--content", `${folder}/**/*.html`, `${folder}/**/*.js`, "--output", "out/purgecss.css"],
 };
-const times = { frisket: [], purgecss: [] };
+const times = Object.fromEntries(Object.keys(commands).map((name) => [name, []]));
 
+mkdirSync("out", { recursive: true });
 for (let run = 0; run < runs; run++) {
   for (const [name, args] of Object.entries(commands)) {
     const start = process.hrtime.bigint();
@@ -387,16 +454,21 @@ for (let run = 0; run < runs; run++) {
     times[name].push(Number(process.hrtime.bigint() - start) / 1e6);
   }
 }
+// The first run of each warms the disk cache, so it is left out.
 for (const [name, list] of Object.entries(times)) {
-  list.sort((a, b) => a - b);
-  console.log(`${name}: median ${list[Math.floor(list.length / 2)].toFixed(0)} ms, ${list[0].toFixed(0)} to ${list.at(-1).toFixed(0)}`);
+  const warm = list.slice(1).sort((a, b) => a - b);
+
+  console.log(`${name}: median ${warm[Math.floor(warm.length / 2)].toFixed(0)} ms, ${warm[0].toFixed(0)} to ${warm.at(-1).toFixed(0)}`);
 }
+for (const file of ["frisket-0.8", "frisket-0.7", "purgecss"]) console.log(`${file}.css: ${statSync(`out/${file}.css`).size} bytes`);
 ```
 
 ```sh
-node time.mjs 15 node_modules/bootstrap/dist/css/bootstrap.css index.html
-node time.mjs 15 node_modules/bulma/css/bulma.css index.html app.js
+node gen.mjs node_modules/bootstrap/dist/css/bootstrap.css pages/bootstrap-200 200
+node time.mjs 12 node_modules/bootstrap/dist/css/bootstrap.css pages/bootstrap-200
 ```
+
+Run the same pair with `2000` pages, and with `node_modules/bulma/css/bulma.css`, for the other rows.
 
 ## Next
 
