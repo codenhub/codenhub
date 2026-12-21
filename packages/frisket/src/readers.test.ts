@@ -230,6 +230,11 @@ describe("markup", () => {
     expect(read.elements).toEqual(new Set(["script", "open", "p", "style", "i", "d", "b"]));
   });
 
+  // `İ` is two characters in lower case, which once moved the closing tag found in the text lowered.
+  it("ends a <script> at its closing tag after characters whose lower case is longer", () => {
+    expect(shown("page.html", `<script>"${"İ".repeat(10)}"</script><a class="after"></a>`).classes).toContain("after");
+  });
+
   it("reads many <script> elements in linear time", async () => {
     const grown = await growth((scale) =>
       expect(shown("page.html", `${"<script></script>".repeat(6000 * scale)}<p class="last">`).classes).toEqual(
@@ -977,11 +982,25 @@ describe("code nested deep", () => {
     ["spreads, <a {, 4000 deep in a .vue page", "page.vue", "<a {", "}>", 4000, '\n<b class="after"></b>'],
     ["spreads, <a {, 4000 deep in a .svelte page", "page.svelte", "<a {", "}>", 4000, '\n<b class="after"></b>'],
     ["spreads, <a {, 4000 deep in a .astro page", "page.astro", "<a {", "}>", 4000, '\n<b class="after"></b>'],
-  ])(
-    "reads %s, and the class after them",
-    (_, file, open, close, depth, after) => {
-      expect(shown(file, `${open.repeat(depth)}${close.repeat(depth)}${after}`).classes).toContain("after");
-    },
-    10_000,
-  );
+  ])("reads %s, and the class after them", (_, file, open, close, depth, after) => {
+    expect(shown(file, `${open.repeat(depth)}${close.repeat(depth)}${after}`).classes).toContain("after");
+  });
+
+  // Each level used to search the rest of the file for where it closes: 8,000 Vue bindings took a second.
+  it.each([
+    ["template literals, `${", "page.js", "`${", "}`"],
+    ["template literals never closed, `${`${", "page.js", "`${`${", ""],
+    ['Vue bindings, <a :class="{', "page.vue", '<a :class="{', "}"],
+    ["JSX attributes, (<a b={", "page.tsx", "(<a b={", "}/>)"],
+    ["JSX children that never close, (<a>{", "page.tsx", "(<a>{", ""],
+    ["scripts in JSX, (<script>{", "page.tsx", "(<script>{", ""],
+    ["spreads, <a {, in a .svelte page", "page.svelte", "<a {", "}>"],
+  ])("reads %s in time that grows linearly with their depth", async (_, file, open, close) => {
+    const depth = 250;
+
+    expect(
+      await growth((scale) => readByLanguage(file, `${open.repeat(depth * scale)}${close.repeat(depth * scale)}`)),
+    ).toBeLessThan(MAX_GROWTH);
+  });
 });
+

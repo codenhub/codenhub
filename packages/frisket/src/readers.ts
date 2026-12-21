@@ -136,6 +136,34 @@ const JSX_BEFORE = new Set([
 ]);
 
 /**
+ * What reading a file learns once and reuses for every piece of it, by index in the file. A reader
+ * reads pieces of the file, each a slice of it, as the code in a `{…}` or a `<script>`'s content;
+ * told by index in the file, what reading one piece learned holds for each piece inside it, so
+ * code nested deep is read once at each level, not again for each level around it.
+ */
+export interface FileMemo {
+  readonly text: string;
+  /**
+   * For each `{` read as code, the index past the `}` that closes it, or, written `~bound`, that
+   * none closes it before `bound`.
+   */
+  readonly braceEnds: Map<number, number>;
+  /** For each element whose content reads to its closing tag, as `script`, where each `</script` stands, in order. */
+  readonly closings: Map<string, readonly number[]>;
+}
+
+/** A piece of a file: the file's memo, and the index in the file where the piece starts. */
+export interface Piece {
+  readonly file: FileMemo;
+  readonly at: number;
+}
+
+// The piece of `piece` that starts `offset` into it.
+function within(piece: Piece, offset: number): Piece {
+  return offset === 0 ? piece : { file: piece.file, at: piece.at + offset };
+}
+
+/**
  * Template code: a span a template engine runs, which may print anything, so its
  * words count in every role wherever it stands: between tags, inside a tag, and
  * inside an attribute's value.
@@ -143,8 +171,15 @@ const JSX_BEFORE = new Set([
 export interface TemplateCode {
   /** The character every match starts with, which lets a reader skip the rest of the text quickly. */
   readonly first: string;
-  /** Where the code that starts at `at` holds its text, and the index past it, or `undefined` when none starts there. */
-  match(text: string, at: number): { readonly from: number; readonly to: number; readonly end: number } | undefined;
+  /**
+   * Where the code that starts at `at` holds its text, and the index past it, or `undefined` when
+   * none starts there. `text` is a piece of a file, as `piece` places it.
+   */
+  match(
+    text: string,
+    at: number,
+    piece: Piece,
+  ): { readonly from: number; readonly to: number; readonly end: number } | undefined;
   /** The code holding `inner`, as a project writes it, for tests. */
   example(inner: string): string;
 }
@@ -196,13 +231,13 @@ const directive: TemplateCode = {
 function braced(open: string): TemplateCode {
   return {
     first: open[0]!,
-    match(text, at) {
+    match(text, at, piece) {
       if (!text.startsWith(open, at)) {
         return undefined;
       }
 
       const from = at + open.length;
-      const end = skipBraces(text, from - 1);
+      const end = skipBraces(text, from - 1, piece);
 
       return { from, to: text[end - 1] === "}" ? end - 1 : end, end };
     },
@@ -213,7 +248,7 @@ function braced(open: string): TemplateCode {
 // Razor's @(expression), @Model.Property, @Html.Raw(…) and @if (…) { … }.
 const razorExpression: TemplateCode = {
   first: "@",
-  match(text, at) {
+  match(text, at, piece) {
     if (text[at] !== "@" || (text[at + 1] !== "(" && /[\w@]/.test(text[at - 1] ?? ""))) {
       return undefined;
     }
@@ -231,7 +266,7 @@ const razorExpression: TemplateCode = {
         const block = /^\s*\{/.exec(text.slice(end));
 
         if (block !== null) {
-          end = skipBraces(text, end + block[0].length - 1);
+          end = skipBraces(text, end + block[0].length - 1, piece);
         }
       }
     }
@@ -575,15 +610,16 @@ function describe(value: unknown): string {
 // Reads `text` by `language`, or as words without one.
 function readAs(language: Language | undefined, text: string): Reading {
   const reading = emptyReading();
+  const piece: Piece = { file: { text, braceEnds: new Map(), closings: new Map() }, at: 0 };
 
   if (language === undefined) {
     readWords(text, reading);
   } else if (language.reader === "script") {
-    runReads(readScript(text, reading));
+    runReads(readScript(text, piece, reading));
   } else if (language.reader === "markdown") {
-    readMarkdown(text, reading, language.syntax);
+    readMarkdown(text, piece, reading, language.syntax);
   } else {
-    readMarkup(text, reading, language.syntax, language.scriptFrontMatter === true);
+    readMarkup(text, piece, reading, language.syntax, language.scriptFrontMatter === true);
   }
 
   return reading;
@@ -597,6 +633,7 @@ function emptyReading(prefixes = new Set<string>()): Reading {
 // A script a reader asks to have read into `reading` before it goes on.
 interface ScriptRead {
   readonly text: string;
+  readonly piece: Piece;
   readonly reading: Reading;
 }
 
@@ -618,7 +655,7 @@ function runReads<T>(reads: Reads<T>): T {
 
   for (;;) {
     if (!step.done) {
-      stack.push(readScript(step.value.text, step.value.reading));
+      stack.push(readScript(step.value.text, step.value.piece, step.value.reading));
     } else if (stack.length === 1) {
       return step.value as T;
     } else {
@@ -641,7 +678,7 @@ function readWords(text: string, reading: Reading): void {
   }
 }
 
-function readMarkdown(text: string, reading: Reading, syntax: MarkupSyntax): void {
+function readMarkdown(text: string, piece: Piece, reading: Reading, syntax: MarkupSyntax): void {
   let body = text;
   const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
 
@@ -652,16 +689,16 @@ function readMarkdown(text: string, reading: Reading, syntax: MarkupSyntax): voi
   for (const element of MARKDOWN_ELEMENTS) {
     reading.elements.add(element);
   }
-  readMarkup(body, reading, syntax, false);
+  readMarkup(body, within(piece, text.length - body.length), reading, syntax, false);
 }
 
 // The template code of `syntax` that starts at `at`, if any.
-function codeAt(text: string, at: number, syntax: MarkupSyntax) {
+function codeAt(text: string, at: number, syntax: MarkupSyntax, piece: Piece) {
   if (!isMarked(syntax.units, text, at, CODE)) {
     return undefined;
   }
   for (const code of syntax.code) {
-    const match = code.match(text, at);
+    const match = code.match(text, at, piece);
 
     if (match !== undefined) {
       return match;
@@ -671,22 +708,20 @@ function codeAt(text: string, at: number, syntax: MarkupSyntax) {
   return undefined;
 }
 
-// The text in lower case, made the first time it is asked for, so a file of many elements is lowered once.
-function lowerOnce(text: string): () => string {
-  let lower: string | undefined;
-
-  return () => (lower ??= text.toLowerCase());
-}
-
-function readMarkup(text: string, reading: Reading, syntax: MarkupSyntax, scriptFrontMatter: boolean): void {
-  const lower = lowerOnce(text);
+function readMarkup(
+  text: string,
+  piece: Piece,
+  reading: Reading,
+  syntax: MarkupSyntax,
+  scriptFrontMatter: boolean,
+): void {
   let i = 0;
 
   if (scriptFrontMatter) {
-    const front = /^\s*---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+    const front = /^\s*---\r?\n([\s\S]*?)\r?\n---/d.exec(text);
 
     if (front !== null) {
-      runReads(readScript(front[1]!, reading));
+      runReads(readScript(front[1]!, within(piece, front.indices![1]![0]), reading));
       i = front[0].length;
     }
   }
@@ -704,18 +739,18 @@ function readMarkup(text: string, reading: Reading, syntax: MarkupSyntax, script
       continue;
     }
 
-    const code = codeAt(text, i, syntax);
+    const code = codeAt(text, i, syntax, piece);
 
     if (code !== undefined) {
       readWords(text.slice(code.from, code.to), reading);
       i = code.end;
     } else if (syntax.scriptBraces && text[i] === "{") {
-      const end = skipBraces(text, i);
+      const end = skipBraces(text, i, piece);
 
       readWords(text.slice(i + 1, end - 1), reading);
       i = end;
     } else if (text[i] === "<" && /[A-Za-z/.]/.test(text[i + 1] ?? "")) {
-      i = runReads(readTag(text, i, reading, syntax, lower));
+      i = runReads(readTag(text, i, { reading, syntax, piece }));
     } else {
       i++;
     }
@@ -764,18 +799,52 @@ function afterSpaces(text: string, start: number, end: number): number {
   return i;
 }
 
+// How a tag is read: into what, by which syntax, and where its text stands in its file.
+interface TagRead {
+  readonly reading: Reading;
+  readonly syntax: MarkupSyntax;
+  readonly piece: Piece;
+}
+
+/* The index in `text` of the first `</element`, in any case, from `from`, or
+   -1 when the text holds none: found among the places in the whole file, listed
+   the first time an element asks, so a file of `<script>`s nested in one
+   another's code is searched once, not once for each. */
+function closingAfter(element: string, text: string, from: number, piece: Piece): number {
+  const { closings } = piece.file;
+  let places = closings.get(element);
+
+  if (places === undefined) {
+    places = [...piece.file.text.matchAll(new RegExp(`</${element}`, "gi"))].map((match) => match.index);
+    closings.set(element, places);
+  }
+
+  const start = piece.at + from;
+  let low = 0;
+  let high = places.length;
+
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+
+    if (places[middle]! < start) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  const place = places[low];
+
+  return place !== undefined && place + element.length + 2 <= piece.at + text.length ? place - piece.at : -1;
+}
+
 /* Reads the tag at `start`, and a `<script>` or `<style>` element's content
    after it. Returns the index past what it read. Template code stands anywhere
    in a tag and in its values, and is read as words. A name no attribute syntax
    explains, as `@class(['p-4', 'bold' => $on])`, is read as words too, never
-   skipped, and the tag goes on after it. `lower` gives the text in lower case. */
-function* readTag(
-  text: string,
-  start: number,
-  reading: Reading,
-  syntax: MarkupSyntax,
-  lower: () => string,
-): Reads<number> {
+   skipped, and the tag goes on after it. `piece` places the text in its file. */
+function* readTag(text: string, start: number, how: TagRead): Reads<number> {
+  const { reading, syntax, piece } = how;
   const isClosing = text[start + 1] === "/";
   const nameStart = start + (isClosing ? 2 : 1);
   const component = syntax.componentStart?.test(text[nameStart] ?? "") === true;
@@ -812,7 +881,7 @@ function* readTag(
       continue;
     }
 
-    const code = codeAt(text, i, syntax);
+    const code = codeAt(text, i, syntax, piece);
 
     if (code !== undefined) {
       readWords(text.slice(code.from, code.to), reading);
@@ -821,10 +890,10 @@ function* readTag(
     }
     if (text[i] === "{") {
       // A spread or a shorthand, as `{...props}` or Svelte's `{value}`.
-      const end = skipBraces(text, i);
+      const end = skipBraces(text, i, piece);
 
       if (syntax.scriptBraces) {
-        yield { text: text.slice(i + 1, end - 1), reading };
+        yield { text: text.slice(i + 1, end - 1), piece: within(piece, i + 1), reading };
       } else {
         readWords(text.slice(i + 1, end - 1), reading);
       }
@@ -832,9 +901,11 @@ function* readTag(
       continue;
     }
 
-    const nameEnd = endOfAttributeName(text, i, syntax);
+    const nameEnd = endOfAttributeName(text, i, syntax, piece);
     const attribute = text.slice(i, nameEnd);
     let value: string | undefined;
+    // Where the value starts in the text.
+    let valueAt = 0;
     let isCode = false;
 
     i = nameEnd;
@@ -851,17 +922,19 @@ function* readTag(
       const quote = text[i];
 
       if (quote === "{" && syntax.scriptBraces) {
-        const end = skipBraces(text, i);
+        const end = skipBraces(text, i, piece);
 
-        value = text.slice(i + 1, end - 1);
+        valueAt = i + 1;
+        value = text.slice(valueAt, end - 1);
         isCode = true;
         i = end;
       } else {
-        const end = endOfValue(text, i, syntax);
+        const end = endOfValue(text, i, syntax, piece);
         const isQuoted = quote === '"' || quote === "'";
 
-        value = text.slice(isQuoted ? i + 1 : i, isQuoted && text[end - 1] === quote ? end - 1 : end);
-        readCodeIn(value, syntax, reading);
+        valueAt = isQuoted ? i + 1 : i;
+        value = text.slice(valueAt, isQuoted && text[end - 1] === quote ? end - 1 : end);
+        readCodeIn(value, syntax, { reading, piece: within(piece, valueAt) });
         i = end;
       }
     }
@@ -870,7 +943,7 @@ function* readTag(
       const script = readAttribute(attribute, value, isCode, reading);
 
       if (script !== undefined) {
-        yield { text: script, reading };
+        yield { text: script, piece: within(piece, valueAt), reading };
       }
     } else {
       readWords(attribute, reading);
@@ -890,12 +963,12 @@ function* readTag(
     reading.classText.push(derived.ends.map((end) => `${base}-${end}`).join(" "));
   }
   if (!isClosing && (element === "script" || element === "style") && text[i - 2] !== "/") {
-    const close = lower().indexOf(`</${element}`, i);
+    const close = closingAfter(element, text, i, piece);
     const end = close === -1 ? text.length : close;
 
     if (element === "script") {
       if (JS_TYPE.test(type)) {
-        yield { text: text.slice(i, end), reading };
+        yield { text: text.slice(i, end), piece: within(piece, i), reading };
       } else {
         readWords(text.slice(i, end), reading);
       }
@@ -910,7 +983,7 @@ function* readTag(
 /* The index past the attribute name at `start`: to a space, `=`, `>`, or `/`,
    or template code, and past each parenthesis to the one that closes it, with
    the strings inside, so `@if($a > 1)` is one name. */
-function endOfAttributeName(text: string, start: number, syntax: MarkupSyntax): number {
+function endOfAttributeName(text: string, start: number, syntax: MarkupSyntax, piece: Piece): number {
   let i = start;
 
   while (i < text.length) {
@@ -919,13 +992,13 @@ function endOfAttributeName(text: string, start: number, syntax: MarkupSyntax): 
     if (char === "=" || char === ">" || char === "/" || isSpace(char)) {
       break;
     }
-    if (i > start && codeAt(text, i, syntax) !== undefined) {
+    if (i > start && codeAt(text, i, syntax, piece) !== undefined) {
       break;
     }
     if (char === "(") {
       i = endOfParens(text, i);
     } else if (char === '"' || char === "'") {
-      i = endOfQuoted(text, i, syntax);
+      i = endOfQuoted(text, i, syntax, piece);
     } else {
       i++;
     }
@@ -936,22 +1009,22 @@ function endOfAttributeName(text: string, start: number, syntax: MarkupSyntax): 
 
 /* The index past the attribute value at `start`, quoted or not, stepping over
    template code inside it, so `class="<?php echo "a"; ?> b"` ends at its last quote. */
-function endOfValue(text: string, start: number, syntax: MarkupSyntax): number {
+function endOfValue(text: string, start: number, syntax: MarkupSyntax, piece: Piece): number {
   if (text[start] === '"' || text[start] === "'") {
-    return endOfQuoted(text, start, syntax);
+    return endOfQuoted(text, start, syntax, piece);
   }
 
   let i = start;
 
   while (i < text.length && text[i] !== ">" && !isSpace(text[i]!)) {
-    i = codeAt(text, i, syntax)?.end ?? i + 1;
+    i = codeAt(text, i, syntax, piece)?.end ?? i + 1;
   }
 
   return i;
 }
 
 // The index past the quoted text at `start`, stepping over template code inside it.
-function endOfQuoted(text: string, start: number, syntax: MarkupSyntax): number {
+function endOfQuoted(text: string, start: number, syntax: MarkupSyntax, piece: Piece): number {
   const quote = text[start]!;
   const { codeStarts } = syntax;
   let i = start + 1;
@@ -978,7 +1051,7 @@ function endOfQuoted(text: string, start: number, syntax: MarkupSyntax): number 
         break;
       }
       at = start.index;
-      code = codeAt(text, i + at, syntax);
+      code = codeAt(text, i + at, syntax, piece);
     }
     if (code === undefined) {
       return close + 1;
@@ -988,7 +1061,8 @@ function endOfQuoted(text: string, start: number, syntax: MarkupSyntax): number 
 }
 
 // Reads the template code inside an attribute's value as words, as `href="<?= url('x') ?>"`.
-function readCodeIn(value: string, syntax: MarkupSyntax, reading: Reading): void {
+function readCodeIn(value: string, syntax: MarkupSyntax, into: { reading: Reading; piece: Piece }): void {
+  const { reading, piece } = into;
   const isBraced = syntax.scriptBraces && value.includes("{");
 
   if (!isBraced && (syntax.codeStarts === undefined || value.search(syntax.codeStarts) === -1)) {
@@ -998,7 +1072,7 @@ function readCodeIn(value: string, syntax: MarkupSyntax, reading: Reading): void
   let from = 0;
 
   for (let i = 0; i < value.length; i++) {
-    const code = codeAt(value, i, syntax);
+    const code = codeAt(value, i, syntax, piece);
 
     if (code !== undefined) {
       notePrefix(value.slice(from, i), reading);
@@ -1103,10 +1177,10 @@ function readId(value: string, reading: Reading): void {
 // An identifier, or a keyword, matched where it starts.
 const SCRIPT_WORD = /[\w$]+/y;
 
-function* readScript(text: string, reading: Reading): Reads {
+function* readScript(text: string, piece: Piece, reading: Reading): Reads {
   // The brackets open where `i` stands, so a shorthand key is told from an argument or an array item.
   const open: string[] = [];
-  const jsx: JsxPass = { lower: lowerOnce(text), unclosed: new Map() };
+  const jsx: JsxPass = { piece, unclosed: new Map() };
   let previous = "";
   let i = 0;
 
@@ -1135,7 +1209,7 @@ function* readScript(text: string, reading: Reading): Reads {
       i = end;
       previous = "string";
     } else if (char === "`") {
-      i = yield* readTemplateLiteral(text, i, reading);
+      i = yield* readTemplateLiteral(text, i, { reading, piece });
       previous = "string";
     } else if (
       char === "<" &&
@@ -1188,13 +1262,13 @@ function* readScript(text: string, reading: Reading): Reads {
   }
 }
 
-/* What reading the JSX of one text reuses: the text in lower case, and for
-   each `<` that children read to the end without closing passed, how many of
-   the elements open there the code from it on closes at most. Children that
-   reach that `<` with more open never close either, so what follows is not
-   read again. */
+/* What reading the JSX of one text reuses: where the text stands in its file,
+   and for each `<` that children read to the end without closing passed, how
+   many of the elements open there the code from it on closes at most. Children
+   that reach that `<` with more open never close either, so what follows is
+   not read again. */
 interface JsxPass {
-  readonly lower: () => string;
+  readonly piece: Piece;
   readonly unclosed: Map<number, number>;
 }
 
@@ -1207,7 +1281,8 @@ interface JsxPass {
    the code after it twice, and tags nested so would take exponential time. */
 function* readJsx(text: string, start: number, reading: Reading, pass: JsxPass): Reads<number> {
   const isFragment = text[start + 1] === ">";
-  const tagEnd = isFragment ? start + 2 : yield* readTag(text, start, reading, JSX, pass.lower);
+  const { piece } = pass;
+  const tagEnd = isFragment ? start + 2 : yield* readTag(text, start, { reading, syntax: JSX, piece });
 
   if (!isFragment && (text[start + 1] === "/" || text[tagEnd - 2] === "/")) {
     return tagEnd;
@@ -1233,7 +1308,7 @@ function* readJsx(text: string, start: number, reading: Reading, pass: JsxPass):
       passed.push([i, depth]);
     }
     if (text[i] === "{") {
-      const end = skipBraces(text, i);
+      const end = skipBraces(text, i, piece);
 
       parts.push([i, end]);
       i = end;
@@ -1244,7 +1319,7 @@ function* readJsx(text: string, start: number, reading: Reading, pass: JsxPass):
       depth--;
       i += 3;
     } else if (text[i] === "<" && /[A-Za-z/]/.test(text[i + 1] ?? "")) {
-      const end = endOfTag(text, i, pass.lower);
+      const end = endOfTag(text, i, piece);
 
       parts.push([i, end]);
       if (text[i + 1] === "/") {
@@ -1261,9 +1336,9 @@ function* readJsx(text: string, start: number, reading: Reading, pass: JsxPass):
 
       for (const [at, end] of parts) {
         if (text[at] === "{") {
-          yield { text: text.slice(at + 1, end - 1), reading: children };
+          yield { text: text.slice(at + 1, end - 1), piece: within(piece, at + 1), reading: children };
         } else {
-          yield* readTag(text, at, children, JSX, pass.lower);
+          yield* readTag(text, at, { reading: children, syntax: JSX, piece });
         }
       }
       for (const part of children.classText) {
@@ -1289,8 +1364,8 @@ function* readJsx(text: string, start: number, reading: Reading, pass: JsxPass):
 }
 
 // The index past the JSX tag at `start`, as `readTag` reads it, reading nothing.
-function endOfTag(text: string, start: number, lower: () => string): number {
-  const reads = readTag(text, start, emptyReading(), JSX, lower);
+function endOfTag(text: string, start: number, piece: Piece): number {
+  const reads = readTag(text, start, { reading: emptyReading(), syntax: JSX, piece });
   let step = reads.next();
 
   while (!step.done) {
@@ -1301,7 +1376,8 @@ function endOfTag(text: string, start: number, lower: () => string): number {
 }
 
 // Reads a template literal's text as words and the code in each `${…}`, and returns the index past it.
-function* readTemplateLiteral(text: string, start: number, reading: Reading): Reads<number> {
+function* readTemplateLiteral(text: string, start: number, into: { reading: Reading; piece: Piece }): Reads<number> {
+  const { reading, piece } = into;
   let i = start + 1;
   let from = i;
 
@@ -1312,9 +1388,9 @@ function* readTemplateLiteral(text: string, start: number, reading: Reading): Re
       readWords(text.slice(from, i), reading);
       notePrefix(text.slice(from, i), reading);
 
-      const end = skipBraces(text, i + 1);
+      const end = skipBraces(text, i + 1, piece);
 
-      yield { text: text.slice(i + 2, end - 1), reading };
+      yield { text: text.slice(i + 2, end - 1), piece: within(piece, i + 2), reading };
       i = end;
       from = i;
     } else {
@@ -1346,24 +1422,32 @@ function endOfString(text: string, start: number): number {
 /* The index past the `}` that closes the `{` at `start`, past strings, template
    literals, and comments inside, and the code in each template literal's `${…}`.
    What is open nests on a stack of its own, so code nested deep reads without
-   deepening the call stack. */
-function skipBraces(text: string, start: number): number {
-  // What is open around the code being read, innermost last: braces, by how deep they go, or a template literal.
-  const outer: (number | "`")[] = [];
-  let inside: number | "`" = 0;
+   deepening the call stack. Where each `{` read as code closes is kept in the
+   file's memo, so a `{` inside, read again as the piece it opens, and a `{`
+   read before, passed, are told at once: code nested deep is searched once,
+   not once for each level. */
+function skipBraces(text: string, start: number, piece: Piece): number {
+  const known = knownEnd(text, start, piece);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const { braceEnds } = piece.file;
+  // What is open around the code being read, innermost last: each `{` by its index, or a template literal.
+  const open: number[] = [];
 
   for (let i = start; i < text.length; i++) {
     const char = text[i];
 
-    if (inside === "`") {
+    if (open.at(-1) === TEMPLATE_LITERAL) {
       if (char === "\\") {
         i++;
       } else if (char === "$" && text[i + 1] === "{") {
-        // Braces whose `{` comes next.
-        outer.push(inside);
-        inside = 0;
+        // Braces, whose `{` comes next and is read as code.
+        i = openBrace(text, i + 1, { piece, open });
       } else if (char === "`") {
-        inside = outer.pop()!;
+        open.pop();
       }
     } else if (char === '"' || char === "'") {
       i = endOfString(text, i) - 1;
@@ -1372,21 +1456,60 @@ function skipBraces(text: string, start: number): number {
     } else if (char === "/" && text[i + 1] === "*") {
       i = endOf(text, "*/", i + 2) - 1;
     } else if (char === "`") {
-      outer.push(inside);
-      inside = "`";
+      open.push(TEMPLATE_LITERAL);
     } else if (char === "{") {
-      inside++;
-    } else if (char === "}" && inside === 1) {
-      if (outer.length === 0) {
+      i = openBrace(text, i, { piece, open });
+    } else if (char === "}" && open.length > 0) {
+      braceEnds.set(piece.at + open.pop()!, piece.at + i + 1);
+      if (open.length === 0) {
         return i + 1;
       }
-      inside = outer.pop()!;
-    } else if (char === "}") {
-      inside--;
+    }
+  }
+
+  // None of what is open closes before the end of this piece.
+  for (const at of open) {
+    if (at !== TEMPLATE_LITERAL) {
+      braceEnds.set(piece.at + at, ~(piece.at + text.length));
     }
   }
 
   return text.length;
+}
+
+// What `open` holds for a template literal; a `{` is held by its index.
+const TEMPLATE_LITERAL = -1;
+
+/* Reads the `{` at `at`, as code: where it closes when the memo knows, or else
+   opened. Returns the index of the last character read. */
+function openBrace(text: string, at: number, into: { piece: Piece; open: number[] }): number {
+  const known = knownEnd(text, at, into.piece);
+
+  if (known === undefined) {
+    into.open.push(at);
+
+    return at;
+  }
+
+  return known - 1;
+}
+
+/* Where the `{` at `start` closes in `text`, when the memo knows: the index past
+   its `}`, or the end of the text when it closes past it or none closes it. */
+function knownEnd(text: string, start: number, piece: Piece): number | undefined {
+  const end = piece.file.braceEnds.get(piece.at + start);
+
+  if (end === undefined) {
+    return undefined;
+  }
+
+  const textEnd = piece.at + text.length;
+
+  if (end >= 0) {
+    return end <= textEnd ? end - piece.at : text.length;
+  }
+
+  return ~end >= textEnd ? text.length : undefined;
 }
 
 // The index past the regular expression at `start`, whose `/` inside a `[…]` class ends nothing.
