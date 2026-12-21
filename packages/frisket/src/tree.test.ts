@@ -285,6 +285,16 @@ describe("trimFound", () => {
     ["a:has(img)", ["a"], false],
     // A namespace prefix is not an element.
     ["svg|circle", ["circle"], true],
+    /* Markup writes an attribute's namespace with a prefix of its own, as
+       `xlink:href`, which a stylesheet's prefix need not equal, so a selector
+       that names a namespace, or any, is not judged by the attribute. */
+    ["[xlink|href]", ["xlink:href"], true],
+    ["[xlink|href]", [], true],
+    ["[*|href]", ["xlink:href"], true],
+    // `|` alone names no namespace, as markup writes the attribute without a prefix.
+    ["[|href]", ["href"], true],
+    ["[|href]", [], false],
+    ["[lang|=en]", [], false],
   ] as const)("%s, found %j -> %s", (selector, words, expected) => {
     expect(isKept(selector, ...words)).toBe(expected);
   });
