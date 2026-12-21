@@ -224,7 +224,10 @@ export class Builder {
     return fresh;
   }
 
-  /** `sources`, and every listed source their copies import, at any depth. */
+  /**
+   * `sources`, every listed source their copies import, at any depth, and, with the first
+   * stylesheet, the presets without a delivery written with it.
+   */
   withImported(sources: Iterable<Source>): Set<Source> {
     const reached = new Set(sources);
 
@@ -232,6 +235,14 @@ export class Builder {
     for (const source of reached) {
       for (const imported of this.#imported.get(source) ?? []) {
         reached.add(imported);
+      }
+    }
+
+    const joined = withFirstStylesheet(this.#options.engine.sources, LABEL);
+
+    if (joined.first !== undefined && reached.has(joined.first)) {
+      for (const source of joined.with) {
+        reached.add(source);
       }
     }
 

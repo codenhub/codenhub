@@ -532,6 +532,36 @@ describe("frisket/vite: a plain stylesheet", () => {
     ]);
   });
 
+  it("warns of the rules a preset without a delivery lost, written with the first stylesheet", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget mt-4">Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";',
+      "src/Page.jsx": "export const Page = () => <Modal />;\n",
+      "src/widgets.css": ".widget{color:red}",
+    });
+
+    const plugins = frisket({
+      stylesheets: ["src/widgets.css"],
+      presets: [
+        {
+          name: "app",
+          rules: [{ name: "mt-4", css: "margin-top:1rem" }],
+          stylesheets: () => [{ css: "dialog{margin:0}", keys: {} }],
+        },
+      ],
+    });
+
+    await vite.build({ root: project, configFile: false, customLogger: collectingLogger(warnings), plugins });
+
+    expect(warnings.filter((warning) => warning.includes(" lost "))).toEqual([
+      expect.stringMatching(
+        /^frisket\/vite: app lost 1 rule that needs elements or attributes no file shows, as dialog, /,
+      ),
+    ]);
+  });
+
   const BUTTONS = ["check", "close", "group", "lg", "link", "primary", "secondary", "sm", "toolbar"]
     .map((variant) => `.btn-${variant}{color:red}`)
     .join("");
