@@ -230,7 +230,10 @@ export class Engine {
     const unreferenced = isDropping
       ? dropUnreferencedIn(
           outputs.map(({ tree }) => tree),
-          { has: (name) => names.has(name) || read.has(name) || mentioned?.has(name) === true },
+          {
+            has: (name) => names.has(name) || read.has(name) || mentioned?.has(name) === true,
+            ask: (words) => mentioned?.ask?.(words),
+          },
           this.keep.patterns,
           this.kinds,
         )

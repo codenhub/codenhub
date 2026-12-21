@@ -55,12 +55,45 @@ export function mentionsIn(text: string, names = new Set<string>()): Set<string>
 export interface Mentioned {
   /** Whether `name`, marked as {@link mentionsIn} marks it, is mentioned. */
   has(name: string): boolean;
+  /** Told the words, in lower case, `has` will be asked about, as `~word`, before it is, so it can look for them together. */
+  ask?(words: Iterable<string>): void;
 }
 
 /* Whether a code unit is one `WORD` takes without a backslash, as `[\w-]`
    or any non-ASCII unit, given text in lower case. */
 function isWordUnit(unit: number): boolean {
   return (unit >= 97 && unit <= 122) || (unit >= 48 && unit <= 57) || unit === 45 || unit === 95 || unit > 127;
+}
+
+// The units `isWordUnit` takes, in a character class.
+const WORD_UNITS = String.raw`a-z0-9_\-\u0080-\uffff`;
+// How many words one search holds, far below the size a regular expression may compile to.
+const WORDS_IN_A_SEARCH = 256;
+
+/**
+ * A search for several words at once, each in lower case, made once and run on each file.
+ * One regular expression of them all passes a file's text about as fast as a search for one,
+ * so a stylesheet of many keyframes names is not a pass over every file for each.
+ */
+export interface WordSearch {
+  readonly words: ReadonlySet<string>;
+  // In plain text, a word is a longest run of the units `WORD` takes, so the others are never found.
+  readonly patterns: readonly RegExp[];
+}
+
+export function wordSearch(words: Iterable<string>): WordSearch {
+  const all = new Set(words);
+  const plain = [...all].filter((word) => word !== "" && [...word].every((char) => isWordUnit(char.charCodeAt(0))));
+  const patterns: RegExp[] = [];
+
+  for (let start = 0; start < plain.length; start += WORDS_IN_A_SEARCH) {
+    // Every unit of these words is a letter, a digit, `_`, `-`, or past ASCII, none of them special.
+    const alternatives = plain.slice(start, start + WORDS_IN_A_SEARCH).join("|");
+
+    patterns.push(new RegExp(`(?<![${WORD_UNITS}])(?:${alternatives})(?![${WORD_UNITS}])`, "g"));
+  }
+
+  return { words: all, patterns };
 }
 
 /**
@@ -107,30 +140,15 @@ export class Mentions {
     return this.#names;
   }
 
-  /** Whether the text mentions `word`, given in lower case, as one of its words. */
-  hasWord(word: string): boolean {
+  /** The words of `search` the text mentions as one of its words, each as often as it does. */
+  wordsOf(search: WordSearch): string[] {
     if (!this.#isPlain || this.#names !== undefined) {
-      return this.names().has(`~${word}`);
-    }
-    // In plain text, a word is a longest run of the units `WORD` takes.
-    if (word === "" || ![...word].every((char) => isWordUnit(char.charCodeAt(0)))) {
-      return false;
+      const names = this.names();
+
+      return [...search.words].filter((word) => names.has(`~${word}`));
     }
 
-    const text = this.#text;
-
-    for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) {
-      const end = at + word.length;
-
-      if (
-        (at === 0 || !isWordUnit(text.charCodeAt(at - 1))) &&
-        (end === text.length || !isWordUnit(text.charCodeAt(end)))
-      ) {
-        return true;
-      }
-    }
-
-    return false;
+    return search.patterns.flatMap((pattern) => this.#text.match(pattern) ?? []);
   }
 }
 
@@ -162,18 +180,42 @@ export class MentionIndex implements Mentioned {
     return isCounted;
   }
 
-  has(name: string): boolean {
-    if (name.startsWith("~")) {
-      let isMentioned = this.#words.get(name);
+  /* Looks for every word not yet looked for in each file in turn, and stops
+     looking for one once a file that counts mentions it, so a common word is
+     found in the first files and a word nothing mentions costs one pass. */
+  ask(words: Iterable<string>): void {
+    const pending = new Set([...words].filter((word) => !this.#words.has(word)));
+    let search = wordSearch(pending);
 
-      if (isMentioned === undefined) {
-        const word = name.slice(1);
-
-        isMentioned = this.#files.some(([file, mentions]) => mentions.hasWord(word) && this.#counts(file));
-        this.#words.set(name, isMentioned);
+    for (const [file, mentions] of this.#files) {
+      if (pending.size === 0) {
+        break;
       }
 
-      return isMentioned;
+      const found = mentions.wordsOf(search);
+
+      if (found.length > 0 && this.#counts(file)) {
+        for (const word of found) {
+          this.#words.set(word, true);
+          pending.delete(word);
+        }
+        search = wordSearch(pending);
+      }
+    }
+    for (const word of pending) {
+      this.#words.set(word, false);
+    }
+  }
+
+  has(name: string): boolean {
+    if (name.startsWith("~")) {
+      const word = name.slice(1);
+
+      if (!this.#words.has(word)) {
+        this.ask([word]);
+      }
+
+      return this.#words.get(word)!;
     }
     if (this.#properties === undefined) {
       this.#properties = new Set();
@@ -239,6 +281,10 @@ export function dropUnreferencedIn(
   for (const tree of trees) {
     collect(tree, found);
   }
+  names.ask?.([
+    ...(kinds.has("keyframes") ? [...found.keyframes].map((name) => name.toLowerCase()) : []),
+    ...(kinds.has("font-face") ? [...found.fonts].flatMap((family) => family.toLowerCase().match(WORD) ?? []) : []),
+  ]);
 
   const kept = keptOf(found, names, patterns, kinds);
   const dropped: Dropped[] = [
