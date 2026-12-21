@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { CONFIG_FILES, loadConfigs } from "../config.ts";
 import { type Content } from "../core/build.ts";
+import { slashed } from "../core/paths.ts";
 import { stylesheetsReached } from "../core/place.ts";
 import { NODE_HOST, realPathOf } from "../host.ts";
 import { describeWriteError } from "../output.ts";
@@ -80,7 +81,10 @@ export async function configsOf(options: CommandOptions, io: CliIo): Promise<Con
   const other = `name it with --config, or name a stylesheet, as in ${BIN} build app.css`;
   const loaded = await loadConfigs(options.config, io.cwd, other);
   const { isList, file, label } = loaded;
-  const entries = loaded.entries.map((entry) => ({ ...entry, config: flagged(entry.config) }));
+  const entries = loaded.entries.map((entry) => ({
+    ...entry,
+    config: flagged(fromFolder(entry.config, loaded.base, io.cwd)),
+  }));
 
   if (isList) {
     const list = `${label} exports a list of configs, so`;
@@ -123,6 +127,47 @@ export async function configsOf(options: CommandOptions, io: CliIo): Promise<Con
     entries: [{ config: { ...config, sources: [...config.sources, ...added] }, label: undefined }],
     file,
     label,
+  };
+}
+
+/* A config's paths, which start from `base`, the config file's folder, named
+   from `cwd`, the folder the command runs in, as the command line's are, so
+   the two can be read together. Its stylesheets are read from `base` already. */
+export function fromFolder(config: CheckedConfig, base: string, cwd: string): CheckedConfig {
+  const prefix = path.relative(cwd, base);
+
+  if (prefix === "") {
+    return config;
+  }
+
+  // A file, kept with a trailing separator, which names a folder and is refused as an output.
+  const file = (given: string | undefined) =>
+    given === undefined || path.isAbsolute(given.trim()) ? given : path.join(prefix, given.trim());
+  // A glob, after the folder's path with each character a glob reads written as a set of one, as `[[]`.
+  const glob = (entry: string): string => {
+    if (entry.startsWith("!")) {
+      return `!${glob(entry.slice(1))}`;
+    }
+
+    if (path.isAbsolute(entry)) {
+      return entry;
+    }
+
+    // The leading `./` and `../` join the folder's path, which a glob may not read in its middle.
+    const lead = /^(?:\.\.?[\\/])+/.exec(entry)?.[0] ?? "";
+    const folder = path.join(prefix, lead);
+
+    return folder === "."
+      ? entry.slice(lead.length)
+      : `${slashed(folder, path.sep).replace(/[*?[\]{}(]/g, "[$&]")}/${entry.slice(lead.length)}`;
+  };
+
+  return {
+    ...config,
+    ...(config.content !== undefined && { content: config.content.map(glob) }),
+    ...(config.pages !== undefined && { pages: config.pages.map(glob) }),
+    ...(config.output !== undefined && { output: file(config.output) }),
+    ...(config.report !== undefined && { report: file(config.report) }),
   };
 }
 

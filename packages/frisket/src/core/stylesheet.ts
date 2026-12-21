@@ -211,6 +211,11 @@ export interface StylesheetOptions {
   readonly paths: Paths;
   /** Fails as reading the file does, when it cannot be read; without it, the stylesheet reads no file. */
   readonly check?: () => unknown;
+  /**
+   * The same stylesheet with its relative path read from `base`, the folder of the configuration
+   * that lists it; without it, the path is placed already, or absolute.
+   */
+  readonly placedAt?: (base: string) => CssFile;
 }
 
 /**
@@ -230,6 +235,7 @@ export class CssFile implements Source {
   readonly isCompiled: boolean;
   readonly #paths: Paths;
   readonly #check: (() => unknown) | undefined;
+  readonly #placedAt: ((base: string) => CssFile) | undefined;
   // A compiled stylesheet reads again the CSS it was last handed.
   readonly #textOf: () => string;
   #tree: readonly Node[] | undefined;
@@ -255,7 +261,16 @@ export class CssFile implements Source {
     this.isCompiled = options.readText === undefined;
     this.#paths = options.paths;
     this.#check = options.check;
+    this.#placedAt = options.placedAt;
     this.#textOf = options.readText ?? (() => this.#text);
+  }
+
+  /**
+   * This stylesheet as the configuration in `base` lists it: a relative path given to `css()` is
+   * read from there rather than from the working directory, as every path of a configuration is.
+   */
+  placedAt(base: string): CssFile {
+    return this.#placedAt?.(base) ?? this;
   }
 
   /* A `Source`'s members are the stylesheet's own properties, so a copy of

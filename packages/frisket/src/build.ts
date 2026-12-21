@@ -32,9 +32,9 @@ export interface BuildOptions {
   readonly files?: readonly BuildFile[];
   /**
    * The folder whose files are read, unless the configuration sets `scan: false`, and that
-   * `content`, `files`, and `output` are relative to, with the configuration's `content`, `output`,
-   * and each path in its `stylesheets`. A `css(file)` source still reads its
-   * file from the working directory. Defaults to the working directory.
+   * `content`, `files`, and `output` are relative to, with every relative path of the
+   * configuration: its `content`, `output`, each path in its `stylesheets`, and each `css(file)`.
+   * Defaults to the working directory.
    */
   readonly cwd?: string;
   /**
@@ -83,9 +83,9 @@ export interface BuildResult {
  * them, or, with `scan: false`, those two alone, and fails when neither is given. It fails as the
  * command does, on a `content` entry that matches no file or a file it cannot read.
  *
- * It reads the configuration as the command run from `options.cwd` does: each path in `stylesheets`
- * and `content` from there, and, without `options.output`, the configuration's `output`, so a
- * script can write the stylesheet it returns there.
+ * It reads the configuration as the command does a config file in `options.cwd`: each relative path
+ * from there, `css(file)` included, and, without `options.output`, the configuration's `output`, so
+ * a script can write the stylesheet it returns there.
  *
  * An option it does not take fails before any file is read, naming the option it likely meant, as
  * `build(): unknown option "minfy"; did you mean "minify"?`.
@@ -94,8 +94,13 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
   checkOptions(options, BUILD_OPTIONS, "build()");
 
   const cwd = options.cwd ?? process.cwd();
-  const checked = checkConfig(config, "build()", "build({ stylesheets: [...] })", (entry, label) =>
-    listedStylesheets(entry, label, cwd),
+  const checked = checkConfig(
+    config,
+    "build()",
+    "build({ stylesheets: [...] })",
+    (entry, label) => listedStylesheets(entry, label, cwd),
+    false,
+    cwd,
   );
 
   if (options.content !== undefined) {

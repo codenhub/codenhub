@@ -52,7 +52,7 @@ The options can live in the [configuration](configuration.md#output) instead, su
 }
 ```
 
-Inside a script, `frisket` is on the path already. Outside one, `npx frisket` runs the copy installed in the project. Run it from the project root: the config file, each stylesheet argument, each `--content` entry, `--output`, and every `css(file)` path are read from the folder it runs in.
+Inside a script, `frisket` is on the path already. Outside one, `npx frisket` runs the copy installed in the project. What you type is read from the folder it runs in: `--config`, each stylesheet argument, `--content`, `--output`, `--report`, and `--pages`. A path in the config file, `css(file)`'s included, is read from the file's folder instead, as [Relative paths](configuration.md#relative-paths) says, so `frisket --config web/frisket.config.mjs` builds the same stylesheet from any folder. With no `--content`, the command reads the files of the folder it runs in, so run it from the project root.
 
 On success it prints the output's full path and size on one line, such as `/home/me/shop/static/app.css 10163 bytes`, and exits with `0`. With a [report](configuration.md#report), a second line gives its path and what was removed, such as `/home/me/shop/frisket-report.json: Dropped 2879 selectors, 143 custom properties and 5 @keyframes rules.`
 

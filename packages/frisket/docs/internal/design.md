@@ -312,6 +312,14 @@ A configuration holds `stylesheets`, `presets`, `content`, `scan`, `keep`, `lang
 - Rejected: failing, as 0.8 did before, which left a stylesheet that imports a web font no order to fix it with.
 - Rejected: a `@layer` statement for every hoisted import, which names layers an unlayered import never needs.
 
+### Relative paths
+
+Every relative path of a configuration starts at its config file's folder, since the maintainer's decision of 2026-12-21: each entry of `stylesheets`, `content`, and `pages`, `output`, `report`, and a `css(file)` path. A configuration from no file starts at the route's folder: Vite's root, PostCSS's working directory, the command's working directory, or `build()`'s `cwd`. The Vite plugin finds the config file in its root, so the two agree there; a configuration passed to a plugin, wherever it was written, starts at the plugin's folder. The command's flags start at its working directory, as a shell's paths do, and a config's paths are rebased onto it to join them. The project the command walks stays its working directory.
+
+- `css(file)` called with a relative path learns its folder when the configuration is checked, so the same config file reads the same file on every route. Rejected: resolving it against the working directory, as through 0.7, which read another file when the command ran from elsewhere, and made `css("src/app.css")` and `"src/app.css"` in `stylesheets` disagree under `build({ cwd })`.
+- Rejected: the working directory for every path, as through 0.7, which made `frisket --config web/frisket.config.mjs` read `web`'s paths from the folder above it.
+- The Vite plugin loads the config file in Vite's `config` hook, once the root is known, which also lets it await at its top level. Rejected: loading it as `require` does when `frisket()` is called, as through 0.7, which reads the working directory before Vite has a root and refuses a top-level `await`.
+
 ### A key no configuration holds
 
 Every route refuses any other key, naming it and the closest known key (any case, edit distance within a third of the known key's length and at least one), or listing the keys. An ignored key fails in the direction that breaks a page, as `keeps` keeping nothing. A key some route ignores is still a key, since routes share one file. `guard` is refused with a message saying it is the Vite plugin's second argument. An empty object, as Next.js and Angular pass, loads the config file. The options of `build()` and `css(file)` are checked the same way.
@@ -340,7 +348,7 @@ Listed by its own path, it is trimmed only by the plugins, from the CSS the buil
 ## The command
 
 - It reads the first of `frisket.config.js`, `.mjs`, `.ts`, `.mts`, or `--config`. A config file, not flags, because a family is a JavaScript import. A file may export a list, one stylesheet per config, which the plugins refuse.
-- `-c` adds to each config's `content`. `-o` ending in `/` or `\` names a folder and fails as an existing folder does, rather than writing a file every `href` misses.
+- `--content` adds to each config's `content`. It has no short form: `-c` is the config file in other tools, and is refused with a message naming `--content` and `--config`. `-o` ending in `/` or `\` names a folder and fails as an existing folder does, rather than writing a file every `href` misses.
 - It writes a head comment, then each input's CSS, the presets then the stylesheets, each in configuration order, and no layer statement of its own: each source states its order, and a project's stylesheet keeps its own. Rejected: stating the four layers atop every output, which imposes this repository's order on a project's own CSS.
 - It replaces an output only when it starts with the head this command writes, or holds only whitespace. Rejected: replacing the output of the retired `chs build` of `@codenhub/styles` too, by its head, which put one package's banner in `frisket`, against [the CSS build's design rules](../../../../docs/specs/css-build.md#design-rules); a project moving from it deletes the old file once.
 - After a build it prints a kept line per `css(file)` stylesheet; both sizes are UTF-8 bytes of the stylesheet as its file lays it out, `@compose` expanded, the second after `dropUnreferenced`, before paths are rewritten and before minifying, so the share measures the trim alone and every route that reports sizes reports the same ones, rounded down so a stylesheet that kept a rule never reads 100% trimmed. A package source gets none, having no original. Rejected: both sizes as the output writes it, minified or laid out, as 0.6 and 0.7 measured: the command gave one figure with Lightning CSS, another without it or with `--no-minify`, and the Vite plugin, which minifies nothing itself and rewrites paths for its cache folder, a third, all for the same stylesheet; matching the command there would run Lightning CSS twice more per stylesheet in every build.
@@ -369,7 +377,7 @@ A rebuild reads again only the files whose size, change times, or inode changed 
 
 ### `build()`
 
-The command's build without the command line or the write, for a script or another tool's plugin. It takes `content`, `cwd`, `output`, `minify`, and `files` (`{ path, text }` read by their path's language), and returns `{ css, report, notices }`. It takes the configuration's `output` when not given, resolves string `stylesheets` against `cwd`, and throws for an `output` ending in a separator. With `files` and each stylesheet as `css(file, { text })`, it reads nothing from disk.
+The command's build without the command line or the write, for a script or another tool's plugin. It takes `content`, `cwd`, `output`, `minify`, and `files` (`{ path, text }` read by their path's language), and returns `{ css, report, notices }`. It takes the configuration's `output` when not given, resolves every relative path against `cwd`, and throws for an `output` ending in a separator. With `files` and each stylesheet as `css(file, { text })`, it reads nothing from disk.
 
 - Rejected: files only, with stylesheets still read from disk.
 - Rejected: returning the stylesheet alone, which hides why a rule went or that it is unminified.

@@ -64,9 +64,29 @@ export function css(file: string, options: CssOptions = {}): Stylesheet {
   return cssFile(file, options);
 }
 
-/** {@link css}, as the engine reads it. */
+/**
+ * {@link css}, as the engine reads it. A relative `file` is read from the working directory until
+ * the configuration that lists it places it in its own folder (`CssFile.placedAt`), since `css()`
+ * runs while the configuration is evaluated, before anything knows where it was loaded from.
+ */
 export function cssFile(file: string, options: CssOptions = {}): CssFile {
+  return stylesheet(file, options, !path.isAbsolute(file));
+}
+
+/* A path from the working directory to `file` read from `base`, as messages and reports name a
+   stylesheet, kept as given when `base` is the working directory. */
+function fromWorkingDirectory(base: string, file: string): string {
+  const resolved = path.resolve(base, file);
+
+  return path.resolve(base) === process.cwd() ? file : path.relative(process.cwd(), resolved).replaceAll("\\", "/");
+}
+
+function stylesheet(file: string, options: CssOptions, isMovable: boolean): CssFile {
   checkOptions(options, CSS_OPTIONS, "css()");
+
+  const placedAt = isMovable
+    ? (base: string) => stylesheet(fromWorkingDirectory(base, file), options, false)
+    : undefined;
 
   const given = options.text;
 
@@ -90,6 +110,7 @@ export function cssFile(file: string, options: CssOptions = {}): CssFile {
       resolved: path.resolve(file),
       readText: undefined,
       paths: NODE_PATHS,
+      placedAt,
       check() {
         try {
           closeSync(openSync(path.resolve(file), "r"));
@@ -100,7 +121,7 @@ export function cssFile(file: string, options: CssOptions = {}): CssFile {
     });
   }
   if (given !== undefined) {
-    return new CssFile(file, { resolved: path.resolve(file), readText: () => given, paths: NODE_PATHS });
+    return new CssFile(file, { resolved: path.resolve(file), readText: () => given, paths: NODE_PATHS, placedAt });
   }
 
   const read = (): string => {
@@ -111,7 +132,7 @@ export function cssFile(file: string, options: CssOptions = {}): CssFile {
     }
   };
 
-  return new CssFile(file, { resolved: path.resolve(file), readText: read, paths: NODE_PATHS, check: read });
+  return new CssFile(file, { resolved: path.resolve(file), readText: read, paths: NODE_PATHS, check: read, placedAt });
 }
 
 /** The scanner's message for an entry that matches no file, naming the folder it was read from with `/`. */
@@ -159,13 +180,7 @@ export function listedStylesheets(entry: string, label: string, cwd = process.cw
   const base = path.resolve(cwd);
 
   if (existsSync(path.resolve(base, entry)) || !GLOB_CHARACTERS.test(entry)) {
-    return [
-      cssFile(
-        base === process.cwd() || path.isAbsolute(entry)
-          ? entry
-          : path.relative(process.cwd(), path.resolve(base, entry)).replaceAll("\\", "/"),
-      ),
-    ];
+    return [stylesheet(path.isAbsolute(entry) ? entry : fromWorkingDirectory(base, entry), {}, false)];
   }
 
   let files: string[];
@@ -184,5 +199,5 @@ export function listedStylesheets(entry: string, label: string, cwd = process.cw
   return files
     .map((file) => path.relative(process.cwd(), file).replaceAll("\\", "/"))
     .toSorted()
-    .map((file) => cssFile(file));
+    .map((file) => stylesheet(file, {}, false));
 }

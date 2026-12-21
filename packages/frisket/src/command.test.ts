@@ -2515,10 +2515,68 @@ describe("build()", () => {
       },
     );
 
+    it("reads a css() path from cwd, as it reads a path in stylesheets", async () => {
+      const css = await fromAbove(
+        { stylesheets: [cssFile("src/app.css")], content: ["app/views/**/*.html"], output: "static/app.css" },
+        { cwd: "project" },
+      );
+
+      expect(css).toBe("/*! frisket */\n.btn{background:url(../src/img.png)}");
+    });
+
     it("names a path in stylesheets read from cwd by its path from the working directory, when it cannot read it", async () => {
       await expect(
         fromAbove({ stylesheets: ["src/missing.css"] }, { cwd: "project", content: ["app/views/**/*.html"] }),
       ).rejects.toThrow(/^cannot read project\/src\/missing\.css: /);
+    });
+  });
+
+  describe("a config file in another folder", () => {
+    // A config in `web`, run from the project's root, as a workspace's script run from the top does.
+    beforeEach(async () => {
+      await mkdir(path.join(project, "web", "src"), { recursive: true });
+      await mkdir(path.join(project, "web", "pages"), { recursive: true });
+      await writeFile(path.join(project, "web", "src", "app.css"), ".btn{color:red}.gone{color:blue}");
+      await writeFile(path.join(project, "web", "src", "more.css"), ".primary{color:green}.lost{color:gray}");
+      await writeFile(path.join(project, "web", "pages", "index.html"), '<p class="btn primary"></p>\n');
+      await writeFile(
+        path.join(project, "web", "frisket.config.mjs"),
+        `import { css } from ${JSON.stringify(pathToFileURL(path.resolve("src/index.ts")).href)};
+export default { stylesheets: ["./src/app.css", css("src/more.css")], content: ["pages/*.html", "!pages/skip.html"], scan: false, output: "dist/app.css", report: "dist/report.json" };
+`,
+      );
+    });
+
+    it("reads each relative path of the config from its folder", async () => {
+      expect(await build("build", "--config", "web/frisket.config.mjs", "--no-minify")).toBe(0);
+
+      expect(stderr).toEqual([]);
+      expect(await readFile(path.join(project, "web", "dist", "app.css"), "utf8")).toBe(
+        "/*! frisket */\n.btn {\n  color: red;\n}\n.primary {\n  color: green;\n}\n",
+      );
+      expect(JSON.parse(await readFile(path.join(project, "web", "dist", "report.json"), "utf8"))).toMatchObject({
+        frisket: "report",
+      });
+    });
+
+    it("reads the command line's paths from the folder it runs in", async () => {
+      expect(
+        await build("build", "--config", "web/frisket.config.mjs", "--content", "app/views/*.html", "-o", "out.css"),
+      ).toBe(0);
+
+      expect(await readFile(path.join(project, "out.css"), "utf8")).toBe(
+        "/*! frisket */\n.btn{color:red}.primary{color:green}",
+      );
+    });
+
+    it("reads its pages from its folder, for check", async () => {
+      await writeFile(
+        path.join(project, "web", "check.config.mjs"),
+        `export default { stylesheets: ["./src/app.css"], content: ["pages/*.html"], scan: false, pages: ["pages/*.html"] };\n`,
+      );
+
+      expect(await build("check", "--config", "web/check.config.mjs")).toBe(0);
+      expect(stdout).toEqual(["Checked 1 page: 0 removed selectors match an element."]);
     });
   });
 
@@ -4158,7 +4216,8 @@ describe("keep comments", () => {
   const PAGE = [{ path: "index.html", text: "<p></p>" }];
 
   async function trimmed(text: string, extra: Partial<Parameters<typeof buildCss>[0]> = {}) {
-    return buildCss({ stylesheets: [cssFile("src/widgets.css", { text })], ...extra }, { cwd: project, files: PAGE });
+    // Read from the working directory, with no walk of it, so each notice names the file as written.
+    return buildCss({ stylesheets: [cssFile("src/widgets.css", { text })], scan: false, ...extra }, { files: PAGE });
   }
 
   it("keeps the rule after /* frisket keep */ whole, with every selector and nested rule", async () => {

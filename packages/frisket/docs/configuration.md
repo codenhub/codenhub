@@ -80,6 +80,22 @@ Or write it inline, such as `frisket({ stylesheets: ["./src/widgets.css"] })`. A
 
 For the command, the file can also export a list of configurations, one for each stylesheet to write, as [Several stylesheets](#several-stylesheets) shows.
 
+### Relative paths
+
+Every relative path in a configuration starts at the config file's folder: each entry of `stylesheets`, `content`, and `pages`, `output`, `report`, and each `css(file)` path. So `frisket --config web/frisket.config.mjs` reads `stylesheets: ["./src/app.css"]` as `web/src/app.css` and writes `output: "dist/app.css"` to `web/dist/app.css`, from whichever folder it runs in.
+
+A configuration that comes from no file reads its paths from the folder the route works in:
+
+| Route                         | Paths start at                                                             |
+| ----------------------------- | -------------------------------------------------------------------------- |
+| `frisket` with a config file  | The config file's folder                                                   |
+| `frisket` with no config file | The folder it runs in                                                      |
+| `build()`                     | Its [`cwd`](api.md#build), the working directory by default                |
+| `frisket/vite`                | The Vite root, for a config passed to it or the config file it finds there |
+| `frisket/postcss`             | The working directory, where it also finds the config file                 |
+
+What you type on the command line is read from the folder you run it in, as a shell reads a path: `--config`, each stylesheet argument, `--content`, `--output`, `--report`, and `--pages`. A configuration passed to a plugin, imported from a config file in another folder or written inline, reads its paths from the plugin's folder, not the file's.
+
 ## `stylesheets` and `presets`
 
 `stylesheets` lists the stylesheets to trim, each by its path or as [`css(file)`](#a-stylesheet-of-your-own-cssfile). `presets` lists the packages' [presets](writing-a-preset.md), which write CSS for the classes your files use, such as `styles()`. [Presets and stylesheets](finding-classes.md#presets-and-stylesheets) explains how the two decide differently.
@@ -136,7 +152,7 @@ export default {
 
 An entry is a literal path first: a file whose name looks like a glob, such as a route file named `[slug].astro`, is read as that file when it exists. Otherwise it is a glob, where `*` matches within a folder and `**` across folders. A wildcard never enters `node_modules` unless the entry names that folder, as the second entry above does, since a dependency's demo pages would keep classes your pages never use.
 
-An entry is read relative to the folder the command runs in, or, for the plugins, relative to the Vite root or the working directory. An entry that matches no file stops the build or the server's start, naming the entry, rather than ship a stylesheet without its classes. [Troubleshooting](troubleshooting.md#a-content-entry-matches-no-file) has each reason it gives and its fix.
+An entry is read as [Relative paths](#relative-paths) says: from the config file's folder, or from the folder the route works in. An entry that matches no file stops the build or the server's start, naming the entry, rather than ship a stylesheet without its classes. [Troubleshooting](troubleshooting.md#a-content-entry-matches-no-file) has each reason it gives and its fix.
 
 ### Leaving files out
 
@@ -324,7 +340,7 @@ To keep one token instead of a whole kind, name it in [`keep`](#keep), such as `
 
 ## `report`
 
-`report` names a JSON file to write what a build removed to, and why, so "where did my rule go?" has an answer. It is optional. It is read relative to the folder the command runs in, the Vite root, or the working directory for PostCSS, and missing folders are created. The command's `--report` takes its place. For the shop, with `--report frisket-report.json`, its `summary` reads `Dropped 2879 selectors, 143 custom properties and 5 @keyframes rules.` A smaller one shows its shape:
+`report` names a JSON file to write what a build removed to, and why, so "where did my rule go?" has an answer. It is optional. It is read as [Relative paths](#relative-paths) says, and missing folders are created. The command's `--report` takes its place. For the shop, with `--report frisket-report.json`, its `summary` reads `Dropped 2879 selectors, 143 custom properties and 5 @keyframes rules.` A smaller one shows its shape:
 
 ```json
 {
@@ -354,7 +370,7 @@ A preset, such as `@codenhub/styles`, writes only the classes it was asked for, 
 
 ## `output`
 
-`output` names the stylesheet `frisket build` writes, relative to the folder it runs in. It is optional, since the command's `--output` takes its place when given, but the command needs one of the two. With `output` in the file, the command needs no option at all, as in the shop:
+`output` names the stylesheet `frisket build` writes, relative to the config file's folder. It is optional, since the command's `--output` takes its place when given, but the command needs one of the two. With `output` in the file, the command needs no option at all, as in the shop:
 
 ```js
 export default {
@@ -411,7 +427,7 @@ The plugins ignore `bundle`, as they ignore `output`: Vite and a PostCSS pipelin
 
 ## `pages`
 
-`pages` lists the built HTML that [`frisket check`](why-and-check.md#frisket-check) reads, as paths or globs relative to the folder it runs in, so the command needs no `--pages`. `--pages` counts only for a config that names no `pages`. Everything but `check` ignores it. It must be a list of strings, not empty, since an empty one would check no page, and each entry must match a file.
+`pages` lists the built HTML that [`frisket check`](why-and-check.md#frisket-check) reads, as paths or globs relative to the config file's folder, so the command needs no `--pages`. `--pages` counts only for a config that names no `pages`. Everything but `check` ignores it. It must be a list of strings, not empty, since an empty one would check no page, and each entry must match a file.
 
 ```js
 export default {
@@ -454,7 +470,7 @@ export default {
 };
 ```
 
-`file` is read relative to the working directory: where you run `frisket build`, `vite`, or the PostCSS build. Run them from the project root, or the path names another file. A file that cannot be read stops the build with `cannot read ./src/vendor/widgets.css: ENOENT: …`.
+`file` is read as every path of the configuration is, from the config file's folder, or from the route's folder for a configuration that comes from no file, as [Relative paths](#relative-paths) says. A file that cannot be read stops the build with `cannot read ./src/vendor/widgets.css: ENOENT: …`.
 
 The stylesheet follows edits: it is read the first time `frisket` asks about a class. The Vite plugin reads it again when it changes, and the PostCSS plugin on every run, so an edit to the stylesheet itself reaches the trimmed copy like an edit to a template. The command reads it on every run.
 

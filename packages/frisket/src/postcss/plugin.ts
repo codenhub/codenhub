@@ -764,7 +764,7 @@ function setupOf(config: Config): Setup {
     languages,
     dropUnreferenced: kinds,
     report,
-  } = readOptions(LABEL, config);
+  } = readOptions(LABEL, config, process.cwd());
   const isUnsourced = given.length === 0;
   // Listed once, as the plugin starts: a stylesheet added later ships whole until it starts again.
   const { sources, walked } = isUnsourced

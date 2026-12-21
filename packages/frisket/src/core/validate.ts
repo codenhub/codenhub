@@ -167,7 +167,9 @@ export function checkContent(content: unknown, label: string): void {
  * Checks a configuration, making each path in `stylesheets` the stylesheets `listed` lists for it,
  * which reads the file system where there is one, and returns its presets and stylesheets as one
  * list, presets first. Both may be missing or empty only when `isUnsourced` allows it, for a route
- * that finds the stylesheets to trim itself.
+ * that finds the stylesheets to trim itself. With `base`, the folder the configuration's relative
+ * paths start from, each `css()` stylesheet with a relative path is read from there, as `listed`
+ * reads each path from there.
  */
 export function checkConfig(
   config: unknown,
@@ -175,6 +177,7 @@ export function checkConfig(
   shape: string,
   listed: (entry: string, label: string) => Source[],
   isUnsourced = false,
+  base?: string,
 ): CheckedConfig {
   if (typeof config !== "object" || config === null) {
     throw new Error(`${label} is no object; ${shape}.`);
@@ -227,8 +230,10 @@ export function checkConfig(
 
       return listed(entry, label);
     }
-    if (stylesheetOf(entry as Source) !== undefined) {
-      return [entry as Source];
+    const stylesheet = stylesheetOf(entry as Source);
+
+    if (stylesheet !== undefined) {
+      return [base === undefined ? stylesheet : stylesheet.placedAt(base)];
     }
 
     const { name } = (entry ?? {}) as Partial<Source>;
