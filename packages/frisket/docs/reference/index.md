@@ -1,6 +1,6 @@
 ---
 title: "frisket"
-description: "The configuration, `css()` for a plain stylesheet, `build()` for a build run from code, and the `Preset` a package gives. What a preset needs besides is in `frisket/source`."
+description: "The configuration, `css()` for a plain stylesheet, `build()` for a build run from code, and the `Preset` a package gives. What a preset needs besides is in `frisket/preset`."
 group: "Reference"
 ---
 
@@ -186,6 +186,7 @@ What the build removed and why, as `--report` writes it, whether or not the conf
 export interface Candidate {
     readonly name: string;
     readonly variant?: string;
+    readonly variants?: readonly string[];
     readonly negative: boolean;
     readonly root: string;
     readonly value?: Value;
@@ -239,7 +240,15 @@ readonly value?: Value;
 readonly variant?: string;
 ```
 
-The variant before its first `:`, as `md`.
+Its first variant, the outermost, as `md` in `md:hover:mt-4`.
+
+#### Candidate › variants
+
+```ts
+readonly variants?: readonly string[];
+```
+
+Its variants, outermost first, as `md` and `hover` in `md:hover:mt-4`.
 
 ### Config
 
@@ -500,7 +509,7 @@ write(value: Value | undefined, candidate: Candidate): string | undefined;
 ```ts
 export interface Preset {
     readonly name: string;
-    readonly delivery: Delivery;
+    readonly delivery?: Delivery;
     readonly layers?: readonly string[];
     readonly variants?: Readonly<Record<string, string>>;
     readonly rules?: readonly Rule[];
@@ -529,10 +538,10 @@ The classes of its stylesheets a page must name to keep, as `md:card`; any other
 #### Preset › delivery
 
 ```ts
-readonly delivery: Delivery;
+readonly delivery?: Delivery;
 ```
 
-Where its CSS is delivered.
+Where its CSS is delivered. Left out, or as `{ replaces: [] }`, its CSS is written with the first stylesheet `stylesheets` lists, as a project's own preset in its configuration is.
 
 #### Preset › layers
 
@@ -578,7 +587,7 @@ Each variant's CSS by name, with `$s` for the selector and `$b` for the body, as
 compose?(name: string): string | undefined | Promise<string | undefined>;
 ```
 
-The rules of `name` for `@compose`, with `&` for the class, or `undefined` for a class it does not offer. Without it, each class its rules write composes from its rule, except a class whose rule reads a `theme` value, which is written only for a class a page names.
+The rules of `name` for `@compose`, with `&` for the class, or `undefined` for a class it does not offer. Without it, each class its rules write composes from its rule, and the stylesheet that composes it gets the `theme` values the rule reads.
 
 #### Preset › css
 
@@ -610,7 +619,7 @@ Whether `text`, a project file's, is a copy of a file it ships, which names ever
 sort?(candidate: Candidate, rank: number): number;
 ```
 
-The sort key of `candidate`, from its rule's `rank`, lowest first. Defaults to the rank for a class without a variant; a class with one sorts after every class without, by its variant's place in `variants`, then by rank.
+The sort key of `candidate`, from its rule's `rank`, lowest first. Defaults to the rank for a class without a variant; a class with one sorts after every class without, by its variant's place in `variants`, then by rank; a class under stacked variants after every class under its last variant in `variants` alone, and before the next.
 
 #### Preset › stylesheets
 

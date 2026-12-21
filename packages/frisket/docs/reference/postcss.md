@@ -1,6 +1,6 @@
 ---
 title: "/postcss"
-description: "The PostCSS plugin: replaces a source's `@import` with the CSS it writes for the classes the project's files use. It goes before `postcss-import`."
+description: "The PostCSS plugin: replaces the `@import` of a stylesheet or a package's preset with the CSS written for the classes the project's files use. It goes before `postcss-import`."
 order: 2
 ---
 

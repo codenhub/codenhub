@@ -10,7 +10,7 @@ It is named after the frisket of a printing press, the sheet cut open only where
 
 > [!WARNING]
 >
-> `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/source`, which presets build on, stays experimental after 1.0 too.
+> `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/preset`, which presets build on, stays experimental after 1.0 too.
 
 ## Installation
 
@@ -66,7 +66,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - [Writing a preset](docs/writing-a-preset.md): the `Preset` type and the helpers, for package authors.
 - [Troubleshooting](docs/troubleshooting.md): a missing rule, a rule that should be gone, and every error message.
 - [Upgrading from 0.7](docs/upgrading.md): each change that can break a 0.7 project.
-- [API reference](docs/reference/index.md): every export of `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.
+- [API reference](docs/reference/index.md): every export of `frisket`, `frisket/preset`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.
 - [Changelog](docs/changelog/index.md): what changed in each release.
 
 ## Requirements
@@ -85,7 +85,6 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - Classes, elements, ids, and attributes are found by reading each file by its language, never by running it. A class name built at runtime, such as `"btn-" + kind`, is never found; write the whole name somewhere the project's files hold it, or name it in `keep`. The build warns when such code lost a stylesheet's rules, and gives the `keep` entry.
 - A stylesheet in `stylesheets` is trimmed, never extended: it writes no variant the stylesheet does not already compile, and judges a nested rule with its parent's selector, as the browser reads it.
 - `frisket` finds no presets on its own. Installing a package does nothing until the configuration lists its preset in `presets`.
-- `@codenhub/styles` 0.17.0 and `@codenhub/icons` 0.9.0 accept `frisket` 0.7 only, so npm refuses to install them beside 0.8. Stay on 0.7 with them until a release of each accepts 0.8.
 
 ## License
 
@@ -133,7 +132,7 @@ And it explains itself. `frisket why .nav` names the file that showed a class an
 
 > [!WARNING]
 >
-> `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/source`, which presets build on, stays experimental after 1.0 too.
+> `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/preset`, which presets build on, stays experimental after 1.0 too.
 
 To try it before installing anything, [the playground](https://demo.codenhub.dev/frisket/) trims a stylesheet against markup you paste, in your browser, and tells why it dropped or kept each rule.
 
@@ -143,7 +142,7 @@ To try it before installing anything, [the playground](https://demo.codenhub.dev
 pnpm add -D frisket lightningcss
 ```
 
-`lightningcss` is optional: [the command](docs/command.md#what-it-writes) minifies the stylesheet it writes with it, and a project that builds only through the Vite or PostCSS plugin, which leave minifying to the bundler, can leave it out. `frisket` is a build tool, so it belongs in `devDependencies`. Install it in the project that builds, beside the packages whose presets the configuration lists: a package's preset may import helpers from `frisket/source`, so both have to resolve from your project.
+`lightningcss` is optional: [the command](docs/command.md#what-it-writes) minifies the stylesheet it writes with it, and a project that builds only through the Vite or PostCSS plugin, which leave minifying to the bundler, can leave it out. `frisket` is a build tool, so it belongs in `devDependencies`. Install it in the project that builds, beside the packages whose presets the configuration lists: a package's preset may import helpers from `frisket/preset`, so both have to resolve from your project.
 
 ## Quick start
 
@@ -204,7 +203,7 @@ Read these in order the first time, and skip around after that, as everyone does
 
 [Build tools](docs/build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and Eleventy, with the setup that tool reads, tried with the version it names. [CSS frameworks](docs/frameworks/index.md) lists the names Bootstrap's and Bulma's scripts add, for `keep`.
 
-When you need the exact signature of an export, the [API reference](docs/reference/index.md) lists every export of `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.
+When you need the exact signature of an export, the [API reference](docs/reference/index.md) lists every export of `frisket`, `frisket/preset`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.
 
 <!-- Source: docs/getting-started.md -->
 
@@ -837,7 +836,9 @@ Each key holds only its own kind, and the message for a mix-up names the right k
 - A package's preset in `stylesheets` fails, naming `presets`.
 - `sources`, the one list of 0.7, fails too, saying how it was split. [Upgrading from 0.7](docs/upgrading.md) shows the change.
 
-A source written for `frisket` 0.7, an object with `isClass` and `css` methods, is still read in `presets` until 1.0, so a package that has not moved to a preset keeps working. `@codenhub/styles` and `@codenhub/icons` give such a source today. [A source from frisket 0.7](docs/writing-a-preset.md#a-source-from-frisket-07) describes it.
+A source written for `frisket` 0.7, an object with `isClass` and `css` methods, is still read in `presets` until 1.0, so a package that has not moved to a preset keeps working. [A source from frisket 0.7](docs/writing-a-preset.md#a-source-from-frisket-07) describes it.
+
+A preset of your own goes in `presets` too, written in the config without a `delivery`, such as `presets: [{ name: "app", rules: [{ name: "stack", css: "display:flex;flex-direction:column" }] }]`, as [Writing a preset](docs/writing-a-preset.md#delivery) describes. Its CSS is written with the first stylesheet `stylesheets` lists, so list one: the Vite and PostCSS plugins write it at the top of that stylesheet, after its `@charset`, `@import`, and `@layer` statements, and the command, `build()`, and `frisket/browser` write it with the other presets.
 
 `presets` holds what the packages export, never a name `frisket` looks up. No preset is found from a stylesheet's `@import`, since finding one would run a package's code at build time from a CSS file.
 
@@ -1578,14 +1579,14 @@ Every failure prints one line to standard error, starting with `frisket:`, and e
 - `frisket.config.mjs exports a list of configs, so --output names no one config's file; set output in each config instead.` — and the same for `--report`. A stylesheet named on the command line reads `… so extra.css belongs to no one config; list it in the stylesheets of the config it is for.`
 - Any other message from one config of a list starts with its label, such as `frisket.config.mjs, config 2: cannot read ./src/admin.css: ENOENT: …`.
 - `frisket.config.mjs: unknown key "keeps"; did you mean "keep"?` — a key the configuration does not hold, usually misspelled. Rename it. When no key is close, the message lists the keys a config holds instead, such as `… unknown key "minify"; a config holds stylesheets, presets, content, scan, keep, languages, dropUnreferenced, report, output, bundle, sourceMap, and pages.`
-- `frisket.config.mjs: sources was split in 0.8: list stylesheets in "stylesheets" and package sources such as styles() in "presets".` — a config written for 0.7. [Upgrading from 0.7](docs/upgrading.md) shows the change.
+- `frisket.config.mjs: sources was split in 0.8: list stylesheets in "stylesheets" and package presets such as styles() in "presets".` — a config written for 0.7. [Upgrading from 0.7](docs/upgrading.md) shows the change.
 - `frisket.config.mjs: unknown key "guard"; it is the Vite plugin's own option, so pass it as frisket(config, { guard: false }).`
 - `frisket.config.mjs lists no stylesheets or presets, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.` — nothing names a stylesheet: not the configuration, the command line, or a page's link. With no configuration, it starts `no stylesheet is named`.
 - `the stylesheets the project's pages link need a folder to be written to; name it, as in frisket build -o dist.` and `--report names one file, and the project's pages link 2 stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle.` — the stylesheets your pages link are written each to its own file, so `-o` names a folder, and a report, which names one file, needs one stylesheet. A config of a list, which takes none from the command line, reads `frisket.config.mjs, config 2 lists no stylesheets or presets; export default [{ stylesheets: [...], output: "..." }, ...], as in stylesheets: ["./app.css"].`
 - `the project's pages link css/app.css, which lies inside the output folder css; name another folder with -o.` — every stylesheet your pages link lies inside the folder `-o` names, and writing one there would replace the file it reads. Name a folder that holds none of them, such as `-o dist`.
 - `frisket.config.mjs: preset 1 is not a preset; it needs a name, a delivery, and rules.` — usually a package's preset function listed without calling it, such as `styles` where `styles()` was meant.
 - `frisket.config.mjs: preset 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a preset written without a [`delivery`](docs/writing-a-preset.md#delivery).
-- `frisket.config.mjs: preset 1 is the path "./app.css"; a stylesheet to trim goes in stylesheets, as in stylesheets: ["./app.css"].` — and `stylesheet 1, @codenhub/styles, is a package's source; list it in presets, as in presets: [styles()].` the other way round.
+- `frisket.config.mjs: preset 1 is the path "./app.css"; a stylesheet to trim goes in stylesheets, as in stylesheets: ["./app.css"].` — and `stylesheet 1, @codenhub/styles, is a package's preset; list it in presets, as in presets: [styles()].` the other way round.
 - `frisket.config.mjs: content is not a list of paths or globs.` and `frisket.config.mjs: content holds an empty entry; remove it or name a path or glob.`
 - `frisket.config.mjs: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …` — an entry is a whole selector, or an attribute with a value. Write each name on its own, such as `"table"` or `"[data-theme]"`.
 - `frisket.config.mjs: output is not a file to write; name a stylesheet, as in output: "static/app.css".` — `output` is not a string, is empty, or is `-`.
@@ -1625,7 +1626,7 @@ Every failure prints one line to standard error, starting with `frisket:`, and e
 - `./src/app.css: @import "./vendor.css" has conditions (layer(base)), which frisket cannot write around the @import "./reset.css" in ./src/vendor.css; list that file in stylesheets too, or import "./vendor.css" plainly.` — an `@import` inside the block a condition writes is ignored by browsers. Listing `reset.css` writes its rules there instead.
 - `./src/app.css: @import "./bsae.css" names no file frisket can find to bundle; fix the path, or install the package it names.` — with `bundle`, an import must reach a file to be written in its place. Fix a typo in the path, or install the package, such as `npm install normalize.css`.
 - `src/fonts.css: @import "https://fonts.googleapis.com/css2?family=Inter" would follow the rules of src/base.css in the output, where browsers ignore it; import src/fonts.css before src/base.css.` — with `bundle`, the rules of each file land where its import was, so an import of a URL in a file imported later lands after them. Import that file first, or move the URL's `@import` to the top of the first stylesheet. A conditions error that names such an import says only to import the outer file plainly, since a URL cannot be listed in `stylesheets`.
-- `./src/app.css:4: no source composes "btn"` — a `@compose` in a `css(file)` stylesheet the command cannot expand. [Composing classes](docs/composing.md#errors) lists each message.
+- `./src/app.css:4: no preset or stylesheet composes "btn"` — a `@compose` in a `css(file)` stylesheet the command cannot expand. [Composing classes](docs/composing.md#errors) lists each message.
 - `./src/app.css:1001: nests more than 1000 levels deep` — a stylesheet nested past 1,000 levels, or a selector past 1,000 parentheses, which a tool generated. See [A stylesheet nests too deep](docs/troubleshooting.md#a-stylesheet-nests-too-deep). Nothing is written.
 - `./src/app.css: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out` — from `check`, `why`, or a build that writes the report: selector lists nested in one another, which a tool generated, multiply the length of a removed selector written out with its parents. See [A nested selector is too long](docs/troubleshooting.md#a-nested-selector-is-too-long). Nothing is written.
 
@@ -1856,7 +1857,8 @@ Give `why` or `check` `--json` and it writes its answer as one JSON document on 
       "kept": true,
       "keptBy": null,
       "names": [{ "name": ".btn", "reason": "from templates/index.html:4" }],
-      "missing": []
+      "missing": [],
+      "reason": null
     }
   ],
   "unmatched": null
@@ -1864,7 +1866,7 @@ Give `why` or `check` `--json` and it writes its answer as one JSON document on 
 ```
 
 - `name` says where the project shows the name: up to three files in `foundIn`, each as `file:line` when the line is known, and how many `moreFiles`; the `keep` entry that keeps it; for a class, the CSS modules it is `readFrom` with the files that read them, the files that `built` names it starts with, and the sources that `claimedBy` it with their `descriptions`; and `always`, why an element needs no file. It is `null` for a whole selector, such as `why ".nav .item"`.
-- `selectors` lists each selector naming the query, with whether the build `kept` it. A kept selector gives the `frisket keep` comment that kept it in `keptBy`, and why each name is there in `names`; a dropped one lists the names no file shows in `missing`, empty when it can never match.
+- `selectors` lists each selector naming the query, with whether the build `kept` it. A kept selector gives the `frisket keep` comment that kept it in `keptBy`, and why each name is there in `names`; a dropped one lists the names no file shows in `missing`, empty when it can never match. `reason` is the line the text adds for a package's rule that lost only elements or attributes a component may render, naming the components and the `keep` entries that bring it back, and `null` otherwise.
 - `unmatched` is what `why` says when no selector names the query, such as `"No selector matches .nav .item."`, and `null` otherwise.
 
 ## Next
@@ -1910,7 +1912,7 @@ A second argument holds what only the Vite plugin reads. Today that is `guard`, 
 
 A listed stylesheet, or a preset that replaces imports, as `@codenhub/styles` does, names the imports it replaces. For each one, the plugin writes the trimmed CSS to a file in its cache folder and points every import of the original at that file instead.
 
-**A package's import** is matched by its exact name, through `resolve.alias`. `@codenhub/styles` is replaced and `@codenhub/styles/tw` is not, unless the source lists it too. A query, such as `@codenhub/styles?inline`, is kept.
+**A package's import** is matched by its exact name, through `resolve.alias`. `@codenhub/styles` is replaced and `@codenhub/styles/tw` is not, unless the preset lists it too. A query, such as `@codenhub/styles?inline`, is kept.
 
 **A stylesheet's import** is matched by the file it reaches, however the import spells it. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` in `stylesheets`, each of these loads the trimmed copy:
 
@@ -1979,7 +1981,7 @@ When your `resolve.alias` already maps a package import a preset or listed style
 frisket/vite: resolve.alias already maps "@codenhub/styles", so that import keeps your alias and is not replaced; remove the alias to replace it.
 ```
 
-An alias for a longer name, such as `@codenhub/styles-extra`, does not count. The other imports the source lists are still replaced.
+An alias for a longer name, such as `@codenhub/styles-extra`, does not count. The other imports the preset lists are still replaced.
 
 ### A Sass `pkg:` URL
 
@@ -2024,7 +2026,7 @@ A preset can also deliver a stylesheet of its own, which replaces nothing: `@cod
 - **In dev**, as a `<script type="module">` in the `<head>`, which Vite updates in place when the CSS changes.
 - **In a build**, as a `<link rel="stylesheet">` to a CSS file the build emits, such as `assets/icons-<hash>.css`. A link rather than an inline `<style>` keeps it loading under a Content Security Policy that refuses inline styles.
 
-A build with no HTML page, such as a library or a framework that writes its own HTML, gets no link. Import the module from your JavaScript entry instead, by the name the source gives it:
+A build with no HTML page, such as a library or a framework that writes its own HTML, gets no link. Import the module from your JavaScript entry instead, by the name the preset gives it:
 
 ```js
 import "virtual:icons.css";
@@ -2040,7 +2042,7 @@ The dev server follows every file the plugin read, with no reload by hand:
 - **A file outside the root** that `content` names is followed too, as is a new file created in a folder a `content` entry reads from, except under `node_modules`, which Vite's watcher leaves out.
 - **A stylesheet that cannot be written** shows its error on the page and in the terminal, and is written on the next change.
 
-A `css(file)` source reads its stylesheet again when it changes. When the edit changes the classes the stylesheet defines, the plugin looks for them in the words it already read from each file, so it reads no other file again but a stylesheet of the project that uses `@compose`. An edit to it shows up live, as an edit to the files that name its classes does.
+A `css(file)` stylesheet is read again when it changes. When the edit changes the classes the stylesheet defines, the plugin looks for them in the words it already read from each file, so it reads no other file again but a stylesheet of the project that uses `@compose`. An edit to it shows up live, as an edit to the files that name its classes does.
 
 The plugin [warns about an unclosed block](docs/troubleshooting.md#a-block-is-never-closed) through Vite's logger when it reads a `css(file)` stylesheet, including when you edit it.
 
@@ -2058,7 +2060,7 @@ frisket/vite: .dropdown-menu.show (bootstrap.css) matched an element at /docs; a
 
 Add what it names to [`keep`](docs/configuration.md#keep) and the rule comes back, in dev and in the build. The page's console shows the same line.
 
-- **It covers what the trim removes from a `css(file)` stylesheet.** A package source that generates its CSS, such as `@codenhub/styles`, writes a rule only for a class it finds, so it removes nothing to report.
+- **It covers what the trim removes from a `css(file)` stylesheet.** A package's preset that generates its CSS, such as `@codenhub/styles`, writes a rule only for a class it finds, so it removes nothing to report.
 - **It reports and changes nothing.** The rule stays dropped until `keep` names it, so the page in dev looks like the page a build ships.
 - **Each selector is reported once** while the server runs, from the first page that matches it; a page loaded after that no longer tests it. When one plugin serves two servers, as in Nuxt, that holds across both. A selector the browser cannot test is reported as a match, with the reason, rather than skipped.
 - **It tests the page when it loads and whenever an element is added or an attribute changes**, so it also catches HTML a component in `node_modules` or a CMS puts on the page.
@@ -2102,7 +2104,7 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 - `frisket/vite: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.` — for a `content` file, the advice is to remove it from `content`; for an unreadable `.gitignore`, to remove it.
 - `frisket/vite: cannot write to "/home/me/app/node_modules/.vite/frisket/…": permission denied (EACCES); fix that, or set cacheDir to a folder you can write to.`
 - `frisket/vite: a file changed before the plugin read the project; restart Vite.` — a change arrived before startup finished. Restart.
-- `frisket/vite: src/app.css:4: no source composes "btn"` — a `@compose` the plugin cannot expand. [Composing classes](docs/composing.md#errors) lists each message.
+- `frisket/vite: src/app.css:4: no preset or stylesheet composes "btn"` — a `@compose` the plugin cannot expand. [Composing classes](docs/composing.md#errors) lists each message.
 - `frisket/vite: src/app.css:1001: nests more than 1000 levels deep` — a stylesheet nested past 1,000 levels, or a selector past 1,000 parentheses. See [A stylesheet nests too deep](docs/troubleshooting.md#a-stylesheet-nests-too-deep).
 - `frisket/vite: src/app.css: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out` — with `report`, or the guard on the dev server, selector lists nested in one another multiply the length of a removed selector written out with its parents. See [A nested selector is too long](docs/troubleshooting.md#a-nested-selector-is-too-long).
 
@@ -2185,7 +2187,7 @@ Its classes are read from the CSS each run hands over, never from the Sass. So a
 
 ## Which imports it replaces
 
-- **A package's import** by its exact name: `@import "@codenhub/styles";` is replaced, `@import "@codenhub/styles/tw";` is not, unless the source lists it too. Both `@import "…"` and `@import url("…")` count, and so do webpack's `~`, such as `@import "~@codenhub/styles"`, Parcel's `npm:`, such as `@import "npm:@codenhub/styles"`, and Sass's `pkg:`, such as `@import "pkg:@codenhub/styles"`.
+- **A package's import** by its exact name: `@import "@codenhub/styles";` is replaced, `@import "@codenhub/styles/tw";` is not, unless the preset lists it too. Both `@import "…"` and `@import url("…")` count, and so do webpack's `~`, such as `@import "~@codenhub/styles"`, Parcel's `npm:`, such as `@import "npm:@codenhub/styles"`, and Sass's `pkg:`, such as `@import "pkg:@codenhub/styles"`.
 - **A stylesheet's import** by the file it reaches from the importing stylesheet, however it spells it. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` in `stylesheets`, each of these is replaced:
 
   ```css
@@ -2253,7 +2255,7 @@ This catches the import a preset follows too, since it stays an `@import`. A pro
 frisket/postcss: @import "@codenhub/styles" has conditions (layer(vendor)), which frisket cannot keep; import it plainly.
 ```
 
-A package's source orders its own layers, and wrapping its rules in `layer(vendor)` would nest them under yours and change which rule wins, so the plugin refuses. Drop the condition. A listed stylesheet takes its conditions, as above.
+A package's preset orders its own layers, and wrapping its rules in `layer(vendor)` would nest them under yours and change which rule wins, so the plugin refuses. Drop the condition. A listed stylesheet takes its conditions, as above.
 
 **Conditions around a stylesheet that keeps an `@import`.**
 
@@ -2299,7 +2301,7 @@ The rest stop the processing of the stylesheet. Each names a file or folder with
 - `frisket/postcss: cannot write the report /home/me/app/dist/frisket.json: …`, followed by the reason, when `report` names a file it cannot write;
 - `frisket/postcss: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the working directory.`, or a likelier cause, as in [Troubleshooting](docs/troubleshooting.md#a-content-entry-matches-no-file);
 - `frisket/postcss: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.`;
-- a `@compose` that cannot be expanded, such as `frisket/postcss: src/app.css:4: no source composes "btn"`, which [Composing classes](docs/composing.md#errors) lists;
+- a `@compose` that cannot be expanded, such as `frisket/postcss: src/app.css:4: no preset or stylesheet composes "btn"`, which [Composing classes](docs/composing.md#errors) lists;
 - a stylesheet nested past 1,000 levels, such as `frisket/postcss: src/app.css:1001: nests more than 1000 levels deep`, which [Troubleshooting](docs/troubleshooting.md#a-stylesheet-nests-too-deep) explains;
 - with `report`, a removed nested selector past 1,000,000 characters with its parents written in, such as `frisket/postcss: src/app.css: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out`, which [Troubleshooting](docs/troubleshooting.md#a-nested-selector-is-too-long) explains;
 - a preset that fails, named in the message.
@@ -2400,7 +2402,7 @@ const { css: trimmed, sizes } = await build({ stylesheets: [css("widgets.css", {
 
 ## Next
 
-[Writing a preset](docs/writing-a-preset.md) shows how a package gives `frisket` its rules, and the [API reference](docs/reference/index.md) has every export's signature: [`frisket`](docs/reference/index.md), [`frisket/source`](docs/reference/source.md), [`frisket/vite`](docs/reference/vite.md), [`frisket/postcss`](docs/reference/postcss.md), and [`frisket/browser`](docs/reference/browser.md).
+[Writing a preset](docs/writing-a-preset.md) shows how a package gives `frisket` its rules, and the [API reference](docs/reference/index.md) has every export's signature: [`frisket`](docs/reference/index.md), [`frisket/preset`](docs/reference/preset.md), [`frisket/vite`](docs/reference/vite.md), [`frisket/postcss`](docs/reference/postcss.md), and [`frisket/browser`](docs/reference/browser.md).
 
 <!-- Source: docs/composing.md -->
 
@@ -2423,7 +2425,7 @@ A design system's classes are meant to be combined: a save button is `btn primar
 
 `frisket` replaces the rule with the rules of `btn`, `primary`, `soft`, and `sm`, in that order, with `.btn-save` wherever they had their own class. The page gets the same styles as `class="btn primary soft sm"`, and every rule stays in the `@layer` its source put it in, so `.btn-save` weighs what the four classes weigh together.
 
-The classes come from your sources, which is what the messages below call the presets and the stylesheets you list. A preset that offers them gives `frisket` their rules, as [Writing a preset](docs/writing-a-preset.md#composename-optional) describes. A stylesheet in `stylesheets` offers its classes, as [A plain stylesheet](#a-plain-stylesheet) describes, and your stylesheet offers its own, as [Your stylesheet's own classes](#your-stylesheets-own-classes) describes. Check a package's own documentation for whether its preset composes.
+The classes come from the presets and the stylesheets you list. A preset that offers them gives `frisket` their rules, as [Writing a preset](docs/writing-a-preset.md#composename-optional) describes. A stylesheet in `stylesheets` offers its classes, as [A plain stylesheet](#a-plain-stylesheet) describes, and your stylesheet offers its own, as [Your stylesheet's own classes](#your-stylesheets-own-classes) describes. Check a package's own documentation for whether its preset composes.
 
 ## A plain stylesheet
 
@@ -2491,7 +2493,7 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
 
 `.panel` gets `padding: 1rem`, by the rules of [A plain stylesheet](#a-plain-stylesheet).
 
-- **Your sources' rules, then yours.** A class a source composes and your stylesheet styles too gets both, the source's rules first, as an element with the class does in your markup. With Bootstrap listed, and this in your stylesheet:
+- **The listed rules, then yours.** A class a preset or a listed stylesheet composes and your stylesheet styles too gets both, the listed rules first, as an element with the class does in your markup. With Bootstrap listed, and this in your stylesheet:
 
   ```css
   .btn {
@@ -2503,7 +2505,7 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
   }
   ```
 
-  `.btn-save` gets Bootstrap's `.btn` rules, then `border-radius: 0`, so it is as square as every `class="btn"` button. When two presets compose the class, the first in `presets` gives the source's part. On the command, where your stylesheet is listed too, its rules come once, after the other sources', wherever the list puts it. Under a variant, `@compose md:btn` wraps both.
+  `.btn-save` gets Bootstrap's `.btn` rules, then `border-radius: 0`, so it is as square as every `class="btn"` button. When two presets compose the class, the first in `presets` gives the listed part. On the command, where your stylesheet is listed too, its rules come once, after the other presets' and stylesheets', wherever the list puts it. Under a variant, `@compose md:btn` wraps both.
 
 - **The stylesheet itself, as you wrote it.** A class of a file it `@import`s does not compose; list that file in [`stylesheets`](docs/configuration.md#stylesheets-and-presets), which composes on every route. A `@compose` in a file another stylesheet imports reaches the classes of the stylesheet that imports it.
 - **On Vite, a stylesheet in CSS, or one you list.** A Sass, Less, or Stylus stylesheet offers no classes of its own, since `frisket` reads it as you wrote it, unless you [list it in `stylesheets`](docs/configuration.md#a-sass-less-or-stylus-stylesheet): then its classes come from the CSS Vite compiles, and compose as a listed `.css` file's do. On PostCSS, `frisket` reads the stylesheet as PostCSS hands it over, after the plugins before it, so one an earlier step compiled works, listed or not.
@@ -2521,22 +2523,23 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
   ```
 
 - **A class you composed in the same stylesheet**, in any order: `.btn-danger { @compose btn-save destructive; }` takes every rule `.btn-save` has, as `class="btn-save"` would: what its `@compose` gives and its declarations, where its rule stands, and its other rules, such as `.btn-save:hover` or one inside `@media`, in your stylesheet's order. A class composed in another stylesheet cannot be composed, since each stylesheet is expanded on its own.
-- **A class under a variant**, such as `@compose btn md:primary`: the rules `md:primary` gets in your markup, from the same [`variants`](docs/writing-a-preset.md#variants) table, with `.btn-save` in place of the class. A class composed in the same stylesheet takes one too. An escaped colon is part of the class, so `@compose md\:p-4` composes Tailwind's `md:p-4` with no variant. Each class takes one variant: `md:hover:btn` fails. To stack two, compose the inner one into a class of its own, such as `.btn-hover { @compose hover:btn; }`, and compose that under the outer one, such as `@compose md:btn-hover`. A variant two sources give different CSS, or a rule the variant cannot wrap, fails at the `@compose` that names it, as [Under a variant](#under-a-variant) describes for your markup.
+- **A preset's class that reads a theme value**, such as a `text-brand` whose rule reads `var(--brand)`: your stylesheet gets the values it reads too, once, in a `:root` rule in the preset's first layer, after your stylesheet's leading `@charset`, `@import`, and `@layer` statements, unless the preset's own stylesheet declares them. A preset with its own `compose` decides what its classes give instead.
+- **A class under a variant**, such as `@compose btn md:primary`: the rules `md:primary` gets in your markup, from the same [`variants`](docs/writing-a-preset.md#variants) table, with `.btn-save` in place of the class. A class composed in the same stylesheet takes one too. An escaped colon is part of the class, so `@compose md\:p-4` composes Tailwind's `md:p-4` with no variant. Variants stack, outermost first, as in Tailwind CSS v4: `@compose md:hover:btn` gives `btn`'s rules on hover, inside `md`'s media query. A variant named twice, as `md:md:btn`, or more than eight fail. A variant two sources give different CSS, or a rule the variant cannot wrap, fails at the `@compose` that names it, as [Under a variant](#under-a-variant) describes for your markup.
 
 ## Under a variant
 
-A composed class takes the variants of your sources, in your markup, as any of their classes does:
+A composed class takes the variants of your presets, in your markup, as any of their classes does:
 
 ```html
 <!-- A plain link on a phone, the save button from `md` up. -->
 <a class="link md:btn-save" href="/save">Save</a>
 ```
 
-`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` and its other rules, such as `.btn-save:hover`, included, inside the variant's media query. The variants are the ones your sources list in their [`variants`](docs/writing-a-preset.md#variants) table; with no source that lists one, `md:btn-save` gets no rule.
+`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` and its other rules, such as `.btn-save:hover`, included, inside the variant's media query. The variants are the ones your presets list in their [`variants`](docs/writing-a-preset.md#variants) table; with no preset that lists one, `md:btn-save` gets no rule.
 
 - **Only the forms your files name are written**, on every route, so a class you compose costs nothing under the variants no page uses. In `vite dev`, the stylesheet updates when a page first names a new one.
 - **After your stylesheet's own rules**, in the `@layer` its rule was in, and in the order of the variants in the table: a variant the table lists later comes after one it lists earlier, so it wins between selectors of the same specificity. With a table that lists `md` before `lg`, `lg:btn-save` overrides `md:btn-save`, which overrides `btn-save`. A variant that adds to the selector, as `hover` writes `.hover\:btn-save:hover`, outweighs `btn-save` wherever it matches, wherever the table lists it.
-- **Two sources that give a variant different CSS** fail when you write a class under that variant, naming the variant and both sources. A variant only one source gives, or that both give alike, works.
+- **Two presets that give a variant different CSS** fail when you write a class under that variant, naming the variant and both presets. A variant only one preset gives, or that both give alike, works.
 - **A form whose rules cannot be copied fails only when you write it.** A composed class whose rules include one that cannot be written under a variant, such as an `@keyframes`, works as it is, and fails, naming your stylesheet and line, when your markup names it under a variant.
 
 ## Where it works
@@ -2553,11 +2556,11 @@ On the command, a composed class no file names is trimmed with the rest of the s
 
 Each names the stylesheet and the line, after the route's own prefix, such as `frisket/vite: src/app.css:4: …`:
 
-- `no source composes "btn"` — no source in the configuration offers that class, and your stylesheet does not define it. Check the spelling, that the package's preset is in `presets` and composes classes, and that the class is not in a file your stylesheet imports. When a preset writes the class for a page but does not compose it, the message says so, such as `no source composes "mt-4"; @codenhub/styles writes it for a page but does not compose it`.
+- `no preset or stylesheet composes "btn"` — no preset or stylesheet in the configuration offers that class, and your stylesheet does not define it. Check the spelling, that the package's preset is in `presets` and composes classes, and that the class is not in a file your stylesheet imports. When a preset writes the class for a page but does not compose it, the message says so, such as `no preset or stylesheet composes "mt-4"; @codenhub/styles writes it for a page but does not compose it`.
 - `@compose is only allowed in a rule whose selector is one class, not ".toolbar .btn-save"`, and `@compose is only allowed in a rule at the top level of the stylesheet whose selector is one class` for one inside `@media` or another rule.
 - `@compose names no class`.
-- `no source gives the variant "sm" in "sm:primary"` — no listed source has `sm` in its `variants` table. Check the spelling, and that the source that lists it is in the configuration.
-- `@compose takes one variant per class, not "md:hover:btn"` — compose `hover:btn` into a class of its own and compose that under `md`, as [What a rule may hold](#what-a-rule-may-hold) shows.
+- `no preset gives the variant "sm" in "sm:primary"` — no listed preset has `sm` in its `variants` table. Check the spelling, and that the preset that lists it is in the configuration.
+- `"md:md:btn" names the variant "md" twice`, and `"…" stacks more than 8 variants` — remove the repeated or extra variants.
 - `md:spin cannot be written from @keyframes spin, which holds no rules.`, and `md:primary cannot be written: kit-a and kit-b give the variant "md" different CSS.` — the variant cannot wrap the class's rules, or two sources disagree on it, as [Under a variant](#under-a-variant) describes. Compose the class without the variant, or write that rule by hand.
 - `.btn-save is composed twice in this stylesheet` — merge the two rules.
 - `@compose forms a cycle: btn-save, btn-danger, btn-save` — each class composes the next; remove one of the links.
@@ -2712,6 +2715,8 @@ Where your CSS goes. It is one of two shapes, and the [Vite](docs/vite.md) and [
 
 `frisket build` writes either kind into its one output file, at the preset's place in `presets`, before the stylesheets.
 
+Leave `delivery` out for a preset of your own, written in your project's configuration, such as `presets: [{ name: "app", rules: [{ name: "stack", css: "display:flex;flex-direction:column" }] }]`. Its CSS is written with the first stylesheet `stylesheets` lists: by `frisket build`, `build()`, and `frisket/browser`, with the other presets, before the stylesheets; by the Vite and PostCSS plugins, at the top of that stylesheet, after its leading `@charset`, `@import`, and `@layer` statements. A configuration that lists such a preset and no stylesheet fails, naming the preset. `{ replaces: [] }` means the same as leaving `delivery` out.
+
 ### `rules`
 
 Each class you write, as one of two kinds of rule:
@@ -2731,11 +2736,11 @@ A dynamic rule takes three more options, all off by default:
 
 A word from a project file is one of your classes when one of your rules writes it:
 
-1. **The variant.** The text before the first `:` outside brackets names one of your `variants`, such as `md` in `md:mt-4`. A word whose prefix is no variant of yours is not yours. One variant per class: `md:hover:mt-4` is not a class, and `@compose` refuses it too.
+1. **The variants.** Each part before a `:` outside brackets names one of your `variants`, such as `md` in `md:mt-4`, and `md` and `hover` in `md:hover:mt-4`. A word with a part that is no variant of yours is not yours, nor one that names a variant twice, such as `md:md:mt-4`, or stacks more than eight.
 2. **A static rule** whose name is the rest, such as `flex`.
 3. **A dynamic rule**, by the longest root that matches: the whole rest, then the text before each `-`, so `mt-x-4` is tried as the root `mt-x`, then `mt`, before any `[`. Rules that share a root are asked in their order in `rules`, and the first that writes a string wins.
 
-`write` gets the value, `{ kind: "named", text: "4" }` or `{ kind: "arbitrary", text: "13px" }`, or `undefined` for the root alone, and the whole `candidate`: its `name` as written, `variant`, `negative`, `root`, `value`, and `modifier`. There is no `!important` prefix, and no `mt-(--x)` shorthand for a custom property: write `mt-[var(--x)]`.
+`write` gets the value, `{ kind: "named", text: "4" }` or `{ kind: "arbitrary", text: "13px" }`, or `undefined` for the root alone, and the whole `candidate`: its `name` as written, `variant`, the first of its variants, `variants`, all of them outermost first, `negative`, `root`, `value`, and `modifier`. `variants` is there only for a class with a variant. There is no `!important` prefix, and no `mt-(--x)` shorthand for a custom property: write `mt-[var(--x)]`.
 
 A word no rule writes, and no other preset claims, is read again by its parts around each `:`, `.`, and `/`, as [Finding classes](docs/finding-classes.md#words-and-their-parts) explains.
 
@@ -2748,7 +2753,7 @@ A value in brackets reaches `write` only when it cannot end the declaration, the
 - a comment, `</`, `<!--`, `-->`, or `--!>`;
 - a control character, or a backslash that escapes nothing.
 
-In the value, `_` is a space, since a class holds none, and `\_` an underscore: `w-[calc(100%_-_2rem)]` gives `calc(100% - 2rem)`. Check the value is one your property takes, as a length; `frisket` checks only that it stays inside its declaration.
+In the value, `_` is a space, since a class holds none, and `\_` an underscore: `w-[calc(100%_-_2rem)]` gives `calc(100% - 2rem)`. Inside `calc()`, `min()`, `max()`, `clamp()`, and the other math functions, `frisket` puts a space on each side of a `+` or `-` between two values, as Tailwind CSS does, since CSS requires one: `w-[calc(100%-2rem)]` gives `calc(100% - 2rem)` too. A sign, as in `calc(1px*-2)`, a name, as in `var(--gap-x)`, and a value outside a math function, as `url(a-b.png)`, are left as written. Check the value is one your property takes, as a length; `frisket` checks only that it stays inside its declaration.
 
 ### `layers`
 
@@ -2758,11 +2763,13 @@ Your cascade layers, in order. Your CSS starts with them, such as `@layer theme,
 
 Each variant's CSS by name, with `$s` for the selector and `$b` for the body, such as `{ md: "@media (width>=48rem){$s{$b}}" }`. Text before `$s`, such as `:is(:where(.group):hover $s)`, wraps each selector of a list on its own. A name that is empty, or holds a colon or a space, fails.
 
+Variants stack, outermost first, as Tailwind CSS v4 reads them: `md:hover:flex` writes `@media (width>=48rem){.md\:hover\:flex:hover{display:flex}}`. Each variant's template is applied in turn to what the one before it wrote, so a media query of a later variant goes inside an earlier one's.
+
 The same table gives a class composed in a project's stylesheet its variants, such as `md:btn-save`. When two presets give a variant different CSS, a class written under it fails, naming both, so give the same CSS as the other packages a project uses alongside yours.
 
 ### The order of the rules
 
-Within a layer, a class without a variant sorts by its rule's `rank`, and one with a variant after every class without one, by the variant's place in `variants`, then by rank, as Tailwind orders them, so `md:mt-4` overrides `mt-4`. Two classes of the same key sort by name, by code unit, so the CSS is the same on every machine.
+Within a layer, a class without a variant sorts by its rule's `rank`, and one with a variant after every class without one, by the variant's place in `variants`, then by rank, as Tailwind orders them, so `md:mt-4` overrides `mt-4`. A class with stacked variants comes after every class with only the last-listed of its variants, and before the classes of the next variant in `variants`, so `md:hover:mt-4` overrides `md:mt-4` and `hover:mt-4`. Two classes of the same key sort by name, by code unit, so the CSS is the same on every machine.
 
 `sort(candidate, rank)` returns the key in place of that one, lowest first, for a preset whose own order is kept elsewhere, as a stylesheet's [`keys`](#stylesheets-and-classes).
 
@@ -2791,11 +2798,11 @@ Whether `text`, a project file's contents, is a copy of a file your package ship
 
 ### `compose(name)` (optional)
 
-The rules of `name` for a project that writes `@compose name`, as [Composing classes](docs/composing.md) describes: written with `&` for the class, inside its `@layer`. Return `undefined` for a class you do not offer. Without `compose`, `frisket` composes each class of your rules from its rule, so `@compose mt-4` gives the composing class `margin-top:1rem` in your `mt` rule's layer, but not a class whose rule reads one of your `theme` values, which is written only for a class a page names. With it, `compose` answers for every class, those of your rules too. `name` never holds a variant: for `@compose md:badge-hot`, `frisket` asks for `badge-hot` and wraps it as your `variants` say.
+The rules of `name` for a project that writes `@compose name`, as [Composing classes](docs/composing.md) describes: written with `&` for the class, inside its `@layer`. Return `undefined` for a class you do not offer. Without `compose`, `frisket` composes each class of your rules from its rule, so `@compose mt-4` gives the composing class `margin-top:1rem` in your `mt` rule's layer. A class whose rule reads one of your `theme` values brings them along: the composing stylesheet gets a `:root` rule of them in your first layer, once, after its leading `@charset`, `@import`, and `@layer` statements, leaving out the values your `stylesheets` declare. With it, `compose` answers for every class, those of your rules too. `name` never holds a variant: for `@compose md:badge-hot`, `frisket` asks for `badge-hot` and wraps it as your `variants` say.
 
 ### `describe(name)` and `suggest(prefix)` (optional)
 
-`describe(name)` says what a class of yours does in a few words, such as `margin-top: 1rem`, which `frisket why .mt-4` prints under the line naming your preset. `suggest(prefix)` lists classes you write that start with `prefix`. After `@compose mt-44`, which no preset composes, `frisket` asks each preset for `mt-` and adds the closest, such as `no source composes "mt-44"; did you mean "mt-4"?`. When your `suggest` returns the class itself because you write it but `compose` refuses it, the message names your preset instead. Your static classes and `classes` are suggested without it.
+`describe(name)` says what a class of yours does in a few words, such as `margin-top: 1rem`, which `frisket why .mt-4` prints under the line naming your preset. `suggest(prefix)` lists classes you write that start with `prefix`. After `@compose mt-44`, which no preset composes, `frisket` asks each preset for `mt-` and adds the closest, such as `no preset or stylesheet composes "mt-44"; did you mean "mt-4"?`. When your `suggest` returns the class itself because you write it but `compose` refuses it, the message names your preset instead. Your static classes and `classes` are suggested without it.
 
 ## A source from frisket 0.7
 
@@ -2817,7 +2824,7 @@ As a peer, `frisket` is the copy the project installed, so your preset and the b
 
 ## The helpers
 
-`frisket/source` exports what a preset needs besides its rules: for its build scripts, its tests, and CSS it writes on its own. Each is listed in the [API reference](docs/reference/source.md) with its full signature.
+`frisket/preset` exports what a preset needs besides its rules: for its build scripts, its tests, and CSS it writes on its own. Each is listed in the [API reference](docs/reference/preset.md) with its full signature.
 
 - **`parse(css)`** reads CSS into a tree of `Node` objects, and **`serialize(nodes)`** writes it back byte for byte. **`format(nodes)`** writes one declaration per line and indents blocks, as [`frisket build --no-minify`](docs/command.md#what-it-writes) does. Each node is a `comment`, `statement`, `declaration`, `rule`, `group` (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), or `at-rule` kept whole, such as `@keyframes`.
 - **`purge(nodes, used)`** returns the tree without the rules that cannot match `used`, by the rules [Configuration](docs/configuration.md#a-stylesheet-of-your-own-cssfile) lists for `css(file)`. `used` is a `ClassSet`: a `Set`, or any object with a `has(name)` method.
@@ -2884,10 +2891,10 @@ Start with [`frisket why .card`](docs/command.md#why-a-rule-stayed-or-went) with
 
 - **A file shows the name.** A string that happens to be `"card"` keeps `.card`, a test fixture's `<table>` keeps `table { … }`, and any Markdown file keeps the elements Markdown renders, `table` and `pre` among them. A file read as words, such as `.json`, `.yaml`, or `.py`, shows every word it holds. That is the price of reading without running: an extra rule, never a missing one. Leave the file out with a `!` entry in `content`, such as `"!**/*.stories.*"` for stories, or narrow your `--content` globs.
 - **Build output is read back.** Under PostCSS, a build folder that `.gitignore` does not exclude is read like any other, and it names every class your last build kept. Ignore it. The command never reads its own output, and skips any file that starts with `/*! frisket */`.
-- **A copy of a package's stylesheet is read.** A copy the source does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or leave it out with a `!` entry, such as `"!vendor/**"`.
+- **A copy of a package's stylesheet is read.** A copy the preset does not recognize, such as one you edited, names every class it holds. Leave that folder out of `--content`, or leave it out with a `!` entry, such as `"!vendor/**"`.
 - **The rule needs nothing `frisket` checks.** `body`, `:root`, `[open]`, `@font-face`, `@keyframes`, and `@property` always stay, since every page has a body and a root, and the browser sets `open` itself.
 - **A class inside `:not()` or `:where()`.** `.card:not(.flush)` needs only `card`. A rule is dropped only when a class it requires is missing.
-- **The import misses the source.** Import a package by the name its source replaces, such as `@codenhub/styles`. A path into its `dist/` folder misses it. Under PostCSS, Sass compiles in what a `@use` loads before the plugin runs, so list your Sass file itself, or write a plain CSS `@import` with `.css` there, as [the PostCSS plugin](docs/postcss.md#which-imports-it-replaces) explains. For `css(file)`, check that the import reaches that same file. If PostCSS processes the file directly, pass its path as `from` so the plugin can match it.
+- **The import misses the preset.** Import a package by the name its preset replaces, such as `@codenhub/styles`. A path into its `dist/` folder misses it. Under PostCSS, Sass compiles in what a `@use` loads before the plugin runs, so list your Sass file itself, or write a plain CSS `@import` with `.css` there, as [the PostCSS plugin](docs/postcss.md#which-imports-it-replaces) explains. For `css(file)`, check that the import reaches that same file. If PostCSS processes the file directly, pass its path as `from` so the plugin can match it.
 
 ## A listed stylesheet ships whole under Vite
 
@@ -3041,7 +3048,7 @@ frisket: src/widgets.css:1001: nests more than 1000 levels deep
 
 frisket reads a stylesheet up to 1,000 levels deep. Every block counts one level, whether a rule, an at-rule such as `@media`, or a rule nested in another. The selectors nested in one another's parentheses, such as `:is(:not(.a))`, count on their own, up to 1,000 in one selector. A stylesheet a person writes stays far below both, so look at line 1001 of `src/widgets.css` for what a tool generated there, such as a rule nested in itself over and over, or many blocks opened and never closed.
 
-The build stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's source writes CSS that nests too deep, the message names the source in place of a file, such as `@acme/ui:1: nests more than 1000 levels deep`; report it to the package.
+The build stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's preset writes CSS that nests too deep, the message names the source in place of a file, such as `@acme/ui:1: nests more than 1000 levels deep`; report it to the package.
 
 The command counts the blocks an import's conditions write too, since it writes what `@import "./theme.css" layer(theme) screen` imports inside `@media screen{@layer theme{…}}`, two levels deeper than the file nests. Past the limit it names the import, or the file it imports:
 
@@ -3064,7 +3071,7 @@ The trim itself has no such limit: it judges each nested rule by its parents' se
 
 Only a hostile or generated stylesheet reaches this limit. Look in `src/widgets.css` for a selector list nested in itself over and over. Write those rules without nesting the list in itself, or remove them if a tool generated them.
 
-The command stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's source writes such CSS, the message names the source in place of a file, such as `@acme/ui: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out`; report it to the package.
+The command stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's preset writes such CSS, the message names the source in place of a file, such as `@acme/ui: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out`; report it to the package.
 
 ## A keep comment has no start or no end
 
@@ -3080,11 +3087,11 @@ The build continues, and the notice reaches you as for [a block never closed](#a
 ## `@compose` refuses a variant
 
 ```text
-frisket/vite: src/app.css:4: no source gives the variant "sm" in "sm:primary"
-frisket/vite: src/app.css:4: @compose takes one variant per class, not "md:hover:btn"
+frisket/vite: src/app.css:4: no preset gives the variant "sm" in "sm:primary"
+frisket/vite: src/app.css:4: "md:md:btn" names the variant "md" twice
 ```
 
-A class inside `@compose` takes the variants your presets list in their `variants` table, one per class. For the first, check the spelling, and that the preset that lists `sm` is in `presets`: a [`css(file)`](docs/configuration.md#a-stylesheet-of-your-own-cssfile) stylesheet lists none. For the second, compose `hover:btn` into a class of its own and compose that one under `md`. [Composing classes](docs/composing.md#errors) lists every `@compose` error.
+A class inside `@compose` takes the variants your presets list in their `variants` table, stacked as in your markup. For the first, check the spelling, and that the preset that lists `sm` is in `presets`: a [`css(file)`](docs/configuration.md#a-stylesheet-of-your-own-cssfile) stylesheet lists none. For the second, remove the repeated variant. [Composing classes](docs/composing.md#errors) lists every `@compose` error.
 
 ## The command will not write the output
 
@@ -3148,7 +3155,7 @@ export default {
 That config now stops every route with:
 
 ```text
-frisket.config.mjs: sources was split in 0.8: list stylesheets in "stylesheets" and package sources such as styles() in "presets".
+frisket.config.mjs: sources was split in 0.8: list stylesheets in "stylesheets" and package presets such as styles() in "presets".
 ```
 
 After:
@@ -3163,9 +3170,9 @@ export default {
 };
 ```
 
-A path or `css(file)` in `presets` fails, naming `stylesheets`, and a package's source in `stylesheets` fails, naming `presets`. The CSS is written presets first, then the stylesheets, whichever key comes first in the config. [`stylesheets` and `presets`](docs/configuration.md#stylesheets-and-presets) has the rest.
+A path or `css(file)` in `presets` fails, naming `stylesheets`, and a package's preset in `stylesheets` fails, naming `presets`. The CSS is written presets first, then the stylesheets, whichever key comes first in the config. [`stylesheets` and `presets`](docs/configuration.md#stylesheets-and-presets) has the rest.
 
-A package that exports a 0.7 source, an object with `isClass` and `css`, still works in `presets` until 1.0. `@codenhub/styles` 0.17.0 and `@codenhub/icons` 0.9.0 export such a source, but their peer range ends at `frisket` 0.7, so npm refuses to install them beside 0.8 with `ERESOLVE`. Stay on 0.7 with them until a release of each accepts 0.8.
+A package that exports a 0.7 source, an object with `isClass` and `css`, still works in `presets` until 1.0. `@codenhub/styles` 0.17.0 and `@codenhub/icons` 0.9.0 export 0.8 presets and need `frisket` 0.8: their peer range is `^0.8.0`, so upgrade them with `frisket`, as npm refuses an older release of either beside 0.8 with `ERESOLVE`.
 
 ## The project is read on every route
 
@@ -3178,7 +3185,7 @@ frisket build bootstrap.css -c "templates/**/*.html" -o static/app.css
 To read only the files you name, as 0.7 did, add `--no-scan`:
 
 ```sh
-frisket build bootstrap.css --no-scan -c "templates/**/*.html" -o static/app.css
+frisket build bootstrap.css --no-scan --content "templates/**/*.html" -o static/app.css
 ```
 
 Or set `scan: false` in the config. With it, `content` must name a file, and `build()` takes its `files` in its place. [`scan`](docs/configuration.md#scan) describes it. A project with no `content` at all builds now, where 0.7 failed with `missing --content`.
@@ -3236,9 +3243,10 @@ An override written beside `@compose` to make up for 0.7's output can go. To kee
 
 ## For preset and source authors
 
-- **`frisket/source` no longer exports `Source`, `Delivery`, `writeRule`, `insertByKey`, or `KeyedRule`, and `frisket` no longer exports `Source`.** A package writes a preset, typed with `Preset` from `frisket`, and `frisket` orders, merges, and writes its rules. `Delivery` is exported from `frisket`. A 0.7 source imports `Source` only as a type, so only its types break. [Writing a preset](docs/writing-a-preset.md) describes the move.
+- **`frisket/source` is `frisket/preset`.** `import { parse } from "frisket/source"` fails to resolve; import the same helpers from `frisket/preset`. There is no alias for the old path.
+- **`frisket/preset` leaves out `Source`, `Delivery`, `writeRule`, `insertByKey`, and `KeyedRule`, which `frisket/source` exported, and `frisket` no longer exports `Source`.** A package writes a preset, typed with `Preset` from `frisket`, and `frisket` orders, merges, and writes its rules. `Delivery` is exported from `frisket`. A 0.7 source imports `Source` only as a type, so only its types break. [Writing a preset](docs/writing-a-preset.md) describes the move.
 - **`css(file)` returns a `Stylesheet`**, which shows only its `name`. A script that called `css(file).isClass(…)` or `.css(…)` calls [`build()`](docs/api.md#build) instead.
-- **`parse` from `frisket/source` reads a nested rule into child nodes.** A rule's or at-rule's declarations and nested rules are its `children`, in place of `body`, and `serialize(node.children)` gives the text `body` held. Nodes are named `comment`, `statement`, `declaration`, `rule`, `group`, or `at-rule`. `parse` no longer takes `start` and `end`; parse the slice instead. [`Node`](docs/reference/source.md#node) lists the kinds.
+- **`parse` from `frisket/preset` reads a nested rule into child nodes.** A rule's or at-rule's declarations and nested rules are its `children`, in place of `body`, and `serialize(node.children)` gives the text `body` held. Nodes are named `comment`, `statement`, `declaration`, `rule`, `group`, or `at-rule`. `parse` no longer takes `start` and `end`; parse the slice instead. [`Node`](docs/reference/preset.md#node) lists the kinds.
 - **`frisket/browser`'s `Config` type leaves out what it refuses**: `content`, `scan`, and `bundle: true`. A `bundle` typed `boolean` no longer compiles there; pass `false` or leave it out.
 
 ## Next
@@ -5104,7 +5112,7 @@ A 0.7 config needs changes before it builds. [Upgrading from 0.7](docs/upgrading
 - **A build with no `stylesheets` or `presets`.** Where 0.7.0 failed with `lists no sources`, your project's own stylesheets are trimmed and a package's are left whole, and the command with no stylesheet named builds each one your pages link. [With no stylesheets or presets](docs/configuration.md#with-no-stylesheets-or-presets) describes it.
 - **A variant inside `@compose`.** `.btn-save { @compose btn md:primary; }`, which failed with `@compose takes no variant`, gives `.btn-save` the rules `md:primary` gets in your markup. [What a rule may hold](docs/composing.md#what-a-rule-may-hold) describes it.
 - **`@compose` of your stylesheet's own classes on the plugins.** `.panel { @compose card; }` beside `.card { … }` works on Vite and PostCSS with nothing listed, where it failed with `no source composes "card"`. [Your stylesheet's own classes](docs/composing.md#your-stylesheets-own-classes) describes it.
-- **`--keep` on the command.** `frisket build bootstrap.css -c "templates/**/*.html" --keep .show -o app.css` keeps `.show` with no config file, for `build`, `why`, and `check`. [Options](docs/command.md#options) lists it.
+- **`--keep` on the command.** `frisket build bootstrap.css --content "templates/**/*.html" --keep .show -o app.css` keeps `.show` with no config file, for `build`, `why`, and `check`. [Options](docs/command.md#options) lists it.
 - **A plain word in `keep` keeps keyframes and fonts.** `keep: ["spin"]` keeps `@keyframes spin` and the `@font-face` whose family is `spin`, where 0.7.0 dropped them under `dropUnreferenced`. [`keep`](docs/configuration.md#keep) describes it.
 - **An import of a listed stylesheet with conditions.** `@import "./vendor.css" layer(vendor)`, which failed on the command and under PostCSS, writes the trimmed rules inside the blocks the conditions name. [Which imports it replaces](docs/postcss.md#which-imports-it-replaces) describes it.
 - **Parcel's `npm:` and Sass's `pkg:`.** An import through either prefix, such as `@import "npm:bootstrap/dist/css/bootstrap.css"`, reaches a listed stylesheet, where 0.7.0 left the import alone. [Which imports it replaces](docs/postcss.md#which-imports-it-replaces) and [A Sass `pkg:` URL](docs/vite.md#a-sass-pkg-url) describe it.
