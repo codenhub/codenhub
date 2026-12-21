@@ -120,6 +120,8 @@ With `stylesheets` and `presets` both missing or empty, your project's own style
 
 A package's stylesheet is trimmed only once you list it. Its classes are often written by its own scripts inside `node_modules`, which no route reads, such as a date picker's, so trimming it unasked would break its widgets on the first build.
 
+When your files render components, such as Next.js's `<Link>`, your own stylesheets keep their element and attribute rules, such as `a { color: inherit }` in a fresh app's `globals.css`, since the components render elements no file shows, as [Components](finding-classes.md#components) explains. A listed package's stylesheet does not, and says which rules it lost.
+
 ## `content`
 
 `content` lists extra files to read for classes, as paths or globs. It is to `frisket` what `@source` is to Tailwind CSS: where to look for class names. It is optional, and it adds to the project's files on every route:

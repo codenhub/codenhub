@@ -7,6 +7,7 @@ import path from "node:path";
 import { addBuilt, type Built, keepName } from "./built.ts";
 import { findClasses, findTokenClasses } from "./classes.ts";
 import { type Candidates, NO_CANDIDATES, type Shown } from "./core/claims.ts";
+import type { LostRule } from "./core/components.ts";
 import { shownByKeep } from "./core/keep.ts";
 import { camelCaseOf, type ModuleReads } from "./modules.ts";
 import { type LanguageTable, type Reading, readBuiltIn } from "./readers.ts";
@@ -167,6 +168,10 @@ export interface SourceOutcome {
   /** Each selector it kept, as written and as it matches, and the `frisket keep` comment that kept it, with its line. */
   readonly kept: readonly { readonly selector: string; readonly resolved: string; readonly comment?: string }[];
   readonly dropped: readonly DroppedSelector[];
+  /** Whether it keeps the rules whose elements and attributes alone no file shows, as the project's own stylesheet does when its files render components. */
+  readonly isKeepingRendered?: boolean;
+  /** What a package's stylesheet or source dropped only for elements and attributes no file shows, which a component may render. */
+  readonly lost?: readonly LostRule[];
   /** For a CSS module, each file that imports it and the classes it reads, `"all"` when it uses the whole object. */
   readonly importers?: readonly { readonly file: string; readonly reads: ModuleReads }[];
 }
@@ -186,6 +191,19 @@ export interface Evidence {
   /** What each source that claims a class says it does, as `kit: margin-top 1rem`. */
   readonly descriptions?: (name: string) => readonly string[];
   readonly sources: readonly SourceOutcome[];
+  /** The components the project's files render, as `Link`, sorted. */
+  readonly components?: readonly string[];
+}
+
+// The components a line names before it counts the rest.
+const COMPONENTS_SHOWN = 3;
+
+// The components the project renders, as a line names them: `<Image>, <Link>`.
+function renderedOf(components: readonly string[]): string {
+  const shown = components.slice(0, COMPONENTS_SHOWN).map((component) => `<${component}>`);
+  const more = components.length - COMPONENTS_SHOWN;
+
+  return more > 0 ? `${shown.join(", ")}, and ${more} more` : shown.join(", ");
 }
 
 /** The lines `frisket why` prints for `query`. */
@@ -210,10 +228,17 @@ export function explain(query: Query, evidence: Evidence): string[] {
     }
     for (const { selector, missing } of source.dropped) {
       if (isAsked(selector, selector)) {
+        const lost = source.lost?.find((rule) => rule.selector === selector);
+
         isAnyAsked = true;
         lines.push(
           `${source.name}: ${selector} dropped (${missing.length === 0 ? "can never match" : `missing ${missing.join(", ")}`})`,
         );
+        if (lost !== undefined) {
+          lines.push(
+            `  the project renders components, as ${renderedOf(evidence.components ?? [])}, which may render ${lost.names.join(", ")}; keep ${lost.names.map((name) => JSON.stringify(name)).join(", ")} brings the rule back`,
+          );
+        }
       }
     }
   }
@@ -360,7 +385,11 @@ class Where {
         return [`  ${mark} read in ${importers}`];
       }
       if (lacking.has(mark)) {
-        return [`  ${mark} kept by ${source}`];
+        return [
+          outcome.isKeepingRendered === true && (name.role === "element" || name.role === "attribute")
+            ? `  ${mark} kept, since the project renders components, as ${renderedOf(this.#evidence.components ?? [])}, which may render it`
+            : `  ${mark} kept by ${source}`,
+        ];
       }
 
       const files = this.#filesShowing(name);

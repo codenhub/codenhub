@@ -20,7 +20,16 @@ import {
 } from "../tree.ts";
 import { type Dropped, dropUnreferencedIn, type UnreferencedKind } from "../unreferenced.ts";
 import { builtNotices } from "./built.ts";
-import { ask, askAsync, Claims, foundIn, type Shown, type Usage } from "./claims.ts";
+import { ask, askAsync, Claims, componentsIn, foundIn, type Shown, type Usage } from "./claims.ts";
+import {
+  isOwnStylesheet,
+  type LostRule,
+  lostNotice,
+  mergeLost,
+  noticeName,
+  noticingLost,
+  withRendered,
+} from "./components.ts";
 import type { Paths } from "./paths.ts";
 import { rebaseTree } from "./rebase.ts";
 import { type DroppedSelector, type Report, reportOf } from "./report.ts";
@@ -129,6 +138,10 @@ export class Engine {
   #usage: Usage | undefined;
   #classes: Map<Source, Set<string>> | undefined;
   #found: Found | undefined;
+  // The components the project's files render, which an own stylesheet keeps the element and attribute rules for.
+  #components: readonly string[] = [];
+  // What each package's stylesheet or source lost, at its last emit, that a component may render.
+  readonly #lost = new Map<Source, readonly LostRule[]>();
 
   constructor(options: EngineOptions) {
     this.sources = options.sources;
@@ -164,6 +177,30 @@ export class Engine {
     this.#usage = usage;
     this.#classes = this.claims.split(new Set(usage.classes), this.keep.patterns, usage.modules);
     this.#found = foundIn(usage.names, this.keep.patterns, this.keep.inside);
+    this.#components = componentsIn(usage.names);
+  }
+
+  /** The components the project's files render, as `Link` for `<Link>`, sorted. */
+  components(): readonly string[] {
+    this.#used();
+
+    return this.#components;
+  }
+
+  /**
+   * Whether `source` keeps the rules whose elements and attributes alone no file shows: the
+   * project's own stylesheet, when its files render components, which may render them.
+   */
+  isKeepingRendered(source: Source): boolean {
+    return this.components().length > 0 && isOwnStylesheet(source, this.host.paths);
+  }
+
+  /**
+   * The rules a package's stylesheet or source lost at its last emit only for the elements and
+   * attributes no file shows, while the project's files render components, which may render them.
+   */
+  lost(source: Source): readonly LostRule[] {
+    return this.#lost.get(source) ?? [];
   }
 
   /** The elements, ids, and attributes the project uses, with what `keep` keeps. */
@@ -178,14 +215,21 @@ export class Engine {
 
   /**
    * A notice for each start of a class name the project builds at runtime whose classes, in a
-   * plain stylesheet, lost rules, its files named from `cwd`. With `trimmed`, only the stylesheets
-   * in it count, so one the route did not trim, as a listed stylesheet no import reached, gets none.
+   * plain stylesheet, lost rules, then one for each package's stylesheet or source whose last emit
+   * lost rules a component the project renders may need, its files named from `cwd`. With
+   * `trimmed`, only the sources in it count, so one the route did not trim, as a listed stylesheet
+   * no import reached, gets none. Called after the emits it tells of.
    */
   notices(cwd: string, trimmed?: ReadonlySet<Source>): string[] {
     const { usage, classes } = this.#used();
     const sources = trimmed === undefined ? this.sources : this.sources.filter((source) => trimmed.has(source));
+    const lost = sources.flatMap((source) => {
+      const rules = this.lost(source);
 
-    return builtNotices(usage.built, sources, classes, this.keep.inside, cwd, this.host.paths);
+      return rules.length === 0 ? [] : [lostNotice(noticeName(source, cwd, this.host.paths), rules, this.#components)];
+    });
+
+    return [...builtNotices(usage.built, sources, classes, this.keep.inside, cwd, this.host.paths), ...lost];
   }
 
   /** Writes the CSS of each target, as the class comment describes. */
@@ -199,6 +243,7 @@ export class Engine {
     const outputs: { tree: readonly Node[]; trimmed: string; target: Target }[] = [];
     const noted = new Map<Source, DroppedSelector[][]>();
     const removed = new Map<Source, RemovedSelector[]>();
+    const lost = new Map<Source, LostRule[][]>();
 
     for (const { target } of order) {
       const { source } = target;
@@ -214,10 +259,18 @@ export class Engine {
               removedHere.push(dropped);
             }
           : undefined;
+      const isOwn = isOwnStylesheet(source, this.host.paths);
+      const isRendering = this.#components.length > 0;
+      const lostHere: LostRule[] = [];
       // oxlint-disable-next-line no-await-in-loop -- one target at a time, so a failure names the first that failed
-      const tree = await cssOf(source, classes.get(source)!, found, target.entry, onDrop);
+      const tree = await cssOf(source, classes.get(source)!, isRendering && isOwn ? withRendered(found) : found, {
+        entry: target.entry,
+        onDrop,
+        onFoundDrop: isRendering && !isOwn ? noticingLost(found, lostHere, onDrop) : onDrop,
+      });
 
       noted.set(source, [...(noted.get(source) ?? []), selectors]);
+      lost.set(source, [...(lost.get(source) ?? []), lostHere]);
       removed.set(source, removedHere);
       outputs.push({ tree, trimmed: serialize(tree), target });
     }
@@ -239,6 +292,10 @@ export class Engine {
         )
       : { trees: outputs.map(({ tree }) => tree), dropped: [] };
     const selectors = new Map([...noted].map(([source, lists]) => [source, mergeNoted(lists)]));
+
+    for (const [source, lists] of lost) {
+      this.#lost.set(source, mergeLost(lists));
+    }
 
     return {
       outputs: targets.map((_, index) => {
@@ -327,8 +384,16 @@ async function cssOf(
   source: Source,
   classes: ReadonlySet<string>,
   found: Found,
-  entry: string | undefined,
-  onDrop: OnDrop | undefined,
+  {
+    entry,
+    onDrop,
+    onFoundDrop,
+  }: {
+    entry: string | undefined;
+    onDrop: OnDrop | undefined;
+    // Told of what the pass judging elements, ids, and attributes drops; `onDrop` when not given.
+    onFoundDrop: OnDrop | undefined;
+  },
 ): Promise<readonly Node[]> {
   const stylesheet = stylesheetOf(source);
   /* The class pass lists every name a selector it drops lacks, its elements,
@@ -340,7 +405,7 @@ async function cssOf(
     const nodes = await askAsync(source, () => stylesheet.treeFor(classes, found.inside, onClassDrop));
 
     // As `ask`, so a selector too long to write out for `onDrop` names the source.
-    return ask(source, () => trimFound(nodes, found, onDrop, true));
+    return ask(source, () => trimFound(nodes, found, onFoundDrop, true));
   }
 
   const css = await askAsync(source, () => source.css(classes, entry));
@@ -351,7 +416,7 @@ async function cssOf(
 
   const nodes = parseFile(source.name, css);
 
-  return ask(source, () => trimFound(nodes, found, onDrop, false));
+  return ask(source, () => trimFound(nodes, found, onFoundDrop, false));
 }
 
 // The size of `css` in UTF-8 bytes, as a file holds it.

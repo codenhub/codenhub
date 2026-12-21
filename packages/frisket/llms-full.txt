@@ -4,7 +4,7 @@
 
 A CSS trimmer for a site that ships a stylesheet it did not write, such as Bootstrap's or Bulma's, or one that has outgrown its own. It reads your project's files the way each language writes them, and drops each rule that needs a class, element, id, or attribute none of them use, keeping any rule it cannot be sure of.
 
-On nine small projects, each written the way one stack writes classes, `frisket` loses none of the 284 selectors their pages need, where PurgeCSS loses 20: Vue's transition classes, React Transition Group's, and the `<tbody>` a browser adds to a table. It runs as a command (`frisket build`), which can also bundle a stylesheet's imports and assets, as a Vite plugin (`frisket/vite`), as a PostCSS plugin (`frisket/postcss`), and from code (`build()` and `frisket/browser`). A package can give it a _preset_, from which it generates only the classes a project names. `frisket why` explains each rule it kept or dropped, and `frisket check` tests a trim against the pages your site built.
+On eleven small projects, each written the way one stack writes classes, `frisket` loses none of the 297 selectors their pages need, where PurgeCSS loses 29: Vue's transition classes, React Transition Group's, the `<tbody>` a browser adds to a table, and the element rules written for what `<Link>` and other components render. It runs as a command (`frisket build`), which can also bundle a stylesheet's imports and assets, as a Vite plugin (`frisket/vite`), as a PostCSS plugin (`frisket/postcss`), and from code (`build()` and `frisket/browser`). A package can give it a _preset_, from which it generates only the classes a project names. `frisket why` explains each rule it kept or dropped, and `frisket check` tests a trim against the pages your site built.
 
 It is named after the frisket of a printing press, the sheet cut open only where the page should print: ink reaches only those parts, and only the CSS your classes use reaches your stylesheet. Same idea, with a lot more parsing.
 
@@ -101,13 +101,15 @@ A stylesheet ships every rule it has, because it cannot know which ones your pag
 
 ## What it breaks: nothing, so far
 
-Nine small projects, each written the way one stack writes classes, give the HTML their pages render in each state they reach: a menu while it opens, a modal open, a table as the browser builds it. A rule is lost when a page needs it and the trimmed stylesheet no longer holds it. Both tools run with the setup their documentation gives:
+Eleven small projects, each written the way one stack writes classes, give the HTML their pages render in each state they reach: a menu while it opens, a modal open, a table as the browser builds it. A rule is lost when a page needs it and the trimmed stylesheet no longer holds it. Both tools run with the setup their documentation gives:
 
 | Stack                                                 | `frisket` loses | PurgeCSS loses |
 | ----------------------------------------------------- | --------------- | -------------- |
 | Vue's `<Transition>`                                  | 0 of 25         | 13 of 25       |
 | React Transition Group's `<CSSTransition classNames>` | 0 of 5          | 4 of 5         |
 | A table written without `<tbody>`                     | 0 of 4          | 3 of 4         |
+| Next.js's `<Link>`, lucide-react, and a Radix trigger | 0 of 9          | 7 of 9         |
+| Vue Router's `<RouterLink>`                           | 0 of 4          | 2 of 4         |
 | Headless UI, Alpine, Livewire, and `clsx`             | 0 of 37         | 0 of 37        |
 | Bootstrap 5.3.9 and its script                        | 0 of 137        | 0 of 137       |
 | Bulma 1.0.4 and its script                            | 0 of 76         | 0 of 76        |
@@ -429,7 +431,7 @@ Each kind of file has its own reader:
   - Vue's `:class`, Svelte's `class:active`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.active]` hold classes.
   - So does every other attribute's value, unless HTML defines it as something else, such as `role`, `aria-*`, `href`, `src`, `alt`, `title`, `type`, or `style`. A component's prop, such as Vue's `enter-active-class` or Headless UI's `enterFrom`, keeps its classes this way. Alpine's `x-transition:enter` holds classes, not script.
   - Vue's `<Transition name="fade">` and `<TransitionGroup>` show the classes Vue builds from the name, such as `fade-enter-active` and `fade-leave-to`, or `v-enter-active` with no name. React Transition Group's `<CSSTransition classNames="fade">` shows `fade-enter`, `fade-enter-active`, and the rest. Both hold only while the name is written as text, not set by code.
-  - A tag that starts with a capital letter in a component file, such as `<DataTable>`, is a component and names no element.
+  - A tag that starts with a capital letter in a component file, such as `<DataTable>`, is a component and names no element. A project whose files render one keeps the element and attribute rules of its own stylesheets, as [Components](#components) explains.
   - A table's row, cell, or column also shows what the browser adds around it, so `<table><tr>` shows `tbody` and `<col>` shows `colgroup`.
   - `<script>` is read as script, and `<style>` is skipped.
 - **Script** covers `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, and `.tsx`.
@@ -542,6 +544,27 @@ A stylesheet's rule stays when every name its selector requires was found. Each 
 - **A nested rule is judged as the browser reads it**, with its outer rule's selector in place of `&`, or in front of it when it has no `&`. In `.card { color: red; .title { … } &:hover { … } }`, the `.title` rule needs `card` and `title`, and goes when `title` is not used while the rest of `.card` stays. An outer rule left with no declaration and no nested rule goes too. The copy keeps the nesting as written.
 - **Inside `@media`, `@supports`, `@layer`, or `@container`**, each rule is judged the same way. A `@layer` block left empty stays, because where a layer first appears fixes its place in the cascade.
 - **An at-rule it does not look inside stays whole**, such as `@page`. `@font-face`, `@keyframes`, and `@property` stay too, unless [`dropUnreferenced`](#what-nothing-reads-dropunreferenced) finds nothing reads them.
+
+### Components
+
+A component's markup is out of sight: `<Link href="/">` in a Next.js page renders an `<a>`, lucide's `<ChevronDown />` an `<svg>`, and next-themes sets `data-theme` on `<html>`, all from code inside `node_modules`, which `frisket` never reads. So when a component file, such as a `.jsx`, `.tsx`, `.vue`, `.svelte`, or `.astro` file, renders a tag that starts with a capital letter, `frisket` treats every element and attribute as found for your own stylesheets, those outside `node_modules`:
+
+```css
+a { color: inherit; }                  /* stays */
+[data-theme="dark"] .card { … }        /* stays while a file uses .card */
+.card a { … }                          /* stays while a file uses .card */
+.nope a { … }                          /* goes: no file uses .nope */
+```
+
+A class or id no file shows still drops a rule. `<Fragment>`, `<StrictMode>`, `<Suspense>`, `<Profiler>`, `<KeepAlive>`, and `<Teleport>` render nothing of their own and do not count. A project of plain HTML or templates trims element rules as before.
+
+A package's stylesheet, such as `bootstrap.css`, and a preset, are still trimmed by the elements and attributes your files show. When one loses a rule a component may need, the build says so once, naming a few of the rules and the [`keep`](#what-no-file-shows-keep) entries that bring them back:
+
+```text
+frisket: node_modules/kit/kit.css lost 2 rules that need elements or attributes no file shows, as img, a[aria-current=page], though the project renders components whose markup frisket does not read, as <ChevronDown>, <Link>. If they render any of them, add those to keep, as "img", "a", "[aria-current]".
+```
+
+It goes where the [names built at runtime](#names-built-at-runtime) warning goes. Add the names your components render to `keep`; the notice ends once nothing it names is lost.
 
 When a name is missing, `frisket why` says which one, as it did for `.nav`:
 
@@ -811,6 +834,8 @@ With `stylesheets` and `presets` both missing or empty, your project's own style
 - **The plugins** list each `.css` file of the project when they start, under the Vite root, or under the working directory for PostCSS. They trim each one an import reaches, or PostCSS processes, right where it was. The Vite plugin leaves the build's output and Vite's cache folder out of that list, so a stylesheet a build wrote is never listed. A Sass, Less, or Stylus stylesheet is not one of them, since only `.css` files are listed for you: it ships whole until you list it in `stylesheets`, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows. A `.css` file nothing reaches is left alone, with no warning. A stylesheet you add while the dev server runs ships whole until you start it again. When the build trimmed none, the plugin says so in one line, as [Troubleshooting](docs/troubleshooting.md#a-build-says-nothing-was-trimmed) shows.
 
 A package's stylesheet is trimmed only once you list it. Its classes are often written by its own scripts inside `node_modules`, which no route reads, such as a date picker's, so trimming it unasked would break its widgets on the first build.
+
+When your files render components, such as Next.js's `<Link>`, your own stylesheets keep their element and attribute rules, such as `a { color: inherit }` in a fresh app's `globals.css`, since the components render elements no file shows, as [Components](docs/finding-classes.md#components) explains. A listed package's stylesheet does not, and says which rules it lost.
 
 ## `content`
 
@@ -1591,10 +1616,11 @@ A selector that stayed reads `kept`, followed by each name it needed and where t
 
 - `kept by` and a preset's name, such as `kept by @codenhub/styles`, means the preset kept the class itself, as `@codenhub/styles` keeps the classes a script outside your project sets.
 - A name after one that a `keep` entry such as `".prose *"` names shows that entry, such as `td from keep ".prose *"`.
+- An element or attribute of your own stylesheet's rule that no file shows, in a project whose files render components, reads `kept, since the project renders components, as <Link>, which may render it`, as [Components](docs/finding-classes.md#components) explains.
 - A rule a [keep comment](docs/configuration.md#keeping-a-rule-from-its-stylesheet) kept shows that comment and its line instead, such as `kept by /* frisket keep */ at src/widgets.css:12`.
 - A class of a [CSS module](docs/configuration.md#css-modules) shows the files that import it and read the class, such as `.primary read in src/Button.jsx`. `(the whole object)` follows a file that uses the object in a way that keeps every class. The name's own lines start with `.primary read from src/Button.module.css in src/Button.jsx`.
 
-A selector that went reads `dropped (missing .nav)`, with the names no file showed, as the [report](docs/configuration.md#report) lists them, or `dropped (can never match)`, for a selector such as `.btn:not(.btn)`. The shop has no navigation links, so Bootstrap's `.nav` went:
+A selector that went reads `dropped (missing .nav)`, with the names no file showed, as the [report](docs/configuration.md#report) lists them, or `dropped (can never match)`, for a selector such as `.btn:not(.btn)`. A package's rule that lost only elements or attributes a component may render adds a line naming the components and the `keep` entries that bring it back. The shop has no navigation links, so Bootstrap's `.nav` went:
 
 ```sh
 npx frisket why .nav
@@ -2707,6 +2733,16 @@ Start with [`frisket why .card`](docs/command.md#why-a-rule-stayed-or-went), giv
 Try [`frisket why table`](docs/command.md#why-a-rule-stayed-or-went), `frisket why "#main"` or `frisket why "[data-state]"` first, with your build's inputs.
 
 A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads shows the name in its role: a `<table>` tag or a `"table"` string, an `id="main"`, a `data-state` attribute. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. A comment or prose no longer counts, as [Finding classes](docs/finding-classes.md#each-file-by-its-language) explains. Name it in [`keep`](docs/configuration.md#keep), such as `keep: ["table", "#main", "[data-state]"]`, or write it as a string beside the code that renders it.
+
+When your files render components, such as `<Link>` or `<Image>`, your own stylesheets keep their element and attribute rules, as [Components](docs/finding-classes.md#components) explains, so a rule missing there lacked a class or id. A package's stylesheet still loses them, and the build names the rules in a notice, as below.
+
+## A package's stylesheet lost rules a component may render
+
+```text
+frisket: node_modules/kit/kit.css lost 2 rules that need elements or attributes no file shows, as img, a[aria-current=page], though the project renders components whose markup frisket does not read, as <ChevronDown>, <Link>. If they render any of them, add those to keep, as "img", "a", "[aria-current]".
+```
+
+A component's markup sits inside `node_modules`, which `frisket` does not read, so it cannot tell whether `<Link>` renders the `<a>` the rule needs. Add the names your components render to [`keep`](docs/configuration.md#keep), such as `keep: ["a", "[aria-current]"]`, and leave out those they never render; `frisket why a` shows each rule that needs one. The notice is printed on each build until nothing it names is lost.
 
 ## A rule is missing only on the built site
 
@@ -4408,22 +4444,25 @@ So PurgeCSS keeps more where a class shares its name with a tag, an id, or an at
 
 ## What each breaks
 
-Nine small projects, each written the way one stack writes classes, with the HTML its pages render in each state they reach: a menu while it opens and while it closes, a modal open, a table as the browser builds it. A rule is needed when one of its selectors matches an element of those pages, and lost when the trimmed stylesheet no longer holds that selector. Each cell gives the needed selectors lost, out of those the pages need, and the size of the output, minified by Lightning CSS for both. Both tools run with the setup their documentation gives, PurgeCSS with its default extractor, and the Bootstrap case gives both the names of the [Bootstrap](docs/frameworks/bootstrap.md) page, as `keep` and as `safelist`.
+Eleven small projects, each written the way one stack writes classes, with the HTML its pages render in each state they reach: a menu while it opens and while it closes, a modal open, a table as the browser builds it. A rule is needed when one of its selectors matches an element of those pages, and lost when the trimmed stylesheet no longer holds that selector. Each cell gives the needed selectors lost, out of those the pages need, and the size of the output, minified by Lightning CSS for both. Both tools run with the setup their documentation gives, PurgeCSS with its default extractor, and the Bootstrap case gives both the names of the [Bootstrap](docs/frameworks/bootstrap.md) page, as `keep` and as `safelist`.
 
-| Stack                                                                      | `frisket`                   | PurgeCSS                    |
-| -------------------------------------------------------------------------- | --------------------------- | --------------------------- |
-| Vue's `<Transition>`, by its classes and by its name                       | 0 of 25 lost, 790 bytes     | 13 of 25 lost, 434 bytes    |
-| React Transition Group's `<CSSTransition classNames>`                      | 0 of 5 lost, 279 bytes      | 4 of 5 lost, 37 bytes       |
-| A table written without `<tbody>`                                          | 0 of 4 lost, 156 bytes      | 3 of 4 lost, 31 bytes       |
-| Headless UI's `<Transition enterFrom>` in React                            | 0 of 11 lost, 406 bytes     | 0 of 11 lost, 405 bytes     |
-| Alpine's `x-transition` and `:class`                                       | 0 of 13 lost, 477 bytes     | 0 of 13 lost, 476 bytes     |
-| Livewire's `wire:loading.class` and Blade's `@class`                       | 0 of 6 lost, 194 bytes      | 0 of 6 lost, 193 bytes      |
-| `clsx` with shorthand keys, in React                                       | 0 of 7 lost, 243 bytes      | 0 of 7 lost, 242 bytes      |
-| Bootstrap 5.3.9 and its script, with the `keep` list of the Bootstrap page | 0 of 137 lost, 24,832 bytes | 0 of 137 lost, 31,746 bytes |
-| Bulma 1.0.4 and the script of its documentation                            | 0 of 76 lost, 21,008 bytes  | 0 of 76 lost, 142,871 bytes |
+| Stack                                                                                     | `frisket`                   | PurgeCSS                    |
+| ----------------------------------------------------------------------------------------- | --------------------------- | --------------------------- |
+| Vue's `<Transition>`, by its classes and by its name                                      | 0 of 25 lost, 790 bytes     | 13 of 25 lost, 434 bytes    |
+| Next.js's `<Link>` and `<Image>`, lucide-react, a Radix trigger, and next-themes in React | 0 of 9 lost, 270 bytes      | 7 of 9 lost, 46 bytes       |
+| React Transition Group's `<CSSTransition classNames>`                                     | 0 of 5 lost, 279 bytes      | 4 of 5 lost, 37 bytes       |
+| A table written without `<tbody>`                                                         | 0 of 4 lost, 156 bytes      | 3 of 4 lost, 31 bytes       |
+| Vue Router's `<RouterLink>` and `<RouterView>` in Vue                                     | 0 of 4 lost, 140 bytes      | 2 of 4 lost, 44 bytes       |
+| Headless UI's `<Transition enterFrom>` in React                                           | 0 of 11 lost, 406 bytes     | 0 of 11 lost, 405 bytes     |
+| Alpine's `x-transition` and `:class`                                                      | 0 of 13 lost, 477 bytes     | 0 of 13 lost, 476 bytes     |
+| Livewire's `wire:loading.class` and Blade's `@class`                                      | 0 of 6 lost, 194 bytes      | 0 of 6 lost, 193 bytes      |
+| `clsx` with shorthand keys, in React                                                      | 0 of 7 lost, 243 bytes      | 0 of 7 lost, 242 bytes      |
+| Bootstrap 5.3.9 and its script, with the `keep` list of the Bootstrap page                | 0 of 137 lost, 24,832 bytes | 0 of 137 lost, 31,746 bytes |
+| Bulma 1.0.4 and the script of its documentation                                           | 0 of 76 lost, 21,008 bytes  | 0 of 76 lost, 142,871 bytes |
 
 - **Vue's named transitions.** `<Transition name="fade">` makes Vue add `fade-enter-active`, `fade-leave-to`, and four more while an element enters or leaves, and `v-enter-active` and the rest with no name. No file writes those names, so PurgeCSS drops the rules, and the element appears and vanishes at once. `frisket` reads the name and keeps them. Both keep the classes written in `enter-active-class` and its siblings.
 - **React Transition Group.** `<CSSTransition classNames="alert">` adds `alert-enter`, `alert-enter-active`, `alert-exit`, and `alert-exit-active`; PurgeCSS keeps only `.alert`.
+- **Components.** Next.js's `<Link>` renders an `<a>`, lucide's `<ChevronDown>` an `<svg>`, a Radix trigger a `<button data-state>`, and Vue Router's `<RouterLink>` an `<a aria-current>`, but the project's files show only the components. PurgeCSS drops `a`, `svg`, `img`, `button`, and the rules on their attributes. `frisket` keeps the element and attribute rules of a project's own stylesheets when its files render components, as [How frisket decides](docs/finding-classes.md#components) explains.
 - **A table without `<tbody>`.** The browser adds `<tbody>` around rows written straight in a `<table>`, and `<colgroup>` around a `<col>`, so `tbody tr:nth-child(odd)` stripes them. PurgeCSS finds no `tbody` in the file and drops the rule.
 
 Where neither loses anything, the sizes differ by a byte or two, but for Bootstrap and Bulma: there `frisket` also drops the custom properties, keyframes, and fonts no rule that stays reads, as [`dropUnreferenced`](docs/configuration.md#dropunreferenced) does by default, which PurgeCSS keeps unless its `variables`, `keyframes`, and `fontFace` options are on. Where PurgeCSS is smaller, it is smaller by the rules the pages needed. The Bootstrap case caught us too: it found one name missing from the Bootstrap page's list, `h3`, which the popover's header is; the page now lists it.

@@ -310,10 +310,6 @@ export const frisket = (config?: Config): Plugin => {
         const cwd = process.cwd();
 
         engine.use(scan.usage());
-        // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
-        for (const notice of engine.notices(cwd, new Set([...kept.keys()].map(({ source }) => source)))) {
-          warnOnce(result, notice);
-        }
 
         // Judged with what `Once` wrote and what each listed stylesheet neither writes mentions.
         const writers = new Set([self, ...[...(before?.entries ?? []), ...kept.keys()].map(({ source }) => source)]);
@@ -333,6 +329,10 @@ export const frisket = (config?: Config): Plugin => {
           },
         );
 
+        // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
+        for (const notice of engine.notices(cwd, new Set([...kept.keys()].map(({ source }) => source)))) {
+          warnOnce(result, notice);
+        }
         if (report !== undefined) {
           await writeReportOrFail(
             path.resolve(cwd, report),
@@ -453,10 +453,6 @@ export const frisket = (config?: Config): Plugin => {
            with what each listed stylesheet this run does not write mentions. */
         const writtenHere = new Set([self, ...matched.map(({ match }) => match.source)]);
 
-        // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
-        for (const notice of engine.notices(cwd, new Set([...writtenHere].filter((source) => source !== undefined)))) {
-          warnOnce(result, notice);
-        }
         const {
           outputs,
           selectors,
@@ -480,6 +476,10 @@ export const frisket = (config?: Config): Plugin => {
           },
         );
 
+        // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
+        for (const notice of engine.notices(cwd, new Set([...writtenHere].filter((source) => source !== undefined)))) {
+          warnOnce(result, notice);
+        }
         if (report !== undefined) {
           await writeReportOrFail(path.resolve(cwd, report), written);
         }

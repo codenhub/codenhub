@@ -109,7 +109,6 @@ export async function buildCss(
   const notices: string[] = [];
   const engine = await scanProject(config, options, undefined, (notice) => notices.push(notice));
 
-  notices.push(...engine.notices(options.cwd));
   // The file a source's relative paths start from, when it names one.
   const fromOf = (source: Source): string | undefined => {
     const { replaces } = source.delivery as { replaces?: readonly string[] };
@@ -135,6 +134,9 @@ export async function buildCss(
     },
   );
   const trimmed = outputs.map((each) => each.trimmed);
+
+  // After the emit, which tells what a package's stylesheet lost that a component may render.
+  notices.push(...engine.notices(options.cwd));
 
   options.removed?.push(...[...removed.values()].flat());
 

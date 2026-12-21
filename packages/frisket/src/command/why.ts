@@ -104,6 +104,8 @@ async function explainQuery(
       isStylesheet: stylesheetOf(source) !== undefined,
       kept,
       dropped: [...(selectors.get(source) ?? [])],
+      isKeepingRendered: engine.isKeepingRendered(source),
+      lost: engine.lost(source),
       ...(importers.length > 0 && { importers }),
     });
   }
@@ -114,6 +116,7 @@ async function explainQuery(
     keep: config.keep ?? [],
     languages,
     found: engine.found(),
+    components: engine.components(),
     claimants: (name) => engine.claims.claimants(name).map(nameOf),
     descriptions: (name) =>
       engine.claims.claimants(name).flatMap((source) => {

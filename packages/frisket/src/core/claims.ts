@@ -25,7 +25,8 @@ function isOwnOutput(text: string): boolean {
 
 /**
  * What a project file shows: the classes sources claimed in it, and the elements, ids, and
- * attributes it names, each marked with its role, as `<table`, `#main`, and `[data-state`.
+ * attributes it names, each marked with its role, as `<table`, `#main`, and `[data-state`, with
+ * each component it renders marked as `^Link`.
  */
 export interface Shown {
   readonly classes: ReadonlySet<string>;
@@ -261,6 +262,9 @@ export class Claims {
     // HTML matches attribute names without regard to case: JSX's `readOnly` is the attribute `readonly`.
     for (const attribute of reading.attributes) {
       names.add(`[${attribute.toLowerCase()}`);
+    }
+    for (const component of reading.components) {
+      names.add(`${COMPONENT}${component}`);
     }
     // Split once, as a space never joins two runs: a file holds many short runs of class-role text.
     const tokens = new Set(tokensOf(reading.classText.join(" ")));
@@ -510,6 +514,22 @@ export async function askAsync<T>(source: Source, call: () => T | Promise<T>): P
   } catch (error) {
     throw failureOf(source, error);
   }
+}
+
+/** How a component a file renders is marked among its names, as `^Link`, which no element, id, or attribute is. */
+export const COMPONENT = "^";
+
+/** The components the project's files render, from their names marked as {@link Shown} marks them, in order. */
+export function componentsIn(names: Iterable<string>): string[] {
+  const components: string[] = [];
+
+  for (const name of names) {
+    if (name.startsWith(COMPONENT)) {
+      components.push(name.slice(COMPONENT.length));
+    }
+  }
+
+  return components.toSorted();
 }
 
 /**

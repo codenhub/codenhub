@@ -97,6 +97,10 @@ interface Fixture {
   readonly stylesheet: string;
   // The report the command writes, which pins what the fixture exercises.
   readonly report: Report;
+  // Files the project holds besides `PROJECT`'s, each read as `content` names it.
+  readonly files?: Readonly<Record<string, string>>;
+  // The notices every route gives, each once, besides any other.
+  readonly notices?: readonly string[];
 }
 
 const FIXTURES: readonly Fixture[] = [
@@ -203,11 +207,48 @@ ul li { margin: 0; }
       ],
     ),
   },
+  {
+    name: "a project whose files render components",
+    options: "dropUnreferenced: false",
+    files: {
+      "src/Nav.jsx": `export function Nav() {
+  return (
+    <nav className="card">
+      <Link href="/">Home</Link>
+      <ChevronDown />
+    </nav>
+  );
+}
+`,
+    },
+    stylesheet: `@import "fixture-kit";
+
+a { color: inherit; }
+svg { display: block; }
+.card a { text-decoration: none; }
+.nope a { color: red; }
+[data-theme=dark] .card { color: white; }
+#missing a { color: blue; }
+`,
+    report: reportOf(
+      [
+        dropped("dialog", ["dialog"], "fixture-kit"),
+        dropped(".nope a", [".nope"]),
+        dropped("#missing a", ["#missing"]),
+      ],
+      [],
+    ),
+    notices: [
+      'fixture-kit lost 1 rule that needs elements or attributes no file shows, as dialog, though the project renders components whose markup frisket does not read, as <ChevronDown>, <Link>. If they render it, add it to keep, as "dialog".',
+    ],
+  },
 ];
 
 interface Output {
   readonly css: string;
   readonly report: Report;
+  // The notices the route gives, without its label.
+  readonly notices: readonly string[];
   // The line saying how much of `src/app.css` the trim kept, on a route that prints one.
   readonly kept?: string;
 }
@@ -238,6 +279,7 @@ const ROUTES = {
     return {
       css: await readFile(path.join(project, OUTPUT), "utf8"),
       report: await readReport(project),
+      notices: stderr.map((line) => line.replace(/^frisket: /, "")),
       kept: stdout.find((line) => line.startsWith("src/app.css: kept ")),
     };
   },
@@ -254,16 +296,22 @@ const ROUTES = {
     );
 
     // No route's config bundles, which the browser refuses.
-    const { css, report, sizes } = await browserBuild(
+    const { css, report, sizes, notices } = await browserBuild(
       { ...rest, bundle: undefined, stylesheets: given },
       { files, output: OUTPUT },
     );
     const app = sizes.find(({ source }) => source === "src/app.css");
 
-    return { css, report, kept: app && keptLine({ ...app, file: path.join(project, app.source) }, project) };
+    return {
+      css,
+      report,
+      notices,
+      kept: app && keptLine({ ...app, file: path.join(project, app.source) }, project),
+    };
   },
   async "frisket/vite"(project: string, _: string, config: Config): Promise<Output> {
     const logged: string[] = [];
+    const warned: string[] = [];
     const logger = createLogger("silent");
 
     await viteBuild({
@@ -273,6 +321,9 @@ const ROUTES = {
         ...logger,
         info: (line) => {
           logged.push(line);
+        },
+        warn: (line) => {
+          warned.push(line.replace(/^frisket\/vite: /, ""));
         },
       },
       plugins: [frisketVite(config)],
@@ -286,14 +337,15 @@ const ROUTES = {
     return {
       css: css.join(""),
       report: await readReport(project),
+      notices: warned,
       kept: logged.find((line) => line.startsWith("frisket/vite: src/app.css: kept "))?.slice("frisket/vite: ".length),
     };
   },
   async "frisket/postcss"(project: string, _: string, config: Config): Promise<Output> {
     const from = path.join(project, "src", "app.css");
-    const { css } = await postcss([postcssFrisket(config)]).process(await readFile(from, "utf8"), { from });
+    const { css, messages } = await postcss([postcssFrisket(config)]).process(await readFile(from, "utf8"), { from });
 
-    return { css, report: await readReport(project) };
+    return { css, report: await readReport(project), notices: warningsOf(messages) };
   },
   /* The stylesheet two imports down, which only an inliner after the plugin
      writes in, so the plugin finds its rules and the kit's at the end. */
@@ -306,13 +358,20 @@ const ROUTES = {
       "node_modules/fixture-kit/index.css": ".k-btn{padding:1rem}.k-card{border:1px solid}.k-unused{color:red}",
     });
 
-    const { css } = await postcss([postcssFrisket(config), inliner()]).process(await readFile(from, "utf8"), {
+    const { css, messages } = await postcss([postcssFrisket(config), inliner()]).process(await readFile(from, "utf8"), {
       from,
     });
 
-    return { css, report: await readReport(project) };
+    return { css, report: await readReport(project), notices: warningsOf(messages) };
   },
 };
+
+// The text of each warning PostCSS gives.
+function warningsOf(messages: readonly { type: string; text?: string }[]): string[] {
+  return messages.flatMap((message) =>
+    message.type === "warning" && message.text !== undefined ? [message.text] : [],
+  );
+}
 
 type RouteName = keyof typeof ROUTES;
 
@@ -326,6 +385,9 @@ const MEASURING_ROUTES: readonly RouteName[] = ["frisket/browser", "frisket/vite
    out one declaration to a line, so whitespace does not count, but a rule kept,
    dropped, or moved does. */
 const normalized = (css: string): string => format(parse(css.replace(/^\/\*! frisket \*\/\n/, "")));
+
+// The files the command and `build()` read: `CONTENT`, and each file of the fixture's own.
+const contentOf = (fixture: Fixture): string[] => [...CONTENT, ...Object.keys(fixture.files ?? {})];
 
 let root: string;
 
@@ -368,7 +430,7 @@ describe.each(FIXTURES.map((fixture, index) => ({ ...fixture, index })))("$name"
     await mkdir(folder, { recursive: true });
     await writeFile(
       configFile,
-      `import { kit } from "../kit.mjs";\nexport default { presets: [kit()], stylesheets: ["src/app.css"], content: ${JSON.stringify(CONTENT)}, report: ${JSON.stringify(REPORT)}, ${fixture.options} };\n`,
+      `import { kit } from "../kit.mjs";\nexport default { presets: [kit()], stylesheets: ["src/app.css"], content: ${JSON.stringify(contentOf(fixture))}, report: ${JSON.stringify(REPORT)}, ${fixture.options} };\n`,
     );
 
     const { default: config } = (await import(pathToFileURL(configFile).href)) as { default: Config };
@@ -378,7 +440,7 @@ describe.each(FIXTURES.map((fixture, index) => ({ ...fixture, index })))("$name"
       const project = path.join(folder, route.replaceAll(/\W/g, "_"));
 
       // oxlint-disable-next-line no-await-in-loop -- one route at a time, as above
-      await writeProject(project, { ...PROJECT, "src/app.css": fixture.stylesheet });
+      await writeProject(project, { ...PROJECT, ...fixture.files, "src/app.css": fixture.stylesheet });
       process.chdir(project);
       try {
         // oxlint-disable-next-line no-await-in-loop -- as above
@@ -401,6 +463,14 @@ describe.each(FIXTURES.map((fixture, index) => ({ ...fixture, index })))("$name"
 
   it.each(OTHER_ROUTES)("%s writes the command's report", (route) => {
     expect(outputOf(route).report).toEqual(outputOf("command").report);
+  });
+
+  it.each(Object.keys(ROUTES) as RouteName[])("%s gives each notice the fixture expects, once", (route) => {
+    const { notices } = outputOf(route);
+
+    for (const notice of fixture.notices ?? []) {
+      expect(notices.filter((each) => each === notice)).toEqual([notice]);
+    }
   });
 
   // Measured alike, though the command lays its output out again and Vite rewrites its paths for its cache folder.

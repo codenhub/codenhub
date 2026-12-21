@@ -22,6 +22,8 @@ The passes return a new tree: they drop, replace, or insert nodes, and a node th
 
 `trimFound` judges elements, ids, and attributes on every source's CSS (`cssOf` in `src/core/engine.ts`), leaving classes to the source. It is not exported, so `Source` did not change.
 
+`src/core/components.ts` holds [Design → What a selector needs](design.md#what-a-selector-needs) for components: the engine judges an own stylesheet by `withRendered(found)`, every element and attribute found, once the scan's names hold a component (`^Link`, which `Claims.read` marks from the readers' `components`), and hands a package's stylesheet or source's pass `noticingLost`, which keeps each rule it drops that `withRendered` would keep. `Engine.notices` reads what the last emit of each source kept, so every route asks for notices after its emit.
+
 `Claims` (`src/core/claims.ts`) asks each source's `isClass` once per word and gives a word two sources claim to both. `read` returns a file's `Candidates`, what it shows before any source is asked about a word; `classesOf` claims one run of text, memoized until `forget`, which `Engine.load` and `update` call when the sources change. It skips a file whose first 1,024 bytes start with the head `/*! frisket */`, and a file a source's `isCopy` claims. `checkConfig` (`src/core/validate.ts`) refuses a key `CONFIG_KEYS` does not hold; `CONFIG_KEYS` is typed by `Config`, so the two cannot drift. Its suggestion is the known key within edit distance of a third of the key's length, at least one, compared in any case.
 
 ## Reading files
@@ -85,7 +87,7 @@ Each route is an adapter that reads, scans, and delivers. `buildCss` (`src/core/
 The code is in three layers, each importing only from the layers below it:
 
 1. **Text.** `src/syntax/`, which parses and prints a stylesheet, and the modules beside `src/core/` that read and judge text: `tree.ts`, `check.ts`, `classes.ts`, `readers.ts`, `modules.ts`, `unreferenced.ts`, and `write.ts`. They never import `src/core/`.
-2. **The core.** `src/core/`: the engine, the build, the stylesheets and presets, the claims (`claims.ts`), the `keep` option (`keep.ts`), the configuration's checks (`validate.ts`), `@compose` (`compose.ts`), and variants (`variants.ts`).
+2. **The core.** `src/core/`: the engine, the build, the stylesheets and presets, the claims (`claims.ts`), what components render (`components.ts`), the `keep` option (`keep.ts`), the configuration's checks (`validate.ts`), `@compose` (`compose.ts`), and variants (`variants.ts`).
 3. **The hosts.** Everything else: the command, `build()`, the plugins, and `frisket/browser`, which imports the core and the text layer alone.
 
 `src/layering.test.ts` fails on a run-time import across the layers or from Node.js in the first two; a type-only import names no module at run time, so it may reach a layer above. The command is `src/command.ts`, which dispatches, and `src/command/`: parsing the command line (`args.ts`), finding the configs and the stylesheets the pages link (`configs.ts`), building and writing an output (`build.ts`), `--watch` (`watch.ts`), `check` (`check.ts`), and `why` (`why.ts`). `build()` is in `src/build.ts`, the reading of a project's files from disk in `src/project.ts`, and writing an output file in `src/output.ts`.
