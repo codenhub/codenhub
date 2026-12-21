@@ -46,6 +46,40 @@ export function kit() {
     compose: (name) => RULES[name],
   };
 }
+
+const SPACE = { 2: ".5rem", 4: "1rem" };
+/* A preset of the kind 0.8 writes: rules under variants, stacked or not, with
+   arbitrary values and a theme, and a stylesheet it ships, trimmed to the
+   classes found. No delivery, so its CSS goes with the first stylesheet. */
+export function ui() {
+  return {
+    name: "fixture-ui",
+    layers: ["theme", "components", "utilities"],
+    variants: { md: "@media (width>=48rem){$s{$b}}", hover: "$s:hover{$b}", dark: ".dark $s{$b}" },
+    theme: { "--ui-brand": "#0af", "--ui-gap": "1rem", "--ui-unused": "0" },
+    classes: ["ui-card", "ui-unused", "ui-row"],
+    rules: [
+      { name: "flex", css: "display:flex", layer: "utilities" },
+      { name: "text-brand", css: "color:var(--ui-brand)", layer: "utilities" },
+      {
+        root: "p",
+        arbitrary: true,
+        layer: "utilities",
+        write: (value) => {
+          const size = value?.kind === "arbitrary" ? value.text : SPACE[value?.text ?? ""];
+          return size && "padding:" + size;
+        },
+      },
+      { root: "gap", layer: "utilities", write: (value) => (value?.text === "ui" ? "gap:var(--ui-gap)" : undefined) },
+    ],
+    stylesheets: () => [
+      {
+        css: "@layer components{.ui-card{border:1px solid}.ui-unused{color:red}menu{margin:0}}@layer utilities{.ui-row{display:flex}}",
+        keys: { utilities: [0] },
+      },
+    ],
+  };
+}
 `;
 
 // Named in `content`, so the command and `build()` read what the plugins' walk of the project reads.
@@ -93,15 +127,23 @@ interface Fixture {
   readonly name: string;
   // The configuration's keys besides `presets`, `stylesheets`, `content`, and `report`, as JavaScript.
   readonly options: string;
-  // `src/app.css`, listed in `stylesheets`, which come after the kit in `presets`.
+  // `presets`, as JavaScript calling the kit module's exports; `kit()` when left out.
+  readonly presets?: string;
+  // `stylesheets`, `src/app.css` first; `src/app.css` alone when left out.
+  readonly stylesheets?: readonly string[];
+  // `src/app.css`, listed in `stylesheets`, which come after the presets.
   readonly stylesheet: string;
   // The report the command writes, which pins what the fixture exercises.
   readonly report: Report;
-  // Files the project holds besides `PROJECT`'s, each read as `content` names it.
+  // Files the project holds besides `PROJECT`'s, each but a stylesheet read as `content` names it.
   readonly files?: Readonly<Record<string, string>>;
   // The notices every route gives, each once, besides any other.
   readonly notices?: readonly string[];
+  // What a route writes unlike the command, a known defect each check of which is expected to fail until it is fixed.
+  readonly diverges?: Readonly<Partial<Record<RouteName, readonly Check[]>>>;
 }
+
+type Check = "css" | "report" | "notices" | "kept";
 
 const FIXTURES: readonly Fixture[] = [
   {
@@ -241,6 +283,221 @@ svg { display: block; }
     notices: [
       'fixture-kit lost 1 rule that needs elements or attributes no file shows, as dialog, though the project renders components whose markup frisket does not read, as <ChevronDown>, <Link>. If they render it, add it to keep, as "dialog".',
     ],
+  },
+  {
+    name: "a preset's rules under stacked variants and arbitrary values, with no delivery",
+    options: "dropUnreferenced: false",
+    presets: "ui()",
+    files: {
+      "src/Ui.jsx": `export function Ui() {
+  return (
+    <Menu>
+      <div className="flex md:hover:flex hover:md:p-2 p-[3px] md:p-[1.5rem] md:p-4 dark:text-brand ui-card cta" />
+    </Menu>
+  );
+}
+`,
+    },
+    // A preset class reading a theme value, composed under a variant and not; the second rule composes for no page.
+    stylesheet: `.cta { @compose md:text-brand gap-ui; }
+.cta-ghost { @compose text-brand; }
+.cta:hover { opacity: .9; }
+`,
+    report: reportOf(
+      [
+        dropped("menu", ["menu"], "fixture-ui"),
+        dropped(".cta-ghost", [".cta-ghost"]),
+        dropped(String.raw`.md\:cta`, [String.raw`.md\:cta`]),
+        dropped(String.raw`.md\:cta`, [String.raw`.md\:cta`]),
+        dropped(String.raw`.md\:cta:hover`, [String.raw`.md\:cta`]),
+        dropped(String.raw`.md\:cta-ghost`, [String.raw`.md\:cta-ghost`]),
+        dropped(String.raw`.hover\:cta:hover`, [String.raw`.hover\:cta`]),
+        dropped(String.raw`.hover\:cta:hover`, [String.raw`.hover\:cta`]),
+        dropped(String.raw`.hover\:cta:hover:hover`, [String.raw`.hover\:cta`]),
+        dropped(String.raw`.hover\:cta-ghost:hover`, [String.raw`.hover\:cta-ghost`]),
+        dropped(String.raw`.dark .dark\:cta`, [".dark", String.raw`.dark\:cta`]),
+        dropped(String.raw`.dark .dark\:cta`, [".dark", String.raw`.dark\:cta`]),
+        dropped(String.raw`.dark .dark\:cta:hover`, [".dark", String.raw`.dark\:cta`]),
+        dropped(String.raw`.dark .dark\:cta-ghost`, [".dark", String.raw`.dark\:cta-ghost`]),
+      ],
+      [],
+    ),
+    notices: [
+      'fixture-ui lost 1 rule that needs elements or attributes no file shows, as menu, though the project renders components whose markup frisket does not read, as <Menu>. If they render it, add it to keep, as "menu".',
+    ],
+  },
+  {
+    name: "a preset without a delivery beside an import of another preset",
+    options: "dropUnreferenced: false",
+    presets: "kit(), ui()",
+    files: { "src/Ui.jsx": `export const Ui = () => <div className="flex cta" />;\n` },
+    stylesheet: `@import "fixture-kit";
+
+.cta { @compose text-brand; }
+`,
+    report: reportOf(
+      [
+        dropped("dialog", ["dialog"], "fixture-kit"),
+        dropped("menu", ["menu"], "fixture-ui"),
+        dropped(String.raw`.md\:cta`, [String.raw`.md\:cta`]),
+        dropped(String.raw`.hover\:cta:hover`, [String.raw`.hover\:cta`]),
+        dropped(String.raw`.dark .dark\:cta`, [".dark", String.raw`.dark\:cta`]),
+      ],
+      [],
+    ),
+    /* The command writes a preset without a delivery in the configuration's order, before the
+       stylesheet that imports the kit, so its layers come first; the plugins write it at the top
+       of that stylesheet after its statements, the kit's import among them, so the kit's layer
+       comes first and the two cascade differently. Vite's inliner then moves the preset's
+       `@layer` statement above the kit, so only the text order differs there. */
+    diverges: {
+      "frisket/vite": ["css"],
+      "frisket/postcss": ["css"],
+      "frisket/postcss after an import inliner": ["css"],
+    },
+  },
+  {
+    name: "nested rules under conditions, and an import of a listed stylesheet with layer() and media",
+    options: "dropUnreferenced: false",
+    stylesheets: ["src/app.css", "src/base.css"],
+    files: {
+      "src/base.css": `.layout { margin: 0; }
+.unused-base { margin: 1px; }
+.card {
+  & .lead { color: gray; }
+  & .ghost { color: red; }
+}
+`,
+    },
+    stylesheet: `@layer base, components;
+@import "fixture-kit";
+@import "./base.css" layer(base) (width >= 40rem);
+
+.panel {
+  padding: 1rem;
+  & .lead { margin: 0; }
+  & .gone { margin: 1px; }
+  @media (width >= 48rem) {
+    &.card-raised { padding: 2rem; }
+    &.nope { padding: 3rem; }
+  }
+  @supports (display: grid) {
+    .drawer & { display: grid; }
+    .absent & { display: grid; }
+  }
+  @layer components {
+    &:has(.lead) { color: navy; }
+    &:has(.missing) { color: red; }
+  }
+}
+@layer components {
+  @media (width >= 48rem) {
+    @supports (gap: 1rem) {
+      .layout { gap: 1rem; }
+      .gone { gap: 0; }
+    }
+  }
+}
+@container (width > 10rem) {
+  .tag { font-size: 1rem; }
+  .gone { font-size: 2rem; }
+}
+@media print {
+  .gone { display: none; }
+}
+`,
+    report: reportOf(
+      [
+        dropped("dialog", ["dialog"], "fixture-kit"),
+        dropped(":is(.panel) .gone", [".gone"]),
+        dropped(":is(.panel).nope", [".nope"]),
+        dropped(".absent :is(.panel)", [".absent"]),
+        dropped(":is(.panel):has(.missing)", [".missing"]),
+        dropped(".gone", [".gone"]),
+        dropped(".gone", [".gone"]),
+        dropped(".gone", [".gone"]),
+        dropped(".unused-base", [".unused-base"], "src/base.css"),
+        dropped(":is(.card) .ghost", [".ghost"], "src/base.css"),
+      ],
+      [],
+    ),
+  },
+  {
+    name: "dropUnreferenced through chains of references",
+    options: "dropUnreferenced: true",
+    stylesheet: `@import "fixture-kit";
+
+:root {
+  --space: 4px;
+  --gap: calc(var(--space) * 2);
+  --orphan-base: 1px;
+  --orphan: calc(var(--orphan-base) * 2);
+  --spin-time: 1s;
+  --fade-time: 2s;
+  --brand-font: "Brand Sans";
+}
+@media (width >= 48rem) {
+  :root { --space: 8px; --orphan-base: 2px; }
+}
+@keyframes spin { from { rotate: 0deg; } to { rotate: var(--turn); } }
+@keyframes fade { to { opacity: var(--fade-to); } }
+:root { --turn: 1turn; --fade-to: 0; }
+@font-face { font-family: "Brand Sans"; src: local("Arial"); }
+@font-face { font-family: "Ghost Font"; src: local("Arial"); }
+.layout { gap: var(--gap); animation: spin var(--spin-time); }
+.lead { font-family: var(--brand-font), sans-serif; }
+.unused { padding: var(--orphan); animation: fade var(--fade-time); font-family: "Ghost Font"; }
+`,
+    report: reportOf(
+      [dropped("dialog", ["dialog"], "fixture-kit"), dropped(".unused", [".unused"])],
+      [
+        { kind: "property", name: "--kit-unused" },
+        { kind: "property", name: "--orphan-base" },
+        { kind: "property", name: "--orphan" },
+        { kind: "property", name: "--fade-time" },
+        { kind: "property", name: "--fade-to" },
+        { kind: "keyframes", name: "fade" },
+        { kind: "font-face", name: "Ghost Font" },
+      ],
+    ),
+  },
+  {
+    name: "escaped class names",
+    options: `dropUnreferenced: false, keep: [".w-\\\\[2rem\\\\]"]`,
+    files: {
+      "src/Escaped.jsx": `export const Escaped = () => (
+  <p className="2xl:p-4 [mask-type:luminance] text-[#0af] w-[calc(100%-1rem)] a.b café group-[.is-open]:block !mt-0 10%">x</p>
+);
+`,
+    },
+    stylesheet: String.raw`@import "fixture-kit";
+
+.\32 xl\:p-4 { padding: 1rem; }
+.\33 xl\:p-4 { padding: 2rem; }
+.\[mask-type\:luminance\] { mask-type: luminance; }
+.text-\[\#0af\] { color: #0af; }
+.text-\[\#f00\] { color: #f00; }
+.w-\[calc\(100\%-1rem\)\] { width: calc(100% - 1rem); }
+.a\.b { color: teal; }
+.caf\e9 { color: brown; }
+.caf\e9-2 { color: tan; }
+.group-\[\.is-open\]\:block { display: block; }
+.\!mt-0 { margin-top: 0 !important; }
+.\31 0\% { width: 10%; }
+.\32 0\% { width: 20%; }
+.w-\[2rem\] { width: 2rem; }
+.tag { @compose a\.b; }
+`,
+    report: reportOf(
+      [
+        dropped("dialog", ["dialog"], "fixture-kit"),
+        dropped(String.raw`.\33 xl\:p-4`, [String.raw`.\33 xl\:p-4`]),
+        dropped(String.raw`.text-\[\#f00\]`, [String.raw`.text-\[\#f00\]`]),
+        dropped(String.raw`.caf\e9-2`, [".café-2"]),
+        dropped(String.raw`.\32 0\%`, [String.raw`.\32 0\%`]),
+      ],
+      [],
+    ),
   },
 ];
 
@@ -393,8 +650,11 @@ const MEASURING_ROUTES: readonly RouteName[] = ["frisket/browser", "frisket/vite
    dropped, or moved does. */
 const normalized = (css: string): string => format(parse(css.replace(/^\/\*! frisket \*\/\n/, "")));
 
-// The files the command and `build()` read: `CONTENT`, and each file of the fixture's own.
-const contentOf = (fixture: Fixture): string[] => [...CONTENT, ...Object.keys(fixture.files ?? {})];
+// The files the command and `build()` read: `CONTENT`, and each file of the fixture's own but its stylesheets.
+const contentOf = (fixture: Fixture): string[] => [
+  ...CONTENT,
+  ...Object.keys(fixture.files ?? {}).filter((file) => !file.endsWith(".css")),
+];
 
 let root: string;
 
@@ -437,7 +697,7 @@ describe.each(FIXTURES.map((fixture, index) => ({ ...fixture, index })))("$name"
     await mkdir(folder, { recursive: true });
     await writeFile(
       configFile,
-      `import { kit } from "../kit.mjs";\nexport default { presets: [kit()], stylesheets: ["src/app.css"], content: ${JSON.stringify(contentOf(fixture))}, report: ${JSON.stringify(REPORT)}, ${fixture.options} };\n`,
+      `import { kit, ui } from "../kit.mjs";\nexport default { presets: [${fixture.presets ?? "kit()"}], stylesheets: ${JSON.stringify(fixture.stylesheets ?? ["src/app.css"])}, content: ${JSON.stringify(contentOf(fixture))}, report: ${JSON.stringify(REPORT)}, ${fixture.options} };\n`,
     );
 
     const { default: config } = (await import(pathToFileURL(configFile).href)) as { default: Config };
@@ -464,25 +724,34 @@ describe.each(FIXTURES.map((fixture, index) => ({ ...fixture, index })))("$name"
     expect(outputOf("command").report).toEqual(fixture.report);
   });
 
-  it.each(OTHER_ROUTES)("%s writes the command's CSS", (route) => {
-    expect(normalized(outputOf(route).css)).toBe(normalized(outputOf("command").css));
-  });
+  // A check the fixture records as diverging is expected to fail, so fixing the defect fails it until the record goes.
+  const fails = (route: RouteName, check: Check) => ({ fails: fixture.diverges?.[route]?.includes(check) === true });
 
-  it.each(OTHER_ROUTES)("%s writes the command's report", (route) => {
-    expect(outputOf(route).report).toEqual(outputOf("command").report);
-  });
+  for (const route of OTHER_ROUTES) {
+    it(`${route} writes the command's CSS`, fails(route, "css"), () => {
+      expect(normalized(outputOf(route).css)).toBe(normalized(outputOf("command").css));
+    });
 
-  it.each(Object.keys(ROUTES) as RouteName[])("%s gives each notice the fixture expects, once", (route) => {
-    const { notices } = outputOf(route);
+    it(`${route} writes the command's report`, fails(route, "report"), () => {
+      expect(outputOf(route).report).toEqual(outputOf("command").report);
+    });
+  }
 
-    for (const notice of fixture.notices ?? []) {
-      expect(notices.filter((each) => each === notice)).toEqual([notice]);
-    }
-  });
+  for (const route of Object.keys(ROUTES) as RouteName[]) {
+    it(`${route} gives each notice the fixture expects, once`, fails(route, "notices"), () => {
+      const { notices } = outputOf(route);
+
+      for (const notice of fixture.notices ?? []) {
+        expect(notices.filter((each) => each === notice)).toEqual([notice]);
+      }
+    });
+  }
 
   // Measured alike, though the command lays its output out again and Vite rewrites its paths for its cache folder.
-  it.each(MEASURING_ROUTES)("%s says it kept what the command says", (route) => {
-    expect(outputOf("command").kept).toMatch(/^src\/app\.css: kept \d+ of \d+ bytes, \d+% trimmed$/);
-    expect(outputOf(route).kept).toBe(outputOf("command").kept);
-  });
+  for (const route of MEASURING_ROUTES) {
+    it(`${route} says it kept what the command says`, fails(route, "kept"), () => {
+      expect(outputOf("command").kept).toMatch(/^src\/app\.css: kept \d+ of \d+ bytes, \d+% trimmed$/);
+      expect(outputOf(route).kept).toBe(outputOf("command").kept);
+    });
+  }
 });

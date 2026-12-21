@@ -30,7 +30,7 @@ export function inliner(plugins: AcceptedPlugin[] = [], { skipDuplicates = true 
           const target = request.startsWith(".")
             ? path.resolve(path.dirname(file), request)
             : path.join(process.cwd(), "node_modules", request, "index.css");
-          const under = condition === "" ? conditions : [...conditions, condition];
+          const under = condition === "" ? conditions : [...conditions, ...blocksOf(condition)];
 
           if (nodes.length > 0) {
             statements.push({ nodes, conditions, source: styles.source });
@@ -66,4 +66,15 @@ export function inliner(plugins: AcceptedPlugin[] = [], { skipDuplicates = true 
       }
     },
   };
+}
+
+// An import's conditions as the blocks postcss-import writes, outermost first: its media query around its layer.
+function blocksOf(condition: string): string[] {
+  const [, layer, media = ""] = /^(layer\([^)]*\))\s*(.*)$/s.exec(condition) ?? [];
+
+  if (layer === undefined) {
+    return [condition];
+  }
+
+  return media === "" ? [layer] : [media, layer];
 }
