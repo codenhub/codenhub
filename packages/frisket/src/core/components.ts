@@ -6,7 +6,7 @@
    rule says so in a notice
    (packages/frisket/docs/internal/design.md#what-a-selector-needs). */
 
-import { type ClassSet, type Found, missingFinder, type OnDrop } from "../tree.ts";
+import { type ClassSet, type Found, missingFinder, type OnDrop } from "../trim.ts";
 import type { Paths } from "./paths.ts";
 import { packageOf } from "./place.ts";
 import { type Source, stylesheetOf } from "./stylesheet.ts";

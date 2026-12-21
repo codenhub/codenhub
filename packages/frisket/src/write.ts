@@ -1,4 +1,4 @@
-import { classSelector, isBlock, type Node, parse, serialize, splitTop } from "./tree.ts";
+import { classSelector, isBlock, type Node, parse, serialize, splitTop } from "./trim.ts";
 
 /** A rule to write into a layer, and the sort key that places it among the layer's own rules. */
 export interface KeyedRule {

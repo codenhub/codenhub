@@ -13,7 +13,7 @@
    every other `@import` the output keeps that names a file is written in its
    place the same way, the file whole. */
 
-import { isBlock, MAX_DEPTH, type Node, parseFile, serialize } from "../tree.ts";
+import { isBlock, MAX_DEPTH, type Node, parseFile, serialize } from "../trim.ts";
 import { blocksOf } from "./conditions.ts";
 import type { Host } from "./engine.ts";
 import { layerOrder, type Scope, TOP, within } from "./layers.ts";

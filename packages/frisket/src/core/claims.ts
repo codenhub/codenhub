@@ -1,7 +1,7 @@
 import { findTokenClasses, tokensOf } from "../classes.ts";
 import { addReads, camelCaseOf, isModuleFile, type ModuleReads, readImports } from "../modules.ts";
 import { type LanguageTable, languagesOf, readWith } from "../readers.ts";
-import { type Found, type Inside, NestingError } from "../tree.ts";
+import { type Found, type Inside, NestingError } from "../trim.ts";
 import { MentionIndex, type Mentioned, Mentions } from "../unreferenced.ts";
 import { addBuilt, type Built } from "./built.ts";
 import type { Paths } from "./paths.ts";

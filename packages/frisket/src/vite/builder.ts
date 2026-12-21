@@ -10,7 +10,7 @@ import { fileOf } from "../rebase.ts";
 import { type DroppedSelector, writeReport } from "../report.ts";
 import type { Kept } from "../savings.ts";
 import { type Source, stylesheetOf } from "../source.ts";
-import type { Mapping } from "../tree.ts";
+import type { Mapping } from "../trim.ts";
 import type { Dropped } from "../unreferenced.ts";
 import { LABEL } from "./errors.ts";
 import type { GuardEntry } from "./guard-client.ts";

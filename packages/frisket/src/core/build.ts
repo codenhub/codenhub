@@ -7,7 +7,7 @@ import type { RemovedSelector } from "../check.ts";
 import { languagesOf } from "../readers.ts";
 import type { Kept } from "../savings.ts";
 import type { Mapping } from "../syntax/index.ts";
-import { format, parse } from "../tree.ts";
+import { format, parse } from "../trim.ts";
 import { kindsOf, mentionsIn } from "../unreferenced.ts";
 import { type Candidates, type Claims, HEAD, NO_CANDIDATES, type Shown, type Usage } from "./claims.ts";
 import { Engine, type Host } from "./engine.ts";

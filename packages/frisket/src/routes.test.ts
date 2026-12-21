@@ -16,7 +16,7 @@ import { frisket as postcssFrisket } from "./postcss/plugin.ts";
 import { inliner } from "./postcss/test-utils.ts";
 import { keptLine } from "./savings.ts";
 import type { Config } from "./source.ts";
-import { format, parse } from "./tree.ts";
+import { format, parse } from "./trim.ts";
 import frisketVite from "./vite.ts";
 
 /* Every route that trims runs the same fixture project, each in a copy of its

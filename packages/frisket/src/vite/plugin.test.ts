@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { frisket as postcssFrisket } from "../postcss/plugin.ts";
 import { type Config, cssFile, type Source, stylesheetOf } from "../source.ts";
-import { parse, purge, serialize } from "../tree.ts";
+import { parse, purge, serialize } from "../trim.ts";
 import frisket from "../vite.ts";
 
 // Walked as before, and counted, so a test can tell how often the project was walked.

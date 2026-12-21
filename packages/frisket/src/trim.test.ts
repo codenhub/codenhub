@@ -14,7 +14,7 @@ import {
   purgeWithin,
   serialize,
   trimFound,
-} from "./tree.ts";
+} from "./trim.ts";
 
 const purged = (css: string, ...used: string[]) => serialize(purge(parse(css), new Set(used)));
 

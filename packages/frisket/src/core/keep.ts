@@ -2,7 +2,7 @@
    an id, an attribute, or a custom property name, with braces expanded, or a
    regular expression. */
 
-import { type Inside, unescapeIdent } from "../tree.ts";
+import { type Inside, unescapeIdent } from "../trim.ts";
 import type { Shown } from "./claims.ts";
 
 /* One `keep` entry each: an element, a class, an id, or an attribute name, as

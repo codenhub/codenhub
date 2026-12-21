@@ -6,7 +6,7 @@ import { assertNodeVersion } from "../node.ts";
 import { walkOf, reportOf, fromDisk } from "../project.ts";
 import { languagesOf } from "../readers.ts";
 import { type CheckedConfig, type Source, stylesheetOf } from "../source.ts";
-import { eachSelector, parse } from "../tree.ts";
+import { eachSelector, parse } from "../trim.ts";
 import {
   answer,
   type FileShown,

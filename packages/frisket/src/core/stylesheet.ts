@@ -11,7 +11,7 @@ import {
   purgeWithin,
   serialize,
   unclosedBlockLines,
-} from "../tree.ts";
+} from "../trim.ts";
 import type { UnreferencedKind } from "../unreferenced.ts";
 import { type Expanded, expandParts, hasCompose, rulesNaming } from "./compose.ts";
 import { type Paths, slashed } from "./paths.ts";

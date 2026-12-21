@@ -24,7 +24,7 @@ import {
   type SelectorName,
   SET_BY_BROWSER,
   unescapeIdent,
-} from "./tree.ts";
+} from "./trim.ts";
 
 /** What `frisket why` asks about: one name, or a whole selector. */
 export type Query =

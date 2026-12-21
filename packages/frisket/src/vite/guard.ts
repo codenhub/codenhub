@@ -3,7 +3,7 @@
    page reports, once per server. */
 
 import { forMatching, type RemovedSelector } from "../check.ts";
-import { unescapeIdent } from "../tree.ts";
+import { unescapeIdent } from "../trim.ts";
 import { type GuardEntry, type GuardReport, runGuard } from "./guard-client.ts";
 
 /** The module the guard is served as. */

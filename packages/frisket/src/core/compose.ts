@@ -12,7 +12,7 @@ import {
   serialize,
   splitTop,
   unescapeIdent,
-} from "../tree.ts";
+} from "../trim.ts";
 import { writeCandidate, writeComposedUnder } from "../write.ts";
 /* `@compose` in a project's stylesheet: a rule whose selector is one class
    takes the rules of the classes it names, which the sources give through

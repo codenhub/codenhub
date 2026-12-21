@@ -12,7 +12,7 @@ The entry points are the root (configuration, `css()`, `build()`), `frisket/pres
 
 ## The stylesheet as a tree
 
-`src/syntax/` reads a stylesheet into a lossless tree: `tokens.ts` tokenizes it as CSS Syntax Level 3 does, `tree.ts` builds comments, statements, declarations, rules, and grouping and other at-rules from the tokens, each node with its span in the text, and `selectors.ts` reads a rule's prelude once into a list of complex selectors, compounds, and simple selectors, cached per rule. A nested rule is a child node of its parent, read once. What the tree does not know, as a stray `}` or an unclosed block, stays in the text of the node beside it, so printing the tree unchanged gives the bytes read; `tree.corpus.test.ts` holds this, and the shape against PostCSS's, on every stylesheet of the corpus. `src/tree.ts` judges the tree and keeps the names the rest of the package imports.
+`src/syntax/` reads a stylesheet into a lossless tree: `tokens.ts` tokenizes it as CSS Syntax Level 3 does, `tree.ts` builds comments, statements, declarations, rules, and grouping and other at-rules from the tokens, each node with its span in the text, and `selectors.ts` reads a rule's prelude once into a list of complex selectors, compounds, and simple selectors, cached per rule. A nested rule is a child node of its parent, read once. What the tree does not know, as a stray `}` or an unclosed block, stays in the text of the node beside it, so printing the tree unchanged gives the bytes read; `trim.corpus.test.ts` holds this, and the shape against PostCSS's, on every stylesheet of the corpus. `src/trim.ts` judges the tree and keeps the names the rest of the package imports.
 
 The passes return a new tree: they drop, replace, or insert nodes, and a node they change records the pieces of its source it still holds. `print` (`src/syntax/print.ts`) is the one writer: `serialize` writes minified CSS as Lightning CSS writes it, `format` the readable layout the command writes with `--no-minify`, and `print` the text with a `Mapping` from each offset of the output back to the source, which a plugin delivering `css(file)` turns into a source map. Expansion, both selector trims, rebasing, and `dropUnreferenced` all work on the tree, so the mapping holds through each of them without adding fields to the public tree. `classSelector` escapes a class as Lightning CSS does; `@codenhub/styles` holds the round trip on every stylesheet it ships (`tests/integration/purge.test.ts`), and the output keeps the author's nesting.
 
@@ -81,7 +81,7 @@ Each route is an adapter that reads, scans, and delivers. `buildCss` (`src/core/
 
 - **One failure policy.** The first target that fails fails the emit, naming its source, and nothing is returned to write, so no route writes part of a pass. [Design](design.md) names no other, and the command already stopped at the first failure; the Vite plugin, which wrote the copies that succeeded beside one that failed, now writes none of that pass.
 - **A plain stylesheet is its own kind of input.** `CssFile` (`src/core/stylesheet.ts`) implements `Source`, so the checked configuration's `sources`, the presets then the stylesheets, stays one list for every route, and `stylesheetOf` tells it from a preset by its class. `css()` returns it typed as the public `Stylesheet`, which shows only its `name`. It reads its file through the `readText` it is given, so `frisket/browser`'s `css()` makes one from text.
-- **One home per helper.** The stylesheet endings and glob characters are in `src/core/files.ts`, `realPathOf` in `src/host.ts`, and the elements a browser sets in `src/tree.ts`.
+- **One home per helper.** The stylesheet endings and glob characters are in `src/core/files.ts`, `realPathOf` in `src/host.ts`, and the elements a browser sets in `src/trim.ts`.
 
 ## The core and the browser
 
@@ -89,7 +89,7 @@ Each route is an adapter that reads, scans, and delivers. `buildCss` (`src/core/
 
 The code is in three layers, each importing only from the layers below it:
 
-1. **Text.** `src/syntax/`, which parses and prints a stylesheet, and the modules beside `src/core/` that read and judge text: `tree.ts`, `check.ts`, `classes.ts`, `readers.ts`, `modules.ts`, `unreferenced.ts`, and `write.ts`. They never import `src/core/`.
+1. **Text.** `src/syntax/`, which parses and prints a stylesheet, and the modules beside `src/core/` that read and judge text: `trim.ts`, `check.ts`, `classes.ts`, `readers.ts`, `modules.ts`, `unreferenced.ts`, and `write.ts`. They never import `src/core/`.
 2. **The core.** `src/core/`: the engine, the build, the stylesheets and presets, the claims (`claims.ts`), what components render (`components.ts`), the `keep` option (`keep.ts`), the configuration's checks (`validate.ts`), `@compose` (`compose.ts`), and variants (`variants.ts`).
 3. **The hosts.** Everything else: the command, `build()`, the plugins, and `frisket/browser`, which imports the core and the text layer alone.
 

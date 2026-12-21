@@ -18,7 +18,7 @@ import {
   print,
   serialize,
   trimFound,
-} from "../tree.ts";
+} from "../trim.ts";
 import { type Dropped, dropUnreferencedIn, type UnreferencedKind } from "../unreferenced.ts";
 import { builtNotices } from "./built.ts";
 import { ask, askAsync, Claims, componentsIn, foundIn, type Shown, type Usage } from "./claims.ts";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parse, serialize } from "./tree.ts";
+import { parse, serialize } from "./trim.ts";
 import { insertByKey, writeCandidate, writeRule } from "./write.ts";
 
 describe("writeRule", () => {

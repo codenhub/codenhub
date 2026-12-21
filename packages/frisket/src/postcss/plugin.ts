@@ -32,7 +32,7 @@ import { globBase, ProjectScan, projectStylesheets, type Walked } from "../plugi
 import { fileOf, NODE_PATHS } from "../rebase.ts";
 import { type DroppedSelector, type Report, writeReport } from "../report.ts";
 import { assertReadable, type Config, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
-import type { Mapping } from "../tree.ts";
+import type { Mapping } from "../trim.ts";
 import { type Dropped, mentionsIn } from "../unreferenced.ts";
 import { resolveImport, withoutPrefix } from "./resolve.ts";
 

@@ -31,7 +31,7 @@ import { type ReadOf, readEach, Reads } from "../core/reads.ts";
 import { addReads } from "../modules.ts";
 import { cssFile as css, type Source, unmatchedMessage } from "../source.ts";
 import { stampOfAsync } from "../stamp.ts";
-import type { Inside } from "../tree.ts";
+import type { Inside } from "../trim.ts";
 import { cannotRead, pluginError } from "./errors.ts";
 
 export interface ScanOptions {

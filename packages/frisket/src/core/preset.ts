@@ -1,7 +1,7 @@
 /* The generator engine: a preset, a package's classes as rules, compiled to
    the source every route reads (docs/internal/design.md, "Presets"). It reads
    no file, so `frisket/browser` takes presets too. */
-import { classSelector, isBlock, type Node, parse, purge, serialize } from "../tree.ts";
+import { classSelector, isBlock, type Node, parse, purge, serialize } from "../trim.ts";
 import { insertByKey, wrapEach, writeClass } from "../write.ts";
 import type { Delivery, Source } from "./stylesheet.ts";
 import { MAX_VARIANTS } from "./variants.ts";

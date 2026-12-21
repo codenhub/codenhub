@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
    core, and nothing here imports a host module. A type-only import names no
    module at run time, so it may reach anywhere. */
 const SRC = path.dirname(fileURLToPath(import.meta.url));
-const TEXT = ["tree.ts", "check.ts", "classes.ts", "readers.ts", "modules.ts", "unreferenced.ts", "write.ts"];
+const TEXT = ["trim.ts", "check.ts", "classes.ts", "readers.ts", "modules.ts", "unreferenced.ts", "write.ts"];
 
 function sourcesIn(folder: string): string[] {
   return readdirSync(path.join(SRC, folder), { recursive: true, encoding: "utf8" })
