@@ -63,7 +63,7 @@ import {
 import { stampOf } from "./stamp.ts";
 import { eachSelector, parse } from "./tree.ts";
 import { kindsOf } from "./unreferenced.ts";
-import { folderOf, isSame, watch } from "./watch.ts";
+import { folderOf, isSame, type Watch, watch } from "./watch.ts";
 import { explain, type FileShown, parseQuery, type Query, showsUnclaimed, type SourceOutcome } from "./why.ts";
 
 export interface CliIo {
@@ -328,21 +328,36 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
       ),
     );
   };
-  const watches = watched.map((_, index) =>
-    watch({
-      // Unless scan is false, the build reads the project, so the watcher does too.
-      folders: [
-        ...(watched[index]!.scan === false ? [] : [io.cwd]),
-        ...includes[index]!.map((entry) => folderOf(entry, io.cwd)),
-      ],
-      // Watched once, so a change asks for a restart once.
-      configFile: index === 0 ? configFile : undefined,
-      signal: io.signal ?? new AbortController().signal,
-      // oxlint-disable-next-line promise/prefer-await-to-then -- a chain, so the watches build one at a time
-      rebuild: (changed) => (building = building.then(() => buildAgainAndTell(builtBy(index), changed))),
-      configChanged: () => io.stderr(`${BIN}: ${label!} changed; restart the command to use it.`),
-    }),
-  );
+  const watches: Watch[] = [];
+  // Every watch, so that one that stops, or cannot start, leaves no other holding the process open.
+  const closeAll = (): void => {
+    for (const watching of watches) {
+      watching.close();
+    }
+  };
+
+  try {
+    for (const index of watched.keys()) {
+      watches.push(
+        watch({
+          // Unless scan is false, the build reads the project, so the watcher does too.
+          folders: [
+            ...(watched[index]!.scan === false ? [] : [io.cwd]),
+            ...includes[index]!.map((entry) => folderOf(entry, io.cwd)),
+          ],
+          // Watched once, so a change asks for a restart once.
+          configFile: index === 0 ? configFile : undefined,
+          signal: io.signal ?? new AbortController().signal,
+          // oxlint-disable-next-line promise/prefer-await-to-then -- a chain, so the watches build one at a time
+          rebuild: (changed) => (building = building.then(() => buildAgainAndTell(builtBy(index), changed))),
+          configChanged: () => io.stderr(`${BIN}: ${label!} changed; restart the command to use it.`),
+        }),
+      );
+    }
+  } catch (error) {
+    closeAll();
+    throw error;
+  }
 
   try {
     const first = await entriesOf(configs, options, io);
@@ -356,9 +371,7 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
     }
     bundled = await buildAndTell(options, first, io, readsOf);
   } catch (error) {
-    for (const watching of watches) {
-      watching.close();
-    }
+    closeAll();
     throw error;
   }
 
@@ -377,20 +390,24 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
   );
 
   io.stdout("watching for changes; press Ctrl+C to stop.");
-  await Promise.all(
-    watches.map((watching, index) =>
-      watching.run({
-        read: () => readBy(index).map((file) => path.dirname(file)),
-        written,
-        copiedTo,
-        // A file the content names is read though the walk leaves it out. The glob matcher of `!` entries tells it.
-        isSkipped:
-          watched[index]!.scan === false
-            ? undefined
-            : (file) => !isExcluded(includes[index]!, io.cwd, file) && isLeftOut(file, io.cwd, readBy(index)),
-      }),
-    ),
-  );
+  try {
+    await Promise.all(
+      watches.map((watching, index) =>
+        watching.run({
+          read: () => readBy(index).map((file) => path.dirname(file)),
+          written,
+          copiedTo,
+          // A file the content names is read though the walk leaves it out. The glob matcher of `!` entries tells it.
+          isSkipped:
+            watched[index]!.scan === false
+              ? undefined
+              : (file) => !isExcluded(includes[index]!, io.cwd, file) && isLeftOut(file, io.cwd, readBy(index)),
+        }),
+      ),
+    );
+  } finally {
+    closeAll();
+  }
 }
 
 /** One config the command builds, and its name in messages when the file exports a list. */

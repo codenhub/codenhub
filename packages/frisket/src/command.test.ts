@@ -13,6 +13,8 @@ import { build as buildCss, run } from "./command.ts";
 import type * as MinifyModule from "./minify.ts";
 import { minify, NOT_MINIFIED } from "./minify.ts";
 import { css as cssFile, defineConfig } from "./source.ts";
+import type * as WatchModule from "./watch.ts";
+import { type Watch, watch } from "./watch.ts";
 
 /* The tests read what was trimmed, so the stylesheet is left as the sources
    wrote it unless a test asks Lightning CSS for it. */
@@ -27,6 +29,15 @@ vi.mock(import("@codenhub/file-scanner"), async (actual) => {
 
   return { ...scanner, readText: vi.fn(scanner.readText) };
 });
+
+// Watched as before, so a test can stand in for a folder that cannot be watched.
+vi.mock(import("./watch.ts"), async (actual) => {
+  const watching = await actual();
+
+  return { ...watching, watch: vi.fn(watching.watch) };
+});
+
+const { watch: actualWatch } = await vi.importActual<typeof WatchModule>("./watch.ts");
 
 // How many times the command read each file named `name`, by `content` or by the walk.
 const readsOf = (name: string) =>
@@ -5002,6 +5013,61 @@ describe("a list of configs", () => {
     stop.abort();
     expect(await done).toBe(0);
     expect(stderr).toEqual([]);
+  });
+
+  describe("with --watch, a folder that cannot be watched", () => {
+    const UNWATCHABLE =
+      "cannot watch admin/secret: permission denied (EACCES); check that you can read it and every folder in it.";
+    // Each watch the command started, with how often it was closed.
+    let started: { close: ReturnType<typeof vi.fn> }[];
+
+    beforeEach(() => {
+      started = [];
+    });
+    afterEach(() => {
+      vi.mocked(watch).mockImplementation(actualWatch);
+    });
+
+    function startingWith(fail: (watching: Watch, index: number) => Watch): void {
+      vi.mocked(watch).mockImplementation((options) => {
+        const watching = actualWatch(options);
+        const close = vi.fn(watching.close);
+
+        started.push({ close });
+
+        return fail({ ...watching, close }, started.length - 1);
+      });
+    }
+
+    it("stops every config's watch, and exits with 1, when one cannot watch a folder its build again read", async () => {
+      const name = await siteAndAdmin("unwatched.mjs");
+      startingWith((watching, index) =>
+        index === 1 ? { ...watching, run: () => Promise.reject(new Error(UNWATCHABLE)) } : watching,
+      );
+
+      expect(await build("build", "--no-scan", "--config", name, "--watch")).toBe(1);
+      expect(stderr).toEqual([`frisket: ${UNWATCHABLE}`]);
+      expect(started.map(({ close }) => close.mock.calls.length > 0)).toEqual([true, true]);
+    });
+
+    it("closes the watches it started, and exits with 1, when a later config's cannot start", async () => {
+      const name = await siteAndAdmin("unstarted.mjs");
+      vi.mocked(watch).mockImplementation((options) => {
+        if (started.length === 1) {
+          throw new Error(UNWATCHABLE);
+        }
+        const watching = actualWatch(options);
+        const close = vi.fn(watching.close);
+
+        started.push({ close });
+
+        return { ...watching, close };
+      });
+
+      expect(await build("build", "--no-scan", "--config", name, "--watch")).toBe(1);
+      expect(stderr).toEqual([`frisket: ${UNWATCHABLE}`]);
+      expect(started.map(({ close }) => close.mock.calls.length > 0)).toEqual([true]);
+    });
   });
 });
 
