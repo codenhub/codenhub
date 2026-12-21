@@ -257,6 +257,11 @@ export class CssFile implements Source {
   #tree: readonly Node[] | undefined;
   // The tree without its composed classes under a variant, which only a page that names one keeps.
   #plain: readonly Node[] | undefined;
+  // Its composed classes under a variant, after `#plain`.
+  #forms: readonly Node[] = [];
+  /* The `@layer` blocks `@compose` wrote that go when the trim empties them: each of the forms,
+     and each in `#plain` whose layer an earlier block or statement names, so none moves a layer. */
+  #sheds: ReadonlySet<Node> = new Set();
   // The file as read, before `@compose` is expanded, which `compose` gives the rules of.
   #original: readonly Node[] | undefined;
   // The file as read, which a copy of it matches, and where each node of the tree comes from.
@@ -311,7 +316,7 @@ export class CssFile implements Source {
   readonly css = (found: ReadonlySet<string>): string => {
     this.#assertWritable(found);
 
-    return serialize(purgeWithin(this.#read(), found, new Set()));
+    return serialize(this.#trimmed(found, new Set(), undefined));
   };
 
   /* A compiled stylesheet composes for no other: whether the build has
@@ -488,7 +493,19 @@ export class CssFile implements Source {
   treeFor(found: ReadonlySet<string>, inside: Inside | undefined, onDrop: OnDrop | undefined): readonly Node[] {
     this.#assertWritable(found);
 
-    return purgeWithin(this.#read(), found, inside ?? new Set(), onDrop);
+    return this.#trimmed(found, inside ?? new Set(), onDrop);
+  }
+
+  /* The tree trimmed to `found`. A composed class under a variant no page names is no rule the
+     file holds, so `onDrop` is not told of it. */
+  #trimmed(found: ReadonlySet<string>, inside: Inside, onDrop: OnDrop | undefined): Node[] {
+    this.#read();
+
+    const plain = purgeWithin(this.#plain!, found, inside, onDrop, this.#sheds);
+
+    return this.#forms.length === 0
+      ? plain
+      : [...plain, ...purgeWithin(this.#forms, found, inside, undefined, this.#sheds)];
   }
 
   /**
@@ -512,6 +529,8 @@ export class CssFile implements Source {
     this.#text = read;
     this.#original = undefined;
     this.#plain = expanded.nodes ?? parseFile(this.name, expanded.css);
+    this.#forms = forms;
+    this.#sheds = shedding(this.#plain, expanded.composedNodes ?? [], forms);
     this.#tree = forms.length === 0 ? this.#plain : [...this.#plain, ...forms];
     this.#classes = classesOf(this.#tree);
     this.#rules = undefined;
@@ -550,4 +569,35 @@ export class CssFile implements Source {
 
     return this.#tree!;
   }
+}
+
+const LAYER_BLOCK = /^\s*@layer\b([^{]*)$/i;
+const LAYER_STATEMENT = /^\s*@layer\b([^;{]*);?\s*$/i;
+
+/* The `@layer` blocks of `composed`, nodes of `plain` that `@compose` wrote, whose layer an earlier
+   block or statement of `plain` names, or that name none, and each of `forms`: a trim that empties
+   one moves no layer, which takes its place where the stylesheet first names it. */
+function shedding(plain: readonly Node[], composed: readonly Node[], forms: readonly Node[]): Set<Node> {
+  const sheds = new Set<Node>(forms);
+  const isComposed = new Set(composed);
+  const named = new Set<string>();
+
+  for (const node of plain) {
+    if (node.kind === "group") {
+      const layer = LAYER_BLOCK.exec(node.prelude)?.[1]?.trim();
+
+      if (layer !== undefined) {
+        if (isComposed.has(node) && (layer === "" || named.has(layer))) {
+          sheds.add(node);
+        }
+        named.add(layer);
+      }
+    } else if (node.kind === "statement") {
+      for (const layer of LAYER_STATEMENT.exec(node.text)?.[1]?.split(",") ?? []) {
+        named.add(layer.trim());
+      }
+    }
+  }
+
+  return sheds;
 }

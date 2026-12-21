@@ -706,8 +706,7 @@ export default { presets: [fixture("kit", [], "components", { compose: (name) =>
 
     expect(await readOutput()).toBe(
       `/*! frisket */
-@layer components{}@layer components{.btn-save{padding:1rem}}.btn-save:hover{color:blue}.btn-save{margin:0}
-@layer components{}`,
+@layer components{}@layer components{.btn-save{padding:1rem}}.btn-save:hover{color:blue}.btn-save{margin:0}`,
     );
   });
 

@@ -1671,7 +1671,8 @@ describe("frisket/postcss: @compose", () => {
       stylesheets: [cssFile("src/vendor/widgets.css")],
     });
 
-    expect(css).toBe(`@layer components{.btn-save{padding:1rem}}@layer components{}`);
+    // `.btn-unused`'s layer goes with its rule, since `.btn-save`'s names it first.
+    expect(css).toBe(`@layer components{.btn-save{padding:1rem}}`);
   });
 
   it("composes the classes of a plain stylesheet, keeping its paths and what the copy reads", async () => {

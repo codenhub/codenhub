@@ -139,6 +139,8 @@ interface Fixture {
   readonly files?: Readonly<Record<string, string>>;
   // The notices every route gives, each once, besides any other.
   readonly notices?: readonly string[];
+  // What no route writes, as the command lays it out, as an empty layer.
+  readonly absent?: readonly string[];
   // What a route writes unlike the command, a known defect each check of which is expected to fail until it is fixed.
   readonly diverges?: Readonly<Partial<Record<RouteName, readonly Check[]>>>;
 }
@@ -304,28 +306,12 @@ svg { display: block; }
 .cta-ghost { @compose text-brand; }
 .cta:hover { opacity: .9; }
 `,
-    report: reportOf(
-      [
-        dropped("menu", ["menu"], "fixture-ui"),
-        dropped(".cta-ghost", [".cta-ghost"]),
-        dropped(String.raw`.md\:cta`, [String.raw`.md\:cta`]),
-        dropped(String.raw`.md\:cta`, [String.raw`.md\:cta`]),
-        dropped(String.raw`.md\:cta:hover`, [String.raw`.md\:cta`]),
-        dropped(String.raw`.md\:cta-ghost`, [String.raw`.md\:cta-ghost`]),
-        dropped(String.raw`.hover\:cta:hover`, [String.raw`.hover\:cta`]),
-        dropped(String.raw`.hover\:cta:hover`, [String.raw`.hover\:cta`]),
-        dropped(String.raw`.hover\:cta:hover:hover`, [String.raw`.hover\:cta`]),
-        dropped(String.raw`.hover\:cta-ghost:hover`, [String.raw`.hover\:cta-ghost`]),
-        dropped(String.raw`.dark .dark\:cta`, [".dark", String.raw`.dark\:cta`]),
-        dropped(String.raw`.dark .dark\:cta`, [".dark", String.raw`.dark\:cta`]),
-        dropped(String.raw`.dark .dark\:cta:hover`, [".dark", String.raw`.dark\:cta`]),
-        dropped(String.raw`.dark .dark\:cta-ghost`, [".dark", String.raw`.dark\:cta-ghost`]),
-      ],
-      [],
-    ),
+    report: reportOf([dropped("menu", ["menu"], "fixture-ui"), dropped(".cta-ghost", [".cta-ghost"])], []),
     notices: [
       'fixture-ui lost 1 rule that needs elements or attributes no file shows, as menu, though the project renders components whose markup frisket does not read, as <Menu>. If they render it, add it to keep, as "menu".',
     ],
+    // A composed class under a variant no page names leaves no layer it was written in behind.
+    absent: ["@layer utilities {\n}"],
   },
   {
     name: "a preset without a delivery beside an import of another preset",
@@ -336,16 +322,7 @@ svg { display: block; }
 
 .cta { @compose text-brand; }
 `,
-    report: reportOf(
-      [
-        dropped("dialog", ["dialog"], "fixture-kit"),
-        dropped("menu", ["menu"], "fixture-ui"),
-        dropped(String.raw`.md\:cta`, [String.raw`.md\:cta`]),
-        dropped(String.raw`.hover\:cta:hover`, [String.raw`.hover\:cta`]),
-        dropped(String.raw`.dark .dark\:cta`, [".dark", String.raw`.dark\:cta`]),
-      ],
-      [],
-    ),
+    report: reportOf([dropped("dialog", ["dialog"], "fixture-kit"), dropped("menu", ["menu"], "fixture-ui")], []),
     /* Every route writes the preset without a delivery at the top of the stylesheet, after its
        statements, the kit's import among them, so the kit's layer comes first. Vite's inliner
        then moves the preset's `@layer` statement above the inlined kit, which orders the kit's
@@ -734,6 +711,12 @@ describe.each(FIXTURES.map((fixture, index) => ({ ...fixture, index })))("$name"
   }
 
   for (const route of Object.keys(ROUTES) as RouteName[]) {
+    it(`${route} writes nothing the fixture says is absent`, () => {
+      for (const absent of fixture.absent ?? []) {
+        expect(normalized(outputOf(route).css)).not.toContain(absent);
+      }
+    });
+
     it(`${route} gives each notice the fixture expects, once`, fails(route, "notices"), () => {
       const { notices } = outputOf(route);
 

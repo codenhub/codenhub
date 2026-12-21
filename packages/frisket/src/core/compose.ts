@@ -85,6 +85,8 @@ export interface Expanded {
   composed: string[];
   nodes?: Node[];
   formNodes?: Node[];
+  /** The nodes of `nodes` each rule that holds `@compose` was expanded to. */
+  composedNodes?: Node[];
 }
 
 interface Composed {
@@ -462,6 +464,7 @@ export async function expandParts(
 
   let written = "";
   const writtenNodes: Node[] = [];
+  const composedNodes: Node[] = [];
   // The stylesheet's leading `@charset`, `@import`, and `@layer` statements, which the theme values follow.
   const leading = leadingCount(nodes);
   let leadingLength = 0;
@@ -489,7 +492,10 @@ export async function expandParts(
     }
     written += text;
     // Each node of the rule's expansion comes from where its selector stands.
-    writtenNodes.push(...parseAt(text, node.start + whitespace.length));
+    const expansion = parseAt(text, node.start + whitespace.length);
+
+    writtenNodes.push(...expansion);
+    composedNodes.push(...expansion);
   }
 
   /* After every rule of the stylesheet, by the order of the variants, so `lg:` comes after `md:`,
@@ -560,7 +566,7 @@ export async function expandParts(
     writtenNodes.splice(leading, 0, ...parseAt(theme, directives[0]!));
   }
 
-  return { css: written, forms, composed: [...composed.keys()], nodes: writtenNodes, formNodes };
+  return { css: written, forms, composed: [...composed.keys()], nodes: writtenNodes, formNodes, composedNodes };
 }
 
 // The classes of a rule that compose together: each class of a source's set, by class, and the stylesheet's own set.
