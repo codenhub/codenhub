@@ -127,17 +127,19 @@ function keptOf(
   patterns: readonly RegExp[],
   kinds: ReadonlySet<UnreferencedKind>,
 ): Kept {
-  const properties = new Set([...names].filter((name) => name.startsWith("--")));
-  const words = new Set([...names].filter((name) => name.startsWith("~")).map((name) => name.slice(1)));
+  // What kept CSS reads, beside `names`, which holds a word of every file a project has and is asked rather than copied.
+  const properties = new Set<string>();
+  const words = new Set<string>();
+  const isWord = (word: string): boolean => words.has(word) || names.has(`~${word}`);
   const isMatched = (name: string): boolean => patterns.some((pattern) => pattern.test(name));
   const kept: Kept = {
-    isProperty: (name) => !kinds.has("property") || properties.has(name) || isMatched(name),
-    isKeyframes: (name) => !kinds.has("keyframes") || words.has(name.toLowerCase()) || isMatched(name),
+    isProperty: (name) => !kinds.has("property") || properties.has(name) || names.has(name) || isMatched(name),
+    isKeyframes: (name) => !kinds.has("keyframes") || isWord(name.toLowerCase()) || isMatched(name),
     // A family of several words, as "Open Sans", stays when every word of it is read.
     isFont: (family) =>
       !kinds.has("font-face") ||
       isMatched(family) ||
-      [...family.toLowerCase().matchAll(WORD)].every(([word]) => words.has(word)),
+      [...family.toLowerCase().matchAll(WORD)].every(([word]) => isWord(word)),
   };
   const read = new Set<Declaration>();
   let isGrowing = true;
