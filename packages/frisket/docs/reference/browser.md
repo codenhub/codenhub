@@ -1,5 +1,6 @@
 ---
 title: "/browser"
+description: "`build()` and `css()` for a page that trims CSS with no Node.js, such as a playground: the same build as the root's `build()`, from text alone. It reads no file, does not minify, and imports nothing from Node.js."
 order: 4
 ---
 

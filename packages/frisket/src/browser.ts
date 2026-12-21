@@ -1,8 +1,3 @@
-import { buildCss, checkFiles, checkOutput } from "./core/build.ts";
-import type { Host } from "./core/engine.ts";
-import { posix } from "./core/paths.ts";
-import type { Report } from "./core/report.ts";
-import { type Config as RootConfig, CssFile, type Stylesheet } from "./core/stylesheet.ts";
 /**
  * `build()` and `css()` for a page that trims CSS with no Node.js, such as a playground: the same
  * build as the root's `build()`, from text alone. It reads no file, does not minify, and imports
@@ -10,6 +5,12 @@ import { type Config as RootConfig, CssFile, type Stylesheet } from "./core/styl
  *
  * @packageDocumentation
  */
+
+import { buildCss, checkFiles, checkOutput } from "./core/build.ts";
+import type { Host } from "./core/engine.ts";
+import { posix } from "./core/paths.ts";
+import type { Report } from "./core/report.ts";
+import { type Config as RootConfig, CssFile, type Stylesheet } from "./core/stylesheet.ts";
 import { checkConfig, checkOptions } from "./core/validate.ts";
 
 export type { DroppedSelector, Report } from "./core/report.ts";
