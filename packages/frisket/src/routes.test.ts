@@ -5,7 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import postcss from "postcss";
-import { build as viteBuild } from "vite";
+import { build as viteBuild, createLogger } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { build as browserBuild, css as browserCss } from "./browser.ts";
@@ -14,6 +14,7 @@ import { type DroppedSelector, type Report, reportOf } from "./core/report.ts";
 import { build } from "./index.ts";
 import { frisket as postcssFrisket } from "./postcss/plugin.ts";
 import { inliner } from "./postcss/test-utils.ts";
+import { keptLine } from "./savings.ts";
 import type { Config } from "./source.ts";
 import { format, parse } from "./tree.ts";
 import frisketVite from "./vite.ts";
@@ -154,7 +155,7 @@ ul li { margin: 0; }
 `,
     report: reportOf(
       [
-        dropped("&:hover .ghost", [".ghost"]),
+        dropped(":is(.layout):hover .ghost", [".ghost"]),
         dropped(".unused", [".unused"]),
         dropped(String.raw`.lg\:flex`, [String.raw`.lg\:flex`]),
         dropped(":is(.absent, .missing) .ic-star", [".absent", ".missing"]),
@@ -207,6 +208,8 @@ ul li { margin: 0; }
 interface Output {
   readonly css: string;
   readonly report: Report;
+  // The line saying how much of `src/app.css` the trim kept, on a route that prints one.
+  readonly kept?: string;
 }
 
 const OUTPUT = "out/app.css";
@@ -220,10 +223,11 @@ const readReport = async (project: string) => JSON.parse(await readFile(path.joi
 const ROUTES = {
   async command(project: string, configFile: string): Promise<Output> {
     const stderr: string[] = [];
+    const stdout: string[] = [];
     const code = await run(["build", "--config", configFile, "--no-minify", "-o", OUTPUT], {
       cwd: project,
       nodeVersion: process.versions.node,
-      stdout: () => {},
+      stdout: (line) => stdout.push(line),
       stderr: (line) => stderr.push(line),
     });
 
@@ -231,7 +235,11 @@ const ROUTES = {
       throw new Error(stderr.join("\n"));
     }
 
-    return { css: await readFile(path.join(project, OUTPUT), "utf8"), report: await readReport(project) };
+    return {
+      css: await readFile(path.join(project, OUTPUT), "utf8"),
+      report: await readReport(project),
+      kept: stdout.find((line) => line.startsWith("src/app.css: kept ")),
+    };
   },
   "build()": (project: string, _: string, config: Config): Promise<Output> =>
     build(config, { cwd: project, output: OUTPUT, minify: false }),
@@ -245,13 +253,28 @@ const ROUTES = {
       ),
     );
 
-    return browserBuild({ ...rest, stylesheets: given }, { files, output: OUTPUT });
+    // No route's config bundles, which the browser refuses.
+    const { css, report, sizes } = await browserBuild(
+      { ...rest, bundle: undefined, stylesheets: given },
+      { files, output: OUTPUT },
+    );
+    const app = sizes.find(({ source }) => source === "src/app.css");
+
+    return { css, report, kept: app && keptLine({ ...app, file: path.join(project, app.source) }, project) };
   },
   async "frisket/vite"(project: string, _: string, config: Config): Promise<Output> {
+    const logged: string[] = [];
+    const logger = createLogger("silent");
+
     await viteBuild({
       root: project,
       configFile: false,
-      logLevel: "silent",
+      customLogger: {
+        ...logger,
+        info: (line) => {
+          logged.push(line);
+        },
+      },
       plugins: [frisketVite(config)],
       build: { minify: false, cssMinify: false },
     });
@@ -260,7 +283,11 @@ const ROUTES = {
     const files = (await readdir(folder, { recursive: true })).filter((name) => name.endsWith(".css")).toSorted();
     const css = await Promise.all(files.map((name) => readFile(path.join(folder, name), "utf8")));
 
-    return { css: css.join(""), report: await readReport(project) };
+    return {
+      css: css.join(""),
+      report: await readReport(project),
+      kept: logged.find((line) => line.startsWith("frisket/vite: src/app.css: kept "))?.slice("frisket/vite: ".length),
+    };
   },
   async "frisket/postcss"(project: string, _: string, config: Config): Promise<Output> {
     const from = path.join(project, "src", "app.css");
@@ -290,6 +317,9 @@ const ROUTES = {
 type RouteName = keyof typeof ROUTES;
 
 const OTHER_ROUTES = (Object.keys(ROUTES) as RouteName[]).filter((route) => route !== "command");
+
+// The other routes that say how much of a stylesheet the trim kept, in a line or in sizes the line is written from. PostCSS says nothing, and `build()` returns no sizes.
+const MEASURING_ROUTES: readonly RouteName[] = ["frisket/browser", "frisket/vite"];
 
 /* The command, `build()`, and `frisket/browser` start with the head that marks a
    file a build wrote; a plugin hands its CSS to a bundler and writes none. Laid
@@ -371,5 +401,11 @@ describe.each(FIXTURES.map((fixture, index) => ({ ...fixture, index })))("$name"
 
   it.each(OTHER_ROUTES)("%s writes the command's report", (route) => {
     expect(outputOf(route).report).toEqual(outputOf("command").report);
+  });
+
+  // Measured alike, though the command lays its output out again and Vite rewrites its paths for its cache folder.
+  it.each(MEASURING_ROUTES)("%s says it kept what the command says", (route) => {
+    expect(outputOf("command").kept).toMatch(/^src\/app\.css: kept \d+ of \d+ bytes, \d+% trimmed$/);
+    expect(outputOf(route).kept).toBe(outputOf("command").kept);
   });
 });

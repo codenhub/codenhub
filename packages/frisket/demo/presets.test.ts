@@ -6,7 +6,7 @@ import { trim } from "./trim.ts";
 // What each preset's summary says goes, as docs/comparison.md lists it.
 const DROPPED: Record<string, { selectors: string[]; unreferenced: string[] }> = {
   escaped: { selectors: [".gadget"], unreferenced: [] },
-  nesting: { selectors: [".badge"], unreferenced: [] },
+  nesting: { selectors: [":is(.card) .badge"], unreferenced: [] },
   "never-matching": { selectors: [".btn:not(.btn)"], unreferenced: [] },
   "vue-transition": { selectors: [".unused-panel", ".slide-enter-active"], unreferenced: [] },
   "react-transition-group": { selectors: [".toast-enter", ".unused-banner"], unreferenced: [] },

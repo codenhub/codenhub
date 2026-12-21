@@ -22,7 +22,7 @@ import {
 import { type Dropped, dropUnreferencedIn, type UnreferencedKind } from "../unreferenced.ts";
 import { builtNotices } from "./built.ts";
 import type { Paths } from "./paths.ts";
-import { rebase, rebaseTree } from "./rebase.ts";
+import { rebaseTree } from "./rebase.ts";
 import { type DroppedSelector, type Report, reportOf } from "./report.ts";
 import { loadStylesheets, type Source, stylesheetOf } from "./stylesheet.ts";
 
@@ -75,8 +75,18 @@ export interface Output {
   readonly trimmed: string;
   /** Where the CSS came from in the plain stylesheet, when the target is mapped. */
   readonly mapping: Mapping | undefined;
-  /** A plain stylesheet before the trim, its paths rewritten as the target's are, to measure the trim against. */
-  readonly untrimmed: (() => string) | undefined;
+  /** How much of a plain stylesheet the trim kept, measured on first call, or nothing for a package's source. */
+  readonly sizes: (() => Sizes) | undefined;
+}
+
+/**
+ * A plain stylesheet's size in UTF-8 bytes, before the trim and after it and `dropUnreferenced`: as
+ * its file lays it out, each `@compose` expanded, before its paths are rewritten or it is minified,
+ * so every route measures the same stylesheet alike, whatever it writes around it.
+ */
+export interface Sizes {
+  readonly before: number;
+  readonly after: number;
 }
 
 /** What an emit wrote and removed. */
@@ -194,9 +204,12 @@ export class Engine {
       const removedHere = removed.get(source) ?? [];
       const onDrop: OnDrop | undefined =
         options.isNoting === true
-          ? (selector, missing, resolved) => {
-              selectors.push({ source: source.name, selector, missing });
-              removedHere.push({ source: source.name, selector: resolved.text.trim(), missing });
+          ? (_, missing, resolved) => {
+              // With its parents written in, as a browser reads a nested selector.
+              const dropped = { source: source.name, selector: resolved.text.trim(), missing };
+
+              selectors.push(dropped);
+              removedHere.push(dropped);
             }
           : undefined;
       // oxlint-disable-next-line no-await-in-loop -- one target at a time, so a failure names the first that failed
@@ -204,7 +217,7 @@ export class Engine {
 
       noted.set(source, [...(noted.get(source) ?? []), selectors]);
       removed.set(source, removedHere);
-      outputs.push({ tree: this.#rebasedTree(target, tree), trimmed: serialize(tree), target });
+      outputs.push({ tree, trimmed: serialize(tree), target });
     }
 
     const isDropping = (options.isDropping ?? true) && this.kinds.size > 0;
@@ -226,14 +239,15 @@ export class Engine {
         const position = at.get(index)!;
         const { trimmed, target } = outputs[position]!;
         const sheet = stylesheetOf(target.source);
-        const tree = unreferenced.trees[position]!;
+        const kept = unreferenced.trees[position]!;
+        const tree = this.#rebasedTree(target, kept);
         const written = target.isMapped === true && sheet !== undefined ? print(tree, sheet.text()) : undefined;
 
         return {
           css: written?.css ?? serialize(tree),
           trimmed,
           mapping: written?.mapping,
-          untrimmed: sheet === undefined ? undefined : () => this.#rebased(target, sheet.untrimmed()),
+          sizes: sheet === undefined ? undefined : () => ({ before: sheet.bytes(), after: bytesOf(serialize(kept)) }),
         };
       }),
       selectors,
@@ -265,12 +279,6 @@ export class Engine {
     }
 
     return { usage: this.#usage, classes: this.#classes!, found: this.#found! };
-  }
-
-  #rebased(target: Target, css: string): string {
-    const { rebase: paths } = target;
-
-    return paths === undefined ? css : rebase(css, paths.from, paths.to, this.host.paths, paths.reach);
   }
 
   #rebasedTree(target: Target, nodes: readonly Node[]): readonly Node[] {
@@ -335,4 +343,9 @@ async function cssOf(
   }
 
   return trimFound(parseFile(source.name, css), found, onDrop, false);
+}
+
+// The size of `css` in UTF-8 bytes, as a file holds it.
+function bytesOf(css: string): number {
+  return new TextEncoder().encode(css).length;
 }

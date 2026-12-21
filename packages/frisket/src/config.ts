@@ -4,6 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { checkConfig } from "./claims.ts";
+import { slashed } from "./core/paths.ts";
 import { realPathOf } from "./host.ts";
 import { type CheckedConfig, type Config, listedStylesheets } from "./source.ts";
 
@@ -181,7 +182,7 @@ export function configFileOf(given: string | undefined, cwd: string, other: stri
 
     if (name === undefined) {
       throw new Error(
-        `no ${CONFIG_FILES.slice(0, -1).join(", ")}, or ${CONFIG_FILES.at(-1)} in ${cwd}; write one that lists the stylesheets, ${other}.`,
+        `no ${CONFIG_FILES.slice(0, -1).join(", ")}, or ${CONFIG_FILES.at(-1)} in ${slashed(cwd, path.sep)}; write one that lists the stylesheets, ${other}.`,
       );
     }
     file = path.join(cwd, name);
@@ -190,7 +191,7 @@ export function configFileOf(given: string | undefined, cwd: string, other: stri
     file = path.resolve(cwd, given);
     label = `--config ${given}`;
     if (!existsSync(file)) {
-      throw new Error(`${label} names no file in ${cwd}.`);
+      throw new Error(`${label} names no file in ${slashed(cwd, path.sep)}.`);
     }
   }
 

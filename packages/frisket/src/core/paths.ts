@@ -72,3 +72,12 @@ function normalize(file: string): string {
 function partsOf(normal: string): string[] {
   return normal.split("/").filter((part) => part !== "" && part !== ".");
 }
+
+/**
+ * `file` as every message, report, and warning names it: with `/` between its parts on every
+ * system, given the separator `sep` its paths are written with, so a Windows path reads as a
+ * POSIX one and a POSIX name that holds a `\` stays as it is.
+ */
+export function slashed(file: string, sep: string): string {
+  return sep === "\\" ? file.replaceAll("\\", "/") : file;
+}

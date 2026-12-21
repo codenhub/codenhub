@@ -112,6 +112,11 @@ afterEach(async () => {
   await rm(root, { force: true, recursive: true });
 });
 
+// A path as the command names it, with `/` on Windows too.
+function slashed(file: string): string {
+  return file.replaceAll("\\", "/");
+}
+
 function build(...argv: string[]): Promise<number> {
   return run(argv, {
     cwd: project,
@@ -143,6 +148,64 @@ describe("build", () => {
     expect(await readOutput()).toBe(
       `/*! frisket */\n@layer components{.btn{--styles:1}.primary{--styles:1}}@layer utilities{}`,
     );
+  });
+
+  // A path given with `\`, as Windows writes one, is named with `/` too.
+  it("names every file with / in its lines, notices, and report, on every system", async () => {
+    await mkdir(path.join(project, "styles", "parts"), { recursive: true });
+    await writeFile(path.join(project, "styles", "parts", "app.css"), ".btn{color:red}.gone{color:blue}.open{");
+    const sheet = path.join("styles", "parts", "app.css");
+    const output = path.join(project, "dist", "app.css").replaceAll("\\", "/");
+    const cwd = process.cwd();
+
+    // From the project, as a shell runs the command, which names a stylesheet from the folder it runs in.
+    process.chdir(project);
+    try {
+      expect(
+        await build(
+          "build",
+          sheet,
+          "--no-scan",
+          "-c",
+          "app/views/*.html",
+          "-o",
+          path.join("dist", "app.css"),
+          "--report",
+          path.join("dist", "report.json"),
+        ),
+      ).toBe(0);
+    } finally {
+      process.chdir(cwd);
+    }
+
+    expect(stderr).toEqual([
+      "frisket: styles/parts/app.css:1: a block opened here is never closed; frisket closed it at the end of the file.",
+    ]);
+    expect(stdout).toEqual([
+      expect.stringMatching(new RegExp(`^${output.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\d+ bytes$`)),
+      `${output.replace(/app\.css$/, "report.json")}: Dropped 2 selectors.`,
+      expect.stringMatching(/^styles\/parts\/app\.css: kept \d+ of \d+ bytes, \d+% trimmed$/),
+    ]);
+    expect(
+      (JSON.parse(await readOutput(path.join("dist", "report.json"))) as { selectors: { source: string }[] }).selectors,
+    ).toEqual([
+      expect.objectContaining({ source: "styles/parts/app.css" }),
+      expect.objectContaining({ source: "styles/parts/app.css" }),
+    ]);
+  });
+
+  it("names a stylesheet it cannot read with /, in the system's reason too", async () => {
+    const cwd = process.cwd();
+
+    process.chdir(project);
+    try {
+      expect(await build("build", path.join("styles", "missing.css"), "-o", "app.css")).toBe(1);
+    } finally {
+      process.chdir(cwd);
+    }
+
+    expect(stderr).toEqual([expect.stringMatching(/^frisket: cannot read styles\/missing\.css: ENOENT\b/)]);
+    expect(stderr[0]).not.toContain("\\");
   });
 
   it("drops the rules of an element, id, or attribute no file shows, and leaves classes to each source", async () => {
@@ -397,12 +460,12 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "widgets.
       summary: "Dropped 2 selectors, 1 custom property and 1 @keyframes rule.",
       selectors: [
         {
-          source: path.join(project, "widgets.css"),
+          source: slashed(path.join(project, "widgets.css")),
           selector: ".card",
           missing: [".card"],
         },
         {
-          source: path.join(project, "widgets.css"),
+          source: slashed(path.join(project, "widgets.css")),
           selector: "table td",
           missing: ["table", "td"],
         },
@@ -412,7 +475,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "widgets.
         { kind: "keyframes", name: "fade" },
       ],
     });
-    expect(stdout[1]).toBe(`${file}: Dropped 2 selectors, 1 custom property and 1 @keyframes rule.`);
+    expect(stdout[1]).toBe(`${slashed(file)}: Dropped 2 selectors, 1 custom property and 1 @keyframes rule.`);
 
     // A report the content names is never read back for the names it lists, and --report takes the config's place.
     expect(
@@ -688,7 +751,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     );
 
     expect(await build("build", "--config", "broken.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(1);
-    expect(stderr).toEqual([`frisket: ${path.join(project, "app.src.css")}:2: no source composes "nope"`]);
+    expect(stderr).toEqual([`frisket: ${slashed(path.join(project, "app.src.css"))}:2: no source composes "nope"`]);
   });
 
   it("reports the output path and its size in bytes", async () => {
@@ -696,7 +759,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
 
     const { size } = await stat(path.join(project, "app.css"));
 
-    expect(stdout).toEqual([`${path.join(project, "app.css")} ${size} bytes`]);
+    expect(stdout).toEqual([`${slashed(path.join(project, "app.css"))} ${size} bytes`]);
     expect(stderr).toEqual([]);
   });
 
@@ -825,15 +888,14 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
 
     const { size } = await stat(path.join(project, "app.css"));
 
-    // What it writes of the stylesheet, laid out as written, after the head.
-    expect(size - Buffer.byteLength("/*! frisket */\n")).toBe(29);
+    // The stylesheet as its file lays it out, 40 bytes, and the rule it kept, not the output laid out again.
     expect(stdout).toEqual([
-      `${path.join(project, "app.css")} ${size} bytes`,
-      "site.css: kept 29 of 56 bytes, 48% trimmed",
+      `${slashed(path.join(project, "app.css"))} ${size} bytes`,
+      "site.css: kept 21 of 40 bytes, 47% trimmed",
     ]);
   });
 
-  it("writes what it kept when the minifier refuses only a rule the trim removed, with no line of what it kept", async () => {
+  it("writes and measures what it kept when the minifier refuses only a rule the trim removed", async () => {
     await rm(path.join(project, "frisket.config.mjs"));
     // An old browser's hack, which Lightning CSS cannot parse.
     await writeFile(path.join(project, "site.css"), ".primary{color:green}.legacy{*zoom:1}");
@@ -846,12 +908,15 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
       vi.mocked(minify).mockImplementation(async (css: string) => ({ css, notice: undefined }));
     }
     expect(await readFile(path.join(project, "app.css"), "utf8")).toBe("/*! frisket */\n.primary{color:green}");
-    expect(stdout).toEqual([expect.stringMatching(/app\.css \d+ bytes$/)]);
+    expect(stdout).toEqual([
+      expect.stringMatching(/app\.css \d+ bytes$/),
+      "site.css: kept 21 of 37 bytes, 43% trimmed",
+    ]);
   });
 
-  it("measures what it kept after Lightning CSS minifies it, as it writes it", async () => {
+  it("measures what it kept as the stylesheet's file lays it out, not as Lightning CSS minifies it", async () => {
     await rm(path.join(project, "frisket.config.mjs"));
-    // Lightning CSS writes `#ff0000` as `red` and drops the spaces: 56 bytes as written, 38 minified.
+    // Lightning CSS writes `#ff0000` as `red` and drops the spaces, which the sizes leave out: 54 bytes as written.
     await writeFile(path.join(project, "site.css"), ".primary { color: #ff0000; }\n.unused { color: gray; }\n");
     const { minify: real } = await vi.importActual<typeof MinifyModule>("./minify.ts");
     vi.mocked(minify).mockImplementation(real);
@@ -862,24 +927,23 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
       vi.mocked(minify).mockImplementation(async (css: string) => ({ css, notice: undefined }));
     }
     expect(await readFile(path.join(project, "app.css"), "utf8")).toBe("/*! frisket */\n.primary{color:red}");
-    expect(stdout[1]).toBe("site.css: kept 19 of 38 bytes, 50% trimmed");
+    expect(stdout[1]).toBe("site.css: kept 29 of 54 bytes, 46% trimmed");
   });
 
   it.each([[["--no-minify"]], [[]]])(
-    "measures the stylesheet before the trim as it measures what it writes (%j)",
+    "measures the stylesheet before its paths are rewritten, minified or not (%j)",
     async (flags) => {
       await rm(path.join(project, "frisket.config.mjs"));
       await mkdir(path.join(project, "src"));
-      // Rewritten to reach the image from dist, the path grows, and the stylesheet with it.
+      // Rewritten to reach the image from dist, the path grows in the output, but not in what is measured.
       await writeFile(path.join(project, "src", "styles.css"), ".primary{background:url(./img.png)}");
 
       expect(await build("build", "src/styles.css", "-c", "app/views/**/*.html", "-o", "dist/app.css", ...flags)).toBe(
         0,
       );
 
-      const written = (await stat(path.join(project, "dist", "app.css"))).size - Buffer.byteLength("/*! frisket */\n");
-
-      expect(stdout[1]).toBe(`src/styles.css: kept ${written} of ${written} bytes, 0% trimmed`);
+      expect(await readOutput("dist/app.css")).toContain("../src/img.png");
+      expect(stdout[1]).toBe("src/styles.css: kept 35 of 35 bytes, 0% trimmed");
     },
   );
 
@@ -1052,7 +1116,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     expect(await build("build", "widgets.css", "-c", "app/views/**/*.html", "-o", "app.css", "--no-minify")).toBe(0);
     expect(await readOutput()).toContain('.btn {\n  content: "}";\n  color: red;\n}');
     expect(stderr).toEqual([
-      `frisket: ${path.relative(process.cwd(), file)}:3: a block opened here is never closed; frisket closed it at the end of the file.`,
+      `frisket: ${slashed(path.relative(process.cwd(), file))}:3: a block opened here is never closed; frisket closed it at the end of the file.`,
     ]);
   });
 
@@ -1434,7 +1498,7 @@ describe("check", () => {
     expect(stdout).toEqual([
       // The source is named as the report names it, relative to the process's folder, which a test does not change.
       expect.stringMatching(
-        /^\.note:hover \([^)]*site\.css\) matches dist[/\\]index\.html \(2 pages\)\. Add to keep: \["\.note"\]$/,
+        /^\.note:hover \([^)]*site\.css\) matches dist\/index\.html \(2 pages\)\. Add to keep: \["\.note"\]$/,
       ),
       "Checked 2 pages: 1 removed selector matches an element.",
       'To keep every selector above, add to keep: [".note"]',
@@ -1464,7 +1528,7 @@ describe("check", () => {
     expect(await build("check", "site.css", "-c", "page.pug", "--pages", "dist/*.html")).toBe(1);
     expect(stdout).toEqual([
       expect.stringMatching(
-        /^\.gone \([^)]*site\.css\) matches dist[/\\]index\.html \(1 page\)\. Add to keep: \["\.gone"\]$/,
+        /^\.gone \([^)]*site\.css\) matches dist\/index\.html \(1 page\)\. Add to keep: \["\.gone"\]$/,
       ),
       "Checked 1 page: 1 removed selector matches an element.",
       'To keep every selector above, add to keep: [".gone"]',
@@ -1528,7 +1592,7 @@ describe("check", () => {
 
     expect(await build(...args, "--pages", "dist/index.html")).toBe(1);
     expect(stdout).toEqual([
-      expect.stringMatching(/^\.note:hover \([^)]*site\.css\) matches dist[/\\]index\.html \(1 page\)\./),
+      expect.stringMatching(/^\.note:hover \([^)]*site\.css\) matches dist\/index\.html \(1 page\)\./),
       "Checked 1 page: 1 removed selector matches an element.",
       'To keep every selector above, add to keep: [".note"]',
     ]);
@@ -1572,7 +1636,7 @@ describe("check", () => {
     await writeFile(path.join(project, "dist", "gone.html"), '<p class="unused"></p>');
 
     expect(await build("check", "--no-scan", "--config", "check-pages.mjs", "-c", "app/views/**/*.html")).toBe(1);
-    expect(stdout).toContainEqual(expect.stringMatching(/^\.unused \([^)]*\) matches dist[/\\]gone\.html/));
+    expect(stdout).toContainEqual(expect.stringMatching(/^\.unused \([^)]*\) matches dist\/gone\.html/));
   });
 
   it("refuses pages that are not a list", async () => {
@@ -1673,6 +1737,37 @@ describe("--watch", () => {
     stop.abort();
     expect(await done).toBe(0);
     expect(stderr).toEqual([]);
+  });
+
+  it("says when each build again ran, how long it took, and which file changed", async () => {
+    writeNow(path.join("app", "views", "index.html"), '<p class="btn">x</p>\n');
+    const { stop, done } = await watching("-c", "app/views/*.html", "-o", "app.css");
+
+    await settled();
+    writeNow(path.join("app", "views", "show.html"), '<p class="primary">x</p>\n');
+    await vi.waitFor(() => expect(builds()).toBe(2));
+    await vi.waitFor(() =>
+      expect(stdout.at(-1)).toMatch(/^\d\d:\d\d:\d\d built again in \d+ ms, after app\/views\/show\.html changed\.$/),
+    );
+    // Printed after the build's own lines, once it knows how long it took.
+    expect(stdout.at(-2)).toMatch(/ bytes$/);
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
+  it("says how many files changed when more than one did", async () => {
+    writeNow(path.join("app", "views", "index.html"), '<p class="btn">x</p>\n');
+    const { stop, done } = await watching("-c", "app/views/*.html", "-o", "app.css");
+
+    await settled();
+    writeNow(path.join("app", "views", "show.html"), '<p class="primary">x</p>\n');
+    writeNow(path.join("app", "views", "edit.html"), '<p class="primary">x</p>\n');
+    await vi.waitFor(() => expect(stdout.at(-1)).toMatch(/ built again in \d+ ms, after 2 files changed\.$/));
+
+    stop.abort();
+    expect(await done).toBe(0);
   });
 
   it("reads again only the files changed since the build before", async () => {
@@ -1984,6 +2079,9 @@ describe("--watch", () => {
       },
     );
     expect(await readOutput()).toContain(".btn{");
+    await vi.waitFor(() =>
+      expect(stdout.at(-1)).toMatch(/ failed to build again in \d+ ms, after app\/views\/show\.html changed\.$/),
+    );
 
     await writeFile(page, '<i class="data-table"></i>\n');
     await vi.waitFor(async () => expect(await readOutput()).toContain(".data-table{"), { timeout: 5000 });
@@ -2124,12 +2222,12 @@ describe("build()", () => {
       summary: "Dropped 2 selectors.",
       selectors: [
         {
-          source: path.join(project, "widgets.css"),
+          source: slashed(path.join(project, "widgets.css")),
           selector: ".gone",
           missing: [".gone"],
         },
         {
-          source: path.join(project, "widgets.css"),
+          source: slashed(path.join(project, "widgets.css")),
           selector: "table td",
           missing: ["table", "td"],
         },
@@ -2303,7 +2401,7 @@ describe("build()", () => {
     it("names a path in stylesheets read from cwd by its path from the working directory, when it cannot read it", async () => {
       await expect(
         fromAbove({ stylesheets: ["src/missing.css"] }, { cwd: "project", content: ["app/views/**/*.html"] }),
-      ).rejects.toThrow(/^cannot read project[\\/]src[\\/]missing\.css: /);
+      ).rejects.toThrow(/^cannot read project\/src\/missing\.css: /);
     });
   });
 
@@ -2415,7 +2513,7 @@ describe("build()", () => {
         { cwd: project, files: [{ path: "page.html", text: '<b class="btn card">' }] },
       ),
     ).rejects.toThrow(
-      `${app}: @import "./vendor.css" has conditions (layer(vendor)), which frisket cannot write around the @import "./reset.css" in ${vendor}; list that file in stylesheets too, or import "./vendor.css" plainly.`,
+      `${slashed(app!)}: @import "./vendor.css" has conditions (layer(vendor)), which frisket cannot write around the @import "./reset.css" in ${slashed(vendor!)}; list that file in stylesheets too, or import "./vendor.css" plainly.`,
     );
   });
 
@@ -2430,7 +2528,7 @@ describe("build()", () => {
         { cwd: project, files: [{ path: "page.html", text: '<b class="btn card">' }] },
       ),
     ).rejects.toThrow(
-      `${path.join(project, "src", "app.css")}: @import "kit" has conditions (layer(vendor)), which frisket cannot keep; import it plainly.`,
+      `${slashed(path.join(project, "src", "app.css"))}: @import "kit" has conditions (layer(vendor)), which frisket cannot keep; import it plainly.`,
     );
   });
 
@@ -3122,7 +3220,8 @@ describe("bundle", () => {
     expect(css).toBe("/*! frisket */\n.widget{color:red}.gadget{color:blue}.card{padding:0}");
   });
 
-  it("writes a stylesheet two imports reach once, at the first", async () => {
+  // As a browser applies both: the unlayered copy wins over a layered rule the layered copy loses to.
+  it("writes a stylesheet two imports with different conditions reach once for each", async () => {
     await writeFile(src("app.css"), '@import "./a.css";@import "./b.css";.card{padding:0}');
     await writeFile(src("a.css"), '@import "./shared.css";.a{color:red}');
     await writeFile(src("b.css"), '@import "./shared.css" layer(b);.b{color:blue}');
@@ -3133,7 +3232,9 @@ describe("bundle", () => {
       { cwd: project, files: page },
     );
 
-    expect(css).toBe("/*! frisket */\n.shared{color:green}.a{color:red}.b{color:blue}.card{padding:0}");
+    expect(css).toBe(
+      "/*! frisket */\n.shared{color:green}.a{color:red}@layer b{.shared{color:green}}.b{color:blue}.card{padding:0}",
+    );
   });
 
   it("trims a listed stylesheet where a stylesheet it bundles imports it", async () => {
@@ -3147,6 +3248,47 @@ describe("bundle", () => {
     );
 
     expect(css).toBe("/*! frisket */\n@layer vendor{.btn{color:red}}.p{color:green}.card{padding:0}");
+  });
+
+  /* A browser applies each import, so the copy a file's last import brings wins, as
+     Chrome, Firefox, and Safari agree, and Lightning CSS's bundler writes it there too. */
+  it.each([
+    ["imported twice by one stylesheet", { "app.css": '@import "./x.css";@import "./y.css";@import "./x.css";' }],
+    [
+      "imported by two stylesheets it bundles",
+      {
+        "app.css": '@import "./one.css";@import "./two.css";',
+        "one.css": '@import "./x.css";.t{color:blue}',
+        "two.css": '@import "./x.css";',
+      },
+    ],
+  ])("writes a file %s where its last import is, as a browser applies it", async (_, files) => {
+    await writeFile(src("x.css"), ".t{color:red}");
+    await writeFile(src("y.css"), ".t{color:blue}");
+    for (const [name, text] of Object.entries(files)) {
+      // oxlint-disable-next-line no-await-in-loop -- a few small files
+      await writeFile(src(name), text);
+    }
+
+    const { css } = await buildCss(
+      { stylesheets: [cssFile(src("app.css"))], bundle: true },
+      { cwd: project, files: [{ path: "page.html", text: '<b class="t">' }] },
+    );
+
+    expect(css).toBe("/*! frisket */\n.t{color:blue}.t{color:red}");
+  });
+
+  it("writes a file a stylesheet imports and a file it imports imports too where the last import is", async () => {
+    await writeFile(src("app.css"), '@import "./x.css";@import "./theme.css";');
+    await writeFile(src("theme.css"), '@import "./x.css";.t{color:blue}');
+    await writeFile(src("x.css"), ".t{color:red}");
+
+    const { css } = await buildCss(
+      { stylesheets: [cssFile(src("app.css"))], bundle: true },
+      { cwd: project, files: [{ path: "page.html", text: '<b class="t">' }] },
+    );
+
+    expect(css).toBe("/*! frisket */\n.t{color:red}.t{color:blue}");
   });
 
   it("keeps an import of a URL or from the site's root, which names no file to bundle", async () => {
@@ -3189,7 +3331,7 @@ describe("bundle", () => {
       await expect(
         buildCss({ stylesheets: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
       ).rejects.toThrow(
-        `${src("app.css")}: @import "${request}" names no file frisket can find to bundle; fix the path, or install the package it names.`,
+        `${slashed(src("app.css"))}: @import "${request}" names no file frisket can find to bundle; fix the path, or install the package it names.`,
       );
     }
   });
@@ -3200,14 +3342,34 @@ describe("bundle", () => {
 
     await expect(
       buildCss({ stylesheets: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
-    ).rejects.toThrow(`${path.join("src", "deep.css")}:1002: nests more than 1000 levels deep`);
+    ).rejects.toThrow(`src/deep.css:1002: nests more than 1000 levels deep`);
+  });
+
+  it("moves an import of a URL that a preset's rules would precede to the top of the output", async () => {
+    await writeFile(src("app.css"), '@import "./fonts.css";.card{padding:0}');
+    await writeFile(src("fonts.css"), '@import url("https://fonts.example/css") layer(fonts);');
+    const kit = {
+      name: "kit",
+      delivery: { replaces: ["kit"] },
+      isClass: () => false,
+      css: () => "@layer kit{.kit{color:blue}}",
+    };
+
+    const { css } = await buildCss(
+      { presets: [kit], stylesheets: [cssFile(src("app.css"))], bundle: true },
+      { cwd: project, files: page },
+    );
+
+    expect(css).toBe(
+      '/*! frisket */\n@layer kit;@import url("https://fonts.example/css") layer(fonts);@layer kit{.kit{color:blue}}.card{padding:0}',
+    );
   });
 
   it("fails on an import of a URL that would follow the rules of a stylesheet it bundles", async () => {
     await writeFile(src("app.css"), '@import "./base.css";@import "./fonts.css";.card{padding:0}');
     await writeFile(src("base.css"), ".b{color:red}");
     await writeFile(src("fonts.css"), '@import url("https://fonts.example/css");');
-    const [base, fonts] = [path.join("src", "base.css"), path.join("src", "fonts.css")];
+    const [base, fonts] = ["src/base.css", "src/fonts.css"];
 
     await expect(
       buildCss({ stylesheets: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
@@ -3223,7 +3385,7 @@ describe("bundle", () => {
     await expect(
       buildCss({ stylesheets: [cssFile(src("app.css"))], bundle: true }, { cwd: project, files: page }),
     ).rejects.toThrow(
-      `${src("app.css")}: @import "./fonts.css" has conditions (print), which frisket cannot write around the @import "https://fonts.example/css" in ${path.join("src", "fonts.css")}; import "./fonts.css" plainly.`,
+      `${slashed(src("app.css"))}: @import "./fonts.css" has conditions (print), which frisket cannot write around the @import "https://fonts.example/css" in src/fonts.css; import "./fonts.css" plainly.`,
     );
   });
 
@@ -3357,7 +3519,7 @@ describe("bundle", () => {
 
   describe("what a package's stylesheet reaches", () => {
     const evil = () => path.join(project, "node_modules", "evil");
-    const inPackage = (...parts: string[]) => path.join("node_modules", ...parts);
+    const inPackage = (...parts: string[]) => ["node_modules", ...parts].join("/");
     const OUTSIDE = "a package's stylesheet reaches only its own files.";
     const copied = (name: string, bytes: string) => {
       const ext = path.extname(name);
@@ -3367,7 +3529,7 @@ describe("bundle", () => {
     const bundled = (stylesheets = ["src/app.css"]) =>
       build("build", ...stylesheets, "--bundle", "-c", "app/views/**/*.html", "-o", "dist/app.css");
     // A stylesheet the command names is named from the process's folder, which is the project's where it runs.
-    const named = (file = src("app.css")) => path.relative(process.cwd(), file);
+    const named = (file = src("app.css")) => slashed(path.relative(process.cwd(), file));
     // What a build did: its exit code, what it printed, and whether it wrote the output's folder.
     const outcome = async (stylesheets?: string[]) => {
       const code = await bundled(stylesheets);
@@ -4196,7 +4358,7 @@ describe("failures", () => {
 
   it("rejects a --config that names no file", async () => {
     expect(await failureOf("build", "--config", "missing.mjs", "-c", "app/views/**/*.html", "-o", "app.css")).toBe(
-      `frisket: --config missing.mjs names no file in ${project}.`,
+      `frisket: --config missing.mjs names no file in ${slashed(project)}.`,
     );
   });
 
@@ -4437,7 +4599,7 @@ export default {
       await writeFile(file, `${".a,.b{\n".repeat(30)}color:red${"}".repeat(30)}`);
 
       expect(await failureOf(...argv, "-c", "app/views/**/*.html")).toBe(
-        `frisket: ${path.relative(process.cwd(), file)}: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out`,
+        `frisket: ${slashed(path.relative(process.cwd(), file))}: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out`,
       );
     },
     10_000,
@@ -4600,11 +4762,11 @@ describe("a list of configs", () => {
     expect(adminCss).not.toMatch(/red|green/);
     expect(JSON.parse(await readOutput("dist/admin.json"))).toMatchObject({ selectors: [] });
     expect(stdout).toEqual([
-      expect.stringMatching(/dist[/\\]site\.css \d+ bytes$/),
-      expect.stringMatching(/^styles[/\\]site\.css: kept \d+ of \d+ bytes, \d+% trimmed$/),
-      expect.stringMatching(/dist[/\\]admin\.css \d+ bytes$/),
-      expect.stringMatching(/dist[/\\]admin\.json: /),
-      expect.stringMatching(/^styles[/\\]admin\.css: kept \d+ of \d+ bytes, 0% trimmed$/),
+      expect.stringMatching(/dist\/site\.css \d+ bytes$/),
+      expect.stringMatching(/^styles\/site\.css: kept \d+ of \d+ bytes, \d+% trimmed$/),
+      expect.stringMatching(/dist\/admin\.css \d+ bytes$/),
+      expect.stringMatching(/dist\/admin\.json: /),
+      expect.stringMatching(/^styles\/admin\.css: kept \d+ of \d+ bytes, 0% trimmed$/),
     ]);
   });
 
@@ -4697,7 +4859,7 @@ describe("a list of configs", () => {
       "  Checked 1 page: 0 removed selectors match an element.",
       "--config check.mjs, config 2:",
       expect.stringMatching(
-        /^ {2}\.unused \([^)]*admin\.css\) matches dist[/\\]index\.html \(1 page\)\. Add to keep: \["\.unused"\]$/,
+        /^ {2}\.unused \([^)]*admin\.css\) matches dist\/index\.html \(1 page\)\. Add to keep: \["\.unused"\]$/,
       ),
       "  Checked 1 page: 1 removed selector matches an element.",
       '  To keep every selector above, add to keep: [".unused"]',
@@ -4735,7 +4897,7 @@ describe("a list of configs", () => {
       "--config some-pages.mjs, config 1:",
       "  Checked 1 page: 0 removed selectors match an element.",
       "--config some-pages.mjs, config 2:",
-      expect.stringMatching(/^ {2}\.unused \([^)]*admin\.css\) matches dist[/\\]other\.html \(1 page\)\./),
+      expect.stringMatching(/^ {2}\.unused \([^)]*admin\.css\) matches dist\/other\.html \(1 page\)\./),
       "  Checked 1 page: 1 removed selector matches an element.",
       '  To keep every selector above, add to keep: [".unused"]',
     ]);
@@ -4822,7 +4984,7 @@ describe("the command", () => {
     const { size } = await stat(path.join(project, "app.css"));
 
     expect(result.stderr).toBe("");
-    expect(result.stdout).toBe(`${path.join(project, "app.css")} ${size} bytes\n`);
+    expect(result.stdout).toBe(`${slashed(path.join(project, "app.css"))} ${size} bytes\n`);
     expect(result.status).toBe(0);
   });
 

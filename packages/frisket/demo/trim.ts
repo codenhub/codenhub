@@ -66,18 +66,12 @@ export async function trim(state: PlaygroundState): Promise<TrimResult> {
     css: trimmed,
     report,
     notices,
+    sizes,
   } = await build(buildConfig(state), {
     files: state.files.map(({ path, text }) => ({ path: path.trim(), text })),
   });
-  // Compacting both sides measures the rules frisket removed, not the layout `build()` writes.
-  const before = state.minify ? compactCss(state.css) : state.css;
-  const after = state.minify ? compactCss(trimmed) : trimmed;
+  // frisket's sizes, which the command prints too; minify changes only the output shown.
+  const [{ before, after }] = sizes as [(typeof sizes)[number]];
 
-  return { css: after, report, notices, bytesBefore: byteLength(before), bytesAfter: byteLength(after) };
-}
-
-const encoder = new TextEncoder();
-
-function byteLength(text: string): number {
-  return encoder.encode(text).byteLength;
+  return { css: state.minify ? compactCss(trimmed) : trimmed, report, notices, bytesBefore: before, bytesAfter: after };
 }

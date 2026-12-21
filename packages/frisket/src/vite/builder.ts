@@ -366,12 +366,7 @@ export class Builder {
       const first = targets.findIndex((target) => target.source === source);
 
       if (sheet !== undefined && first !== -1) {
-        // The stylesheet before the trim, its paths rewritten as the first copy's are, as the command measures it.
-        this.#kept.set(source, {
-          file: sheet.file,
-          before: Buffer.byteLength(emitted.outputs[first]!.untrimmed!()),
-          after: Buffer.byteLength(written[first]!.css),
-        });
+        this.#kept.set(source, { file: sheet.file, name: source.name, ...emitted.outputs[first]!.sizes!() });
       }
     }
     // Before the report, whose write can fail once the stylesheets are written.

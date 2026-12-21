@@ -5,6 +5,7 @@ import { findFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
 import { checkOptions } from "./claims.ts";
 import { GLOB_CHARACTERS, PREPROCESSED } from "./core/files.ts";
+import { slashed } from "./core/paths.ts";
 import { type Config, CssFile, type Source, type Stylesheet, stylesheetOf } from "./core/stylesheet.ts";
 import { NODE_PATHS } from "./rebase.ts";
 
@@ -116,13 +117,17 @@ export function cssFile(file: string, options: CssOptions = {}): CssFile {
 /* The failure for `file`, a path in `stylesheets`, that cannot be read, which
    names the path to list when a package under node_modules holds it. */
 function cannotRead(file: string, error: unknown): Error {
-  const reason = error instanceof Error ? error.message : String(error);
+  const { path: named } = (error ?? {}) as { path?: unknown };
+  const message = error instanceof Error ? error.message : String(error);
+  // Node.js names the file in its message too, as `open 'C:\app\x.css'`.
+  const reason =
+    typeof named === "string" && named !== "" ? message.replaceAll(named, slashed(named, path.sep)) : message;
   const hint =
     isBare(file) && !existsSync(path.resolve(file)) && existsSync(path.resolve("node_modules", file))
       ? `; a package's stylesheet is listed by its path, as "./node_modules/${file}"`
       : "";
 
-  return new Error(`cannot read ${file}${hint}: ${reason}`, { cause: error });
+  return new Error(`cannot read ${slashed(file, path.sep)}${hint}: ${reason}`, { cause: error });
 }
 
 /**

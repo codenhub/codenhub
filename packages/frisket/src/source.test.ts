@@ -16,6 +16,11 @@ body { margin: 0; }
 let folder: string;
 let file: string;
 
+/** `file` as messages name it, with `/` on Windows too. */
+function slashed(file: string): string {
+  return file.replaceAll("\\", "/");
+}
+
 beforeEach(async () => {
   folder = await mkdtemp(path.join(tmpdir(), "frisket-source-"));
   file = path.join(folder, "widgets.css");
@@ -30,7 +35,7 @@ describe("css", () => {
   it("is named after the file and replaces imports of it", () => {
     const source = css(file);
 
-    expect(source.name).toBe(file);
+    expect(source.name).toBe(slashed(file));
     expect(source.delivery).toEqual({ replaces: [file] });
   });
 
@@ -88,7 +93,7 @@ describe("css", () => {
     const missing = path.join(folder, "missing.css");
     const source = css(missing, { text: ".chip{color:red}.gone{color:blue}" });
 
-    expect(source.name).toBe(missing);
+    expect(source.name).toBe(slashed(missing));
     expect(source.isClass("chip")).toBe(true);
     expect(source.isClass("card")).toBe(false);
     expect(source.isCopy?.(".chip{color:red}.gone{color:blue}")).toBe(true);
@@ -128,7 +133,7 @@ describe("css", () => {
   it("names the file it cannot read", () => {
     const missing = path.join(folder, "missing.css");
 
-    expect(() => css(missing).isClass("card")).toThrow(`cannot read ${missing}`);
+    expect(() => css(missing).isClass("card")).toThrow(`cannot read ${slashed(missing)}`);
   });
 
   describe("a path that names no file, from the folder it is read from", () => {
@@ -235,7 +240,7 @@ describe("css", () => {
     await writeFile(file, ".btn-save{@compose btn}");
 
     expect(() => css(file).isClass("btn-save")).toThrow(
-      `${file} uses @compose, which only the frisket command and plugins expand.`,
+      `${slashed(file)} uses @compose, which only the frisket command and plugins expand.`,
     );
   });
 

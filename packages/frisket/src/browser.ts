@@ -18,10 +18,15 @@ export type { Delivery, Stylesheet } from "./core/stylesheet.ts";
 export type { LanguageName, Reader, ReaderResult } from "./readers.ts";
 export type { Dropped, UnreferencedKind } from "./unreferenced.ts";
 
-/** What `build()` takes: the root's configuration, with each stylesheet given whole, since the browser reads no file. */
-export interface Config extends Omit<RootConfig, "stylesheets"> {
+/**
+ * What `build()` takes: the root's configuration, without what reads a file, since the browser
+ * reads none. It has no `content` or `scan`, takes each stylesheet whole, and does not bundle.
+ */
+export interface Config extends Omit<RootConfig, "stylesheets" | "content" | "scan" | "bundle"> {
   /** The stylesheets to trim, each from `css(file, { text })`, in the order their CSS is written after the presets'. */
   readonly stylesheets?: readonly Stylesheet[];
+  /** `false`, as when it is left out: a bundle reads the files the stylesheets import, which the browser cannot. */
+  readonly bundle?: false;
 }
 
 /** A file held in memory, for `build()` to read for classes. */
@@ -53,6 +58,22 @@ export interface BuildResult {
   readonly report: Report;
   /** What the command would print on stderr without failing, such as an unclosed block in a stylesheet. */
   readonly notices: readonly string[];
+  /** How much of each stylesheet the trim kept, in the configuration's order. A preset has no entry. */
+  readonly sizes: readonly StylesheetSize[];
+}
+
+/**
+ * The size of a stylesheet before and after the trim, in UTF-8 bytes, as the line
+ * `frisket build` prints for it measures them: as the stylesheet lays its rules out, with no
+ * path rewritten.
+ */
+export interface StylesheetSize {
+  /** The stylesheet, named as the report names it. */
+  readonly source: string;
+  /** Its size as given. */
+  readonly before: number;
+  /** The size of the rules it kept, laid out as the stylesheet lays them out. */
+  readonly after: number;
 }
 
 /** Options for `css()` in the browser. */
@@ -135,16 +156,22 @@ export async function build(config: Config, options: BuildOptions): Promise<Buil
   }
 
   const given = checkOutput(output ?? checked.output?.trim());
-  const { css, report, notices } = await buildCss(checked, {
+  const { css, report, notices, kept } = await buildCss(checked, {
     cwd: ".",
     contents: () => contents,
     host: HOST,
     output: given === undefined ? undefined : posix.resolve(given),
     minify: undefined,
     isReporting: true,
+    isMeasuring: true,
   });
 
-  return { css, report: report!, notices };
+  return {
+    css,
+    report: report!,
+    notices,
+    sizes: kept.map(({ name, before, after }) => ({ source: name, before, after })),
+  };
 }
 
 /**

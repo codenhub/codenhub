@@ -10,16 +10,19 @@ import { loadConfigSync } from "../config.ts";
 import { splitContent } from "../content.ts";
 import { Engine } from "../core/engine.ts";
 import { CSS_REQUEST } from "../core/files.ts";
+import { slashed } from "../core/paths.ts";
+import { packageOf } from "../core/place.ts";
 import { NODE_HOST, realPathOf } from "../host.ts";
 import { readOptions } from "../plugins/options.ts";
 import { type FileEvent, globBase, ProjectScan, projectStylesheets, type Walked } from "../plugins/scan.ts";
+import { resolveImport } from "../postcss/resolve.ts";
 import { fileOf, NODE_PATHS } from "../rebase.ts";
 import { keptLine } from "../savings.ts";
 import { type Config, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
 import { Builder, type OwnModule, type ReplacedImport, type Written } from "./builder.ts";
 import { LABEL, pluginError } from "./errors.ts";
 import { GUARD_EVENT, GUARD_MODULE, GuardLog, guardModuleOf } from "./guard.ts";
-import { Imports, rewriteImports } from "./imports.ts";
+import { importRequestsIn, Imports, rewriteImports } from "./imports.ts";
 import { sourceMap } from "./map.ts";
 import { createOutputFolder } from "./output.ts";
 
@@ -162,6 +165,8 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   const textAsWritten = new Map<string, string>();
   // Whether this build logged what it kept, once however many environments it builds.
   let hasLogged = false;
+  // Each stylesheet of a package that a build imports as it is, by its file as the system resolves it.
+  const imported = new Set<string>();
 
   // A path Vite names, as the scan names it.
   const toScanPath = (file: string): string => {
@@ -255,6 +260,41 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
     }
 
     return builder;
+  };
+  /* Notes the stylesheet of a package that `id`, a stylesheet a build loads, is, or that one of
+     its plain CSS imports reaches, which Vite writes as it is. A copy the plugin writes is none. */
+  const notePackaged = async (
+    id: string,
+    code: string,
+    resolve: (specifier: string, importer: string) => Promise<string | undefined>,
+  ): Promise<void> => {
+    const file = id.split("?")[0]!;
+    const note = (each: string): boolean => {
+      const real = realPathOf(each);
+      const isPackaged = !replacing.isWritten(each) && packageNameOf(real) !== undefined;
+
+      if (isPackaged) {
+        imported.add(real);
+      }
+
+      return isPackaged;
+    };
+
+    if (note(file) || !PLAIN_CSS.test(id)) {
+      return;
+    }
+    for (const request of importRequestsIn(code)) {
+      /* As Vite resolves it, its aliases first, then as a stylesheet's import of a package
+         resolves, through its `style` entry, which Vite's own resolver for scripts does not read. */
+      // oxlint-disable-next-line no-await-in-loop -- one import at a time, as Vite inlines them
+      const byVite = await resolve(request, file);
+      const resolved =
+        byVite !== undefined && CSS_REQUEST.test(byVite) ? byVite : resolveImport(request, path.dirname(file));
+
+      if (resolved !== undefined && CSS_REQUEST.test(resolved)) {
+        note(resolved.split("?")[0]!);
+      }
+    }
   };
 
   const plugin: Plugin = {
@@ -476,7 +516,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       try {
         const shown = started().classes();
         const options = {
-          file: root.vite === "" ? file : path.relative(root.vite, file),
+          file: slashed(root.vite === "" ? file : path.relative(root.vite, file), path.sep),
           sources,
           rebase: (rules: string, source: Source | undefined) =>
             resolveUrls(rebase(rules, source), path.dirname(file), assetUrl),
@@ -660,7 +700,12 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         for (const kept of started().kept(delivered)) {
           logger?.info(`${LABEL}: ${keptLine(kept, root.real)}`);
         }
-        if (isUnsourced && !isSsrBuild && delivered.size === 0) {
+
+        const whole = isSsrBuild ? [] : shippedWhole(imported, sources);
+        // The packages of the listed stylesheets no import reached, whose warning says what to import instead.
+        const unreached = new Set<string>();
+
+        if (isUnsourced && !isSsrBuild && delivered.size === 0 && whole.length === 0) {
           logger?.warn(
             pluginError(
               "no import reached a .css file of the project, so nothing was trimmed; import the stylesheet to trim, or list a package's in stylesheets.",
@@ -672,8 +717,19 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
 
           for (const source of new Set([...imports.map(({ source }) => source), ...compiled.values()])) {
             if (!delivered.has(source) && !kept.has(source)) {
+              const file = stylesheetOf(source)?.file;
+              const folder = file === undefined ? undefined : packageOf(realPathOf(file), NODE_PATHS);
+
+              if (folder !== undefined) {
+                unreached.add(folder);
+              }
               logger?.warn(pluginError(undeliveredLine(source, root.real)).message);
             }
+          }
+        }
+        for (const file of whole) {
+          if (!unreached.has(packageOf(file, NODE_PATHS)!)) {
+            logger?.warn(pluginError(shippedWholeLine(file, root.real)).message);
           }
         }
       }
@@ -751,7 +807,17 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       return replaced === undefined ? undefined : `${toPosix(replaced.file)}${query}`;
     },
     async transform(code, id) {
-      if (isPreview || !CSS_REQUEST.test(id) || id.startsWith("\0") || replacing.isWritten(id)) {
+      if (isPreview || !CSS_REQUEST.test(id) || id.startsWith("\0")) {
+        return undefined;
+      }
+      if (!isServe && !CSS_AS_TEXT.test(id)) {
+        await notePackaged(id, code, async (specifier, importer) => {
+          const resolved = await this.resolve(specifier, importer, { skipSelf: true });
+
+          return resolved === null || resolved.external ? undefined : resolved.id;
+        });
+      }
+      if (replacing.isWritten(id)) {
         return undefined;
       }
       if (PLAIN_CSS.test(id)) {
@@ -773,6 +839,65 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   return [importing, plugin, guard];
 }
 
+/* Each stylesheet of a package in `imported` that ships as it is: one no listed stylesheet is, and
+   no preset names the package of, as `@codenhub/styles` names the stylesheet its CSS comes after. */
+function shippedWhole(imported: ReadonlySet<string>, sources: readonly Source[]): string[] {
+  const listed = new Set(sources.flatMap((source) => stylesheetOf(source)?.file ?? []).map((file) => realPathOf(file)));
+  const presets = new Set(
+    sources
+      .filter((source) => stylesheetOf(source) === undefined)
+      .flatMap((source) => {
+        const { replaces = [], after } = source.delivery as { replaces?: readonly string[]; after?: string };
+
+        return [...replaces, ...(after === undefined ? [] : [after])];
+      })
+      .map((specifier) => /^(?:~|npm:|pkg:)?(@[^/]+\/[^/]+|[^./@][^/]*)/.exec(specifier)?.[1]),
+  );
+
+  return [...imported].filter((file) => !listed.has(file) && !presets.has(packageNameOf(file)));
+}
+
+// The name of the package `file` is in, as `bootstrap` or `@scope/name`, or nothing outside one, as in Vite's `.vite`.
+function packageNameOf(file: string): string | undefined {
+  const folder = packageOf(file, NODE_PATHS);
+  const [scope = "", name = ""] = (folder ?? "").split(/[/\\]/).slice(-2);
+
+  if (folder === undefined || name.startsWith(".")) {
+    return undefined;
+  }
+
+  return scope.startsWith("@") ? `${scope}/${name}` : name;
+}
+
+/* The warning for a stylesheet of a package that ships whole, with the entry that lists it, from
+   the working directory. Each is named through the `node_modules` folder the working directory
+   finds the package in, not through the folder a link there leads to, as pnpm's store. */
+function shippedWholeLine(file: string, root: string): string {
+  const named = asFoundFrom(process.cwd(), file);
+  const relative = slashed(path.relative(process.cwd(), named), path.sep);
+  const entry = path.isAbsolute(relative) || relative.startsWith("../") ? relative : `./${relative}`;
+  const bytes = fs.statSync(file).size;
+
+  return `${slashed(path.relative(root, named), path.sep)} ships whole, all ${bytes} bytes of it, as stylesheets does not list it; to trim it, add "${entry}" to stylesheets.`;
+}
+
+// `file`, in a package, through the nearest `node_modules` above `dir` that leads to its package, or as it is.
+function asFoundFrom(dir: string, file: string): string {
+  const folder = packageOf(file, NODE_PATHS)!;
+  const name = packageNameOf(file)!;
+
+  for (let at = dir; ; at = path.dirname(at)) {
+    const candidate = path.join(at, "node_modules", name);
+
+    if (fs.existsSync(candidate) && realPathOf(candidate) === folder) {
+      return path.join(candidate, path.relative(folder, file));
+    }
+    if (path.dirname(at) === at) {
+      return file;
+    }
+  }
+}
+
 // The warning for a source no import reached, whose stylesheet the build ships whole, or not at all.
 function undeliveredLine(source: Source, root: string): string {
   const stylesheet = stylesheetOf(source);
@@ -781,7 +906,7 @@ function undeliveredLine(source: Source, root: string): string {
     return `no import of "${source.name}" reached the build, so none of its CSS was written.`;
   }
 
-  const reached = `no import reached ${path.relative(root, stylesheet.file)}, so nothing was trimmed for it;`;
+  const reached = `no import reached ${slashed(path.relative(root, stylesheet.file), path.sep)}, so nothing was trimmed for it;`;
 
   return stylesheet.isCompiled
     ? `${reached} list the stylesheet a script or page imports, which Sass, Less, or Stylus compiles the files it uses into.`

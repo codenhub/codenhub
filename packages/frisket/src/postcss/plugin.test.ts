@@ -1212,7 +1212,7 @@ describe("frisket/postcss: which files are read", () => {
 
   it("fails naming a content entry that matches no file", async () => {
     await expect(run(`@import "fixture-kit";`, { presets: [kit()], content: ["templates/*.html"] })).rejects.toThrow(
-      `frisket/postcss: content "templates/*.html" matches no file in ${project}; check the path, which is read from the working directory.`,
+      `frisket/postcss: content "templates/*.html" matches no file in ${project.replaceAll("\\", "/")}; check the path, which is read from the working directory.`,
     );
   });
 
@@ -1759,7 +1759,7 @@ describe("frisket/postcss: @compose", () => {
 
   it("fails naming the plugin, the stylesheet, and the line", async () => {
     await expect(run(`a{}\n.x{@compose nope}`, { presets: [composing()] })).rejects.toThrow(
-      `frisket/postcss: ${path.join("src", "app.css")}:2: no source composes "nope"`,
+      `frisket/postcss: src/app.css:2: no source composes "nope"`,
     );
   });
 });
