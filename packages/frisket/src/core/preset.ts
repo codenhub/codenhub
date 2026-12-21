@@ -90,7 +90,7 @@ export interface Preset {
    */
   readonly variants?: Readonly<Record<string, string>>;
   readonly rules?: readonly Rule[];
-  /** The values of the custom properties its rules read, by name, written in its first layer when a written rule reads one. */
+  /** The values of the custom properties its rules read, by name, written in its first layer when a written rule, or a value written, reads one. */
   readonly theme?: Readonly<Record<string, string>>;
   /** The classes of its stylesheets a page must name to keep, as `md:card`; any other class there always stays. */
   readonly classes?: Iterable<string>;
@@ -594,11 +594,22 @@ function declaredIn(tree: readonly Node[], layer: string): Set<string> {
   return declared;
 }
 
-// The theme values `written` reads that are not in `declared`, as declarations, in the theme's order.
+/* The theme values `written` reads that are not in `declared`, and those the values written read
+   in turn, as `--brand:var(--blue)` reads `--blue`, as declarations, in the theme's order. */
 function themeOf(written: readonly Written[], preset: Preset, declared: ReadonlySet<string>): string {
+  const theme = preset.theme ?? {};
   const read = new Set(written.flatMap(({ raw }) => [...raw.matchAll(VAR)].map((match) => match[1]!)));
 
-  return Object.entries(preset.theme ?? {})
+  // A set visits what is added while it is iterated, and adds each name once, so a cycle ends.
+  for (const property of read) {
+    if (!declared.has(property) && Object.hasOwn(theme, property)) {
+      for (const match of theme[property]!.matchAll(VAR)) {
+        read.add(match[1]!);
+      }
+    }
+  }
+
+  return Object.entries(theme)
     .filter(([property]) => read.has(property) && !declared.has(property))
     .map(([property, value]) => `${property}:${value}`)
     .join(";");

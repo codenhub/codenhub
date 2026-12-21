@@ -451,7 +451,7 @@ readonly rules?: readonly Rule[];
 readonly theme?: Readonly<Record<string, string>>;
 ```
 
-The values of the custom properties its rules read, by name, written in its first layer when a written rule reads one.
+The values of the custom properties its rules read, by name, written in its first layer when a written rule, or a value written, reads one.
 
 #### Preset › variants
 

@@ -97,6 +97,26 @@ describe("presetSource", () => {
     );
   });
 
+  it("writes the theme values the theme values it writes read, in the theme's order", async () => {
+    const preset = kit({
+      theme: { "--kit-blue": "#00f", "--kit-brand": "var(--kit-ink)", "--kit-ink": "var( --kit-blue )" },
+    });
+
+    expect(await cssOf(preset, ["brand"])).toBe(
+      "@layer theme,utilities;@layer theme{:root{--kit-blue:#00f;--kit-brand:var(--kit-ink);--kit-ink:var( --kit-blue )}}" +
+        "@layer utilities{.brand{color:var(--kit-brand)}}",
+    );
+  });
+
+  it("writes the theme values one reads in a cycle once each", async () => {
+    const preset = kit({ theme: { "--kit-brand": "var(--kit-ink)", "--kit-ink": "var(--kit-brand)" } });
+
+    expect(await cssOf(preset, ["brand"])).toBe(
+      "@layer theme,utilities;@layer theme{:root{--kit-brand:var(--kit-ink);--kit-ink:var(--kit-brand)}}" +
+        "@layer utilities{.brand{color:var(--kit-brand)}}",
+    );
+  });
+
   it("writes the theme values a rule reads with space or capitals in var()", async () => {
     const preset = kit({
       rules: [{ name: "duo", css: "color:var( --kit-brand );background:VAR(\n--kit-ink)", layer: "utilities" }],

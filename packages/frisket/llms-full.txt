@@ -2621,7 +2621,7 @@ Within a layer, a class without a variant sorts by its rule's `rank`, and one wi
 
 ### `theme`
 
-The values of the custom properties your rules read, by name, such as `{ "--brand": "#0af" }`. A written rule that reads one, such as `color:var(--brand)`, brings its value, in a `:root` rule in your first layer, in the order of `theme`; a value your rules never read in the project is not written.
+The values of the custom properties your rules read, by name, such as `{ "--brand": "#0af" }`. A written rule that reads one, such as `color:var(--brand)`, brings its value, and a value that reads another, such as `"--brand": "var(--blue)"`, brings that one too, in a `:root` rule in your first layer, in the order of `theme`; a value your rules never read in the project is not written.
 
 ### `stylesheets` and `classes`
 
