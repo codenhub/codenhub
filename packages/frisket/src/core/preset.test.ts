@@ -97,6 +97,14 @@ describe("presetSource", () => {
     );
   });
 
+  it("writes no theme value a variant's CSS reads, only those the rules do", async () => {
+    const preset = kit({ variants: { ink: "@supports (color:var(--kit-ink)){$s{$b}}" } });
+
+    expect(await cssOf(preset, ["ink:flex"])).toBe(
+      "@layer theme,utilities;@layer utilities{@supports (color:var(--kit-ink)){.ink\\:flex{display:flex}}}",
+    );
+  });
+
   it("writes a rule's own selectors from &, and a variant around each", async () => {
     expect(await cssOf(kit(), ["link", "dark:link"])).toBe(
       "@layer theme,utilities;@layer utilities{.link{color:blue}.link:hover{color:navy}" +

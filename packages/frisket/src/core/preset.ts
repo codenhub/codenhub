@@ -567,7 +567,7 @@ function declaredIn(tree: readonly Node[], layer: string): Set<string> {
 
 // The theme values `written` reads that are not in `declared`, as declarations, in the theme's order.
 function themeOf(written: readonly Written[], preset: Preset, declared: ReadonlySet<string>): string {
-  const read = new Set(written.flatMap(({ css }) => [...css.matchAll(VAR)].map((match) => match[1]!)));
+  const read = new Set(written.flatMap(({ raw }) => [...raw.matchAll(VAR)].map((match) => match[1]!)));
 
   return Object.entries(preset.theme ?? {})
     .filter(([property]) => read.has(property) && !declared.has(property))
