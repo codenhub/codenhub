@@ -1,11 +1,12 @@
-/* What a scan of files on disk read from each, for the next scan of the same
-   files, as the command's watch builds again: a file whose stamp is the same
-   shows what it showed, whatever the stylesheets came to define. It holds what
-   each file shows, and only the files the last scan read; for `dropUnreferenced`,
-   that is the file's text in lower case, which takes half the memory a set of
-   its words took. */
+/* The one way a scan reads files, for the command, its watch, `build()`,
+   `frisket/browser`, and both plugins: each file in order, read ahead, and a
+   file whose stamp is the same as at the last scan shows what it showed then,
+   whatever the stylesheets came to define. `Reads` holds what each file
+   showed, and only the files the last scan read; for `dropUnreferenced`, that
+   is the file's text in lower case, which takes half the memory a set of its
+   words took. Stamps come from the host, so this module reads no file itself. */
 
-import { type Candidates, NO_CANDIDATES } from "./claims.ts";
+import type { Candidates } from "./claims.ts";
 
 export class Reads {
   #files = new Map<string, { readonly stamp: string; readonly candidates: Candidates }>();
@@ -18,19 +19,52 @@ export class Reads {
   }
 
   /* Takes what a scan found in each file, in place of what the last found. A
-     file with no stamp, which a write may yet change unseen, is read again, as
-     is one that showed nothing, as a copy of a source's stylesheet, which
-     shows nothing only while it is one. */
+     file with no stamp is read again: one a write may yet change unseen, or
+     one whose read depends on the sources, which the caller gives no stamp. */
   replace(files: Iterable<readonly [file: string, stamp: string | undefined, candidates: Candidates]>): void {
     const next = new Map<string, { readonly stamp: string; readonly candidates: Candidates }>();
 
     for (const [file, stamp, candidates] of files) {
-      if (stamp !== undefined && candidates !== NO_CANDIDATES) {
+      if (stamp !== undefined) {
         next.set(file, { stamp, candidates });
       }
     }
     this.#files = next;
   }
+
+  // Forgets `file`, which changed since the last scan read it, so the next scan reads it again.
+  forget(file: string): void {
+    this.#files.delete(file);
+  }
+}
+
+/** What reading one file gave: what the last scan found in it, or its text, with its stamp. */
+export type Read = { readonly stamp: string | undefined } & (
+  | { readonly reused: Candidates; readonly text?: undefined }
+  | { readonly reused?: undefined; readonly text: string | undefined }
+);
+
+/** How a scan reads an item: its file, its stamp, taken before its text, and its text, or nothing when it is gone. */
+export interface ReadOf<Item> {
+  file(item: Item): string;
+  stamp(item: Item): string | undefined | Promise<string | undefined>;
+  text(item: Item): string | undefined | Promise<string | undefined>;
+}
+
+/* Each item, in order, with what `reads` kept for its file while its stamp
+   holds, or else its text, read ahead. The stamp is taken before the text, so
+   a write while the file is read changes the stamp the next scan compares. */
+export function readEach<Item>(
+  items: Iterable<Item>,
+  reads: Reads | undefined,
+  how: ReadOf<Item>,
+): AsyncGenerator<[Item, Read]> {
+  return readAhead(items, async (item): Promise<Read> => {
+    const stamp = await how.stamp(item);
+    const reused = reads?.reuse(how.file(item), stamp);
+
+    return reused === undefined ? { stamp, text: await how.text(item) } : { stamp, reused };
+  });
 }
 
 /* How many files a scan reads ahead of the one whose words it reads, so a
@@ -41,7 +75,7 @@ const READ_AHEAD = 8;
 /* Each item with what `read` gave for it, in order, while the next items are
    read: a broad glob holds only the text of the files read ahead. A read that
    fails fails in its turn, and one started ahead of it is never awaited. */
-export async function* readAhead<Item, Read>(
+async function* readAhead<Item, Read>(
   items: Iterable<Item>,
   read: (item: Item) => Promise<Read>,
 ): AsyncGenerator<[Item, Read]> {
