@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { css, loadStylesheets, type Source, stylesheetOf } from "./source.ts";
+import { cssFile as css, loadStylesheets, type Source, stylesheetOf } from "./source.ts";
 
 const STYLESHEET = String.raw`/*! widgets | MIT */
 .card { color: red; }
@@ -92,7 +92,7 @@ describe("css", () => {
     expect(source.isClass("chip")).toBe(true);
     expect(source.isClass("card")).toBe(false);
     expect(source.isCopy?.(".chip{color:red}.gone{color:blue}")).toBe(true);
-    expect(await source.css(new Set(["chip"]), undefined)).toBe(".chip{color:red}");
+    expect(await source.css(new Set(["chip"]))).toBe(".chip{color:red}");
   });
 
   it("expands a @compose in the text it is given once loaded", async () => {
@@ -107,7 +107,7 @@ describe("css", () => {
 
     await loadStylesheets([kit, source]);
 
-    expect(await source.css(new Set(["btn-save"]), undefined)).toBe(".btn-save{padding:1rem}");
+    expect(await source.css(new Set(["btn-save"]))).toBe(".btn-save{padding:1rem}");
   });
 
   it.each([

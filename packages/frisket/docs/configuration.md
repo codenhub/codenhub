@@ -60,7 +60,7 @@ For the command, the file can also export a list of configurations, one for each
 
 ## `stylesheets` and `presets`
 
-`stylesheets` lists the stylesheets to trim, each by its path or as [`css(file)`](#a-stylesheet-of-your-own-cssfile). `presets` lists the packages' sources, which write CSS for the classes your files use, as `styles()` does. The command and the plugins can do without either, as [With no stylesheets or presets](#with-no-stylesheets-or-presets) explains; `build()`, `frisket/browser`, and each config of a [list](#several-stylesheets) need at least one entry in one of them.
+`stylesheets` lists the stylesheets to trim, each by its path or as [`css(file)`](#a-stylesheet-of-your-own-cssfile). `presets` lists the packages' [presets](writing-a-preset.md), which write CSS for the classes your files use, as `styles()` does. A preset names its classes by rules, as `mt-*` for `mt-4` and `-mt-4`, and `frisket` writes only the ones your files name. The command and the plugins can do without either, as [With no stylesheets or presets](#with-no-stylesheets-or-presets) explains; `build()`, `frisket/browser`, and each config of a [list](#several-stylesheets) need at least one entry in one of them.
 
 ```js
 import icons from "@codenhub/icons/frisket";
@@ -73,13 +73,15 @@ export default {
 };
 ```
 
-Each package's source takes that package's own options: `styles()` takes `aesthetics`, and `icons()` takes `families`, `defaultPrefix`, `prefix`, `strokeWidth`, `injectBase`, and `attribution`. Those packages' docs explain each one; `frisket` passes nothing to them and knows none of their names.
+Each package's preset takes that package's own options: `styles()` takes `aesthetics`, and `icons()` takes `families`, `defaultPrefix`, `prefix`, `strokeWidth`, `injectBase`, and `attribution`. Those packages' docs explain each one; `frisket` passes nothing to them and knows none of their names.
 
-A path or a `css(file)` in `presets` fails, naming `stylesheets`, and a package's source in `stylesheets` fails, naming `presets`. `sources`, the one list of 0.7, fails too, saying how it was split.
+A path or a `css(file)` in `presets` fails, naming `stylesheets`, and a package's preset in `stylesheets` fails, naming `presets`. `sources`, the one list of 0.7, fails too, saying how it was split. A source written for `frisket` 0.7, an object with `isClass` and `css` methods, is still read in `presets` until 1.0, so a package that has not moved to a preset keeps working; [A source from frisket 0.7](writing-a-preset.md#a-source-from-frisket-07) describes it.
+
+`presets` holds what the packages export, never a name `frisket` looks up: no preset is found from a stylesheet's `@import`, since finding one would run a package's code at build time from a CSS file.
 
 The CSS is written presets first, each in the order `presets` lists them, then the stylesheets, in the order `stylesheets` lists them, whichever key comes first in the config. A preset that a listed stylesheet imports is written once, where that import is. The order matters only where CSS lands in one file, as in the stylesheet the command writes. The packages of this repository write into cascade layers, so their order in the file changes no rule's weight. A stylesheet of your own that uses no layers wins over layered rules whatever its place, and among unlayered rules the later one wins, as anywhere in CSS.
 
-A word two sources both claim as a class goes to both, so each writes its rules for it.
+A word two presets both claim as a class goes to both, so each writes its rules for it.
 
 ### With no stylesheets or presets
 

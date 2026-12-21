@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { composedNames, expandCompose } from "./compose.ts";
-import { css, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "./source.ts";
+import { cssFile as css, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "./source.ts";
 
 // A source that composes `btn` and `primary`, each with a rule in its own layer, as a package's would.
 const RULES: Record<string, string> = {

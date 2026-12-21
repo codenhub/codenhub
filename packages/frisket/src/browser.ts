@@ -10,17 +10,18 @@ import { buildCss, checkFiles, checkOutput } from "./core/build.ts";
 import type { Host } from "./core/engine.ts";
 import { posix } from "./core/paths.ts";
 import type { Report } from "./core/report.ts";
-import { type Config as RootConfig, type Source, Stylesheet } from "./core/stylesheet.ts";
+import { type Config as RootConfig, CssFile, type Stylesheet } from "./core/stylesheet.ts";
 
 export type { DroppedSelector, Report } from "./core/report.ts";
-export type { Delivery, Source } from "./core/stylesheet.ts";
+export type { Candidate, DynamicRule, Preset, PresetStylesheet, Rule, StaticRule, Value } from "./core/preset.ts";
+export type { Delivery, Stylesheet } from "./core/stylesheet.ts";
 export type { LanguageName, Reader, ReaderResult } from "./readers.ts";
 export type { Dropped, UnreferencedKind } from "./unreferenced.ts";
 
 /** What `build()` takes: the root's configuration, with each stylesheet given whole, since the browser reads no file. */
 export interface Config extends Omit<RootConfig, "stylesheets"> {
   /** The stylesheets to trim, each from `css(file, { text })`, in the order their CSS is written after the presets'. */
-  readonly stylesheets?: readonly Source[];
+  readonly stylesheets?: readonly Stylesheet[];
 }
 
 /** A file held in memory, for `build()` to read for classes. */
@@ -151,7 +152,7 @@ export async function build(config: Config, options: BuildOptions): Promise<Buil
  * path names the source in messages, and where its relative paths start. An option it does not
  * take fails, naming the option it likely meant, as `css(): unknown option "txt"; did you mean "text"?`.
  */
-export function css(file: string, options: CssOptions): Source {
+export function css(file: string, options: CssOptions): Stylesheet {
   checkOptions(options ?? {}, CSS_OPTIONS, "css()");
 
   const text = (options as Partial<CssOptions> | undefined)?.text;
@@ -162,5 +163,5 @@ export function css(file: string, options: CssOptions): Source {
     );
   }
 
-  return new Stylesheet(file, { resolved: posix.resolve(file), readText: () => text, paths: posix });
+  return new CssFile(file, { resolved: posix.resolve(file), readText: () => text, paths: posix });
 }

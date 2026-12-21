@@ -36,7 +36,11 @@ A scan of files on disk keeps each file's `Candidates` by its stamp (`src/stamp.
 
 ## Writing rules
 
-`writeRule` writes a rule plain or in a variant's template; `insertByKey` merges rules into a layer by sort key, as styles' [generator](../../../styles/docs/internal/generator.md#where-a-utility-sits-in-the-cascade) records. `writeCandidate` writes a candidate such as `md:ic-lg` from its class's plain rules and a variant table its caller passes. The data (classes, bodies, ranks, layers, variants) stays with each package, as [CSS packages](../../../../docs/specs/css-packages.md#what-a-package-gives-frisket) settles.
+`writeRule` writes a rule plain or in a variant's template, and `writeClass` a declaration list or `&` rules for one class; `insertByKey` merges rules into a layer by sort key, as styles' [generator](../../../styles/docs/internal/generator.md#where-a-utility-sits-in-the-cascade) records. `writeCandidate` writes a candidate such as `md:ic-lg` from its class's plain rules and a variant table its caller passes. The data (classes, bodies, ranks, layers, variants) stays with each package, as [CSS packages](../../../../docs/specs/css-packages.md#what-a-package-gives-frisket) settles.
+
+## Presets
+
+`presetSource` (`src/core/preset.ts`) compiles a `Preset` into the internal `Source` every route reads, so the engine, claims, `@compose`, and delivery know no preset. It checks the rules the first time a word is asked about, so a preset may build its tables lazily, and keeps each word's answer: the scan asks once per word in the project, and `css`, `compose`, and `describe` ask again. `css(found)` writes the claimed classes, sorts them by key and then name, and either merges them into the preset's stylesheets (`withWritten`), each parsed once and trimmed with `purge`, or lays them out by layer (`laidOut`); `withLayerOrder` puts the `@layer` statement after the leading `/*!` comments. `arbitraryValue` is the one check of a bracketed value. `checkPreset` (`src/claims.ts`) reads an object with `isClass` as a 0.7 source and passes it through unchanged, until 1.0. Its tests use a fixture preset in `src/core/preset.test.ts`, never `@codenhub/styles` or `@codenhub/icons`, which depend on `frisket`.
 
 ## `@compose`
 
@@ -67,7 +71,7 @@ A scan of files on disk keeps each file's `Candidates` by its stamp (`src/stamp.
 Each route is an adapter that reads, scans, and delivers. `buildCss` (`src/core/build.ts`) places the CSS where imports reach it and bundles; `why` reads one emit that drops nothing unreferenced; the Vite `Builder` (`src/vite/builder.ts`) tracks which copies are stale and writes them; the PostCSS plugin matches imports and puts the trimmed nodes in place. `src/routes.test.ts` holds every route to the command's CSS and report on the same fixtures.
 
 - **One failure policy.** The first target that fails fails the emit, naming its source, and nothing is returned to write, so no route writes part of a pass. [Design](design.md) names no other, and the command already stopped at the first failure; the Vite plugin, which wrote the copies that succeeded beside one that failed, now writes none of that pass.
-- **A plain stylesheet is its own kind of input.** `Stylesheet` (`src/core/stylesheet.ts`) implements `Source`, so the checked configuration's `sources`, the presets then the stylesheets, stays one list for every route, and `stylesheetOf` tells it from a package's source by its class. It reads its file through the `readText` it is given, so `frisket/browser`'s `css()` makes one from text.
+- **A plain stylesheet is its own kind of input.** `CssFile` (`src/core/stylesheet.ts`) implements `Source`, so the checked configuration's `sources`, the presets then the stylesheets, stays one list for every route, and `stylesheetOf` tells it from a preset by its class. `css()` returns it typed as the public `Stylesheet`, which shows only its `name`. It reads its file through the `readText` it is given, so `frisket/browser`'s `css()` makes one from text.
 - **One home per helper.** The stylesheet endings and glob characters are in `src/core/files.ts`, `realPathOf` in `src/host.ts`, and the elements a browser sets in `src/tree.ts`.
 
 ## The core and the browser

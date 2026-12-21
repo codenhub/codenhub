@@ -18,7 +18,7 @@ The config file, `frisket.config.js`, `.mjs`, `.ts`, or `.mts`, is an ES module 
 - [CSS frameworks](docs/frameworks/index.md): Read when trimming Bootstrap or Bulma: the `keep` list for the classes their scripts add, which no template names.
 - [Compared with PurgeCSS](docs/comparison.md): Read when choosing between frisket and PurgeCSS: what each keeps and drops on the same stylesheets, how long each takes, and where PurgeCSS is the better choice.
 - [Composing classes](docs/composing.md): Read to build a class of your own from your sources' classes with `@compose`.
-- [Writing a source](docs/writing-a-source.md): Read only when writing a package whose CSS takes part in a build: the `Source` interface and the `frisket/source` helpers.
+- [Writing a preset](docs/writing-a-preset.md): Read only when writing a package whose CSS takes part in a build: the `Preset` type, its rules, and the `frisket/source` helpers.
 - [Troubleshooting](docs/troubleshooting.md): Read when a rule is missing, a rule ships that nothing uses, or a build stops with an error: each symptom with its cause and fix.
 
 ## Optional

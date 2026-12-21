@@ -25,7 +25,7 @@ An option it does not take fails, naming the option it likely meant, as `build()
 ### css
 
 ```ts
-export declare function css(file: string, options: CssOptions): Source;
+export declare function css(file: string, options: CssOptions): Stylesheet;
 ```
 
 The source of a plain stylesheet, `file`, with its `text`: as the root's `css()` with `text`. The path names the source in messages, and where its relative paths start. An option it does not take fails, naming the option it likely meant, as `css(): unknown option "txt"; did you mean "text"?`.
@@ -122,11 +122,72 @@ readonly report: Report;
 
 What the build removed and why, in the shape of the report `frisket build --report` writes.
 
+### Candidate
+
+```ts
+export interface Candidate {
+    readonly name: string;
+    readonly variant?: string;
+    readonly negative: boolean;
+    readonly root: string;
+    readonly value?: Value;
+    readonly modifier?: Value;
+}
+```
+
+A class as a preset's rule reads it, as `md:-mt-[13px]`.
+
+#### Candidate › modifier
+
+```ts
+readonly modifier?: Value;
+```
+
+What follows the last `/` outside brackets, for a rule that takes a modifier, as `50` in `bg-red/50`.
+
+#### Candidate › name
+
+```ts
+readonly name: string;
+```
+
+The class as written.
+
+#### Candidate › negative
+
+```ts
+readonly negative: boolean;
+```
+
+Whether a `-` starts it after the variant, as in `-mt-4`.
+
+#### Candidate › root
+
+```ts
+readonly root: string;
+```
+
+The root of the rule that writes it, as `mt`; for a static rule, its name.
+
+#### Candidate › value
+
+```ts
+readonly value?: Value;
+```
+
+#### Candidate › variant
+
+```ts
+readonly variant?: string;
+```
+
+The variant before its first `:`, as `md`.
+
 ### Config
 
 ```ts
 export interface Config extends Omit<RootConfig, "stylesheets"> {
-    readonly stylesheets?: readonly Source[];
+    readonly stylesheets?: readonly Stylesheet[];
 }
 ```
 
@@ -175,7 +236,7 @@ Inherited from [`Config`](index.md#config--scan).
 #### Config › stylesheets
 
 ```ts
-readonly stylesheets?: readonly Source[];
+readonly stylesheets?: readonly Stylesheet[];
 ```
 
 The stylesheets to trim, each from `css(file, { text })`, in the order their CSS is written after the presets'.
@@ -252,6 +313,228 @@ readonly selector: string;
 ```ts
 readonly source: string;
 ```
+
+### DynamicRule
+
+```ts
+export interface DynamicRule {
+    readonly root: string;
+    readonly layer?: string;
+    readonly rank?: number;
+    readonly negative?: boolean;
+    readonly arbitrary?: boolean;
+    readonly modifier?: boolean;
+    write(value: Value | undefined, candidate: Candidate): string | undefined;
+}
+```
+
+The classes that start with `root`, as `mt-4` and `mt-[13px]` for `mt`, and `root` alone. `write` returns their CSS, as a static rule's, or `undefined` for a value the rule does not take, which leaves the class unclaimed. `""` claims the class and writes nothing.
+
+#### DynamicRule › arbitrary
+
+```ts
+readonly arbitrary?: boolean;
+```
+
+Whether it takes an arbitrary value, as `mt-[13px]`, checked before `write` sees it.
+
+#### DynamicRule › layer
+
+```ts
+readonly layer?: string;
+```
+
+#### DynamicRule › modifier
+
+```ts
+readonly modifier?: boolean;
+```
+
+Whether it takes a modifier after the last `/`, as `bg-red/50`; without it, the `/` is part of the value, as in `w-1/2`.
+
+#### DynamicRule › negative
+
+```ts
+readonly negative?: boolean;
+```
+
+Whether it takes `-` before the root, as `-mt-4`.
+
+#### DynamicRule › rank
+
+```ts
+readonly rank?: number;
+```
+
+#### DynamicRule › root
+
+```ts
+readonly root: string;
+```
+
+#### DynamicRule › write
+
+```ts
+write(value: Value | undefined, candidate: Candidate): string | undefined;
+```
+
+### Preset
+
+```ts
+export interface Preset {
+    readonly name: string;
+    readonly delivery: Delivery;
+    readonly layers?: readonly string[];
+    readonly variants?: Readonly<Record<string, string>>;
+    readonly rules?: readonly Rule[];
+    readonly theme?: Readonly<Record<string, string>>;
+    readonly classes?: Iterable<string>;
+    stylesheets?(entry?: string): readonly PresetStylesheet[] | Promise<readonly PresetStylesheet[]>;
+    css?(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
+    isCopy?(text: string): boolean | Promise<boolean>;
+    compose?(name: string): string | undefined | Promise<string | undefined>;
+    describe?(name: string): string | undefined;
+    suggest?(prefix: string): readonly string[];
+    sort?(candidate: Candidate, rank: number): number;
+}
+```
+
+A package's classes for `frisket`, as `presets: [styles()]` lists it: its rules, which `frisket` writes for each class a project names, and the stylesheets it ships, which `frisket` trims.
+
+#### Preset › classes
+
+```ts
+readonly classes?: Iterable<string>;
+```
+
+The classes of its stylesheets a page must name to keep, as `md:card`; any other class there always stays.
+
+#### Preset › delivery
+
+```ts
+readonly delivery: Delivery;
+```
+
+Where its CSS is delivered.
+
+#### Preset › layers
+
+```ts
+readonly layers?: readonly string[];
+```
+
+Its layers, in order, which the CSS declares first, as `@layer theme,base,components,utilities;`.
+
+#### Preset › name
+
+```ts
+readonly name: string;
+```
+
+Named in messages, as `@codenhub/styles`.
+
+#### Preset › rules
+
+```ts
+readonly rules?: readonly Rule[];
+```
+
+#### Preset › theme
+
+```ts
+readonly theme?: Readonly<Record<string, string>>;
+```
+
+The values of the custom properties its rules read, by name, written in its first layer when a written rule reads one.
+
+#### Preset › variants
+
+```ts
+readonly variants?: Readonly<Record<string, string>>;
+```
+
+Each variant's CSS by name, with `$s` for the selector and `$b` for the body, as `{ md: "@media (width>=48rem){$s{$b}}" }`.
+
+#### Preset › compose
+
+```ts
+compose?(name: string): string | undefined | Promise<string | undefined>;
+```
+
+The rules of `name`, one of its stylesheets' classes, for `@compose`, with `&` for the class; the classes its rules write compose without it.
+
+#### Preset › css
+
+```ts
+css?(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
+```
+
+Its CSS for `found`, written whole in place of what its rules and stylesheets write, which then only claim.
+
+#### Preset › describe
+
+```ts
+describe?(name: string): string | undefined;
+```
+
+What the class `name` does, in a few words, which `frisket why` prints.
+
+#### Preset › isCopy
+
+```ts
+isCopy?(text: string): boolean | Promise<boolean>;
+```
+
+Whether `text`, a project file's, is a copy of a file it ships, which names every class it holds.
+
+#### Preset › sort
+
+```ts
+sort?(candidate: Candidate, rank: number): number;
+```
+
+The sort key of `candidate`, from its rule's `rank`, lowest first. Defaults to the rank, after every class without a variant for one with, by the variant's place.
+
+#### Preset › stylesheets
+
+```ts
+stylesheets?(entry?: string): readonly PresetStylesheet[] | Promise<readonly PresetStylesheet[]>;
+```
+
+The stylesheets it ships for `entry`, an import it replaces, or without one, for the stylesheet the command writes.
+
+#### Preset › suggest
+
+```ts
+suggest?(prefix: string): readonly string[];
+```
+
+Classes it writes that start with `prefix`, for a hint after a class it does not know, beside its static and stylesheet classes.
+
+### PresetStylesheet
+
+```ts
+export interface PresetStylesheet {
+    readonly css: string;
+    readonly keys?: Readonly<Record<string, readonly (number | null)[]>>;
+}
+```
+
+A stylesheet a preset ships whole, trimmed to the classes found.
+
+#### PresetStylesheet › css
+
+```ts
+readonly css: string;
+```
+
+#### PresetStylesheet › keys
+
+```ts
+readonly keys?: Readonly<Record<string, readonly (number | null)[]>>;
+```
+
+Where the classes the rules write go: for each layer, the sort key of each node of the stylesheet's top-level `@layer` of that name, or `null` for one a written rule never stops at. A stylesheet without keys takes none of them.
 
 ### ReaderResult
 
@@ -333,77 +616,89 @@ readonly unreferenced: readonly Dropped[];
 
 The custom properties, keyframes, and fonts `dropUnreferenced` removed.
 
-### Source
+### StaticRule
 
 ```ts
-export interface Source {
+export interface StaticRule {
     readonly name: string;
-    readonly delivery: Delivery;
-    isClass(word: string): boolean;
-    isCopy?(text: string): boolean | Promise<boolean>;
-    css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
-    compose?(name: string): string | undefined | Promise<string | undefined>;
-    readonly variants?: Readonly<Record<string, string>>;
+    readonly css: string;
+    readonly layer?: string;
+    readonly rank?: number;
 }
 ```
 
-A package's code that writes the CSS for the classes a project names. `frisket` reads the project's files, hands each source the words it claims, and writes what the sources return; it knows nothing about any one package.
+A class with fixed CSS: a declaration list, as `display:flex`, or rules that name the class `&`, as `&{color:red}&:hover{color:blue}`.
 
-#### Source › delivery
+#### StaticRule › css
 
 ```ts
-readonly delivery: Delivery;
+readonly css: string;
 ```
 
-Where its CSS is delivered.
+#### StaticRule › layer
 
-#### Source › name
+```ts
+readonly layer?: string;
+```
+
+The layer its CSS goes in, one of the preset's `layers`.
+
+#### StaticRule › name
 
 ```ts
 readonly name: string;
 ```
 
-Named in messages, as `@codenhub/icons`.
-
-#### Source › variants
+#### StaticRule › rank
 
 ```ts
-readonly variants?: Readonly<Record<string, string>>;
+readonly rank?: number;
 ```
 
-The variants a class composed in a project's stylesheet takes, as `md:btn-save`: each variant's CSS by name, with `$s` for the selector and `$b` for the body, the table `writeCandidate` takes. The forms are written in the table's order, its properties' order as JavaScript enumerates them, which puts a name that is a whole number, as `2`, before the others. A composed class written under a variant two sources give different CSS fails, naming both sources.
+Where it sorts in its layer, lowest first. Defaults to its index in `rules`.
 
-#### Source › compose
+### Stylesheet
 
 ```ts
-compose?(name: string): string | undefined | Promise<string | undefined>;
+export interface Stylesheet {
+    readonly name: string;
+}
 ```
 
-The rules of `name`, one of its classes, for `@compose` in a project's stylesheet: written with `&` for the class wherever it is the subject, each inside the `@layer` it belongs in. `undefined` when `name` is not a class it composes, so the next source is asked.
+A stylesheet to trim, as `css()` returns it, for `stylesheets`.
 
-#### Source › css
+#### Stylesheet › name
 
 ```ts
-css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
+readonly name: string;
 ```
 
-The CSS for `found`, the classes it claimed in the project's files. For a source that replaces imports, `entry` is the one to write, and without it the stylesheet the command writes.
+The file, as `css()` was given it.
 
-#### Source › isClass
+### Value
 
 ```ts
-isClass(word: string): boolean;
+export interface Value {
+    readonly kind: "named" | "arbitrary";
+    readonly text: string;
+}
 ```
 
-Whether `word` is one of its classes, as `px-1.5` or `md:ic-heart/1.5`.
+A value a class gives its rule: a name, as `4` in `mt-4`, or an arbitrary one, as `13px` in `w-[13px]`.
 
-#### Source › isCopy
+#### Value › kind
 
 ```ts
-isCopy?(text: string): boolean | Promise<boolean>;
+readonly kind: "named" | "arbitrary";
 ```
 
-Whether `text`, a project file's, is a copy of a file it ships, which names every class it holds.
+#### Value › text
+
+```ts
+readonly text: string;
+```
+
+The value as the rule reads it: an arbitrary one with each `_` a space, and `\_` an underscore.
 
 ## Type aliases
 
@@ -435,6 +730,14 @@ export type Reader = (text: string, file: string) => ReaderResult | Promise<Read
 ```
 
 A reader of the `languages` option: given a file's text and its name, what it shows. It may return a promise. A failure, or a result of another shape, fails the build, naming the file.
+
+### Rule
+
+```ts
+export type Rule = StaticRule | DynamicRule;
+```
+
+One entry of a preset's `rules`: a class with fixed CSS, or the classes of a root.
 
 ### UnreferencedKind
 

@@ -216,7 +216,7 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 - `frisket/vite: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ stylesheets: [...] }).` — a [list of configs](configuration.md#several-stylesheets) is for the command. Pass the plugin one of them, as `frisket(configs[0])`, or one config that lists every stylesheet the build imports.
 - `frisket/vite: the configuration: unknown key "keeps"; did you mean "keep"?` — a key the configuration does not hold, usually misspelled; when none is close, the message lists the keys it holds. `guard` is not one of them: pass it in the second argument, as `frisket(config, { guard: false })`.
 - `frisket/vite: the configuration: source 1 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it.
-- `frisket/vite: the configuration: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-source.md#delivery).
+- `frisket/vite: the configuration: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-preset.md#delivery).
 - `frisket/vite: the configuration: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …` — a `keep` entry that is a whole selector, or an attribute with a value. Write each name on its own.
 - `frisket/vite: content must be an array of paths or globs, as in content: ["../shared/**/*.html"].` and `frisket/vite: content holds an empty entry; remove it or name a path or glob.`
 - `frisket/vite: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the Vite root.` — or a likelier cause when it can tell: a folder, a wildcard into `node_modules`, or a `[` in a name. [Troubleshooting](troubleshooting.md#a-content-entry-matches-no-file) has the fixes.
@@ -231,4 +231,4 @@ A source that fails is named in the message, as described in [The command](comma
 
 ## Next
 
-[PostCSS plugin](postcss.md) does the same for a build that runs PostCSS without Vite. If you use Vite, skip to [Writing a source](writing-a-source.md) or [Troubleshooting](troubleshooting.md).
+[PostCSS plugin](postcss.md) does the same for a build that runs PostCSS without Vite. If you use Vite, skip to [Writing a preset](writing-a-preset.md) or [Troubleshooting](troubleshooting.md).

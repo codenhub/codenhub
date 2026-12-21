@@ -12,7 +12,7 @@ import type { InlineConfig, Logger, Plugin, ViteDevServer } from "vite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { frisket as postcssFrisket } from "../postcss/plugin.ts";
-import { type Config, css as cssFile, type Source, stylesheetOf } from "../source.ts";
+import { type Config, cssFile, type Source, stylesheetOf } from "../source.ts";
 import { parse, purge, serialize } from "../tree.ts";
 import frisket from "../vite.ts";
 
@@ -3647,7 +3647,7 @@ describe("frisket/vite: no sources", () => {
 
 describe("frisket/vite: the configuration", () => {
   it.each([
-    ["something that is not a source", { presets: [{ name: "x" }] }, "preset 1 is not a source"],
+    ["a preset with no delivery", { presets: [{ name: "x" }] }, "preset 1, x, has no delivery"],
     ["an empty path", { stylesheets: [""] }, "stylesheet 1 is an empty path"],
     [
       "a source with no delivery",

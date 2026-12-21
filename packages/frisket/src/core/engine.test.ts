@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { NOTHING } from "../claims.ts";
 import { Engine } from "./engine.ts";
 import { posix } from "./paths.ts";
-import { type Source, Stylesheet } from "./stylesheet.ts";
+import { type Source, CssFile } from "./stylesheet.ts";
 
 const HOST = { paths: posix, realPath: (file: string) => posix.resolve(file), fileOf: () => undefined };
 
@@ -50,7 +50,7 @@ describe("Engine", () => {
   });
 
   it("reports in the order of sources and returns the CSS in the order of the targets", async () => {
-    const sheet = new Stylesheet("app.css", {
+    const sheet = new CssFile("app.css", {
       resolved: "/app.css",
       readText: () => ".card{margin:0}.gone{margin:1px}",
       paths: posix,

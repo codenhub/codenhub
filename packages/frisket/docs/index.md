@@ -15,7 +15,7 @@ It runs three ways, all from the same configuration:
 - **A Vite plugin**, `frisket/vite`, which reads every file in the project and swaps each import of a stylesheet it trims for its trimmed copy, updating it live while you work.
 - **A PostCSS plugin**, `frisket/postcss`, for a build that runs PostCSS without Vite.
 
-Each stylesheet it trims is a _source_, listed through `css(file)`. A package can also be a source of its own that writes its CSS on demand, only for the classes your files name: `@codenhub/styles` writes its utilities this way from 0.13.0 on, and `@codenhub/icons` its icons from 0.6.0 on, each through the source it exports from `/frisket`. [Writing a source](writing-a-source.md) shows how any package can.
+Each stylesheet it trims is listed in `stylesheets`, by path or through `css(file)`. A package can also give a _preset_ that writes its CSS on demand, only for the classes your files name, from rules such as `mt-*` for `mt-4`: `@codenhub/styles` writes its utilities this way from 0.13.0 on, and `@codenhub/icons` its icons from 0.6.0 on, each through what it exports from `/frisket`. [Writing a preset](writing-a-preset.md) shows how any package can.
 
 [Compared with PurgeCSS](comparison.md) runs `frisket` and PurgeCSS on the same stylesheets and shows what each kept and dropped, and [Build tools](build-tools/index.md) has the setup for the tool your project builds with. To try it before installing anything, [the playground](https://demo.codenhub.dev/frisket/) trims a stylesheet against markup you paste, in your browser, and lists each rule it dropped and why.
 
@@ -25,7 +25,7 @@ Each stylesheet it trims is a _source_, listed through `css(file)`. A package ca
 pnpm add -D frisket lightningcss
 ```
 
-`lightningcss` is optional: [the command](command.md#what-it-writes) minifies the stylesheet it writes with it, and a project that builds only through the Vite or PostCSS plugin, which leave minifying to the bundler, can leave it out. `frisket` is a build tool, so it belongs in `devDependencies`. Install it in the project that builds, beside the packages whose sources the configuration lists: a package's source imports its helpers from `frisket/source`, so both have to resolve from your project.
+`lightningcss` is optional: [the command](command.md#what-it-writes) minifies the stylesheet it writes with it, and a project that builds only through the Vite or PostCSS plugin, which leave minifying to the bundler, can leave it out. `frisket` is a build tool, so it belongs in `devDependencies`. Install it in the project that builds, beside the packages whose presets the configuration lists: a package's preset may import helpers from `frisket/source`, so both have to resolve from your project.
 
 ## Quick start
 
@@ -82,7 +82,7 @@ Read these in order the first time, and skip around after that, as everyone does
 4. [Vite plugin](vite.md): setup, how imports are replaced, a source's own stylesheet, live update, and `vite build --watch`.
 5. [PostCSS plugin](postcss.md): setup, its place before `postcss-import`, and the import-order rules it enforces.
 6. [Composing classes](composing.md): `@compose`, for a class of your own built from the classes your sources write.
-7. [Writing a source](writing-a-source.md): the `Source` interface and the helpers, for an author whose package takes part in a build.
+7. [Writing a preset](writing-a-preset.md): the `Preset` type and the helpers, for an author whose package takes part in a build.
 8. [Troubleshooting](troubleshooting.md): a rule that is missing, a rule that should be gone, and every error message with its fix.
 
 [Build tools](build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and Eleventy, with the setup that tool reads, tried with the version it names.

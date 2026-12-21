@@ -5,11 +5,11 @@ import { findFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
 import { checkOptions } from "./claims.ts";
 import { GLOB_CHARACTERS, PREPROCESSED } from "./core/files.ts";
-import { type Config, type Source, Stylesheet, stylesheetOf } from "./core/stylesheet.ts";
+import { type Config, CssFile, type Source, type Stylesheet, stylesheetOf } from "./core/stylesheet.ts";
 import { NODE_PATHS } from "./rebase.ts";
 
 export { loadStylesheets, rebaseComposed, stylesheetOf } from "./core/stylesheet.ts";
-export type { CheckedConfig, Config, Delivery, Source } from "./core/stylesheet.ts";
+export type { CheckedConfig, Config, Delivery, Source, Stylesheet } from "./core/stylesheet.ts";
 
 /**
  * Returns `config` as given, typed as a `Config`, so an editor checks a config file and completes
@@ -59,7 +59,12 @@ const CSS_OPTIONS: Readonly<Record<keyof CssOptions, true>> = { text: true };
  * An option it does not take fails, naming the option it likely meant, as
  * `css(): unknown option "txt"; did you mean "text"?`.
  */
-export function css(file: string, options: CssOptions = {}): Source {
+export function css(file: string, options: CssOptions = {}): Stylesheet {
+  return cssFile(file, options);
+}
+
+/** {@link css}, as the engine reads it. */
+export function cssFile(file: string, options: CssOptions = {}): CssFile {
   checkOptions(options, CSS_OPTIONS, "css()");
 
   const given = options.text;
@@ -80,7 +85,7 @@ export function css(file: string, options: CssOptions = {}): Source {
       );
     }
 
-    return new Stylesheet(file, {
+    return new CssFile(file, {
       resolved: path.resolve(file),
       readText: undefined,
       paths: NODE_PATHS,
@@ -94,7 +99,7 @@ export function css(file: string, options: CssOptions = {}): Source {
     });
   }
   if (given !== undefined) {
-    return new Stylesheet(file, { resolved: path.resolve(file), readText: () => given, paths: NODE_PATHS });
+    return new CssFile(file, { resolved: path.resolve(file), readText: () => given, paths: NODE_PATHS });
   }
 
   const read = (): string => {
@@ -105,7 +110,7 @@ export function css(file: string, options: CssOptions = {}): Source {
     }
   };
 
-  return new Stylesheet(file, { resolved: path.resolve(file), readText: read, paths: NODE_PATHS, check: read });
+  return new CssFile(file, { resolved: path.resolve(file), readText: read, paths: NODE_PATHS, check: read });
 }
 
 /* The failure for `file`, a path in `stylesheets`, that cannot be read, which
@@ -145,7 +150,7 @@ export function listedStylesheets(entry: string, label: string, cwd = process.cw
 
   if (existsSync(path.resolve(base, entry)) || !GLOB_CHARACTERS.test(entry)) {
     return [
-      css(
+      cssFile(
         base === process.cwd() || path.isAbsolute(entry)
           ? entry
           : path.relative(process.cwd(), path.resolve(base, entry)).replaceAll("\\", "/"),
@@ -169,5 +174,5 @@ export function listedStylesheets(entry: string, label: string, cwd = process.cw
   return files
     .map((file) => path.relative(process.cwd(), file).replaceAll("\\", "/"))
     .toSorted()
-    .map((file) => css(file));
+    .map((file) => cssFile(file));
 }

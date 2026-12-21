@@ -16,6 +16,7 @@ import {
 import type { UnreferencedKind } from "../unreferenced.ts";
 import { conflictError, formOf, variantTable } from "../variants.ts";
 import type { Paths } from "./paths.ts";
+import type { Preset } from "./preset.ts";
 import { rebase } from "./rebase.ts";
 
 /**
@@ -25,9 +26,9 @@ import { rebase } from "./rebase.ts";
 export type Delivery = { readonly replaces: readonly string[] } | { readonly module: string; readonly after: string };
 
 /**
- * A package's code that writes the CSS for the classes a project names.
- * `frisket` reads the project's files, hands each source the words it claims, and
- * writes what the sources return; it knows nothing about any one package.
+ * What the engine asks for the CSS of the classes a project names: a stylesheet from `css()`, or a
+ * preset compiled (`preset.ts`). `frisket` reads the project's files, hands each source the words
+ * it claims, and writes what the sources return; it knows nothing about any one package.
  */
 export interface Source {
   /** Named in messages, as `@codenhub/icons`. */
@@ -58,6 +59,16 @@ export interface Source {
    * naming both sources.
    */
   readonly variants?: Readonly<Record<string, string>>;
+  /** What the class `name` does, in a few words, which `frisket why` prints. */
+  describe?(name: string): string | undefined;
+  /** Its classes that start with `prefix`, for a "did you mean" hint after a class no source composes. */
+  suggest?(prefix: string): readonly string[];
+}
+
+/** A stylesheet to trim, as `css()` returns it, for `stylesheets`. */
+export interface Stylesheet {
+  /** The file, as `css()` was given it. */
+  readonly name: string;
 }
 
 /** What a configuration file exports, and the plugins take. A key it does not declare fails the build, naming the key. */
@@ -69,13 +80,12 @@ export interface Config {
    * goes in `presets`. With neither listing anything, the command and the plugins trim the
    * project's own stylesheets.
    */
-  readonly stylesheets?: readonly (Source | string)[];
+  readonly stylesheets?: readonly (Stylesheet | string)[];
   /**
-   * The package sources whose CSS is written for the classes found, as `styles()` or `icons()`,
-   * in order, before the stylesheets'. A preset that a listed stylesheet imports is written where
-   * the import is.
+   * The packages whose CSS is written for the classes found, as `styles()` or `icons()`, in order,
+   * before the stylesheets'. A preset that a listed stylesheet imports is written where the import is.
    */
-  readonly presets?: readonly Source[];
+  readonly presets?: readonly Preset[];
   /**
    * Files to read for classes, as paths or globs, besides the project's own files, which are read
    * unless `scan` is `false`. An entry that starts with `!` leaves out the files it matches, the
@@ -158,8 +168,8 @@ export interface ComposedRules {
 }
 
 /** The stylesheet a `css()` source reads, as an absolute path, and how to have it read the file again. */
-export function stylesheetOf(source: Source): Stylesheet | undefined {
-  return source instanceof Stylesheet ? source : undefined;
+export function stylesheetOf(source: Source): CssFile | undefined {
+  return source instanceof CssFile ? source : undefined;
 }
 
 /**
@@ -208,7 +218,7 @@ export interface StylesheetOptions {
  * whose CSS is the file trimmed to the classes found. It is one of the two kinds of input the
  * engine takes, a package's `Source` the other.
  */
-export class Stylesheet implements Source {
+export class CssFile implements Source {
   readonly name: string;
   readonly delivery: Delivery;
   /** The file as the build names it, as an absolute path. */
@@ -331,7 +341,7 @@ export class Stylesheet implements Source {
 
   /** Each selector a `frisket keep` comment keeps, as written and as it matches, with the comment and its line. */
   keptByComment(): { selector: string; resolved: string; comment: string; line: number }[] {
-    const kept: ReturnType<Stylesheet["keptByComment"]> = [];
+    const kept: ReturnType<CssFile["keptByComment"]> = [];
     eachKeepComment(this.#read(), {
       kept: (selector, resolved, comment, at) =>
         kept.push({ selector, resolved: resolved.text, comment, line: lineAt(this.#text, at) }),

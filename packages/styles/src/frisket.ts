@@ -1,6 +1,6 @@
 /**
  * The `frisket` source of `@codenhub/styles`: the package's classes and the
- * Tailwind utilities a project names, as [CSS build](../../../docs/specs/css-build.md#a-source)
+ * Tailwind utilities a project names, as [CSS build](../../../docs/specs/css-build.md#a-preset)
  * defines a source.
  *
  * @packageDocumentation

@@ -4195,9 +4195,20 @@ describe("failures", () => {
     ["an empty list of stylesheets", "export default { stylesheets: [] };", "lists no stylesheets or presets"],
     ["an empty path in stylesheets", 'export default { stylesheets: [" "] };', "stylesheet 1 is an empty path"],
     [
-      "a preset with no css method",
+      "a 0.7 source with no css method",
       'export default { presets: [{ name: "x", isClass: () => true }] };',
-      "preset 1 is not a source",
+      "preset 1, x, is not a preset",
+    ],
+    ["a preset with no name", "export default { presets: [{ rules: [] }] };", "preset 1 is not a preset"],
+    [
+      "a preset with layers that are not names",
+      'export default { presets: [{ name: "x", delivery: { replaces: ["x"] }, layers: ["a b"] }] };',
+      "preset 1, x, has layers that are not layer names",
+    ],
+    [
+      "a preset with both css and stylesheets",
+      'export default { presets: [{ name: "x", delivery: { replaces: ["x"] }, css: () => "", stylesheets: () => [] }] };',
+      "x has both css and stylesheets",
     ],
     [
       "a source with no delivery",

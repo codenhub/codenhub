@@ -259,13 +259,51 @@ A package source's classes compose one at a time, since `compose(name)` takes on
 - A package source's classes composed together, through an optional method taking the list, for a package that writes such a rule.
 - Trimming a plain composed class on the plugins, which write it whether or not a page names it: it needs the stylesheet rebuilt whenever the scan first finds one of its classes, for a few KB.
 
+## Presets
+
+A package gives its classes as a preset, a list of rules, and `frisket` reads, orders, and writes them, since the maintainer's decision of 2026-12-20. Before it, each package parsed its class names, sorted its rules, merged them into its stylesheet, and wrote its variants and theme values, so `@codenhub/styles` and `@codenhub/icons` held two copies of that code and a third package would have held another. [Writing a preset](../writing-a-preset.md) is the contract; [CSS build](../../../../docs/specs/css-build.md#a-preset) records it as an exception to its **Less code** rule.
+
+### Reading a class
+
+A word is read once per preset, and the answer kept:
+
+1. **Variant.** With a `variants` table, the text before the first `:` outside brackets and parentheses names one, or the word is not the preset's. One variant per class, as `@compose` takes one.
+2. **Static rule** by the rest, exactly.
+3. **Dynamic rule** by root, longest first: the whole rest, then the text before each `-` that comes before any `[`, from the right. A leading `-` is stripped for a rule with `negative`. Rules sharing a root are asked in order, and the first that writes a string claims the word.
+4. **Value.** What follows `root-` is named, or arbitrary in brackets for a rule with `arbitrary`; a rule with `modifier` splits at the last `/` outside brackets first.
+
+Rejected: Tailwind's `!` for `!important`, its `(--var)` shorthand, and stacked variants such as `md:hover:mt-4`. No package of this repository writes them, `@compose` already refuses a stacked variant, and each is grammar every preset would inherit; `mt-[var(--x)]` writes the second.
+
+Rejected: a regular expression per rule, as UnoCSS takes. Roots make claiming a map lookup per `-` in the word, where a pattern list is tried in full on every word of every file, and a root says which rules a word can reach, for a suggestion.
+
+### Arbitrary values
+
+A bracketed value is checked before `write` sees it, and refused when it is empty or holds `;`, `{`, or `}` outside a string, brackets, parentheses, or quotes that do not pair, a comment, `</`, `<!--`, `-->`, a control character, or a backslash that ends it. What is left cannot end its declaration, its rule, or the `<style>` element the CSS may be inlined in, so a class from any project file, a user's markdown included, writes inside its own rule. `_` is a space and `\_` an underscore, as in Tailwind.
+
+A rule takes such values only with `arbitrary: true`, since the maintainer's decision of 2026-12-20: the check is one place to get right, and a package with a fixed scale, as `@codenhub/styles`, offers none. `frisket` does not check that a value suits its property, which only the rule knows.
+
+### Order
+
+Within a layer, a class sorts by `(variant index + 1) × stride + rank`, where `stride` is one more than the highest rank and a class without a variant has index −1, then by name by code unit, so the output does not depend on the order files were read. It is the key `@codenhub/styles` sorted by before 0.8, so its output stays the same bytes, and the one Tailwind uses: a variant overrides every plain class, and later variants override earlier ones. `sort` replaces the key, for a preset whose stylesheet keeps its own.
+
+A preset that ships a stylesheet gives, for each layer, the sort key of each node of that layer, or `null` for one a written rule never stops at, and the written rules are merged in by key, in place. Rejected: appending them after the stylesheet's rules, which changes which rule wins when a utility and a shipped rule tie in weight.
+
+### What a preset writes
+
+Its layers, declared first after a leading `/*!` comment; then each stylesheet it ships, trimmed, with the written rules merged in, and the theme values they read added to the first rule of its first layer, unless that layer declares them already; or, with no stylesheet, the theme values in its first layer and each layer's rules. A preset with `css` writes that alone, and its rules only claim: `@codenhub/icons` lays out its artwork by hand.
+
+- Rejected: `preflight` and `base` members for CSS that ships whole, which `stylesheets` with no `classes` already gives.
+- Rejected: `presets` inside a preset. A package that builds on another lists it in its documentation, and a project lists both, so the order is the project's.
+- Rejected: finding a preset from a stylesheet's `@import`, which would run a package's JavaScript at build time because a CSS file names it ([CSS build → Out of scope](../../../../docs/specs/css-build.md#out-of-scope)).
+- Rejected: keeping `Source` public. Its `css(found)` left each package to sort and merge, which is what the engine replaces; the internal `Source` every route reads stays, and a preset compiles to it. A source written for 0.7 is read until 1.0, so a package moves on its own release.
+
 ## Configuration
 
 A configuration holds `stylesheets`, `presets`, `content`, `scan`, `keep`, `languages`, `dropUnreferenced`, `report`, `output`, `bundle`, and `pages`. A string in `stylesheets` is `css(file)` of it, so a project that only trims imports nothing into its config; an empty string fails.
 
 ### Stylesheets and presets
 
-`stylesheets` lists what is trimmed, by path or `css(file)`, and `presets` lists the package sources that write CSS for the classes found, since the maintainer's decision of 2026-12-20. Each key holds one kind and fails on the other, naming the right key; `sources` fails, saying how it was split.
+`stylesheets` lists what is trimmed, by path or `css(file)`, and `presets` lists the package [presets](#presets) that write CSS for the classes found, since the maintainer's decision of 2026-12-20. Each key holds one kind and fails on the other, naming the right key; `sources` fails, saying how it was split.
 
 - The CSS is written presets first, in their order, then the stylesheets, in theirs, whichever key the configuration writes first; a preset a listed stylesheet imports is written where the import is. A preset sets up what a stylesheet builds on, as `@codenhub/styles`' layers and tokens do.
 - Rejected: one `sources` list, as through 0.7, which named two inputs with different rules, one trimmed and one generated, under a word the documentation had to explain was not Tailwind CSS's `@source`.

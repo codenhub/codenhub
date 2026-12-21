@@ -1,4 +1,4 @@
-<!-- source: 2b026946bcdb2d625b100b62829cff78e96ff966 -->
+<!-- source: ebfb81b2b48f78a53f34bb8a5672687176ba5fde -->
 
 # frisket
 
@@ -60,7 +60,7 @@ A documentação deste pacote está em inglês.
 - [Frameworks CSS](docs/frameworks/index.md): a lista de `keep` para o Bootstrap e o Bulma, cujos scripts adicionam classes que nenhum template nomeia.
 - [Comparado ao PurgeCSS](docs/comparison.md): o que cada um mantém e descarta nas mesmas folhas de estilos, quanto tempo cada um leva e onde o PurgeCSS é a melhor escolha.
 - [Compondo classes](docs/composing.md): `@compose`, para uma classe sua montada a partir das classes dos seus sources.
-- [Escrevendo um source](docs/writing-a-source.md): a interface `Source` e os helpers, para autores de pacotes.
+- [Escrevendo um preset](docs/writing-a-preset.md): o tipo `Preset` e os helpers, para autores de pacotes.
 - [Solução de problemas](docs/troubleshooting.md): uma regra que falta, uma regra que deveria ter sumido e cada mensagem de erro.
 - [Referência da API](docs/reference/index.md): cada export de `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss` e `frisket/browser`.
 - [Changelog](docs/changelog/index.md): o que mudou em cada versão.

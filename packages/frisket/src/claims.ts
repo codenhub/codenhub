@@ -1,6 +1,7 @@
 import { findTokenClasses, tokensOf } from "./classes.ts";
 import { addBuilt, type Built } from "./core/built.ts";
 import type { Paths } from "./core/paths.ts";
+import { type Preset, presetSource } from "./core/preset.ts";
 import { REPORT_HEAD } from "./core/report.ts";
 import { type CheckedConfig, type Config, type Source, stylesheetOf } from "./core/stylesheet.ts";
 import { addReads, camelCaseOf, isModuleFile, type ModuleReads, readImports } from "./modules.ts";
@@ -1063,8 +1064,9 @@ export function checkConfig(
   return { ...(rest as Omit<CheckedConfig, "sources">), sources };
 }
 
-/* A package's source in `presets`: a `Source` with its delivery and variants
-   well formed, and not a stylesheet, which `stylesheets` lists. */
+/* A package's preset in `presets`, with its delivery and variants well formed,
+   and not a stylesheet, which `stylesheets` lists, compiled to the source the
+   engine asks. Its rules are checked the first time they are read. */
 function checkPreset(preset: unknown, index: number, label: string): Source {
   if (typeof preset === "string") {
     throw new Error(
@@ -1072,21 +1074,33 @@ function checkPreset(preset: unknown, index: number, label: string): Source {
     );
   }
 
-  const { name, isClass, css } = (preset ?? {}) as Partial<Source>;
+  const { name } = (preset ?? {}) as Partial<Preset>;
 
   if (stylesheetOf(preset as Source) !== undefined) {
     throw new Error(`${label}: preset ${index + 1}, ${name!}, is a stylesheet from css(); list it in stylesheets.`);
   }
-  if (typeof name !== "string" || typeof isClass !== "function" || typeof css !== "function") {
-    throw new Error(`${label}: preset ${index + 1} is not a source; it needs a name, isClass, and css.`);
+  if (typeof preset !== "object" || preset === null || typeof name !== "string") {
+    throw new Error(`${label}: preset ${index + 1} is not a preset; it needs a name, a delivery, and rules.`);
   }
-  if (!isDelivery((preset as Source).delivery)) {
+
+  /* A source as frisket 0.7 took it, with `isClass` and `css`, is still read
+     as one until 1.0, so a package built for 0.7 works until it moves to a
+     preset (docs/internal/design.md, "Presets"). */
+  const isSource = "isClass" in preset;
+
+  if (
+    isSource &&
+    (typeof (preset as Source).isClass !== "function" || typeof (preset as Partial<Source>).css !== "function")
+  ) {
+    throw new Error(`${label}: preset ${index + 1}, ${name}, is not a preset; it needs a delivery and rules.`);
+  }
+  if (!isDelivery((preset as Preset).delivery)) {
     throw new Error(
       `${label}: preset ${index + 1}, ${name}, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.`,
     );
   }
 
-  const { variants } = preset as Source;
+  const { variants, layers } = preset as Preset;
 
   if (
     variants !== undefined &&
@@ -1107,6 +1121,14 @@ function checkPreset(preset: unknown, index: number, label: string): Source {
       `${label}: preset ${index + 1}, ${name}, has the variant ${JSON.stringify(unnamed)}, which no class can be written under; name it without a colon or a space, as "md".`,
     );
   }
+  if (
+    layers !== undefined &&
+    !(Array.isArray(layers) && layers.every((layer) => /^[\w-]+(?:\.[\w-]+)*$/.test(layer)))
+  ) {
+    throw new Error(
+      `${label}: preset ${index + 1}, ${name}, has layers that are not layer names; give it ["base", "utilities"].`,
+    );
+  }
 
-  return preset as Source;
+  return isSource ? (preset as Source) : presetSource(preset as Preset);
 }

@@ -53,7 +53,7 @@ import { type Kept, keptLine } from "./savings.ts";
 import {
   type CheckedConfig,
   type Config,
-  css as stylesheet,
+  cssFile as stylesheet,
   listedStylesheets,
   type Source,
   stylesheetOf,

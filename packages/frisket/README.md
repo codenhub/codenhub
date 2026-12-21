@@ -56,7 +56,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - [CSS frameworks](docs/frameworks/index.md): the `keep` list for Bootstrap and Bulma, whose scripts add classes no template names.
 - [Compared with PurgeCSS](docs/comparison.md): what each keeps and drops on the same stylesheets, how long each takes, and where PurgeCSS is the better choice.
 - [Composing classes](docs/composing.md): `@compose`, for a class of your own built from your sources' classes.
-- [Writing a source](docs/writing-a-source.md): the `Source` interface and the helpers, for package authors.
+- [Writing a preset](docs/writing-a-preset.md): the `Preset` type and the helpers, for package authors.
 - [Troubleshooting](docs/troubleshooting.md): a missing rule, a rule that should be gone, and every error message.
 - [API reference](docs/reference/index.md): every export of `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.
 - [Changelog](docs/changelog/index.md): what changed in each release.

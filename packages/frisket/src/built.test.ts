@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { addBuilt, type Built, builtNotices } from "./built.ts";
 import { shownByKeep } from "./claims.ts";
-import { css, type Source } from "./source.ts";
+import { cssFile as css, type Source } from "./source.ts";
 
 const cwd = path.resolve("project");
 const file = (name: string) => path.join(cwd, name);

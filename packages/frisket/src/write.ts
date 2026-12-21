@@ -107,11 +107,27 @@ export function writeComposedUnder(candidate: string, css: string, variants: Rea
   });
 }
 
+/**
+ * The CSS of the class `name` from `css`, a rule's: a declaration list, as `margin-top:1rem`, is
+ * the body of one rule for the class, and rules, as `&{color:red}&:hover{color:blue}`, name the
+ * class `&`. Under a variant, `template` wraps each rule as {@link writeCandidate} does.
+ *
+ * @throws {RangeError} As {@link writeCandidate} does, on a selector that does not name `&`.
+ */
+export function writeClass(name: string, css: string, template?: string): string {
+  if (!css.includes("{")) {
+    return writeRule(classSelector(name), css, template);
+  }
+
+  return writeUnder(parse(css), { candidate: name, from: "&", to: classSelector(name), template, named: "&" });
+}
+
 interface Under {
   readonly candidate: string;
   readonly from: string;
   readonly to: string;
-  readonly template: string;
+  // Without one, each rule is only renamed, and an at-rule kept as it is.
+  readonly template: string | undefined;
   // The class a selector must name, as a message names it.
   readonly named: string;
 }
@@ -133,10 +149,17 @@ function writeUnder(nodes: readonly Node[], under: Under): string {
         return `${node.prelude.trim()}{${writeUnder(node.children, under)}}`;
       }
       if (node.kind === "at-rule") {
+        if (under.template === undefined) {
+          return serialize([node]).trim();
+        }
         throw new RangeError(`${under.candidate} cannot be written from ${node.prelude.trim()}, which holds no rules.`);
       }
 
       const selectors = splitTop(node.prelude, ",").map((selector) => renameClass(selector.trim(), under));
+
+      if (under.template === undefined) {
+        return `${selectors.join(",")}{${serialize(node.children)}}`;
+      }
 
       // One pass, so a `$s` or `$b` in a selector or the body is written as text. Text around `$s`
       // wraps each selector, so `:is(.group:hover $s)` never joins a list inside one `:is()`.

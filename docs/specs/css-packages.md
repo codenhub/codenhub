@@ -92,7 +92,7 @@ A package may set another package's public property where that property is docum
 
 ## What a package gives `frisket`
 
-- **A source.** Each package exports a [source](./css-build.md#a-source): code that writes the CSS for the classes a project names. `frisket` reads the project's files, hands each source the words it claimed, and writes what the sources return; it knows neither package.
+- **A preset.** Each package exports what a project lists in [`presets`](./css-build.md#a-preset), which writes the CSS for the classes a project names. `frisket` reads the project's files, hands each preset the words it claimed, and writes what the presets give; it knows neither package.
 - **Shared primitives live in `@codenhub/style-system`**, a private package both sources take them from: the variant table and what each variant writes, and the four-layer statement above. A convention two packages share is a default there, never one package's choice the other must follow, and each package takes only the primitives its job needs, so its consumers receive nothing else.
   - Rejected: `@codenhub/site` as the home, which depends on both packages, a cycle.
   - Rejected: `@codenhub/theme` as the home, a public runtime helper whose installers would gain build exports they never use.

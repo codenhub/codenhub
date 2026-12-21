@@ -1,6 +1,6 @@
 ---
 title: "/source"
-description: "What a source needs to write a package's CSS for `frisket`: the `Source` type, finding classes in text, the stylesheet tree and the tree-shaker, and writing a class under a variant. Experimental, and still so after 1.0: it can change in any minor release."
+description: "What a preset needs besides its rules, for the stylesheets it ships and the CSS it writes on its own: finding classes in text, the stylesheet tree and the tree-shaker, and writing a class under a variant. The `Preset` type is the root's. Experimental, and still so after 1.0: it can change in any minor release."
 order: 1
 ---
 
@@ -51,14 +51,6 @@ export declare function format(nodes: readonly Node[], indent?: string): string;
 ```
 
 Writes the tree one declaration to a line, for `--no-minify`.
-
-### insertByKey
-
-```ts
-export declare function insertByKey(children: readonly Node[], keys: readonly (number | null)[], written: readonly KeyedRule[]): Node[];
-```
-
-Returns `children` with each rule of `written`, in the order of their keys, before the first child whose key is larger, and the rest after the last child. `keys` holds one key per child, or `null` for a child whose place relative to a written rule does not matter, which a written rule never stops at. `children` itself is left as it was.
 
 ### parse
 
@@ -114,14 +106,6 @@ The CSS of `candidate`, such as `md:ic-lg`, from `css`, the rules of its class w
 
 **Throws** — `RangeError` — On a selector that does not name the class, and on an at-rule whose body is not rules, such as `@keyframes`, which no variant applies to.
 
-### writeRule
-
-```ts
-export declare function writeRule(selector: string, body: string, template?: string): string;
-```
-
-The CSS of one rule: `selector{body}`, or, under a variant, the variant's template with `$s` replaced by the selector and `$b` by the body, as in `@media (width>=48rem){$s{$b}}`.
-
 ## Interfaces
 
 ### ClassSet
@@ -140,115 +124,7 @@ The classes a project uses: anything that answers whether a class name is one of
 has(name: string): boolean;
 ```
 
-### KeyedRule
-
-```ts
-export interface KeyedRule {
-    readonly key: number;
-    readonly css: string;
-}
-```
-
-A rule to write into a layer, and the sort key that places it among the layer's own rules.
-
-#### KeyedRule › css
-
-```ts
-readonly css: string;
-```
-
-#### KeyedRule › key
-
-```ts
-readonly key: number;
-```
-
-### Source
-
-```ts
-export interface Source {
-    readonly name: string;
-    readonly delivery: Delivery;
-    isClass(word: string): boolean;
-    isCopy?(text: string): boolean | Promise<boolean>;
-    css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
-    compose?(name: string): string | undefined | Promise<string | undefined>;
-    readonly variants?: Readonly<Record<string, string>>;
-}
-```
-
-A package's code that writes the CSS for the classes a project names. `frisket` reads the project's files, hands each source the words it claims, and writes what the sources return; it knows nothing about any one package.
-
-#### Source › delivery
-
-```ts
-readonly delivery: Delivery;
-```
-
-Where its CSS is delivered.
-
-#### Source › name
-
-```ts
-readonly name: string;
-```
-
-Named in messages, as `@codenhub/icons`.
-
-#### Source › variants
-
-```ts
-readonly variants?: Readonly<Record<string, string>>;
-```
-
-The variants a class composed in a project's stylesheet takes, as `md:btn-save`: each variant's CSS by name, with `$s` for the selector and `$b` for the body, the table `writeCandidate` takes. The forms are written in the table's order, its properties' order as JavaScript enumerates them, which puts a name that is a whole number, as `2`, before the others. A composed class written under a variant two sources give different CSS fails, naming both sources.
-
-#### Source › compose
-
-```ts
-compose?(name: string): string | undefined | Promise<string | undefined>;
-```
-
-The rules of `name`, one of its classes, for `@compose` in a project's stylesheet: written with `&` for the class wherever it is the subject, each inside the `@layer` it belongs in. `undefined` when `name` is not a class it composes, so the next source is asked.
-
-#### Source › css
-
-```ts
-css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
-```
-
-The CSS for `found`, the classes it claimed in the project's files. For a source that replaces imports, `entry` is the one to write, and without it the stylesheet the command writes.
-
-#### Source › isClass
-
-```ts
-isClass(word: string): boolean;
-```
-
-Whether `word` is one of its classes, as `px-1.5` or `md:ic-heart/1.5`.
-
-#### Source › isCopy
-
-```ts
-isCopy?(text: string): boolean | Promise<boolean>;
-```
-
-Whether `text`, a project file's, is a copy of a file it ships, which names every class it holds.
-
 ## Type aliases
-
-### Delivery
-
-```ts
-export type Delivery = {
-    readonly replaces: readonly string[];
-} | {
-    readonly module: string;
-    readonly after: string;
-};
-```
-
-Where a source's CSS is delivered: in place of the imports it names, or as a stylesheet of its own, the module it names, beside the import `after` names.
 
 ### Node
 

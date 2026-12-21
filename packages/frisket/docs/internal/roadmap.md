@@ -26,7 +26,7 @@ scope: Where `frisket` is going, what its next release holds, and what it does n
 
 1.0 makes the trimmer stable: the configuration, the command and its options, the Vite and PostCSS plugins and how they deliver CSS, and `build()`. A project that only trims stylesheets then upgrades within a major without reading the changelog for breaks.
 
-`frisket/source` stays experimental after 1.0: the `Source` interface and the helpers can change in a minor release, and a package that writes a source caps its peer range at the next minor. The root exports the types `Source` and `Delivery` too, for a configuration's types, and they carry the same status there: the generator engine will change them. Rejected: holding 1.0 until the source interface is settled, which ties the trimmer's stability to generator work that no project outside this repository has asked for; and stabilizing both together, which would freeze an interface only two packages, both in this repository, have written against.
+The `Preset` contract and `frisket/source` stay experimental after 1.0: the preset's types, exported from the root with `Delivery`, and the helpers can change in a minor release, and a package that writes a preset caps its peer range at the next minor. 1.0 stops reading a source written for 0.7, which 0.8 still reads beside presets. Rejected: holding 1.0 until the preset contract is settled, which ties the trimmer's stability to generator work that no project outside this repository has asked for; and stabilizing both together, which would freeze an interface only two packages, both in this repository, have written against.
 
 ## Planned
 

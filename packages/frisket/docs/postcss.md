@@ -196,4 +196,4 @@ The rest stop the processing of the stylesheet:
 
 ## Next
 
-[Composing classes](composing.md) builds a class of your own from your sources' classes. [Writing a source](writing-a-source.md) is for an author whose package should take part in a build.
+[Composing classes](composing.md) builds a class of your own from your sources' classes. [Writing a preset](writing-a-preset.md) is for an author whose package should take part in a build.

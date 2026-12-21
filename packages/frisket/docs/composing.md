@@ -23,7 +23,7 @@ A design system's classes are meant to be combined: a save button is `btn primar
 
 `frisket` replaces the rule with the rules of `btn`, `primary`, `soft`, and `sm`, in that order, with `.btn-save` wherever they had their own class. The page gets the same styles as `class="btn primary soft sm"`, and every rule stays in the `@layer` its source put it in, so `.btn-save` weighs what the four classes weigh together.
 
-The classes come from your sources: a source that offers them gives `frisket` their rules, as [Writing a source](writing-a-source.md#composename-optional) describes. A `css(file)` source offers the classes of its stylesheet, as [A plain stylesheet](#a-plain-stylesheet) describes, and your stylesheet offers its own, as [Your stylesheet's own classes](#your-stylesheets-own-classes) describes. Check a package's own documentation for whether its source composes.
+The classes come from your sources: a source that offers them gives `frisket` their rules, as [Writing a preset](writing-a-preset.md#composename-optional) describes. A `css(file)` source offers the classes of its stylesheet, as [A plain stylesheet](#a-plain-stylesheet) describes, and your stylesheet offers its own, as [Your stylesheet's own classes](#your-stylesheets-own-classes) describes. Check a package's own documentation for whether its source composes.
 
 ## A plain stylesheet
 
@@ -121,7 +121,7 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
   ```
 
 - **A class you composed in the same stylesheet**, in any order: `.btn-danger { @compose btn-save destructive; }` takes every rule `.btn-save` has, as `class="btn-save"` would: what its `@compose` gives and its declarations, where its rule stands, and its other rules, as `.btn-save:hover` or one inside `@media`, in your stylesheet's order. A class composed in another stylesheet cannot be composed, since each stylesheet is expanded on its own.
-- **A class under a variant**, as `@compose btn md:primary`: the rules `md:primary` gets in your markup, from the same [`variants`](writing-a-source.md#variants-optional) table, with `.btn-save` in place of the class. A class composed in the same stylesheet takes one too. An escaped colon is part of the class, so `@compose md\:p-4` composes Tailwind's `md:p-4` with no variant. Each class takes one variant: `md:hover:btn` fails. To stack two, compose the inner one into a class of its own, as `.btn-hover { @compose hover:btn; }`, and compose that under the outer one, as `@compose md:btn-hover`. A variant two sources give different CSS, or a rule the variant cannot wrap, fails at the `@compose` that names it, as [Under a variant](#under-a-variant) describes for your markup.
+- **A class under a variant**, as `@compose btn md:primary`: the rules `md:primary` gets in your markup, from the same [`variants`](writing-a-preset.md#variants) table, with `.btn-save` in place of the class. A class composed in the same stylesheet takes one too. An escaped colon is part of the class, so `@compose md\:p-4` composes Tailwind's `md:p-4` with no variant. Each class takes one variant: `md:hover:btn` fails. To stack two, compose the inner one into a class of its own, as `.btn-hover { @compose hover:btn; }`, and compose that under the outer one, as `@compose md:btn-hover`. A variant two sources give different CSS, or a rule the variant cannot wrap, fails at the `@compose` that names it, as [Under a variant](#under-a-variant) describes for your markup.
 
 ## Under a variant
 
@@ -132,7 +132,7 @@ A composed class takes the variants of your sources, in your markup, as any of t
 <a class="link md:btn-save" href="/save">Save</a>
 ```
 
-`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` and its other rules, as `.btn-save:hover`, included, inside the variant's media query. The variants are the ones your sources list in their [`variants`](writing-a-source.md#variants-optional) table; with no source that lists one, `md:btn-save` gets no rule.
+`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` and its other rules, as `.btn-save:hover`, included, inside the variant's media query. The variants are the ones your sources list in their [`variants`](writing-a-preset.md#variants) table; with no source that lists one, `md:btn-save` gets no rule.
 
 - **Only the forms your files name are written**, on every route, so a class you compose costs nothing under the variants no page uses. In `vite dev`, the stylesheet updates when a page first names a new one.
 - **After your stylesheet's own rules**, in the `@layer` its rule was in, and in the order of the variants in the table: a variant the table lists later comes after one it lists earlier, so it wins between selectors of the same specificity. With a table that lists `md` before `lg`, `lg:btn-save` overrides `md:btn-save`, which overrides `btn-save`. A variant that adds to the selector, as `hover` writes `.hover\:btn-save:hover`, outweighs `btn-save` wherever it matches, wherever the table lists it.
@@ -166,4 +166,4 @@ A `css(file)` source whose stylesheet holds `@compose`, read outside the command
 
 ## Next
 
-[Writing a source](writing-a-source.md) shows how a package offers its classes to `@compose`, with the rest of the source interface.
+[Writing a preset](writing-a-preset.md) shows how a package offers its classes to `@compose`, with the rest of the source interface.

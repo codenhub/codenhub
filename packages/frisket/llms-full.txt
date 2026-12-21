@@ -58,7 +58,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - [CSS frameworks](docs/frameworks/index.md): the `keep` list for Bootstrap and Bulma, whose scripts add classes no template names.
 - [Compared with PurgeCSS](docs/comparison.md): what each keeps and drops on the same stylesheets, how long each takes, and where PurgeCSS is the better choice.
 - [Composing classes](docs/composing.md): `@compose`, for a class of your own built from your sources' classes.
-- [Writing a source](docs/writing-a-source.md): the `Source` interface and the helpers, for package authors.
+- [Writing a preset](docs/writing-a-preset.md): the `Preset` type and the helpers, for package authors.
 - [Troubleshooting](docs/troubleshooting.md): a missing rule, a rule that should be gone, and every error message.
 - [API reference](docs/reference/index.md): every export of `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.
 - [Changelog](docs/changelog/index.md): what changed in each release.
@@ -98,7 +98,7 @@ It runs three ways, all from the same configuration:
 - **A Vite plugin**, `frisket/vite`, which reads every file in the project and swaps each import of a stylesheet it trims for its trimmed copy, updating it live while you work.
 - **A PostCSS plugin**, `frisket/postcss`, for a build that runs PostCSS without Vite.
 
-Each stylesheet it trims is a _source_, listed through `css(file)`. A package can also be a source of its own that writes its CSS on demand, only for the classes your files name: `@codenhub/styles` writes its utilities this way from 0.13.0 on, and `@codenhub/icons` its icons from 0.6.0 on, each through the source it exports from `/frisket`. [Writing a source](docs/writing-a-source.md) shows how any package can.
+Each stylesheet it trims is listed in `stylesheets`, by path or through `css(file)`. A package can also give a _preset_ that writes its CSS on demand, only for the classes your files name, from rules such as `mt-*` for `mt-4`: `@codenhub/styles` writes its utilities this way from 0.13.0 on, and `@codenhub/icons` its icons from 0.6.0 on, each through what it exports from `/frisket`. [Writing a preset](docs/writing-a-preset.md) shows how any package can.
 
 [Compared with PurgeCSS](docs/comparison.md) runs `frisket` and PurgeCSS on the same stylesheets and shows what each kept and dropped, and [Build tools](docs/build-tools/index.md) has the setup for the tool your project builds with. To try it before installing anything, [the playground](https://demo.codenhub.dev/frisket/) trims a stylesheet against markup you paste, in your browser, and lists each rule it dropped and why.
 
@@ -108,7 +108,7 @@ Each stylesheet it trims is a _source_, listed through `css(file)`. A package ca
 pnpm add -D frisket lightningcss
 ```
 
-`lightningcss` is optional: [the command](docs/command.md#what-it-writes) minifies the stylesheet it writes with it, and a project that builds only through the Vite or PostCSS plugin, which leave minifying to the bundler, can leave it out. `frisket` is a build tool, so it belongs in `devDependencies`. Install it in the project that builds, beside the packages whose sources the configuration lists: a package's source imports its helpers from `frisket/source`, so both have to resolve from your project.
+`lightningcss` is optional: [the command](docs/command.md#what-it-writes) minifies the stylesheet it writes with it, and a project that builds only through the Vite or PostCSS plugin, which leave minifying to the bundler, can leave it out. `frisket` is a build tool, so it belongs in `devDependencies`. Install it in the project that builds, beside the packages whose presets the configuration lists: a package's preset may import helpers from `frisket/source`, so both have to resolve from your project.
 
 ## Quick start
 
@@ -165,7 +165,7 @@ Read these in order the first time, and skip around after that, as everyone does
 4. [Vite plugin](docs/vite.md): setup, how imports are replaced, a source's own stylesheet, live update, and `vite build --watch`.
 5. [PostCSS plugin](docs/postcss.md): setup, its place before `postcss-import`, and the import-order rules it enforces.
 6. [Composing classes](docs/composing.md): `@compose`, for a class of your own built from the classes your sources write.
-7. [Writing a source](docs/writing-a-source.md): the `Source` interface and the helpers, for an author whose package takes part in a build.
+7. [Writing a preset](docs/writing-a-preset.md): the `Preset` type and the helpers, for an author whose package takes part in a build.
 8. [Troubleshooting](docs/troubleshooting.md): a rule that is missing, a rule that should be gone, and every error message with its fix.
 
 [Build tools](docs/build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and Eleventy, with the setup that tool reads, tried with the version it names.
@@ -230,7 +230,7 @@ For the command, the file can also export a list of configurations, one for each
 
 ## `stylesheets` and `presets`
 
-`stylesheets` lists the stylesheets to trim, each by its path or as [`css(file)`](#a-stylesheet-of-your-own-cssfile). `presets` lists the packages' sources, which write CSS for the classes your files use, as `styles()` does. The command and the plugins can do without either, as [With no stylesheets or presets](#with-no-stylesheets-or-presets) explains; `build()`, `frisket/browser`, and each config of a [list](#several-stylesheets) need at least one entry in one of them.
+`stylesheets` lists the stylesheets to trim, each by its path or as [`css(file)`](#a-stylesheet-of-your-own-cssfile). `presets` lists the packages' [presets](docs/writing-a-preset.md), which write CSS for the classes your files use, as `styles()` does. A preset names its classes by rules, as `mt-*` for `mt-4` and `-mt-4`, and `frisket` writes only the ones your files name. The command and the plugins can do without either, as [With no stylesheets or presets](#with-no-stylesheets-or-presets) explains; `build()`, `frisket/browser`, and each config of a [list](#several-stylesheets) need at least one entry in one of them.
 
 ```js
 import icons from "@codenhub/icons/frisket";
@@ -243,13 +243,15 @@ export default {
 };
 ```
 
-Each package's source takes that package's own options: `styles()` takes `aesthetics`, and `icons()` takes `families`, `defaultPrefix`, `prefix`, `strokeWidth`, `injectBase`, and `attribution`. Those packages' docs explain each one; `frisket` passes nothing to them and knows none of their names.
+Each package's preset takes that package's own options: `styles()` takes `aesthetics`, and `icons()` takes `families`, `defaultPrefix`, `prefix`, `strokeWidth`, `injectBase`, and `attribution`. Those packages' docs explain each one; `frisket` passes nothing to them and knows none of their names.
 
-A path or a `css(file)` in `presets` fails, naming `stylesheets`, and a package's source in `stylesheets` fails, naming `presets`. `sources`, the one list of 0.7, fails too, saying how it was split.
+A path or a `css(file)` in `presets` fails, naming `stylesheets`, and a package's preset in `stylesheets` fails, naming `presets`. `sources`, the one list of 0.7, fails too, saying how it was split. A source written for `frisket` 0.7, an object with `isClass` and `css` methods, is still read in `presets` until 1.0, so a package that has not moved to a preset keeps working; [A source from frisket 0.7](docs/writing-a-preset.md#a-source-from-frisket-07) describes it.
+
+`presets` holds what the packages export, never a name `frisket` looks up: no preset is found from a stylesheet's `@import`, since finding one would run a package's code at build time from a CSS file.
 
 The CSS is written presets first, each in the order `presets` lists them, then the stylesheets, in the order `stylesheets` lists them, whichever key comes first in the config. A preset that a listed stylesheet imports is written once, where that import is. The order matters only where CSS lands in one file, as in the stylesheet the command writes. The packages of this repository write into cascade layers, so their order in the file changes no rule's weight. A stylesheet of your own that uses no layers wins over layered rules whatever its place, and among unlayered rules the later one wins, as anywhere in CSS.
 
-A word two sources both claim as a class goes to both, so each writes its rules for it.
+A word two presets both claim as a class goes to both, so each writes its rules for it.
 
 ### With no stylesheets or presets
 
@@ -1213,7 +1215,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `the stylesheets the project's pages link need a folder to be written to; name it, as in frisket build -o dist.` and `--report names one file, and the project's pages link 2 stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle.` — the stylesheets your pages link are written each to its own file, so `-o` names a folder, and a report, which names one file, needs one stylesheet. A config of a list, which takes none from the command line, reads `frisket.config.mjs, config 2 lists no sources; export default [{ stylesheets: [...], output: "..." }, ...], as in stylesheets: ["./app.css"].`
 - `the project's pages link css/app.css, which lies inside the output folder css; name another folder with -o.` — every stylesheet your pages link lies inside the folder `-o` names, and writing one there would replace the file it reads. Name a folder that holds none of them, as `-o dist`.
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
-- `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-source.md#delivery).
+- `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-preset.md#delivery).
 - `frisket.config.mjs: content is not a list of paths or globs.` and `frisket.config.mjs: content holds an empty entry; remove it or name a path or glob.`
 - `frisket.config.mjs: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …` — an entry is a whole selector, or an attribute with a value. Write each name on its own, as `"table"` or `"[data-theme]"`.
 - `frisket.config.mjs: output is not a file to write; name a stylesheet, as in output: "static/app.css".` — `output` is not a string, is empty, or is `-`.
@@ -1262,7 +1264,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 
 ## Next
 
-[Vite plugin](docs/vite.md) covers the same build inside Vite, where the project is read for you and the stylesheet updates as you work. If you do not use Vite, skip to [PostCSS plugin](docs/postcss.md) or [Writing a source](docs/writing-a-source.md).
+[Vite plugin](docs/vite.md) covers the same build inside Vite, where the project is read for you and the stylesheet updates as you work. If you do not use Vite, skip to [PostCSS plugin](docs/postcss.md) or [Writing a preset](docs/writing-a-preset.md).
 
 <!-- Source: docs/vite.md -->
 
@@ -1478,7 +1480,7 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 - `frisket/vite: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ stylesheets: [...] }).` — a [list of configs](docs/configuration.md#several-stylesheets) is for the command. Pass the plugin one of them, as `frisket(configs[0])`, or one config that lists every stylesheet the build imports.
 - `frisket/vite: the configuration: unknown key "keeps"; did you mean "keep"?` — a key the configuration does not hold, usually misspelled; when none is close, the message lists the keys it holds. `guard` is not one of them: pass it in the second argument, as `frisket(config, { guard: false })`.
 - `frisket/vite: the configuration: source 1 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it.
-- `frisket/vite: the configuration: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-source.md#delivery).
+- `frisket/vite: the configuration: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](docs/writing-a-preset.md#delivery).
 - `frisket/vite: the configuration: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …` — a `keep` entry that is a whole selector, or an attribute with a value. Write each name on its own.
 - `frisket/vite: content must be an array of paths or globs, as in content: ["../shared/**/*.html"].` and `frisket/vite: content holds an empty entry; remove it or name a path or glob.`
 - `frisket/vite: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the Vite root.` — or a likelier cause when it can tell: a folder, a wildcard into `node_modules`, or a `[` in a name. [Troubleshooting](docs/troubleshooting.md#a-content-entry-matches-no-file) has the fixes.
@@ -1493,7 +1495,7 @@ A source that fails is named in the message, as described in [The command](docs/
 
 ## Next
 
-[PostCSS plugin](docs/postcss.md) does the same for a build that runs PostCSS without Vite. If you use Vite, skip to [Writing a source](docs/writing-a-source.md) or [Troubleshooting](docs/troubleshooting.md).
+[PostCSS plugin](docs/postcss.md) does the same for a build that runs PostCSS without Vite. If you use Vite, skip to [Writing a preset](docs/writing-a-preset.md) or [Troubleshooting](docs/troubleshooting.md).
 
 <!-- Source: docs/postcss.md -->
 
@@ -1689,7 +1691,7 @@ The rest stop the processing of the stylesheet:
 
 ## Next
 
-[Composing classes](docs/composing.md) builds a class of your own from your sources' classes. [Writing a source](docs/writing-a-source.md) is for an author whose package should take part in a build.
+[Composing classes](docs/composing.md) builds a class of your own from your sources' classes. [Writing a preset](docs/writing-a-preset.md) is for an author whose package should take part in a build.
 
 <!-- Source: docs/composing.md -->
 
@@ -1712,7 +1714,7 @@ A design system's classes are meant to be combined: a save button is `btn primar
 
 `frisket` replaces the rule with the rules of `btn`, `primary`, `soft`, and `sm`, in that order, with `.btn-save` wherever they had their own class. The page gets the same styles as `class="btn primary soft sm"`, and every rule stays in the `@layer` its source put it in, so `.btn-save` weighs what the four classes weigh together.
 
-The classes come from your sources: a source that offers them gives `frisket` their rules, as [Writing a source](docs/writing-a-source.md#composename-optional) describes. A `css(file)` source offers the classes of its stylesheet, as [A plain stylesheet](#a-plain-stylesheet) describes, and your stylesheet offers its own, as [Your stylesheet's own classes](#your-stylesheets-own-classes) describes. Check a package's own documentation for whether its source composes.
+The classes come from your sources: a source that offers them gives `frisket` their rules, as [Writing a preset](docs/writing-a-preset.md#composename-optional) describes. A `css(file)` source offers the classes of its stylesheet, as [A plain stylesheet](#a-plain-stylesheet) describes, and your stylesheet offers its own, as [Your stylesheet's own classes](#your-stylesheets-own-classes) describes. Check a package's own documentation for whether its source composes.
 
 ## A plain stylesheet
 
@@ -1810,7 +1812,7 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
   ```
 
 - **A class you composed in the same stylesheet**, in any order: `.btn-danger { @compose btn-save destructive; }` takes every rule `.btn-save` has, as `class="btn-save"` would: what its `@compose` gives and its declarations, where its rule stands, and its other rules, as `.btn-save:hover` or one inside `@media`, in your stylesheet's order. A class composed in another stylesheet cannot be composed, since each stylesheet is expanded on its own.
-- **A class under a variant**, as `@compose btn md:primary`: the rules `md:primary` gets in your markup, from the same [`variants`](docs/writing-a-source.md#variants-optional) table, with `.btn-save` in place of the class. A class composed in the same stylesheet takes one too. An escaped colon is part of the class, so `@compose md\:p-4` composes Tailwind's `md:p-4` with no variant. Each class takes one variant: `md:hover:btn` fails. To stack two, compose the inner one into a class of its own, as `.btn-hover { @compose hover:btn; }`, and compose that under the outer one, as `@compose md:btn-hover`. A variant two sources give different CSS, or a rule the variant cannot wrap, fails at the `@compose` that names it, as [Under a variant](#under-a-variant) describes for your markup.
+- **A class under a variant**, as `@compose btn md:primary`: the rules `md:primary` gets in your markup, from the same [`variants`](docs/writing-a-preset.md#variants) table, with `.btn-save` in place of the class. A class composed in the same stylesheet takes one too. An escaped colon is part of the class, so `@compose md\:p-4` composes Tailwind's `md:p-4` with no variant. Each class takes one variant: `md:hover:btn` fails. To stack two, compose the inner one into a class of its own, as `.btn-hover { @compose hover:btn; }`, and compose that under the outer one, as `@compose md:btn-hover`. A variant two sources give different CSS, or a rule the variant cannot wrap, fails at the `@compose` that names it, as [Under a variant](#under-a-variant) describes for your markup.
 
 ## Under a variant
 
@@ -1821,7 +1823,7 @@ A composed class takes the variants of your sources, in your markup, as any of t
 <a class="link md:btn-save" href="/save">Save</a>
 ```
 
-`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` and its other rules, as `.btn-save:hover`, included, inside the variant's media query. The variants are the ones your sources list in their [`variants`](docs/writing-a-source.md#variants-optional) table; with no source that lists one, `md:btn-save` gets no rule.
+`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` and its other rules, as `.btn-save:hover`, included, inside the variant's media query. The variants are the ones your sources list in their [`variants`](docs/writing-a-preset.md#variants) table; with no source that lists one, `md:btn-save` gets no rule.
 
 - **Only the forms your files name are written**, on every route, so a class you compose costs nothing under the variants no page uses. In `vite dev`, the stylesheet updates when a page first names a new one.
 - **After your stylesheet's own rules**, in the `@layer` its rule was in, and in the order of the variants in the table: a variant the table lists later comes after one it lists earlier, so it wins between selectors of the same specificity. With a table that lists `md` before `lg`, `lg:btn-save` overrides `md:btn-save`, which overrides `btn-save`. A variant that adds to the selector, as `hover` writes `.hover\:btn-save:hover`, outweighs `btn-save` wherever it matches, wherever the table lists it.
@@ -1855,122 +1857,170 @@ A `css(file)` source whose stylesheet holds `@compose`, read outside the command
 
 ## Next
 
-[Writing a source](docs/writing-a-source.md) shows how a package offers its classes to `@compose`, with the rest of the source interface.
+[Writing a preset](docs/writing-a-preset.md) shows how a package offers its classes to `@compose`, with the rest of the source interface.
 
-<!-- Source: docs/writing-a-source.md -->
+<!-- Source: docs/writing-a-preset.md -->
 
-# Writing a source
+# Writing a preset
 
-This page is for a package author whose CSS should take part in a `frisket` build. A project that only uses sources can skip it.
+This page is for a package author whose CSS should take part in a `frisket` build. A project that only uses presets can skip it.
 
-Most packages need no source at all. If your package ships a plain stylesheet, a project trims it with `css("node_modules/your-package/dist/style.css")` or a copy of it, and you write nothing, which is the easiest source to maintain. A source is for rules a stylesheet cannot list ahead of time: `@codenhub/icons` builds an icon's rule from its SVG data, and a class such as `ic-heart/1.5` names a stroke width no stylesheet could enumerate. `@codenhub/styles` places each utility among its own rules in a fixed order, which needs data a stylesheet does not hold.
+Most packages need no preset at all. If your package ships a plain stylesheet, a project trims it with `css("node_modules/your-package/dist/style.css")` or a copy of it, and you write nothing, which is the easiest to maintain. A preset is for classes a stylesheet cannot list ahead of time, such as a spacing scale with arbitrary values, `mt-[13px]`, or an icon per SVG file: you give the rules, and `frisket` writes the CSS of each class a project names.
 
-## The shape of a source
+## The shape of a preset
 
-A source is a plain object. Your package exports a function that takes its options and returns one, as `icons({ families: [lucide] })` does, and the project lists the result in `presets`.
+A preset is a plain object. Your package exports a function that takes its options and returns one, and the project lists the result in `presets`, as `presets: [badges()]`.
 
 ```js
 // @acme/badges/frisket.js
-import { classSelector } from "frisket/source";
-
 const COLORS = { new: "gold", hot: "tomato", sale: "seagreen" };
 
 export default function badges() {
   return {
     name: "@acme/badges",
     delivery: { replaces: ["@acme/badges"] },
-    isClass(word) {
-      return word.startsWith("badge-") && Object.hasOwn(COLORS, word.slice(6));
-    },
-    css(found) {
-      return [...found]
-        .toSorted()
-        .map((name) => `${classSelector(name)}{background:${COLORS[name.slice(6)]}}`)
-        .join("");
-    },
+    layers: ["components"],
+    variants: { hover: "$s:hover{$b}", md: "@media (width>=48rem){$s{$b}}" },
+    rules: [
+      { name: "badge", css: "display:inline-block;padding:0 .25rem", layer: "components" },
+      {
+        root: "badge",
+        layer: "components",
+        write: (value) => (Object.hasOwn(COLORS, value?.text) ? `background:${COLORS[value.text]}` : undefined),
+      },
+    ],
   };
 }
 ```
 
-A project with `<span class="badge-hot">` in a template and `@import "@acme/badges";` in its stylesheet now gets `.badge-hot{background:tomato}` there, and nothing for `new` or `sale`.
+A project with `<span class="badge md:badge-hot">` in a template and `@import "@acme/badges";` in its stylesheet gets, in place of the import:
 
-`name`, `delivery`, `isClass`, and `css` are required. `frisket` checks that each source has a string `name`, a `delivery` of one of the two shapes below, and functions `isClass` and `css`, and that `css` returns a string. Everything else is yours: `frisket` knows no option, class, or file of your package, and passes nothing to your function.
+```css
+@layer components;
+@layer components {
+  .badge {
+    display: inline-block;
+    padding: 0 0.25rem;
+  }
+  @media (width>=48rem) {
+    .md\:badge-hot {
+      background: tomato;
+    }
+  }
+}
+```
 
-## Each member, and when it is called
+and nothing for `new`, `sale`, or a variant it does not use.
+
+`name` and `delivery` are required. `frisket` checks the preset when the configuration is read, and its rules the first time it asks about a class, so a preset may read its tables lazily, from getters. Each error names the preset, and each rule by its place in `rules`.
+
+## Each field
 
 ### `name`
 
-A string naming the source in messages, usually the package name. Every error your source throws reaches the user prefixed with it, as `@acme/badges: …`, so they know which of their sources failed.
+A string naming the preset in messages, usually the package name. Every error your preset throws reaches the user prefixed with it, as `@acme/badges: …`.
 
 ### `delivery`
 
-Where your CSS goes. It is one of two shapes, and the [Vite](docs/vite.md) and [PostCSS](docs/postcss.md) plugins implement both for every source:
+Where your CSS goes. It is one of two shapes, and the [Vite](docs/vite.md) and [PostCSS](docs/postcss.md) plugins implement both:
 
-- **`{ replaces: [...] }`**: your CSS takes the place of each import listed. In Vite, each import resolves to a file holding your CSS for it; under PostCSS, each `@import` becomes your rules. A package import is matched by its exact name, so list every entry point you want trimmed, as `["@acme/badges", "@acme/badges/dark"]`. An entry that names a file that exists, as `./src/x.css`, resolved from the working directory, is matched by the file an import reaches instead, which is how `css(file)` works.
-- **`{ module, after }`**: your CSS is a stylesheet of its own, next to an import that stays. Vite serves it as the virtual module `module`, such as `virtual:badges.css`, and links it from every page; a name without `.css` gets it added, since Vite treats a module as CSS by its extension. PostCSS appends it to each stylesheet that imports `after`, such as `@acme/badges`, which the project still imports and which you keep shipping as your base rules.
+- **`{ replaces: [...] }`**: your CSS takes the place of each import listed. In Vite, each import resolves to a file holding your CSS for it; under PostCSS, each `@import` becomes your rules. A package import is matched by its exact name, so list every entry point you want trimmed, as `["@acme/badges", "@acme/badges/dark"]`.
+- **`{ module, after }`**: your CSS is a stylesheet of its own, next to an import that stays. Vite serves it as the virtual module `module`, such as `virtual:badges.css`, and links it from every page; PostCSS appends it to each stylesheet that imports `after`.
 
-`frisket build` writes either kind into its one output file, at the source's place in `presets`, before the stylesheets.
+`frisket build` writes either kind into its one output file, at the preset's place in `presets`, before the stylesheets.
 
-### `isClass(word)`
+### `rules`
 
-Whether `word` is one of your classes. It is called synchronously, once for each distinct word in the project, and the answer is remembered, so it may read your data the first time it is called and keep it.
+Each class you write, as one of two kinds of rule:
 
-A word arrives whole, variant included: `badge-hot`, `md:badge-hot`, `hover:badge-hot`, or `badge-hot/50`. Claim exactly the forms you write rules for. A word you do not claim, and no other source claims, is read again by its parts around each `:`, `.`, and `/`, as [Finding classes](docs/finding-classes.md#words-and-their-parts) explains, so leaving `md:badge-hot` unclaimed still finds `badge-hot`.
+- **A static rule**, `{ name, css }`: one class with fixed CSS, as `{ name: "flex", css: "display:flex" }`.
+- **A dynamic rule**, `{ root, write(value, candidate) }`: every class that starts with `root` and a `-`, as `mt-4` for the root `mt`, and `root` alone. `write` returns the class's CSS, or `undefined` for a value it does not take, which leaves the class to the next rule, or to no one. It is called once per class, and its answer is remembered, so return the same CSS for the same class. Returning `""` claims the class and writes nothing.
 
-Claim narrowly. A source that claims every word starting with `b` receives `button`, `body`, and `break`, and writes rules nobody asked for.
+Either kind's CSS is a declaration list, as `margin-top:1rem`, which `frisket` writes as the body of one rule for the class, or rules that name the class `&`, as `&{color:blue}&:hover{color:navy}`, for a class with states or media queries of its own. Each takes `layer`, one of your `layers`, and `rank`, its place in the layer, lowest first, which defaults to its index in `rules`.
+
+A dynamic rule takes three more options, all off by default:
+
+- **`negative: true`** takes `-` before the root, as `-mt-4`; `candidate.negative` says so, and the value is the same `4`.
+- **`arbitrary: true`** takes a value in brackets, as `mt-[13px]`, checked before `write` sees it, as [Arbitrary values](#arbitrary-values) describes.
+- **`modifier: true`** reads what follows the last `/` outside brackets as `candidate.modifier`, as `50` in `bg-red/50`. Without it, the `/` is part of the value, as in `w-1/2`.
+
+### How `frisket` reads a class
+
+A word from a project file is one of your classes when one of your rules writes it:
+
+1. **The variant.** The text before the first `:` outside brackets names one of your `variants`, as `md` in `md:mt-4`. A word whose prefix is no variant of yours is not yours. One variant per class: `md:hover:mt-4` is not a class, as `@compose` refuses it too.
+2. **A static rule** whose name is the rest, as `flex`.
+3. **A dynamic rule**, by the longest root that matches: the whole rest, then the text before each `-`, as `mt-x-4` is tried as the root `mt-x`, then `mt`, before any `[`. Rules that share a root are asked in their order in `rules`, and the first that writes a string wins.
+
+`write` gets the value, `{ kind: "named", text: "4" }` or `{ kind: "arbitrary", text: "13px" }`, or `undefined` for the root alone, and the whole `candidate`: its `name` as written, `variant`, `negative`, `root`, `value`, and `modifier`. There is no `!important` prefix, and no `mt-(--x)` shorthand for a custom property: write `mt-[var(--x)]`.
+
+A word no rule writes, and no other preset claims, is read again by its parts around each `:`, `.`, and `/`, as [Finding classes](docs/finding-classes.md#words-and-their-parts) explains.
+
+### Arbitrary values
+
+A value in brackets reaches `write` only when it cannot end the declaration, the rule, or the `<style>` element it is written in. `frisket` refuses it, and the class is not yours, when it is empty, or holds:
+
+- a `;`, `{`, or `}` outside a string;
+- brackets, parentheses, or quotes that do not pair;
+- a comment, `</`, `<!--`, or `-->`;
+- a control character, or a backslash that escapes nothing.
+
+In the value, `_` is a space, since a class holds none, and `\_` an underscore: `w-[calc(100%_-_2rem)]` gives `calc(100% - 2rem)`. Check the value is one your property takes, as a length; `frisket` checks only that it stays inside its declaration.
+
+### `layers`
+
+Your cascade layers, in order. Your CSS starts with them, as `@layer theme,components;`, after any leading `/*!` comment, so the order holds whichever stylesheet a page loads first. A rule's `layer` must be one of them.
+
+### `variants`
+
+Each variant's CSS by name, with `$s` for the selector and `$b` for the body, as `{ md: "@media (width>=48rem){$s{$b}}" }`. Text before `$s`, as in `:is(:where(.group):hover $s)`, wraps each selector of a list on its own. A name that is empty, or holds a colon or a space, fails.
+
+The same table gives a class composed in a project's stylesheet its variants, as `md:btn-save`. When two presets give a variant different CSS, a class written under it fails, naming both, so give the same CSS as the other packages a project uses alongside yours.
+
+### The order of the rules
+
+Within a layer, a class without a variant sorts by its rule's `rank`, and one with a variant after every class without one, by the variant's place in `variants`, then by rank, as Tailwind orders them, so `md:mt-4` overrides `mt-4`. Two classes of the same key sort by name, by code unit, so the CSS is the same on every machine.
+
+`sort(candidate, rank)` returns the key in place of that one, lowest first, for a preset whose own order is kept elsewhere, as a stylesheet's [`keys`](#stylesheets-and-classes).
+
+### `theme`
+
+The values of the custom properties your rules read, by name, as `{ "--brand": "#0af" }`. A written rule that reads one, as `color:var(--brand)`, brings its value, in a `:root` rule in your first layer, in the order of `theme`; a value your rules never read in the project is not written.
+
+### `stylesheets` and `classes`
+
+`stylesheets(entry)` returns the stylesheets you ship whole for `entry`, the import being replaced, or without one, for the stylesheet `frisket build` writes: each `{ css, keys }`, or a promise of the list. `frisket` trims each to the classes found, and writes your rules into the ones with `keys`:
+
+- **`keys`** gives, for a layer, the sort key of each node of the stylesheet's top-level `@layer` of that name, or `null` for a node a written rule never stops at. Each written rule goes before the first node with a larger key, so your rules fall among the stylesheet's own where your [order](#the-order-of-the-rules) puts them. A count that differs from the nodes fails, naming the layer. A layer it gives no keys for takes its rules at the end. The [theme values](#theme) they read go into the stylesheet's first rule of your first layer, unless it declares them.
+- **A stylesheet without `keys`** is trimmed and takes none of your rules, as an add-on theme you ship beside the main one.
+
+`classes` lists the classes of your stylesheets that a page must name to keep, plain and under each variant you compiled, as `["card", "md:card"]`. A rule naming any other class always stays, since it is one a script or the browser sets, as `.is-open`.
+
+With `stylesheets`, your rules go only into stylesheets with keys; without it, `frisket` writes the theme values, then each layer's rules, then those of no layer.
+
+### `css(found, entry)` (optional)
+
+Your whole CSS for `found`, the classes you claimed, in place of what `frisket` writes from your rules and stylesheets, which then only claim. It is for a package whose output is not one rule per class, as `@codenhub/icons`, which writes one rule for the icons that share their artwork. It may return a string or a promise of one, and fails beside `stylesheets`. Return the same CSS for the same set, with no timestamps or random ids.
 
 ### `isCopy(text)` (optional)
 
-Whether `text`, a project file's contents, is a copy of a file your package ships. Return `true`, or a promise of it, and `frisket` skips that file entirely. A copy of your full stylesheet names every class you have, so reading it, say from a `collectstatic` folder, would keep them all.
-
-It is asked about every file `frisket` reads, before reading it for words, until one source says yes, so keep it cheap: compare the length or a leading banner before comparing the whole text.
-
-### `css(found, entry)`
-
-The CSS for `found`, the set of classes your source claimed in the project. It may return a string or a promise of one.
-
-- For a `{ replaces }` source, the plugins call it once for each import in `replaces`, with that import as `entry`, so each entry point gets its own trimmed CSS. `frisket build` calls it without `entry`, and expects the CSS of everything the source writes into one stylesheet.
-- For a `{ module, after }` source, it is called without `entry`.
-- `found` may be empty. Return what an empty project needs, which may be your base rules, or `""`.
-
-The Vite plugin calls it again only when the classes your source claimed change, so return the same CSS for the same set: no timestamps or random ids. Throw an `Error` with a message that says what to fix; `frisket` adds your `name` in front.
+Whether `text`, a project file's contents, is a copy of a file your package ships. Return `true`, or a promise of it, and `frisket` skips that file, since a copy of your full stylesheet names every class you have. It is asked about every file `frisket` reads, so compare the length or a leading banner before the whole text.
 
 ### `compose(name)` (optional)
 
-The rules of `name`, one of your classes, for a project that writes `@compose name` in its stylesheet, as [Composing classes](docs/composing.md) describes. Return a string or a promise of one, or `undefined` for a class you do not offer, and `frisket` asks the next source.
+The rules of `name` for a project that writes `@compose name`, as [Composing classes](docs/composing.md) describes, for the classes of your stylesheets: written with `&` for the class, inside its `@layer`. Return `undefined` for a class you do not offer. A class of your rules needs nothing here: `frisket` composes it from its rule, so `@compose mt-4` gives the composing class `margin-top:1rem` in your `mt` rule's layer. `name` never holds a variant: for `@compose md:badge-hot`, `frisket` asks for `badge-hot` and wraps it as your `variants` say.
 
-Write each rule of the class with `&` where the class is the subject, inside the `@layer` it belongs in if your rules use layers, and `frisket` puts the project's class in its place. For the badges above:
+### `describe(name)` and `suggest(prefix)` (optional)
 
-```js
-compose(name) {
-  return this.isClass(name) ? `&{background:${COLORS[name.slice(6)]}}` : undefined;
-},
-```
+`describe(name)` says what a class of yours does in a few words, as `margin-top: 1rem`, which `frisket why .mt-4` prints under the line naming your preset. `suggest(prefix)` lists classes you write that start with `prefix`. After `@compose mt-44`, which no preset composes, `frisket` asks each preset for `mt-` and adds the closest, as `no source composes "mt-44"; did you mean "mt-4"?`. Your static classes and `classes` are suggested without it.
 
-With `.hot-deal { @compose badge-hot; }` in a project's stylesheet, the project gets `.hot-deal{background:tomato}`. `frisket` replaces `&` in selectors only, and checks only that the answer is a string. Return every rule the class has, its states and media queries among them, and nothing of another class's: you know which rules are the class's own, which a selector alone does not say. `name` never holds a variant: for `@compose md:badge-hot`, `frisket` asks for `badge-hot` and wraps your rules as your [`variants`](#variants-optional) table says, as it does a composed class written under a variant.
+## A source from frisket 0.7
 
-It is called once for each class a stylesheet composes, each time the stylesheet is built. Leave it out, and a project's `@compose` of your classes fails, naming the class.
+0.7 took a source with `isClass(word)` and `css(found, entry)` in place of rules. `presets` still reads one, so a package built for 0.7 keeps working, until 1.0, which reads presets only. Move to a preset by turning what `isClass` accepts into rules, or into `classes` for a stylesheet's own.
 
-Each class is asked for alone, even when one rule composes several of yours, so give each class rules that name it alone. A rule that needs two of your classes on one element, as `.badge.hot`, reaches a project that composes both as `&.hot` for one and `.badge&` for the other, which an element with the composing class alone does not match. A [`css(file)`](docs/composing.md#a-plain-stylesheet) stylesheet's classes are different: `frisket` reads the whole file, so the classes one rule composes from it compose together.
+## Packaging a preset
 
-### `variants` (optional)
-
-The variants a project's composed class takes, as `md:btn-save`: each variant's CSS by name, with `$s` for the selector and `$b` for the body, the table `writeCandidate` takes in [Layers and variants](#layers-and-variants). Give it when your classes take variants, so a class composed from them takes the same ones:
-
-```js
-variants: {
-  md: "@media (width >= 48rem){$s{$b}}",
-  hover: "$s:hover{$b}",
-},
-```
-
-`frisket` writes a form only where a project's file names it, after the project's stylesheet, in the order of your table, so a later variant overrides an earlier one. That order is the properties' order as JavaScript enumerates them, which puts a name that is a whole number, as `2`, before every other: give such a variant a letter, as `x2`, to keep it in place. A name that is empty, or holds a colon or a space, fails, since no class can be written under it.
-
-When two sources give a variant different CSS, a class written under it fails, naming both, so give the same CSS as the other packages a project uses alongside yours.
-
-## Packaging a source
-
-Export the function from its own entry point, such as `@acme/badges/frisket`, so a project that never builds with `frisket` never loads it. Then declare `frisket` as an optional peer dependency, with the range you tested against:
+Export the function from its own entry point, such as `@acme/badges/frisket`, so a project that never builds with `frisket` never loads it, and type it with `Preset` from `frisket`. Declare `frisket` as an optional peer dependency, with the range you tested against:
 
 ```json
 {
@@ -1980,73 +2030,19 @@ Export the function from its own entry point, such as `@acme/badges/frisket`, so
 }
 ```
 
-As a peer, `frisket` is the copy the project installed, so your source and the build share one set of helpers. Optional means a project that uses your stylesheets without `frisket` installs nothing extra, and a package manager warns when the project's `frisket` falls outside your range. The source interface and the helpers are experimental, so a minor release may change them, even after 1.0: cap the range at the next minor.
+As a peer, `frisket` is the copy the project installed, so your preset and the build share one set of helpers. Optional means a project that uses your stylesheets without `frisket` installs nothing extra. The preset contract and the helpers are experimental, so a minor release may change them, even after 1.0: cap the range at the next minor.
 
 ## The helpers
 
-`frisket/source` exports the pieces `frisket` uses itself, so a source writes rules the way every other source does, and the `Source` type. Each is listed in the [API reference](docs/reference/source.md) with its full signature. A project's configuration never needs them, which is why they live apart from `frisket` itself.
+`frisket/source` exports what a preset needs besides its rules: for its build scripts, its tests, and CSS it writes on its own. Each is listed in the [API reference](docs/reference/source.md) with its full signature.
 
-### Reading and trimming CSS
-
-- **`parse(css)`** reads CSS into a tree of `Node` objects, and **`serialize(nodes)`** writes it back byte for byte. **`format(nodes)`** writes one declaration per line and indents blocks inside at-rules, as [`frisket build --no-minify`](docs/command.md#what-it-writes) does. The parser reads any stylesheet, minified or hand-written: each block is a rule, a grouping at-rule that holds rules (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), or an at-rule kept whole, such as `@keyframes`. A nested rule stays in its parent's body, where `purge` and `classesOf` read it on their own.
-- **`purge(nodes, used)`** returns the tree without the rules that cannot match `used`, nested rules included, by the rules [Configuration](docs/configuration.md#a-stylesheet-of-your-own-cssfile) lists for `css(file)`. `used` is a `ClassSet`: a `Set`, or any object with a `has(name)` method.
-- **`canMatch(selector, used)`** tells whether one selector can match, and answers no for one that excludes what it requires, as `.btn:not(.btn)`, and **`classesOf(nodes)`** collects every class name the selectors of a tree read.
-- **`classSelector(name)`** writes a class's selector escaped, as `.\32 xl\:flex` for `2xl:flex`. Build every selector from a class name with it, since a class may hold `:`, `.`, or `/`.
-- **`splitTop(text, separator)`** splits at each separator outside brackets, strings, and comments, as a selector list at its commas.
-- **`findClasses(text, known)`** yields each class of `known` that `text` names, by the word rules `frisket` reads files with. A build script can use it to find classes the same way outside a build.
-
-### Layers and variants
-
-`frisket` holds no layer order and no variant table: which layers a source writes into, and what `md:` or `dark:` means, are the source's to say. A source whose CSS may be the first to use its layers in a page states their order first, as `@layer theme,base,components,utilities;`, since a browser ranks layers in the order it first meets them, and names its sublayers too, as `@layer utilities.families,utilities.icons;`. Neither the command nor the plugins write a layer statement.
-
-A variant is a name and the CSS it wraps a rule in, where `$s` is the selector and `$b` the body, as `{ hover: "@media (hover:hover){$s:hover{$b}}", md: "@media (min-width:48rem){$s{$b}}" }`. Text before `$s`, as in `:is(:where(.group):hover $s)`, wraps each selector of a list on its own when `writeCandidate` writes it. `@codenhub/styles` and `@codenhub/icons` share one table, so a variant means the same in both.
-
-### Writing rules
-
-- **`writeRule(selector, body, template?)`** writes `selector{body}`, or, with a variant's template, the rule wrapped in it.
-- **`writeCandidate(candidate, css, variants)`** writes a candidate such as `md:badge-hot` from the plain rules of its class, `.badge-hot{…}`, and `variants`, the table above: the text before the first `:` names the variant. It renames the class in each selector and wraps each rule in the variant, keeping a rule inside a grouping at-rule, such as a reduced-motion `@media`, inside it. A plain candidate's rules come back unchanged. It throws a `RangeError` for a variant the table lacks, when a selector does not name the class, or for an at-rule with no rules inside, such as `@keyframes`, which no variant applies to: write those once, outside the candidate.
-- **`insertByKey(children, keys, written)`** merges written rules, each a `KeyedRule` of `key` and `css`, among a layer's own rules by sort key, without changing `children`. `keys` holds one key per child, or `null` for a child whose place does not matter. It throws a `RangeError` when the counts differ.
-
-With those, the badges source above gains variants in a few lines:
-
-```js
-// @acme/badges/frisket.js
-import { classSelector, writeCandidate } from "frisket/source";
-
-const COLORS = { new: "gold", hot: "tomato", sale: "seagreen" };
-const VARIANTS = { hover: "@media (hover:hover){$s:hover{$b}}", md: "@media (min-width:48rem){$s{$b}}" };
-
-// The class a candidate names, or "" for a prefix that is no variant, such as `class:`.
-function classOf(word) {
-  const colon = word.indexOf(":");
-
-  return colon === -1 ? word : Object.hasOwn(VARIANTS, word.slice(0, colon)) ? word.slice(colon + 1) : "";
-}
-
-export default function badges() {
-  return {
-    name: "@acme/badges",
-    delivery: { replaces: ["@acme/badges"] },
-    isClass(word) {
-      const name = classOf(word);
-
-      return name.startsWith("badge-") && Object.hasOwn(COLORS, name.slice(6));
-    },
-    css(found) {
-      return [...found]
-        .toSorted()
-        .map((candidate) => {
-          const name = classOf(candidate);
-
-          return writeCandidate(candidate, `${classSelector(name)}{background:${COLORS[name.slice(6)]}}`, VARIANTS);
-        })
-        .join("");
-    },
-  };
-}
-```
-
-`md:badge-hot` now writes `@media (min-width:48rem){.md\:badge-hot{background:tomato}}`. A real source also orders its rules so a variant's come after the plain ones, which `insertByKey` helps with.
+- **`parse(css)`** reads CSS into a tree of `Node` objects, and **`serialize(nodes)`** writes it back byte for byte. **`format(nodes)`** writes one declaration per line and indents blocks, as [`frisket build --no-minify`](docs/command.md#what-it-writes) does. Each node is a `comment`, `statement`, `declaration`, `rule`, `group` (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), or `at-rule` kept whole, such as `@keyframes`.
+- **`purge(nodes, used)`** returns the tree without the rules that cannot match `used`, by the rules [Configuration](docs/configuration.md#a-stylesheet-of-your-own-cssfile) lists for `css(file)`. `used` is a `ClassSet`: a `Set`, or any object with a `has(name)` method.
+- **`canMatch(selector, used)`** tells whether one selector can match, and **`classesOf(nodes)`** collects every class name the selectors of a tree read.
+- **`classSelector(name)`** writes a class's selector escaped, as `.\32 xl\:flex` for `2xl:flex`.
+- **`splitTop(text, separator)`** splits at each separator outside brackets, strings, and comments.
+- **`findClasses(text, known)`** yields each class of `known` that `text` names, by the word rules `frisket` reads files with.
+- **`writeCandidate(candidate, css, variants)`** writes a candidate such as `md:badge-hot` from the plain rules of its class and a variant table, for CSS a preset's `css()` writes on its own. It throws a `RangeError` for a variant the table lacks, a selector that does not name the class, or an at-rule with no rules inside, such as `@keyframes`.
 
 ## Next
 
@@ -4018,6 +4014,8 @@ node time.mjs 15 node_modules/bulma/css/bulma.css index.html app.js
 
 ## Added
 
+- **Presets written as rules.** A package gives `frisket` a preset, a plain object of rules, as `{ root: "mt", negative: true, arbitrary: true, write: (value) => … }`, and `frisket` reads each class a project names, `mt-4`, `-mt-4`, `md:mt-[13px]`, into the rule that writes it, orders the rules by variant and rank, and writes only those, with the theme values they read. 0.7.0 left each package to parse its class names, order its rules, and write its CSS through `isClass(word)` and `css(found)`. A class a preset writes composes, as `@compose mt-4 md:flex`, with no `compose` of its own. A preset that ships a stylesheet lists it, with the sort keys of its rules, and `frisket` trims it and writes the generated rules into it. [Writing a preset](docs/writing-a-preset.md) describes it.
+- **Arbitrary values, checked.** A rule with `arbitrary: true` takes a value in brackets, as `mt-[13px]` or `w-[calc(100%_-_2rem)]`, and `frisket` refuses one that could end its declaration or rule, as `mt-[1px;color:red]` or `mt-[1px}]`, before the preset sees it, so a class from a project file never writes CSS outside its own rule. [Arbitrary values](docs/writing-a-preset.md#arbitrary-values) lists what is refused.
 - **Sass, Less, and Stylus on the plugins.** List a `.scss`, `.sass`, `.less`, `.styl`, or `.stylus` file, as `stylesheets: ["./src/styles.scss"]`, and the Vite and PostCSS plugins trim the CSS your build compiles from it, where 0.7.0 refused the file when the config loaded. Its classes are read from that CSS on every compile, and its `@compose` composes them. Under PostCSS, the name Next.js's Turbopack hands over, as `app/globals.scss.css`, counts as the listed file. `frisket build`, `why`, `check`, and `build()` compile nothing, so they still refuse such a file, now when they build, naming the plugins, and `frisket build src/app.scss` names them too, where it failed with `unexpected argument`; a CSS module written in one, as `card.module.scss`, is refused on every route. [A Sass, Less, or Stylus stylesheet](docs/configuration.md#a-sass-less-or-stylus-stylesheet) describes it.
 - **A bundle on the command.** `bundle: true`, or `--bundle`, makes `frisket build` write each file an `@import` reaches in the import's place, a stylesheet of your own or a package's, inside the blocks its conditions name, so the page links one file. A file `stylesheets` does not list is written whole, an import of a URL or of a path from the site's root stays, and an import that reaches no file fails the build. Each font or image a kept rule's `url()` or `image-set()` names is copied to `assets/` beside the output, named by its bytes, as `assets/dot-1a2b3c4d.png`, and the path points at the copy. A package's stylesheet reaches only files in its own package, the rules `@compose` takes from it included, and only `.css` files are bundled; otherwise the build stops before it writes, as with `node_modules/kit/kit.css: url(../../.env) names a file outside its package node_modules/kit; a package's stylesheet reaches only its own files.` The plugins ignore the key, and `frisket/browser` refuses it. [`bundle`](docs/configuration.md#bundle), [A bundle stops at an import](docs/troubleshooting.md#a-bundle-stops-at-an-import), and [A copy in assets/ is refused](docs/troubleshooting.md#a-copy-in-assets-is-refused) describe it.
 - **No stylesheets or presets, and no `content`.** With `stylesheets` and `presets` missing or empty, where 0.7.0 failed with `lists no sources`, your project's own stylesheets are trimmed and a package's are left whole: the plugins trim each `.css` file of the project an import reaches or PostCSS processes, and the command trims the stylesheets named after `build`, and with `--bundle` each `.css` file of the project their imports reach. With no stylesheet named either, the command builds each stylesheet your pages link with `<link rel="stylesheet">`, into the folder `-o` names. With no `content`, or only `!` entries, the command reads the project as the plugins do, where it failed with `missing --content`, and so does `build()`, from its `cwd`. `build()` and `frisket/browser` still need a stylesheet or a preset, and `frisket/browser` still needs `files`. [With no stylesheets or presets](docs/configuration.md#with-no-stylesheets-or-presets) and [`content`](docs/configuration.md#content) describe it.
@@ -4040,11 +4038,13 @@ node time.mjs 15 node_modules/bulma/css/bulma.css index.html app.js
 - **Breaking.** Composing a class that itself holds `@compose` brings every rule that class has, as `class="btn-primary"` would: its `:hover`, a rule inside `@media`, a compound selector naming it. 0.7.0 brought only its rule that holds `@compose`, so `.btn-save { @compose btn-primary; }` stayed blue on hover where `.btn-primary:hover` turned a primary button navy. A composed class written under a variant in your markup, as `md:btn-save`, now brings its other rules too, under the variant. A stylesheet whose composed classes have no other rules writes what it wrote. [What a rule may hold](docs/composing.md#what-a-rule-may-hold) and [Under a variant](docs/composing.md#under-a-variant) describe it.
 - **Breaking.** The PostCSS plugin checks each file `stylesheets` lists on its first run, and stops with `cannot read …` when one cannot be read. 0.7.0 read a listed file only when the stylesheet it processed reached it, so a typo, as `./app/global.css` for `./app/globals.css`, shipped the stylesheet whole without a word. Fix the path or remove the entry; the Vite plugin and the command already stopped on it. [Errors](docs/postcss.md#errors) lists the message.
 - **Breaking.** An output that ends in a slash is refused. `frisket build src/app.css -o dist/` wrote a file named `dist`, and now exits 1 with `frisket: --output dist/ is a folder, not a file; name a stylesheet to write.`; `build(config, { output: "dist/" })` rewrote each `url()` for a file named `dist`, and now throws. Name the file, as `-o dist/app.css`. [Errors](docs/command.md#errors) lists the message.
+- **Breaking, for source authors.** `frisket/source` no longer exports `Source`, `Delivery`, `writeRule`, `insertByKey`, or `KeyedRule`, and `frisket` no longer exports `Source`: a package writes a preset, typed with `Preset` from `frisket`, and `frisket` orders, merges, and writes its rules. `Delivery` stays in `frisket`. A source written for 0.7, with `isClass` and `css`, is still read in `presets` until 1.0, so a package keeps working while it moves; it imports `Source` nowhere at runtime, so only its types break. [A source from frisket 0.7](docs/writing-a-preset.md#a-source-from-frisket-07) and [Writing a preset](docs/writing-a-preset.md) describe the move.
+- **Breaking, in types.** `css(file)` returns a `Stylesheet`, which shows only its `name`, where 0.7.0 returned a `Source` with its methods, and `Config.presets` holds `Preset`s. A script that called `css(file).isClass(…)` or `.css(…)` itself calls `build()` instead; a config that only lists `css(file)` changes nothing.
 - **A stylesheet nested more than 1,000 levels deep fails** on every route, naming the file and line, as `frisket: src/widgets.css:1002: nests more than 1000 levels deep`. A nested selector is judged by how it composes with its parents' selectors, so `.a,.b{` nested in itself 30 times trims in a few milliseconds, where 0.7.0 took 16 s at 18 levels and twice as long at each level after. Writing such a selector out with its parents written in, as `frisket why`, `frisket check`, the report, and the Vite guard do, fails past 1,000,000 characters, naming the file, as `frisket: src/widgets.css: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out`. No stylesheet written by hand comes near either limit. [A stylesheet nests too deep](docs/troubleshooting.md#a-stylesheet-nests-too-deep) and [A nested selector is too long](docs/troubleshooting.md#a-nested-selector-is-too-long) describe them.
 - **Breaking, for source authors.** `frisket/source`'s `parse` reads a nested rule into child nodes, where 0.7.0 kept it in its parent's body as text, and names each node by what it is: `comment`, `statement`, `declaration`, `rule`, `group`, or `at-rule`, where 0.7.0 had `statement`, `group`, and `block` with `isRule`. A rule's or at-rule's declarations and nested rules are its `children`, in place of `body`; `serialize(node.children)` gives the text `body` held. `parse` no longer takes `start` and `end`; parse the slice instead. [`Node`](docs/reference/source.md#node) lists the kinds.
 - **Faster on large projects.** `frisket check` tests a removed selector only on the pages that name its classes, where it tested each on every page, about two minutes per 1,000 pages with Bootstrap. `vite dev` and the PostCSS plugin read no file again for an edit to a listed stylesheet, even one that changes its classes, and each rebuild of `vite build --watch` reads only the files that changed.
 - **Faster on every route.** Each file is read once, a few at a time, and each word it holds is looked up once for the whole project, however many files hold it. On Windows, with Bootstrap and 2,000 project files, `frisket build` takes 0.64 s, where 0.7.0 took 1.51 s, and the Vite plugin adds 0.65 s to `vite build`, where it added 1.51 s; with Tailwind 2, `frisket build` takes 1.85 s, where it took 3.32 s. `frisket build --watch` reads again only the files that changed, so a rebuild after one edit takes 0.27 s, where it took 1.38 s.
-- **With `@codenhub/styles` or `@codenhub/icons`**, stay on `frisket` 0.7 until a release of each accepts 0.8. Their peer ranges end at 0.7, so npm refuses the pair with `ERESOLVE`.
+- **With `@codenhub/styles` or `@codenhub/icons`**, stay on `frisket` 0.7 until a release of each accepts 0.8. Their peer ranges end at 0.7, so npm refuses the pair with `ERESOLVE`, though 0.8 reads the 0.7 sources they export.
 
 ## Fixed
 

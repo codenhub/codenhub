@@ -359,7 +359,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `the stylesheets the project's pages link need a folder to be written to; name it, as in frisket build -o dist.` and `--report names one file, and the project's pages link 2 stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle.` — the stylesheets your pages link are written each to its own file, so `-o` names a folder, and a report, which names one file, needs one stylesheet. A config of a list, which takes none from the command line, reads `frisket.config.mjs, config 2 lists no sources; export default [{ stylesheets: [...], output: "..." }, ...], as in stylesheets: ["./app.css"].`
 - `the project's pages link css/app.css, which lies inside the output folder css; name another folder with -o.` — every stylesheet your pages link lies inside the folder `-o` names, and writing one there would replace the file it reads. Name a folder that holds none of them, as `-o dist`.
 - `frisket.config.mjs: source 2 is not a source; it needs a name, isClass, and css.` — usually a package's source function listed without calling it, as `styles` where `styles()` was meant.
-- `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-source.md#delivery).
+- `frisket.config.mjs: source 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a source written without a [`delivery`](writing-a-preset.md#delivery).
 - `frisket.config.mjs: content is not a list of paths or globs.` and `frisket.config.mjs: content holds an empty entry; remove it or name a path or glob.`
 - `frisket.config.mjs: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …` — an entry is a whole selector, or an attribute with a value. Write each name on its own, as `"table"` or `"[data-theme]"`.
 - `frisket.config.mjs: output is not a file to write; name a stylesheet, as in output: "static/app.css".` — `output` is not a string, is empty, or is `-`.
@@ -408,4 +408,4 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 
 ## Next
 
-[Vite plugin](vite.md) covers the same build inside Vite, where the project is read for you and the stylesheet updates as you work. If you do not use Vite, skip to [PostCSS plugin](postcss.md) or [Writing a source](writing-a-source.md).
+[Vite plugin](vite.md) covers the same build inside Vite, where the project is read for you and the stylesheet updates as you work. If you do not use Vite, skip to [PostCSS plugin](postcss.md) or [Writing a preset](writing-a-preset.md).
