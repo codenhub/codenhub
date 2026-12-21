@@ -291,6 +291,38 @@ describe("watch", () => {
       expect(watcher.close).toHaveBeenCalled();
     });
 
+    // As when another config's watch stops while this one builds.
+    it("once closed while a build runs, watches nothing more and builds no more", async () => {
+      const stop = new AbortController();
+      let finish: (value: undefined) => void = () => undefined;
+      const rebuild = vi.fn(
+        async (_changed: readonly string[]) =>
+          new Promise<undefined>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const watching = watch(options([root], stop, rebuild));
+      // A folder beyond those watched, read by the build again.
+      const read = vi.fn((): readonly string[] => []);
+      const done = watching.run({ written: [path.join(root, "static", "app.css")], read });
+      const { listener } = watchedFolders()[0]!;
+
+      read.mockReturnValue([tmpdir()]);
+      listener("change", "index.html");
+      await vi.waitFor(() => expect(rebuild).toHaveBeenCalledTimes(1));
+      // A change during the build, which would start one more after it.
+      listener("change", "index.html");
+      watching.close();
+      finish(undefined);
+      await done;
+      // Past several delays, in which a build would start.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      expect(rebuild).toHaveBeenCalledTimes(1);
+      expect(watchedFolders()).toHaveLength(1);
+      stop.abort();
+    });
+
     it("stops, closing every watch, with an error a watch reports", async () => {
       const stop = new AbortController();
       const watching = watch(options([root], stop));

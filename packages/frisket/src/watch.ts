@@ -66,6 +66,8 @@ export function watch(options: WatchOptions): Watch {
   let hasConfigChanged = false;
   // Why the watch stopped, when a folder could not be watched.
   let failure: Error | undefined;
+  // Once closed, as when another watch stops while this one builds, a build that ends watches and builds no more.
+  let isClosed = false;
   let end: () => void = () => undefined;
   const ended = new Promise<void>((resolve) => {
     end = resolve;
@@ -80,7 +82,7 @@ export function watch(options: WatchOptions): Watch {
       hasConfigChanged = false;
       options.configChanged();
     }
-    if (!isDirty || building !== undefined || signal.aborted) {
+    if (!isDirty || building !== undefined || signal.aborted || isClosed) {
       return;
     }
     isDirty = false;
@@ -90,10 +92,12 @@ export function watch(options: WatchOptions): Watch {
     building = options.rebuild(changedFiles);
     await building;
     building = undefined;
-    if (!signal.aborted) {
-      watchOrStop(built?.read?.() ?? []);
+    if (signal.aborted || isClosed) {
+      return;
     }
-    if (isDirty) {
+    watchOrStop(built?.read?.() ?? []);
+    // Unless that stopped the watch.
+    if (isDirty && !isClosed) {
       settle();
     }
   };
@@ -123,6 +127,7 @@ export function watch(options: WatchOptions): Watch {
   const watchers = new Map<string, FSWatcher>();
   let configWatcher: FSWatcher | undefined;
   const close = (): void => {
+    isClosed = true;
     clearTimeout(timer);
     for (const watcher of [...watchers.values(), ...(configWatcher === undefined ? [] : [configWatcher])]) {
       watcher.close();
