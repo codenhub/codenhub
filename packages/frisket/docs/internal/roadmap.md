@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-20
+last_updated: 2026-12-21
 scope: Where `frisket` is going, what its next release holds, and what it does not plan to do.
 ---
 
@@ -20,7 +20,23 @@ scope: Where `frisket` is going, what its next release holds, and what it does n
 - **The configuration says what it holds.** `stylesheets` lists the stylesheets to trim and `presets` the generators, in place of `sources`; `content` adds to the project's files on every route, and `scan: false` reads `content` alone; `dropUnreferenced` is on unless set to `false`.
 - **The generator engine.** Rules, variants, theme tokens, sort keys, and layers move into `frisket`; `@codenhub/styles` and `@codenhub/icons` become its presets and write the bytes they wrote. Arbitrary values are parsed and validated by the engine and stay off for a rule that does not opt in. A preset can describe a class, suggest names, and give a sort key, for editor tooling built later. `@compose` takes every class a preset writes.
 - **A playground** on the documentation site, on `frisket/browser`, shows what a trim keeps and why.
-- **The documentation follows the product**: a front page that says who it is for, getting started per route, one page on how a rule is judged, and a configuration reference that opens with its keys.
+- **The documentation follows the product**: a front page that says who it is for, getting started per route, one page on how a rule is judged, and a configuration reference that opens with its keys, each section giving its short answer before its details.
+
+The maintainer's decisions of 2026-12-21, after an audit of the package against the same tools, add to 0.8.0:
+
+- **A rule a component library renders the element for stays.** A project with component files, such as `<Link>` rendering `<a>`, keeps the element and attribute rules of its own stylesheets, which are written for what those components render, and a package's stylesheet that loses such a rule says so in a notice. Before it, `a { color: inherit }` in a Next.js project's `globals.css` went with no notice, since `node_modules` is never read.
+- **Stacked variants in presets**, as `md:hover:mt-4`, outermost first as Tailwind CSS reads them, and in `@compose`. The rejection it reverses weighed only this repository's packages, which could not write a stacked variant while the engine refused it, and not a preset written outside it.
+- **A preset in the configuration**: a preset's `delivery` is optional, so a project adds a rule of its own as `presets: [{ name: "app", rules: [...] }]`, written with the first stylesheet.
+- **`calc()` in an arbitrary value** gets spaces around `+` and `-`, as Tailwind CSS writes them, so `w-[calc(100%-1rem)]` writes valid CSS.
+- **`@compose` takes a class whose rule reads a theme value**, writing the theme values it reads, as the generator engine above promises every class.
+- **Relative paths start at the config file's folder**, or at Vite's root or `cwd` with no file, on every route, where `stylesheets` started at the working directory and `content` at Vite's root.
+- **`frisket/source` is `frisket/preset`**, and messages name presets and stylesheets, not sources.
+- **The command takes no `-c`**: `--content` is spelled out, since `-c` names the config file in Vite, ESLint, and `postcss-cli`.
+- **`build()` given `files` reads only those**, unless `scan: true`, so a script or test is not judged by the files around it.
+- **`check` exits 2 on a usage or configuration error**, and 1 only when a removed selector matches a page; **`why` and `check` take `--json`**.
+- **Source maps for the command's output**, with `sourceMap`, off by default, since a bundle, `@compose`, and presets mean a rule is no longer found by its selector in one source.
+- **One file reader** for the command and the plugins, whose reads `why` uses too, and a codebase split by responsibility: configuration checking, `keep` patterns, and the command's parts in modules of their own.
+- **Readers that stay linear** on code nested without end, held by property tests beside a round-trip test of random CSS, and the timing scripts checked in.
 
 ## Toward 1.0
 
@@ -49,7 +65,8 @@ Nothing beyond 0.8 is planned yet; [Current Focus](#current-focus) holds the gen
 - **Reading standard input or writing standard output.** The path of the output decides how each relative `url()` is rewritten, so the command writes a file it is named, and `--output -` fails saying so.
 - **An `init` command** that writes a config file. The config a project starts with is the three keys the README shows, and [CSS build](../../../../docs/specs/css-build.md#out-of-scope) keeps each command but `build`, `why`, and `check` waiting for a project that needs it.
 - **A config file in JSON or another format, or a key in `package.json`.** A config holds `css()` calls, package sources, and patterns, which JSON cannot write, and where a tool passes a plugin's options as JSON, as Next.js and Angular do, the PostCSS plugin loads the config file itself.
-- **Source maps for the command's output.** Its rules are the sources' own, in their order, so a rule seen in the browser is found in its source by its selector, and `--no-minify` writes them readable; the plugins pass source maps through Vite and PostCSS.
+- **An editor extension or language server**, and an inspector in Vite's DevTools, in 0.8. A preset's `describe` and `suggest` give one what it needs, and either is a package of its own, decided 2026-12-21 as no part of the foundation.
+- **Safelist entries written in a stylesheet**, as Tailwind CSS's `@source inline()`. `/* frisket keep */` marks a rule in its stylesheet, and `keep` names the rest; decided 2026-12-21.
 - **`check` fetching pages from a URL or a sitemap.** It reads the pages a build writes to disk; fetching them brings a network client, signing in, and pages a script renders, which a test in a browser covers better.
 - **A folder of its own for the PostCSS plugin to read**, for a workspace with several apps under one root. A `!` entry in `content`, as `"!projects/admin/**"`, leaves another app's files out, so the option would be a second way to say the same thing.
 - **Catching what a script adds outside Vite.** [Design](design.md#catching-what-a-script-adds) rejects a guard for the PostCSS plugin and the command's `--watch`, which have no channel to a page; a project on them runs `check` on its built pages.
