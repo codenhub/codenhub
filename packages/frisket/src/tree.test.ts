@@ -202,6 +202,24 @@ describe("purge", () => {
       expect(purged(css, "card")).toBe(css);
     });
 
+    // The declarations in a nested media block apply to the parent's elements, which no element can be.
+    it("drops a parent that cannot match, with the nested media blocks that hold only its declarations", () => {
+      expect(purged(".zz{ @media print{x:1} }.btn{color:red}", "btn")).toBe(".btn{color:red}");
+      expect(purged(".zz{@media print{@supports (a:b){x:1}}}", "btn")).toBe("");
+    });
+
+    it("keeps a parent that cannot match around a media block a frisket keep comment keeps", () => {
+      const css = ".zz{/* frisket keep */@media print{x:1}}";
+
+      expect(serialize(purgeWithin(parse(css), new Set(), new Set()))).toBe(css);
+    });
+
+    it("keeps a parent that cannot match while a media block nested in it holds a rule that can", () => {
+      const css = ".zz{@media print{x:1;:not(&) .title{color:blue}}}";
+
+      expect(purged(css, "title")).toBe(css);
+    });
+
     // `:not(&)` requires the parent to be absent, so the rule can match where the parent's class is not used.
     it("keeps a nested rule that matches without its parent, under the parent's whole selector", () => {
       expect(purged(".card{color:red;:not(&) .title{color:blue}}", "title")).toBe(
@@ -285,6 +303,16 @@ describe("trimFound", () => {
     ["a:has(img)", ["a"], false],
     // A namespace prefix is not an element.
     ["svg|circle", ["circle"], true],
+    /* Markup writes an attribute's namespace with a prefix of its own, as
+       `xlink:href`, which a stylesheet's prefix need not equal, so a selector
+       that names a namespace, or any, is not judged by the attribute. */
+    ["[xlink|href]", ["xlink:href"], true],
+    ["[xlink|href]", [], true],
+    ["[*|href]", ["xlink:href"], true],
+    // `|` alone names no namespace, as markup writes the attribute without a prefix.
+    ["[|href]", ["href"], true],
+    ["[|href]", [], false],
+    ["[lang|=en]", [], false],
   ] as const)("%s, found %j -> %s", (selector, words, expected) => {
     expect(isKept(selector, ...words)).toBe(expected);
   });

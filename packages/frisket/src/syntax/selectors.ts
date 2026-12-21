@@ -105,10 +105,20 @@ export function splitTop(text: string, separator: string): string[] {
   return parts;
 }
 
-/** An attribute selector's name, as `data-state` in `[data-state=open]`, after any namespace prefix, as `xlink|` or `*|`. */
+/**
+ * An attribute selector's name, as `data-state` in `[data-state=open]` or `[|data-state]`, or none
+ * after a namespace, as `[xlink|href]` or `[*|href]`: markup writes an attribute's namespace with
+ * a prefix of its own, as `xlink:href`, which the stylesheet's prefix need not equal.
+ */
 export function attributeName(inside: string): string | undefined {
-  const name = inside.trimStart().replace(/^(?:\*|[\w-]+)?\|(?!=)/, "");
-  const raw = IDENT.exec(name)?.[0];
+  const trimmed = inside.trimStart();
+  const namespace = /^(\*|[\w-]+)?\|(?!=)/.exec(trimmed);
+
+  if (namespace?.[1] !== undefined) {
+    return undefined;
+  }
+
+  const raw = IDENT.exec(namespace === null ? trimmed : trimmed.slice(namespace[0].length))?.[0];
 
   return raw === undefined ? undefined : unescapeIdent(raw);
 }
@@ -133,7 +143,7 @@ export interface Namespace extends Span {
   readonly raw: string;
 }
 
-/** An attribute selector, `raw` as written, its brackets included, and its name, when it has one. */
+/** An attribute selector, `raw` as written, its brackets included, and its name, when {@link attributeName} gives one. */
 export interface Attribute extends Span {
   readonly kind: "attribute";
   readonly name: string | undefined;

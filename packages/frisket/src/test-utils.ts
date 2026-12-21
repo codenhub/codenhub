@@ -56,3 +56,33 @@ export async function growth(work: (scale: number) => unknown): Promise<number> 
 
   return large / small;
 }
+
+/** A source of random choices, the same for the same seed. */
+export interface Random {
+  /** A whole number from 0 to below `below`. */
+  below(below: number): number;
+  /** One of `items`. */
+  pick<T>(items: readonly T[]): T;
+}
+
+/**
+ * The random choices of `seed`, by Mulberry32, so a property test that fails on a seed fails on it
+ * again, and its message names the seed to reproduce it.
+ */
+export function seeded(seed: number): Random {
+  let state = seed >>> 0;
+  const next = (): number => {
+    state = (state + 0x6d2b79f5) >>> 0;
+
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+  };
+
+  return {
+    below: (below) => Math.floor(next() * below),
+    pick: (items) => items[Math.floor(next() * items.length)]!,
+  };
+}
