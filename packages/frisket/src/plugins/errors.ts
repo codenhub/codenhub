@@ -1,3 +1,7 @@
+import path from "node:path";
+
+import { slashed } from "../core/paths.ts";
+
 // Every message starts with the entry point, as `frisket/vite`, so a reader of a bundler's output knows which plugin stopped the build.
 export function pluginError(label: string, message: string, cause?: unknown): Error {
   return new Error(`${label}: ${message}`, cause === undefined ? undefined : { cause });
@@ -17,7 +21,7 @@ export function cannotRead({ label, file, error, remedy }: CannotRead): Error {
 
   return pluginError(
     label,
-    `cannot read "${file}"${typeof code === "string" ? ` (${code})` : ""}; fix its permissions or ${remedy}.`,
+    `cannot read "${slashed(file, path.sep)}"${typeof code === "string" ? ` (${code})` : ""}; fix its permissions or ${remedy}.`,
     error,
   );
 }

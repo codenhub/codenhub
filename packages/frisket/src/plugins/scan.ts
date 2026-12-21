@@ -19,6 +19,7 @@ import { type Candidates, type Claims, type ModuleUses, NO_CANDIDATES, type Show
 import { composedNames, expandCompose, hasCompose } from "../compose.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "../content.ts";
 import { GLOB_CHARACTERS, STYLESHEET } from "../core/files.ts";
+import { slashed } from "../core/paths.ts";
 import { readAhead } from "../core/reads.ts";
 import { addReads } from "../modules.ts";
 import { css, type Source } from "../source.ts";
@@ -591,7 +592,7 @@ function findEntry(
     throw pluginError(
       label,
       error.reason === undefined
-        ? `content "${entry}" matches no file in ${viteRoot}; check the path, which is read from ${rootName}.`
+        ? `content "${entry}" matches no file in ${slashed(viteRoot, path.sep)}; check the path, which is read from ${rootName}.`
         : `content ${error.message}`,
     );
   }

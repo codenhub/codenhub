@@ -179,7 +179,7 @@ If a `css(file)` stylesheet ends with [an unclosed block](troubleshooting.md#a-b
 
 The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, a key the configuration does not hold, as `frisket/postcss: the configuration: unknown key "keeps"; did you mean "keep"?`, an entry that is not a source, a source with no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.
 
-The rest stop the processing of the stylesheet:
+The rest stop the processing of the stylesheet. Each names a file with `/` between its folders, on Windows too, as `src/app.css`:
 
 - with no `config`, no config file in the working directory, as `frisket/postcss: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the stylesheets, or pass frisket({ stylesheets: [...] }).`;
 - with no `config`, a config file that fails a check above, named by the file, as `frisket/postcss: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?`;

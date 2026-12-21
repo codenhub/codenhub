@@ -321,7 +321,7 @@ const { css: trimmed, report } = await build({ stylesheets: [css("widgets.css", 
 
 ## Errors
 
-Every failure prints one line to standard error, starting with `frisket:`, writes nothing, and exits with `1`. Each message says what to do; here is each one with its cause.
+Every failure prints one line to standard error, starting with `frisket:`, writes nothing, and exits with `1`. Each message says what to do; here is each one with its cause. A message, a notice, an output line, and the report name a file with `/` between its folders, on Windows too, as `src/app.css`.
 
 **The command line**
 

@@ -10,6 +10,7 @@ import type { Kept } from "../savings.ts";
 import { format, parse } from "../tree.ts";
 import { kindsOf, mentionsIn } from "../unreferenced.ts";
 import { Engine, type Host } from "./engine.ts";
+import { slashed } from "./paths.ts";
 import { type Bundled, bundle, place } from "./place.ts";
 import { readAhead, type Reads } from "./reads.ts";
 import { rebase } from "./rebase.ts";
@@ -226,7 +227,7 @@ function bundleOf(
   }
 
   const cwd = host.realPath(paths.resolve(options.cwd));
-  const nameOf = (file: string) => paths.relative(cwd, file);
+  const nameOf = (file: string) => slashed(paths.relative(cwd, file), paths.sep);
 
   return bundle(
     config.sources,

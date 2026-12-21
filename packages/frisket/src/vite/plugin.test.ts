@@ -890,7 +890,7 @@ describe("frisket/vite: every way an import names a plain stylesheet", () => {
     expect(hasRuleFor(css, "gadget")).toBe(true);
     expect(infos.filter((info) => info.startsWith("frisket/vite:"))).toEqual([]);
     expect(warnings).toEqual([
-      `frisket/vite: no import reached ${path.normalize(LISTED)}, so nothing was trimmed for it; import the file stylesheets lists, as an import of another copy of it, such as a .min.css, ships whole.`,
+      `frisket/vite: no import reached ${LISTED}, so nothing was trimmed for it; import the file stylesheets lists, as an import of another copy of it, such as a .min.css, ships whole.`,
     ]);
   });
 });
@@ -1251,7 +1251,7 @@ describe("frisket/vite: content", () => {
     await writeFiles(BUTTON_PAGE);
 
     await expect(build([kit()], {}, ["templates/**/*.html"])).rejects.toThrow(
-      `frisket/vite: content "templates/**/*.html" matches no file in ${project}; check the path, which is read from the Vite root.`,
+      `frisket/vite: content "templates/**/*.html" matches no file in ${project.replaceAll("\\", "/")}; check the path, which is read from the Vite root.`,
     );
   });
 
@@ -1554,7 +1554,7 @@ describe("frisket/vite: @compose", () => {
       "src/app.css": `a{color:red}\n.x{@compose nope}\n`,
     });
 
-    await expect(build([composing()])).rejects.toThrow(`${path.join("src", "app.css")}:2: no source composes "nope"`);
+    await expect(build([composing()])).rejects.toThrow(`src/app.css:2: no source composes "nope"`);
   });
 });
 
@@ -1631,7 +1631,7 @@ describe("frisket/vite: the written files", () => {
 
     await expect(build([kit()], { cacheDir: "blocker/cache" })).rejects.toThrow(
       new RegExp(
-        String.raw`^frisket/vite: cannot write to "${escapeRegExp(path.join(project, "blocker", "cache", "frisket"))}[^"]*": [^()]+ \(E[A-Z]+\); fix that, or set cacheDir to a folder you can write to\.$`,
+        String.raw`^frisket/vite: cannot write to "${escapeRegExp(path.join(project, "blocker", "cache", "frisket").replaceAll("\\", "/"))}[^"]*": [^()]+ \(E[A-Z]+\); fix that, or set cacheDir to a folder you can write to\.$`,
       ),
     );
   });
@@ -3389,7 +3389,7 @@ describe("frisket/vite: a stylesheet compiled from Sass", { timeout: 40_000 }, (
 
     expect(hasRuleFor(css, "gadget")).toBe(true);
     expect(warnings).toEqual([
-      `frisket/vite: no import reached ${path.join("src", "_widgets.scss")}, so nothing was trimmed for it; list the stylesheet a script or page imports, which Sass, Less, or Stylus compiles the files it uses into.`,
+      `frisket/vite: no import reached src/_widgets.scss, so nothing was trimmed for it; list the stylesheet a script or page imports, which Sass, Less, or Stylus compiles the files it uses into.`,
     ]);
   });
 

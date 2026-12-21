@@ -2,6 +2,7 @@ import fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import path from "node:path";
 
+import { slashed } from "../core/paths.ts";
 import { createTemporary, replaceFile, systemReason } from "../output.ts";
 import { pluginError } from "./errors.ts";
 
@@ -74,5 +75,5 @@ function cannotWrite(target: string, error: unknown): Error {
     reason = `${system.reason} (${system.code})`;
   }
 
-  return pluginError(`cannot write to "${target}": ${reason}; ${ADVICE}.`, error);
+  return pluginError(`cannot write to "${slashed(target, path.sep)}": ${reason}; ${ADVICE}.`, error);
 }

@@ -35,7 +35,7 @@ export async function copyAssets(
 
   for (const stylesheet of stylesheets) {
     // As the stylesheet's own name and the bundle's @import failures name a package.
-    assertInPackage(stylesheet, folder, (file) => path.relative(root, file));
+    assertInPackage(stylesheet, folder, nameOf);
   }
   // Each file a `url()` names, with the name of its copy, or nothing when it is no file.
   const copies = new Map<string, { name: string; bytes: Buffer } | undefined>();

@@ -10,6 +10,7 @@ import { loadConfigSync } from "../config.ts";
 import { splitContent } from "../content.ts";
 import { Engine } from "../core/engine.ts";
 import { CSS_REQUEST } from "../core/files.ts";
+import { slashed } from "../core/paths.ts";
 import { NODE_HOST, realPathOf } from "../host.ts";
 import { readOptions } from "../plugins/options.ts";
 import { type FileEvent, globBase, ProjectScan, projectStylesheets, type Walked } from "../plugins/scan.ts";
@@ -476,7 +477,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       try {
         const shown = started().classes();
         const options = {
-          file: root.vite === "" ? file : path.relative(root.vite, file),
+          file: slashed(root.vite === "" ? file : path.relative(root.vite, file), path.sep),
           sources,
           rebase: (rules: string, source: Source | undefined) =>
             resolveUrls(rebase(rules, source), path.dirname(file), assetUrl),
@@ -781,7 +782,7 @@ function undeliveredLine(source: Source, root: string): string {
     return `no import of "${source.name}" reached the build, so none of its CSS was written.`;
   }
 
-  const reached = `no import reached ${path.relative(root, stylesheet.file)}, so nothing was trimmed for it;`;
+  const reached = `no import reached ${slashed(path.relative(root, stylesheet.file), path.sep)}, so nothing was trimmed for it;`;
 
   return stylesheet.isCompiled
     ? `${reached} list the stylesheet a script or page imports, which Sass, Less, or Stylus compiles the files it uses into.`

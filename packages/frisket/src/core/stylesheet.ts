@@ -15,7 +15,7 @@ import {
 } from "../tree.ts";
 import type { UnreferencedKind } from "../unreferenced.ts";
 import { conflictError, formOf, variantTable } from "../variants.ts";
-import type { Paths } from "./paths.ts";
+import { type Paths, slashed } from "./paths.ts";
 import { rebase } from "./rebase.ts";
 
 /**
@@ -238,7 +238,8 @@ export class Stylesheet implements Source {
   #composed: readonly ComposedRules[] = [];
 
   constructor(file: string, options: StylesheetOptions) {
-    this.name = file;
+    // As every message and report names it, with `/` on Windows too.
+    this.name = slashed(file, options.paths.sep);
     this.delivery = { replaces: [file] };
     this.file = options.resolved;
     this.isCompiled = options.readText === undefined;

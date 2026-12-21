@@ -41,6 +41,7 @@ import {
   scanProject,
 } from "./core/build.ts";
 import { PREPROCESSED, STYLESHEET } from "./core/files.ts";
+import { slashed } from "./core/paths.ts";
 import { stylesheetsReached } from "./core/place.ts";
 import { Reads } from "./core/reads.ts";
 import { NODE_HOST, realPathOf } from "./host.ts";
@@ -223,9 +224,9 @@ async function buildEntryAndTell(
   for (const notice of notices) {
     io.stderr(`${BIN}: ${entry.label === undefined ? "" : `${entry.label}: `}${notice}`);
   }
-  io.stdout(`${output} ${size} bytes`);
+  io.stdout(`${slashed(output, path.sep)} ${size} bytes`);
   if (report !== undefined) {
-    io.stdout(`${report.file}: ${report.summary}`);
+    io.stdout(`${slashed(report.file, path.sep)}: ${report.summary}`);
   }
   // Both as the system resolves them, so a stylesheet named and one the bundle found are named alike from a link.
   const root = NODE_HOST.realPath(io.cwd);
@@ -1023,7 +1024,7 @@ async function checkEntry(
     (function* () {
       for (const file of pages) {
         for (const text of readFiles([file], { cwd: io.cwd, failOnUnreadable: true })) {
-          yield { file: path.relative(io.cwd, file), text };
+          yield { file: slashed(path.relative(io.cwd, file), path.sep), text };
         }
       }
     })(),
@@ -1337,7 +1338,7 @@ function unreadableIn(root: string, file: string, error: unknown): Error {
   const { code } = cause as { code?: unknown };
 
   return new Error(
-    `cannot read "${path.relative(root, unreadable?.path ?? file)}"${typeof code === "string" ? ` (${code})` : ""}; fix its permissions or ${unreadable?.isIgnoreFile === true ? "remove it" : "add it to .gitignore"}.`,
+    `cannot read "${slashed(path.relative(root, unreadable?.path ?? file), path.sep)}"${typeof code === "string" ? ` (${code})` : ""}; fix its permissions or ${unreadable?.isIgnoreFile === true ? "remove it" : "add it to .gitignore"}.`,
     { cause },
   );
 }

@@ -21,6 +21,7 @@ import { splitContent } from "../content.ts";
 import { blocksOf } from "../core/conditions.ts";
 import { Engine } from "../core/engine.ts";
 import { COMPILED_NAME } from "../core/files.ts";
+import { slashed } from "../core/paths.ts";
 import { NODE_HOST } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
@@ -587,7 +588,7 @@ export const frisket = (config?: Config): Plugin => {
           const self = from === undefined ? undefined : listedAs(setup.replaced, from);
 
           return expandMapped(css, {
-            file: from === undefined ? "the stylesheet" : path.relative(process.cwd(), from),
+            file: from === undefined ? "the stylesheet" : slashed(path.relative(process.cwd(), from), path.sep),
             sources: self === undefined ? sources : sources.filter((source) => source !== self),
             rebase: rebaseComposed(from, NODE_PATHS, givers),
             under: (candidate) => shown.has(candidate),

@@ -466,7 +466,7 @@ There is no `"all"`: `true` drops every kind. `dropUnreferenced` must be `true`,
 }
 ```
 
-- **`selectors`** lists each selector removed, as the stylesheet writes it, with every name in it that no file shows: a class as `.name`, an element as `name`, an id as `#name`, and an attribute as `[name]`. A selector that can never match, as `.btn:not(.btn)`, lacks none. A selector list loses only the selectors that cannot match, so a rule can show here and still stand with the rest of its list. The name to add to `keep`, or to a file, is in `missing`.
+- **`selectors`** lists each selector removed, as the stylesheet writes it, under the `source` that wrote it, a stylesheet named with `/` between its folders on every system, with every name in it that no file shows: a class as `.name`, an element as `name`, an id as `#name`, and an attribute as `[name]`. A selector that can never match, as `.btn:not(.btn)`, lacks none. A selector list loses only the selectors that cannot match, so a rule can show here and still stand with the rest of its list. The name to add to `keep`, or to a file, is in `missing`.
 - **`unreferenced`** lists what [`dropUnreferenced`](#dropunreferenced) removed, each `kind` one of `property`, `keyframes`, or `font-face`.
 
 A package source, such as `@codenhub/styles`, writes only the classes it was asked for, so the classes it never wrote are not listed; the rules `frisket` trims from what it wrote are. The Vite plugin writes the report again after each rebuild in the dev server, and the PostCSS plugin after each stylesheet it changes. No route reads a report back for the names it lists, wherever it is written. A build replaces an earlier report, or an empty file, and refuses any other, so a `report` that names a page by mistake fails rather than overwriting it. `build()` writes no report file, and returns the report instead, as [From code](docs/command.md#from-code-build) shows.
@@ -1175,7 +1175,7 @@ const { css: trimmed, report } = await build({ stylesheets: [css("widgets.css", 
 
 ## Errors
 
-Every failure prints one line to standard error, starting with `frisket:`, writes nothing, and exits with `1`. Each message says what to do; here is each one with its cause.
+Every failure prints one line to standard error, starting with `frisket:`, writes nothing, and exits with `1`. Each message says what to do; here is each one with its cause. A message, a notice, an output line, and the report name a file with `/` between its folders, on Windows too, as `src/app.css`.
 
 **The command line**
 
@@ -1469,7 +1469,7 @@ You never import from it, commit it, or clean it by hand; most days you can forg
 
 ## Errors
 
-Every error starts with `frisket/vite:`, so you can tell which plugin stopped the build. Vite prints it and stops the build or the server's start.
+Every error starts with `frisket/vite:`, so you can tell which plugin stopped the build. Vite prints it and stops the build or the server's start. An error, a warning, and the report name a file with `/` between its folders, on Windows too, as `src/app.css`.
 
 - `frisket/vite: this plugin needs Node.js 24 or newer; this is Node.js 18.20.4.` — thrown when your Vite config calls `frisket()`. Upgrade Node.js.
 - `frisket/vite: guard must be true or false, as in frisket(config, { guard: false }); it is "false".` and `frisket/vite: the second argument must be an object, as in frisket(config, { guard: false }).`
@@ -1672,7 +1672,7 @@ If a `css(file)` stylesheet ends with [an unclosed block](docs/troubleshooting.m
 
 The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](docs/vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, a key the configuration does not hold, as `frisket/postcss: the configuration: unknown key "keeps"; did you mean "keep"?`, an entry that is not a source, a source with no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.
 
-The rest stop the processing of the stylesheet:
+The rest stop the processing of the stylesheet. Each names a file with `/` between its folders, on Windows too, as `src/app.css`:
 
 - with no `config`, no config file in the working directory, as `frisket/postcss: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the stylesheets, or pass frisket({ stylesheets: [...] }).`;
 - with no `config`, a config file that fails a check above, named by the file, as `frisket/postcss: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?`;
@@ -4068,4 +4068,4 @@ node time.mjs 15 node_modules/bulma/css/bulma.css index.html app.js
 - **Under PostCSS before 8.4.31, a source map put each rule's end one character late.** It points at the closing brace now.
 - **The guard printed a selector a script added as it came**, so a page could write characters a terminal reads as control codes, and an endless selector filled the terminal. Each part of its line is now cut at 300 characters, with those characters escaped. [Catching what a script adds](docs/vite.md#catching-what-a-script-adds) describes the guard.
 - **The command could fail on a `node_modules` folder its content never reaches.** With `--content "*/*/index.html"` and a `node_modules` folder it has no permission to list, `frisket build` failed with `EACCES`, though a `*` never reads inside `node_modules`. It no longer opens one.
-- **Messages.** An empty `content` entry, as `content: ["index.html", ""]`, fails with `content holds an empty entry; remove it or name a path or glob.`, not with `missing --content`. A stylesheet `stylesheets` lists that cannot be read gets the hint to list a package's stylesheet by its `./node_modules/` path only when `node_modules` holds that file. On Windows, the command names files with `/` in its `kept` lines and bundle messages, as everywhere else.
+- **Messages.** An empty `content` entry, as `content: ["index.html", ""]`, fails with `content holds an empty entry; remove it or name a path or glob.`, not with `missing --content`. A stylesheet `stylesheets` lists that cannot be read gets the hint to list a package's stylesheet by its `./node_modules/` path only when `node_modules` holds that file. On Windows, every route names a file with `/` between its folders, as `src/app.css`, where 0.7.0 wrote `src\app.css` in most messages: the command's output and report lines, notices, and errors, the report's `source`, the Vite plugin's warnings and errors, the PostCSS plugin's errors, and the `name` of a `css(file)` source. A script that matched a report's `source` against a path with `\` compares it with `/` instead.
