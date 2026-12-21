@@ -269,7 +269,9 @@ A configuration holds `stylesheets`, `presets`, `content`, `scan`, `keep`, `lang
 
 - The CSS is written presets first, in their order, then the stylesheets, in theirs, whichever key the configuration writes first; a preset a listed stylesheet imports is written where the import is. A preset sets up what a stylesheet builds on, as `@codenhub/styles`' layers and tokens do.
 - Rejected: one `sources` list, as through 0.7, which named two inputs with different rules, one trimmed and one generated, under a word the documentation had to explain was not Tailwind CSS's `@source`.
-- A stylesheet with an `@import` that stays, as of a URL, and a preset it does not import fails, since the preset's rules come first and a browser ignores an `@import` after a rule. Through 0.7, listing the stylesheet first avoided it.
+- An `@import` that stays, as of a URL, in a stylesheet that only presets' rules precede in the output moves to the top of it, after its `@charset`, its leading `@layer` statements, and the imports already there, and before its first `@namespace` or rule, with its conditions. A browser ignores an `@import` after a rule, and the config cannot put a stylesheet before a preset, so the import has nowhere else to stand. The imported CSS comes before the preset's, as it did through 0.7 with the stylesheet listed first; it is the one place the output departs from the presets-first order. When the import names a layer, an `@layer` statement before it names each layer the rules above its old place declared, in their order, so the layers rank as they would have. An import after a stylesheet's own rules, or a preset's after another preset's, still fails, since listing the other first fixes it.
+- Rejected: failing, as 0.8 did before, which left a stylesheet that imports a web font no order to fix it with.
+- Rejected: a `@layer` statement for every hoisted import, which names layers an unlayered import never needs.
 
 ### A key no configuration holds
 

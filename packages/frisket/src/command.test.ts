@@ -3282,6 +3282,26 @@ describe("bundle", () => {
     ).rejects.toThrow(`src/deep.css:1002: nests more than 1000 levels deep`);
   });
 
+  it("moves an import of a URL that a preset's rules would precede to the top of the output", async () => {
+    await writeFile(src("app.css"), '@import "./fonts.css";.card{padding:0}');
+    await writeFile(src("fonts.css"), '@import url("https://fonts.example/css") layer(fonts);');
+    const kit = {
+      name: "kit",
+      delivery: { replaces: ["kit"] },
+      isClass: () => false,
+      css: () => "@layer kit{.kit{color:blue}}",
+    };
+
+    const { css } = await buildCss(
+      { presets: [kit], stylesheets: [cssFile(src("app.css"))], bundle: true },
+      { cwd: project, files: page },
+    );
+
+    expect(css).toBe(
+      '/*! frisket */\n@layer kit;@import url("https://fonts.example/css") layer(fonts);@layer kit{.kit{color:blue}}.card{padding:0}',
+    );
+  });
+
   it("fails on an import of a URL that would follow the rules of a stylesheet it bundles", async () => {
     await writeFile(src("app.css"), '@import "./base.css";@import "./fonts.css";.card{padding:0}');
     await writeFile(src("base.css"), ".b{color:red}");

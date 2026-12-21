@@ -360,6 +360,61 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
 });
 
 describe("an @import after another source's rules", () => {
+  const files = [page('<b class="btn card kit">')];
+  // A preset whose CSS is `text`, which comes before every stylesheet.
+  const kit = (text: string) => ({
+    name: "kit",
+    delivery: { module: "virtual:kit", after: "kit" },
+    isClass: (word: string) => word === "kit",
+    css: () => text,
+  });
+  const app = (imports: string) => css("src/app.css", { text: `${imports}.card{padding:0}` });
+
+  it("moves an import a preset's rules would precede to the top, as a browser reads it there alone", async () => {
+    const { css: built } = await build(
+      {
+        presets: [kit(".kit{color:blue}")],
+        stylesheets: [app('@import url("https://fonts.example/css");@import "./other.css" print;')],
+      },
+      { files },
+    );
+
+    expect(built).toBe(
+      '/*! frisket */\n@import url("https://fonts.example/css");\n@import "./other.css" print;\n.kit {\n  color: blue;\n}\n.card {\n  padding: 0;\n}\n',
+    );
+  });
+
+  it("moves it below a preset's @charset, its @layer statements, and its own imports, and above its @namespace", async () => {
+    const preset = kit(
+      '@charset "utf-8";@layer kit, app;@import url("https://kit.example/css");@namespace svg url(http://www.w3.org/2000/svg);.kit{color:blue}',
+    );
+    const { css: built } = await build(
+      { presets: [preset], stylesheets: [app('@import url("https://fonts.example/css");')] },
+      { files },
+    );
+
+    expect(built).toBe(
+      '/*! frisket */\n@charset "utf-8";\n@layer kit, app;\n@import url("https://kit.example/css");\n@import url("https://fonts.example/css");\n@namespace svg url(http://www.w3.org/2000/svg);\n.kit {\n  color: blue;\n}\n.card {\n  padding: 0;\n}\n',
+    );
+  });
+
+  it("names the layers the preset declares before a layered import, so they keep their order", async () => {
+    const preset = kit("@layer kit{.kit{color:blue}}@layer kit.theme, extras;");
+    const { css: built } = await build(
+      {
+        presets: [preset],
+        stylesheets: [
+          app('@import url("https://fonts.example/css") layer(fonts);@import url("https://icons.example/css") layer;'),
+        ],
+      },
+      { files },
+    );
+
+    expect(built).toBe(
+      '/*! frisket */\n@layer kit, kit.theme, extras;\n@import url("https://fonts.example/css") layer(fonts);\n@import url("https://icons.example/css") layer;\n@layer kit {\n  .kit {\n    color: blue;\n  }\n}\n@layer kit.theme, extras;\n.card {\n  padding: 0;\n}\n',
+    );
+  });
+
   it("fails naming both, since a browser ignores an @import after a rule", async () => {
     const stylesheets = [
       css("src/vendor.css", { text: ".btn{color:red}" }),
@@ -368,6 +423,17 @@ describe("an @import after another source's rules", () => {
 
     await expect(build({ stylesheets }, { files: [page('<b class="btn card">')] })).rejects.toThrow(
       'src/app.css: @import "./other.css" would follow the rules of src/vendor.css in the output, where browsers ignore it; list src/app.css before src/vendor.css in stylesheets.',
+    );
+  });
+
+  it("fails naming the stylesheet, when a stylesheet's rules come between a preset's and the import", async () => {
+    const stylesheets = [
+      css("src/vendor.css", { text: ".btn{color:red}" }),
+      css("src/app.css", { text: '@import url("https://fonts.example/css");.card{padding:0}' }),
+    ];
+
+    await expect(build({ presets: [kit(".kit{color:blue}")], stylesheets }, { files })).rejects.toThrow(
+      'src/app.css: @import "https://fonts.example/css" would follow the rules of src/vendor.css in the output, where browsers ignore it; list src/app.css before src/vendor.css in stylesheets.',
     );
   });
 

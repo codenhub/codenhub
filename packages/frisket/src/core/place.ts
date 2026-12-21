@@ -6,7 +6,10 @@
    `sources`, wrapped in the blocks the import's conditions name, as a browser
    applies them to the stylesheet it imports. A browser ignores an `@import`
    after a rule, so one that would land after another source's rules fails the
-   build rather than ship a stylesheet without what it imports. With `bundle`,
+   build rather than ship a stylesheet without what it imports, unless only
+   presets' rules come before it, which no config can put after it: then it
+   moves to the top, with an `@layer` statement that keeps the layers above it
+   in their order. With `bundle`,
    every other `@import` the output keeps that names a file is written in its
    place the same way, the file whole. */
 
@@ -208,7 +211,41 @@ export function place(
 
   const out: string[] = [];
   const placed = new Set<number>();
+  const isPreset = (at: number) => at < sources.length && stylesheetOf(sources[at]!) === undefined;
+  // The first source to write a rule, and the first that is no preset.
   let ruleFrom: number | undefined;
+  let ownRuleFrom: number | undefined;
+  /* Where an import a preset's rules precede moves to: after the output's @charset, its leading
+     @layer statements and imports, and before its first @namespace or rule, outside every block. */
+  let hoistAt: number | undefined;
+  let namespaceAt: number | undefined;
+  // Where each block an import's conditions opened starts in `out`.
+  const opened: number[] = [];
+  /* Each layer the output declares after `hoistAt`, in order, and each one it orders above an
+     import moved there: declared before that point, or named by a statement written there. */
+  const layers = new Set<string>();
+  const named = new Set<string>();
+  const hoist = (text: string, conditions: string): void => {
+    const at = hoistAt ?? out.length;
+    const layer = blocksOf(conditions).find((block) => block.name === "layer");
+    const before = layer === undefined ? [] : [...layers].filter((each) => !named.has(each));
+    const statement = before.length === 0 ? [] : [`@layer ${before.join(", ")};`];
+
+    for (const each of before) {
+      named.add(each);
+    }
+    if (layer !== undefined && layer.params !== "") {
+      named.add(layer.params);
+    }
+    out.splice(at, 0, ...statement, text);
+    hoistAt = at + statement.length + 1;
+  };
+  // Before the point an import moves to, a layer is already ordered above it.
+  const noteLayers = (declared: readonly string[]): void => {
+    for (const layer of declared.map((each) => each.trim()).filter((each) => each !== "")) {
+      (ruleFrom === undefined && opened.length === 0 ? named : layers).add(layer);
+    }
+  };
 
   /* Writes the stylesheet at `index`, inside the blocks of `outer`, the nearest
      import with conditions that reached it, where no `@import` may stand. */
@@ -237,9 +274,16 @@ export function place(
           if (!placed.has(target)) {
             const blocks = blocksOf(conditions);
 
+            if (blocks.length > 0) {
+              noteLayers(layersOf(conditions));
+              opened.push(out.length);
+            }
             out.push(blocks.map((block) => `@${block.name}${block.params === "" ? "" : ` ${block.params}`}{`).join(""));
             yield write(target, blocks.length === 0 ? outer : { name, request, conditions });
             out.push("}".repeat(blocks.length));
+            if (blocks.length > 0) {
+              opened.pop();
+            }
           }
           continue;
         }
@@ -255,13 +299,22 @@ export function place(
             `${name}: @import "${request}" follows @import "${replaced}", which frisket replaces with rules, and an @import after a rule is ignored; move it above @import "${replaced}".`,
           );
         }
-        if (ruleFrom !== undefined && ruleFrom !== index) {
-          const before = names[ruleFrom]!;
-          // Presets come before stylesheets whatever their order, so only two of a kind can swap.
-          const kind = (at: number) =>
-            at < sources.length ? (stylesheetOf(sources[at]!) === undefined ? "presets" : "stylesheets") : undefined;
+        const rulesFrom = ownRuleFrom ?? ruleFrom;
+
+        if (rulesFrom !== undefined && rulesFrom !== index) {
+          /* Only a preset's rules come before it, which come first whatever the order of
+             the config, and the import came first in its own file: moved to the top, where
+             a browser reads it, it comes before the preset's rules rather than after them. */
+          if (ownRuleFrom === undefined && !isPreset(index)) {
+            hoist(text, conditions);
+            continue;
+          }
+
+          const before = names[rulesFrom]!;
+          // Only two presets, or two stylesheets, can swap.
+          const kind = (at: number) => (at < sources.length ? (isPreset(at) ? "presets" : "stylesheets") : undefined);
           const fix =
-            kind(index) !== undefined && kind(index) === kind(ruleFrom)
+            kind(index) !== undefined && kind(index) === kind(rulesFrom)
               ? `list ${name} before ${before} in ${kind(index)!}`
               : `import ${name} before ${before}`;
 
@@ -269,8 +322,22 @@ export function place(
             `${name}: @import "${request}" would follow the rules of ${before} in the output, where browsers ignore it; ${fix}.`,
           );
         }
+        noteLayers(layersOf(conditions));
       } else if (isBlock(node) || !BEFORE_RULES.test(node.text)) {
+        if (ruleFrom === undefined) {
+          hoistAt = namespaceAt ?? opened[0] ?? out.length;
+        }
         ruleFrom ??= index;
+        if (!isPreset(index)) {
+          ownRuleFrom ??= index;
+        }
+        if (node.kind === "group" && /^@layer$/i.test(node.name)) {
+          noteLayers([node.prelude.trim().slice(node.name.length)]);
+        }
+      } else if (/^\s*@layer\b/i.test(node.text)) {
+        noteLayers(node.text.trim().slice("@layer".length).replace(/;$/, "").split(","));
+      } else if (/^\s*@namespace\b/i.test(node.text) && ruleFrom === undefined) {
+        namespaceAt ??= out.length;
       }
       out.push(text);
     }
@@ -424,6 +491,11 @@ function importsIn(css: string, name: string): { request: string; conditions: st
         conditions: match?.[6] ?? "",
       };
     });
+}
+
+// The layer an import's conditions name, if any.
+function layersOf(conditions: string): string[] {
+  return blocksOf(conditions).flatMap((block) => (block.name === "layer" ? [block.params] : []));
 }
 
 // What an import names, without a query or a fragment.
