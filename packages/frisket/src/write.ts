@@ -13,7 +13,8 @@ export interface KeyedRule {
 export function writeRule(selector: string, body: string, template?: string): string {
   return template === undefined
     ? `${selector}{${body}}`
-    : template.replaceAll("$s", () => selector).replaceAll("$b", () => body);
+    : // One pass, so a `$b` in the selector, or a `$s` in the body, is written as text.
+      template.replaceAll(/\$[sb]/g, (placeholder) => (placeholder === "$s" ? selector : body));
 }
 
 /**
