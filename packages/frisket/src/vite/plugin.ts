@@ -839,7 +839,10 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       }
       if (!isServe && !CSS_AS_TEXT.test(id)) {
         await notePackaged(id, code, async (specifier, importer) => {
-          const resolved = await this.resolve(specifier, importer, { skipSelf: true });
+          /* Vite 7 and earlier throw "Failed to resolve entry for package" for a package with no
+             script entry, such as one with only `style`, where Vite 8 finds none; either way
+             `notePackaged` reads the `style` entry itself. */
+          const resolved = await this.resolve(specifier, importer, { skipSelf: true }).catch(() => null);
 
           return resolved === null || resolved.external ? undefined : resolved.id;
         });
