@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { growth, MAX_GROWTH } from "./test-utils.ts";
 import { dropUnreferenced, kindsOf, mentionsIn } from "./unreferenced.ts";
 
 const none = new Set<string>();
@@ -66,16 +67,23 @@ describe("dropUnreferenced", () => {
     expect(dropped).toEqual([{ kind: "keyframes", name: "pulse" }]);
   });
 
-  it("reads a keyframes name past a long run of whitespace in linear time", () => {
+  it("reads a keyframes name past a long run of whitespace in linear time", async () => {
     for (const space of [" ", "\t"]) {
-      const spaces = space.repeat(100_000);
-      const start = performance.now();
-      const { sheets } = dropUnreferenced([`@keyframes spin${spaces}x{to{opacity:0}}.s{animation:spin 1s}`], none, []);
+      // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
+      const grown = await growth((scale) => {
+        const spaces = space.repeat(6250 * scale);
+        const { sheets } = dropUnreferenced(
+          [`@keyframes spin${spaces}x{to{opacity:0}}.s{animation:spin 1s}`],
+          none,
+          [],
+        );
 
-      expect(performance.now() - start).toBeLessThan(1000);
-      expect(sheets).toEqual([".s{animation:spin 1s}"]);
+        expect(sheets).toEqual([".s{animation:spin 1s}"]);
+      });
+
+      expect(grown).toBeLessThan(MAX_GROWTH);
     }
-  }, 10_000);
+  }, 30_000);
 
   it("keeps a property only a kept keyframes rule reads, and drops one only a dropped rule reads", () => {
     const css =
@@ -106,20 +114,23 @@ describe("dropUnreferenced", () => {
     expect(dropped).toEqual([{ kind: "font-face", name: "Lobster" }]);
   });
 
-  it("reads a font face's family past a long run of whitespace in linear time", () => {
+  it("reads a font face's family past a long run of whitespace in linear time", async () => {
     for (const space of [" ", "\t", "\n"]) {
-      const spaces = space.repeat(200_000);
-      const start = performance.now();
-      const { sheets } = dropUnreferenced(
-        [`@font-face{font-family:Gone${spaces}x;src:url(a.woff2)}.a{color:red}`],
-        none,
-        [],
-      );
+      // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
+      const grown = await growth((scale) => {
+        const spaces = space.repeat(12_500 * scale);
+        const { sheets } = dropUnreferenced(
+          [`@font-face{font-family:Gone${spaces}x;src:url(a.woff2)}.a{color:red}`],
+          none,
+          [],
+        );
 
-      expect(performance.now() - start).toBeLessThan(1000);
-      expect(sheets).toEqual([".a{color:red}"]);
+        expect(sheets).toEqual([".a{color:red}"]);
+      });
+
+      expect(grown).toBeLessThan(MAX_GROWTH);
     }
-  }, 10_000);
+  }, 30_000);
 
   it("drops an @property nothing reads", () => {
     const css =

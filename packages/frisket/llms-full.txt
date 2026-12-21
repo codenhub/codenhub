@@ -1419,6 +1419,7 @@ To start both from one npm script on any system, use a runner such as [`concurre
 - A build that fails prints its error and keeps watching, leaving the last stylesheet it wrote in place. Fix the file and it builds again. Only a failure in the first build exits, with `1`.
 - It loads the config once. When the config file changes, it prints `frisket: frisket.config.mjs changed; restart the command to use it.` and keeps building with the config it loaded.
 - It never builds again for its own output, its report, or the copies the bundle writes to `assets/`, even inside a folder it watches.
+- When a folder it watches is deleted, it builds again, then watches from the nearest folder that still exists, so the folder is seen again when it comes back. A folder it cannot watch stops it, with [an error](#errors) that names the folder, and `1`.
 - With [a list of configs](docs/configuration.md#several-stylesheets), each config watches its own folders, and a change builds again only the configs that read that folder, one at a time.
 - With the stylesheets your pages link, it builds again those the first build found, each into its own file. A link you add while it watches is followed when you start it again.
 - `Ctrl+C` ends it, with `0`.
@@ -1461,7 +1462,7 @@ A folder, a pipe, a socket, or a device at the output path is refused as well, a
 
 ## Errors
 
-Every failure prints one line to standard error, starting with `frisket:`, writes nothing, and exits with `1`. Each message says what to do, and here is each one with its cause. A message, a notice, an output line, and the report name a file with `/` between its folders, on Windows too, such as `src/app.css`.
+Every failure prints one line to standard error, starting with `frisket:`, writes nothing, and exits with `1`. Each message says what to do, and here is each one with its cause. A message, a notice, an output line, and the report name a file or folder with `/` between its folders, on Windows too, such as `src/app.css`.
 
 **The command line**
 
@@ -1517,6 +1518,7 @@ Every failure prints one line to standard error, starting with `frisket:`, write
 - `--content "templates/**/*.htm" matches no file in /home/me/site; check the path, or run from the project root.` — and, when it can tell, a likelier cause instead: the entry is a folder (name the files in it, such as `"templates/**/*"`), a wildcard that would match only inside `node_modules` (name that folder in the entry), or a `[` in a file name, which a glob reads as the start of a set (write `[[]` for it).
 - `--content "static/**/*" matches only --output static/app.css, which is never read for classes; name the files to read.`
 - A file the command cannot read fails with Node.js's reason, such as `EACCES: permission denied, open '…'`. Fix its permissions, or narrow the glob that reaches it.
+- `cannot watch /home/me/site/data/db: permission denied (EACCES); check that you can read it and every folder in it.` — with `--watch` on Linux, a folder inside one it watches cannot be read. Unless `scan` is off, it watches the whole project, the folders `.gitignore` leaves out included, so make the folder readable, or move it out of the project.
 
 **The output**
 
@@ -1935,7 +1937,7 @@ You never import from it, commit it, or clean it by hand; most days you can forg
 
 ## Errors
 
-Every error starts with `frisket/vite:`, so you can tell which plugin stopped the build. Vite prints it and stops the build or the server's start. An error, a warning, and the report name a file with `/` between its folders, on Windows too, such as `src/app.css`.
+Every error starts with `frisket/vite:`, so you can tell which plugin stopped the build. Vite prints it and stops the build or the server's start. An error, a warning, and the report name a file or folder with `/` between its folders, on Windows too, such as `src/app.css`.
 
 - `frisket/vite: this plugin needs Node.js 24 or newer; this is Node.js 18.20.4.` — thrown when your Vite config calls `frisket()`. Upgrade Node.js.
 - `frisket/vite: guard must be true or false, as in frisket(config, { guard: false }); it is "false".` and `frisket/vite: the second argument must be an object, as in frisket(config, { guard: false }).`
@@ -2138,7 +2140,7 @@ If a `css(file)` stylesheet ends with [an unclosed block](docs/troubleshooting.m
 
 The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](docs/vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, a key the configuration does not hold, such as `frisket/postcss: the configuration: unknown key "keeps"; did you mean "keep"?`, an entry in `presets` that is not a preset, a preset with no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.
 
-The rest stop the processing of the stylesheet. Each names a file with `/` between its folders, on Windows too, such as `src/app.css`:
+The rest stop the processing of the stylesheet. Each names a file or folder with `/` between its folders, on Windows too, such as `src/app.css`:
 
 - with no `config`, no config file in the working directory, such as `frisket/postcss: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the stylesheets, or pass frisket({ stylesheets: [...] }).`;
 - with no `config`, a config file that fails a check above, named by the file, such as `frisket/postcss: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?`;
@@ -2880,6 +2882,15 @@ frisket: src/widgets.css:1002: nests more than 1000 levels deep
 frisket reads a stylesheet up to 1,000 levels deep. Every block counts one level, whether a rule, an at-rule such as `@media`, or a rule nested in another. The selectors nested in one another's parentheses, such as `:is(:not(.a))`, count on their own, up to 1,000 in one selector. A stylesheet a person writes stays far below both, so look at line 1002 of `src/widgets.css` for what a tool generated there, such as a rule nested in itself over and over, or many blocks opened and never closed.
 
 The build stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's source writes CSS that nests too deep, the message names the source in place of a file, such as `@acme/ui:1: nests more than 1000 levels deep`; report it to the package.
+
+The command counts the blocks an import's conditions write too, since it writes what `@import "./theme.css" layer(theme) screen` imports inside `@media screen{@layer theme{…}}`, two levels deeper than the file nests. Past the limit it names the import, or the file it imports:
+
+```text
+frisket: src/s500.css: @import "./s501.css" has conditions (layer(a) screen) that, with those of the imports that reach it, nest its rules more than 1000 levels deep; import some of them plainly.
+frisket: src/theme.css: nests more than 1000 levels deep inside the conditions of @import "./theme.css" in src/app.css and the imports that reach it; import it plainly.
+```
+
+Only a chain of imports that each add conditions reaches it. Import some of them without conditions, or put the rules of the chain in fewer files.
 
 ## A nested selector is too long
 
@@ -4885,7 +4896,7 @@ A 0.7 config needs changes before it builds. [Upgrading from 0.7](docs/upgrading
 - **Breaking, for source authors: `parse` reads nested rules into children.** `frisket/source`'s `parse` names each node `comment`, `statement`, `declaration`, `rule`, `group`, or `at-rule`, and a rule's contents are its `children`, where 0.7.0 had `body`. [`Node`](docs/reference/source.md#node) lists the kinds.
 - **The report names a nested selector with its parents.** A rule `.title` nested in `.card` is listed as `:is(.card) .title`, as `frisket why` and `frisket check` write it. [`report`](docs/configuration.md#report) describes it.
 - **The kept line measures one way on every route.** Both sizes in `kept 5210 of 48900 bytes` are the stylesheet as its file lays it out, before anything is minified, so the command, the Vite plugin, and `frisket/browser` give the same figures. The output line still gives the size of the file written. [The command](docs/command.md) describes it.
-- **A stylesheet nested more than 1,000 levels deep fails**, naming the file and line, and a deeply nested selector is judged without writing out every combination of its parents. [A stylesheet nests too deep](docs/troubleshooting.md#a-stylesheet-nests-too-deep) describes it.
+- **A stylesheet nested more than 1,000 levels deep fails**, naming the file and line, and a deeply nested selector is judged without writing out every combination of its parents. On the command, the blocks an import's conditions write count too: a chain of 1,000 imports each with `layer(a) screen`, which crashed Lightning CSS with no message, fails naming the import that passes the limit. [A stylesheet nests too deep](docs/troubleshooting.md#a-stylesheet-nests-too-deep) describes it.
 - **`frisket check` tests a removed selector only on the pages that name its classes**, and `vite dev` and the PostCSS plugin read no file again for an edit to a listed stylesheet.
 - **The warning for a class name built at runtime suggests what the code writes first.** With `` `btn btn-${variant}` `` beside `variant = "secondary"`, it suggests `".btn-{secondary,check,close}"`. [Names built at runtime](docs/finding-classes.md#names-built-at-runtime) shows it.
 - **Faster.** The command takes 0.56 to 0.76 of 0.7.0's time on projects of 200 and 2,000 pages, with `dropUnreferenced` on: Bootstrap on 2,000 pages takes 778 ms where 0.7.0 took 1,350. [Time](docs/comparison.md#time) gives the method and every figure.
@@ -4918,8 +4929,9 @@ A 0.7 config needs changes before it builds. [Upgrading from 0.7](docs/upgrading
 - **Under PostCSS, the report did not follow the order of the configuration.** [`report`](docs/configuration.md#report)
 - **On Vite, the report listed a selector once per stylesheet, however many rules it dropped.** [`report`](docs/configuration.md#report)
 - **`frisket build --watch` built over and over on Windows** when the output lay inside a `--content` folder, and lost a file saved during the first build. [Watching](docs/command.md#watching)
+- **`frisket build --watch` stopped building, and kept a processor core busy, on Windows once a folder it watched was deleted**, and on Linux never saw that folder again. It builds again and watches from the nearest folder that exists. A folder it cannot watch, such as one you cannot read on Linux, stops it with an error that names the folder, where it could end with a stack trace, or print its error and keep running. [Watching](docs/command.md#watching)
 - **On Vite, a trimmed stylesheet was emitted under a name of the plugin's**, such as `assets/0-0-src_app-1a2b3c4d.css`. It gets Vite's name now.
 - **Under PostCSS before 8.4.31, a source map put each rule's end one character late.**
 - **The guard printed a selector a script added as it came**, control codes included. Each part of its line is cut at 300 characters, with those characters escaped. [Catching what a script adds](docs/vite.md#catching-what-a-script-adds)
 - **The command could fail with `EACCES` on a `node_modules` folder its content never reaches.**
-- **Messages.** An empty `content` entry fails with `content holds an empty entry; remove it or name a path or glob.`, and on Windows every message and the report's `source` name a file with `/` between its folders, such as `src/app.css`.
+- **Messages.** An empty `content` entry fails with `content holds an empty entry; remove it or name a path or glob.`, and on Windows every message and the report's `source` name a file or folder with `/` between its folders, such as `src/app.css`.

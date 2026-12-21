@@ -114,6 +114,11 @@ export function cssFile(file: string, options: CssOptions = {}): CssFile {
   return new CssFile(file, { resolved: path.resolve(file), readText: read, paths: NODE_PATHS, check: read });
 }
 
+/** The scanner's message for an entry that matches no file, naming the folder it was read from with `/`. */
+export function unmatchedMessage({ message, cwd }: { readonly message: string; readonly cwd: string }): string {
+  return message.replaceAll(cwd, slashed(cwd, path.sep));
+}
+
 /* The failure for `file`, a path in `stylesheets`, that cannot be read, which
    names the path to list when a package under node_modules holds it. */
 function cannotRead(file: string, error: unknown): Error {
@@ -173,7 +178,7 @@ export function listedStylesheets(entry: string, label: string, cwd = process.cw
       skipNodeModules: true,
     });
   } catch (error) {
-    throw error instanceof UnmatchedEntryError ? new Error(`${label}: stylesheets ${error.message}`) : error;
+    throw error instanceof UnmatchedEntryError ? new Error(`${label}: stylesheets ${unmatchedMessage(error)}`) : error;
   }
 
   return files

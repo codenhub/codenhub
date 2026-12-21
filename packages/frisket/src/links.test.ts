@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { stylesheetHrefs } from "./links.ts";
+import { growth, MAX_GROWTH } from "./test-utils.ts";
 
 describe("stylesheetHrefs", () => {
   it("reads the href of each link whose rel holds stylesheet, in any case", () => {
@@ -22,17 +23,23 @@ describe("stylesheetHrefs", () => {
     expect(stylesheetHrefs(`<link rel="stylesheet" href="a.css"`)).toEqual([]);
   });
 
-  it("reads links that never end in linear time", () => {
-    const start = performance.now();
+  it("reads links that never end in linear time", async () => {
+    expect(
+      await growth((scale) =>
+        expect(stylesheetHrefs(`<link rel="stylesheet" href="a.css">${"<link ".repeat(5000 * scale)}`)).toEqual([
+          "a.css",
+        ]),
+      ),
+    ).toBeLessThan(MAX_GROWTH);
+  }, 30_000);
 
-    expect(stylesheetHrefs(`<link rel="stylesheet" href="a.css">${"<link ".repeat(80_000)}`)).toEqual(["a.css"]);
-    expect(performance.now() - start).toBeLessThan(1000);
-  }, 10_000);
-
-  it("reads a link with a long attribute name in linear time", () => {
-    const start = performance.now();
-
-    expect(stylesheetHrefs(`<link ${"a".repeat(200_000)} rel="stylesheet" href="a.css">`)).toEqual(["a.css"]);
-    expect(performance.now() - start).toBeLessThan(1000);
-  }, 10_000);
+  it("reads a link with a long attribute name in linear time", async () => {
+    expect(
+      await growth((scale) =>
+        expect(stylesheetHrefs(`<link ${"a".repeat(12_500 * scale)} rel="stylesheet" href="a.css">`)).toEqual([
+          "a.css",
+        ]),
+      ),
+    ).toBeLessThan(MAX_GROWTH);
+  }, 30_000);
 });

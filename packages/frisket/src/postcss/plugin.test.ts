@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Config, css as cssFile, type Source } from "../source.ts";
 import { parse, purge, serialize } from "../source/index.ts";
+import { growth, MAX_GROWTH } from "../test-utils.ts";
 import { frisket } from "./plugin.ts";
 import { inliner } from "./test-utils.ts";
 
@@ -489,32 +490,36 @@ describe("frisket/postcss: a plain stylesheet", () => {
     const stylesheets = [cssFile("src/vendor/widgets.css")];
 
     for (const space of [" ", "\t", "\n"]) {
-      const spaces = space.repeat(200_000);
-      const start = performance.now();
       // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
-      const { css } = await run(`@import url("./vendor/widgets.css"${spaces}x);`, { stylesheets });
+      const grown = await growth(async (scale) => {
+        const spaces = space.repeat(12_500 * scale);
+        const { css } = await run(`@import url("./vendor/widgets.css"${spaces}x);`, { stylesheets });
 
-      expect(performance.now() - start).toBeLessThan(1000);
-      expect(css).toBe(`@import url("./vendor/widgets.css"${spaces}x);`);
+        expect(css).toBe(`@import url("./vendor/widgets.css"${spaces}x);`);
+      });
+
+      expect(grown).toBeLessThan(MAX_GROWTH);
     }
-  }, 10_000);
+  }, 60_000);
 
   it("reads an import's layer past long runs of whitespace in linear time", async () => {
     await writeFiles({ "index.html": `<p class="widget">Hi</p>`, "src/vendor/widgets.css": WIDGETS });
     const stylesheets = [cssFile("src/vendor/widgets.css")];
 
     for (const space of [" ", "\t", "\n"]) {
-      const spaces = space.repeat(200_000);
-      const start = performance.now();
       // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
-      const { css } = await run(`@import "./vendor/widgets.css" layer(${spaces}vendor${spaces}x${spaces});`, {
-        stylesheets,
+      const grown = await growth(async (scale) => {
+        const spaces = space.repeat(12_500 * scale);
+        const { css } = await run(`@import "./vendor/widgets.css" layer(${spaces}vendor${spaces}x${spaces});`, {
+          stylesheets,
+        });
+
+        expect(css).toBe(`@layer vendor${spaces}x{.widget{color:red}}`);
       });
 
-      expect(performance.now() - start).toBeLessThan(1000);
-      expect(css).toBe(`@layer vendor${spaces}x{.widget{color:red}}`);
+      expect(grown).toBeLessThan(MAX_GROWTH);
     }
-  }, 10_000);
+  }, 60_000);
 
   it("fails naming an import with conditions around a stylesheet that keeps an @import, which cannot stand in a block", async () => {
     await writeFiles({ "src/vendor/widgets.css": `@import "./reset.css";${WIDGETS}` });
