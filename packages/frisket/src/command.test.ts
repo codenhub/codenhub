@@ -1697,6 +1697,10 @@ describe("check", () => {
 describe("--watch", () => {
   const WATCHING = "watching for changes; press Ctrl+C to stop.";
   const settled = () => new Promise((resolve) => setTimeout(resolve, 400));
+  /* A wait on the watch: one build on a loaded machine takes longer than
+     vi.waitFor's default second, which failed a test whose build was
+     only slow, so every wait here gives the watch the same five. */
+  const WAIT = { timeout: 5000 };
   const builds = () => stdout.filter((line) => line.endsWith(" bytes")).length;
   /* Written whole before the watcher's settle timer can run: an async write
      opens, writes, and closes in separate steps, which a busy machine spreads
@@ -1726,7 +1730,7 @@ describe("--watch", () => {
 
     running.push({ stop, done });
 
-    await vi.waitFor(() => expect(stdout).toContain(WATCHING));
+    await vi.waitFor(() => expect(stdout).toContain(WATCHING), WAIT);
 
     return { stop, done };
   }
@@ -1743,7 +1747,7 @@ describe("--watch", () => {
     await settled();
     expect(builds()).toBe(1);
     writeNow(path.join("app", "views", "show.html"), '<p class="later">x</p>\n');
-    await vi.waitFor(async () => expect(await readOutput(path.join("static", "app.css"))).toContain(".later"));
+    await vi.waitFor(async () => expect(await readOutput(path.join("static", "app.css"))).toContain(".later"), WAIT);
 
     stop.abort();
     expect(await done).toBe(0);
@@ -1756,9 +1760,11 @@ describe("--watch", () => {
 
     await settled();
     writeNow(path.join("app", "views", "show.html"), '<p class="primary">x</p>\n');
-    await vi.waitFor(() => expect(builds()).toBe(2));
-    await vi.waitFor(() =>
-      expect(stdout.at(-1)).toMatch(/^\d\d:\d\d:\d\d built again in \d+ ms, after app\/views\/show\.html changed\.$/),
+    await vi.waitFor(() => expect(builds()).toBe(2), WAIT);
+    await vi.waitFor(
+      () =>
+        expect(stdout.at(-1)).toMatch(/^\d\d:\d\d:\d\d built again in \d+ ms, after app\/views\/show\.html changed\.$/),
+      WAIT,
     );
     // Printed after the build's own lines, once it knows how long it took.
     expect(stdout.at(-2)).toMatch(/ bytes$/);
@@ -1775,7 +1781,7 @@ describe("--watch", () => {
     await settled();
     writeNow(path.join("app", "views", "show.html"), '<p class="primary">x</p>\n');
     writeNow(path.join("app", "views", "edit.html"), '<p class="primary">x</p>\n');
-    await vi.waitFor(() => expect(stdout.at(-1)).toMatch(/ built again in \d+ ms, after 2 files changed\.$/));
+    await vi.waitFor(() => expect(stdout.at(-1)).toMatch(/ built again in \d+ ms, after 2 files changed\.$/), WAIT);
 
     stop.abort();
     expect(await done).toBe(0);
@@ -1792,10 +1798,10 @@ describe("--watch", () => {
     vi.setSystemTime(Date.now() + 60_000);
     try {
       writeNow(path.join("app", "views", "show.html"), '<p class="primary">x</p>\n');
-      await vi.waitFor(() => expect(builds()).toBe(2));
+      await vi.waitFor(() => expect(builds()).toBe(2), WAIT);
       vi.mocked(readText).mockClear();
       writeNow(path.join("app", "views", "show.html"), '<p class="data-table">x</p>\n');
-      await vi.waitFor(async () => expect(await readOutput("app.css")).toContain(".data-table"));
+      await vi.waitFor(async () => expect(await readOutput("app.css")).toContain(".data-table"), WAIT);
     } finally {
       vi.useRealTimers();
     }
@@ -1823,7 +1829,7 @@ describe("--watch", () => {
     await vi.waitFor(async () => {
       expect(await readOutput(path.join("static", "a.css"))).toContain(".later{color:blue}");
       expect(await readOutput(path.join("static", "b.css"))).toContain(".later{color:gray}");
-    });
+    }, WAIT);
 
     stop.abort();
     expect(await done).toBe(0);
@@ -1854,7 +1860,7 @@ describe("--watch", () => {
       expect(await readOutput(path.join("static", "a.css"))).toContain(".later{color:blue}");
       expect(await readOutput(path.join("static", "b.css"))).toContain(".later{color:gray}");
       expect(await readOutput(path.join("static", "c.css"))).toContain(".later{color:green}");
-    });
+    }, WAIT);
     await settled();
     expect(builds()).toBe(6);
     expect(readsOf("layout.html")).toBe(1);
@@ -1890,7 +1896,7 @@ describe("--watch", () => {
     const output = argv.length === 1 ? path.join("static", "app.css") : path.join("static", "css", "a.css");
     const { stop, done } = await watching(...argv, "-o", argv.length === 1 ? output : "static");
 
-    await vi.waitFor(async () => expect(await readOutput(output)).toContain(shown), { timeout: 5000 });
+    await vi.waitFor(async () => expect(await readOutput(output)).toContain(shown), WAIT);
 
     stop.abort();
     expect(await done).toBe(0);
@@ -1917,9 +1923,7 @@ describe("--watch", () => {
     expect(builds()).toBe(1);
 
     writeNow("app/views/new.html", '<i class="ic-heart"></i>\n');
-    await vi.waitFor(async () => expect(await readOutput("app/views/app.css")).toContain(".ic-heart{"), {
-      timeout: 5000,
-    });
+    await vi.waitFor(async () => expect(await readOutput("app/views/app.css")).toContain(".ic-heart{"), WAIT);
     await settled();
     expect(builds()).toBe(2);
 
@@ -1937,7 +1941,7 @@ describe("--watch", () => {
     await settled();
     expect(builds()).toBe(1);
     writeNow("index.html", '<b class="btn later">x</b>\n');
-    await vi.waitFor(async () => expect(await readOutput("static/app.css")).toContain(".later{"), { timeout: 5000 });
+    await vi.waitFor(async () => expect(await readOutput("static/app.css")).toContain(".later{"), WAIT);
     await settled();
     await settled();
     expect(builds()).toBe(2);
@@ -1962,9 +1966,7 @@ describe("--watch", () => {
     const first = builds();
 
     writeNow(path.join("img", "dot.png"), "two");
-    await vi.waitFor(async () => expect(await readdir(path.join(project, "dist", "assets"))).toHaveLength(2), {
-      timeout: 5000,
-    });
+    await vi.waitFor(async () => expect(await readdir(path.join(project, "dist", "assets"))).toHaveLength(2), WAIT);
     await settled();
     await settled();
     expect(builds()).toBe(first + 1);
@@ -1984,9 +1986,7 @@ describe("--watch", () => {
     const { stop, done } = await watching("-c", "alias/**/*.html", "-o", "app/views/app.css");
 
     writeNow("app/views/new.html", '<i class="ic-heart"></i>\n');
-    await vi.waitFor(async () => expect(await readOutput("app/views/app.css")).toContain(".ic-heart{"), {
-      timeout: 5000,
-    });
+    await vi.waitFor(async () => expect(await readOutput("app/views/app.css")).toContain(".ic-heart{"), WAIT);
     await settled();
     expect(builds()).toBe(2);
 
@@ -2007,7 +2007,7 @@ describe("--watch", () => {
     const { stop, done } = await watching("--config", "sheet.config.mjs", "-c", "app/views/**/*.html", "-o", "app.css");
 
     await writeFile(sheet, ".btn{color:blue}\n");
-    await vi.waitFor(async () => expect(await readOutput()).toContain("color:blue"), { timeout: 5000 });
+    await vi.waitFor(async () => expect(await readOutput()).toContain("color:blue"), WAIT);
 
     stop.abort();
     expect(await done).toBe(0);
@@ -2022,7 +2022,7 @@ describe("--watch", () => {
     const { stop, done } = await watching(sheet, "-c", "app/views/**/*.html", "-o", "app.css");
 
     await writeFile(sheet, ".btn{color:blue}\n");
-    await vi.waitFor(async () => expect(await readOutput()).toContain("color:blue"), { timeout: 5000 });
+    await vi.waitFor(async () => expect(await readOutput()).toContain("color:blue"), WAIT);
 
     stop.abort();
     expect(await done).toBe(0);
@@ -2045,11 +2045,11 @@ describe("--watch", () => {
     const { stop, done } = await watching("src/app.css", "-c", "app/views/**/*.html", "-o", "app.css", "--bundle");
 
     await writeFile(path.join(kit, "kit.css"), ".btn{color:blue}\n");
-    await vi.waitFor(async () => expect(await readOutput()).toContain("color:blue"), { timeout: 5000 });
+    await vi.waitFor(async () => expect(await readOutput()).toContain("color:blue"), WAIT);
     writeNow(path.join("src", "app.css"), '@import "kit";@import "../../vendor/extra.css";\n');
-    await vi.waitFor(async () => expect(await readOutput()).toContain("color:green"), { timeout: 5000 });
+    await vi.waitFor(async () => expect(await readOutput()).toContain("color:green"), WAIT);
     await writeFile(extra, ".btn{color:purple}\n");
-    await vi.waitFor(async () => expect(await readOutput()).toContain("color:purple"), { timeout: 5000 });
+    await vi.waitFor(async () => expect(await readOutput()).toContain("color:purple"), WAIT);
 
     stop.abort();
     expect(await done).toBe(0);
@@ -2069,9 +2069,7 @@ describe("--watch", () => {
 
     expect(await readOutput()).toContain(`url(./assets/${named("dot")})`);
     await writeFile(dot, "a bigger dot");
-    await vi.waitFor(async () => expect(await readOutput()).toContain(`url(./assets/${named("a bigger dot")})`), {
-      timeout: 5000,
-    });
+    await vi.waitFor(async () => expect(await readOutput()).toContain(`url(./assets/${named("a bigger dot")})`), WAIT);
 
     stop.abort();
     expect(await done).toBe(0);
@@ -2088,14 +2086,16 @@ describe("--watch", () => {
       {
         timeout: 5000,
       },
+      WAIT,
     );
     expect(await readOutput()).toContain(".btn{");
-    await vi.waitFor(() =>
-      expect(stdout.at(-1)).toMatch(/ failed to build again in \d+ ms, after app\/views\/show\.html changed\.$/),
+    await vi.waitFor(
+      () => expect(stdout.at(-1)).toMatch(/ failed to build again in \d+ ms, after app\/views\/show\.html changed\.$/),
+      WAIT,
     );
 
     await writeFile(page, '<i class="data-table"></i>\n');
-    await vi.waitFor(async () => expect(await readOutput()).toContain(".data-table{"), { timeout: 5000 });
+    await vi.waitFor(async () => expect(await readOutput()).toContain(".data-table{"), WAIT);
 
     stop.abort();
     expect(await done).toBe(0);
@@ -2108,6 +2108,7 @@ describe("--watch", () => {
     await vi.waitFor(
       () => expect(stderr).toContain("frisket: frisket.config.mjs changed; restart the command to use it."),
       { timeout: 5000 },
+      WAIT,
     );
 
     stop.abort();
@@ -3163,6 +3164,12 @@ describe("a chain of 5000 stylesheets, each importing the next", () => {
         ),
       ),
     );
+  }, 60_000);
+
+  /* Removed here, with the time its writing gets: removing 5000 files took
+     the outer afterEach past its ten seconds on a loaded machine. */
+  afterEach(async () => {
+    await rm(path.join(project, "chain"), { force: true, recursive: true });
   }, 60_000);
 
   it("builds with --bundle from the first one", async () => {
@@ -5004,7 +5011,7 @@ describe("a list of configs", () => {
     });
     const built = (output: string) => stdout.filter((line) => line.endsWith(" bytes") && line.includes(output)).length;
 
-    await vi.waitFor(() => expect(stdout).toContain("watching for changes; press Ctrl+C to stop."));
+    await vi.waitFor(() => expect(stdout).toContain("watching for changes; press Ctrl+C to stop."), { timeout: 5000 });
     writeFileSync(path.join(project, "admin", "new.html"), '<p class="unused"></p>\n');
     await vi.waitFor(async () => expect(await readOutput("dist/admin.css")).toContain(".unused"), { timeout: 5000 });
     await new Promise((resolve) => setTimeout(resolve, 400));
