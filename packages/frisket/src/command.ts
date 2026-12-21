@@ -238,6 +238,15 @@ async function buildEntryAndTell(
   return [...stylesheetFiles(entry.config), ...bundled];
 }
 
+/** A build again's line: the local time it started, how long it took, and the files that changed, relative to the project. */
+function rebuiltLine(at: Date, ms: number, isBuilt: boolean, changed: readonly string[]): string {
+  const time = [at.getHours(), at.getMinutes(), at.getSeconds()].map((part) => String(part).padStart(2, "0")).join(":");
+  const what =
+    changed.length === 0 ? "a file" : changed.length === 1 ? slashed(changed[0]!, path.sep) : `${changed.length} files`;
+
+  return `${time} ${isBuilt ? "built again" : "failed to build again"} in ${Math.round(ms)} ms, after ${what} changed.`;
+}
+
 /* Watches the folders the build reads, then builds, then builds again on each
    change to a file the build read, until `io.signal` aborts, so a change made
    while the first build reads builds again after it. The config was loaded
@@ -274,16 +283,18 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
 
     return kept;
   };
-  // The configs again, as the first build loaded them, with their stylesheets read afresh, and the project read once.
-  const buildAgain = async (indexes: readonly number[]): Promise<void> => {
+  /* The configs again, as the first build loaded them, with their stylesheets read afresh, and the project read once.
+     Whether every one built. */
+  const buildAgain = async (indexes: readonly number[]): Promise<boolean> => {
     let again: Entries;
+    let isBuilt = true;
 
     try {
       again = await entriesOf(await configsOf(options, io), options, io);
     } catch (error) {
       tell(error);
 
-      return;
+      return false;
     }
     for (const index of indexes) {
       const { output } = entries[index]!;
@@ -298,8 +309,26 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
         bundled[index] = await buildEntryAndTell(options, entry, io, { read: again.read, reads: readsOf(entry) });
       } catch (error) {
         tell(error);
+        isBuilt = false;
       }
     }
+
+    return isBuilt;
+  };
+  // Then says when it started, how long it took, and what changed.
+  const buildAgainAndTell = async (indexes: readonly number[], changed: readonly string[]): Promise<void> => {
+    const at = new Date();
+    const start = performance.now();
+    const isBuilt = await buildAgain(indexes);
+
+    io.stdout(
+      rebuiltLine(
+        at,
+        performance.now() - start,
+        isBuilt,
+        changed.map((file) => path.relative(io.cwd, file)),
+      ),
+    );
   };
   const watches = watched.map((_, index) =>
     watch({
@@ -312,7 +341,7 @@ async function watchAndBuild(options: CommandOptions, io: CliIo): Promise<void> 
       configFile: index === 0 ? configFile : undefined,
       signal: io.signal ?? new AbortController().signal,
       // oxlint-disable-next-line promise/prefer-await-to-then -- a chain, so the watches build one at a time
-      rebuild: () => (building = building.then(() => buildAgain(builtBy(index)))),
+      rebuild: (changed) => (building = building.then(() => buildAgainAndTell(builtBy(index), changed))),
       configChanged: () => io.stderr(`${BIN}: ${label!} changed; restart the command to use it.`),
     }),
   );

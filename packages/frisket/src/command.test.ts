@@ -1720,6 +1720,37 @@ describe("--watch", () => {
     expect(stderr).toEqual([]);
   });
 
+  it("says when each build again ran, how long it took, and which file changed", async () => {
+    writeNow(path.join("app", "views", "index.html"), '<p class="btn">x</p>\n');
+    const { stop, done } = await watching("-c", "app/views/*.html", "-o", "app.css");
+
+    await settled();
+    writeNow(path.join("app", "views", "show.html"), '<p class="primary">x</p>\n');
+    await vi.waitFor(() => expect(builds()).toBe(2));
+    await vi.waitFor(() =>
+      expect(stdout.at(-1)).toMatch(/^\d\d:\d\d:\d\d built again in \d+ ms, after app\/views\/show\.html changed\.$/),
+    );
+    // Printed after the build's own lines, once it knows how long it took.
+    expect(stdout.at(-2)).toMatch(/ bytes$/);
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
+  it("says how many files changed when more than one did", async () => {
+    writeNow(path.join("app", "views", "index.html"), '<p class="btn">x</p>\n');
+    const { stop, done } = await watching("-c", "app/views/*.html", "-o", "app.css");
+
+    await settled();
+    writeNow(path.join("app", "views", "show.html"), '<p class="primary">x</p>\n');
+    writeNow(path.join("app", "views", "edit.html"), '<p class="primary">x</p>\n');
+    await vi.waitFor(() => expect(stdout.at(-1)).toMatch(/ built again in \d+ ms, after 2 files changed\.$/));
+
+    stop.abort();
+    expect(await done).toBe(0);
+  });
+
   it("reads again only the files changed since the build before", async () => {
     writeNow(path.join("app", "views", "index.html"), '<p class="btn">x</p>\n');
     const { stop, done } = await watching("-c", "app/views/*.html", "-o", "app.css");
@@ -2029,6 +2060,9 @@ describe("--watch", () => {
       },
     );
     expect(await readOutput()).toContain(".btn{");
+    await vi.waitFor(() =>
+      expect(stdout.at(-1)).toMatch(/ failed to build again in \d+ ms, after app\/views\/show\.html changed\.$/),
+    );
 
     await writeFile(page, '<i class="data-table"></i>\n');
     await vi.waitFor(async () => expect(await readOutput()).toContain(".data-table{"), { timeout: 5000 });

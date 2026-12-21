@@ -11,8 +11,11 @@ export interface WatchOptions {
   readonly signal: AbortSignal;
   /** How long changes must settle, in milliseconds, before a build. */
   readonly delay?: number;
-  /** Builds again; reports its own failure. */
-  rebuild(): Promise<void>;
+  /**
+   * Builds again; reports its own failure. `changed` holds each file that changed since the last build,
+   * once, and is empty when the system named none.
+   */
+  rebuild(changed: readonly string[]): Promise<void>;
   configChanged(): void;
 }
 
@@ -55,6 +58,8 @@ export function watch(options: WatchOptions): Watch {
   let timer: NodeJS.Timeout | undefined;
   let building: Promise<void> | undefined;
   let isDirty = false;
+  // Each file whose change makes the build dirty, which the next build is told.
+  const dirtied = new Set<string>();
   let hasConfigChanged = false;
 
   const settle = (): void => {
@@ -70,7 +75,10 @@ export function watch(options: WatchOptions): Watch {
       return;
     }
     isDirty = false;
-    building = options.rebuild();
+    const changedFiles = [...dirtied];
+
+    dirtied.clear();
+    building = options.rebuild(changedFiles);
     await building;
     building = undefined;
     if (!signal.aborted) {
@@ -93,6 +101,9 @@ export function watch(options: WatchOptions): Watch {
       (!isIgnored(file, built.written, built.copiedTo) && built.isSkipped?.(file) !== true)
     ) {
       isDirty = true;
+      if (file !== undefined) {
+        dirtied.add(file);
+      }
     } else {
       return;
     }

@@ -61,8 +61,17 @@ describe("watch", () => {
     copiedTo?: readonly string[],
     during?: { readonly names: readonly string[]; save?(): Promise<void> },
   ): Promise<number> {
+    return (await changesFor(names, copiedTo, during)).length;
+  }
+
+  // The files each build again was told changed.
+  async function changesFor(
+    names: readonly string[],
+    copiedTo?: readonly string[],
+    during?: { readonly names: readonly (string | null)[]; save?(): Promise<void> },
+  ): Promise<(readonly string[])[]> {
     const stop = new AbortController();
-    const rebuild = vi.fn(async () => undefined);
+    const rebuild = vi.fn(async (_changed: readonly string[]) => undefined);
     const watching = watch({
       folders: [root],
       configFile: undefined,
@@ -95,11 +104,21 @@ describe("watch", () => {
     stop.abort();
     await done;
 
-    return rebuild.mock.calls.length;
+    return rebuild.mock.calls.map(([changed]) => changed);
   }
 
   it("builds again for a change to a file it reads", async () => {
     expect(await rebuildsFor(["index.html"])).toBe(1);
+  });
+
+  it("tells the build again each file that changed since the last, once", async () => {
+    expect(await changesFor(["index.html", "about.html", "index.html", path.join("static", "app.css")])).toEqual([
+      [path.join(root, "index.html"), path.join(root, "about.html")],
+    ]);
+  });
+
+  it("tells the build again no file for a change the system names none for", async () => {
+    expect(await changesFor([], undefined, { names: [null] })).toEqual([[]]);
   });
 
   // Windows reports a file and its folder as changed when the first build opens the file.
