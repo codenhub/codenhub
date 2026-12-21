@@ -13,11 +13,15 @@ export const MAX_GROWTH = 64;
 
 const RUNS = 7;
 
+const MIN_RUNS = 3;
+
 /**
  * How many times longer `work(SCALE)` takes than `work(1)`, the fastest of a few runs at each size,
  * after one to warm up, so a pause from the machine or the garbage collector in one run does not
- * count. The large size stops at the first run within {@link MAX_GROWTH}, since more runs only lower
- * the fastest.
+ * count. The sizes take turns, so a stretch of load on the machine slows both alike: run all of
+ * one size first and the other can land in a busier stretch, which on three suites run side by
+ * side measured a linear reader at 85. It stops once the growth is within {@link MAX_GROWTH} after
+ * {@link MIN_RUNS} turns, since more runs only lower the fastest.
  *
  * @param work - The work at `scale` times its smallest input, which checks its own result.
  */
@@ -31,17 +35,14 @@ export async function growth(work: (scale: number) => unknown): Promise<number> 
   };
 
   await timed(1);
+  await timed(SCALE);
 
   let small = Number.POSITIVE_INFINITY;
-
-  for (let run = 0; run < RUNS; run++) {
-    // oxlint-disable-next-line no-await-in-loop -- runs at once would slow each other
-    small = Math.min(small, await timed(1));
-  }
-
   let large = Number.POSITIVE_INFINITY;
 
-  for (let run = 0; run < RUNS && large / small >= MAX_GROWTH; run++) {
+  for (let run = 0; run < RUNS && (run < MIN_RUNS || large / small >= MAX_GROWTH); run++) {
+    // oxlint-disable-next-line no-await-in-loop -- runs at once would slow each other
+    small = Math.min(small, await timed(1));
     // oxlint-disable-next-line no-await-in-loop -- as above
     large = Math.min(large, await timed(SCALE));
   }
