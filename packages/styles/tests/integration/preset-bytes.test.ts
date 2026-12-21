@@ -21,13 +21,15 @@ function sourceOf(options?: StylesOptions): Asked {
 /* A page that names the package's classes, plain and under variants, and
    utilities: plain, negative, under each kind of variant, reading a theme
    value the stylesheet lacks (`max-w-2xl`, `font-serif`), and a fraction. The
-   last words are no class of the package, as a stacked variant is not. */
+   last words are no class of the package. A word under stacked variants,
+   which 0.7 did not claim, is left out; frisket.test.ts tests what one
+   writes. */
 const PAGE = [
   "btn primary soft card alert-icon md:primary hover:soft 2xl:compact group-hover:active dark:ghost",
   "flex md:flex-col px-1.5 mt-4 -m-2 -mt-2 basis-1 max-w-2xl font-serif leading-loose text-2xl aspect-video",
   "w-1/2 z-10 gap-4 grid-cols-3 hover:underline focus-visible:underline sm:hidden lg:grid-cols-3 dark:hidden",
   "motion-reduce:hidden group-hover:flex disabled:hidden",
-  "save md:save md:hover:flex",
+  "save md:save",
 ].join(" ");
 
 const ENTRIES = [

@@ -115,6 +115,14 @@ describe("the complete stylesheet it writes", () => {
     expect(css).not.toContain(String.raw`.focus\:primary`);
   });
 
+  it("writes a utility under stacked variants, the outermost first", async () => {
+    const css = await cssFor('<div class="md:hover:flex">Save</div>\n');
+
+    expect(css).toContain(
+      String.raw`@media (min-width:48rem){@media (hover:hover){.md\:hover\:flex:hover{display:flex}}}`,
+    );
+  });
+
   it("writes the Tailwind utilities the files use, with the theme values they read", async () => {
     const css = await cssFor('<div class="mt-4 md:flex hover:underline max-w-md mt-13">Save</div>\n');
 
