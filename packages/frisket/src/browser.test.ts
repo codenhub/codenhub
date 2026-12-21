@@ -489,6 +489,32 @@ describe("an @import after another source's rules", () => {
   });
 });
 
+describe("a nested selector too long to write out", () => {
+  const lists = `${".a,.b{\n".repeat(30)}color:red${"}".repeat(30)}`;
+  // Where the classes stay, the table rule goes, written out under each of the 2^30 selectors of its parents.
+  const deep = `${".a,.b{\n".repeat(30)}table{color:red}${"}".repeat(30)}`;
+  const message = "a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out";
+
+  it("fails naming the stylesheet", async () => {
+    await expect(build({ stylesheets: [css("app.css", { text: lists })] }, { files: [page("")] })).rejects.toThrow(
+      `app.css: ${message}`,
+    );
+    // In the pass after the classes'.
+    await expect(
+      build({ stylesheets: [css("app.css", { text: deep })] }, { files: [page('<b class="a b">')] }),
+    ).rejects.toThrow(`app.css: ${message}`);
+  });
+
+  it("fails naming the preset", async () => {
+    // A preset's classes always stay.
+    const presets = [
+      { name: "kit", delivery: { replaces: ["kit"] }, rules: [{ name: "x", css: "" }], css: () => deep },
+    ];
+
+    await expect(build({ presets }, { files: [page('<b class="x">')] })).rejects.toThrow(`kit: ${message}`);
+  });
+});
+
 describe("a stylesheet nested more than a thousand levels deep", () => {
   const files = [page('<b class="a b">')];
   const trim = (text: string) => build({ stylesheets: [css("app.css", { text })] }, { files });

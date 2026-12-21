@@ -6,7 +6,7 @@
    (packages/frisket/docs/internal/architecture.md#the-engine). */
 
 import type { RemovedSelector } from "../check.ts";
-import { askAsync, Claims, foundIn, type Shown, type Usage } from "../claims.ts";
+import { ask, askAsync, Claims, foundIn, type Shown, type Usage } from "../claims.ts";
 import { type LanguageTable, languagesOf } from "../readers.ts";
 import {
   type Found,
@@ -339,7 +339,8 @@ async function cssOf(
   if (stylesheet !== undefined) {
     const nodes = await askAsync(source, () => stylesheet.treeFor(classes, found.inside, onClassDrop));
 
-    return trimFound(nodes, found, onDrop, true);
+    // As `ask`, so a selector too long to write out for `onDrop` names the source.
+    return ask(source, () => trimFound(nodes, found, onDrop, true));
   }
 
   const css = await askAsync(source, () => source.css(classes, entry));
@@ -348,7 +349,9 @@ async function cssOf(
     throw new Error(`${source.name}: its CSS is ${css === null ? "null" : typeof css}, not a string.`);
   }
 
-  return trimFound(parseFile(source.name, css), found, onDrop, false);
+  const nodes = parseFile(source.name, css);
+
+  return ask(source, () => trimFound(nodes, found, onDrop, false));
 }
 
 // The size of `css` in UTF-8 bytes, as a file holds it.
