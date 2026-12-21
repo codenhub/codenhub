@@ -7,7 +7,7 @@ import { type CheckedConfig, type Config, type Source, stylesheetOf } from "./co
 import { addReads, camelCaseOf, isModuleFile, type ModuleReads, readImports } from "./modules.ts";
 import { type LanguageTable, languagesOf, readWith } from "./readers.ts";
 import { type Found, type Inside, NestingError, unescapeIdent } from "./tree.ts";
-import { mentionsIn, UNREFERENCED_KINDS } from "./unreferenced.ts";
+import { MentionIndex, type Mentioned, Mentions, UNREFERENCED_KINDS } from "./unreferenced.ts";
 import { formOf, type VariantTable, variantTable } from "./variants.ts";
 
 /** What every stylesheet the command writes starts with. */
@@ -48,10 +48,11 @@ export type ModuleUses = ReadonlyMap<Source, ModuleReads>;
    holds while the file is unchanged, whatever the stylesheets come to define:
    each run of text in the class role, which claiming reads whole or by its
    parts, and the names it shows in the other roles, marked as `Shown` marks
-   them, with the words it mentions for `dropUnreferenced`. */
+   them, and what it mentions for `dropUnreferenced`, read when asked. */
 export interface Candidates {
   readonly tokens: ReadonlySet<string>;
   readonly names: ReadonlySet<string>;
+  readonly mentions?: Mentions;
   readonly prefixes?: ReadonlySet<string>;
   // What it reads from each listed CSS module it imports, by the specifier that names the module.
   readonly imports?: ReadonlyMap<string, ModuleReads>;
@@ -59,11 +60,20 @@ export interface Candidates {
 
 export const NO_CANDIDATES: Candidates = { tokens: new Set(), names: new Set() };
 
+/** `candidates` with what the file mentions among its names, for a scan that counts each name. */
+export function withMentionNames(candidates: Candidates): Candidates {
+  const { mentions, ...rest } = candidates;
+
+  return mentions === undefined ? candidates : { ...rest, names: new Set([...candidates.names, ...mentions.names()]) };
+}
+
 /** What the project's files show, `keep`'s classes and names among them, as a scan finds it. */
 export interface Usage {
   readonly classes: ReadonlySet<string>;
   /** The elements, ids, and attributes, marked as `Shown` marks them. */
   readonly names: ReadonlySet<string>;
+  /** What the files mention for `dropUnreferenced`, besides `names`, or nothing when `names` holds it. */
+  readonly mentioned?: Mentioned;
   readonly modules: ModuleUses;
   readonly built: Built;
 }
@@ -177,7 +187,7 @@ export class Claims {
    */
   mentions(file: string, text: string): Candidates {
     return this.isMentioning && !isOwnOutput(text) && !this.isOwnFile(file)
-      ? { tokens: new Set(), names: mentionsIn(text) }
+      ? { tokens: new Set(), names: new Set(), mentions: new Mentions(text) }
       : NO_CANDIDATES;
   }
 
@@ -248,13 +258,16 @@ export class Claims {
     for (const attribute of reading.attributes) {
       names.add(`[${attribute.toLowerCase()}`);
     }
-    if (this.isMentioning && !this.isOwnFile(file)) {
-      mentionsIn(text, names);
-    }
     // Split once, as a space never joins two runs: a file holds many short runs of class-role text.
     const tokens = new Set(tokensOf(reading.classText.join(" ")));
 
-    return { tokens, names, prefixes: reading.prefixes, imports: this.#readImports(file, text) };
+    return {
+      tokens,
+      names,
+      ...(this.isMentioning && !this.isOwnFile(file) && { mentions: new Mentions(text) }),
+      prefixes: reading.prefixes,
+      imports: this.#readImports(file, text),
+    };
   }
 
   /* What the file reads from each listed module it imports, by the specifier,
@@ -312,6 +325,7 @@ export class Claims {
   usage(files: Iterable<readonly [file: string, candidates: Candidates]>, keep: Shown): Usage {
     const tokens = new Set<string>();
     const names = new Set(keep.names);
+    const mentions: Mentions[] = [];
     const built: Built = new Map();
     const modules = new Map<Source, Set<string> | "all">();
 
@@ -322,11 +336,20 @@ export class Claims {
       for (const name of candidates.names) {
         names.add(name);
       }
+      if (candidates.mentions !== undefined) {
+        mentions.push(candidates.mentions);
+      }
       addBuilt(built, file, candidates.prefixes, candidates.tokens);
       addReads(modules, this.modulesRead(file, candidates.imports));
     }
 
-    return { classes: this.classesIn(tokens, new Set(keep.classes)), names, modules, built };
+    return {
+      classes: this.classesIn(tokens, new Set(keep.classes)),
+      names,
+      mentioned: new MentionIndex(mentions),
+      modules,
+      built,
+    };
   }
 
   /** What `file` reads from each listed CSS module, by the module's source, given what it reads by specifier. */

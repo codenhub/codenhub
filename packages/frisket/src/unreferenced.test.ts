@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dropUnreferenced, kindsOf, mentionsIn } from "./unreferenced.ts";
+import { dropUnreferenced, kindsOf, MentionIndex, Mentions, mentionsIn } from "./unreferenced.ts";
 
 const none = new Set<string>();
 
@@ -195,5 +195,52 @@ describe("kindsOf", () => {
 describe("mentionsIn", () => {
   it("marks each custom property and each word, in lowercase", () => {
     expect([...mentionsIn("Spin var(--Brand)")].toSorted()).toEqual(["--Brand", "~--brand", "~spin", "~var"]);
+  });
+});
+
+describe("Mentions", () => {
+  // Texts where finding a word in the lowered text could differ from reading each word.
+  const texts = [
+    'Spin <div class="Fade-In" style="animation: fade-in 1s">spinner</div>',
+    "a\\.spin \\spin spin\\ x spin\\\nnext --Brand a--b",
+    "ΟΔΟΣ.spin, ΟΔΟΣ spin",
+    "İnter Kelvin \u212Aelvin café-au-lait 🙂spin spin🙂",
+    "x-spin spin_ -spin spin- spin",
+    "",
+  ];
+  const words = [
+    "spin",
+    "fade-in",
+    "fade",
+    "in",
+    "inter",
+    "i̇nter",
+    "kelvin",
+    "café-au-lait",
+    "οδος",
+    "οδοσ",
+    "next",
+    "a--b",
+    "--brand",
+    "x",
+    "spin🙂",
+    "fade in",
+    "",
+  ];
+
+  it.each(texts)("finds each word and custom property as mentionsIn marks them, in %j", (text) => {
+    const marked = mentionsIn(text);
+    const mentions = new Mentions(text);
+
+    expect(words.map((word) => mentions.hasWord(word))).toEqual(words.map((word) => marked.has(`~${word}`)));
+    expect(new MentionIndex([mentions]).has("--Brand")).toBe(marked.has("--Brand"));
+    expect([...mentions.names()].toSorted()).toEqual([...marked].toSorted());
+  });
+
+  it("finds a word or a custom property in any of several files", () => {
+    const index = new MentionIndex([new Mentions("<p>Spin</p>"), new Mentions("var(--brand)")]);
+    const names = ["~spin", "~--brand", "~brand", "~fade", "--brand", "--spin"];
+
+    expect(names.filter((name) => index.has(name))).toEqual(["~spin", "~--brand", "--brand"]);
   });
 });

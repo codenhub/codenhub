@@ -51,6 +51,125 @@ export function mentionsIn(text: string, names = new Set<string>()): Set<string>
   return names;
 }
 
+/** What `dropUnreferenced` asks a project's names: whether something mentions a custom property, or a word. */
+export interface Mentioned {
+  /** Whether `name`, marked as {@link mentionsIn} marks it, is mentioned. */
+  has(name: string): boolean;
+}
+
+/* Whether a code unit is one `WORD` takes without a backslash, as `[\w-]`
+   or any non-ASCII unit, given text in lower case. */
+function isWordUnit(unit: number): boolean {
+  return (unit >= 97 && unit <= 122) || (unit >= 48 && unit <= 57) || unit === 45 || unit === 95 || unit > 127;
+}
+
+/**
+ * What one file mentions, as {@link mentionsIn} marks it, kept as the file's text in lower case
+ * and read for a word only when `dropUnreferenced` asks about it. A stylesheet defines a handful
+ * of keyframes names and font families, so asking the text for each is cheaper than making a
+ * string of each of a file's words, which most builds never ask about. What it holds depends on
+ * the text alone, so a scan's record of a file holds whatever the stylesheets come to define.
+ */
+export class Mentions {
+  /** The custom properties the text mentions. */
+  readonly properties: ReadonlySet<string>;
+  // The text in lower case, or as written when lowering it whole could differ from lowering each word.
+  readonly #text: string;
+  readonly #isLowered: boolean;
+  // Whether a word is found in `#text` by the units around it: lowered, and with no backslash to escape one.
+  readonly #isPlain: boolean;
+  #names: ReadonlySet<string> | undefined;
+
+  constructor(text: string) {
+    this.properties = new Set(text.includes("--") ? text.match(PROPERTY) : []);
+    /* Lowering the whole text lowers each word as lowering it alone does, but
+       for a capital sigma, which lowers by what stands after the word. */
+    this.#isLowered = !text.includes("\u03a3");
+    this.#text = this.#isLowered ? text.toLowerCase() : text;
+    this.#isPlain = this.#isLowered && !text.includes("\\");
+  }
+
+  /** Every name the text mentions, as {@link mentionsIn} gives them. */
+  names(): ReadonlySet<string> {
+    if (this.#names === undefined) {
+      if (this.#isLowered) {
+        const names = new Set(this.properties);
+
+        for (const word of this.#text.match(WORD) ?? []) {
+          names.add(`~${word}`);
+        }
+        this.#names = names;
+      } else {
+        this.#names = mentionsIn(this.#text);
+      }
+    }
+
+    return this.#names;
+  }
+
+  /** Whether the text mentions `word`, given in lower case, as one of its words. */
+  hasWord(word: string): boolean {
+    if (!this.#isPlain || this.#names !== undefined) {
+      return this.names().has(`~${word}`);
+    }
+    // In plain text, a word is a longest run of the units `WORD` takes.
+    if (word === "" || ![...word].every((char) => isWordUnit(char.charCodeAt(0)))) {
+      return false;
+    }
+
+    const text = this.#text;
+
+    for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) {
+      const end = at + word.length;
+
+      if (
+        (at === 0 || !isWordUnit(text.charCodeAt(at - 1))) &&
+        (end === text.length || !isWordUnit(text.charCodeAt(end)))
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+}
+
+/** What several files mention together, each asked only about what `dropUnreferenced` asks. */
+export class MentionIndex implements Mentioned {
+  readonly #files: readonly Mentions[];
+  readonly #words = new Map<string, boolean>();
+  #properties: Set<string> | undefined;
+
+  constructor(files: readonly Mentions[]) {
+    this.#files = files;
+  }
+
+  has(name: string): boolean {
+    if (name.startsWith("~")) {
+      let isMentioned = this.#words.get(name);
+
+      if (isMentioned === undefined) {
+        const word = name.slice(1);
+
+        isMentioned = this.#files.some((file) => file.hasWord(word));
+        this.#words.set(name, isMentioned);
+      }
+
+      return isMentioned;
+    }
+    if (this.#properties === undefined) {
+      this.#properties = new Set();
+      for (const file of this.#files) {
+        for (const property of file.properties) {
+          this.#properties.add(property);
+        }
+      }
+    }
+
+    return this.#properties.has(name);
+  }
+}
+
 // One declaration: the custom property it declares, if any, and its value.
 interface Declaration {
   readonly property: string | undefined;
@@ -74,7 +193,7 @@ interface Found {
  */
 export function dropUnreferenced(
   sheets: readonly string[],
-  names: ReadonlySet<string>,
+  names: Mentioned,
   patterns: readonly RegExp[],
   kinds: ReadonlySet<UnreferencedKind> = new Set(UNREFERENCED_KINDS),
 ): { sheets: string[]; dropped: Dropped[] } {
@@ -91,7 +210,7 @@ export function dropUnreferenced(
 /** {@link dropUnreferenced} of stylesheets read into trees, each given back as it was when nothing is dropped. */
 export function dropUnreferencedIn(
   trees: readonly (readonly Node[])[],
-  names: ReadonlySet<string>,
+  names: Mentioned,
   patterns: readonly RegExp[],
   kinds: ReadonlySet<UnreferencedKind> = new Set(UNREFERENCED_KINDS),
 ): { trees: (readonly Node[])[]; dropped: Dropped[] } {
@@ -124,7 +243,7 @@ interface Kept {
 // What stays, grown from what the files mention until no kept declaration reads anything more.
 function keptOf(
   found: Found,
-  names: ReadonlySet<string>,
+  names: Mentioned,
   patterns: readonly RegExp[],
   kinds: ReadonlySet<UnreferencedKind>,
 ): Kept {
