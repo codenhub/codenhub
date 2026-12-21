@@ -12,7 +12,7 @@ scope: Where `frisket` is going, what its next release holds, and what it does n
 
 ## Current Focus
 
-**0.8 finishes the foundation: one engine that trims, bundles, and generates, faster than PurgeCSS and as hard to break as it is today.** The maintainer's decisions of 2026-12-20, after a review against PurgeCSS, Tailwind CSS v4, UnoCSS, and Lightning CSS, hold 0.8.0, still untagged, for all of it:
+**0.8 finishes the foundation: one engine that trims, bundles, and generates, as hard to break as it is today and about as fast as PurgeCSS: faster on 200 pages, 1.11 to 1.12 times as long on 2,000, as [Time](../comparison.md#time) measures.** The maintainer's decisions of 2026-12-20, after a review against PurgeCSS, Tailwind CSS v4, UnoCSS, and Lightning CSS, hold 0.8.0, still untagged, for all of it:
 
 - **One engine.** The command, `build()`, `frisket/browser`, and both plugins run one pipeline in `src/core/` and only read, write, and deliver; a test matrix holds every route to the same CSS and report. Until now the trim was written out once per route, and the routes drifted.
 - **Reading a file once.** Each reader records every candidate a file shows, cached per file and independent of the sources, so an edit to a stylesheet rereads nothing, `--watch` is incremental, and `why` has its lines without reading again. With 2,000 files, 0.8.0 as first prepared took 1.4 s where PurgeCSS took 0.5 s.
