@@ -196,8 +196,30 @@ describe("matchPages", () => {
     expect(matchPages(selectors.map(removed), pages, peers)).toEqual({ matches: reference, pageCount: pages.length });
   });
 
-  it("checks thousands of removed selectors against hundreds of pages in well under the time testing each takes", async () => {
+  /* Counted rather than timed, since a busy machine slows any time bound past
+     it: testing every selector on every page is 1,200,300 tests. */
+  it("tests a removed selector only on the pages that hold its classes and ids, parsing each page once", async () => {
     const peers = await loadPeers();
+    let parsed = 0;
+    let tested = 0;
+    const counted: typeof peers = {
+      parse(html) {
+        parsed += 1;
+
+        return peers.parse(html);
+      },
+      compile(selector) {
+        const test = peers.compile(selector);
+
+        return test instanceof Error
+          ? test
+          : (page) => {
+              tested += 1;
+
+              return test(page);
+            };
+      },
+    };
     const selectors = Array.from({ length: 4000 }, (_, index) => {
       const forms = [
         `.unused-${index}`,
@@ -213,11 +235,12 @@ describe("matchPages", () => {
     const card = '<div class="card"><h5 class="card-title">T</h5><p class="card-text">x</p><a class="btn">x</a></div>';
     const page = `<main class="container">${card.repeat(40)}</main>`;
     const pages = Array.from({ length: 300 }, (_, index) => ({ file: `${index}.html`, text: page }));
-    const start = performance.now();
-    const { matches, pageCount } = matchPages([...selectors, removed(".card > .btn")], pages, peers);
+    const { matches, pageCount } = matchPages([...selectors, removed(".card > .btn")], pages, counted);
 
-    expect(performance.now() - start).toBeLessThan(1500);
     expect(pageCount).toBe(300);
+    expect(parsed).toBe(300);
+    // `.card > .btn` alone, on each page.
+    expect(tested).toBe(300);
     expect(matches.map(({ selector, pages: matched }) => [selector, matched.length])).toEqual([[".card > .btn", 300]]);
   }, 120_000);
 });
