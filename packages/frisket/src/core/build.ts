@@ -4,15 +4,16 @@
    from disk and the browser reads only what it is given. */
 
 import type { RemovedSelector } from "../check.ts";
-import { type Candidates, type Claims, HEAD, type Shown, shownByKeep, type Usage } from "../claims.ts";
 import { languagesOf } from "../readers.ts";
 import type { Kept } from "../savings.ts";
 import { format, parse } from "../tree.ts";
 import { kindsOf, mentionsIn } from "../unreferenced.ts";
+import { type Candidates, type Claims, HEAD, NO_CANDIDATES, type Shown, type Usage } from "./claims.ts";
 import { Engine, type Host } from "./engine.ts";
+import { shownByKeep } from "./keep.ts";
 import { slashed } from "./paths.ts";
 import { type Bundled, bundle, place } from "./place.ts";
-import { readAhead, type Reads } from "./reads.ts";
+import { type ReadOf, readEach, type Reads } from "./reads.ts";
 import { rebase } from "./rebase.ts";
 import type { Report } from "./report.ts";
 import { type CheckedConfig, loadStylesheets, type Source, stylesheetOf } from "./stylesheet.ts";
@@ -59,8 +60,8 @@ export interface ScanOptions {
   reads?: Reads;
 }
 
-/** Told what each file a scan read showed, before any source is asked about a word. */
-export type OnFile = (file: string, candidates: Candidates) => void;
+/** Told what each file a scan read showed, before any source is asked about a word, with its text, or nothing for a file whose stamp let the scan reuse what it showed. */
+export type OnFile = (file: string, candidates: Candidates, text: string | undefined) => void;
 
 /** Minifies the stylesheet, or returns it with the notice to report. */
 export type Minify = (css: string) => Promise<{ css: string; notice: string | undefined }>;
@@ -315,30 +316,26 @@ async function findUsed(
 ): Promise<Usage> {
   const { reads, onFile } = options;
   const found: [file: string, stamp: string | undefined, candidates: Candidates][] = [];
-  // What the scan before found in a file unchanged since, or its text.
-  const readOrReuse = async (content: Content | FileContent) => {
-    const stamp = "stamp" in content ? content.stamp : undefined;
-    const kept = reads?.reuse(content.file, stamp);
-
-    if (kept !== undefined) {
-      return { stamp, kept };
-    }
-
-    return { stamp, text: "text" in content ? content.text : await content.read() };
+  // How a file held in memory or one on disk is read: the first has its text and no stamp.
+  const how: ReadOf<Content | FileContent> = {
+    file: (content) => content.file,
+    stamp: (content) => ("stamp" in content ? content.stamp : undefined),
+    text: (content) => ("text" in content ? content.text : content.read()),
   };
 
-  for await (const [{ file, isMentionOnly }, { stamp, kept, text }] of readAhead(options.contents, readOrReuse)) {
-    if (kept === undefined && text === undefined) {
+  for await (const [{ file, isMentionOnly }, { stamp, reused, text }] of readEach(options.contents, reads, how)) {
+    if (reused === undefined && text === undefined) {
       continue;
     }
 
     const candidates =
-      kept ??
+      reused ??
       // oxlint-disable-next-line no-await-in-loop -- one file at a time, in order, as the scan reads them
       (isMentionOnly === true ? claims.mentions(file, text!) : await claims.read(file, text!));
 
-    onFile?.(file, candidates);
-    found.push([file, stamp, candidates]);
+    onFile?.(file, candidates, text);
+    // A file that showed nothing, as a copy of a source's stylesheet, shows nothing only while it is one, so it is read again.
+    found.push([file, candidates === NO_CANDIDATES ? undefined : stamp, candidates]);
   }
   reads?.replace(found);
 

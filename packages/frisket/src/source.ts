@@ -3,10 +3,10 @@ import path from "node:path";
 
 import { findFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
-import { checkOptions } from "./claims.ts";
 import { GLOB_CHARACTERS, PREPROCESSED } from "./core/files.ts";
 import { slashed } from "./core/paths.ts";
 import { type Config, CssFile, type Source, type Stylesheet, stylesheetOf } from "./core/stylesheet.ts";
+import { checkOptions } from "./core/validate.ts";
 import { NODE_PATHS } from "./rebase.ts";
 
 export { loadStylesheets, rebaseComposed, stylesheetOf } from "./core/stylesheet.ts";

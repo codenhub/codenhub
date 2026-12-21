@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { build, css } from "./browser.ts";
-import { checkConfig, shownByKeep } from "./claims.ts";
+import { build, css } from "../browser.ts";
+import { shownByKeep } from "./keep.ts";
+import { checkConfig } from "./validate.ts";
 
 describe("a plain word in keep", () => {
   it("marks the word too, in lowercase, for the keyframes and font families it keeps, and a class or id does not", () => {

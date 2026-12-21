@@ -1,0 +1,129 @@
+import path from "node:path";
+
+import { buildCss } from "./command/build.ts";
+import { resolvedOutput } from "./command/configs.ts";
+import { checkFiles, checkOutput } from "./core/build.ts";
+import { checkConfig, checkContent, checkOptions } from "./core/validate.ts";
+import { walkOf } from "./project.ts";
+import { type Report } from "./report.ts";
+import { type Config, listedStylesheets } from "./source.ts";
+
+/** A file held in memory, for `build()` to read for classes. */
+export interface BuildFile {
+  /** The file's name, relative to `cwd`, whose extension picks how `text` is read. */
+  readonly path: string;
+  /** The file's content. */
+  readonly text: string;
+}
+
+/** What `build()` takes besides the configuration. */
+export interface BuildOptions {
+  /**
+   * Files to read for classes, as paths or globs, added to the configuration's `content`, besides
+   * the files under `cwd`, which are read unless the configuration sets `scan: false`.
+   */
+  readonly content?: readonly string[];
+  /**
+   * Files held in memory, read for classes beside `content` and the files under `cwd`. Each `path`,
+   * relative to `cwd`, picks how its `text` is read, as a file's extension does; a file on disk at
+   * the same path is read from here instead. With `scan: false`, these and `content` are all it
+   * reads, and one of the two is required.
+   */
+  readonly files?: readonly BuildFile[];
+  /**
+   * The folder whose files are read, unless the configuration sets `scan: false`, and that
+   * `content`, `files`, and `output` are relative to, with the configuration's `content`, `output`,
+   * and each path in its `stylesheets`. A `css(file)` source still reads its
+   * file from the working directory. Defaults to the working directory.
+   */
+  readonly cwd?: string;
+  /**
+   * Where the stylesheet will be written, relative to `cwd`. It is never read for classes, and a
+   * plain stylesheet's relative `@import` and `url()` paths are rewritten to reach their files from
+   * it. Without it, the configuration's `output` is taken, and without either, those paths stay as
+   * each stylesheet wrote them. `build()` writes no file.
+   */
+  readonly output?: string;
+  /**
+   * Whether to minify the stylesheet with `lightningcss`, when the project has installed it, rather
+   * than lay it out one declaration to a line. Defaults to `true`.
+   */
+  readonly minify?: boolean;
+}
+
+/* Every option `build()` takes, in the order a message lists them. Typed by
+   `BuildOptions`, so an option added there and not here fails to compile. */
+const BUILD_OPTIONS: Readonly<Record<keyof BuildOptions, true>> = {
+  content: true,
+  files: true,
+  cwd: true,
+  output: true,
+  minify: true,
+};
+
+/** What `build()` returns. */
+export interface BuildResult {
+  /** The stylesheet `frisket build` would write. */
+  readonly css: string;
+  /** What the build removed and why, as `--report` writes it, whether or not the configuration names `report`. */
+  readonly report: Report;
+  /**
+   * What the command prints on stderr without failing, such as an unclosed block in a stylesheet
+   * or a missing `lightningcss`. Empty when there is nothing to say.
+   */
+  readonly notices: readonly string[];
+}
+
+/**
+ * Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and
+ * returns it rather than writing it, with what it removed: the head comment `/*! frisket *\/`, then
+ * each preset's CSS, then each stylesheet's, in the configuration's order, a listed stylesheet or
+ * preset another imports written where that import was. It writes no file, the report included.
+ * It reads the files under `options.cwd` as the command does, then `content` and `files` beside
+ * them, or, with `scan: false`, those two alone, and fails when neither is given. It fails as the
+ * command does, on a `content` entry that matches no file or a file it cannot read.
+ *
+ * It reads the configuration as the command run from `options.cwd` does: each path in `stylesheets`
+ * and `content` from there, and, without `options.output`, the configuration's `output`, so a
+ * script can write the stylesheet it returns there.
+ *
+ * An option it does not take fails before any file is read, naming the option it likely meant, as
+ * `build(): unknown option "minfy"; did you mean "minify"?`.
+ */
+export async function build(config: Config, options: BuildOptions = {}): Promise<BuildResult> {
+  checkOptions(options, BUILD_OPTIONS, "build()");
+
+  const cwd = options.cwd ?? process.cwd();
+  const checked = checkConfig(config, "build()", "build({ stylesheets: [...] })", (entry, label) =>
+    listedStylesheets(entry, label, cwd),
+  );
+
+  if (options.content !== undefined) {
+    checkContent(options.content, "build()");
+  }
+
+  const given = checkOutput(options.output ?? checked.output?.trim());
+  const output = given === undefined ? undefined : path.resolve(cwd, given);
+  const entries = [...(checked.content ?? []), ...(options.content ?? [])];
+  const files = checkFiles(options.files ?? []);
+
+  if (checked.scan === false && entries.length === 0 && files.length === 0) {
+    throw new Error(
+      'build(): scan is false, so only content and files are read, and neither is given; pass them, as in build(config, { content: ["src/**/*.html"] }).',
+    );
+  }
+
+  const { css, report, notices } = await buildCss(checked, {
+    entries,
+    files: files.map((file) => ({ file: path.resolve(cwd, file.path), text: file.text })),
+    cwd,
+    output: output === undefined ? undefined : resolvedOutput(output),
+    given,
+    walk: walkOf(checked, undefined),
+    shouldMinify: options.minify ?? true,
+    isReporting: true,
+    nodeVersion: process.versions.node,
+  });
+
+  return { css, report: report!, notices };
+}

@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { addBuilt, type Built, builtNotices } from "./built.ts";
-import { shownByKeep } from "./claims.ts";
+import { shownByKeep } from "./core/keep.ts";
 import { cssFile as css, type Source } from "./source.ts";
 
 const cwd = path.resolve("project");

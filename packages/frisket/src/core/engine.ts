@@ -6,7 +6,6 @@
    (packages/frisket/docs/internal/architecture.md#the-engine). */
 
 import type { RemovedSelector } from "../check.ts";
-import { ask, askAsync, Claims, foundIn, type Shown, type Usage } from "../claims.ts";
 import { type LanguageTable, languagesOf } from "../readers.ts";
 import {
   type Found,
@@ -21,6 +20,7 @@ import {
 } from "../tree.ts";
 import { type Dropped, dropUnreferencedIn, type UnreferencedKind } from "../unreferenced.ts";
 import { builtNotices } from "./built.ts";
+import { ask, askAsync, Claims, foundIn, type Shown, type Usage } from "./claims.ts";
 import type { Paths } from "./paths.ts";
 import { rebaseTree } from "./rebase.ts";
 import { type DroppedSelector, type Report, reportOf } from "./report.ts";

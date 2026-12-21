@@ -16,14 +16,15 @@ import type {
   Stringifier,
 } from "postcss";
 
-import { expandMapped, hasCompose } from "../compose.ts";
 import { loadConfig } from "../config.ts";
 import { splitContent } from "../content.ts";
+import { expandMapped, hasCompose } from "../core/compose.ts";
 import { blocksOf } from "../core/conditions.ts";
 import { Engine } from "../core/engine.ts";
 import { COMPILED_NAME } from "../core/files.ts";
 import { layerOrder, type Scope, TOP, within } from "../core/layers.ts";
 import { slashed } from "../core/paths.ts";
+import { variantTable } from "../core/variants.ts";
 import { NODE_HOST } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
@@ -33,7 +34,6 @@ import { type DroppedSelector, type Report, writeReport } from "../report.ts";
 import { assertReadable, type Config, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
 import type { Mapping } from "../tree.ts";
 import { type Dropped, mentionsIn } from "../unreferenced.ts";
-import { variantTable } from "../variants.ts";
 import { resolveImport, withoutPrefix } from "./resolve.ts";
 
 const LABEL = "frisket/postcss";

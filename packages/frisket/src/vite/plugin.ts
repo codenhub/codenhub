@@ -5,9 +5,9 @@ import path from "node:path";
 import { ignoreFilesAbove, isInside } from "@codenhub/file-scanner";
 import type { Alias, AliasOptions, HtmlTagDescriptor, Logger, Plugin, ViteDevServer } from "vite";
 
-import { expandCompose, expandMapped, hasCompose } from "../compose.ts";
 import { loadConfigSync } from "../config.ts";
 import { splitContent } from "../content.ts";
+import { expandCompose, expandMapped, hasCompose } from "../core/compose.ts";
 import { Engine } from "../core/engine.ts";
 import { CSS_REQUEST } from "../core/files.ts";
 import { slashed } from "../core/paths.ts";

@@ -9,7 +9,8 @@ import { pathToFileURL } from "node:url";
 import { readText } from "@codenhub/file-scanner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { build as buildCss, run } from "./command.ts";
+import { build as buildCss } from "./build.ts";
+import { run } from "./command.ts";
 import type * as MinifyModule from "./minify.ts";
 import { minify, NOT_MINIFIED } from "./minify.ts";
 import { css as cssFile, defineConfig } from "./source.ts";

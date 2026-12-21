@@ -22,7 +22,7 @@ The passes return a new tree: they drop, replace, or insert nodes, and a node th
 
 `trimFound` judges elements, ids, and attributes on every source's CSS (`cssOf` in `src/core/engine.ts`), leaving classes to the source. It is not exported, so `Source` did not change.
 
-`Claims` asks each source's `isClass` once per word and gives a word two sources claim to both. `read` returns a file's `Candidates`, what it shows before any source is asked about a word; `classesOf` claims one run of text, memoized until `forget`, which `Engine.load` and `update` call when the sources change. It skips a file whose first 1,024 bytes start with the head `/*! frisket */`, and a file a source's `isCopy` claims. `checkConfig` refuses a key `CONFIG_KEYS` does not hold; `CONFIG_KEYS` is typed by `Config`, so the two cannot drift. Its suggestion is the known key within edit distance of a third of the key's length, at least one, compared in any case.
+`Claims` (`src/core/claims.ts`) asks each source's `isClass` once per word and gives a word two sources claim to both. `read` returns a file's `Candidates`, what it shows before any source is asked about a word; `classesOf` claims one run of text, memoized until `forget`, which `Engine.load` and `update` call when the sources change. It skips a file whose first 1,024 bytes start with the head `/*! frisket */`, and a file a source's `isCopy` claims. `checkConfig` (`src/core/validate.ts`) refuses a key `CONFIG_KEYS` does not hold; `CONFIG_KEYS` is typed by `Config`, so the two cannot drift. Its suggestion is the known key within edit distance of a third of the key's length, at least one, compared in any case.
 
 ## Reading files
 
@@ -32,9 +32,9 @@ A reader reads code inside code, as a binding's value or a template literal's `$
 
 The markup reader jumps from one stop, a character a tag, a comment, template code, or a script expression starts with, to the next, rather than trying each character between. Each syntax marks its stops and the first characters of its template code in `units`, a table of the ASCII characters, so telling one is an index into it, and a tag's name and attributes are read by comparing characters, with no regular expression run for each tag.
 
-A scan (`findUsed` in `src/core/build.ts`, `ProjectScan` in `src/plugins/scan.ts`) reads files through `readAhead` (`src/core/reads.ts`), which keeps 8 reads in flight and hands them over in order, so the first file that fails fails the scan as before. On Windows, opening a file costs more than reading it, and 2,000 small files read in a third of the time. Each file is read by `readText` of `@codenhub/file-scanner`, which opens a file the walk found once for the binary check and the read, rather than through `readFiles`, which resolves and stats each path again. With no sources, the plugins' first scan reads the files of the walk that listed the project's stylesheets (`projectStylesheets`) rather than walking again, when it leaves out the same folders: a Vite plugin configured after frisket can move an output folder, and the scan then walks for itself.
+Every scan reads files through `readEach` (`src/core/reads.ts`): `findUsed` in `src/core/build.ts`, which the command, its `--watch`, `build()`, `frisket why`, and `frisket/browser` run, and `ProjectScan` in `src/plugins/scan.ts`, which both plugins run. Each hands it how to stamp and read an item, so the module reads no file itself. It keeps 8 reads in flight and hands them over in order, so the first file that fails fails the scan as before. On Windows, opening a file costs more than reading it, and 2,000 small files read in a third of the time. Each file is read by `readText` of `@codenhub/file-scanner`, which opens a file the walk found once for the binary check and the read, rather than through `readFiles`, which resolves and stats each path again. With no sources, the plugins' first scan reads the files of the walk that listed the project's stylesheets (`projectStylesheets`) rather than walking again, when it leaves out the same folders: a Vite plugin configured after frisket can move an output folder, and the scan then walks for itself.
 
-A scan of files on disk keeps each file's `Candidates` by its stamp (`src/stamp.ts`): size, change times, and inode, or none for a file changed within 2 seconds of the scan. The command's `--watch` keeps a `Reads` per config and output; `ProjectScan` keeps its own maps, since it also counts files per run and per name to tell what a change gained and lost. Neither keeps a copy or the `Candidates` of a stylesheet that composes, which depend on the sources: `ProjectScan.reclaim` reads only those again after a stylesheet changes. `build()` and `frisket/browser` keep nothing between calls; a run of text two files hold is claimed once within a call.
+A scan of files on disk keeps each file's `Candidates` by its stamp (`src/stamp.ts`): size, change times, and inode, or none for a file changed within 2 seconds of the scan. A `Reads` holds them, and a file it has no stamp for is read again, as is one whose read depends on the sources, which its scan records with no stamp. The command's `--watch` keeps a `Reads` per config and output, and `ProjectScan` one beside the counts it keeps per run and per name to tell what a change gained and lost, stamping a file by whether `content` names it, since that changes how it is read. Neither keeps a copy or the `Candidates` of a stylesheet that composes, which depend on the sources: `ProjectScan.reclaim` reads only those again after a stylesheet changes. `build()` and `frisket/browser` keep nothing between calls; a run of text two files hold is claimed once within a call.
 
 For `dropUnreferenced`, a file's `Candidates` hold its `Mentions` (`src/unreferenced.ts`): the custom properties it names, and its text in lower case. The trim asks every file at once for the keyframes names and font families its stylesheets define, with one regular expression over all of them, and each word is answered by the first file that names it, rather than splitting each file into words that most builds never ask about. A file is asked whether it is a stylesheet's own only when it names one of those words or a custom property. What a file holds depends on its text alone, so the stamped record holds whatever the stylesheets come to define.
 
@@ -44,11 +44,11 @@ For `dropUnreferenced`, a file's `Candidates` hold its `Mentions` (`src/unrefere
 
 ## Presets
 
-`presetSource` (`src/core/preset.ts`) compiles a `Preset` into the internal `Source` every route reads, so the engine, claims, `@compose`, and delivery know no preset. It checks the rules the first time a word is asked about, so a preset may build its tables lazily, and keeps each word's answer: the scan asks once per word in the project, and `css`, `compose`, and `describe` ask again. `css(found)` writes the claimed classes, sorts them by key and then name, and either merges them into the preset's stylesheets (`withWritten`), each parsed once and trimmed with `purge`, or lays them out by layer (`laidOut`); `withLayerOrder` puts the `@layer` statement after the leading `/*!` comments. `arbitraryValue` is the one check of a bracketed value. `checkPreset` (`src/claims.ts`) reads an object with `isClass` as a 0.7 source and passes it through unchanged, until 1.0. Its tests use a fixture preset in `src/core/preset.test.ts`, never `@codenhub/styles` or `@codenhub/icons`, which depend on `frisket`.
+`presetSource` (`src/core/preset.ts`) compiles a `Preset` into the internal `Source` every route reads, so the engine, claims, `@compose`, and delivery know no preset. It checks the rules the first time a word is asked about, so a preset may build its tables lazily, and keeps each word's answer: the scan asks once per word in the project, and `css`, `compose`, and `describe` ask again. `css(found)` writes the claimed classes, sorts them by key and then name, and either merges them into the preset's stylesheets (`withWritten`), each parsed once and trimmed with `purge`, or lays them out by layer (`laidOut`); `withLayerOrder` puts the `@layer` statement after the leading `/*!` comments. `arbitraryValue` is the one check of a bracketed value. `checkPreset` (`src/core/validate.ts`) reads an object with `isClass` as a 0.7 source and passes it through unchanged, until 1.0. Its tests use a fixture preset in `src/core/preset.test.ts`, never `@codenhub/styles` or `@codenhub/icons`, which depend on `frisket`.
 
 ## `@compose`
 
-`expandCompose` (`src/compose.ts`) implements [Design → `@compose`](design.md#compose).
+`expandCompose` (`src/core/compose.ts`) implements [Design → `@compose`](design.md#compose).
 
 - A name is matched unescaped, so `w-1\/2` and `w-1\2f 2` are one class; expansion is memoized, and a cycle is reported at the rule that closes it.
 - Each route passes the stylesheet's own text as the route received it (`asWritten`): PostCSS the root its `Once` saw, Vite the text `frisket:imports` saw before `vite:css` inlined trimmed copies, a `css(file)` source the file as read. Expanding the compiled text would copy page-dependent trims.
@@ -66,7 +66,7 @@ For `dropUnreferenced`, a file's `Candidates` hold its `Mentions` (`src/unrefere
 - The kept line's sizes come from the engine's `Output.sizes`, measured on the trimmed tree before it is rebased, so every route measures alike and none lays a stylesheet out again to measure it.
 - `--watch` watches the config's folder alone, not recursively, so a config at the root does not watch the project. The config is the module Node.js loaded first: importing the same URL returns it, so a change only prints a restart line. It ignores the output, report, and their temporary files, comparing folders as the system resolves them, so a link to the output folder starts no build.
 - Only a missing `lightningcss` gives the notice; a broken native binary fails rather than passing for an absent package. The command's tests mock `minify`, so they read what was trimmed, not what Lightning CSS merged.
-- `why` keeps what each file showed through `findUsed`'s `onFile` hook and claims it once the stylesheets are loaded; the readers record no positions, so it rereads at most three files per name for the line.
+- `why` keeps what each file showed through `findUsed`'s `onFile` hook, with the text the scan read, and claims it once the stylesheets are loaded. The readers record no positions, so for the line it reads ever longer runs of a file's first lines from that text, halving the range each time, for at most three files per name, and reads no file again.
 
 ## The engine
 
@@ -81,6 +81,14 @@ Each route is an adapter that reads, scans, and delivers. `buildCss` (`src/core/
 ## The core and the browser
 
 `buildCss` (`src/core/build.ts`) is the build both `build()` functions run; `place` (`src/core/place.ts`) joins the sources' CSS where imports reach them and nests a listed stylesheet in its import's conditions (`blocksOf`). `src/core/` imports nothing from Node.js, which `src/browser.test.ts` holds by bundling `src/browser.ts` and failing on any `node:` import. What depends on the host comes in a `Host`: `NODE_HOST` (`src/host.ts`) or the browser's `posix` paths, which leave out `resolveImport` and `readFile` and so refuse `bundle`. `TOOL_PREFIX` in `place` repeats `withoutPrefix` from `src/postcss/resolve.ts`, since `src/core/` cannot import that module.
+
+The code is in three layers, each importing only from the layers below it:
+
+1. **Text.** `src/syntax/`, which parses and prints a stylesheet, and the modules beside `src/core/` that read and judge text: `tree.ts`, `check.ts`, `classes.ts`, `readers.ts`, `modules.ts`, `unreferenced.ts`, and `write.ts`. They never import `src/core/`.
+2. **The core.** `src/core/`: the engine, the build, the stylesheets and presets, the claims (`claims.ts`), the `keep` option (`keep.ts`), the configuration's checks (`validate.ts`), `@compose` (`compose.ts`), and variants (`variants.ts`).
+3. **The hosts.** Everything else: the command, `build()`, the plugins, and `frisket/browser`, which imports the core and the text layer alone.
+
+`src/layering.test.ts` fails on a run-time import across the layers or from Node.js in the first two; a type-only import names no module at run time, so it may reach a layer above. The command is `src/command.ts`, which dispatches, and `src/command/`: parsing the command line (`args.ts`), finding the configs and the stylesheets the pages link (`configs.ts`), building and writing an output (`build.ts`), `--watch` (`watch.ts`), `check` (`check.ts`), and `why` (`why.ts`). `build()` is in `src/build.ts`, the reading of a project's files from disk in `src/project.ts`, and writing an output file in `src/output.ts`.
 
 ## The Vite plugin
 
@@ -151,7 +159,7 @@ Runs none of the plugin: it adds no alias and reads and writes nothing, so a bad
 
 ## Node.js
 
-The command and both plugins need Node.js 24 or newer (`MIN_NODE_MAJOR` in `src/claims.ts`, as `engines.node` states), and each checks first and fails naming both versions, since Vite 5 runs on Node.js 18 and the scan uses `fs.globSync`. It stays on the `.node-floor` line while `@codenhub/styles` and `@codenhub/icons` do, as [Node.js support](../../../../docs/specs/packages-lifecycle.md) settles.
+The command and both plugins need Node.js 24 or newer (`MIN_NODE_MAJOR` in `src/node.ts`, as `engines.node` states), and each checks first and fails naming both versions, since Vite 5 runs on Node.js 18 and the scan uses `fs.globSync`. It stays on the `.node-floor` line while `@codenhub/styles` and `@codenhub/icons` do, as [Node.js support](../../../../docs/specs/packages-lifecycle.md) settles.
 
 ## Build and development
 
@@ -162,6 +170,8 @@ pnpm test frisket
 pnpm typecheck frisket
 pnpm build frisket
 ```
+
+`bench/` times a change, outside the published files: `node bench/gen.mjs node_modules/bootstrap/dist/css/bootstrap.css <folder> 2000` writes a project as [Timing scripts](../comparison.md#timing-scripts) does, and `node bench/time.mjs <runs> <stylesheet> <folder> <dist>...` times `build()` and the command of each built copy on it, cold and alternating, with each output's bytes. Write the project outside the repository, whose `.gitignore` would leave it out of the scan, and copy `dist` under `node_modules/` to keep a build to compare against.
 
 `@codenhub/styles` and `@codenhub/icons` export sources and declare `frisket` an optional peer, so for a change to the source interface or its helpers, run `pnpm verify frisket styles icons`.
 

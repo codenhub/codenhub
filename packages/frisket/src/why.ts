@@ -4,11 +4,10 @@
 
 import path from "node:path";
 
-import { readFiles } from "@codenhub/file-scanner";
-
 import { addBuilt, type Built, keepName } from "./built.ts";
-import { type Candidates, NO_CANDIDATES, type Shown, shownByKeep } from "./claims.ts";
 import { findClasses, findTokenClasses } from "./classes.ts";
+import { type Candidates, NO_CANDIDATES, type Shown } from "./core/claims.ts";
+import { shownByKeep } from "./core/keep.ts";
 import { camelCaseOf, type ModuleReads } from "./modules.ts";
 import { type LanguageTable, type Reading, readBuiltIn } from "./readers.ts";
 import type { DroppedSelector } from "./report.ts";
@@ -116,6 +115,8 @@ export function markOf({ role, name }: SelectorName): string {
 export interface FileShown {
   /** The file, as the scan named it. */
   readonly file: string;
+  /** The text the scan read, or nothing when it reused what the file showed, and the file gets no line. */
+  readonly text: string | undefined;
   readonly shown: Shown;
   /** Whether it shows the queried class, which no source claims, so the scan did not look for it. */
   readonly showsUnclaimed: boolean;
@@ -438,11 +439,11 @@ class Where {
   }
 
   // `file:line`, the file relative to the working directory, and the line where it first shows `name`.
-  #at({ file, shown }: FileShown, name: SelectorName): string {
+  #at({ file, text, shown }: FileShown, name: SelectorName): string {
     const key = `${file}\n${name.role} ${name.name}`;
 
     if (!this.#lines.has(key)) {
-      this.#lines.set(key, firstLineShowing(file, this.#evidence.cwd, name, shown.classes, this.#evidence.languages));
+      this.#lines.set(key, firstLineShowing(file, text, name, shown.classes, this.#evidence.languages));
     }
 
     const line = this.#lines.get(key);
@@ -503,17 +504,16 @@ function alwaysThere({ role, name }: SelectorName): string | undefined {
   return role === "attribute" && SET_BY_BROWSER.has(name) ? "is set by the browser" : undefined;
 }
 
-/* The first line of `file` by which it shows `name`: the shortest run of its
+/* The first line of `file`, whose text the scan read, by which it shows `name`: the shortest run of its
    first lines that, read alone, shows it. A reader never fails on cut text, and
    cut at a line end, no word is split. */
 function firstLineShowing(
   file: string,
-  cwd: string,
+  text: string | undefined,
   name: SelectorName,
   classes: ReadonlySet<string>,
   languages: LanguageTable,
 ): number | undefined {
-  const [text] = readFiles([file], { cwd });
   // A reader of the project's may fail on cut text, so a file it reads gets no line.
   const shows = (cut: string) => {
     const reading = readBuiltIn(languages, file, cut);

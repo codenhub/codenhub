@@ -3,8 +3,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { checkConfig } from "./claims.ts";
 import { slashed } from "./core/paths.ts";
+import { checkConfig } from "./core/validate.ts";
 import { realPathOf } from "./host.ts";
 import { type CheckedConfig, type Config, listedStylesheets } from "./source.ts";
 

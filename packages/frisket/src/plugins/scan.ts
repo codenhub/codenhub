@@ -15,12 +15,19 @@ import {
 } from "@codenhub/file-scanner";
 
 import { addBuilt, type Built } from "../built.ts";
-import { type Candidates, type Claims, type ModuleUses, NO_CANDIDATES, type Shown, type Usage } from "../claims.ts";
-import { composedNames, expandCompose, hasCompose } from "../compose.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "../content.ts";
+import {
+  type Candidates,
+  type Claims,
+  type ModuleUses,
+  NO_CANDIDATES,
+  type Shown,
+  type Usage,
+} from "../core/claims.ts";
+import { composedNames, expandCompose, hasCompose } from "../core/compose.ts";
 import { GLOB_CHARACTERS, STYLESHEET } from "../core/files.ts";
 import { slashed } from "../core/paths.ts";
-import { readAhead } from "../core/reads.ts";
+import { type ReadOf, readEach, Reads } from "../core/reads.ts";
 import { addReads } from "../modules.ts";
 import { cssFile as css, type Source, unmatchedMessage } from "../source.ts";
 import { stampOfAsync } from "../stamp.ts";
@@ -76,8 +83,8 @@ export class ProjectScan {
   readonly #content: ContentEntries;
   #named: Set<string> = new Set();
   #byFile = new Map<string, Candidates>();
-  // Each file's stamp when it was read, for a scan that reuses what a file showed.
-  #stamps = new Map<string, string>();
+  // What each file showed at the last scan, with its stamp then, for a scan that reuses it.
+  readonly #reads = new Reads();
   // The files whose read depends on the sources: a copy of one, and a stylesheet that composes.
   #dependent = new Set<string>();
   #tokens = new Map<string, number>();
@@ -103,29 +110,25 @@ export class ProjectScan {
      sources come to claim, but for a file whose read depends on them, which
      is read again. */
   async scanAll({ isStartup }: { isStartup: boolean }): Promise<boolean> {
-    // Taken before the walk, and every map replaced rather than changed, so a scan running alongside reuses only what one scan recorded.
+    // Taken before the walk, and what each file showed replaced rather than changed, so a scan running alongside reuses only what one scan recorded.
     const startedAt = Date.now();
-    const before = { named: this.#named, byFile: this.#byFile, stamps: this.#stamps, dependent: this.#dependent };
     const named = this.#findNamed(isStartup);
     const byFile = new Map<string, Candidates>();
-    const stamps = new Map<string, string>();
     const dependent = new Set<string>();
-    // What the scan before found in a file unchanged since, or its text.
-    const readOrReuse = async ([file, isNamed]: readonly [string, boolean]) => {
-      // Taken before reading, so a write while it is read changes the stamp the next scan compares.
-      const stamp = await stampOfAsync(file, startedAt);
-      const reused =
-        stamp !== undefined &&
-        before.stamps.get(file) === stamp &&
-        !before.dependent.has(file) &&
-        before.named.has(file) === isNamed
-          ? before.byFile.get(file)
-          : undefined;
+    const stamped: [file: string, stamp: string | undefined, candidates: Candidates][] = [];
+    /* A file is read for its mentions alone unless `content` names it, so
+       its stamp says which way it was read: one read the other way is read again. */
+    const how: ReadOf<readonly [string, boolean]> = {
+      file: ([file]) => file,
+      stamp: async ([file, isNamed]) => {
+        const stamp = await stampOfAsync(file, startedAt);
 
-      return reused === undefined ? { stamp, text: await this.#readText(file, isNamed) } : { stamp, reused };
+        return stamp === undefined ? undefined : `${isNamed ? "named" : "walked"} ${stamp}`;
+      },
+      text: ([file, isNamed]) => this.#readText(file, isNamed),
     };
 
-    for await (const [[file, isNamed], { stamp, reused, text }] of readAhead(this.#toRead(named), readOrReuse)) {
+    for await (const [[file, isNamed], { stamp, reused, text }] of readEach(this.#toRead(named), this.#reads, how)) {
       // oxlint-disable-next-line no-await-in-loop -- one file at a time, in order, as the scan reads them
       const read =
         reused === undefined ? await this.#show(file, isNamed, text) : { candidates: reused, isDependent: false };
@@ -134,9 +137,8 @@ export class ProjectScan {
       if (read.isDependent) {
         dependent.add(file);
       }
-      if (stamp !== undefined) {
-        stamps.set(file, stamp);
-      }
+      // A file whose read depends on the sources is read again by every scan.
+      stamped.push([file, read.isDependent ? undefined : stamp, read.candidates]);
     }
 
     const names = countAll([...byFile.values()].map((candidates) => candidates.names));
@@ -144,7 +146,7 @@ export class ProjectScan {
 
     this.#named = named;
     this.#byFile = byFile;
-    this.#stamps = stamps;
+    this.#reads.replace(stamped);
     this.#dependent = dependent;
     this.#tokens = countAll([...byFile.values()].map((candidates) => candidates.tokens));
     this.#names = names;
@@ -375,7 +377,7 @@ export class ProjectScan {
     const isNameChanged = recount(this.#names, before.names, after.names);
 
     // A file changed here is read again by a scan that reuses the others.
-    this.#stamps.delete(file);
+    this.#reads.forget(file);
     if (read === undefined) {
       this.#byFile.delete(file);
     } else {
