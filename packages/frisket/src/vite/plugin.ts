@@ -92,7 +92,8 @@ export interface ViteOptions {
 export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   // A configuration passed in is checked now, so a mistake fails where the plugin is called; its paths are read from Vite's root once it is known.
   if (config !== undefined) {
-    readOptions(LABEL, config, undefined);
+    // A preset without a delivery is written with the first stylesheet, which there must be.
+    withFirstStylesheet(readOptions(LABEL, config, undefined).sources, LABEL);
   }
 
   const isGuarding = guardOption(options);
@@ -104,8 +105,6 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
     new Engine({ sources: listed, keep, kinds: dropUnreferenced, languages, host: NODE_HOST });
   let engine = engineOf(sources);
 
-  // A preset without a delivery is written with the first stylesheet, which there must be.
-  withFirstStylesheet(sources, LABEL);
   // The walk that listed the project's stylesheets, until the scan reads it.
   let walked: Walked | undefined;
   let modules: OwnModule[] = [];
@@ -119,6 +118,7 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
       config ?? (await configFile(root)),
       root,
     ));
+    withFirstStylesheet(sources, LABEL);
     isUnsourced = sources.length === 0;
     engine = engineOf(sources);
     modules = sources.flatMap((source) =>
