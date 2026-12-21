@@ -161,7 +161,7 @@ pnpm typecheck frisket
 pnpm build frisket
 ```
 
-`@codenhub/styles` and `@codenhub/icons` export sources and declare `frisket` an optional peer, so for a change to the source interface or its helpers, run `pnpm verify frisket styles icons`.
+`@codenhub/styles` and `@codenhub/icons` export presets and declare `frisket` an optional peer, so for a change to the preset contract or its helpers, run `pnpm verify frisket styles icons`.
 
 ## Testing
 

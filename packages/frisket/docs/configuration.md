@@ -105,7 +105,7 @@ Each key holds only its own kind, and the message for a mix-up names the right k
 - A package's preset in `stylesheets` fails, naming `presets`.
 - `sources`, the one list of 0.7, fails too, saying how it was split. [Upgrading from 0.7](upgrading.md) shows the change.
 
-A source written for `frisket` 0.7, an object with `isClass` and `css` methods, is still read in `presets` until 1.0, so a package that has not moved to a preset keeps working. `@codenhub/styles` and `@codenhub/icons` give such a source today. [A source from frisket 0.7](writing-a-preset.md#a-source-from-frisket-07) describes it.
+A source written for `frisket` 0.7, an object with `isClass` and `css` methods, is still read in `presets` until 1.0, so a package that has not moved to a preset keeps working. [A source from frisket 0.7](writing-a-preset.md#a-source-from-frisket-07) describes it.
 
 `presets` holds what the packages export, never a name `frisket` looks up. No preset is found from a stylesheet's `@import`, since finding one would run a package's code at build time from a CSS file.
 

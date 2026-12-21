@@ -87,7 +87,6 @@ La documentación de este paquete está en inglés.
 - Las clases, los elementos, los ids y los atributos se encuentran leyendo cada archivo según su lenguaje, nunca ejecutándolo. Un nombre de clase armado en tiempo de ejecución, como `"btn-" + kind`, nunca se encuentra; escribe el nombre completo en algún lugar que contengan los archivos del proyecto, o nómbralo en `keep`. El build avisa cuando un código así hizo perder reglas a una hoja de estilos, y da la entrada de `keep`.
 - Una hoja de estilos de `stylesheets` se recorta, nunca se amplía: no escribe ninguna variante que la hoja de estilos no compile ya, y juzga una regla anidada con el selector de su padre, como la lee el navegador.
 - `frisket` no encuentra presets por su cuenta. Instalar un paquete no hace nada hasta que la configuración enumera su preset en `presets`.
-- `@codenhub/styles` 0.17.0 y `@codenhub/icons` 0.9.0 solo aceptan `frisket` 0.7, así que npm se niega a instalarlos junto a 0.8. Quédate en 0.7 con ellos hasta que una versión de cada uno acepte 0.8.
 
 ## Licencia
 

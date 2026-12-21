@@ -41,7 +41,7 @@ export default {
 
 A path or `css(file)` in `presets` fails, naming `stylesheets`, and a package's preset in `stylesheets` fails, naming `presets`. The CSS is written presets first, then the stylesheets, whichever key comes first in the config. [`stylesheets` and `presets`](configuration.md#stylesheets-and-presets) has the rest.
 
-A package that exports a 0.7 source, an object with `isClass` and `css`, still works in `presets` until 1.0. `@codenhub/styles` 0.17.0 and `@codenhub/icons` 0.9.0 export such a source, but their peer range ends at `frisket` 0.7, so npm refuses to install them beside 0.8 with `ERESOLVE`. Stay on 0.7 with them until a release of each accepts 0.8.
+A package that exports a 0.7 source, an object with `isClass` and `css`, still works in `presets` until 1.0. `@codenhub/styles` 0.17.0 and `@codenhub/icons` 0.9.0 export 0.8 presets and need `frisket` 0.8: their peer range is `^0.8.0`, so upgrade them with `frisket`, as npm refuses an older release of either beside 0.8 with `ERESOLVE`.
 
 ## The project is read on every route
 

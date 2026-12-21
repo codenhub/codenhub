@@ -83,7 +83,6 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - Classes, elements, ids, and attributes are found by reading each file by its language, never by running it. A class name built at runtime, such as `"btn-" + kind`, is never found; write the whole name somewhere the project's files hold it, or name it in `keep`. The build warns when such code lost a stylesheet's rules, and gives the `keep` entry.
 - A stylesheet in `stylesheets` is trimmed, never extended: it writes no variant the stylesheet does not already compile, and judges a nested rule with its parent's selector, as the browser reads it.
 - `frisket` finds no presets on its own. Installing a package does nothing until the configuration lists its preset in `presets`.
-- `@codenhub/styles` 0.17.0 and `@codenhub/icons` 0.9.0 accept `frisket` 0.7 only, so npm refuses to install them beside 0.8. Stay on 0.7 with them until a release of each accepts 0.8.
 
 ## License
 
