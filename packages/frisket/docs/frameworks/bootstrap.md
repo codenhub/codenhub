@@ -76,7 +76,7 @@ The dropdown, navbar dropdown, modal, collapse, tooltip, popover, offcanvas, toa
 
 Two names the scripts add are left out, because no rule of `bootstrap.css` 5.3.9 uses them: `.modal-open`, which the modal script still sets on `<body>` but no rule styles, and `.hide`, which the toast script still sets for old stylesheets. `.dropdown-menu-end` is left out too: `bootstrap.css` styles it, but the script only reads it from your markup, where `frisket` already finds it.
 
-On that page, the list kept about 11 KB more: `bootstrap.css` is 280,620 bytes, and the trimmed copy, not minified, 25,319 bytes without the list and 36,011 bytes with it.
+The list keeps about 9 KB more. On the page of frisket's [breakage benchmark](../comparison.md), which has each of those components, `bootstrap.css` is 280,620 bytes, and the trimmed copy, not minified, 20,030 bytes without the list and 29,238 bytes with it. Without the list, 36 selectors that match the page once a component opens are lost.
 
 ## Your own scripts
 
@@ -84,7 +84,18 @@ The list covers what Bootstrap's scripts add. A script of your own adds its own 
 
 ## Reading the bundle instead
 
-Reading the bundle looks like a shortcut, and very nearly is. `content` can name Bootstrap's own script, as `"node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"`, so that every name written in it as a string shows. On the same page, that kept every component working but two: a tooltip's arrow pointed the wrong way and a navbar dropdown lost its gap, since the script builds `bs-tooltip-auto` and `data-bs-popper` from parts at runtime. It also kept more, 39,802 bytes, since every class name a string in the bundle holds counts, for components your pages never use. The list is the smaller and the complete choice.
+Reading the bundle looks like a shortcut, and very nearly is. `content` can name Bootstrap's own script, as `"node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"`, so that every name written in it as a string shows. It misses three, which the script builds from parts at runtime: `bs-tooltip-auto` and `bs-popover-auto`, from `` `bs-${this.constructor.NAME}-auto` ``, and `data-bs-popper`, from `` `data-bs-${key}` ``. So a tooltip's arrow and a popover's arrow point the wrong way, and a dropdown in a navbar loses its gap below the toggle. `bootstrap.bundle.js`, and `bootstrap.min.js` without Popper, miss the same three.
+
+It also keeps more, since every class name a string in the script holds counts, for components your pages never use. On the benchmark's page, the trimmed `bootstrap.css`, not minified:
+
+| `content` and `keep`                                                                                        | Size         | Selectors lost |
+| ----------------------------------------------------------------------------------------------------------- | ------------ | -------------- |
+| The templates, no `keep`                                                                                    | 20,030 bytes | 36             |
+| The templates, and the list                                                                                 | 29,238 bytes | 0              |
+| The templates and `bootstrap.bundle.min.js`, no `keep`                                                      | 32,155 bytes | 6              |
+| The templates and `bootstrap.bundle.min.js`, and `.bs-tooltip-auto`, `.bs-popover-auto`, `[data-bs-popper]` | 37,732 bytes | 0              |
+
+With the three names it misses in `keep`, the script keeps 8,494 bytes more than the list, 29% more, and alone it still loses the six selectors of the arrows and the gap. The list is the smaller and the complete choice. The figures are frisket 0.8 with Bootstrap 5.3.9, measured by the benchmark against the page's open, opening, and closed states, not in a browser.
 
 ## Component libraries
 
