@@ -260,9 +260,9 @@ const ROUTES = {
       ),
     );
 
-    // No route's config bundles, which the browser refuses.
+    // No route's config bundles or maps, which the browser refuses.
     const { css, report, sizes } = await browserBuild(
-      { ...rest, bundle: undefined, stylesheets: given },
+      { ...rest, bundle: undefined, sourceMap: undefined, stylesheets: given },
       { files, output: OUTPUT },
     );
     const app = sizes.find(({ source }) => source === "src/app.css");

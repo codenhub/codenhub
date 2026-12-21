@@ -67,6 +67,7 @@ export async function configsOf(options: CommandOptions, io: CliIo): Promise<Con
   const flagged = (config: CheckedConfig): CheckedConfig => ({
     ...config,
     ...(options.isBundling && { bundle: true }),
+    ...(options.isMapping && { sourceMap: true }),
     ...(!options.isScanning && { scan: false }),
   });
 

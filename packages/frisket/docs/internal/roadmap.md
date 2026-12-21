@@ -34,7 +34,6 @@ The maintainer's decisions of 2026-12-21, after an audit of the package against 
 - **The command takes no `-c`**: `--content` is spelled out, since `-c` names the config file in Vite, ESLint, and `postcss-cli`.
 - **`build()` given `files` reads only those**, unless `scan: true`, so a script or test is not judged by the files around it.
 - **`check` exits 2 on a usage or configuration error**, and 1 only when a removed selector matches a page; **`why` and `check` take `--json`**.
-- **Source maps for the command's output**, with `sourceMap`, off by default, since a bundle, `@compose`, and presets mean a rule is no longer found by its selector in one source.
 - **One file reader** for the command and the plugins, whose reads `why` uses too, and a codebase split by responsibility: configuration checking, `keep` patterns, and the command's parts in modules of their own.
 - **Readers that stay linear** on code nested without end, held by property tests beside a round-trip test of random CSS, and the timing scripts checked in.
 

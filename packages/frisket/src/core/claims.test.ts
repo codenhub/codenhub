@@ -181,7 +181,7 @@ describe("a configuration's keys", () => {
 
   it("fails on a key no known key is close to, naming the keys there are", () => {
     expect(() => check({ minify: false })).toThrow(
-      'frisket.config.mjs: unknown key "minify"; a config holds stylesheets, presets, content, scan, keep, languages, dropUnreferenced, report, output, bundle, and pages.',
+      'frisket.config.mjs: unknown key "minify"; a config holds stylesheets, presets, content, scan, keep, languages, dropUnreferenced, report, output, bundle, sourceMap, and pages.',
     );
   });
 

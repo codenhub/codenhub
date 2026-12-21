@@ -10,23 +10,24 @@ Every route reads the same configuration: the command, `build()`, the Vite plugi
 
 ## Every key
 
-| Key                                       | Type                                  | Default | Read by                                                                 | What it does                                                                    |
-| ----------------------------------------- | ------------------------------------- | ------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [`stylesheets`](#stylesheets-and-presets) | list of paths, globs, and `css(file)` | none    | every route; `frisket/browser` takes only `css(file, { text })`         | The stylesheets to trim.                                                        |
-| [`presets`](#stylesheets-and-presets)     | list of presets                       | none    | every route                                                             | Packages' rules, which write CSS for the classes your files name.               |
-| [`content`](#content)                     | list of paths and globs               | none    | every route; `frisket/browser` refuses it                               | More files to read for classes. An entry that starts with `!` leaves files out. |
-| [`scan`](#scan)                           | `true` or `false`                     | `true`  | every route; `frisket/browser` refuses it                               | Whether to read the whole project, or only what `content` names.                |
-| [`keep`](#keep)                           | list of names and regular expressions | none    | every route                                                             | Names to treat as found though no file shows them.                              |
-| [`languages`](#languages)                 | object from file ending to language   | none    | every route                                                             | How to read the files whose name ends a certain way.                            |
-| [`dropUnreferenced`](#dropunreferenced)   | `true`, `false`, or a list of kinds   | `true`  | every route                                                             | Drops the custom properties, keyframes, and fonts nothing reads.                |
-| [`report`](#report)                       | path                                  | none    | the command and both plugins; `build()` returns the report instead      | A JSON file listing what the build removed, and why.                            |
-| [`output`](#output)                       | path                                  | none    | the command; `build()` rewrites paths for it; the plugins ignore it     | The stylesheet `frisket build` writes.                                          |
-| [`bundle`](#bundle)                       | `true` or `false`                     | `false` | the command, and `build()`, which copies no file; the plugins ignore it | Writes each file an `@import` reaches in the import's place.                    |
-| [`pages`](#pages)                         | list of paths and globs               | none    | `frisket check` only                                                    | The built HTML that `frisket check` tests.                                      |
+| Key                                       | Type                                  | Default | Read by                                                                  | What it does                                                                    |
+| ----------------------------------------- | ------------------------------------- | ------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| [`stylesheets`](#stylesheets-and-presets) | list of paths, globs, and `css(file)` | none    | every route; `frisket/browser` takes only `css(file, { text })`          | The stylesheets to trim.                                                        |
+| [`presets`](#stylesheets-and-presets)     | list of presets                       | none    | every route                                                              | Packages' rules, which write CSS for the classes your files name.               |
+| [`content`](#content)                     | list of paths and globs               | none    | every route; `frisket/browser` refuses it                                | More files to read for classes. An entry that starts with `!` leaves files out. |
+| [`scan`](#scan)                           | `true` or `false`                     | `true`  | every route; `frisket/browser` refuses it                                | Whether to read the whole project, or only what `content` names.                |
+| [`keep`](#keep)                           | list of names and regular expressions | none    | every route                                                              | Names to treat as found though no file shows them.                              |
+| [`languages`](#languages)                 | object from file ending to language   | none    | every route                                                              | How to read the files whose name ends a certain way.                            |
+| [`dropUnreferenced`](#dropunreferenced)   | `true`, `false`, or a list of kinds   | `true`  | every route                                                              | Drops the custom properties, keyframes, and fonts nothing reads.                |
+| [`report`](#report)                       | path                                  | none    | the command and both plugins; `build()` returns the report instead       | A JSON file listing what the build removed, and why.                            |
+| [`output`](#output)                       | path                                  | none    | the command; `build()` rewrites paths for it; the plugins ignore it      | The stylesheet `frisket build` writes.                                          |
+| [`bundle`](#bundle)                       | `true` or `false`                     | `false` | the command, and `build()`, which copies no file; the plugins ignore it  | Writes each file an `@import` reaches in the import's place.                    |
+| [`sourceMap`](#sourcemap)                 | `true` or `false`                     | `false` | the command, and `build()`, which returns the map; the plugins ignore it | Writes a source map beside the output, from each rule to its line.              |
+| [`pages`](#pages)                         | list of paths and globs               | none    | `frisket check` only                                                     | The built HTML that `frisket check` tests.                                      |
 
-`output`, `bundle`, `report`, and `pages` are for the command, yet they sit at the top of the config beside the keys every route reads. That is deliberate. One config file serves every route, and a plugin ignores what it has no use for, so these keys stay flat rather than nested under a `build` key.
+`output`, `bundle`, `sourceMap`, `report`, and `pages` are for the command, yet they sit at the top of the config beside the keys every route reads. That is deliberate. One config file serves every route, and a plugin ignores what it has no use for, so these keys stay flat rather than nested under a `build` key.
 
-`frisket/browser` takes the same configuration without `content`, `scan`, or `bundle: true`, since it reads no file, as [`build()` and `frisket/browser`](api.md) explains.
+`frisket/browser` takes the same configuration without `content`, `scan`, `bundle: true`, or `sourceMap: true`, since it reads no file and writes none, as [`build()` and `frisket/browser`](api.md) explains.
 
 ## The config file
 
@@ -424,6 +425,26 @@ export default {
 - **A copy never replaces a file in `assets/` that holds other bytes**, since that folder may be yours: the build fails before it writes the output, naming both. The build never deletes from `assets/` either, so the copies of an image's earlier versions pile up there. Clear them as you would clear any other build output.
 
 The plugins ignore `bundle`, as they ignore `output`: Vite and a PostCSS pipeline bundle on their own, assets included. [`build()`](api.md#build) writes no file, so with `bundle` it copies none either, and each `url()` reaches the file itself. [`frisket/browser`](api.md#frisketbrowser) refuses it, since it reads no file. Anything but `true` or `false` fails, naming the config file.
+
+## `sourceMap`
+
+`sourceMap: true` makes `frisket build` write a source map beside the output, as `<output>.map`, so your browser's developer tools open each rule at its line in the stylesheet it came from, though the trim moved it and the minify joined the lines. The output ends with the comment that names the map, `/*# sourceMappingURL=app.css.map */`. The command's `--source-map` turns it on too. It is off by default, since a map is a second file to deploy, and it holds the text of every stylesheet the output drew on.
+
+```js
+export default {
+  stylesheets: ["src/app.css"],
+  output: "static/app.css",
+  sourceMap: true,
+};
+```
+
+- **Each rule, at-rule, and declaration maps to its file and line**, through every step between: the trim, a listed stylesheet written where another imports it, a file [`bundle`](#bundle) writes in an import's place, and the minify, whose map Lightning CSS chains to the build's.
+- **A rule [`@compose`](composing.md) wrote maps to the rule that asked for it**, as on [Vite](vite.md#source-maps-in-development) and [PostCSS](postcss.md).
+- **A preset's rules map to nothing**, since no file wrote them: the developer tools show them in the output itself.
+- **The map names each stylesheet from its own folder**, such as `../src/app.css` for `static/app.css.map`, and holds each one's text, so it works wherever the output is served from.
+- **`--watch` writes it again with each build**, and never reads it for classes. Like the output, a `.map` file there that this command did not write is never replaced: [When it refuses to overwrite](command.md#when-it-refuses-to-overwrite) has the message.
+
+The plugins ignore `sourceMap`, since Vite and PostCSS write their own maps. [`build()`](api.md#build) writes no file, and returns the map as `map`. [`frisket/browser`](api.md#frisketbrowser) refuses it. Anything but `true` or `false` fails, naming the config file.
 
 ## `pages`
 

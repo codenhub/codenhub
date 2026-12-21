@@ -19,13 +19,16 @@ describe("minify", () => {
   it("returns the CSS as given, with the notice, when lightningcss is not installed", async () => {
     const css = ".a{color:red}\n";
 
-    expect(await minify(css, () => Promise.reject(missing("lightningcss")))).toEqual({ css, notice: NOT_MINIFIED });
+    expect(await minify(css, undefined, () => Promise.reject(missing("lightningcss")))).toEqual({
+      css,
+      notice: NOT_MINIFIED,
+    });
   });
 
   it("fails when lightningcss is installed but cannot load", async () => {
     const load = () => Promise.reject(missing("lightningcss-linux-x64-gnu"));
 
-    await expect(minify(".a{}", load)).rejects.toThrow(
+    await expect(minify(".a{}", undefined, load)).rejects.toThrow(
       /^cannot load lightningcss: Cannot find package 'lightningcss-linux-x64-gnu'/,
     );
   });

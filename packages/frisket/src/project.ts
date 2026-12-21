@@ -295,7 +295,8 @@ function* contentOf(
     const walked = walkedContent({
       cwd,
       exclude: entries.exclude,
-      written: [output, walk.report],
+      // The source map beside the output names every class the output keeps, in its sources' text.
+      written: [output, output === undefined ? undefined : `${output}.map`, walk.report],
       isMentioning: walk.isMentioning,
       startedAt,
     });

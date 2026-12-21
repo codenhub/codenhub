@@ -3,6 +3,7 @@ import path from "node:path";
 import { buildCss } from "./command/build.ts";
 import { resolvedOutput } from "./command/configs.ts";
 import { checkFiles, checkOutput } from "./core/build.ts";
+import type { SourceMap } from "./core/sourcemap.ts";
 import { checkConfig, checkContent, checkOptions } from "./core/validate.ts";
 import { walkOf } from "./project.ts";
 import { type Report } from "./report.ts";
@@ -74,6 +75,13 @@ export interface BuildResult {
    * or a missing `lightningcss`. Empty when there is nothing to say.
    */
   readonly notices: readonly string[];
+  /**
+   * With `sourceMap: true` in the configuration, the source map of `css`, as `frisket build` writes
+   * it beside the output, its sources named from the output's folder, or from `cwd` without an
+   * output. `css` then ends with the comment that names it, `<output>.map`, when there is an output.
+   * Nothing otherwise.
+   */
+  readonly map: SourceMap | undefined;
 }
 
 /**
@@ -121,7 +129,7 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
     );
   }
 
-  const { css, report, notices } = await buildCss(checked, {
+  const { css, report, notices, map } = await buildCss(checked, {
     entries,
     files: files.map((file) => ({ file: path.resolve(cwd, file.path), text: file.text })),
     cwd,
@@ -134,5 +142,5 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
     nodeVersion: process.versions.node,
   });
 
-  return { css, report: report!, notices };
+  return { css, report: report!, notices, map };
 }

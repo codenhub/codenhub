@@ -6,16 +6,29 @@
 import type { RemovedSelector } from "../check.ts";
 import { languagesOf } from "../readers.ts";
 import type { Kept } from "../savings.ts";
+import type { Mapping } from "../syntax/index.ts";
 import { format, parse } from "../tree.ts";
 import { kindsOf, mentionsIn } from "../unreferenced.ts";
 import { type Candidates, type Claims, HEAD, NO_CANDIDATES, type Shown, type Usage } from "./claims.ts";
 import { Engine, type Host } from "./engine.ts";
 import { shownByKeep } from "./keep.ts";
 import { slashed } from "./paths.ts";
-import { type Bundled, bundle, place } from "./place.ts";
+import { type Bundled, bundle, placed } from "./place.ts";
 import { type ReadOf, readEach, type Reads } from "./reads.ts";
 import { rebase } from "./rebase.ts";
 import type { Report } from "./report.ts";
+import {
+  followNodes,
+  lineOrigins,
+  mapOf,
+  nodeOrigins,
+  type Origin,
+  placedOrigins,
+  type RawMap,
+  shifted,
+  type SourceMap,
+  withoutSource,
+} from "./sourcemap.ts";
 import { type CheckedConfig, loadStylesheets, type Source, stylesheetOf } from "./stylesheet.ts";
 
 /**
@@ -63,8 +76,17 @@ export interface ScanOptions {
 /** Told what each file a scan read showed, before any source is asked about a word, with its text, or nothing for a file whose stamp let the scan reuse what it showed. */
 export type OnFile = (file: string, candidates: Candidates, text: string | undefined) => void;
 
-/** Minifies the stylesheet, or returns it with the notice to report. */
-export type Minify = (css: string) => Promise<{ css: string; notice: string | undefined }>;
+/**
+ * Minifies the stylesheet, or returns it with the notice to report. Given the map of `css`, it
+ * returns the map of what it wrote, chained through it, or nothing when it returns `css` as given.
+ */
+export type Minify = (
+  css: string,
+  map?: RawMap,
+) => Promise<{ css: string; notice: string | undefined; map?: RawMap | undefined }>;
+
+/** The name `minify` gives the CSS it is handed, which a map it writes names beside the files. */
+export const MINIFIED_NAME = "frisket.css";
 
 /**
  * Copies each file the bundle's `css` names, given the stylesheet files it was built from, and returns
@@ -97,6 +119,8 @@ export async function buildCss(
     isMeasuring?: boolean;
   },
 ): Promise<{
+  /** The source map of `css`, with `sourceMap`, its sources named from the output's folder, or `cwd` without one. */
+  map: SourceMap | undefined;
   css: string;
   report: Report | undefined;
   notices: readonly string[];
@@ -106,6 +130,7 @@ export async function buildCss(
   bundled: readonly string[];
 }> {
   const { output, host } = options;
+  const isMapping = config.sourceMap === true;
   const notices: string[] = [];
   const engine = await scanProject(config, options, undefined, (notice) => notices.push(notice));
 
@@ -122,7 +147,11 @@ export async function buildCss(
       const from = fromOf(source);
 
       // A plain stylesheet's relative paths, rewritten to reach the same files from the output.
-      return { source, ...(from !== undefined && output !== undefined && { rebase: { from, to: output } }) };
+      return {
+        source,
+        ...(from !== undefined && output !== undefined && { rebase: { from, to: output } }),
+        ...(isMapping && { isMapped: true }),
+      };
     }),
     {
       isNoting: options.isReporting || options.removed !== undefined,
@@ -151,7 +180,7 @@ export async function buildCss(
           ...bundled,
         ]
       : [];
-  const body = place(
+  const { css: body, spans } = placed(
     config.sources,
     outputs.map(({ css }) => css),
     trimmed,
@@ -162,8 +191,35 @@ export async function buildCss(
     config.bundle === true && options.copyAssets !== undefined
       ? await options.copyAssets(body, stylesheets)
       : { css: body, files: [], notices: [] };
-  const layOut = async (css: string): Promise<{ css: string; notice: string | undefined }> =>
-    options.minify === undefined ? { css: format(parse(css)), notice: undefined } : options.minify(css);
+  // Each node of the stylesheet as copied, with where it came from.
+  const nodes = isMapping
+    ? followNodes(copied.css, body, nodeOrigins(body, placedOrigins(spans, originsOf(config, outputs, bundled))))
+    : [];
+  const layOut = async (css: string): Promise<{ css: string; notice: string | undefined; map?: RawMap }> => {
+    if (options.minify !== undefined) {
+      const given = isMapping ? mapOf(css, nodes) : undefined;
+      const done = await options.minify(css, given);
+
+      return { ...done, map: done.map === undefined ? given : withoutSource(done.map, MINIFIED_NAME) };
+    }
+
+    const formatted = format(parse(css));
+
+    return {
+      css: formatted,
+      notice: undefined,
+      map: isMapping
+        ? mapOf(
+            formatted,
+            followNodes(
+              formatted,
+              css,
+              nodes.map(({ origin }) => origin),
+            ),
+          )
+        : undefined,
+    };
+  };
   const minified = await layOut(copied.css);
 
   if (minified.notice !== undefined) {
@@ -182,12 +238,70 @@ export async function buildCss(
     }
   }
 
+  const map =
+    minified.map === undefined ? undefined : finished(shifted(minified.map, 1), output ?? options.cwd, output, host);
+
   return {
-    css: `${HEAD}\n${minified.css}`,
+    css: `${HEAD}\n${minified.css}${output === undefined || map === undefined ? "" : `${minified.css.endsWith("\n") ? "" : "\n"}/*# sourceMappingURL=${encodeURIComponent(`${host.paths.basename(output)}.map`)} */`}`,
+    map,
     report: options.isReporting ? report : undefined,
     notices,
     kept,
     bundled: [...bundled.map(({ file }) => file), ...copied.files],
+  };
+}
+
+/* Where each offset of each stylesheet `place` copies from comes from: a plain
+   stylesheet's, through the map its trim printed; a file the bundle writes
+   whole, on the same line; a preset's, from no file. */
+function originsOf(
+  config: CheckedConfig,
+  outputs: readonly { readonly mapping: Mapping | undefined }[],
+  bundled: readonly Bundled[],
+): (unit: number) => ((offset: number) => Origin | undefined) | undefined {
+  const sources = config.sources.length;
+  const each = new Map<number, ((offset: number) => Origin | undefined) | undefined>();
+
+  return (unit) => {
+    if (unit < 0) {
+      return undefined;
+    }
+    if (!each.has(unit)) {
+      if (unit < sources) {
+        const sheet = stylesheetOf(config.sources[unit]!);
+        const { mapping } = outputs[unit]!;
+
+        each.set(
+          unit,
+          sheet === undefined || mapping === undefined
+            ? undefined
+            : (offset) => ({ file: sheet.file, text: mapping.text, ...mapping.original(offset) }),
+        );
+      } else {
+        const { file, css, written } = bundled[unit - sources]!;
+
+        each.set(unit, lineOrigins(file, css, written));
+      }
+    }
+
+    return each.get(unit);
+  };
+}
+
+/* The map as written beside `output`: its sources named from `base`'s folder, or
+   from `base` itself when there is no output, as a browser resolves them from the map. */
+function finished(map: RawMap, base: string, output: string | undefined, host: Host): SourceMap {
+  const { paths } = host;
+  const folder = output === undefined ? base : paths.dirname(output);
+
+  return {
+    version: 3,
+    ...(output !== undefined && { file: paths.basename(output) }),
+    sources: map.sources.map((file) => slashed(paths.relative(folder, file), paths.sep)),
+    sourcesContent: map.sourcesContent,
+    names: [],
+    mappings: map.mappings,
+    x_frisket: true,
   };
 }
 

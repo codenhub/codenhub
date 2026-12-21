@@ -60,6 +60,8 @@ Options:
                          ${CONFIG_FILES.join(", ")}
                          in the current directory.
   --no-minify            Write readable CSS instead of minified CSS.
+  --source-map           Also write a source map beside the output, as
+                         <output>.map, as sourceMap: true in the config does.
   --json                 For why and check, write the answer as one JSON
                          document on stdout, and nothing else there.
   --watch                Build again each time a file it read changes, until
@@ -91,6 +93,8 @@ export interface CommandOptions {
   isScanning: boolean;
   /** `--json`, for `why` and `check`: the answer as one JSON document on stdout. */
   isJson: boolean;
+  /** `--source-map`, which turns on each config's `sourceMap`. */
+  isMapping: boolean;
 }
 
 export function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "version" {
@@ -123,6 +127,9 @@ export function parseCommandLine(argv: readonly string[]): CommandOptions | "hel
     throw new Error(
       `--json is for ${BIN} why and ${BIN} check; build prints only the files it wrote, and --report writes what it removed as JSON.`,
     );
+  }
+  if (query !== undefined && values["source-map"] === true) {
+    throw new Error(`--source-map is for ${BIN} build; why writes nothing.`);
   }
   if (query !== undefined && values.watch === true) {
     throw new Error(`--watch works only with build; run "${BIN} why" again after a change.`);
@@ -163,7 +170,7 @@ export function parseCommandLine(argv: readonly string[]): CommandOptions | "hel
   shownByKeep(keep, "--keep", false);
 
   if (command === "check") {
-    const buildOnly = ["output", "report", "watch", "no-minify"].find((name) => count(name) > 0);
+    const buildOnly = ["output", "report", "watch", "no-minify", "source-map"].find((name) => count(name) > 0);
 
     if (buildOnly !== undefined) {
       throw new Error(`--${buildOnly} is for ${BIN} build; check writes nothing.`);
@@ -188,6 +195,7 @@ export function parseCommandLine(argv: readonly string[]): CommandOptions | "hel
       isBundling: values.bundle === true,
       isScanning: values["no-scan"] !== true,
       isJson: values.json === true,
+      isMapping: false,
     };
   }
   if (count("pages") > 0) {
@@ -226,6 +234,7 @@ export function parseCommandLine(argv: readonly string[]): CommandOptions | "hel
     isBundling: values.bundle === true,
     isScanning: values["no-scan"] !== true,
     isJson: values.json === true,
+    isMapping: values["source-map"] === true,
   };
 }
 
@@ -244,6 +253,7 @@ const OPTIONS = {
   bundle: { type: "boolean" },
   "no-scan": { type: "boolean" },
   "no-minify": { type: "boolean" },
+  "source-map": { type: "boolean" },
   watch: { type: "boolean" },
   json: { type: "boolean" },
   help: { type: "boolean" },

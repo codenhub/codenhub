@@ -204,6 +204,47 @@ export async function assertReplaceable(
   }
 }
 
+/* The source map beside the output is replaced whole too, so one another tool
+   wrote there, such as Sass's, is refused rather than lost. A map this command
+   wrote says so in its `x_frisket` key; an empty file holds nothing to lose. */
+export async function assertMapReplaceable(map: string, given: string): Promise<void> {
+  let text: string;
+
+  try {
+    const stats = await fs.stat(map);
+
+    if (!stats.isFile()) {
+      throw new NotAFileError(`${given} is ${kindOf(stats)}, not a file; move it to write the source map.`);
+    }
+    text = await fs.readFile(map, "utf8");
+  } catch (error) {
+    if ((error as { code?: string }).code === "ENOENT") {
+      return;
+    }
+    if (error instanceof NotAFileError) {
+      throw error;
+    }
+
+    throw new Error(
+      `cannot read ${given} to check it is a source map this command wrote: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+  if (text.trim() === "" || isOwnMap(text)) {
+    return;
+  }
+
+  throw new Error(`${given} holds something this command did not write; move it or name another --output.`);
+}
+
+function isOwnMap(text: string): boolean {
+  try {
+    return (JSON.parse(text) as { x_frisket?: unknown } | null)?.x_frisket === true;
+  } catch {
+    return false;
+  }
+}
+
 class NotAFileError extends Error {}
 
 export function notAFile(given: string, kind: string): string {

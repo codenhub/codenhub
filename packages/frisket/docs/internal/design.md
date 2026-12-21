@@ -364,6 +364,15 @@ The command minifies with Lightning CSS, an optional peer loaded from the projec
 - Rejected: minifying silently when installed, where two machines write different bytes with no reason given.
 - Rejected: minifying only when asked, an option named `minify` that is on by default.
 
+### Source maps
+
+With `sourceMap: true` or `--source-map`, the command writes `<output>.map` beside the output and ends the output with a `sourceMappingURL` comment naming it; `build()` returns the map as `map`. It is off by default: a map is a second file to deploy, and its `sourcesContent` carries every stylesheet's text. Each rule, at-rule, and declaration maps to its file and line through every step: the trim prints each stylesheet with a mapping to its file, `place` records where each piece it copies came from, a file the bundle writes whole maps line for line, and the steps that rewrite the CSS after, the assets' paths and the layout, are followed node by node, since each keeps the nodes in order. Lightning CSS chains its map through the build's. A rule `@compose` wrote maps to the rule that asked for it, as on the plugins; a preset's rules map to nothing, since no file wrote them. The map names each source from its own folder and holds its text, so it resolves wherever the output is served. The map is replaced only when it is one this command wrote, marked by its `x_frisket` key, or empty, as the output is.
+
+- Rejected: a virtual source for each preset, such as `frisket:preset/styles`, which a browser shows as a file that cannot be opened, and which the output already shows.
+- Rejected: marking each rule's origin with a comment and reading the marks back after the minify, which a minifier is free to drop or move.
+- Rejected: a map on by default, which deploys every stylesheet's source text with the site.
+- Rejected: a map inline in the output, which every visitor downloads with the stylesheet.
+
 ### Watching
 
 `frisket build --watch` rebuilds when a file it read changes, and unless `scan` is off only for a file the walk reads: a `content` file, a `css(file)` stylesheet, a file the bundle read or copied, or a new file a glob matches. It watches each `content` entry's start folder and each stylesheet's folder recursively, and with `bundle` the folder of each file the last build read or copied, `node_modules` included, and waits for changes to settle. A failed build prints its error and keeps the last stylesheet; only a failure before the first build exits. Without `bundle` a stylesheet's `@import`s are rewritten, never read, so not watched. The config is loaded once, and a change to it asks for a restart; a change to a module it imports goes unseen, since Node.js does not say which a config imported. Its own output and report never trigger it. `Ctrl+C` exits 0.
@@ -377,7 +386,7 @@ A rebuild reads again only the files whose size, change times, or inode changed 
 
 ### `build()`
 
-The command's build without the command line or the write, for a script or another tool's plugin. It takes `content`, `cwd`, `output`, `minify`, and `files` (`{ path, text }` read by their path's language), and returns `{ css, report, notices }`. It takes the configuration's `output` when not given, resolves every relative path against `cwd`, and throws for an `output` ending in a separator. Given `files`, it reads them and `content` alone, unless the configuration sets `scan: true`, since the maintainer's decision of 2026-12-21; with each stylesheet as `css(file, { text })` and no `content`, it then reads nothing from disk.
+The command's build without the command line or the write, for a script or another tool's plugin. It takes `content`, `cwd`, `output`, `minify`, and `files` (`{ path, text }` read by their path's language), and returns `{ css, report, notices, map }`, `map` only with `sourceMap`. It takes the configuration's `output` when not given, resolves every relative path against `cwd`, and throws for an `output` ending in a separator. Given `files`, it reads them and `content` alone, unless the configuration sets `scan: true`, since the maintainer's decision of 2026-12-21; with each stylesheet as `css(file, { text })` and no `content`, it then reads nothing from disk.
 
 - Rejected: walking `cwd` beside `files`, as before, which reads a whole project a tool holding its pages in memory never asked for, and keeps classes of files it did not pass.
 

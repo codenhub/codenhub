@@ -2,17 +2,28 @@
 export const NOT_MINIFIED =
   "the stylesheet is not minified, since lightningcss is not installed; add it to the project's dev dependencies to minify it.";
 
-type Transform = (options: { filename: string; code: Uint8Array; minify: boolean }) => { code: Uint8Array };
+import { MINIFIED_NAME, type Minify } from "./core/build.ts";
+import type { RawMap } from "./core/sourcemap.ts";
+
+type Transform = (options: {
+  filename: string;
+  code: Uint8Array;
+  minify: boolean;
+  sourceMap?: boolean;
+  inputSourceMap?: string;
+}) => { code: Uint8Array; map?: Uint8Array | null | void };
 
 /**
  * Minifies `css` with the project's `lightningcss`, an optional peer. Without it, returns `css` as
  * given, with the notice a build reports. Fails on CSS that Lightning CSS cannot parse, rather than
- * writing a stylesheet it recovered from by dropping rules.
+ * writing a stylesheet it recovered from by dropping rules. Given the map of `css`, it returns the
+ * map of what it wrote, chained through it, which names `css` itself as `frisket.css`.
  */
 export async function minify(
   css: string,
+  map?: RawMap,
   load: () => Promise<{ transform: Transform }> = () => import("lightningcss"),
-): Promise<{ css: string; notice: string | undefined }> {
+): ReturnType<Minify> {
   let transform: Transform;
 
   try {
@@ -25,9 +36,37 @@ export async function minify(
   }
 
   try {
-    const { code } = transform({ filename: "frisket.css", code: new TextEncoder().encode(css), minify: true });
+    const result = transform({
+      filename: MINIFIED_NAME,
+      code: new TextEncoder().encode(css),
+      minify: true,
+      ...(map !== undefined && {
+        sourceMap: true,
+        inputSourceMap: JSON.stringify({ version: 3, names: [], ...map }),
+      }),
+    });
+    const decoder = new TextDecoder();
+    const written =
+      map === undefined || result.map === undefined || result.map === null
+        ? undefined
+        : (JSON.parse(decoder.decode(result.map)) as {
+            sources: string[];
+            sourcesContent?: (string | null)[];
+            mappings: string;
+          });
 
-    return { css: new TextDecoder().decode(code), notice: undefined };
+    return {
+      css: decoder.decode(result.code),
+      notice: undefined,
+      map:
+        written === undefined
+          ? undefined
+          : {
+              sources: written.sources,
+              sourcesContent: written.sources.map((_, index) => written.sourcesContent?.[index] ?? ""),
+              mappings: written.mappings,
+            },
+    };
   } catch (error) {
     throw new Error(`lightningcss cannot minify the stylesheet: ${messageOf(error)}`, { cause: error });
   }

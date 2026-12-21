@@ -34,6 +34,7 @@ const CONFIG_KEYS: Readonly<Record<keyof Config, true>> = {
   report: true,
   output: true,
   bundle: true,
+  sourceMap: true,
   pages: true,
 };
 
@@ -195,6 +196,7 @@ export function checkConfig(
     dropUnreferenced,
     report,
     bundle,
+    sourceMap,
     scan,
   } = config as {
     stylesheets?: unknown;
@@ -207,6 +209,7 @@ export function checkConfig(
     dropUnreferenced?: unknown;
     report?: unknown;
     bundle?: unknown;
+    sourceMap?: unknown;
     scan?: unknown;
   };
 
@@ -280,6 +283,11 @@ export function checkConfig(
   if (bundle !== undefined && typeof bundle !== "boolean") {
     throw new Error(
       `${label}: bundle is not true or false; write bundle: true to write each stylesheet an @import reaches in its place.`,
+    );
+  }
+  if (sourceMap !== undefined && typeof sourceMap !== "boolean") {
+    throw new Error(
+      `${label}: sourceMap is not true or false; write sourceMap: true to write a source map beside the output.`,
     );
   }
   if (scan !== undefined && typeof scan !== "boolean") {

@@ -16,9 +16,9 @@ group: "Reference"
 export declare function build(config: Config, options?: BuildOptions): Promise<BuildResult>;
 ```
 
-Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and returns it rather than writing it, with what it removed: the head comment `/*! frisket */`, then each preset's CSS, then each stylesheet's, in the configuration's order, a listed stylesheet or preset another imports written where that import was. It writes no file, the report included. It reads the files under `options.cwd` as the command does, then `content` and `files` beside them, or, with `scan: false`, those two alone, and fails when neither is given. It fails as the command does, on a `content` entry that matches no file or a file it cannot read.
+Builds the stylesheet `frisket build` writes, from a configuration and the files it names, and returns it rather than writing it, with what it removed: the head comment `/*! frisket */`, then each preset's CSS, then each stylesheet's, in the configuration's order, a listed stylesheet or preset another imports written where that import was. It writes no file, the report included. It reads the files under `options.cwd` as the command does, then `content` beside them. Given `options.files`, it reads those and `content` alone, unless the configuration sets `scan: true`. With `scan: false`, it reads `content` and `files` alone, and fails when neither is given. It fails as the command does, on a `content` entry that matches no file or a file it cannot read.
 
-It reads the configuration as the command run from `options.cwd` does: each path in `stylesheets` and `content` from there, and, without `options.output`, the configuration's `output`, so a script can write the stylesheet it returns there.
+It reads the configuration as the command does a config file in `options.cwd`: each relative path from there, `css(file)` included, and, without `options.output`, the configuration's `output`, so a script can write the stylesheet it returns there.
 
 An option it does not take fails before any file is read, naming the option it likely meant, as `build(): unknown option "minfy"; did you mean "minify"?`.
 
@@ -101,7 +101,7 @@ What `build()` takes besides the configuration.
 readonly content?: readonly string[];
 ```
 
-Files to read for classes, as paths or globs, added to the configuration's `content`, besides the files under `cwd`, which are read unless the configuration sets `scan: false`.
+Files to read for classes, as paths or globs, added to the configuration's `content`, besides the files under `cwd`, which are read unless `files` is given or the configuration sets `scan: false`.
 
 #### BuildOptions › cwd
 
@@ -109,7 +109,7 @@ Files to read for classes, as paths or globs, added to the configuration's `cont
 readonly cwd?: string;
 ```
 
-The folder whose files are read, unless the configuration sets `scan: false`, and that `content`, `files`, and `output` are relative to, with the configuration's `content`, `output`, and each path in its `stylesheets`. A `css(file)` source still reads its file from the working directory. Defaults to the working directory.
+The folder whose files are read, unless `files` is given or the configuration sets `scan: false`, and that `content`, `files`, and `output` are relative to, with every relative path of the configuration: its `content`, `output`, each path in its `stylesheets`, and each `css(file)`. Defaults to the working directory.
 
 #### BuildOptions › files
 
@@ -117,7 +117,7 @@ The folder whose files are read, unless the configuration sets `scan: false`, an
 readonly files?: readonly BuildFile[];
 ```
 
-Files held in memory, read for classes beside `content` and the files under `cwd`. Each `path`, relative to `cwd`, picks how its `text` is read, as a file's extension does; a file on disk at the same path is read from here instead. With `scan: false`, these and `content` are all it reads, and one of the two is required.
+Files held in memory, read for classes beside `content`. Each `path`, relative to `cwd`, picks how its `text` is read, as a file's extension does; a file on disk at the same path is read from here instead. Given these, they and `content` are all it reads, unless the configuration sets `scan: true`, which reads the files under `cwd` too.
 
 #### BuildOptions › minify
 
@@ -142,6 +142,7 @@ export interface BuildResult {
     readonly css: string;
     readonly report: Report;
     readonly notices: readonly string[];
+    readonly map: SourceMap | undefined;
 }
 ```
 
@@ -154,6 +155,14 @@ readonly css: string;
 ```
 
 The stylesheet `frisket build` would write.
+
+#### BuildResult › map
+
+```ts
+readonly map: SourceMap | undefined;
+```
+
+With `sourceMap: true` in the configuration, the source map of `css`, as `frisket build` writes it beside the output, its sources named from the output's folder, or from `cwd` without an output. `css` then ends with the comment that names it, `<output>.map`, when there is an output. Nothing otherwise.
 
 #### BuildResult › notices
 
@@ -246,6 +255,7 @@ export interface Config {
     readonly report?: string;
     readonly output?: string;
     readonly bundle?: boolean;
+    readonly sourceMap?: boolean;
     readonly pages?: readonly string[];
 }
 ```
@@ -331,6 +341,14 @@ readonly scan?: boolean;
 ```
 
 Whether to read the project's own files for classes: every file under the folder the command or `build()` runs from, or under Vite's root, but what `.gitignore` leaves out, `node_modules`, and binary files. `false` reads only the files `content` names, which must then name some. `frisket/browser` refuses it, since it reads only the files it is given. Defaults to `true`.
+
+#### Config › sourceMap
+
+```ts
+readonly sourceMap?: boolean;
+```
+
+Whether `frisket build` writes a source map beside the output, as `<output>.map`, which the output names in a `sourceMappingURL` comment, and `build()` returns it as `map`. Each rule maps to its line in the stylesheet it came from, through the trim, a bundle, `@compose`, and the minify; a preset's rules, which no file wrote, map to nothing. `--source-map` turns it on too. The plugins ignore it, since Vite and PostCSS write their own maps. Defaults to `false`.
 
 #### Config › stylesheets
 
@@ -714,6 +732,72 @@ readonly unreferenced: readonly Dropped[];
 ```
 
 The custom properties, keyframes, and fonts `dropUnreferenced` removed.
+
+### SourceMap
+
+```ts
+export interface SourceMap {
+    readonly version: 3;
+    readonly file?: string;
+    readonly sources: readonly string[];
+    readonly sourcesContent: readonly string[];
+    readonly names: readonly string[];
+    readonly mappings: string;
+    readonly x_frisket: true;
+}
+```
+
+A Source Map v3, as the command writes it beside the output and `build()` returns it.
+
+#### SourceMap › file
+
+```ts
+readonly file?: string;
+```
+
+The output's file name, when there is an output.
+
+#### SourceMap › mappings
+
+```ts
+readonly mappings: string;
+```
+
+#### SourceMap › names
+
+```ts
+readonly names: readonly string[];
+```
+
+#### SourceMap › sources
+
+```ts
+readonly sources: readonly string[];
+```
+
+Each file a rule came from, relative to the map's folder, with `/` between folders.
+
+#### SourceMap › sourcesContent
+
+```ts
+readonly sourcesContent: readonly string[];
+```
+
+Each source's text, as the build read it.
+
+#### SourceMap › version
+
+```ts
+readonly version: 3;
+```
+
+#### SourceMap › x\_frisket
+
+```ts
+readonly x_frisket: true;
+```
+
+Marks a map this command wrote, which it may replace.
 
 ### StaticRule
 

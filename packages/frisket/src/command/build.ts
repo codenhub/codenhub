@@ -6,10 +6,11 @@ import { type RemovedSelector } from "../check.ts";
 import { buildCss as buildFrom, type CopyAssets } from "../core/build.ts";
 import { slashed } from "../core/paths.ts";
 import type { Reads } from "../core/reads.ts";
+import type { SourceMap } from "../core/sourcemap.ts";
 import { NODE_HOST } from "../host.ts";
 import { minify } from "../minify.ts";
 import { assertNodeVersion } from "../node.ts";
-import { writeOutput, assertReplaceable, notAFile } from "../output.ts";
+import { writeOutput, assertReplaceable, assertMapReplaceable, notAFile } from "../output.ts";
 import { type ScanOptions, walkOf, fromDisk } from "../project.ts";
 import { assertReportReplaceable, type Report, writeReport } from "../report.ts";
 import { type Kept, keptLine } from "../savings.ts";
@@ -107,6 +108,9 @@ async function buildFile(
     throw new Error(`the report and the output are both ${given}; name another file for the report.`);
   }
   await assertReplaceable(entries, given, io.cwd, output);
+  if (config.sourceMap === true) {
+    await assertMapReplaceable(`${output}.map`, `${given}.map`);
+  }
   if (reportFile !== undefined) {
     await reportOrFail(reportGiven!, () => assertReportReplaceable(reportFile));
   }
@@ -130,6 +134,10 @@ async function buildFile(
   });
   const { report, kept, notices, bundled } = built;
 
+  // The map first, so the stylesheet never names a map that is not there yet.
+  if (built.map !== undefined) {
+    await writeOutput(JSON.stringify(built.map), `${output}.map`, `${given}.map`);
+  }
   await writeOutput(built.css, output, given);
   if (reportFile === undefined || report === undefined) {
     return { output, report: undefined, notices, kept, bundled };
@@ -161,6 +169,8 @@ export async function buildCss(
   },
 ): Promise<{
   css: string;
+  /** The source map of `css`, with `sourceMap`. */
+  map: SourceMap | undefined;
   report: Report | undefined;
   notices: readonly string[];
   /** How much of each plain stylesheet the trim kept. */

@@ -145,6 +145,14 @@ export interface Config {
    */
   readonly bundle?: boolean;
   /**
+   * Whether `frisket build` writes a source map beside the output, as `<output>.map`, which the
+   * output names in a `sourceMappingURL` comment, and `build()` returns it as `map`. Each rule maps
+   * to its line in the stylesheet it came from, through the trim, a bundle, `@compose`, and the
+   * minify; a preset's rules, which no file wrote, map to nothing. `--source-map` turns it on too.
+   * The plugins ignore it, since Vite and PostCSS write their own maps. Defaults to `false`.
+   */
+  readonly sourceMap?: boolean;
+  /**
    * The built pages `frisket check` reads for this config, as paths or globs relative to the folder
    * it runs in, in the place of `--pages`, which then reads for each config that names none. In a
    * list of configs, each config's pages are the ones that load its stylesheet. Everything else ignores it.
