@@ -1394,7 +1394,7 @@ describe("frisket/vite: content", () => {
     await writeFiles(BUTTON_PAGE);
 
     await expect(build([kit()], {}, [shared("")])).rejects.toThrow(
-      `frisket/vite: content "${shared("")}" is a folder in ${project}, not a file; name the files in it, as in "${shared("")}/**/*".`,
+      `frisket/vite: content "${shared("")}" is a folder in ${project.replaceAll("\\", "/")}, not a file; name the files in it, as in "${shared("")}/**/*".`,
     );
   });
 

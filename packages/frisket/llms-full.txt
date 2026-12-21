@@ -1461,7 +1461,7 @@ A folder, a pipe, a socket, or a device at the output path is refused as well, a
 
 ## Errors
 
-Every failure prints one line to standard error, starting with `frisket:`, writes nothing, and exits with `1`. Each message says what to do, and here is each one with its cause. A message, a notice, an output line, and the report name a file with `/` between its folders, on Windows too, such as `src/app.css`.
+Every failure prints one line to standard error, starting with `frisket:`, writes nothing, and exits with `1`. Each message says what to do, and here is each one with its cause. A message, a notice, an output line, and the report name a file or folder with `/` between its folders, on Windows too, such as `src/app.css`.
 
 **The command line**
 
@@ -1935,7 +1935,7 @@ You never import from it, commit it, or clean it by hand; most days you can forg
 
 ## Errors
 
-Every error starts with `frisket/vite:`, so you can tell which plugin stopped the build. Vite prints it and stops the build or the server's start. An error, a warning, and the report name a file with `/` between its folders, on Windows too, such as `src/app.css`.
+Every error starts with `frisket/vite:`, so you can tell which plugin stopped the build. Vite prints it and stops the build or the server's start. An error, a warning, and the report name a file or folder with `/` between its folders, on Windows too, such as `src/app.css`.
 
 - `frisket/vite: this plugin needs Node.js 24 or newer; this is Node.js 18.20.4.` — thrown when your Vite config calls `frisket()`. Upgrade Node.js.
 - `frisket/vite: guard must be true or false, as in frisket(config, { guard: false }); it is "false".` and `frisket/vite: the second argument must be an object, as in frisket(config, { guard: false }).`
@@ -2138,7 +2138,7 @@ If a `css(file)` stylesheet ends with [an unclosed block](docs/troubleshooting.m
 
 The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](docs/vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, a key the configuration does not hold, such as `frisket/postcss: the configuration: unknown key "keeps"; did you mean "keep"?`, an entry in `presets` that is not a preset, a preset with no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.
 
-The rest stop the processing of the stylesheet. Each names a file with `/` between its folders, on Windows too, such as `src/app.css`:
+The rest stop the processing of the stylesheet. Each names a file or folder with `/` between its folders, on Windows too, such as `src/app.css`:
 
 - with no `config`, no config file in the working directory, such as `frisket/postcss: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the stylesheets, or pass frisket({ stylesheets: [...] }).`;
 - with no `config`, a config file that fails a check above, named by the file, such as `frisket/postcss: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?`;
@@ -4931,4 +4931,4 @@ A 0.7 config needs changes before it builds. [Upgrading from 0.7](docs/upgrading
 - **Under PostCSS before 8.4.31, a source map put each rule's end one character late.**
 - **The guard printed a selector a script added as it came**, control codes included. Each part of its line is cut at 300 characters, with those characters escaped. [Catching what a script adds](docs/vite.md#catching-what-a-script-adds)
 - **The command could fail with `EACCES` on a `node_modules` folder its content never reaches.**
-- **Messages.** An empty `content` entry fails with `content holds an empty entry; remove it or name a path or glob.`, and on Windows every message and the report's `source` name a file with `/` between its folders, such as `src/app.css`.
+- **Messages.** An empty `content` entry fails with `content holds an empty entry; remove it or name a path or glob.`, and on Windows every message and the report's `source` name a file or folder with `/` between its folders, such as `src/app.css`.

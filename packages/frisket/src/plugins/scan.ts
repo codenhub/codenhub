@@ -22,7 +22,7 @@ import { GLOB_CHARACTERS, STYLESHEET } from "../core/files.ts";
 import { slashed } from "../core/paths.ts";
 import { readAhead } from "../core/reads.ts";
 import { addReads } from "../modules.ts";
-import { cssFile as css, type Source } from "../source.ts";
+import { cssFile as css, type Source, unmatchedMessage } from "../source.ts";
 import { stampOfAsync } from "../stamp.ts";
 import type { Inside } from "../tree.ts";
 import { cannotRead, pluginError } from "./errors.ts";
@@ -593,7 +593,7 @@ function findEntry(
       label,
       error.reason === undefined
         ? `content "${entry}" matches no file in ${slashed(viteRoot, path.sep)}; check the path, which is read from ${rootName}.`
-        : `content ${error.message}`,
+        : `content ${unmatchedMessage(error)}`,
     );
   }
 }

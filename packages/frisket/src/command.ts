@@ -58,6 +58,7 @@ import {
   listedStylesheets,
   type Source,
   stylesheetOf,
+  unmatchedMessage,
 } from "./source.ts";
 import { stampOf } from "./stamp.ts";
 import { eachSelector, parse } from "./tree.ts";
@@ -1123,7 +1124,7 @@ function findPages(entries: readonly string[], cwd: string, name: string): Set<s
         pages.add(file);
       }
     } catch (error) {
-      throw error instanceof UnmatchedEntryError ? new Error(`${name} ${error.message}`) : error;
+      throw error instanceof UnmatchedEntryError ? new Error(`${name} ${unmatchedMessage(error)}`) : error;
     }
   }
 
@@ -1755,7 +1756,7 @@ function namedFiles({ include, exclude }: ContentEntries, { cwd, output, given }
         skipNodeModules: true,
       });
     } catch (error) {
-      throw error instanceof UnmatchedEntryError ? new Error(`--content ${error.message}`) : error;
+      throw error instanceof UnmatchedEntryError ? new Error(`--content ${unmatchedMessage(error)}`) : error;
     }
 
     const content = output === undefined ? matched : matched.filter((file) => !isOutput(file, output));

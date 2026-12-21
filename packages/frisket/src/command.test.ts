@@ -2322,7 +2322,7 @@ describe("build()", () => {
       expect(css).toBe("/*! frisket */\n.btn{color:blue}.btn{color:red}");
       expect(bracketed).toBe("/*! frisket */\n.btn{color:green}");
       await expect(buildCss({ stylesheets: ["styles/*.scss"] }, { cwd: project, files })).rejects.toThrow(
-        'stylesheets "styles/*.scss" matches no file',
+        `stylesheets "styles/*.scss" matches no file in ${slashed(project)};`,
       );
       await writeFile(path.join(project, "styles", "b.scss"), "$tone: red;\n.btn { color: $tone; }\n");
       await expect(buildCss({ stylesheets: ["styles/*.scss"] }, { cwd: project, files })).rejects.toThrow(
@@ -4648,8 +4648,14 @@ export default {
     10_000,
   );
 
-  it("rejects a --content entry that matches no file, naming it", async () => {
-    expect(await failureOf("build", "-c", "app/view/**/*.html", "-o", "app.css")).toMatch(/app\/view\/\*\*\/\*\.html/);
+  it("rejects a --content entry that matches no file, naming it and the folder it was read from with /", async () => {
+    expect(await failureOf("build", "-c", "app/view/**/*.html", "-o", "app.css")).toBe(
+      `frisket: --content "app/view/**/*.html" matches no file in ${slashed(project)}; check the path, or run from the project root.`,
+    );
+    stderr = [];
+    expect(await failureOf("build", "-c", "app/views", "-o", "app.css")).toBe(
+      `frisket: --content "app/views" is a folder in ${slashed(project)}, not a file; name the files in it, as in "app/views/**/*".`,
+    );
   });
 
   it("rejects a --content entry that matches only the --output", async () => {
@@ -4970,8 +4976,8 @@ describe("a list of configs", () => {
     await writeFile(path.join(project, "dist", "site", "index.html"), '<h1 class="hero"></h1>');
 
     expect(await build("check", "--config", name)).toBe(1);
-    expect(stderr[0]).toMatch(
-      /^frisket: --config lost-pages\.mjs, config 2: pages "nowhere\/\*\.html" matches no file/,
+    expect(stderr[0]).toBe(
+      `frisket: --config lost-pages.mjs, config 2: pages "nowhere/*.html" matches no file in ${slashed(project)}; check the path, or run from the project root.`,
     );
   });
 
