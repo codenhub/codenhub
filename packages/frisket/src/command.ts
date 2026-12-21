@@ -32,7 +32,7 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   } catch (error) {
     io.stderr(`${BIN}: ${error instanceof Error ? error.message : String(error)}`);
 
-    return 1;
+    return 2;
   }
 }
 

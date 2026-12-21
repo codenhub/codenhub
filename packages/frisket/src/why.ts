@@ -188,41 +188,152 @@ export interface Evidence {
   readonly sources: readonly SourceOutcome[];
 }
 
-/** The lines `frisket why` prints for `query`. */
-export function explain(query: Query, evidence: Evidence): string[] {
+/** What `frisket why` found for the name it was asked about, as `--json` writes it. */
+export interface NameAnswer {
+  /** The name as a selector writes it, as `.card`, `table`, `#main`, or `[data-state]`. */
+  readonly name: string;
+  /** Up to three files that show it, each as `file:line` when the line is known. */
+  readonly foundIn: readonly string[];
+  /** How many more files show it. */
+  readonly moreFiles: number;
+  /** The `keep` entry that keeps it, as the configuration writes it. */
+  readonly keep: string | null;
+  /** For a class, each CSS module it is read from, with the files that read it. */
+  readonly readFrom: readonly { readonly source: string; readonly files: readonly string[] }[];
+  /** Why it needs no file, as for an element every page holds. */
+  readonly always: string | null;
+  /** For a class no file shows, each file that builds class names its name starts with. */
+  readonly built: readonly string[];
+  /** For a class, the sources that claim it, and what each says it does. */
+  readonly claimedBy: readonly string[];
+  readonly descriptions: readonly string[];
+}
+
+/** One selector naming what `frisket why` was asked about, and whether the build kept it. */
+export interface SelectorAnswer {
+  readonly source: string;
+  readonly selector: string;
+  readonly kept: boolean;
+  /** The `frisket keep` comment that kept it, with its file and line. */
+  readonly keptBy: string | null;
+  /** For a selector kept, why each name it needs is there, as `from app/views/index.html:3`. */
+  readonly names: readonly { readonly name: string; readonly reason: string }[];
+  /** For a selector dropped, the names no file shows; empty when it can never match. */
+  readonly missing: readonly string[];
+}
+
+/** What `frisket why` answers for `query`, from which its lines are written. */
+export interface WhyAnswer {
+  /** For a name, where the project shows it; `null` for a whole selector. */
+  readonly name: NameAnswer | null;
+  readonly selectors: readonly SelectorAnswer[];
+  /** When no selector names the query, what is said instead. */
+  readonly unmatched: string | null;
+}
+
+/** What `frisket why` answers for `query`. */
+export function answer(query: Query, evidence: Evidence): WhyAnswer {
   const where = new Where(evidence);
-  const lines = query.kind === "name" ? where.describe(query.name) : [];
   const isAsked = (selector: string, resolved: string): boolean =>
     query.kind === "name"
       ? namesIn(resolved, true).some(({ role, name }) => role === query.name.role && name === query.name.name)
       : normalized(selector) === normalized(query.selector);
-  let isAnyAsked = false;
+  const selectors: SelectorAnswer[] = [];
 
   for (const source of evidence.sources) {
     for (const { selector, resolved, comment } of source.kept) {
       if (isAsked(selector, resolved)) {
-        isAnyAsked = true;
-        lines.push(
-          `${source.name}: ${selector} kept`,
-          ...(comment === undefined ? where.needed(resolved, source) : [`  kept by ${comment}`]),
-        );
+        selectors.push({
+          source: source.name,
+          selector,
+          kept: true,
+          keptBy: comment ?? null,
+          names: comment === undefined ? where.needed(resolved, source) : [],
+          missing: [],
+        });
       }
     }
     for (const { selector, missing } of source.dropped) {
       if (isAsked(selector, selector)) {
-        isAnyAsked = true;
-        lines.push(
-          `${source.name}: ${selector} dropped (${missing.length === 0 ? "can never match" : `missing ${missing.join(", ")}`})`,
-        );
+        selectors.push({ source: source.name, selector, kept: false, keptBy: null, names: [], missing });
       }
     }
   }
 
-  if (!isAnyAsked) {
-    lines.push(query.kind === "name" ? noName(query.name, evidence.sources) : noMatch(query.selector));
+  return {
+    name: query.kind === "name" ? where.describe(query.name) : null,
+    selectors,
+    unmatched:
+      selectors.length > 0
+        ? null
+        : query.kind === "name"
+          ? noName(query.name, evidence.sources)
+          : noMatch(query.selector),
+  };
+}
+
+/** The lines `frisket why` prints for `query`. */
+export function explain(query: Query, evidence: Evidence): string[] {
+  return linesOf(answer(query, evidence));
+}
+
+/** The lines `frisket why` prints for what it answered. */
+export function linesOf({ name, selectors, unmatched }: WhyAnswer): string[] {
+  const lines = name === null ? [] : nameLines(name);
+
+  for (const { source, selector, kept, keptBy, names, missing } of selectors) {
+    if (kept) {
+      lines.push(
+        `${source}: ${selector} kept`,
+        ...(keptBy === null ? names.map(({ name, reason }) => `  ${name} ${reason}`) : [`  kept by ${keptBy}`]),
+      );
+    } else {
+      lines.push(
+        `${source}: ${selector} dropped (${missing.length === 0 ? "can never match" : `missing ${missing.join(", ")}`})`,
+      );
+    }
+  }
+  if (unmatched !== null) {
+    lines.push(unmatched);
   }
 
   return lines;
+}
+
+// The lines describing one name: the files that show it, the `keep` entry, and for a class, its claimants.
+function nameLines(answer: NameAnswer): string[] {
+  const { name: mark, foundIn, moreFiles, keep, readFrom, always, built, claimedBy, descriptions } = answer;
+  const lines: string[] = [];
+
+  if (foundIn.length > 0) {
+    lines.push(
+      `${mark} found in ${foundIn.join(", ")}${moreFiles > 0 ? ` and ${moreFiles} more file${moreFiles === 1 ? "" : "s"}` : ""}`,
+    );
+  }
+  if (keep !== null) {
+    lines.push(`${mark} from keep ${keep}`);
+  }
+  for (const { source, files } of readFrom) {
+    lines.push(`${mark} read from ${source} in ${listed(files)}`);
+  }
+  if (always !== null) {
+    lines.push(`${mark} ${always}`);
+  }
+  if (lines.length === 0) {
+    lines.push(`${mark} not found`, ...built);
+  }
+  if (claimedBy.length > 0) {
+    lines.push(`Claimed by ${claimedBy.join(", ")}`, ...descriptions.map((line) => `  ${line}`));
+  }
+
+  return lines;
+}
+
+// Up to three files, then how many more.
+function listed(files: readonly string[]): string {
+  const more = files.length - FILES_SHOWN;
+
+  return `${files.slice(0, FILES_SHOWN).join(", ")}${more > 0 ? ` and ${more} more file${more === 1 ? "" : "s"}` : ""}`;
 }
 
 /* For a name no stylesheet holds. A bare word reads as an element, so for one
@@ -289,8 +400,8 @@ class Where {
     this.#presentClasses = new Set(evidence.files.flatMap(({ shown }) => [...shown.classes]));
   }
 
-  // The lines describing one name: the files that show it, the `keep` entry, and for a class, its claimants.
-  describe(name: SelectorName): string[] {
+  // Where the project shows one name: the files, the `keep` entry, and for a class, its claimants.
+  describe(name: SelectorName): NameAnswer {
     const mark = markOf(name);
     const files = this.#filesShowing(name);
     const stylesheets = new Set(this.#evidence.sources.filter((source) => source.isStylesheet).map(({ name }) => name));
@@ -298,53 +409,33 @@ class Where {
       name,
       name.role !== "class" || this.#evidence.claimants(name.name).some((claimant) => stylesheets.has(claimant)),
     );
-    const lines: string[] = [];
+    const readFrom =
+      name.role === "class"
+        ? this.#evidence.sources.flatMap((source) => {
+            const importers = this.#importersReading(name.name, source);
 
-    if (files.length > 0) {
-      const listed = files.slice(0, FILES_SHOWN).map((file) => this.#at(file, name));
-      const more = files.length - FILES_SHOWN;
+            return importers.length === 0 ? [] : [{ source: source.name, files: importers }];
+          })
+        : [];
+    const always = alwaysThere(name) ?? null;
+    const isFound = files.length > 0 || entry !== undefined || readFrom.length > 0 || always !== null;
+    const claimedBy = name.role === "class" ? this.#evidence.claimants(name.name) : [];
 
-      lines.push(
-        `${mark} found in ${listed.join(", ")}${more > 0 ? ` and ${more} more file${more === 1 ? "" : "s"}` : ""}`,
-      );
-    }
-    if (entry !== undefined) {
-      lines.push(`${mark} from keep ${entry}`);
-    }
-    if (name.role === "class") {
-      for (const source of this.#evidence.sources) {
-        const importers = this.#importersReading(name.name, source);
-
-        if (importers !== undefined) {
-          lines.push(`${mark} read from ${source.name} in ${importers}`);
-        }
-      }
-    }
-
-    const always = alwaysThere(name);
-
-    if (always !== undefined) {
-      lines.push(`${mark} ${always}`);
-    }
-    if (lines.length === 0) {
-      lines.push(`${mark} not found`, ...this.#builtLines(name));
-    }
-    if (name.role === "class") {
-      const claimants = this.#evidence.claimants(name.name);
-
-      if (claimants.length > 0) {
-        lines.push(
-          `Claimed by ${claimants.join(", ")}`,
-          ...(this.#evidence.descriptions?.(name.name) ?? []).map((line) => `  ${line}`),
-        );
-      }
-    }
-
-    return lines;
+    return {
+      name: mark,
+      foundIn: files.slice(0, FILES_SHOWN).map((file) => this.#at(file, name)),
+      moreFiles: Math.max(0, files.length - FILES_SHOWN),
+      keep: entry ?? null,
+      readFrom,
+      always,
+      built: isFound ? [] : this.#builtLines(name),
+      claimedBy,
+      descriptions: claimedBy.length > 0 ? (this.#evidence.descriptions?.(name.name) ?? []) : [],
+    };
   }
 
   // For a selector kept, where each name it needed came from, or that its source kept the class itself.
-  needed(resolved: string, outcome: SourceOutcome): string[] {
+  needed(resolved: string, outcome: SourceOutcome): { name: string; reason: string }[] {
     const { name: source, isStylesheet } = outcome;
     const present: ClassSet = { has: (name) => this.#isClassPresent(name, isStylesheet) };
     const lacking = new Set(missingFrom(resolved, present, this.#evidence.found));
@@ -356,11 +447,11 @@ class Where {
       const mark = markOf(name);
       const importers = name.role === "class" ? this.#importersReading(name.name, outcome) : undefined;
 
-      if (importers !== undefined) {
-        return [`  ${mark} read in ${importers}`];
+      if (importers !== undefined && importers.length > 0) {
+        return [{ name: mark, reason: `read in ${listed(importers)}` }];
       }
       if (lacking.has(mark)) {
-        return [`  ${mark} kept by ${source}`];
+        return [{ name: mark, reason: `kept by ${source}` }];
       }
 
       const files = this.#filesShowing(name);
@@ -373,13 +464,13 @@ class Where {
       const reason = from ?? alwaysThere(name);
 
       // A name of an `:is()` branch that did not match, which the rule did not need.
-      return reason === undefined ? [] : [`  ${mark} ${reason}`];
+      return reason === undefined ? [] : [{ name: mark, reason }];
     });
   }
 
   /* The files that import `source`, a CSS module, and read `name`, by its
-     own name, in camelCase, or by using the whole object, as a list to print. */
-  #importersReading(name: string, { importers = [] }: SourceOutcome): string | undefined {
+     own name, in camelCase, or by using the whole object. */
+  #importersReading(name: string, { importers = [] }: SourceOutcome): string[] {
     const files = importers
       .filter(({ reads }) => reads === "all" || reads.has(name) || reads.has(camelCaseOf(name)))
       .map(({ file, reads }) => {
@@ -387,11 +478,8 @@ class Where {
 
         return reads === "all" ? `${shownAs} (the whole object)` : shownAs;
       });
-    const more = files.length - FILES_SHOWN;
 
-    return files.length === 0
-      ? undefined
-      : `${files.slice(0, FILES_SHOWN).join(", ")}${more > 0 ? ` and ${more} more file${more === 1 ? "" : "s"}` : ""}`;
+    return files;
   }
 
   #isClassPresent(name: string, isPatternKept: boolean): boolean {

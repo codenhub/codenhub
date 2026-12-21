@@ -2,16 +2,32 @@ import path from "node:path";
 
 import { findFiles, readFiles, UnmatchedEntryError } from "@codenhub/file-scanner";
 
-import { loadPeers, type Match, matchPages, type RemovedSelector } from "../check.ts";
+import { loadPeers, matchPages, type RemovedSelector } from "../check.ts";
 import { type Content } from "../core/build.ts";
 import { slashed } from "../core/paths.ts";
 import { assertNodeVersion } from "../node.ts";
 import { walkOf } from "../project.ts";
-import { type CheckedConfig, unmatchedMessage } from "../source.ts";
+import { unmatchedMessage } from "../source.ts";
 import { type CommandOptions, MISSING_PAGES } from "./args.ts";
 import { buildCss } from "./build.ts";
 import { type Entry, optionsFor, within, configsOf, entriesOf } from "./configs.ts";
 import { type CliIo } from "./io.ts";
+
+/** What `check` found for one config, as `--json` writes it. */
+export interface CheckAnswer {
+  /** The config's name when the file exports a list, else `null`. */
+  readonly config: string | null;
+  /** The line the command ends with, as `Checked 2 pages: 1 removed selector matches an element.` */
+  readonly summary: string;
+  readonly pages: number;
+  /** Each removed selector that matches a page, or that cannot be checked, with the reason. */
+  readonly matches: readonly (RemovedSelector & {
+    readonly pages: readonly string[];
+    readonly reason: string | null;
+  })[];
+  /** The `keep` entries that bring back every selector matched. */
+  readonly keep: readonly string[];
+}
 
 /* Runs the trim in memory, then tests each selector it removed against the
    built pages, one page at a time, for each config in turn. Exits with 1 when
@@ -34,33 +50,36 @@ export async function checkAndTell(options: CommandOptions, io: CliIo): Promise<
   );
   const pages = await Promise.all(pagesOf);
   const peers = await loadPeers();
-  let code = 0;
+  const answers: CheckAnswer[] = [];
 
   for (const [index, entry] of entries.entries()) {
     // oxlint-disable-next-line no-await-in-loop -- one config at a time, so its lines stay together
-    const lines = await within(entry, () =>
-      checkEntry(optionsFor(options, entry), entry.config, pages[index]!, peers, io, read),
+    const answer = await within(entry, () =>
+      checkEntry(optionsFor(options, entry), entry, pages[index]!, peers, io, read),
     );
 
-    if (lines.hasMatch) {
-      code = 1;
-    }
-    for (const line of labelled(entry, lines.lines)) {
-      io.stdout(line);
+    answers.push(answer);
+    if (!options.isJson) {
+      for (const line of labelled(entry, linesOf(answer))) {
+        io.stdout(line);
+      }
     }
   }
+  if (options.isJson) {
+    io.stdout(JSON.stringify({ frisket: "check", configs: answers }));
+  }
 
-  return code;
+  return answers.some(({ matches }) => matches.length > 0) ? 1 : 0;
 }
 
 async function checkEntry(
   options: CommandOptions,
-  config: CheckedConfig,
+  { config, label }: Entry,
   pages: ReadonlySet<string>,
   peers: Awaited<ReturnType<typeof loadPeers>>,
   io: CliIo,
   read: readonly Content[] | undefined,
-): Promise<{ lines: string[]; hasMatch: boolean }> {
+): Promise<CheckAnswer> {
   const removed: RemovedSelector[] = [];
 
   await buildCss(config, {
@@ -88,16 +107,28 @@ async function checkEntry(
     })(),
     peers,
   );
-  const keep = [...new Set(matches.flatMap((match) => match.missing))];
-
   return {
-    lines: [
-      ...matches.map(describeMatch),
-      `Checked ${count(pageCount, "page")}: ${count(matches.length, "removed selector")} ${matches.length === 1 ? "matches" : "match"} an element.`,
-      ...(keep.length === 0 ? [] : [`To keep every selector above, add to keep: ${JSON.stringify(keep)}`]),
-    ],
-    hasMatch: matches.length > 0,
+    config: label ?? null,
+    summary: `Checked ${count(pageCount, "page")}: ${count(matches.length, "removed selector")} ${matches.length === 1 ? "matches" : "match"} an element.`,
+    pages: pageCount,
+    matches: matches.map(({ source, selector, missing, pages: matched, reason }) => ({
+      source,
+      selector,
+      missing,
+      pages: matched,
+      reason: reason ?? null,
+    })),
+    keep: [...new Set(matches.flatMap((match) => match.missing))],
   };
+}
+
+// The lines `check` prints for one config.
+function linesOf({ summary, matches, keep }: CheckAnswer): string[] {
+  return [
+    ...matches.map(describeMatch),
+    summary,
+    ...(keep.length === 0 ? [] : [`To keep every selector above, add to keep: ${JSON.stringify(keep)}`]),
+  ];
 }
 
 /* Each selector once per source: a stylesheet that repeats a rule, as in each
@@ -122,11 +153,11 @@ export function labelled(entry: Entry, lines: readonly string[]): string[] {
   return entry.label === undefined ? [...lines] : [`${entry.label}:`, ...lines.map((line) => `  ${line}`)];
 }
 
-function describeMatch(match: Match & { reason?: string }): string {
+function describeMatch(match: CheckAnswer["matches"][number]): string {
   const where = `${match.selector} (${match.source})`;
   const keep = match.missing.length === 0 ? "" : ` Add to keep: ${JSON.stringify(match.missing)}`;
 
-  if (match.reason !== undefined) {
+  if (match.reason !== null) {
     return `${where} cannot be checked, so it counts as a match: ${match.reason}.${keep}`;
   }
 

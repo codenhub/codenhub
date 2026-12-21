@@ -211,7 +211,7 @@ describe("build", () => {
 
     process.chdir(project);
     try {
-      expect(await build("build", path.join("styles", "missing.css"), "-o", "app.css")).toBe(1);
+      expect(await build("build", path.join("styles", "missing.css"), "-o", "app.css")).toBe(2);
     } finally {
       process.chdir(cwd);
     }
@@ -802,7 +802,7 @@ export default { presets: [fixture("kit", [], "components", { compose, variants 
 
     expect(
       await build("build", "--config", "compose.config.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
-    ).toBe(1);
+    ).toBe(2);
     expect(stderr).toEqual([expect.stringMatching(/^frisket: .*app\.src\.css:2: /)]);
   });
 
@@ -817,7 +817,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
 
     expect(
       await build("build", "--config", "broken.config.mjs", "--content", "app/views/**/*.html", "-o", "app.css"),
-    ).toBe(1);
+    ).toBe(2);
     expect(stderr).toEqual([`frisket: ${slashed(path.join(project, "app.src.css"))}:2: no source composes "nope"`]);
   });
 
@@ -927,7 +927,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
       `import { fixture } from "./fixtures.mjs";\nexport default { presets: [fixture("styles", ["btn"], "components")], output: ${value} };\n`,
     );
 
-    expect(await build("build", "--config", name, "--content", "app/views/**/*.html")).toBe(1);
+    expect(await build("build", "--config", name, "--content", "app/views/**/*.html")).toBe(2);
     expect(stderr[0]).toBe(
       `frisket: --config ${name}: output is not a file to write; name a stylesheet, as in output: "static/app.css".`,
     );
@@ -1105,7 +1105,7 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "app.src.
     await mkdir(path.join(project, "node_modules", "dep"), { recursive: true });
     await writeFile(path.join(project, "node_modules", "dep", "demo.htm"), '<div class="data-table"></div>\n');
 
-    expect(await build("build", "--content", "**/*.html", "--content", "**/*.htm", "-o", "skipped.css")).toBe(1);
+    expect(await build("build", "--content", "**/*.html", "--content", "**/*.htm", "-o", "skipped.css")).toBe(2);
     expect(stderr.join("\n")).toContain('"**/*.htm" matches no file');
 
     expect(
@@ -1554,13 +1554,102 @@ describe("why", () => {
   });
 
   it("refuses --watch", async () => {
-    expect(await build("why", ".btn", "--content", "app/views/*.html", "--watch")).toBe(1);
+    expect(await build("why", ".btn", "--content", "app/views/*.html", "--watch")).toBe(2);
     expect(stderr).toEqual(['frisket: --watch works only with build; run "frisket why" again after a change.']);
   });
 
   it.each([[], [" "], [".btn["]])("rejects a bad query %j", async (...args) => {
-    expect(await build("why", ...args)).toBe(1);
+    expect(await build("why", ...args)).toBe(2);
     expect(stderr[0]).toMatch(/^frisket: .*query/);
+  });
+
+  describe("--json", () => {
+    it("writes what it answers for a name as one JSON document, and nothing else on stdout", async () => {
+      await writeFile(path.join(project, "vendor.css"), ".btn{color:red}.btn .gone{color:blue}");
+      await writeFile(path.join(project, "page.html"), '<p class="btn">');
+
+      expect(await build("why", ".btn", "vendor.css", "--content", "page.html", "--json")).toBe(0);
+      expect(stdout).toHaveLength(1);
+      expect(JSON.parse(stdout[0]!)).toEqual({
+        frisket: "why",
+        query: ".btn",
+        configs: [
+          {
+            config: null,
+            name: {
+              name: ".btn",
+              foundIn: ["page.html:1"],
+              moreFiles: 0,
+              keep: null,
+              readFrom: [],
+              always: null,
+              built: [],
+              claimedBy: ["styles", "vendor.css"],
+              descriptions: [],
+            },
+            selectors: [
+              {
+                source: "styles",
+                selector: ".btn",
+                kept: true,
+                keptBy: null,
+                names: [{ name: ".btn", reason: "from page.html:1" }],
+                missing: [],
+              },
+              {
+                source: "vendor.css",
+                selector: ".btn",
+                kept: true,
+                keptBy: null,
+                names: [{ name: ".btn", reason: "from page.html:1" }],
+                missing: [],
+              },
+              {
+                source: "vendor.css",
+                selector: ".btn .gone",
+                kept: false,
+                keptBy: null,
+                names: [],
+                missing: [".gone"],
+              },
+            ],
+            unmatched: null,
+          },
+        ],
+      });
+      expect(stderr).toEqual([]);
+    });
+
+    it("writes null for the name of a whole selector, and what it says when none matches", async () => {
+      await writeFile(path.join(project, "vendor.css"), ".btn{color:red}");
+
+      expect(await build("why", ".nav .item", "vendor.css", "--content", "app/views/*.html", "--json")).toBe(0);
+      expect(JSON.parse(stdout[0]!)).toEqual({
+        frisket: "why",
+        query: ".nav .item",
+        configs: [{ config: null, name: null, selectors: [], unmatched: "No selector matches .nav .item." }],
+      });
+    });
+
+    it("names each config of a list", async () => {
+      await writeFile(path.join(project, "a.css"), ".btn{color:red}");
+      await writeFile(
+        path.join(project, "list.config.mjs"),
+        'export default [{ scan: false, content: ["app/views/*.html"], stylesheets: ["./a.css"], output: "a.out.css" }, { scan: false, content: ["app/views/*.html"], stylesheets: ["./a.css"], output: "b.out.css" }];\n',
+      );
+
+      expect(await build("why", ".nav .item", "--config", "list.config.mjs", "--json")).toBe(0);
+      expect(JSON.parse(stdout[0]!).configs.map(({ config }: { config: string }) => config)).toEqual([
+        "--config list.config.mjs, config 1",
+        "--config list.config.mjs, config 2",
+      ]);
+    });
+
+    it("writes nothing on stdout when it fails, and exits with 2", async () => {
+      expect(await build("why", ".btn", "--content", "missing/*.html", "--json")).toBe(2);
+      expect(stdout).toEqual([]);
+      expect(stderr).toEqual([expect.stringMatching(/^frisket: --content "missing\/\*\.html" matches no file/)]);
+    });
   });
 });
 
@@ -1704,14 +1793,78 @@ describe("check", () => {
     [["--watch"], "--watch"],
     [["--no-minify"], "--no-minify"],
   ])("refuses %j, which only build takes", async (option, name) => {
-    expect(await build(...args, "--pages", "dist/*.html", ...option)).toBe(1);
+    expect(await build(...args, "--pages", "dist/*.html", ...option)).toBe(2);
     expect(stderr).toEqual([`frisket: ${name} is for frisket build; check writes nothing.`]);
+  });
+
+  describe("--json", () => {
+    it("writes each match as one JSON document, and nothing else on stdout, exiting with 1", async () => {
+      await writeFile(path.join(project, "dist", "post.html"), '<p class="note"></p>');
+
+      expect(await build(...args, "--pages", "dist/*.html", "--json")).toBe(1);
+      expect(stdout).toHaveLength(1);
+      expect(JSON.parse(stdout[0]!)).toEqual({
+        frisket: "check",
+        configs: [
+          {
+            config: null,
+            summary: "Checked 2 pages: 1 removed selector matches an element.",
+            pages: 2,
+            matches: [
+              {
+                source: expect.stringMatching(/site\.css$/),
+                selector: ".note:hover",
+                missing: [".note"],
+                pages: ["dist/index.html", "dist/post.html"],
+                reason: null,
+              },
+            ],
+            keep: [".note"],
+          },
+        ],
+      });
+      expect(stderr).toEqual([]);
+    });
+
+    it("writes an empty list of matches, exiting with 0", async () => {
+      await writeFile(path.join(project, "dist", "index.html"), '<button class="btn">Save</button>');
+
+      expect(await build(...args, "--pages", "dist/*.html", "--json")).toBe(0);
+      expect(JSON.parse(stdout[0]!)).toEqual({
+        frisket: "check",
+        configs: [
+          {
+            config: null,
+            summary: "Checked 1 page: 0 removed selectors match an element.",
+            pages: 1,
+            matches: [],
+            keep: [],
+          },
+        ],
+      });
+    });
+
+    it("gives the reason a selector cannot be checked, with no pages", async () => {
+      await writeFile(path.join(project, "site.css"), ".btn{color:red}.gone:nth-child(x){color:blue}");
+
+      expect(await build(...args, "--pages", "dist/*.html", "--json")).toBe(1);
+      const [match] = JSON.parse(stdout[0]!).configs[0].matches;
+
+      expect(match).toMatchObject({ selector: ".gone:nth-child(x)", pages: [], reason: expect.any(String) });
+    });
+
+    it("refuses --json for build, which prints only where it wrote", async () => {
+      expect(await build("build", "site.css", "--content", "app/views/**/*.html", "-o", "app.css", "--json")).toBe(2);
+      expect(stderr).toEqual([
+        "frisket: --json is for frisket why and frisket check; build prints only the files it wrote, and --report writes what it removed as JSON.",
+      ]);
+    });
   });
 
   it("refuses --pages for build", async () => {
     expect(
       await build("build", "site.css", "--content", "app/views/**/*.html", "-o", "app.css", "--pages", "dist/*.html"),
-    ).toBe(1);
+    ).toBe(2);
     expect(stderr).toEqual([
       'frisket: --pages is for frisket check; run "frisket check --pages <glob>" after the build.',
     ]);
@@ -1737,7 +1890,7 @@ describe("check", () => {
       `export default { stylesheets: [${JSON.stringify(path.join(project, "site.css"))}], pages: "dist/*.html" };\n`,
     );
 
-    expect(await build("check", "--config", "check-pages.mjs")).toBe(1);
+    expect(await build("check", "--config", "check-pages.mjs")).toBe(2);
     expect(stderr).toEqual(["frisket: --config check-pages.mjs: pages is not a list of paths or globs."]);
   });
 
@@ -1747,7 +1900,7 @@ describe("check", () => {
       `export default { stylesheets: [${JSON.stringify(path.join(project, "site.css"))}], pages: [] };\n`,
     );
 
-    expect(await build("check", "--config", "check-pages.mjs", "--pages", "dist/*.html")).toBe(1);
+    expect(await build("check", "--config", "check-pages.mjs", "--pages", "dist/*.html")).toBe(2);
     expect(stderr).toEqual([
       'frisket: --config check-pages.mjs: pages is empty; name the HTML your build wrote, as in pages: ["dist/**/*.html"], or leave it out for --pages.',
     ]);
@@ -1756,7 +1909,7 @@ describe("check", () => {
   it.each([[], ["--pages", " "], ["--pages", "dist/*.html", "--pages", "missing/*.html"]])(
     "requires each --pages glob to name a file (%j)",
     async (...pages) => {
-      expect(await build(...args, ...pages)).toBe(1);
+      expect(await build(...args, ...pages)).toBe(2);
       expect(stderr[0]).toContain(pages.length > 2 ? "missing/*.html" : "--pages");
       expect(stdout).toEqual([]);
     },
@@ -1767,7 +1920,7 @@ describe("check", () => {
       throw Object.assign(new Error(`Cannot find package '${peer}'`), { code: "ERR_MODULE_NOT_FOUND" });
     });
     try {
-      expect(await build(...args, "--pages", "dist/*.html")).toBe(1);
+      expect(await build(...args, "--pages", "dist/*.html")).toBe(2);
       expect(stderr[0]).toContain("npm install -D htmlparser2 css-select");
     } finally {
       vi.doUnmock(peer);
@@ -2221,8 +2374,8 @@ describe("--watch", () => {
     expect(builds()).toBe(1);
   });
 
-  it("exits with 1 when the first build fails, without watching", async () => {
-    expect(await build("build", "--content", "missing/*.html", "-o", "app.css", "--watch")).toBe(1);
+  it("exits with 2 when the first build fails, without watching", async () => {
+    expect(await build("build", "--content", "missing/*.html", "-o", "app.css", "--watch")).toBe(2);
     expect(stdout).toEqual([]);
   });
 });
@@ -3057,7 +3210,7 @@ describe("reading the project", () => {
     await writeFile(path.join(project, "site.css"), ".btn{color:red}");
     await writeFile(path.join(project, "unscanned.config.mjs"), "export default { scan: false };\n");
 
-    expect(await build("build", "site.css", ...flag, "-o", "static/app.css")).toBe(1);
+    expect(await build("build", "site.css", ...flag, "-o", "static/app.css")).toBe(2);
     expect(stderr).toEqual([
       'frisket: scan is off, so only content is read, and nothing names a file; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
     ]);
@@ -3072,7 +3225,7 @@ describe("reading the project", () => {
       await chmod(path.join(project, "locked"), 0o000);
 
       try {
-        expect(await build("build", "site.css", "-o", "static/app.css")).toBe(1);
+        expect(await build("build", "site.css", "-o", "static/app.css")).toBe(2);
         expect(stderr).toEqual([
           'frisket: cannot read "locked" (EACCES); fix its permissions or add it to .gitignore.',
         ]);
@@ -3160,7 +3313,7 @@ describe("no stylesheets or presets", () => {
   it("fails naming the stylesheet to give and --bundle, when nothing names one and no page links one", async () => {
     await writeFile(path.join(project, "bare.config.mjs"), 'export default { output: "dist" };\n');
 
-    expect(await build("build", "--config", "bare.config.mjs", ...content)).toBe(1);
+    expect(await build("build", "--config", "bare.config.mjs", ...content)).toBe(2);
     expect(stderr).toEqual([
       "frisket: --config bare.config.mjs lists no stylesheets or presets, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.",
     ]);
@@ -3247,7 +3400,7 @@ describe("no stylesheets or presets", () => {
       await writeFile(path.join(project, "README.md"), '<link rel="stylesheet" href="src/app.css">');
       await writeFile(path.join(project, "notes.js"), 'const link = \'<link rel="stylesheet" href="src/app.css">\';');
 
-      expect(await build("build", "-o", "dist")).toBe(1);
+      expect(await build("build", "-o", "dist")).toBe(2);
       expect(stderr).toEqual([
         "frisket: no stylesheet is named, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.",
       ]);
@@ -3260,7 +3413,7 @@ describe("no stylesheets or presets", () => {
         await writeFile(path.join(project, "css", "app.css"), ".btn{padding:0}");
         await page("layout.html", '<link rel="stylesheet" href="/css/app.css">');
 
-        expect(await build("build", ...content, "-o", folder)).toBe(1);
+        expect(await build("build", ...content, "-o", folder)).toBe(2);
         expect(stderr).toEqual([
           `frisket: the project's pages link css/app.css, which lies inside the output folder ${folder}; name another folder with -o.`,
         ]);
@@ -3285,7 +3438,7 @@ describe("no stylesheets or presets", () => {
     it("fails naming -o when no folder is given", async () => {
       await page("layout.html", '<link rel="stylesheet" href="/src/app.css">');
 
-      expect(await build("build", ...content)).toBe(1);
+      expect(await build("build", ...content)).toBe(2);
       expect(stderr).toEqual([
         "frisket: the stylesheets the project's pages link need a folder to be written to; name it, as in frisket build -o dist.",
       ]);
@@ -3297,7 +3450,7 @@ describe("no stylesheets or presets", () => {
         '<link rel="stylesheet" href="/src/app.css"><link rel="stylesheet" href="/src/reset.css">',
       );
 
-      expect(await build("build", ...content, "-o", "dist", "--report", "report.json")).toBe(1);
+      expect(await build("build", ...content, "-o", "dist", "--report", "report.json")).toBe(2);
       expect(stderr).toEqual([
         "frisket: --report names one file, and the project's pages link 2 stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle.",
       ]);
@@ -3307,7 +3460,7 @@ describe("no stylesheets or presets", () => {
   it("fails for a config of a list that lists no stylesheets or presets, since no stylesheet named belongs to it", async () => {
     await writeFile(path.join(project, "listed.config.mjs"), 'export default [{ output: "dist/app.css" }];\n');
 
-    expect(await build("build", "--config", "listed.config.mjs", ...content)).toBe(1);
+    expect(await build("build", "--config", "listed.config.mjs", ...content)).toBe(2);
     expect(stderr).toEqual([
       expect.stringMatching(
         /^frisket: --config listed\.config\.mjs, config 1 lists no stylesheets or presets; .*, as in stylesheets: \["\.\/app\.css"\]\.$/,
@@ -3770,7 +3923,7 @@ describe("bundle", () => {
       await mkdir(path.dirname(copy), { recursive: true });
       await writeFile(copy, "not a dot");
 
-      expect(await build("build", "--config", await config("clash.config.mjs"))).toBe(1);
+      expect(await build("build", "--config", await config("clash.config.mjs"))).toBe(2);
       expect(stderr).toEqual([
         `frisket: cannot copy src/img/dot.png to dist/assets/${copied("dot.png", "dot")}: a file there holds other bytes; move it, or delete it.`,
       ]);
@@ -3854,7 +4007,7 @@ describe("bundle", () => {
 
       return { code, stderr, wrote };
     };
-    const failure = (message: string) => ({ code: 1, stderr: [`frisket: ${message}`], wrote: false });
+    const failure = (message: string) => ({ code: 2, stderr: [`frisket: ${message}`], wrote: false });
 
     beforeEach(async () => {
       await rm(path.join(project, "frisket.config.mjs"));
@@ -4108,7 +4261,7 @@ describe("content ! entries", () => {
   const STORY = '<table class="data-table"></table>\n';
 
   async function failureOf(...argv: string[]): Promise<string> {
-    expect(await build(...argv)).toBe(1);
+    expect(await build(...argv)).toBe(2);
     expect(stderr).toHaveLength(1);
 
     return stderr[0] ?? "";
@@ -4475,7 +4628,7 @@ describe("defineConfig", () => {
 describe("failures", () => {
   /* Runs a build that has to fail, and returns its one line on stderr. */
   async function failureOf(...argv: string[]): Promise<string> {
-    expect(await build(...argv)).toBe(1);
+    expect(await build(...argv)).toBe(2);
     expect(stdout).toEqual([]);
     expect(stderr).toHaveLength(1);
     expect(stderr[0]).not.toMatch(/\n\s+at /);
@@ -5143,7 +5296,7 @@ describe("a list of configs", () => {
   ])("refuses %j, which names no one config's file", async (option, flag) => {
     const name = await siteAndAdmin(`flag-${flag.slice(2)}.mjs`);
 
-    expect(await build("build", "--config", name, ...option)).toBe(1);
+    expect(await build("build", "--config", name, ...option)).toBe(2);
     expect(stderr).toEqual([
       `frisket: --config ${name} exports a list of configs, so ${flag} names no one config's file; set ${flag.slice(2)} in each config instead.`,
     ]);
@@ -5154,7 +5307,7 @@ describe("a list of configs", () => {
     const query = command === "why" ? [".hero"] : [];
     const pages = command === "check" ? ["--pages", "admin/*.html"] : [];
 
-    expect(await build(command, ...query, "extra.css", "--config", name, ...pages)).toBe(1);
+    expect(await build(command, ...query, "extra.css", "--config", name, ...pages)).toBe(2);
     expect(stderr).toEqual([
       `frisket: --config ${name} exports a list of configs, so extra.css belongs to no one config; list it in the stylesheets of the config it is for.`,
     ]);
@@ -5166,7 +5319,7 @@ describe("a list of configs", () => {
       `{ stylesheets: [${sheet("admin.css")}], content: ["missing/*.html"], output: "dist/admin.css" }`,
     ]);
 
-    expect(await build("build", "--config", name)).toBe(1);
+    expect(await build("build", "--config", name)).toBe(2);
     expect(stderr).toEqual([
       expect.stringMatching(/^frisket: --config failing\.mjs, config 2: --content "missing\/\*\.html" matches no file/),
     ]);
@@ -5265,7 +5418,7 @@ describe("a list of configs", () => {
     await mkdir(path.join(project, "dist", "site"), { recursive: true });
     await writeFile(path.join(project, "dist", "site", "index.html"), '<h1 class="hero"></h1>');
 
-    expect(await build("check", "--config", name)).toBe(1);
+    expect(await build("check", "--config", name)).toBe(2);
     expect(stderr).toEqual([
       'frisket: --config no-pages.mjs, config 2: missing --pages; name the HTML your build wrote, as in --pages "dist/**/*.html", or list it as pages in the config, after building the site.',
     ]);
@@ -5277,7 +5430,7 @@ describe("a list of configs", () => {
     await mkdir(path.join(project, "dist", "site"), { recursive: true });
     await writeFile(path.join(project, "dist", "site", "index.html"), '<h1 class="hero"></h1>');
 
-    expect(await build("check", "--config", name)).toBe(1);
+    expect(await build("check", "--config", name)).toBe(2);
     expect(stderr[0]).toBe(
       `frisket: --config lost-pages.mjs, config 2: pages "nowhere/*.html" matches no file in ${slashed(project)}; check the path, or run from the project root.`,
     );
@@ -5330,18 +5483,18 @@ describe("a list of configs", () => {
       });
     }
 
-    it("stops every config's watch, and exits with 1, when one cannot watch a folder its build again read", async () => {
+    it("stops every config's watch, and exits with 2, when one cannot watch a folder its build again read", async () => {
       const name = await siteAndAdmin("unwatched.mjs");
       startingWith((watching, index) =>
         index === 1 ? { ...watching, run: () => Promise.reject(new Error(UNWATCHABLE)) } : watching,
       );
 
-      expect(await build("build", "--no-scan", "--config", name, "--watch")).toBe(1);
+      expect(await build("build", "--no-scan", "--config", name, "--watch")).toBe(2);
       expect(stderr).toEqual([`frisket: ${UNWATCHABLE}`]);
       expect(started.map(({ close }) => close.mock.calls.length > 0)).toEqual([true, true]);
     });
 
-    it("closes the watches it started, and exits with 1, when a later config's cannot start", async () => {
+    it("closes the watches it started, and exits with 2, when a later config's cannot start", async () => {
       const name = await siteAndAdmin("unstarted.mjs");
       vi.mocked(watch).mockImplementation((options) => {
         if (started.length === 1) {
@@ -5355,7 +5508,7 @@ describe("a list of configs", () => {
         return { ...watching, close };
       });
 
-      expect(await build("build", "--no-scan", "--config", name, "--watch")).toBe(1);
+      expect(await build("build", "--no-scan", "--config", name, "--watch")).toBe(2);
       expect(stderr).toEqual([`frisket: ${UNWATCHABLE}`]);
       expect(started.map(({ close }) => close.mock.calls.length > 0)).toEqual([true]);
     });
@@ -5397,7 +5550,7 @@ describe("the command", () => {
   it("fails with one frisket: line on stderr", () => {
     const result = spawn("build", "--content", "missing/**/*.html", "-o", "app.css");
 
-    expect(result.status).toBe(1);
+    expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
     expect(result.stderr).toMatch(/^frisket: --content [^\n]*\n$/);
   });

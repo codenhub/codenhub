@@ -81,6 +81,7 @@ A stylesheet both named on the command line and listed in the config is trimmed 
 | `--bundle`              | Write each file an `@import` reaches in its place, as the configuration's [`bundle`](configuration.md#bundle) does, for every config.                                                                                                                                                                                                                                                                                                                        |
 | `--config <file>`       | The config file to read. By default, the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the current folder.                                                                                                                                                                                                                                                                                                                                      |
 | `--report <file>`       | Also write what was removed, and why, as JSON, in place of the configuration's [`report`](configuration.md#report).                                                                                                                                                                                                                                                                                                                                          |
+| `--json`                | For `why` and `check`, write the answer as one JSON document on standard output, and nothing else there. [`--json`](why-and-check.md#--json) gives its shape.                                                                                                                                                                                                                                                                                                |
 | `--no-minify`           | Write one declaration to a line, for reading the output, rather than minify it.                                                                                                                                                                                                                                                                                                                                                                              |
 | `--watch`               | Build again each time a file it read changes, until `Ctrl+C`. See [Watching](#watching).                                                                                                                                                                                                                                                                                                                                                                     |
 | `--help`                | Print the usage and exit.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -171,7 +172,7 @@ To start both from one npm script on any system, use a runner such as [`concurre
 - It prints the output line after each build, and waits for changes to settle for a moment first, so saving several files builds once.
 - After each build again, a line says when it started, by your clock, how long it took, and what changed, such as `14:02:37 built again in 182 ms, after templates/index.html changed.` For several files it gives their number, such as `after 3 files changed.`, and for a build that fails it says `failed to build again`.
 - Each build after the first reads again only the files created, or whose size or times changed, since the build before. A file changed in the two seconds before a build read it is read once more on the next, since a filesystem's clock may not show a second edit that quick.
-- A build that fails prints its error and keeps watching, leaving the last stylesheet it wrote in place. Fix the file and it builds again. Only a failure in the first build exits, with `1`.
+- A build that fails prints its error and keeps watching, leaving the last stylesheet it wrote in place. Fix the file and it builds again. Only a failure in the first build exits, with `2`.
 - It loads the config once. When the config file changes, it prints `frisket: frisket.config.mjs changed; restart the command to use it.` and keeps building with the config it loaded.
 - It never builds again for its own output, its report, or the copies the bundle writes to `assets/`, even inside a folder it watches.
 - When a folder it watches is deleted, it builds again, then watches from the nearest folder that still exists, so the folder is seen again when it comes back. A folder it cannot watch stops it, with [an error](#errors) that names the folder, and `1`.
@@ -215,9 +216,19 @@ A folder, a pipe, a socket, or a device at the output path is refused as well, a
 
 `frisket/browser` runs the same build in a page with no Node.js, from text alone. [`frisket/browser`](api.md#frisketbrowser) covers what it takes and refuses.
 
+## Exit codes
+
+| Code | When                                                                                                                       |
+| ---- | -------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | The command did what it was asked. `why` exits with `0` whatever the answer, and `check` when no removed selector matches. |
+| `1`  | `check` found a removed selector that matches an element on a page.                                                        |
+| `2`  | A usage, config, or file error, from `build`, `why`, or `check`. It prints one line, as [Errors](#errors) lists.           |
+
+A script or CI step can tell a page that needs a look, `1`, from a command that did not run, `2`.
+
 ## Errors
 
-Every failure prints one line to standard error, starting with `frisket:`, and exits with `1`. The build that failed writes nothing, but with [a list of configs](configuration.md#several-stylesheets), the configs before it have already written their files. Each message says what to do, and here is each one with its cause. A message, a notice, an output line, and the report name a file or folder with `/` between its folders, on Windows too, such as `src/app.css`.
+Every failure prints one line to standard error, starting with `frisket:`, and exits with `2`. The build that failed writes nothing, but with [a list of configs](configuration.md#several-stylesheets), the configs before it have already written their files. Each message says what to do, and here is each one with its cause. A message, a notice, an output line, and the report name a file or folder with `/` between its folders, on Windows too, such as `src/app.css`.
 
 **The command line**
 

@@ -60,6 +60,8 @@ Options:
                          ${CONFIG_FILES.join(", ")}
                          in the current directory.
   --no-minify            Write readable CSS instead of minified CSS.
+  --json                 For why and check, write the answer as one JSON
+                         document on stdout, and nothing else there.
   --watch                Build again each time a file it read changes, until
                          Ctrl+C.
   --help                 Show this help.
@@ -87,6 +89,8 @@ export interface CommandOptions {
   isBundling: boolean;
   // Off with `--no-scan`, which turns off each config's `scan`.
   isScanning: boolean;
+  /** `--json`, for `why` and `check`: the answer as one JSON document on stdout. */
+  isJson: boolean;
 }
 
 export function parseCommandLine(argv: readonly string[]): CommandOptions | "help" | "version" {
@@ -115,6 +119,11 @@ export function parseCommandLine(argv: readonly string[]): CommandOptions | "hel
   const stylesheets = rest.filter((arg) => arg.toLowerCase().endsWith(".css"));
   const extra = rest.filter((arg) => !arg.toLowerCase().endsWith(".css"));
 
+  if (command === "build" && values.json === true) {
+    throw new Error(
+      `--json is for ${BIN} why and ${BIN} check; build prints only the files it wrote, and --report writes what it removed as JSON.`,
+    );
+  }
   if (query !== undefined && values.watch === true) {
     throw new Error(`--watch works only with build; run "${BIN} why" again after a change.`);
   }
@@ -178,6 +187,7 @@ export function parseCommandLine(argv: readonly string[]): CommandOptions | "hel
       keep,
       isBundling: values.bundle === true,
       isScanning: values["no-scan"] !== true,
+      isJson: values.json === true,
     };
   }
   if (count("pages") > 0) {
@@ -215,6 +225,7 @@ export function parseCommandLine(argv: readonly string[]): CommandOptions | "hel
     isWatching: values.watch === true,
     isBundling: values.bundle === true,
     isScanning: values["no-scan"] !== true,
+    isJson: values.json === true,
   };
 }
 
@@ -234,6 +245,7 @@ const OPTIONS = {
   "no-scan": { type: "boolean" },
   "no-minify": { type: "boolean" },
   watch: { type: "boolean" },
+  json: { type: "boolean" },
   help: { type: "boolean" },
   version: { type: "boolean" },
 } as const;

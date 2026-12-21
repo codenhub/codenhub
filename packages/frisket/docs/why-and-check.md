@@ -164,6 +164,72 @@ It ignores what a page's HTML cannot settle: conditions such as `@media`, pseudo
 
 A match is a reason to look at the page. A clean check covers only the HTML you gave it: it runs no scripts, and cannot test a class a preset never wrote a rule for.
 
+## `--json`
+
+Give `why` or `check` `--json` and it writes its answer as one JSON document on standard output, with nothing else there, so a script can read it. Notices still go to standard error, and [the exit codes](command.md#exit-codes) are the same. A failure writes nothing to standard output. Every document names its command in `frisket`, and holds one entry in `configs` for each config, in order. `config` is the config's label when the file exports [a list of configs](configuration.md#several-stylesheets), such as `"frisket.config.mjs, config 1"`, and `null` otherwise. A field with nothing to say is `null` or an empty list, never left out.
+
+`npx frisket check node_modules/bootstrap/dist/css/bootstrap.css --pages "dist/**/*.html" --json` writes, for the dropdown above:
+
+```json
+{
+  "frisket": "check",
+  "configs": [
+    {
+      "config": null,
+      "summary": "Checked 1 page: 1 removed selector matches an element.",
+      "pages": 1,
+      "matches": [
+        {
+          "source": "node_modules/bootstrap/dist/css/bootstrap.css",
+          "selector": ".dropdown-menu.show",
+          "missing": [".show"],
+          "pages": ["dist/index.html"],
+          "reason": null
+        }
+      ],
+      "keep": [".show"]
+    }
+  ]
+}
+```
+
+- `matches` lists each removed selector that matches a page, with `source`, `selector`, and `missing` as [the report](configuration.md#report) writes them, and the `pages` it matches. A selector `check` cannot read has `pages: []`, and its `reason` says why; `reason` is `null` otherwise.
+- `keep` gathers the names every match needs, as the text's last line does. `summary` is the text's summary line, and `pages` counts the pages checked.
+
+`npx frisket why .btn --json` writes `"frisket": "why"`, the `query` as asked, and for each config:
+
+```json
+{
+  "config": null,
+  "name": {
+    "name": ".btn",
+    "foundIn": ["templates/index.html:4"],
+    "moreFiles": 0,
+    "keep": null,
+    "readFrom": [],
+    "always": null,
+    "built": [],
+    "claimedBy": [],
+    "descriptions": []
+  },
+  "selectors": [
+    {
+      "source": "node_modules/bootstrap/dist/css/bootstrap.css",
+      "selector": ".btn",
+      "kept": true,
+      "keptBy": null,
+      "names": [{ "name": ".btn", "reason": "from templates/index.html:4" }],
+      "missing": []
+    }
+  ],
+  "unmatched": null
+}
+```
+
+- `name` says where the project shows the name: up to three files in `foundIn`, each as `file:line` when the line is known, and how many `moreFiles`; the `keep` entry that keeps it; for a class, the CSS modules it is `readFrom` with the files that read them, the files that `built` names it starts with, and the sources that `claimedBy` it with their `descriptions`; and `always`, why an element needs no file. It is `null` for a whole selector, such as `why ".nav .item"`.
+- `selectors` lists each selector naming the query, with whether the build `kept` it. A kept selector gives the `frisket keep` comment that kept it in `keptBy`, and why each name is there in `names`; a dropped one lists the names no file shows in `missing`, empty when it can never match.
+- `unmatched` is what `why` says when no selector names the query, such as `"No selector matches .nav .item."`, and `null` otherwise.
+
 ## Next
 
 [Troubleshooting](troubleshooting.md) has a fix for each thing `why` and `check` can turn up, from a `content` entry that matches nothing to a class a framework adds. For the command's other options, see [The command](command.md).
