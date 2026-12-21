@@ -12,6 +12,7 @@ import {
   readWith,
 } from "./readers.ts";
 import type { Config } from "./source.ts";
+import { growth, MAX_GROWTH } from "./test-utils.ts";
 
 // What `text`, as the file `file`, shows in each role; class-role text is split into its words.
 function shown(file: string, text: string) {
@@ -229,13 +230,15 @@ describe("markup", () => {
     expect(read.elements).toEqual(new Set(["script", "open", "p", "style", "i", "d", "b"]));
   });
 
-  it("reads many <script> elements in linear time", () => {
-    const start = performance.now();
-    const read = shown("page.html", `${"<script></script>".repeat(96_000)}<p class="last">`);
+  it("reads many <script> elements in linear time", async () => {
+    const grown = await growth((scale) =>
+      expect(shown("page.html", `${"<script></script>".repeat(6000 * scale)}<p class="last">`).classes).toEqual(
+        new Set(["last"]),
+      ),
+    );
 
-    expect(performance.now() - start).toBeLessThan(1000);
-    expect(read.classes).toEqual(new Set(["last"]));
-  }, 10_000);
+    expect(grown).toBeLessThan(MAX_GROWTH);
+  }, 30_000);
 
   it("keeps EJS trim markers out of the words they touch", () => {
     const read = shown("page.ejs", `<%=size_%><%-badge-%>`);
@@ -414,30 +417,34 @@ describe("script", () => {
     );
   });
 
-  it("reads tags that never close in linear time", () => {
-    const start = performance.now();
-    const read = shown("app.tsx", `${"(<a>".repeat(32_768)} f("badge");`);
+  it("reads tags that never close in linear time", async () => {
+    const grown = await growth((scale) =>
+      expect(shown("app.tsx", `${"(<a>".repeat(2048 * scale)} f("badge");`).classes).toEqual(new Set(["badge"])),
+    );
 
-    expect(performance.now() - start).toBeLessThan(1000);
-    expect(read.classes).toEqual(new Set(["badge"]));
-  }, 10_000);
+    expect(grown).toBeLessThan(MAX_GROWTH);
+  }, 30_000);
 
-  it("reads generic arrow functions in linear time", () => {
-    const start = performance.now();
-    const read = shown("app.ts", `${"const f = <T,>(x: T) => x;\n".repeat(32_000)}g("badge");`);
+  it("reads generic arrow functions in linear time", async () => {
+    const grown = await growth((scale) =>
+      expect(shown("app.ts", `${"const f = <T,>(x: T) => x;\n".repeat(2000 * scale)}g("badge");`).classes).toEqual(
+        new Set(["badge"]),
+      ),
+    );
 
-    expect(performance.now() - start).toBeLessThan(1000);
-    expect(read.classes).toEqual(new Set(["badge"]));
-  }, 10_000);
+    expect(grown).toBeLessThan(MAX_GROWTH);
+  }, 30_000);
 
-  it("reads components among many generic arrow functions in linear time", () => {
+  it("reads components among many generic arrow functions in linear time", async () => {
     const component = `export function Card() {\n  return <div className="card">{label}</div>;\n}\n`;
-    const start = performance.now();
-    const read = shown("app.tsx", `const f = <T,>(x: T) => x;\n${component.repeat(9)}`.repeat(1000));
+    const grown = await growth((scale) =>
+      expect(shown("app.tsx", `const f = <T,>(x: T) => x;\n${component.repeat(9)}`.repeat(64 * scale)).classes).toEqual(
+        new Set(["card"]),
+      ),
+    );
 
-    expect(performance.now() - start).toBeLessThan(1000);
-    expect(read.classes).toEqual(new Set(["card"]));
-  }, 10_000);
+    expect(grown).toBeLessThan(MAX_GROWTH);
+  }, 30_000);
 
   it("skips a regular expression, so a quote in it opens no string", () => {
     expect(shown("app.js", `const re = /["'\\/]/g; const cls = "badge"; a = b / c; d("x");`).classes).toEqual(
