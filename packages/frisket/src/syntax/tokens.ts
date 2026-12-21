@@ -64,7 +64,7 @@ const CLOSE_SQUARE = 0x5d;
 const OPEN_CURLY = 0x7b;
 const CLOSE_CURLY = 0x7d;
 
-export function isWhitespace(code: number): boolean {
+function isWhitespace(code: number): boolean {
   return code === SPACE || code === TAB || code === LF || code === CR || code === FF;
 }
 
@@ -94,12 +94,12 @@ function isNonPrintable(code: number): boolean {
 }
 
 /** Whether the `\` at `at` starts an escape: one not followed by a newline. */
-export function isEscape(css: string, at: number): boolean {
+function isEscape(css: string, at: number): boolean {
   return css.charCodeAt(at) === BACKSLASH && !isNewline(css.charCodeAt(at + 1));
 }
 
 /** Whether an ident sequence starts at `at`, as §4.3.9 checks. */
-export function startsIdent(css: string, at: number): boolean {
+function startsIdent(css: string, at: number): boolean {
   const first = css.charCodeAt(at);
 
   if (first === HYPHEN) {
@@ -127,7 +127,7 @@ function startsNumber(css: string, at: number): boolean {
 }
 
 /** The index past the escape whose `\` is just before `at`. */
-export function endOfEscape(css: string, at: number): number {
+function endOfEscape(css: string, at: number): number {
   if (at >= css.length) {
     return at;
   }
@@ -154,7 +154,7 @@ export function endOfEscape(css: string, at: number): number {
 }
 
 /** The index past the name, escapes included, that starts at `at`. */
-export function endOfName(css: string, at: number): number {
+function endOfName(css: string, at: number): number {
   let end = at;
 
   for (;;) {

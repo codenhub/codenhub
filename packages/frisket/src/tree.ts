@@ -115,7 +115,7 @@ interface Recalled {
  * what judging them gave each judge: every rule nested in it reads them, so they are judged once
  * for all of them, whatever the depth.
  */
-export class Context {
+class Context {
   readonly complexes: readonly Complex[];
   readonly parent: Context | undefined;
   readonly matched = new WeakMap<Judge, boolean>();
@@ -179,7 +179,7 @@ export class Resolved {
 }
 
 /** How many characters a nested selector may hold with its parents written in, for `why`, `check`, and the report to write it. */
-export const MAX_PRINTED_LENGTH = 1_000_000;
+const MAX_PRINTED_LENGTH = 1_000_000;
 
 // How long `resolvedText` would be, counted without writing it.
 function resolvedLength(complex: Complex, context: Context | undefined): number {

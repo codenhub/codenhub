@@ -354,11 +354,6 @@ export function unclosedBlockLines(nodes: readonly Node[], css: string): number[
   return opens.map((open) => lineAt(css, open));
 }
 
-/** The nodes inside `node`, or none for a leaf. */
-export function childrenOf(node: Node): readonly Node[] {
-  return isBlock(node) ? node.children : [];
-}
-
 /** The text a node starts with: a leaf's whole text, or a block's prelude. */
 export function headOf(node: Node): string {
   return isBlock(node) ? node.prelude : node.text;

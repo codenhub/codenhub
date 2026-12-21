@@ -15,7 +15,7 @@ const KEEP_PROPERTY = /^--[\w-]+$/;
 // A name and a `*` after a space, as `.prose *`, which keeps everything inside the name too.
 const KEEP_INSIDE = /^(.*[^\s\\])\s+\*$/;
 /** The most names the braces of one `keep` entry may give. */
-export const MAX_EXPANDED = 10_000;
+const MAX_EXPANDED = 10_000;
 
 // Whether `value` is a regular expression, from this realm or another, as a config loaded in a VM context holds.
 function isPattern(value: unknown): value is RegExp {
