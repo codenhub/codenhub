@@ -154,7 +154,7 @@ ul li { margin: 0; }
 `,
     report: reportOf(
       [
-        dropped("&:hover .ghost", [".ghost"]),
+        dropped(":is(.layout):hover .ghost", [".ghost"]),
         dropped(".unused", [".unused"]),
         dropped(String.raw`.lg\:flex`, [String.raw`.lg\:flex`]),
         dropped(":is(.absent, .missing) .ic-star", [".absent", ".missing"]),

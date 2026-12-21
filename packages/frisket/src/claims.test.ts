@@ -311,9 +311,19 @@ describe("the report of a stylesheet's rules nested a thousand deep", () => {
     expect(performance.now() - start).toBeLessThan(5000);
     expect(trimmed).toBe("/*! frisket */\n");
     expect(report.summary).toBe("Dropped 1500 selectors.");
+    // Each with its parents written in: `.x`, `:is(.x) .x`, `:is(:is(.x) .x) .x`, and so on.
+    const parents = Array.from({ length: 1000 }, () => "");
+
+    for (const [depth] of parents.entries()) {
+      parents[depth] = depth === 0 ? ".x" : `:is(${parents[depth - 1]}) .x`;
+    }
     expect(report.selectors).toEqual([
-      ...Array.from({ length: 500 }, () => ({ source: "nested.css", selector: ".l", missing: [".x", ".l"] })),
-      ...Array.from({ length: 1000 }, () => ({ source: "nested.css", selector: ".x", missing: [".x"] })),
+      ...Array.from({ length: 500 }, () => ({
+        source: "nested.css",
+        selector: `:is(${parents.at(-1)}) .l`,
+        missing: [".x", ".l"],
+      })),
+      ...parents.toReversed().map((selector) => ({ source: "nested.css", selector, missing: [".x"] })),
     ]);
   }, 20_000);
 });

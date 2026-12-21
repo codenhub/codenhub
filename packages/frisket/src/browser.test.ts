@@ -34,6 +34,21 @@ describe("frisket/browser", () => {
     });
   });
 
+  it("reports a nested selector it drops with its parents written in", async () => {
+    const stylesheet = ".card{color:red;\n  .gone{color:blue}&:hover .x,.y &{color:green}@media print{.z{color:red}}}";
+    const { report } = await build(
+      { stylesheets: [css("widgets.css", { text: stylesheet })] },
+      { files: [page('<b class="card">')] },
+    );
+
+    expect(report.selectors).toEqual([
+      { source: "widgets.css", selector: ":is(.card) .gone", missing: [".gone"] },
+      { source: "widgets.css", selector: ":is(.card):hover .x", missing: [".x"] },
+      { source: "widgets.css", selector: ".y :is(.card)", missing: [".y"] },
+      { source: "widgets.css", selector: ":is(.card) .z", missing: [".z"] },
+    ]);
+  });
+
   it("writes what the root's build() writes with minify: false", async () => {
     const stylesheet = ".btn{color:red}.card .gone{margin:0}@media print{.btn{color:black}}";
     const options = { files: [page('<b class="btn card">')] };

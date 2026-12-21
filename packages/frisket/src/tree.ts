@@ -217,14 +217,15 @@ function resolvedText(complex: Complex, context: Context | undefined): string {
     context,
     (each) => each.text !== undefined,
     (each) => {
-      each.text = `:is(${each.complexes.map((parent) => resolvedText(parent, each.parent)).join(",")})`;
+      // Each without the whitespace around it, which only the layout of its file gives.
+      each.text = `:is(${each.complexes.map((parent) => resolvedText(parent, each.parent).trim()).join(",")})`;
     },
   );
 
   const parent = context.text!;
 
   if (!complex.hasNesting) {
-    return `${parent} ${complex.text}`;
+    return `${parent} ${complex.text.trim()}`;
   }
 
   const nestings: number[] = [];

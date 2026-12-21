@@ -204,9 +204,12 @@ export class Engine {
       const removedHere = removed.get(source) ?? [];
       const onDrop: OnDrop | undefined =
         options.isNoting === true
-          ? (selector, missing, resolved) => {
-              selectors.push({ source: source.name, selector, missing });
-              removedHere.push({ source: source.name, selector: resolved.text.trim(), missing });
+          ? (_, missing, resolved) => {
+              // With its parents written in, as a browser reads a nested selector.
+              const dropped = { source: source.name, selector: resolved.text.trim(), missing };
+
+              selectors.push(dropped);
+              removedHere.push(dropped);
             }
           : undefined;
       // oxlint-disable-next-line no-await-in-loop -- one target at a time, so a failure names the first that failed
