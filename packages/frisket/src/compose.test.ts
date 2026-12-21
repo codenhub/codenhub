@@ -167,6 +167,9 @@ describe("expandCompose", () => {
     await expect(expand(".x{@compose mt-4}", [preset])).rejects.toThrow(
       'src/app.css:1: no source composes "mt-4"; kit writes it for a page but does not compose it',
     );
+    await expect(expand(String.raw`.x{@compose mt\-4}`, [preset])).rejects.toThrow(
+      String.raw`src/app.css:1: no source composes "mt\-4"; kit writes it for a page but does not compose it`,
+    );
   });
 
   it("fails on a composed class defined twice", async () => {

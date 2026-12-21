@@ -248,7 +248,7 @@ export async function expandParts(
     const own = ownRules(name);
 
     if (answer === undefined && own === undefined) {
-      fail(at, `no source composes "${name}"${meantOf(name, sources)}`);
+      fail(at, `no source composes "${name}"${meantOf(unescapeIdent(name), sources)}`);
     }
 
     const set = sets?.bySource.get(name);

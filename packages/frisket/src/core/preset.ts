@@ -1,7 +1,7 @@
 /* The generator engine: a preset, a package's classes as rules, compiled to
    the source every route reads (docs/internal/design.md, "Presets"). It reads
    no file, so `frisket/browser` takes presets too. */
-import { type Node, parse, purge, serialize } from "../tree.ts";
+import { isBlock, type Node, parse, purge, serialize } from "../tree.ts";
 import { insertByKey, writeClass } from "../write.ts";
 import type { Delivery, Source } from "./stylesheet.ts";
 
@@ -83,7 +83,11 @@ export interface Preset {
   readonly delivery: Delivery;
   /** Its layers, in order, which the CSS declares first, as `@layer theme,base,components,utilities;`. */
   readonly layers?: readonly string[];
-  /** Each variant's CSS by name, with `$s` for the selector and `$b` for the body, as `{ md: "@media (width>=48rem){$s{$b}}" }`. */
+  /**
+   * Each variant's CSS by name, with `$s` for the selector and `$b` for the body, as `{ md: "@media (width>=48rem){$s{$b}}" }`.
+   * Their order, as JavaScript lists the keys, a whole-number name first, is the order classes with them sort in.
+   * A class composed under a variant two presets write differently fails, naming both.
+   */
   readonly variants?: Readonly<Record<string, string>>;
   readonly rules?: readonly Rule[];
   /** The values of the custom properties its rules read, by name, written in its first layer when a written rule reads one. */
@@ -98,14 +102,18 @@ export interface Preset {
   isCopy?(text: string): boolean | Promise<boolean>;
   /**
    * The rules of `name` for `@compose`, with `&` for the class, or `undefined` for a class it does not offer.
-   * Without it, the classes its rules write compose from their rules, but for one that reads a `theme` value.
+   * Without it, each class its rules write composes from its rule, except a class whose rule reads a `theme`
+   * value, which is written only for a class a page names.
    */
   compose?(name: string): string | undefined | Promise<string | undefined>;
   /** What the class `name` does, in a few words, which `frisket why` prints. */
   describe?(name: string): string | undefined;
   /** Classes it writes that start with `prefix`, for a hint after a class it does not know, beside its static and stylesheet classes. */
   suggest?(prefix: string): readonly string[];
-  /** The sort key of `candidate`, from its rule's `rank`, lowest first. Defaults to the rank, after every class without a variant for one with, by the variant's place. */
+  /**
+   * The sort key of `candidate`, from its rule's `rank`, lowest first. Defaults to the rank for a class without a
+   * variant; a class with one sorts after every class without, by its variant's place in `variants`, then by rank.
+   */
   sort?(candidate: Candidate, rank: number): number;
 }
 
@@ -125,7 +133,8 @@ interface Compiled {
   readonly classes: ReadonlySet<string>;
 }
 
-const VAR = /var\((--[\w-]+)/g;
+// CSS reads `var( --a )` and `VAR(--a)` as `var(--a)`.
+const VAR = /var\(\s*(--[\w-]+)/gi;
 
 /**
  * The source `preset` compiles to. Its fields are read and checked the first time they are needed,
@@ -224,7 +233,8 @@ export function presetSource(preset: Preset): Source {
         return undefined;
       }
 
-      const css = written.raw.includes("{") ? written.raw : `&{${written.raw}}`;
+      // A brace in a string, as `content:'{'`, opens no rule.
+      const css = written.raw.includes("{") && parse(written.raw).some(isBlock) ? written.raw : `&{${written.raw}}`;
 
       return written.layer === undefined ? css : `@layer ${written.layer}{${css}}`;
     },

@@ -97,6 +97,18 @@ describe("presetSource", () => {
     );
   });
 
+  it("writes the theme values a rule reads with space or capitals in var()", async () => {
+    const preset = kit({
+      rules: [{ name: "duo", css: "color:var( --kit-brand );background:VAR(\n--kit-ink)", layer: "utilities" }],
+    });
+
+    expect(await cssOf(preset, ["duo"])).toBe(
+      "@layer theme,utilities;@layer theme{:root{--kit-brand:#0af;--kit-ink:#111}}" +
+        "@layer utilities{.duo{color:var( --kit-brand );background:VAR(\n--kit-ink)}}",
+    );
+    expect(await presetSource(preset).compose?.("duo")).toBeUndefined();
+  });
+
   it("writes no theme value a variant's CSS reads, only those the rules do", async () => {
     const preset = kit({ variants: { ink: "@supports (color:var(--kit-ink)){$s{$b}}" } });
 
@@ -207,6 +219,12 @@ describe("presetSource", () => {
     expect(await source.compose?.("mt-4")).toBe("@layer utilities{&{margin-top:1rem}}");
     expect(await source.compose?.("link")).toBe("@layer utilities{&{color:blue}&:hover{color:navy}}");
     expect(await source.compose?.("mt-5")).toBeUndefined();
+  });
+
+  it("composes a declaration list whose value holds a brace in a string as one rule", async () => {
+    const source = presetSource(kit({ rules: [{ name: "open", css: "content:'{'", layer: "utilities" }] }));
+
+    expect(await source.compose?.("open")).toBe("@layer utilities{&{content:'{'}}");
   });
 
   it("composes no class whose rule reads a theme value, which a page naming none goes without", async () => {
