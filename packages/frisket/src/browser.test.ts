@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { build, css } from "./browser.ts";
 import { build as nodeBuild } from "./command.ts";
 import { css as nodeCss } from "./source.ts";
+import { growth, MAX_GROWTH } from "./test-utils.ts";
 
 const page = (text: string) => ({ path: "views/page.html", text });
 
@@ -370,24 +371,25 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
 
   it("reads an import past long runs of whitespace in linear time", async () => {
     for (const space of [" ", "\t", "\n"]) {
-      const spaces = space.repeat(200_000);
-      const wrapped = css("src/app.css", {
-        text: `@import url(${spaces}./vendor.css${spaces})${spaces}print${spaces};.card{padding:0}`,
-      });
-      const unread = css("src/app.css", { text: `@import url("./vendor.css"${spaces}x);.card{padding:0}` });
-      const start = performance.now();
       // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
-      const { css: built } = await build({ stylesheets: [vendor, wrapped] }, { files });
-      // oxlint-disable-next-line no-await-in-loop -- one kind of whitespace at a time
-      const { css: left } = await build({ stylesheets: [unread] }, { files });
+      const grown = await growth(async (scale) => {
+        const spaces = space.repeat(12_500 * scale);
+        const wrapped = css("src/app.css", {
+          text: `@import url(${spaces}./vendor.css${spaces})${spaces}print${spaces};.card{padding:0}`,
+        });
+        const unread = css("src/app.css", { text: `@import url("./vendor.css"${spaces}x);.card{padding:0}` });
+        const { css: built } = await build({ stylesheets: [vendor, wrapped] }, { files });
+        const { css: left } = await build({ stylesheets: [unread] }, { files });
 
-      expect(performance.now() - start).toBeLessThan(1000);
-      expect(built).toBe(
-        "/*! frisket */\n@media print {\n  .btn {\n    color: red;\n  }\n}\n.card {\n  padding: 0;\n}\n",
-      );
-      expect(left).toContain(`@import url("./vendor.css"${spaces}x);`);
+        expect(built).toBe(
+          "/*! frisket */\n@media print {\n  .btn {\n    color: red;\n  }\n}\n.card {\n  padding: 0;\n}\n",
+        );
+        expect(left).toContain(`@import url("./vendor.css"${spaces}x);`);
+      });
+
+      expect(grown).toBeLessThan(MAX_GROWTH);
     }
-  }, 10_000);
+  }, 60_000);
 
   it("refuses an import after it, which would follow its rules", async () => {
     const app = css("src/app.css", { text: '@import "./vendor.css";@import "./other.css";.card{padding:0}' });
