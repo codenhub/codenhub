@@ -31,7 +31,7 @@ The answer reads top to bottom:
 
 A selector that stayed reads `kept`, followed by each name it needed and where that came from:
 
-- `kept by styles` means the preset kept the class itself, as `@codenhub/styles` keeps the classes a script outside your project sets.
+- `kept by` and a preset's name, such as `kept by @codenhub/styles`, means the preset kept the class itself, as `@codenhub/styles` keeps the classes a script outside your project sets.
 - A name after one that a `keep` entry such as `".prose *"` names shows that entry, such as `td from keep ".prose *"`.
 - A rule a [keep comment](configuration.md#keeping-a-rule-from-its-stylesheet) kept shows that comment and its line instead, such as `kept by /* frisket keep */ at src/widgets.css:12`.
 - A class of a [CSS module](configuration.md#css-modules) shows the files that import it and read the class, such as `.primary read in src/Button.jsx`. `(the whole object)` follows a file that uses the object in a way that keeps every class. The name's own lines start with `.primary read from src/Button.module.css in src/Button.jsx`.

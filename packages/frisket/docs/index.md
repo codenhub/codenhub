@@ -81,7 +81,7 @@ export default {
 npx frisket build
 ```
 
-That gives 10,163 bytes. [Getting started](getting-started.md) builds the same shop with the command, Vite, and PostCSS, and [Bootstrap's `keep` list](frameworks/bootstrap.md) names every class its script adds.
+That gives 10,163 bytes. [Getting started](getting-started.md) builds the same shop with the command, Vite, and PostCSS, and [Bootstrap's `keep` list](frameworks/bootstrap.md) names what its scripts add to the components they drive.
 
 ## Requirements
 

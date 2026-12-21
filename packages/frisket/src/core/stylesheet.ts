@@ -67,7 +67,7 @@ export interface Source {
 
 /** A stylesheet to trim, as `css()` returns it, for `stylesheets`. */
 export interface Stylesheet {
-  /** The file, as `css()` was given it. */
+  /** The file, as `css()` was given it, with `/` between its parts on Windows too. */
   readonly name: string;
 }
 

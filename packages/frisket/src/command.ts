@@ -88,8 +88,8 @@ project's files name. With a stylesheet named, the config is optional, and so
 are its stylesheets: with none, --bundle trims each stylesheet of the project
 the one named imports. With no stylesheet named and nothing in stylesheets or
 presets, it builds each stylesheet the project's pages link, into the folder
---output names, at its path in the project. A config file that exports a list of configs writes one stylesheet
-for each, to its own output.
+--output names, at its path in the project. A config file that exports a
+list of configs writes one stylesheet for each, to its own output.
 
 why reads the same inputs and writes nothing. It says where the project shows
 the query, a name such as .card, table, #main, or [data-state], or a whole

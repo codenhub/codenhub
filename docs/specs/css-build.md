@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-20
+last_updated: 2026-12-21
 scope: "The contract between `frisket`, the public package that builds a project's CSS, and the packages that take part in it through a preset, `@codenhub/styles` and `@codenhub/icons` among them: the design rules, the `Preset` contract, delivery, and versioning."
 ---
 
@@ -33,7 +33,7 @@ A package's data files, such as `dist/classes.json` of `@codenhub/styles`, are n
 
 **A selector does not say which class a rule belongs to.** `:where(.card:not(.flush))` is a rule of `card` that names `flush`, and an intent such as `destructive` appears in the `:not()` of every component's default. Anything that needs a class's own rules, such as a variant or a composition, asks the code that wrote them, or reads them under the precise rule `frisket`'s `@compose` uses.
 
-- Rejected: writing a class's variants by renaming it in every rule that names it, which gives `md:flush` rules `flush` does not have and rewrites every component default under an intent's variant. A utility's rules name only their own class, so a source writes those under a variant safely.
+- Rejected: writing a class's variants by renaming it in every rule that names it, which gives `md:flush` rules `flush` does not have and rewrites every component default under an intent's variant. A utility's rules name only their own class, so a preset writes those under a variant safely.
 
 ## A preset
 
@@ -55,8 +55,8 @@ interface Preset {
   readonly theme?: Readonly<Record<string, string>>;
   /** The classes of its stylesheets a page must name to keep them. */
   readonly classes?: Iterable<string>;
-  /** The stylesheets it ships for `entry`, with the sort keys its written rules go in by. */
-  stylesheets?(entry?: string): readonly { css: string; keys?: Record<string, readonly (number | null)[]> }[] | Promise<…>;
+  /** The stylesheets it ships for `entry`, each `{ css, keys? }`, with the sort keys its written rules go in by. */
+  stylesheets?(entry?: string): readonly PresetStylesheet[] | Promise<readonly PresetStylesheet[]>;
   /** Its whole CSS for `found`, in place of what `frisket` writes from its rules and stylesheets. */
   css?(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
   /** Whether `text`, a project file's, is a copy of a file it ships, which names every class it holds. */
@@ -74,7 +74,7 @@ A package exports a function that takes its options and returns its preset, as `
 
 - **Reading a class.** A class is one variant at most, before the first top-level `:`; a static rule by name; or a dynamic rule by its longest matching root, with `-` before it when the rule takes `negative`, a named value or one in brackets when it takes `arbitrary`, and `/modifier` when it takes `modifier`. A rule's `write` returns its CSS, a declaration list or rules naming the class `&`, or `undefined` for a value it does not take. No `!important` prefix, no `(--var)` shorthand, and no stacked variants, matching what `@compose` already refused.
 - **Arbitrary values.** `frisket` checks a bracketed value before any rule sees it, and refuses one that could end its declaration, rule, or `<style>` element, so a class from a project file never writes CSS outside its rule. A rule takes such values only with `arbitrary: true`, by the maintainer's decision of 2026-12-20, so a package that offers none needs no check of its own.
-- **Order.** Within a layer, a class sorts by its variant's place in `variants` plus one, times one more than the highest rank, plus its rule's rank, as `@codenhub/styles` sorted before 0.8, then by name, by code unit. `sort` replaces that key. A shipped stylesheet's `keys` place each written rule among its own.
+- **Order.** Within a layer, a class sorts by its variant's place in `variants` plus one, times one more than the highest rank, plus its rule's rank, as `@codenhub/styles` sorted before 0.8, then by name, by code unit. So every class without a variant comes before every class with one, and a class under a variant listed later in `variants` after one under a variant listed earlier, which it overrides at equal specificity, as `lg:mt-2` overrides `md:mt-4` when `lg` follows `md`. `sort` replaces that key. A shipped stylesheet's `keys` place each written rule among its own.
 - **Claiming.** `frisket` reads each file by its language and asks each preset about the words in the class role. A word no preset claims is read again by its parts around each `:`, `.`, and `/` ([Generator → Decimals and fractions](../../packages/styles/docs/internal/generator.md#decimals-and-fractions)), so `class:primary` finds `primary` while `px-1.5` stays one class. Each preset gets only the words it claimed, and a word two presets claim goes to both. Rejected: handing every preset every word and part, which keeps `px-1` on a page that names only `px-1.5`.
 - **Copies.** A file that starts with `frisket`'s own head comment, or that a preset's `isCopy` claims, is not read, since a copy of a shipped stylesheet, as Django's `collectstatic` makes, names every class. Rejected: skipping only `frisket`'s own output, which leaves such a project untrimmed with no message.
 - **`@compose`.** A class a rule writes composes, its rule's CSS inside its layer. `compose(name)` gives the rules of a class of the preset's stylesheets, each with `&` for the class wherever it is the subject and inside the `@layer` it belongs in, or `undefined`. `frisket` asks the presets in configuration order and takes the first answer. The preset decides which rules are a class's own, since the selector cannot.

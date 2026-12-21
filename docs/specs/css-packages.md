@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-20
+last_updated: 2026-12-21
 scope: The CSS that `@codenhub/styles` and `@codenhub/icons` write, wherever both can sit on one page, and what each gives `frisket`, which builds it.
 ---
 
@@ -12,7 +12,7 @@ A project gets the same result from `@codenhub/styles`, `@codenhub/icons`, or bo
 
 ### One order, stated first
 
-Both packages use Tailwind's four layers in Tailwind's order. Every stylesheet either package ships, and the CSS each package's source writes for `frisket`, names the four in that order before using any other layer, with this statement or by first using them in that order:
+Both packages use Tailwind's four layers in Tailwind's order. Every stylesheet either package ships, and the CSS each package's preset writes for `frisket`, names the four in that order before using any other layer, with this statement or by first using them in that order:
 
 ```css
 @layer theme, base, components, utilities;
@@ -32,7 +32,7 @@ A browser ranks layers in the order it first meets their names, so an icons styl
 | `utilities`          | Every component, and every utility, such as `hidden` and `mt-4`.                      | Nothing.                                                                                        |
 | _unlayered_          | Forced-colours overrides, closed dialog and popover rules, solo classes, `@property`. | The motion keyframes.                                                                           |
 
-Every stylesheet `@codenhub/icons` ships, and its `frisket` source, states the two sublayers after the four layers, families first, so their order does not depend on load order either:
+Every stylesheet `@codenhub/icons` ships, and its `frisket` preset, states the two sublayers after the four layers, families first, so their order does not depend on load order either:
 
 ```css
 @layer utilities.families, utilities.icons;
@@ -40,7 +40,7 @@ Every stylesheet `@codenhub/icons` ships, and its `frisket` source, states the t
 
 A stylesheet of `@codenhub/styles` alone does not state it: it names `utilities.families` before it could meet `utilities.icons`, so the order holds either way, and stating it would change bytes without changing any page's cascade.
 
-The shared four-layer statement names no sublayer: a sublayer it named would be placed before any a source states, so a third package could not put `utilities.acme` before ours. Each package that writes into a sublayer states that sublayer's place itself.
+The shared four-layer statement names no sublayer: a sublayer it named would be placed before any a preset states, so a third package could not put `utilities.acme` before ours. Each package that writes into a sublayer states that sublayer's place itself.
 
 An icon's reduced-motion rules keep their `!important`, which beats every normal declaration in any layer, so layering them changes nothing for a reader who asked for reduced motion.
 
@@ -93,7 +93,7 @@ A package may set another package's public property where that property is docum
 ## What a package gives `frisket`
 
 - **A preset.** Each package exports what a project lists in [`presets`](./css-build.md#a-preset), which writes the CSS for the classes a project names. `frisket` reads the project's files, hands each preset the words it claimed, and writes what the presets give; it knows neither package.
-- **Shared primitives live in `@codenhub/style-system`**, a private package both sources take them from: the variant table and what each variant writes, and the four-layer statement above. A convention two packages share is a default there, never one package's choice the other must follow, and each package takes only the primitives its job needs, so its consumers receive nothing else.
+- **Shared primitives live in `@codenhub/style-system`**, a private package both presets take them from: the variant table and what each variant writes, and the four-layer statement above. A convention two packages share is a default there, never one package's choice the other must follow, and each package takes only the primitives its job needs, so its consumers receive nothing else.
   - Rejected: `@codenhub/site` as the home, which depends on both packages, a cycle.
   - Rejected: `@codenhub/theme` as the home, a public runtime helper whose installers would gain build exports they never use.
   - Rejected: `frisket` as the home, which would ship this repository's `dark` and `[data-theme]` model to every project `frisket` trims.

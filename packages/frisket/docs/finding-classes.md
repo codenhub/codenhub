@@ -291,7 +291,7 @@ Laravel's `$users->links()` renders its pagination from views in `vendor/laravel
 
 ## The routes read different files
 
-Every route reads the whole project, and `content` names more files to read. `scan: false`, or the command's `--no-scan`, reads only what `content` names.
+Every route reads the whole project, and `content` names more files to read, but for `frisket/browser`, which reads only the `files` it is given. `scan: false`, or the command's `--no-scan`, reads only what `content` names.
 
 ### The command
 

@@ -61,7 +61,7 @@ Or set `scan: false` in the config. With it, `content` must name a file, and `bu
 
 ## Unused custom properties, keyframes, and fonts go
 
-`dropUnreferenced` is on by default. A custom property, `@property`, `@keyframes`, or `@font-face` rule that no CSS that stays reads, and no project file mentions, is dropped. On the shop from [Getting started](getting-started.md), that is 143 custom properties and 5 keyframes, and 5,343 bytes of its output. Nothing fails, so check a theme token a script sets by a name it builds, such as `` `--${tone}` ``. Keep those by name:
+`dropUnreferenced` is on by default. A custom property, `@property`, `@keyframes`, or `@font-face` rule that no CSS that stays reads, and no project file mentions, is dropped. On the shop from [Getting started](getting-started.md), that is 143 custom properties and 5 keyframes, and 5,343 bytes of its output. Nothing fails, so check a theme token a script sets by a name it builds, such as `` `--tone-${tone}` ``. Keep those by name:
 
 ```js
 export default {

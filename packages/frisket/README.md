@@ -32,7 +32,7 @@ npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -o static/app.cs
 node_modules/bootstrap/dist/css/bootstrap.css: kept 12245 of 280620 bytes, 95% trimmed
 ```
 
-It reads every file in the project, less what `.gitignore` excludes and `node_modules`. `static/app.css` holds the rules whose classes, elements, ids, and attributes those files show; link it from your layout in place of the original. Bootstrap's script adds `.show` to an open dropdown, which no file names, so name it in `keep`. To run with no options, list them in `frisket.config.mjs` at the project root, then run `npx frisket build`:
+It reads every file in the project, less stylesheets, binary files, its own output, what `.gitignore` excludes, and `node_modules`. `static/app.css` holds the rules whose classes, elements, ids, and attributes those files show; link it from your layout in place of the original. Bootstrap's script adds `.show` to an open dropdown, which no file names, so name it in `keep`. To run with no options, list them in `frisket.config.mjs` at the project root, then run `npx frisket build`:
 
 ```js
 // frisket.config.mjs

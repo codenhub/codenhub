@@ -1,4 +1,4 @@
-<!-- source: de1e866163a0f776265ad3c986b0ad02ee82b0f7 -->
+<!-- source: f5d68963c918b354e2c9c534684c29b5ade87eea -->
 
 # frisket
 
@@ -34,7 +34,7 @@ npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -o static/app.cs
 node_modules/bootstrap/dist/css/bootstrap.css: kept 12245 of 280620 bytes, 95% trimmed
 ```
 
-Ele lê todos os arquivos do projeto, menos o que o `.gitignore` exclui e o `node_modules`. `static/app.css` guarda as regras cujas classes, elementos, ids e atributos esses arquivos mostram; vincule-o a partir do seu layout no lugar do original. O script do Bootstrap adiciona `.show` a um menu suspenso aberto, que nenhum arquivo nomeia, então nomeie-a no `keep`. Para rodá-lo sem opções, liste-as em `frisket.config.mjs` na raiz do projeto e depois rode `npx frisket build`:
+Ele lê todos os arquivos do projeto, menos as folhas de estilos, os arquivos binários, a própria saída, o que o `.gitignore` exclui e o `node_modules`. `static/app.css` guarda as regras cujas classes, elementos, ids e atributos esses arquivos mostram; vincule-o a partir do seu layout no lugar do original. O script do Bootstrap adiciona `.show` a um menu suspenso aberto, que nenhum arquivo nomeia, então nomeie-a no `keep`. Para rodá-lo sem opções, liste-as em `frisket.config.mjs` na raiz do projeto e depois rode `npx frisket build`:
 
 ```js
 // frisket.config.mjs

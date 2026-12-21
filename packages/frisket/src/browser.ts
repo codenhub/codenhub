@@ -70,7 +70,7 @@ export interface BuildResult {
 export interface StylesheetSize {
   /** The stylesheet, named as the report names it. */
   readonly source: string;
-  /** Its size as given. */
+  /** Its size before the trim, as its file lays it out, with each `@compose` expanded. */
   readonly before: number;
   /** The size of the rules it kept, laid out as the stylesheet lays them out. */
   readonly after: number;

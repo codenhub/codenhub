@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-20
+last_updated: 2026-12-21
 scope: How `frisket` is built, the invariants its code keeps, the decisions of its Vite plugin, and how a change to it is validated.
 ---
 
@@ -30,7 +30,7 @@ The passes return a new tree: they drop, replace, or insert nodes, and a node th
 
 The markup reader jumps from one stop, a character a tag, a comment, template code, or a script expression starts with, to the next, rather than trying each character between. Each syntax marks its stops and the first characters of its template code in `units`, a table of the ASCII characters, so telling one is an index into it, and a tag's name and attributes are read by comparing characters, with no regular expression run for each tag.
 
-A scan (`findUsed` in `src/core/build.ts`, `ProjectScan` in `src/plugins/scan.ts`) reads files through `readAhead` (`src/core/reads.ts`), which keeps 8 reads in flight and hands them over in order, so the first file that fails fails the scan as before. On Windows, opening a file costs more than reading it, and 2,000 small files read in a third of the time. Each file is read by `readText` of `@codenhub/file-scanner`, which opens a file the walk found once for the binary check and the read, rather than through `readFiles`, which resolves and stats each path again, a third of the time for 2,000 files. With no sources, the plugins' first scan reads the files of the walk that listed the project's stylesheets (`projectStylesheets`) rather than walking again, when it leaves out the same folders: a Vite plugin configured after frisket can move an output folder, and the scan then walks for itself.
+A scan (`findUsed` in `src/core/build.ts`, `ProjectScan` in `src/plugins/scan.ts`) reads files through `readAhead` (`src/core/reads.ts`), which keeps 8 reads in flight and hands them over in order, so the first file that fails fails the scan as before. On Windows, opening a file costs more than reading it, and 2,000 small files read in a third of the time. Each file is read by `readText` of `@codenhub/file-scanner`, which opens a file the walk found once for the binary check and the read, rather than through `readFiles`, which resolves and stats each path again. With no sources, the plugins' first scan reads the files of the walk that listed the project's stylesheets (`projectStylesheets`) rather than walking again, when it leaves out the same folders: a Vite plugin configured after frisket can move an output folder, and the scan then walks for itself.
 
 A scan of files on disk keeps each file's `Candidates` by its stamp (`src/stamp.ts`): size, change times, and inode, or none for a file changed within 2 seconds of the scan. The command's `--watch` keeps a `Reads` per config and output; `ProjectScan` keeps its own maps, since it also counts files per run and per name to tell what a change gained and lost. Neither keeps a copy or the `Candidates` of a stylesheet that composes, which depend on the sources: `ProjectScan.reclaim` reads only those again after a stylesheet changes. `build()` and `frisket/browser` keep nothing between calls; a run of text two files hold is claimed once within a call.
 

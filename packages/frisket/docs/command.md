@@ -217,7 +217,7 @@ A folder, a pipe, a socket, or a device at the output path is refused as well, a
 
 ## Errors
 
-Every failure prints one line to standard error, starting with `frisket:`, writes nothing, and exits with `1`. Each message says what to do, and here is each one with its cause. A message, a notice, an output line, and the report name a file or folder with `/` between its folders, on Windows too, such as `src/app.css`.
+Every failure prints one line to standard error, starting with `frisket:`, and exits with `1`. The build that failed writes nothing, but with [a list of configs](configuration.md#several-stylesheets), the configs before it have already written their files. Each message says what to do, and here is each one with its cause. A message, a notice, an output line, and the report name a file or folder with `/` between its folders, on Windows too, such as `src/app.css`.
 
 **The command line**
 

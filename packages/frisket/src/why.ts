@@ -122,9 +122,9 @@ export interface FileShown {
 }
 
 /**
- * Whether a file shows `query`'s class where `shown`, what the scan found in it once the sources
- * claimed its words, does not hold it because no source claims it, from `candidates`, what the
- * scan read in it. Only the queried class is added to what counts, so the file's other words
+ * Whether a file shows `query`'s class, which no source claims, so the scan did not count it.
+ * `candidates` is what the scan read in the file, and `shown` what it found there once the sources
+ * claimed those words. Only the queried class is added to what counts, so the file's other words
  * split as they did in the scan.
  */
 export function showsUnclaimed(query: Query, candidates: Candidates, shown: Shown): boolean {

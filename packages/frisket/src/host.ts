@@ -5,15 +5,17 @@ import type { Host } from "./core/engine.ts";
 import { packageFolderOf, resolveImport } from "./postcss/resolve.ts";
 import { fileOf, NODE_PATHS } from "./rebase.ts";
 
-/* A file as the system resolves it, by the native resolver: on Windows the
-   JavaScript one keeps an 8.3 short name or a `subst` drive as written. What
-   is not there yet is kept as given after the nearest folder that is,
-   resolved: kept whole, an output folder a build has yet to make was spelled
-   otherwise than the stylesheets, as through a Windows 8.3 short name or a
-   link, so the paths rewritten to reach their files from it came out as
-   `../../..` back to the root and down again. A path the system cannot
+/* A file as the system resolves it, by the native resolver, since on Windows
+   the JavaScript one keeps an 8.3 short name or a `subst` drive as written.
+   A path that is not there yet is resolved from the nearest folder that is,
+   and the names missing after it are kept as given. A path the system cannot
    resolve otherwise is resolved as given, for the read or write that follows
-   to report. */
+   to report.
+
+   Why the nearest folder: a missing path kept whole spelled an output folder
+   a build has yet to make otherwise than the stylesheets, as through an 8.3
+   short name or a link, so the paths rewritten from it to their files went
+   `../../..` back to the root and down again. */
 export function realPathOf(file: string): string {
   try {
     return fs.realpathSync.native(file);

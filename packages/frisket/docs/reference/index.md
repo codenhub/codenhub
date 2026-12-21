@@ -552,7 +552,7 @@ The values of the custom properties its rules read, by name, written in its firs
 readonly variants?: Readonly<Record<string, string>>;
 ```
 
-Each variant's CSS by name, with `$s` for the selector and `$b` for the body, as `{ md: "@media (width>=48rem){$s{$b}}" }`.
+Each variant's CSS by name, with `$s` for the selector and `$b` for the body, as `{ md: "@media (width>=48rem){$s{$b}}" }`. Their order, as JavaScript lists the keys, a whole-number name first, is the order classes with them sort in. A class composed under a variant two presets write differently fails, naming both.
 
 #### Preset › compose
 
@@ -560,7 +560,7 @@ Each variant's CSS by name, with `$s` for the selector and `$b` for the body, as
 compose?(name: string): string | undefined | Promise<string | undefined>;
 ```
 
-The rules of `name` for `@compose`, with `&` for the class, or `undefined` for a class it does not offer. Without it, the classes its rules write compose from their rules, but for one that reads a `theme` value.
+The rules of `name` for `@compose`, with `&` for the class, or `undefined` for a class it does not offer. Without it, each class its rules write composes from its rule, except a class whose rule reads a `theme` value, which is written only for a class a page names.
 
 #### Preset › css
 
@@ -592,7 +592,7 @@ Whether `text`, a project file's, is a copy of a file it ships, which names ever
 sort?(candidate: Candidate, rank: number): number;
 ```
 
-The sort key of `candidate`, from its rule's `rank`, lowest first. Defaults to the rank, after every class without a variant for one with, by the variant's place.
+The sort key of `candidate`, from its rule's `rank`, lowest first. Defaults to the rank for a class without a variant; a class with one sorts after every class without, by its variant's place in `variants`, then by rank.
 
 #### Preset › stylesheets
 
@@ -772,7 +772,7 @@ A stylesheet to trim, as `css()` returns it, for `stylesheets`.
 readonly name: string;
 ```
 
-The file, as `css()` was given it.
+The file, as `css()` was given it, with `/` between its parts on Windows too.
 
 ### Value
 
