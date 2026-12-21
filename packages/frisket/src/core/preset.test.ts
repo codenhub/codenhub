@@ -418,18 +418,50 @@ describe("presetSource", () => {
     ).toBe(":root{--kit-brand:#0af}");
   });
 
-  it("gives no theme value its stylesheets declare, nor any for a preset's own compose", async () => {
+  it("gives no theme value its stylesheets declare, nor any for a preset's own compose or css", async () => {
     const declaring = kit({ stylesheets: () => [{ css: "@layer theme{:root{--kit-brand:#0af}}" }] });
 
     expect(await presetSource(declaring).themeOf?.(["brand"])).toBe("");
     expect(await presetSource(kit({ compose: () => "&{color:var(--kit-brand)}" })).themeOf?.(["brand"])).toBe("");
+    expect(await presetSource(kit({ css: () => "" })).themeOf?.(["brand"])).toBe("");
   });
 
-  it("leaves every class to the preset's compose when it has one", async () => {
-    const source = presetSource(kit({ compose: (name) => (name === "card" ? "&{padding:0}" : undefined) }));
+  it("composes a class from the preset's compose first, then from its rules", async () => {
+    const source = presetSource(
+      kit({ compose: (name) => (name === "card" ? "&{padding:0}" : name === "flex" ? "&{display:grid}" : undefined) }),
+    );
 
     expect(await source.compose?.("card")).toBe("&{padding:0}");
-    expect(await source.compose?.("flex")).toBeUndefined();
+    expect(await source.compose?.("flex")).toBe("&{display:grid}");
+    expect(await source.compose?.("mt-4")).toBe("@layer utilities{&{margin-top:1rem}}");
+    expect(await source.compose?.("mt-5")).toBeUndefined();
+  });
+
+  it("gives the theme values only of the classes its rules composed past the preset's compose", async () => {
+    const source = presetSource(
+      kit({
+        rules: [
+          { name: "brand", css: "color:var(--kit-brand)", layer: "utilities" },
+          { name: "ink", css: "color:var(--kit-ink)", layer: "utilities" },
+        ],
+        compose: (name) => (name === "ink" ? "&{color:var(--kit-ink)}" : undefined),
+      }),
+    );
+
+    expect(await source.themeOf?.(["brand", "ink"])).toBe("@layer theme{:root{--kit-brand:#0af}}");
+  });
+
+  it("says it writes a class from its own CSS when css() writes the class", () => {
+    const art = presetSource({
+      name: "art",
+      delivery: { module: "virtual:art.css", after: "art" },
+      rules: [{ root: "ic", write: (value) => (value?.text === "star" ? "" : undefined) }],
+      css: () => "",
+    });
+
+    expect(art.writesWhole?.("ic-star")).toBe(true);
+    expect(art.writesWhole?.("ic-moon")).toBe(false);
+    expect(presetSource(kit()).writesWhole?.("flex")).toBeFalsy();
   });
 
   it("suggests its static classes and stylesheet classes, then the preset's", () => {

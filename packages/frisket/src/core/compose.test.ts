@@ -155,20 +155,59 @@ describe("expandCompose", () => {
     );
   });
 
-  it("names the preset that writes a class it does not compose, rather than suggesting the class", async () => {
+  it("names the source that writes a class it does not compose, rather than suggesting the class", async () => {
+    const source: Source = {
+      name: "kit",
+      delivery: { replaces: ["kit"] },
+      isClass: (word) => word === "mt-4",
+      css: () => "",
+      compose: () => undefined,
+      suggest: (prefix) => (prefix === "mt-" ? ["mt-4"] : []),
+    };
+
+    await expect(expand(".x{@compose mt-4}", [source])).rejects.toThrow(
+      'src/app.css:1: no preset or stylesheet composes "mt-4"; kit writes it for a page but does not compose it',
+    );
+    await expect(expand(String.raw`.x{@compose mt\-4}`, [source])).rejects.toThrow(
+      String.raw`src/app.css:1: no preset or stylesheet composes "mt\-4"; kit writes it for a page but does not compose it`,
+    );
+  });
+
+  it("composes a class from a preset's rules when its compose does not give it", async () => {
     const preset = presetSource({
       name: "kit",
       delivery: { replaces: ["kit"] },
-      rules: [{ root: "mt", write: (value) => (value?.text === "4" ? "margin-top:1rem" : undefined) }],
-      compose: () => undefined,
-      suggest: (prefix) => (prefix === "mt-" ? ["mt-4"] : []),
+      layers: ["theme", "utilities"],
+      theme: { "--kit-brand": "#0af" },
+      rules: [
+        { name: "flex", css: "display:flex", layer: "utilities" },
+        { name: "brand", css: "color:var(--kit-brand)", layer: "utilities" },
+      ],
+      compose: (name) => (name === "card" ? "&{padding:0}" : undefined),
     });
 
-    await expect(expand(".x{@compose mt-4}", [preset])).rejects.toThrow(
-      'src/app.css:1: no preset or stylesheet composes "mt-4"; kit writes it for a page but does not compose it',
+    await expect(expand(".x{@compose card flex brand}", [preset])).resolves.toBe(
+      "@layer theme{:root{--kit-brand:#0af}}.x{padding:0}@layer utilities{.x{display:flex}}@layer utilities{.x{color:var(--kit-brand)}}",
     );
-    await expect(expand(String.raw`.x{@compose mt\-4}`, [preset])).rejects.toThrow(
-      String.raw`src/app.css:1: no preset or stylesheet composes "mt\-4"; kit writes it for a page but does not compose it`,
+  });
+
+  it("fails naming the preset that writes a class from its own CSS, which it cannot compose", async () => {
+    const art = presetSource({
+      name: "art",
+      delivery: { module: "virtual:art.css", after: "art" },
+      variants: { md: "@media (width>=48rem){$s{$b}}" },
+      rules: [{ root: "ic", write: (value) => (value?.text === "star" ? "" : undefined) }],
+      css: () => "",
+    });
+
+    await expect(expand(".x{@compose ic-star}", [art])).rejects.toThrow(
+      'src/app.css:1: art writes "ic-star" from its own stylesheet and cannot compose it',
+    );
+    await expect(expand(".x{@compose md:ic-star}", [art])).rejects.toThrow(
+      'src/app.css:1: art writes "ic-star" from its own stylesheet and cannot compose it',
+    );
+    await expect(expand(".x{@compose ic-moon}", [art])).rejects.toThrow(
+      'src/app.css:1: no preset or stylesheet composes "ic-moon"',
     );
   });
 

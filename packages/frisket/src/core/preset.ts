@@ -109,8 +109,8 @@ export interface Preset {
   isCopy?(text: string): boolean | Promise<boolean>;
   /**
    * The rules of `name` for `@compose`, with `&` for the class, or `undefined` for a class it does not offer.
-   * Without it, each class its rules write composes from its rule, and the stylesheet that composes it gets
-   * the `theme` values the rule reads.
+   * A class it does not give, or each class without it, composes from the rule that writes it, and the
+   * stylesheet that composes it gets the `theme` values the rule reads; with `css`, no class composes.
    */
   compose?(name: string): string | undefined | Promise<string | undefined>;
   /** What the class `name` does, in a few words, which `frisket why` prints. */
@@ -245,8 +245,11 @@ export function presetSource(preset: Preset): Source {
       return withLayerOrder(preset.stylesheets === undefined ? laidOut(written, preset) : css, preset.layers);
     },
     async compose(one) {
-      if (preset.compose !== undefined) {
-        return await preset.compose(one);
+      // The preset's own compose answers first; a class it does not give composes from its rule.
+      const own: unknown = await preset.compose?.(one);
+
+      if (own !== undefined) {
+        return own as string;
       }
 
       const written = resolve(one);
@@ -262,13 +265,17 @@ export function presetSource(preset: Preset): Source {
       return written.layer === undefined ? css : `@layer ${written.layer}{${css}}`;
     },
     /* The theme values the rules composed read, as a page that names the classes gets them, so a
-       composed class reads them on a page that names none; none for a preset's own `compose`. */
+       composed class reads them on a page that names none; none for a class the preset's own
+       `compose` gives, which answers for it, nor for a preset with `css`. */
     async themeOf(composed) {
-      if (preset.compose !== undefined || preset.css !== undefined) {
+      if (preset.css !== undefined) {
         return "";
       }
 
-      const written = composed.flatMap((one) => resolve(one) ?? []);
+      const fromRules = await Promise.all(
+        composed.map(async (one) => (preset.compose === undefined || (await preset.compose(one)) === undefined) && one),
+      );
+      const written = fromRules.flatMap((one) => (one === false ? [] : (resolve(one) ?? [])));
       const first = preset.layers?.[0];
       const sheets = written.length === 0 ? [] : ((await preset.stylesheets?.()) ?? []);
       const declared = new Set(
@@ -281,6 +288,9 @@ export function presetSource(preset: Preset): Source {
       const theme = themeOf(written, preset, declared);
 
       return theme === "" ? "" : first === undefined ? `:root{${theme}}` : `@layer ${first}{:root{${theme}}}`;
+    },
+    writesWhole(one) {
+      return preset.css !== undefined && resolve(one) !== undefined;
     },
     describe(one) {
       const said = preset.describe?.(one);

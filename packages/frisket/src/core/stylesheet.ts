@@ -56,6 +56,8 @@ export interface Source {
    * rules, or `""` for none.
    */
   themeOf?(composed: readonly string[]): string | Promise<string>;
+  /** Whether it writes `name`, one of its classes, from CSS of its own, which `@compose` cannot take. */
+  writesWhole?(name: string): boolean;
   /**
    * The variants a class composed in a project's stylesheet takes, as `md:btn-save`: each
    * variant's CSS by name, with `$s` for the selector and `$b` for the body, the table

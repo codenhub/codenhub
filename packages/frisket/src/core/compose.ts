@@ -271,7 +271,14 @@ export async function expandParts(
     const own = ownRules(name);
 
     if (answer === undefined && own === undefined) {
-      fail(at, `no preset or stylesheet composes "${name}"${meantOf(unescapeIdent(name), sources)}`);
+      const whole = sources.find((source) => source.writesWhole?.(unescapeIdent(name)) === true);
+
+      fail(
+        at,
+        whole === undefined
+          ? `no preset or stylesheet composes "${name}"${meantOf(unescapeIdent(name), sources)}`
+          : `${whole.name} writes "${name}" from its own stylesheet and cannot compose it`,
+      );
     }
 
     const set = sets?.bySource.get(name);
