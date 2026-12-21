@@ -5,8 +5,8 @@ import path from "node:path";
 
 import { PurgeCSS } from "purgecss";
 
-import { shownByKeep } from "../claims.ts";
-import { build } from "../command.ts";
+import { build } from "../build.ts";
+import { shownByKeep } from "../core/keep.ts";
 import { css } from "../source.ts";
 import { type Case, stylesheetOf } from "./measure.ts";
 

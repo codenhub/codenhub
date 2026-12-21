@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NOTHING } from "../claims.ts";
+import { NOTHING } from "./claims.ts";
 import { Engine } from "./engine.ts";
 import { posix } from "./paths.ts";
 import { type Source, CssFile } from "./stylesheet.ts";

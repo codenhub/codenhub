@@ -7,8 +7,9 @@ import path from "node:path";
 import { readFiles } from "@codenhub/file-scanner";
 
 import { addBuilt, type Built, keepName } from "./built.ts";
-import { type Candidates, NO_CANDIDATES, type Shown, shownByKeep } from "./claims.ts";
 import { findClasses, findTokenClasses } from "./classes.ts";
+import { type Candidates, NO_CANDIDATES, type Shown } from "./core/claims.ts";
+import { shownByKeep } from "./core/keep.ts";
 import { camelCaseOf, type ModuleReads } from "./modules.ts";
 import { type LanguageTable, type Reading, readBuiltIn } from "./readers.ts";
 import type { DroppedSelector } from "./report.ts";

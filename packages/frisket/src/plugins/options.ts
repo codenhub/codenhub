@@ -1,5 +1,8 @@
-import { checkConfig, checkContent, MIN_NODE_MAJOR, type Shown, shownByKeep } from "../claims.ts";
 import { splitContent } from "../content.ts";
+import { type Shown } from "../core/claims.ts";
+import { shownByKeep } from "../core/keep.ts";
+import { checkConfig, checkContent } from "../core/validate.ts";
+import { MIN_NODE_MAJOR } from "../node.ts";
 import { type LanguageTable, languagesOf } from "../readers.ts";
 import { type CheckedConfig, type Config, listedStylesheets } from "../source.ts";
 import { kindsOf, type UnreferencedKind } from "../unreferenced.ts";

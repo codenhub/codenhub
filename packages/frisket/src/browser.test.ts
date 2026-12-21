@@ -6,7 +6,7 @@ import type { Rolldown } from "vite";
 import { describe, expect, it } from "vitest";
 
 import { build, css } from "./browser.ts";
-import { build as nodeBuild } from "./command.ts";
+import { build as nodeBuild } from "./build.ts";
 import { css as nodeCss } from "./source.ts";
 import { growth, MAX_GROWTH } from "./test-utils.ts";
 

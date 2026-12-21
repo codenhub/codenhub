@@ -4,12 +4,13 @@
    from disk and the browser reads only what it is given. */
 
 import type { RemovedSelector } from "../check.ts";
-import { type Candidates, type Claims, HEAD, type Shown, shownByKeep, type Usage } from "../claims.ts";
 import { languagesOf } from "../readers.ts";
 import type { Kept } from "../savings.ts";
 import { format, parse } from "../tree.ts";
 import { kindsOf, mentionsIn } from "../unreferenced.ts";
+import { type Candidates, type Claims, HEAD, type Shown, type Usage } from "./claims.ts";
 import { Engine, type Host } from "./engine.ts";
+import { shownByKeep } from "./keep.ts";
 import { slashed } from "./paths.ts";
 import { type Bundled, bundle, place } from "./place.ts";
 import { readAhead, type Reads } from "./reads.ts";

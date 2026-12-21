@@ -15,9 +15,16 @@ import {
 } from "@codenhub/file-scanner";
 
 import { addBuilt, type Built } from "../built.ts";
-import { type Candidates, type Claims, type ModuleUses, NO_CANDIDATES, type Shown, type Usage } from "../claims.ts";
-import { composedNames, expandCompose, hasCompose } from "../compose.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "../content.ts";
+import {
+  type Candidates,
+  type Claims,
+  type ModuleUses,
+  NO_CANDIDATES,
+  type Shown,
+  type Usage,
+} from "../core/claims.ts";
+import { composedNames, expandCompose, hasCompose } from "../core/compose.ts";
 import { GLOB_CHARACTERS, STYLESHEET } from "../core/files.ts";
 import { slashed } from "../core/paths.ts";
 import { readAhead } from "../core/reads.ts";

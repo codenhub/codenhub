@@ -1,4 +1,3 @@
-import { type Expanded, expandParts, hasCompose, rulesNaming } from "../compose.ts";
 import { type ModuleRules, moduleRulesOf } from "../modules.ts";
 import type { LanguageName, Reader } from "../readers.ts";
 import {
@@ -14,10 +13,11 @@ import {
   unclosedBlockLines,
 } from "../tree.ts";
 import type { UnreferencedKind } from "../unreferenced.ts";
-import { conflictError, formOf, variantTable } from "../variants.ts";
+import { type Expanded, expandParts, hasCompose, rulesNaming } from "./compose.ts";
 import { type Paths, slashed } from "./paths.ts";
 import type { Preset } from "./preset.ts";
 import { rebase } from "./rebase.ts";
+import { conflictError, formOf, variantTable } from "./variants.ts";
 
 /**
  * Where a source's CSS is delivered: in place of the imports it names, or as a stylesheet of its

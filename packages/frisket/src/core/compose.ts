@@ -1,8 +1,3 @@
-/* `@compose` in a project's stylesheet: a rule whose selector is one class
-   takes the rules of the classes it names, which the sources give through
-   `compose`, with that class for `&` (packages/frisket/docs/internal/design.md#compose). */
-import { askAsync, closestKey } from "./claims.ts";
-import { type Source, stylesheetOf } from "./core/stylesheet.ts";
 import {
   classSelector,
   IDENT,
@@ -17,9 +12,15 @@ import {
   serialize,
   splitTop,
   unescapeIdent,
-} from "./tree.ts";
+} from "../tree.ts";
+import { writeCandidate, writeComposedUnder } from "../write.ts";
+/* `@compose` in a project's stylesheet: a rule whose selector is one class
+   takes the rules of the classes it names, which the sources give through
+   `compose`, with that class for `&` (packages/frisket/docs/internal/design.md#compose). */
+import { askAsync } from "./claims.ts";
+import { type Source, stylesheetOf } from "./stylesheet.ts";
+import { closestKey } from "./validate.ts";
 import { conflictError, variantTable } from "./variants.ts";
-import { writeCandidate, writeComposedUnder } from "./write.ts";
 
 const DIRECTIVE = /@compose(?![\w-])/g;
 // One class and nothing else, its name escaped or not, as `.btn-save` or `.btn\:save`.

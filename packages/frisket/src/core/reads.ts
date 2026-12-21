@@ -5,7 +5,7 @@
    that is the file's text in lower case, which takes half the memory a set of
    its words took. */
 
-import { type Candidates, NO_CANDIDATES } from "../claims.ts";
+import { type Candidates, NO_CANDIDATES } from "./claims.ts";
 
 export class Reads {
   #files = new Map<string, { readonly stamp: string; readonly candidates: Candidates }>();
