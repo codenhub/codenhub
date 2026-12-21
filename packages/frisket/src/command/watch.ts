@@ -157,7 +157,11 @@ export async function watchAndBuild(options: CommandOptions, io: CliIo): Promise
   const written = entries.flatMap(({ config }, index) => {
     const report = options.report ?? config.report?.trim();
 
-    return [outputs[index]!, ...(report === undefined ? [] : [path.resolve(io.cwd, report)])];
+    return [
+      outputs[index]!,
+      ...(config.sourceMap === true || options.isMapping ? [`${outputs[index]!}.map`] : []),
+      ...(report === undefined ? [] : [path.resolve(io.cwd, report)]),
+    ];
   });
   // And every bundling config's copies.
   const copiedTo = entries.flatMap(({ config }, index) =>

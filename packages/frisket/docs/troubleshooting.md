@@ -118,7 +118,7 @@ css(./src/app.scss): text is CSS, so it names a .css file; the CSS of a Sass, Le
 cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …
 ```
 
-A path in `stylesheets` is read from the working directory, not resolved as a package name. Write it from the project root, starting with `./node_modules/`.
+A path in `stylesheets` is read from the config file's folder, as [Relative paths](configuration.md#relative-paths) says, not resolved as a package name. Write it from there, starting with `./node_modules/`.
 
 ## A config lists no stylesheets or presets
 
@@ -150,11 +150,10 @@ The command writes each stylesheet your pages link under the output folder, at i
 
 ## A plugin refuses the config file
 
-`frisket()`, with no config, loads `frisket.config.js`, `.mjs`, `.ts`, or `.mts` from the folder the build runs in. It fails, naming the file:
+`frisket()`, with no config, loads `frisket.config.js`, `.mjs`, `.ts`, or `.mts` from the Vite root, or, for PostCSS, from the folder the build runs in. It fails, naming the file:
 
 - **`exports a list of configs, which only the frisket command builds`.** A plugin trims one set of stylesheets, so it takes one config. Pass the one it is for, such as `frisket(configs[0])`, or export one object. [Several stylesheets](configuration.md#several-stylesheets) explains the list.
-- **`cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead`.** The Vite plugin loads the file at once, as `require` does, which a file with a top-level `await` refuses. Import the config in `vite.config.mjs` and pass it, such as `frisket(config)`.
-- **`no frisket.config.js, … in /home/me/app`.** The build runs from another folder, or the file is not written yet. Run from the project root, or pass the config.
+- **`no frisket.config.js, … in /home/me/app`.** The file is in another folder, or not written yet. Move it to the folder the message names, or pass the config.
 
 ## A key in the config is unknown
 
@@ -191,7 +190,7 @@ Every route fails rather than build without the files you named, and the message
 - **`a [ in a glob starts a set of characters, so write [[] for a bracket in a name`.** A route file such as `src/routes/[slug]/page.svelte` reads as a glob. Write `src/routes/[[]slug]/page.svelte`, or name the file exactly, since an existing literal path is read as it is.
 - **`matches only files a ! entry leaves out`.** Every file the entry names, a `!` entry leaves out, so it reads nothing. Remove the entry, or narrow the `!` entry.
 - **`is a folder, and leaves out no file`**, for a `!` entry. A glob names files, so `!stories` matches none of the files inside the folder. Write `!stories/**`.
-- **`check the path, or run from the project root`**, from the command, and **`check the path, which is read from the Vite root`** or **`… the working directory`**, from the plugins. The entry is relative to that folder, so the same entry works from one folder and not from another. Run from the project root, or fix the path.
+- **`check the path, or run from the project root`**, from the command, and **`check the path, which is read from the Vite root`** or **`… the working directory`**, from the plugins. A `content` entry in a config file is relative to the file's folder, and one on the command line to the folder the command runs in, as [Relative paths](configuration.md#relative-paths) says. Fix the path, or, for the command, run it from the folder the entry starts at.
 
 Under Vite, an entry that matched at startup and later matches nothing, because its last file was deleted, does not stop the server; it reads nothing until a file appears.
 

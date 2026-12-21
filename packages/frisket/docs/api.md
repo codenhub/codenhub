@@ -26,21 +26,22 @@ console.log(report.summary);
 
 Its options take the place of the command's:
 
-| Option    | What it does                                                                                                                                                                                                                                                                  |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is. Like the command, `build()` reads the project under `cwd` besides, unless the configuration sets `scan: false`, which reads only `content` and `files` and fails with neither. |
-| `files`   | Files held in memory, such as `[{ path: "page.html", text: "<b class=\"btn\">" }]`, read for classes beside `content`. Each `path` picks how its `text` is read, as a file's extension does. With `files`, `content` may be left out.                                         |
-| `cwd`     | The folder `content`, `files`, `output`, and each path in the configuration's `stylesheets` are read from. The working directory by default. A `css(file)` path is still read from the working directory.                                                                     |
-| `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, the configuration's `output` is used, and without either, they stay as written.                      |
-| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true`, the default, minifies it with Lightning CSS when it is installed.                                                                                                                   |
+| Option    | What it does                                                                                                                                                                                                                                                                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is. Like the command, `build()` reads the project under `cwd` besides, unless `files` is given or the configuration sets `scan: false`, which reads only `content` and `files` and fails with neither.                              |
+| `files`   | Files held in memory, such as `[{ path: "page.html", text: "<b class=\"btn\">" }]`, read for classes beside `content`. Each `path` picks how its `text` is read, as a file's extension does. Given `files`, `build()` reads them and `content` alone, not the project under `cwd`, unless the configuration sets `scan: true`. |
+| `cwd`     | The folder every relative path is read from: `content`, `files`, `output`, and each path of the configuration, a `css(file)` path included. The working directory by default.                                                                                                                                                  |
+| `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, the configuration's `output` is used, and without either, they stay as written.                                                                       |
+| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true`, the default, minifies it with Lightning CSS when it is installed.                                                                                                                                                                    |
 
 An option `build()` does not take stops it, naming the one you likely meant, such as `build(): unknown option "minfy"; did you mean "minify"?`.
 
-It returns an object with three fields:
+It returns an object with four fields:
 
 - **`css`**: the stylesheet the command would write. It starts with the same head comment, `/*! frisket */`, so no route reads it back for classes wherever you write it.
 - **`report`**: what the build removed and why, in the shape of the [report](configuration.md#report) file, whether or not the configuration names `report`.
 - **`notices`**: the lines the command would print on stderr without failing, such as those for an unclosed block or a missing `lightningcss`, so your script decides where they go. Empty when there is nothing to say.
+- **`map`**: with [`sourceMap: true`](configuration.md#sourcemap), the source map of `css`, as the command writes it beside the output: a Source Map v3 object, its `sources` named from the output's folder, or from `cwd` without an output. `css` then ends with the comment naming `<output>.map`, when there is an output, so a script that writes the map there with `JSON.stringify(map)` gives the browser both. `undefined` otherwise.
 
 ### A build from text alone
 
@@ -80,15 +81,16 @@ const { css: trimmed, sizes } = await build({ stylesheets: [css("widgets.css", {
   build(): content in the config names files to read, which the browser cannot; pass their text as files.
   build(): scan in the config reads the project's files, which the browser cannot; leave it out, and pass the files' text as files.
   build(): bundle in the config reads the files the stylesheets import, which the browser cannot; list each in stylesheets, as css(file, { text }).
+  build(): sourceMap in the config maps the stylesheet to the files it came from, which the browser does not; leave it out.
   build(): stylesheets names "w.css", a file the browser cannot read; pass css("w.css", { text }).
   ```
 
-  Its `Config` type is the root's without `stylesheets` paths, `content`, `scan`, or `bundle: true`, so TypeScript refuses them too.
+  Its `Config` type is the root's without `stylesheets` paths, `content`, `scan`, `bundle: true`, or `sourceMap: true`, so TypeScript refuses them too.
 
 - **Paths still mean something.** Each path names its file in every message, and `output` still rewrites a stylesheet's relative paths, read as POSIX paths, such as `dist/app.css`. An `output` that ends in `/` or `\` throws, such as `build()`.
 - **It does not minify.** The stylesheet comes out as `minify: false` lays it out, one declaration to a line, and `minify` is not an option. A minifier would add megabytes to the page, and a playground shows what was kept, which reads better unminified.
 - **A preset runs in the browser when its own code does.** A package's preset that reads its files with Node.js fails there with its own error.
-- **It returns what `build()` returns**, `css`, `report`, and `notices`, **and `sizes`**: for each stylesheet, in the configuration's order, the two sizes the command's kept line gives. In the example, `before: 36` is all of `widgets.css`, and `after: 19` is what the trim kept of it. A preset has none, since it generates its CSS and has no original to compare with.
+- **It returns what `build()` returns but `map`**, `css`, `report`, and `notices`, **and `sizes`**: for each stylesheet, in the configuration's order, the two sizes the command's kept line gives. In the example, `before: 36` is all of `widgets.css`, and `after: 19` is what the trim kept of it. A preset has none, since it generates its CSS and has no original to compare with.
 
 ## Next
 

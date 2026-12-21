@@ -151,6 +151,14 @@ export interface Config {
    */
   readonly bundle?: boolean;
   /**
+   * Whether `frisket build` writes a source map beside the output, as `<output>.map`, which the
+   * output names in a `sourceMappingURL` comment, and `build()` returns it as `map`. Each rule maps
+   * to its line in the stylesheet it came from, through the trim, a bundle, `@compose`, and the
+   * minify; a preset's rules, which no file wrote, map to nothing. `--source-map` turns it on too.
+   * The plugins ignore it, since Vite and PostCSS write their own maps. Defaults to `false`.
+   */
+  readonly sourceMap?: boolean;
+  /**
    * The built pages `frisket check` reads for this config, as paths or globs relative to the folder
    * it runs in, in the place of `--pages`, which then reads for each config that names none. In a
    * list of configs, each config's pages are the ones that load its stylesheet. Everything else ignores it.
@@ -217,6 +225,11 @@ export interface StylesheetOptions {
   readonly paths: Paths;
   /** Fails as reading the file does, when it cannot be read; without it, the stylesheet reads no file. */
   readonly check?: () => unknown;
+  /**
+   * The same stylesheet with its relative path read from `base`, the folder of the configuration
+   * that lists it; without it, the path is placed already, or absolute.
+   */
+  readonly placedAt?: (base: string) => CssFile;
 }
 
 /**
@@ -236,6 +249,7 @@ export class CssFile implements Source {
   readonly isCompiled: boolean;
   readonly #paths: Paths;
   readonly #check: (() => unknown) | undefined;
+  readonly #placedAt: ((base: string) => CssFile) | undefined;
   // A compiled stylesheet reads again the CSS it was last handed.
   readonly #textOf: () => string;
   #tree: readonly Node[] | undefined;
@@ -261,7 +275,16 @@ export class CssFile implements Source {
     this.isCompiled = options.readText === undefined;
     this.#paths = options.paths;
     this.#check = options.check;
+    this.#placedAt = options.placedAt;
     this.#textOf = options.readText ?? (() => this.#text);
+  }
+
+  /**
+   * This stylesheet as the configuration in `base` lists it: a relative path given to `css()` is
+   * read from there rather than from the working directory, as every path of a configuration is.
+   */
+  placedAt(base: string): CssFile {
+    return this.#placedAt?.(base) ?? this;
   }
 
   /* A `Source`'s members are the stylesheet's own properties, so a copy of

@@ -79,7 +79,7 @@ export function fromDisk(options: ScanOptions): CoreScanOptions {
         return output === undefined ? read : read.filter(({ file }) => !isOutput(file, output));
       }
 
-      // A quoted variable left empty, as in `-c "$TEMPLATES"`, would name the working directory.
+      // A quoted variable left empty, as in `--content "$TEMPLATES"`, would name the working directory.
       if (entries.some((entry) => entry.trim() === "")) {
         throw new Error(
           'missing --content; name the files to read, as in --content "templates/**/*.html", or list them as content in the config.',
@@ -295,7 +295,8 @@ function* contentOf(
     const walked = walkedContent({
       cwd,
       exclude: entries.exclude,
-      written: [output, walk.report],
+      // The source map beside the output names every class the output keeps, in its sources' text.
+      written: [output, output === undefined ? undefined : `${output}.map`, walk.report],
       isMentioning: walk.isMentioning,
       startedAt,
     });

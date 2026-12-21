@@ -1,6 +1,5 @@
 ---
 title: "/browser"
-description: "`build()` and `css()` for a page that trims CSS with no Node.js, such as a playground: the same build as the root's `build()`, from text alone. It reads no file, does not minify, and imports nothing from Node.js."
 order: 4
 ---
 
@@ -195,13 +194,14 @@ The variant before its first `:`, as `md`.
 ### Config
 
 ```ts
-export interface Config extends Omit<RootConfig, "stylesheets" | "content" | "scan" | "bundle"> {
+export interface Config extends Omit<RootConfig, "stylesheets" | "content" | "scan" | "bundle" | "sourceMap"> {
     readonly stylesheets?: readonly Stylesheet[];
     readonly bundle?: false;
+    readonly sourceMap?: false;
 }
 ```
 
-What `build()` takes: the root's configuration, without what reads a file, since the browser reads none. It has no `content` or `scan`, takes each stylesheet whole, and does not bundle.
+What `build()` takes: the root's configuration, without what reads a file, since the browser reads none. It has no `content` or `scan`, takes each stylesheet whole, and neither bundles nor writes a source map.
 
 #### Config › bundle
 
@@ -238,6 +238,14 @@ Inherited from [`Config`](index.md#config--presets).
 #### Config › report
 
 Inherited from [`Config`](index.md#config--report).
+
+#### Config › sourceMap
+
+```ts
+readonly sourceMap?: false;
+```
+
+`false`, as when it is left out: a source map maps the output to files, which the browser does not read.
 
 #### Config › stylesheets
 

@@ -5,7 +5,7 @@ import path from "node:path";
 import { ignoreFilesAbove, isInside } from "@codenhub/file-scanner";
 import type { Alias, AliasOptions, HtmlTagDescriptor, Logger, Plugin, ViteDevServer } from "vite";
 
-import { loadConfigSync } from "../config.ts";
+import { loadConfig } from "../config.ts";
 import { splitContent } from "../content.ts";
 import { expandCompose, expandMapped, hasCompose } from "../core/compose.ts";
 import { Engine, withFirstStylesheet } from "../core/engine.ts";
@@ -77,24 +77,29 @@ export interface ViteOptions {
  *   matches no file, a file the plugin cannot read, a source that fails, or a
  *   stylesheet it cannot write; a stylesheet fails to load for a `@compose` it
  *   cannot expand.
- *   Without `config`, it also throws when the working directory has no config
- *   file, when the file exports a list of configs, which only the command
- *   builds, or when the file awaits at its top level.
+ *   Without `config`, Vite's start or build also fails when Vite's root has no
+ *   config file, or when the file exports a list of configs, which only the
+ *   command builds.
  *
  * @param config - The presets and stylesheets to write and, optionally, `content`: what a
- *   `frisket.config.js` exports. Without it, the plugin reads the config file
- *   the command reads from the working directory, at once, as `require` loads
- *   it.
+ *   `frisket.config.js` exports. Its relative paths, a `css(file)` path's
+ *   included, are read from Vite's root. Without it, the plugin reads the
+ *   config file in Vite's root when Vite resolves its configuration, and that
+ *   file's paths from its own folder.
  * @param options - What the plugin does in `vite dev` beyond the trim.
  * @returns The plugins to add to Vite's `plugins`, as one entry.
  */
 export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
-  const options_ = readOptions(LABEL, config ?? configFile());
-  const { content, isScanning, keep, languages, dropUnreferenced, report } = options_;
-  let { sources } = options_;
-  // With no stylesheets or presets, the project's own stylesheets, listed once the root is known.
-  const isUnsourced = sources.length === 0;
+  // A configuration passed in is checked now, so a mistake fails where the plugin is called; its paths are read from Vite's root once it is known.
+  if (config !== undefined) {
+    readOptions(LABEL, config, undefined);
+  }
+
   const isGuarding = guardOption(options);
+  // What the configuration sets, read in the `config` hook, from Vite's root.
+  let { content, isScanning, keep, languages, dropUnreferenced, report, sources } = readOptions(LABEL, {}, undefined);
+  // With no stylesheets or presets, the project's own stylesheets, listed once the root is known.
+  let isUnsourced = true;
   const engineOf = (listed: readonly Source[]): Engine =>
     new Engine({ sources: listed, keep, kinds: dropUnreferenced, languages, host: NODE_HOST });
   let engine = engineOf(sources);
@@ -103,17 +108,32 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   withFirstStylesheet(sources, LABEL);
   // The walk that listed the project's stylesheets, until the scan reads it.
   let walked: Walked | undefined;
-  const modules: OwnModule[] = sources.flatMap((source) =>
-    "module" in source.delivery ? [{ source, name: source.delivery.module, id: cssIdOf(source.delivery.module) }] : [],
-  );
+  let modules: OwnModule[] = [];
   // Each stylesheet compiled from Sass, Less, or Stylus, by its file as the system resolves it.
-  const compiled = new Map(
-    sources.flatMap((source) => {
-      const stylesheet = stylesheetOf(source);
+  let compiled = new Map<string, Source>();
+  /* Reads the configuration, given or the config file in Vite's root, with
+     each relative path from the root, as every other path Vite reads. */
+  const setUp = async (root: string): Promise<void> => {
+    ({ content, isScanning, keep, languages, dropUnreferenced, report, sources } = readOptions(
+      LABEL,
+      config ?? (await configFile(root)),
+      root,
+    ));
+    isUnsourced = sources.length === 0;
+    engine = engineOf(sources);
+    modules = sources.flatMap((source) =>
+      "module" in source.delivery
+        ? [{ source, name: source.delivery.module, id: cssIdOf(source.delivery.module) }]
+        : [],
+    );
+    compiled = new Map(
+      sources.flatMap((source) => {
+        const stylesheet = stylesheetOf(source);
 
-      return stylesheet?.isCompiled === true ? [[realPathOf(stylesheet.file), source] as const] : [];
-    }),
-  );
+        return stylesheet?.isCompiled === true ? [[realPathOf(stylesheet.file), source] as const] : [];
+      }),
+    );
+  };
   let imports: ReplacedImport[] = [];
   // Every import a source replaces, those the project's aliases keep among them.
   let every: ReplacedImport[] = [];
@@ -315,13 +335,15 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
     name: "frisket",
     config: {
       order: "post",
-      handler(config, env) {
+      async handler(config, env) {
         isPreview = env.isPreview === true;
         if (isPreview) {
           return;
         }
 
         const configuredRoot = path.resolve(config.root ?? process.cwd());
+
+        await setUp(configuredRoot);
 
         // Vite 5 and 6 call this hook without a context, and keep the older rule.
         cacheDir = findCacheDir(
@@ -945,10 +967,10 @@ function undeliveredLine(source: Source, root: string): string {
     : `${reached} import the file stylesheets lists, as an import of another copy of it, such as a .min.css, ships whole.`;
 }
 
-// The config file in the working directory, as the command and the PostCSS plugin read it, for `frisket()`.
-function configFile(): Config {
+// The config file in Vite's root, as the command reads it from the folder it runs in, for `frisket()`.
+async function configFile(root: string): Promise<Config> {
   try {
-    return loadConfigSync(process.cwd(), "or pass frisket({ stylesheets: [...] })");
+    return await loadConfig(undefined, root, "or pass frisket({ stylesheets: [...] })");
   } catch (error) {
     throw pluginError(error instanceof Error ? error.message : String(error), error);
   }

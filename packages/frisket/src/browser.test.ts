@@ -215,6 +215,15 @@ describe("frisket/browser", () => {
     );
   });
 
+  it("refuses a config with sourceMap, which maps the output to files it does not read", async () => {
+    await expect(
+      // @ts-expect-error -- the browser's Config takes no sourceMap: true
+      build({ stylesheets: [css("a.css", { text: ".a{}" })], sourceMap: true }, { files: [page("")] }),
+    ).rejects.toThrow(
+      "build(): sourceMap in the config maps the stylesheet to the files it came from, which the browser does not; leave it out.",
+    );
+  });
+
   it("refuses a config that bundles, which reads the files the stylesheets import", async () => {
     await expect(
       // @ts-expect-error -- the type refuses it too, for a caller that checks types

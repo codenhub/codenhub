@@ -9,10 +9,13 @@ import { kindsOf, type UnreferencedKind } from "../unreferenced.ts";
 import { pluginError } from "./errors.ts";
 
 /* What both plugins take, checked the same way: the content first, so a
-   mistake in it reads with an example of the right form, then the sources. */
+   mistake in it reads with an example of the right form, then the sources.
+   Each relative path is read from `base`, the folder the plugin's paths start
+   from; without it, the configuration is only checked, and lists no source. */
 export function readOptions(
   label: string,
   config: Config,
+  base: string | undefined,
 ): {
   sources: CheckedConfig["sources"];
   content: readonly string[];
@@ -31,9 +34,11 @@ export function readOptions(
       config,
       "the configuration",
       "pass frisket({ stylesheets: [...] })",
-      listedStylesheets,
+      // Without the folder, before the plugin knows it, the paths are left unread.
+      (entry, entryLabel) => (base === undefined ? [] : listedStylesheets(entry, entryLabel, base)),
       // With none, the plugin lists the project's own stylesheets when it starts.
       true,
+      base,
     );
 
     if (scan === false && splitContent(content).include.length === 0) {

@@ -265,7 +265,14 @@ const ROUTES = {
   async command(project: string, configFile: string): Promise<Output> {
     const stderr: string[] = [];
     const stdout: string[] = [];
-    const code = await run(["build", "--config", configFile, "--no-minify", "-o", OUTPUT], {
+
+    // A config file's relative paths start at its folder, so the project's own takes the shared one.
+    await writeFile(
+      path.join(project, "frisket.config.mjs"),
+      `export { default } from ${JSON.stringify(pathToFileURL(configFile).href)};\n`,
+    );
+
+    const code = await run(["build", "--config", "frisket.config.mjs", "--no-minify", "-o", OUTPUT], {
       cwd: project,
       nodeVersion: process.versions.node,
       stdout: (line) => stdout.push(line),
@@ -295,9 +302,9 @@ const ROUTES = {
       ),
     );
 
-    // No route's config bundles, which the browser refuses.
+    // No route's config bundles or maps, which the browser refuses.
     const { css, report, sizes, notices } = await browserBuild(
-      { ...rest, bundle: undefined, stylesheets: given },
+      { ...rest, bundle: undefined, sourceMap: undefined, stylesheets: given },
       { files, output: OUTPUT },
     );
     const app = sizes.find(({ source }) => source === "src/app.css");

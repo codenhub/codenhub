@@ -7,25 +7,41 @@ import { walkOf, reportOf, fromDisk } from "../project.ts";
 import { languagesOf } from "../readers.ts";
 import { type CheckedConfig, type Source, stylesheetOf } from "../source.ts";
 import { eachSelector, parse } from "../tree.ts";
-import { explain, type FileShown, type Query, showsUnclaimed, type SourceOutcome } from "../why.ts";
+import {
+  answer,
+  type FileShown,
+  linesOf,
+  markOf,
+  type Query,
+  showsUnclaimed,
+  type SourceOutcome,
+  type WhyAnswer,
+} from "../why.ts";
 import { type CommandOptions } from "./args.ts";
 import { labelled } from "./check.ts";
 import { optionsFor, within, configsOf, entriesOf, resolvedOutput } from "./configs.ts";
 import { type CliIo } from "./io.ts";
 
-/* Answers `frisket why` for each config, under its name when the file exports a list. */
+/* Answers `frisket why` for each config, as lines under its name when the file
+   exports a list, or with `--json` as one document. */
 export async function explainQueries(options: CommandOptions, query: Query, io: CliIo): Promise<string[]> {
   const { entries, read } = await entriesOf(await configsOf(options, io), options, io);
   const lines: string[] = [];
+  const configs: (WhyAnswer & { config: string | null })[] = [];
 
   for (const entry of entries) {
     const explain = () => explainQuery(optionsFor(options, entry), entry.config, query, io, read);
-
     // oxlint-disable-next-line no-await-in-loop -- one config at a time, as a build reads them
-    lines.push(...labelled(entry, await within(entry, explain)));
+    const answered = await within(entry, explain);
+
+    configs.push({ config: entry.label ?? null, ...answered });
+    lines.push(...labelled(entry, linesOf(answered)));
   }
 
-  return lines;
+  // The query as a selector writes it, as `.card` or `.nav .item`.
+  const asked = query.kind === "name" ? markOf(query.name) : query.selector;
+
+  return options.isJson ? [JSON.stringify({ frisket: "why", query: asked, configs })] : lines;
 }
 
 /* Answers `frisket why` for one config: the same scan and trimming as a build,
@@ -38,7 +54,7 @@ async function explainQuery(
   query: Query,
   io: CliIo,
   read: readonly Content[] | undefined,
-): Promise<string[]> {
+): Promise<WhyAnswer> {
   assertNodeVersion(io.nodeVersion);
 
   const given = options.output ?? config.output?.trim();
@@ -110,7 +126,7 @@ async function explainQuery(
     });
   }
 
-  return explain(query, {
+  return answer(query, {
     cwd: io.cwd,
     files: shown,
     keep: config.keep ?? [],

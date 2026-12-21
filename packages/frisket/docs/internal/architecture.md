@@ -63,7 +63,8 @@ For `dropUnreferenced`, a file's `Candidates` hold its `Mentions` (`src/unrefere
 
 ## Configuration and the command
 
-- `loadConfigSync`, for `frisket()` from `frisket/vite` given no config, uses `createRequire`, since the Vite plugin returns its plugins before Vite awaits anything. A config that awaits at top level fails with `ERR_REQUIRE_ASYNC_MODULE`, and the message says to pass the config to the plugin.
+- `frisket()` from `frisket/vite` reads its configuration in Vite's `config` hook, the first that knows the root: the config file found there, or the one passed in, which `frisket()` checks at once but reads paths from only then.
+- `checkConfig` takes the folder relative paths start at, and gives each `css(file)` made with a relative path its place through `CssFile.placedAt`, since a config may import another instance of the module. The command rebases a config file's paths onto its working directory (`fromFolder` in `src/command/configs.ts`), where its flags are read from, so both lists join.
 - A list's configs must write different outputs and reports, compared as the system resolves the paths, case aside on Windows.
 - An output is written to a temporary file beside it and renamed over it (`src/output.ts`), keeping the old file's permission bits outside Windows, so a reader never sees half a file. It replaces only a file starting with this tool's head, or only whitespace, and refuses a folder, pipe, socket, or device.
 - `copyAssets` checks every target before writing any, so a clash leaves the output unwritten too.
@@ -84,7 +85,7 @@ Each route is an adapter that reads, scans, and delivers. `buildCss` (`src/core/
 
 ## The core and the browser
 
-`buildCss` (`src/core/build.ts`) is the build both `build()` functions run; `place` (`src/core/place.ts`) joins the sources' CSS where imports reach them and nests a listed stylesheet in its import's conditions (`blocksOf`). `src/core/` imports nothing from Node.js, which `src/browser.test.ts` holds by bundling `src/browser.ts` and failing on any `node:` import. What depends on the host comes in a `Host`: `NODE_HOST` (`src/host.ts`) or the browser's `posix` paths, which leave out `resolveImport` and `readFile` and so refuse `bundle`. `TOOL_PREFIX` in `place` repeats `withoutPrefix` from `src/postcss/resolve.ts`, since `src/core/` cannot import that module.
+`buildCss` (`src/core/build.ts`) is the build both `build()` functions run; `place` (`src/core/place.ts`) joins the sources' CSS where imports reach them and nests a listed stylesheet in its import's conditions (`blocksOf`). `src/core/` imports nothing from Node.js, which `src/browser.test.ts` holds by bundling `src/browser.ts` and failing on any `node:` import. What depends on the host comes in a `Host`: `NODE_HOST` (`src/host.ts`) or the browser's `posix` paths, which leave out `resolveImport` and `readFile` and so refuse `bundle`. With `sourceMap`, `placed` returns the spans each piece of its CSS was copied from, and `src/core/sourcemap.ts` follows them to each stylesheet's printed `Mapping`, then node by node through the steps that rewrite the CSS, into a Source Map v3; `minify` (`src/minify.ts`) hands it to Lightning CSS as the input map and takes the chained map back without its own input's name. `TOOL_PREFIX` in `place` repeats `withoutPrefix` from `src/postcss/resolve.ts`, since `src/core/` cannot import that module.
 
 The code is in three layers, each importing only from the layers below it:
 

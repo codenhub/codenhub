@@ -92,7 +92,7 @@ Most of what stays without the second row is Bulma's custom properties: it decla
 
 ## Time
 
-Generated projects of 200 and 2,000 pages, each of 40 elements with one to four classes, picked from 15% of the stylesheet's classes, and a script naming ten of them for every ten pages, so 220 and 2,200 files. `frisket` ran with its defaults in the folder of pages, reading every file there, and again with `--no-scan` and `-c "pages/**/*"`, the 0.7 way. PurgeCSS read the same `.html` and `.js` files, once with its defaults and once with `--font-face --keyframes --variables`, its options closest to [`dropUnreferenced`](configuration.md#dropunreferenced). Each command ran 12 times, alternating among the five, counting the whole process from start to exit, Node.js's own start included. Before each run, the script waited until every core together had been under 12% busy for two seconds in a row, and it ran again, up to six times, a run during which they were over 22% busy, the run's own share included. The first run of each is left out, and the table gives the median and range of the other 11, in milliseconds.
+Generated projects of 200 and 2,000 pages, each of 40 elements with one to four classes, picked from 15% of the stylesheet's classes, and a script naming ten of them for every ten pages, so 220 and 2,200 files. `frisket` ran with its defaults in the folder of pages, reading every file there, and again with `--no-scan` and `--content "pages/**/*"`, the 0.7 way. PurgeCSS read the same `.html` and `.js` files, once with its defaults and once with `--font-face --keyframes --variables`, its options closest to [`dropUnreferenced`](configuration.md#dropunreferenced). Each command ran 12 times, alternating among the five, counting the whole process from start to exit, Node.js's own start included. Before each run, the script waited until every core together had been under 12% busy for two seconds in a row, and it ran again, up to six times, a run during which they were over 22% busy, the run's own share included. The first run of each is left out, and the table gives the median and range of the other 11, in milliseconds.
 
 | Project                | `frisket` 0.8   | 0.8, `--no-scan` | `frisket` 0.7         | PurgeCSS 9.1.0    | PurgeCSS, `-f -K -v` |
 | ---------------------- | --------------- | ---------------- | --------------------- | ----------------- | -------------------- |
@@ -238,7 +238,7 @@ Each `frisket build` below passes `--no-scan`, so it reads only the files named,
 ```
 
 ```sh
-npx frisket build --no-scan --no-minify -c index.html -o frisket.css
+npx frisket build --no-scan --no-minify --content index.html -o frisket.css
 npx purgecss --css node_modules/bootstrap/dist/css/bootstrap.css --content index.html --output purgecss.css
 ```
 
@@ -288,7 +288,7 @@ npx purgecss --css node_modules/bootstrap/dist/css/bootstrap.css --content index
 ```
 
 ```sh
-npx frisket build --no-scan --no-minify -c index.html -o frisket.css
+npx frisket build --no-scan --no-minify --content index.html -o frisket.css
 npx purgecss --css edge.css --content index.html --output purgecss.css
 ```
 
@@ -376,7 +376,7 @@ document.addEventListener("DOMContentLoaded", () => {
 ```
 
 ```sh
-npx frisket build --no-scan --no-minify -c index.html -c app.js -o frisket.css
+npx frisket build --no-scan --no-minify --content index.html --content app.js -o frisket.css
 npx purgecss --css node_modules/bulma/css/bulma.css --content index.html app.js --output purgecss.css
 ```
 
@@ -450,8 +450,8 @@ const purgecss = ["node_modules/purgecss/bin/purgecss.js", "--css", sheet, "--co
 // Each command: the folder it runs in, and its arguments.
 const commands = {
   "frisket 0.8": [folder, [cli, "build", path.resolve(sheet), "-o", path.resolve("out/frisket-0.8.css")]],
-  "0.8, --no-scan": [".", [cli, "build", sheet, "--no-scan", "-c", `${folder}/**/*`, "-o", "out/frisket-no-scan.css"]],
-  "frisket 0.7": [".", ["f07/node_modules/frisket/dist/cli.js", "build", sheet, "-c", `${folder}/**/*`, "-o", "out/frisket-0.7.css"]],
+  "0.8, --no-scan": [".", [cli, "build", sheet, "--no-scan", "--content", `${folder}/**/*`, "-o", "out/frisket-no-scan.css"]],
+  "frisket 0.7": [".", ["f07/node_modules/frisket/dist/cli.js", "build", sheet, "--content", `${folder}/**/*`, "-o", "out/frisket-0.7.css"]],
   PurgeCSS: [".", [...purgecss, "--output", "out/purgecss.css"]],
   "PurgeCSS, -f -K -v": [".", [...purgecss, "-f", "-K", "-v", "--output", "out/purgecss-fkv/"]],
 };

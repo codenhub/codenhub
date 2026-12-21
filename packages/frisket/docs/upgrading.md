@@ -54,7 +54,7 @@ frisket build bootstrap.css -c "templates/**/*.html" -o static/app.css
 To read only the files you name, as 0.7 did, add `--no-scan`:
 
 ```sh
-frisket build bootstrap.css --no-scan -c "templates/**/*.html" -o static/app.css
+frisket build bootstrap.css --no-scan --content "templates/**/*.html" -o static/app.css
 ```
 
 Or set `scan: false` in the config. With it, `content` must name a file, and `build()` takes its `files` in its place. [`scan`](configuration.md#scan) describes it. A project with no `content` at all builds now, where 0.7 failed with `missing --content`.

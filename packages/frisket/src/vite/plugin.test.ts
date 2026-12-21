@@ -3863,6 +3863,59 @@ describe("frisket/vite: the configuration", () => {
     expect(() => frisket(config as never)).toThrow(new RegExp(`^frisket/vite: .*${message}`));
   });
 
+  it("reads frisket.config.* from Vite's root, given no configuration, and its paths from there", async () => {
+    await writeFiles({
+      "web/frisket.config.mjs": `export default { stylesheets: ["./vendor/widgets.css"] };\n`,
+      "web/vendor/widgets.css": ".used{color:red}.unused{color:blue}",
+      "web/index.html": PAGE(`<p class="used"></p>`),
+      "web/main.js": `import "./vendor/widgets.css";\n`,
+    });
+
+    // From the folder above, as `vite web` or a workspace's script run from the top does.
+    await vite.build({ root: "web", configFile: false, logLevel: "silent", plugins: [frisket()] });
+
+    const folder = path.join(project, "web", "dist", "assets");
+    const [file] = (await readdir(folder)).filter((name) => name.endsWith(".css"));
+
+    expect(await readFile(path.join(folder, file ?? ""), "utf8")).toBe(".used{color:red}\n");
+  });
+
+  it("reads a css() path of the configuration passed to it from Vite's root", async () => {
+    await writeFiles({
+      "web/vendor/widgets.css": ".used{color:red}.unused{color:blue}",
+      "web/index.html": PAGE(`<p class="used"></p>`),
+      "web/main.js": `import "./vendor/widgets.css";\n`,
+    });
+
+    await vite.build({
+      root: "web",
+      configFile: false,
+      logLevel: "silent",
+      plugins: [frisket({ stylesheets: [cssFile("vendor/widgets.css")] })],
+    });
+
+    const folder = path.join(project, "web", "dist", "assets");
+    const [file] = (await readdir(folder)).filter((name) => name.endsWith(".css"));
+
+    expect(await readFile(path.join(folder, file ?? ""), "utf8")).toBe(".used{color:red}\n");
+  });
+
+  it("loads a config file that awaits at its top level", async () => {
+    await writeFiles({
+      "frisket.config.mjs": `await Promise.resolve();\nexport default { stylesheets: ["./vendor/widgets.css"] };\n`,
+      "vendor/widgets.css": ".used{color:red}.unused{color:blue}",
+      "index.html": PAGE(`<p class="used"></p>`),
+      "main.js": `import "./vendor/widgets.css";\n`,
+    });
+
+    await vite.build({ root: project, configFile: false, logLevel: "silent", plugins: [frisket()] });
+
+    const folder = path.join(project, "dist", "assets");
+    const [file] = (await readdir(folder)).filter((name) => name.endsWith(".css"));
+
+    expect(await readFile(path.join(folder, file ?? ""), "utf8")).toBe(".used{color:red}\n");
+  });
+
   it("reads frisket.config.* from the working directory, given no configuration", async () => {
     await writeFiles({
       "frisket.config.mjs": `export default { stylesheets: ["./vendor/widgets.css"] };\n`,
@@ -3895,8 +3948,10 @@ describe("frisket/vite: the configuration", () => {
     expect(await readFile(path.join(folder, file ?? ""), "utf8")).toBe(".used{color:red}\n");
   });
 
-  it("fails naming the plugin, given no configuration and no config file", () => {
-    expect(() => frisket()).toThrow(
+  it("fails naming the plugin, given no configuration and no config file", async () => {
+    await expect(
+      vite.build({ root: project, configFile: false, logLevel: "silent", plugins: [frisket()] }),
+    ).rejects.toThrow(
       /^frisket\/vite: no frisket\.config\.js, frisket\.config\.mjs, frisket\.config\.ts, or frisket\.config\.mts in .*or pass frisket\(\{ stylesheets: \[\.\.\.\] \}\)/,
     );
   });
@@ -3906,7 +3961,9 @@ describe("frisket/vite: the configuration", () => {
       "frisket.config.mjs": `export default [{ stylesheets: ["./a.css"], output: "a.out.css" }];\n`,
     });
 
-    expect(() => frisket()).toThrow(/^frisket\/vite: frisket\.config\.mjs exports a list of configs/);
+    await expect(
+      vite.build({ root: project, configFile: false, logLevel: "silent", plugins: [frisket()] }),
+    ).rejects.toThrow(/^frisket\/vite: frisket\.config\.mjs exports a list of configs/);
   });
 
   it("fails naming the source that failed", async () => {
