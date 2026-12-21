@@ -1162,7 +1162,7 @@ function purgeRule(
   const children = purgeIn(rule.children, judge, new Context(complexes, context), onDrop);
   const hasNestedKept = children.some(isBlock);
 
-  if (matching.length === 0 ? !hasNestedKept : children.every(isHollow)) {
+  if (matching.length === 0 ? !holdsMatchable(children, judge) : children.every(isHollow)) {
     if (matching.length === 0) {
       reportDropped();
     }
@@ -1177,6 +1177,21 @@ function purgeRule(
      names: `&` takes the highest specificity in the list, so dropping an
      unused `#id` selector from it would let another rule win over the nested one. */
   return withPrelude(withChildren(rule, children), hasNestedKept ? rule.prelude : written());
+}
+
+/* Whether nodes a trim kept in a rule that cannot match may match: a nested
+   rule or at-rule, or a block a `frisket keep` comment keeps. The declarations
+   of a `@media` or other group block apply to the rule's elements, which none
+   can be, so a block holding only them goes with it. */
+function holdsMatchable(nodes: readonly Node[], judge: Judge): boolean {
+  const keptBy = judge.isReadingKeep ? keptByComment(nodes).keptBy : [];
+
+  return nodes.some(
+    (node, index) =>
+      node.kind === "rule" ||
+      node.kind === "at-rule" ||
+      (node.kind === "group" && (keptBy[index] !== undefined || holdsMatchable(node.children, judge))),
+  );
 }
 
 // `block` holding `children`, itself when they are the ones it holds.
