@@ -1,6 +1,6 @@
 ---
 title: Compared with PurgeCSS
-description: What frisket and PurgeCSS each break on projects written the way nine common stacks write classes, what each keeps and drops from Bootstrap, Bulma, and a stylesheet of edge cases, how long each takes on 200 and 2,000 files, where each is the better choice, and how UnCSS, Lightning CSS, UnoCSS, and Tailwind CSS differ, with the inputs and commands to check it yourself.
+description: What frisket and PurgeCSS each break on projects written the way eleven common stacks write classes, what each keeps and drops from Bootstrap, Bulma, and a stylesheet of edge cases, how long each takes on 200 and 2,000 files, where each is the better choice, and how UnCSS, Lightning CSS, UnoCSS, and Tailwind CSS differ, with the inputs and commands to check it yourself.
 order: 15
 ---
 
@@ -21,22 +21,25 @@ So PurgeCSS keeps more where a class shares its name with a tag, an id, or an at
 
 ## What each breaks
 
-Nine small projects, each written the way one stack writes classes, with the HTML its pages render in each state they reach: a menu while it opens and while it closes, a modal open, a table as the browser builds it. A rule is needed when one of its selectors matches an element of those pages, and lost when the trimmed stylesheet no longer holds that selector. Each cell gives the needed selectors lost, out of those the pages need, and the size of the output, minified by Lightning CSS for both. Both tools run with the setup their documentation gives, PurgeCSS with its default extractor, and the Bootstrap case gives both the names of the [Bootstrap](frameworks/bootstrap.md) page, as `keep` and as `safelist`.
+Eleven small projects, each written the way one stack writes classes, with the HTML its pages render in each state they reach: a menu while it opens and while it closes, a modal open, a table as the browser builds it. A rule is needed when one of its selectors matches an element of those pages, and lost when the trimmed stylesheet no longer holds that selector. Each cell gives the needed selectors lost, out of those the pages need, and the size of the output, minified by Lightning CSS for both. Both tools run with the setup their documentation gives, PurgeCSS with its default extractor, and the Bootstrap case gives both the names of the [Bootstrap](frameworks/bootstrap.md) page, as `keep` and as `safelist`.
 
-| Stack                                                                      | `frisket`                   | PurgeCSS                    |
-| -------------------------------------------------------------------------- | --------------------------- | --------------------------- |
-| Vue's `<Transition>`, by its classes and by its name                       | 0 of 25 lost, 790 bytes     | 13 of 25 lost, 434 bytes    |
-| React Transition Group's `<CSSTransition classNames>`                      | 0 of 5 lost, 279 bytes      | 4 of 5 lost, 37 bytes       |
-| A table written without `<tbody>`                                          | 0 of 4 lost, 156 bytes      | 3 of 4 lost, 31 bytes       |
-| Headless UI's `<Transition enterFrom>` in React                            | 0 of 11 lost, 406 bytes     | 0 of 11 lost, 405 bytes     |
-| Alpine's `x-transition` and `:class`                                       | 0 of 13 lost, 477 bytes     | 0 of 13 lost, 476 bytes     |
-| Livewire's `wire:loading.class` and Blade's `@class`                       | 0 of 6 lost, 194 bytes      | 0 of 6 lost, 193 bytes      |
-| `clsx` with shorthand keys, in React                                       | 0 of 7 lost, 243 bytes      | 0 of 7 lost, 242 bytes      |
-| Bootstrap 5.3.9 and its script, with the `keep` list of the Bootstrap page | 0 of 137 lost, 24,832 bytes | 0 of 137 lost, 31,746 bytes |
-| Bulma 1.0.4 and the script of its documentation                            | 0 of 76 lost, 21,008 bytes  | 0 of 76 lost, 142,871 bytes |
+| Stack                                                                                     | `frisket`                   | PurgeCSS                    |
+| ----------------------------------------------------------------------------------------- | --------------------------- | --------------------------- |
+| Vue's `<Transition>`, by its classes and by its name                                      | 0 of 25 lost, 790 bytes     | 13 of 25 lost, 434 bytes    |
+| Next.js's `<Link>` and `<Image>`, lucide-react, a Radix trigger, and next-themes in React | 0 of 9 lost, 270 bytes      | 7 of 9 lost, 46 bytes       |
+| React Transition Group's `<CSSTransition classNames>`                                     | 0 of 5 lost, 279 bytes      | 4 of 5 lost, 37 bytes       |
+| A table written without `<tbody>`                                                         | 0 of 4 lost, 156 bytes      | 3 of 4 lost, 31 bytes       |
+| Vue Router's `<RouterLink>` and `<RouterView>` in Vue                                     | 0 of 4 lost, 140 bytes      | 2 of 4 lost, 44 bytes       |
+| Headless UI's `<Transition enterFrom>` in React                                           | 0 of 11 lost, 406 bytes     | 0 of 11 lost, 405 bytes     |
+| Alpine's `x-transition` and `:class`                                                      | 0 of 13 lost, 477 bytes     | 0 of 13 lost, 476 bytes     |
+| Livewire's `wire:loading.class` and Blade's `@class`                                      | 0 of 6 lost, 194 bytes      | 0 of 6 lost, 193 bytes      |
+| `clsx` with shorthand keys, in React                                                      | 0 of 7 lost, 243 bytes      | 0 of 7 lost, 242 bytes      |
+| Bootstrap 5.3.9 and its script, with the `keep` list of the Bootstrap page                | 0 of 137 lost, 24,832 bytes | 0 of 137 lost, 31,746 bytes |
+| Bulma 1.0.4 and the script of its documentation                                           | 0 of 76 lost, 21,008 bytes  | 0 of 76 lost, 142,871 bytes |
 
 - **Vue's named transitions.** `<Transition name="fade">` makes Vue add `fade-enter-active`, `fade-leave-to`, and four more while an element enters or leaves, and `v-enter-active` and the rest with no name. No file writes those names, so PurgeCSS drops the rules, and the element appears and vanishes at once. `frisket` reads the name and keeps them. Both keep the classes written in `enter-active-class` and its siblings.
 - **React Transition Group.** `<CSSTransition classNames="alert">` adds `alert-enter`, `alert-enter-active`, `alert-exit`, and `alert-exit-active`; PurgeCSS keeps only `.alert`.
+- **Components.** Next.js's `<Link>` renders an `<a>`, lucide's `<ChevronDown>` an `<svg>`, a Radix trigger a `<button data-state>`, and Vue Router's `<RouterLink>` an `<a aria-current>`, but the project's files show only the components. PurgeCSS drops `a`, `svg`, `img`, `button`, and the rules on their attributes. `frisket` keeps the element and attribute rules of a project's own stylesheets when its files render components, as [How frisket decides](finding-classes.md#components) explains.
 - **A table without `<tbody>`.** The browser adds `<tbody>` around rows written straight in a `<table>`, and `<colgroup>` around a `<col>`, so `tbody tr:nth-child(odd)` stripes them. PurgeCSS finds no `tbody` in the file and drops the rule.
 
 Where neither loses anything, the sizes differ by a byte or two, but for Bootstrap and Bulma: there `frisket` also drops the custom properties, keyframes, and fonts no rule that stays reads, as [`dropUnreferenced`](configuration.md#dropunreferenced) does by default, which PurgeCSS keeps unless its `variables`, `keyframes`, and `fontFace` options are on. Where PurgeCSS is smaller, it is smaller by the rules the pages needed. The Bootstrap case caught us too: it found one name missing from the Bootstrap page's list, `h3`, which the popover's header is; the page now lists it.

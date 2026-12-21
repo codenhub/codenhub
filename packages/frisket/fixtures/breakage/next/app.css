@@ -1,0 +1,30 @@
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a[aria-current="page"] {
+  font-weight: 600;
+}
+svg {
+  display: block;
+}
+img {
+  max-width: 100%;
+  height: auto;
+}
+button {
+  font: inherit;
+}
+button[data-state="open"] {
+  background: #eee;
+}
+.card {
+  padding: 1rem;
+}
+[data-theme="dark"] .card {
+  background: #111;
+}
+.nav {
+  display: flex;
+  gap: 1rem;
+}

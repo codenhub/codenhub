@@ -1,0 +1,5 @@
+{
+  "stack": "Vue Router's `<RouterLink>` and `<RouterView>` in Vue",
+  "stylesheet": "./app.css",
+  "content": ["src/**/*"]
+}

@@ -11,13 +11,15 @@ A stylesheet ships every rule it has, because it cannot know which ones your pag
 
 ## What it breaks: nothing, so far
 
-Nine small projects, each written the way one stack writes classes, give the HTML their pages render in each state they reach: a menu while it opens, a modal open, a table as the browser builds it. A rule is lost when a page needs it and the trimmed stylesheet no longer holds it. Both tools run with the setup their documentation gives:
+Eleven small projects, each written the way one stack writes classes, give the HTML their pages render in each state they reach: a menu while it opens, a modal open, a table as the browser builds it. A rule is lost when a page needs it and the trimmed stylesheet no longer holds it. Both tools run with the setup their documentation gives:
 
 | Stack                                                 | `frisket` loses | PurgeCSS loses |
 | ----------------------------------------------------- | --------------- | -------------- |
 | Vue's `<Transition>`                                  | 0 of 25         | 13 of 25       |
 | React Transition Group's `<CSSTransition classNames>` | 0 of 5          | 4 of 5         |
 | A table written without `<tbody>`                     | 0 of 4          | 3 of 4         |
+| Next.js's `<Link>`, lucide-react, and a Radix trigger | 0 of 9          | 7 of 9         |
+| Vue Router's `<RouterLink>`                           | 0 of 4          | 2 of 4         |
 | Headless UI, Alpine, Livewire, and `clsx`             | 0 of 37         | 0 of 37        |
 | Bootstrap 5.3.9 and its script                        | 0 of 137        | 0 of 137       |
 | Bulma 1.0.4 and its script                            | 0 of 76         | 0 of 76        |

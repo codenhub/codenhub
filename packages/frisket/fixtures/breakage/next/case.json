@@ -1,0 +1,5 @@
+{
+  "stack": "Next.js's `<Link>` and `<Image>`, lucide-react, a Radix trigger, and next-themes in React",
+  "stylesheet": "./app.css",
+  "content": ["src/**/*"]
+}
