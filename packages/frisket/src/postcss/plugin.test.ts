@@ -1082,6 +1082,32 @@ describe("frisket/postcss: an import inliner after it", () => {
     expect(css).toBe(".widget{color:green}.o{color:green}.page{color:green}");
   });
 
+  it("writes a preset without a delivery at the top of the first listed stylesheet the inliner writes in", async () => {
+    await writeFiles({
+      ...PARTIALS,
+      "index.html": `<p class="widget mt-4"></p>`,
+      "src/Page.jsx": "export const Page = () => <Modal />;\n",
+      "src/partials.css": `@import "./vendor/widgets.css";.o{color:red}`,
+    });
+
+    const result = await inlined(`@import "./partials.css";.page{color:red}`, {
+      stylesheets: [cssFile("src/vendor/widgets.css")],
+      presets: [
+        {
+          name: "app",
+          rules: [{ name: "mt-4", css: "margin-top:1rem" }],
+          stylesheets: () => [{ css: "dialog{margin:0}", keys: {} }],
+        },
+      ],
+    });
+
+    expect(result.css).toBe(".mt-4{margin-top:1rem}.widget{color:red}.o{color:red}.page{color:red}");
+    // The preset's stylesheet lost a rule this run trimmed, which it says.
+    expect(result.warnings().map(({ text }) => text)).toEqual([
+      expect.stringMatching(/^app lost 1 rule that needs elements or attributes no file shows, as dialog, /),
+    ]);
+  });
+
   it("writes a package imported at the top and by an inlined stylesheet once, where the top import was", async () => {
     await writeFiles({
       "index.html": `<button class="btn"></button>`,

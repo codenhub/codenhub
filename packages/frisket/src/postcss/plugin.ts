@@ -278,8 +278,18 @@ export const frisket = (config?: Config): Plugin => {
     }
     if (kept.size > 0) {
       await oneAtATime(async () => {
-        const { sources, report, engine } = setup;
+        const { sources, report, engine, joined } = setup;
         const wasLoaded = loaded.has(root);
+        /* The presets without a delivery go with the first stylesheet, as in `Once`, when the
+           inliner wrote it in: a copy `Once` wrote is removed above, so it is never kept twice. */
+        const isJoining = joined.first !== undefined && [...kept.keys()].some(({ source }) => source === joined.first);
+        const trimmedHere = new Set([...kept.keys()].map(({ source }) => source));
+
+        if (isJoining) {
+          for (const source of joined.with) {
+            trimmedHere.add(source);
+          }
+        }
 
         await loadOrFail(() => engine.load(warnTo(result)));
         loaded.add(root);
@@ -312,9 +322,14 @@ export const frisket = (config?: Config): Plugin => {
         engine.use(scan.usage());
 
         // Judged with what `Once` wrote and what each listed stylesheet neither writes mentions.
-        const writers = new Set([self, ...[...(before?.entries ?? []), ...kept.keys()].map(({ source }) => source)]);
+        const writers = new Set([self, ...[...(before?.entries ?? [])].map(({ source }) => source), ...trimmedHere]);
         const { outputs, selectors, unreferenced } = await engine.emit(
-          [...kept.keys()].map((entry) => ({ source: entry.source, entry: entry.specifier, isMapped: true })),
+          [...kept.keys()].map((entry) => ({
+            source: entry.source,
+            entry: entry.specifier,
+            isMapped: true,
+            ...(isJoining && entry.source === joined.first ? { with: joined.with } : {}),
+          })),
           {
             isNoting: report !== undefined,
             read: () => {
@@ -330,7 +345,7 @@ export const frisket = (config?: Config): Plugin => {
         );
 
         // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
-        for (const notice of engine.notices(cwd, new Set([...kept.keys()].map(({ source }) => source)))) {
+        for (const notice of engine.notices(cwd, trimmedHere)) {
           warnOnce(result, notice);
         }
         if (report !== undefined) {
