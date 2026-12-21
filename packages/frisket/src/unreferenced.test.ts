@@ -243,8 +243,11 @@ describe("Mentions", () => {
     const marked = mentionsIn(text);
     const mentioned = words.filter((word) => marked.has(`~${word}`));
 
+    const warmed = new Mentions(text);
+
+    warmed.names();
     // Each word alone, and all together, before and after the text is read for every name.
-    for (const mentions of [new Mentions(text), new Mentions(text)]) {
+    for (const mentions of [new Mentions(text), warmed]) {
       expect(words.filter((word) => new Set(mentions.wordsOf(wordSearch([word]))).size > 0)).toEqual(mentioned);
       expect(new Set(mentions.wordsOf(wordSearch(words)))).toEqual(new Set(mentioned));
       expect(new MentionIndex([["a.html", mentions]]).has("--Brand")).toBe(marked.has("--Brand"));

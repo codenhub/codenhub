@@ -58,9 +58,12 @@ describe("realPathsOf", () => {
     await writeFile(path.join(folder, "target.css"), "");
     try {
       await symlink(path.join(folder, "target.css"), path.join(folder, "link.css"), "file");
-    } catch {
+    } catch (error) {
       // Windows links a file only with Developer Mode or as an administrator.
-      return;
+      if (process.platform === "win32" && (error as NodeJS.ErrnoException).code === "EPERM") {
+        return;
+      }
+      throw error;
     }
 
     expect(realPathsOf()(path.join(folder, "link.css"))).toBe(path.join(folder, "target.css"));

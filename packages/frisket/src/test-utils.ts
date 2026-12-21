@@ -54,5 +54,5 @@ export async function growth(work: (scale: number) => unknown): Promise<number> 
     large = Math.min(large, await timed(SCALE, 1));
   }
 
-  return large / Math.max(small, 0.01);
+  return large / small;
 }

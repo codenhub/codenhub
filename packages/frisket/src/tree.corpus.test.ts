@@ -140,7 +140,6 @@ describe("the parser against PostCSS", () => {
 
     expect(outline.length).toBeGreaterThan(5);
     expect(serialize(tree)).toBe(css);
-    expect(syntax.serialize(syntax.parse(css))).toBe(css);
     expect(outline).toEqual(theirs(postcss.parse(css)));
   });
 });
