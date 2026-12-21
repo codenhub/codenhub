@@ -283,6 +283,8 @@ Rejected: a regular expression per rule, as UnoCSS takes. Roots make claiming a 
 
 A bracketed value is checked before `write` sees it, and refused when it is empty or holds `;`, `{`, or `}` outside a string, brackets, parentheses, or quotes that do not pair, a comment, `</`, `<!--`, `-->`, a control character, or a backslash that ends it. What is left cannot end its declaration, its rule, or the `<style>` element the CSS may be inlined in, so a class from any project file, a user's markdown included, writes inside its own rule. `_` is a space and `\_` an underscore, as in Tailwind.
 
+Inside a math function, `calc()`, `min()`, `max()`, `clamp()`, and the other functions of CSS Values 4, a vendor prefix or any case allowed, a `+` or `-` between two values gets a space on each side, since the maintainer's decision of 2026-12-21: `w-[calc(100%-1rem)]` writes `calc(100% - 1rem)`, which a browser reads, where `calc(100%-1rem)` is invalid. Tailwind CSS v4 writes them so. A sign after `(`, `,`, an operator, or an exponent's `e` stays, as in `calc(1px*-2)` and `1e-3px`; a name, as in `var(--a-b)`, and a string or a value outside a math function, as in `url(a-b.png)`, are left as written. It runs after `_` becomes a space and the check, so the check sees the value as written.
+
 A rule takes such values only with `arbitrary: true`, since the maintainer's decision of 2026-12-20: the check is one place to get right, and a package with a fixed scale, as `@codenhub/styles`, offers none. `frisket` does not check that a value suits its property, which only the rule knows.
 
 ### Order

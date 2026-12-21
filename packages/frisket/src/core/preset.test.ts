@@ -444,6 +444,34 @@ describe("arbitraryValue", () => {
   });
 
   it.each([
+    ["calc(100%-1rem)", "calc(100% - 1rem)"],
+    ["calc(100%+1rem)", "calc(100% + 1rem)"],
+    ["calc(100%_-1rem)", "calc(100% - 1rem)"],
+    ["calc(100%-_1rem)", "calc(100% - 1rem)"],
+    ["CALC(1px-2px)", "CALC(1px - 2px)"],
+    ["min(100%-2rem,40rem)", "min(100% - 2rem,40rem)"],
+    ["clamp(1rem,2vw+1rem,3rem)", "clamp(1rem,2vw + 1rem,3rem)"],
+    ["calc((1px+2px)*3)", "calc((1px + 2px)*3)"],
+    ["calc(var(--a-b)-1px)", "calc(var(--a-b) - 1px)"],
+    ["calc(1px-var(--gap-x))", "calc(1px - var(--gap-x))"],
+    ["calc(100vh-env(safe-area-inset-top))", "calc(100vh - env(safe-area-inset-top))"],
+    ["calc(-1px+2px)", "calc(-1px + 2px)"],
+    ["calc(1px*-2)", "calc(1px*-2)"],
+    ["calc(1px_-_-2px)", "calc(1px - -2px)"],
+    ["clamp(1rem,-2px,3rem)", "clamp(1rem,-2px,3rem)"],
+    ["calc(1e-3px+1px)", "calc(1e-3px + 1px)"],
+    ["calc(2E+1px-1px)", "calc(2E+1px - 1px)"],
+    ["var(--a-b)", "var(--a-b)"],
+    ["1px-2px", "1px-2px"],
+    ["-webkit-calc(1px-2px)", "-webkit-calc(1px - 2px)"],
+    ["calc(1px-attr(data-x_px))", "calc(1px - attr(data-x px))"],
+    ["url(a-b+c.png)", "url(a-b+c.png)"],
+    ["calc('a-b')", "calc('a-b')"],
+  ])("writes %s as %s, with a space around + and - in a math function", (text, value) => {
+    expect(arbitraryValue(text)).toBe(value);
+  });
+
+  it.each([
     ["empty", ""],
     ["a ; that ends the declaration", "red;color:blue"],
     ["a } that ends the rule", "red}body{x:y"],

@@ -182,7 +182,7 @@ A value in brackets reaches `write` only when it cannot end the declaration, the
 - a comment, `</`, `<!--`, `-->`, or `--!>`;
 - a control character, or a backslash that escapes nothing.
 
-In the value, `_` is a space, since a class holds none, and `\_` an underscore: `w-[calc(100%_-_2rem)]` gives `calc(100% - 2rem)`. Check the value is one your property takes, as a length; `frisket` checks only that it stays inside its declaration.
+In the value, `_` is a space, since a class holds none, and `\_` an underscore: `w-[calc(100%_-_2rem)]` gives `calc(100% - 2rem)`. Inside `calc()`, `min()`, `max()`, `clamp()`, and the other math functions, `frisket` puts a space on each side of a `+` or `-` between two values, as Tailwind CSS does, since CSS requires one: `w-[calc(100%-2rem)]` gives `calc(100% - 2rem)` too. A sign, as in `calc(1px*-2)`, a name, as in `var(--gap-x)`, and a value outside a math function, as `url(a-b.png)`, are left as written. Check the value is one your property takes, as a length; `frisket` checks only that it stays inside its declaration.
 
 ### `layers`
 

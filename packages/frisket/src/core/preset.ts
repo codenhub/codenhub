@@ -547,7 +547,79 @@ export function arbitraryValue(text: string): string | undefined {
     return undefined;
   }
 
-  return text.replaceAll(/\\_|_/g, (match) => (match === "_" ? " " : "_"));
+  return withMathSpaces(text.replaceAll(/\\_|_/g, (match) => (match === "_" ? " " : "_")));
+}
+
+// The CSS math functions, whose `+` and `-` need a space on each side, as Tailwind CSS v4 lists them.
+const MATH = new Set([
+  "calc",
+  "min",
+  "max",
+  "clamp",
+  "mod",
+  "rem",
+  "sin",
+  "cos",
+  "tan",
+  "asin",
+  "acos",
+  "atan",
+  "atan2",
+  "pow",
+  "sqrt",
+  "hypot",
+  "log",
+  "exp",
+  "round",
+]);
+
+/* `text` with a space each side of each `+` and `-` that is an operator of a math function, as
+   Tailwind CSS v4 writes them, since `calc(100%-1rem)` is invalid CSS: directly inside one, or
+   in parentheses that are, not inside another function, as `var(--a-b)`, or a string. A sign,
+   after `(`, `,`, or another operator, and an exponent, as `1e-3`, stay as written. */
+function withMathSpaces(text: string): string {
+  if (!text.includes("(")) {
+    return text;
+  }
+
+  // Whether each parenthesis open around the current character is a math function's, innermost first.
+  const math: boolean[] = [];
+  let written = "";
+  let quote: string | undefined;
+
+  for (let at = 0; at < text.length; at += 1) {
+    const char = text[at]!;
+
+    if (char === "\\") {
+      written += text.slice(at, at + 2);
+      at += 1;
+    } else if (quote !== undefined || char === '"' || char === "'") {
+      quote = quote === undefined ? char : char === quote ? undefined : quote;
+      written += char;
+    } else if (char === "(") {
+      const name = /[\w-]*$/
+        .exec(written)![0]
+        .replace(/^-[a-z]+-/i, "")
+        .toLowerCase();
+
+      math.unshift(name === "" ? math[0] === true : MATH.has(name));
+      written += char;
+    } else if (char === ")") {
+      math.shift();
+      written += char;
+    } else if ((char === "+" || char === "-") && math[0] === true) {
+      const before = written.trimEnd();
+
+      // A sign, or an exponent's, stays as written; an operator takes one space each side.
+      written = /[(,+*/-]$|\d[eE]$/.test(before) ? written + char : `${before} ${char} `;
+    } else if (char === " " && math[0] === true && written.endsWith(" ")) {
+      // Two spaces in a row inside a math function, as `_-_` around a sign leaves, are one.
+    } else {
+      written += char;
+    }
+  }
+
+  return written;
 }
 
 // The first `char` in `text` outside brackets and parentheses, or -1.
