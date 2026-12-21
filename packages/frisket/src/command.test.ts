@@ -2083,9 +2083,6 @@ describe("--watch", () => {
     await rm(page);
     await vi.waitFor(
       () => expect(stderr.join("\n")).toMatch(/^frisket: --content "app\/views\/\*\.html" matches no file/),
-      {
-        timeout: 5000,
-      },
       WAIT,
     );
     expect(await readOutput()).toContain(".btn{");
@@ -2107,7 +2104,6 @@ describe("--watch", () => {
     await writeFile(path.join(project, "frisket.config.mjs"), `${CONFIG}\n// edited\n`);
     await vi.waitFor(
       () => expect(stderr).toContain("frisket: frisket.config.mjs changed; restart the command to use it."),
-      { timeout: 5000 },
       WAIT,
     );
 
