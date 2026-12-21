@@ -2230,6 +2230,48 @@ import "./view.js";
     );
   });
 
+  it("keeps a preset without a delivery after the preset its stylesheet imports, and after the stylesheet changes", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "./vendor/app.css";
+import "./view.js";
+`,
+      "view.js": VIEW(`<p class="btn mt-4 widget badge">Hi</p>`),
+      "vendor/app.css": `@import "fixture-kit";\n.widget{color:red}\n`,
+    });
+    // The kit's layer comes first, then the preset's, as the command writes them.
+    const expectOrdered = (css: string) => {
+      expect(css).not.toContain("frisket-keeps-order");
+      expect(css.indexOf("@layer kit")).toBeGreaterThan(-1);
+      expect(css.indexOf("@layer kit")).toBeLessThan(css.indexOf("@layer app"));
+    };
+
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+
+        expectOrdered(await dev.fetch(stylesheet, "text/css"));
+
+        const from = dev.messages.length;
+
+        await writeFiles({ "vendor/app.css": `@import "fixture-kit";\n.widget{color:red}\n.badge{color:teal}\n` });
+        await dev.waitFor((message) => updates(message, stylesheet), from);
+
+        const css = await dev.fetch(stylesheet, "text/css");
+
+        expect(hasRuleFor(css, "badge")).toBe(true);
+        expectOrdered(css);
+      },
+      {
+        stylesheets: [cssFile("vendor/app.css")],
+        presets: [
+          kit("@layer kit{.btn{color:red}.card{color:blue}}"),
+          { name: "app", layers: ["app"], rules: [{ name: "mt-4", css: "margin-top:1rem", layer: "app" }] },
+        ],
+      },
+    );
+  });
+
   it("reads no file again for a change to a plain stylesheet, whether it leaves its classes or adds one a file shows", async () => {
     const view = VIEW(`<p class="widget badge">Hi</p>`);
     // The texts the plugin read, as a source that tells a copy of its files is handed each one, past the watcher's probes.

@@ -324,10 +324,8 @@ svg { display: block; }
 `,
     report: reportOf([dropped("dialog", ["dialog"], "fixture-kit"), dropped("menu", ["menu"], "fixture-ui")], []),
     /* Every route writes the preset without a delivery at the top of the stylesheet, after its
-       statements, the kit's import among them, so the kit's layer comes first. Vite's inliner
-       then moves the preset's `@layer` statement above the inlined kit, which orders the kit's
-       layer last there. */
-    diverges: { "frisket/vite": ["css"] },
+       statements, the kit's import among them, so the kit's layer comes first, on Vite too,
+       whose inliner moves an `@layer` statement among the imports above the inlined kit. */
   },
   {
     name: "nested rules under conditions, and an import of a listed stylesheet with layer() and media",

@@ -19,7 +19,7 @@ import { resolveImport } from "../postcss/resolve.ts";
 import { fileOf, NODE_PATHS } from "../rebase.ts";
 import { keptLine } from "../savings.ts";
 import { type Config, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
-import { Builder, type OwnModule, type ReplacedImport, type Written } from "./builder.ts";
+import { Builder, type OwnModule, type ReplacedImport, withoutOrderMarks, type Written } from "./builder.ts";
 import { LABEL, pluginError } from "./errors.ts";
 import { GUARD_EVENT, GUARD_MODULE, GuardLog, guardModuleOf } from "./guard.ts";
 import { importRequestsIn, Imports, rewriteImports } from "./imports.ts";
@@ -503,7 +503,8 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         return undefined;
       }
 
-      const code = maps ? started().withoutAnnotations(input) : input;
+      // Once Vite has inlined a copy's imports, the rule that kept its layers in order has done its work.
+      const code = withoutOrderMarks(maps ? started().withoutAnnotations(input) : input);
       const file = id.split("?")[0]!;
       const sass = compiled.size === 0 || NOT_COMPILED.test(id) ? undefined : compiled.get(realPathOf(file));
 

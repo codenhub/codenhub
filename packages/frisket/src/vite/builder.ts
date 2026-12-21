@@ -3,6 +3,7 @@ import path from "node:path";
 import { waitUntilWritten } from "@codenhub/file-scanner";
 
 import type { RemovedSelector } from "../check.ts";
+import { leadingCount } from "../core/compose.ts";
 import { type Engine, type Target, withFirstStylesheet } from "../core/engine.ts";
 import { realPathOf } from "../host.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
@@ -10,6 +11,7 @@ import { fileOf } from "../rebase.ts";
 import { type DroppedSelector, writeReport } from "../report.ts";
 import type { Kept } from "../savings.ts";
 import { type Source, stylesheetOf } from "../source.ts";
+import { parse, serialize } from "../syntax/index.ts";
 import type { Mapping } from "../trim.ts";
 import type { Dropped } from "../unreferenced.ts";
 import { LABEL } from "./errors.ts";
@@ -52,7 +54,36 @@ export interface Trimmed {
 /* Where a write delivers a stylesheet: a file an import resolves to, with the stylesheet a source
    map names, an own module's CSS, or the CSS a stylesheet compiled from Sass, Less, or Stylus is trimmed to. */
 type Destination = { file: string; from: string | undefined } | { id: string } | { compiled: Source };
-type Delivered = Destination & { css: string; mapping: Mapping | undefined };
+type Delivered = Destination & { css: string; mapping: Mapping | undefined; isJoined: boolean };
+
+/* An empty rule that ends a copy's leading `@import` rules, before the CSS of the presets without
+   a delivery. Vite's inliner, postcss-import, moves each `@layer` statement among a stylesheet's
+   leading imports above every file they inline, which would rank the presets' layers ahead of an
+   imported preset's, unlike every other route; a rule ends those imports, and the plugin blanks it
+   once Vite has inlined them. A rule left in place matches nothing. */
+const ORDER_MARK = ":where(#frisket-keeps-order){}";
+
+/** `css`, a copy written with the presets without a delivery, with {@link ORDER_MARK} after its leading imports. */
+function withOrderMark(css: string): string {
+  const nodes = parse(css);
+  const imports = nodes
+    .slice(0, leadingCount(nodes))
+    .findLastIndex((node) => node.kind === "statement" && /^\s*@import\b/i.test(node.text));
+
+  if (imports === -1) {
+    return css;
+  }
+
+  // At the end of the import's own line, so no line a source map names moves.
+  const end = serialize(nodes.slice(0, imports + 1)).length;
+
+  return `${css.slice(0, end)}${ORDER_MARK}${css.slice(end)}`;
+}
+
+/** `css` with each {@link ORDER_MARK} blanked, its length kept, so the positions after it hold. */
+export function withoutOrderMarks(css: string): string {
+  return css.includes(ORDER_MARK) ? css.replaceAll(ORDER_MARK, " ".repeat(ORDER_MARK.length)) : css;
+}
 
 interface BuilderOptions {
   warn: (notice: string) => void;
@@ -359,10 +390,11 @@ export class Builder {
     );
     // Every target's CSS, or the first failure, before anything is written.
     const emitted = await engine.emit(targets, { isNoting: report !== undefined || this.#options.guard === true });
-    const written: Delivered[] = targets.map(({ delivery }, index) => ({
+    const written: Delivered[] = targets.map(({ delivery, with: joined = [] }, index) => ({
       ...delivery,
       css: emitted.outputs[index]!.css,
       mapping: emitted.outputs[index]!.mapping,
+      isJoined: joined.length > 0,
     }));
 
     if (claims.isMentioning) {
@@ -378,6 +410,9 @@ export class Builder {
 
           this.#annotations.set(target.file, annotation);
           target.css += `\n${annotation}`;
+        }
+        if (target.isJoined) {
+          target.css = withOrderMark(target.css);
         }
         // oxlint-disable-next-line no-await-in-loop -- one file at a time, so a failure names the first that failed
         if (await writeIfChanged(target.file, target.css)) {
