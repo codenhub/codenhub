@@ -56,8 +56,21 @@ export async function readText(file: string, options: ReadTextOptions = {}): Pro
     const handle = await fs.promises.open(file, "r");
 
     try {
-      // Read from where the file is, so `readFile` goes on from there.
-      const { buffer, bytesRead } = await handle.read(Buffer.alloc(BINARY_PROBE), 0, BINARY_PROBE, null);
+      const buffer = Buffer.alloc(BINARY_PROBE);
+      let bytesRead = 0;
+
+      /* Read from where the file is, so `readFile` goes on from there, until the probe
+         is full or the file ends: a network file system may read less before its end. */
+      while (bytesRead < BINARY_PROBE) {
+        // oxlint-disable-next-line no-await-in-loop -- each read goes on from the one before
+        const { bytesRead: read } = await handle.read(buffer, bytesRead, BINARY_PROBE - bytesRead, null);
+
+        if (read === 0) {
+          break;
+        }
+        bytesRead += read;
+      }
+
       const head = buffer.subarray(0, bytesRead);
 
       if (isBinaryHead(head)) {
@@ -108,12 +121,17 @@ function decode(bytes: Buffer): string {
 
 /* Node.js names the path in a system error, such as ENOENT or EACCES, but not
    in the one for a file too long for a string, which would leave a reader of a
-   broad glob unable to tell which file to leave out. */
+   broad glob unable to tell which file to leave out. Its code is kept, which
+   says why to a caller that reports it, as ERR_FS_FILE_TOO_LARGE or EIO. */
 function namingFile(error: unknown, file: string): unknown {
   if (!(error instanceof Error) || error.message.includes(file)) {
     return error;
   }
-  return new Error(`${file}: ${error.message}`, { cause: error });
+
+  const { code } = error as { code?: unknown };
+  const named = new Error(`${file}: ${error.message}`, { cause: error });
+
+  return code === undefined ? named : Object.assign(named, { code });
 }
 
 /**

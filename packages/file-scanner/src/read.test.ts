@@ -67,6 +67,28 @@ describe("readText", () => {
     expect(await readText(file, { skipBinary: true })).toBe(isBinaryFile ? undefined : readTextSync(file));
   });
 
+  // As a network or FUSE file system may read fewer bytes than asked before the end of the file.
+  it("reads a file whole with skipBinary when the file system reads it in short pieces", async () => {
+    const bytes = Buffer.concat([text(8000), Buffer.from("é"), text(9000)]);
+    const file = written("short-reads.txt", bytes);
+    const open = fs.promises.open;
+    const opened = vi.spyOn(fs.promises, "open").mockImplementation(async (...args) => {
+      const handle = await open(...args);
+      const read = handle.read.bind(handle) as (...args: unknown[]) => ReturnType<typeof handle.read>;
+
+      handle.read = (async (buffer: Buffer, offset: number, length: number, position: number | null) =>
+        read(buffer, offset, Math.min(length, 100), position)) as typeof handle.read;
+
+      return handle;
+    });
+
+    try {
+      expect(await readText(file, { skipBinary: true })).toBe(bytes.toString("utf8"));
+    } finally {
+      opened.mockRestore();
+    }
+  });
+
   it("reads a binary file whole without skipBinary", async () => {
     const file = written("binary.bin", Buffer.from([0x61, 0, 0x62]));
 
@@ -95,6 +117,23 @@ describe("readText", () => {
     try {
       await expect(readText(file)).rejects.toThrow(
         expect.objectContaining({ message: `${file}: ${cause.message}`, cause }),
+      );
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  // As for a file over 2 GiB, whose error says why by its code alone.
+  it("keeps the code of an error it names the file in", async () => {
+    const file = written("huge.html", text(10));
+    const cause = Object.assign(new RangeError("File size (3221225472) is greater than 2 GiB"), {
+      code: "ERR_FS_FILE_TOO_LARGE",
+    });
+    const read = vi.spyOn(fs.promises, "readFile").mockRejectedValue(cause);
+
+    try {
+      await expect(readText(file)).rejects.toThrow(
+        expect.objectContaining({ message: `${file}: ${cause.message}`, code: cause.code, cause }),
       );
     } finally {
       read.mockRestore();
