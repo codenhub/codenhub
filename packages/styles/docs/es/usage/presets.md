@@ -2,7 +2,7 @@
 title: Preajustes
 description: Tres formas de definir un aspecto una sola vez en lugar de en cada elemento, y cuándo recurrir a cada una.
 order: 11
-source: db33db1cadb094c7ed25f06c8db6504fcccb8397
+source: 04b2e5997d4287846e9a0ea350781d9527627981
 ---
 
 # Preajustes
@@ -83,7 +83,7 @@ Con los puntos de entrada de código fuente de Tailwind, cada componente, helper
 
 `btn-save` se comporta como `btn primary soft sm` escrito completo, con estéticas y hover incluidos, y cambiar la receta cambia todos los botones de guardar. Los modificadores que pertenecen a un componente, como `.tight` en `.stack` o `.icon` en `.btn`, también son utilidades, así que `@apply btn icon` te da un botón de icono propio. [Tailwind CSS v4 → Construir tus propios componentes con `@apply`](../integrating/tailwind.md#construir-tus-propios-componentes-con-apply) tiene las reglas, incluido por qué `@utility` es mejor que una regla simple.
 
-Sin Tailwind, [frisket](https://docs.codenhub.dev/frisket/) construye la misma clase desde tu propia hoja de estilos, con `@compose` y la fuente del paquete en su lista, a través de su plugin de Vite, su plugin de PostCSS o el comando `frisket build`:
+Sin Tailwind, [frisket](https://docs.codenhub.dev/frisket/) construye la misma clase desde tu propia hoja de estilos, con `@compose` y el preset del paquete en su lista, a través de su plugin de Vite, su plugin de PostCSS o el comando `frisket build`:
 
 ```css
 @import "@codenhub/styles";

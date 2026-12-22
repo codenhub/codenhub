@@ -1,20 +1,19 @@
-import { type ClassSet, type Node, parse } from "frisket/source";
+import { type Node, parse } from "frisket/preset";
 
-import type { Utilities } from "./generate";
 import { type ClassTable, CLASSES_TABLE, withVariants } from "./own";
 
 export { CLASSES_TABLE } from "./own";
-/* What the package's `frisket` source reads and trims: its compiled
-   stylesheets, the tables its build writes, and the classes a project names. */
+/* What the package's `frisket` preset reads: its compiled stylesheets and the
+   tables its build writes. */
 import { readPackageFile } from "./package";
 
-export { findClasses } from "frisket/source";
+export { findClasses } from "frisket/preset";
 export { isPackageCopy } from "./classes";
 export { findPackageRoot, readAestheticNames, readPackageFileSync, readShippedSizes, resolveExport } from "./package";
-export { generate, UTILITIES_TABLE, utilitiesOf } from "./generate";
-export type { Utilities } from "./generate";
+export { readUtilities, UTILITIES_TABLE } from "./utilities";
+export type { UtilitiesTable } from "./utilities";
 
-// The complete stylesheet: what the source trims, with no entry, and writes the utilities into.
+// The complete stylesheet: what the preset ships with no entry, and what `frisket` writes the utilities into.
 export const COMPLETE = "dist/index.css";
 
 export interface OwnClasses {
@@ -41,15 +40,4 @@ export async function readSource(source: string, { table }: OwnClasses): Promise
   const tree = parse(await readPackageFile(source));
 
   return Object.hasOwn(table.at, source) ? withVariants(tree, source, table) : tree;
-}
-
-/* The words worth keeping from a project's files: the classes the purge may
-   drop, and the utilities the generator writes. */
-export function knownClasses(droppable: ReadonlySet<string>, utilities: Utilities): Set<string> {
-  return new Set([...droppable, ...utilities.names]);
-}
-
-// A class the purge may not drop is one no template has to name, such as `.theme-dark`, so it always counts as used.
-export function usedClasses(found: ReadonlySet<string>, droppable: ReadonlySet<string>): ClassSet {
-  return { has: (name: string) => found.has(name) || !droppable.has(name) };
 }

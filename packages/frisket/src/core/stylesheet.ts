@@ -578,7 +578,8 @@ export class CssFile implements Source {
 }
 
 const LAYER_BLOCK = /^\s*@layer\b([^{]*)$/i;
-const LAYER_STATEMENT = /^\s*@layer\b([^;{]*);?\s*$/i;
+// Matched against the trimmed text: a trailing `\s*` beside `[^;{]*` backtracks on a long run of spaces.
+const LAYER_STATEMENT = /^@layer\b([^;{]*);?$/i;
 
 /* The `@layer` blocks of `composed`, nodes of `plain` that `@compose` wrote, whose layer an earlier
    block or statement of `plain` names, or that name none, and each of `forms`: a trim that empties
@@ -599,7 +600,7 @@ function shedding(plain: readonly Node[], composed: readonly Node[], forms: read
         named.add(layer);
       }
     } else if (node.kind === "statement") {
-      for (const layer of LAYER_STATEMENT.exec(node.text)?.[1]?.split(",") ?? []) {
+      for (const layer of LAYER_STATEMENT.exec(node.text.trim())?.[1]?.split(",") ?? []) {
         named.add(layer.trim());
       }
     }

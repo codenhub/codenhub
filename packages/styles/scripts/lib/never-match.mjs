@@ -16,7 +16,7 @@
  * requires fails. A rule whose every selector is dropped goes, and so does an
  * at-rule left empty by it.
  */
-import { canMatch } from "frisket/source";
+import { canMatch } from "frisket/preset";
 import postcss from "postcss";
 
 const EVERY_CLASS = { has: () => true };

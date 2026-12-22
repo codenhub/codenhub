@@ -1,30 +1,31 @@
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { classSelector, type Node, purge, serialize } from "frisket/source";
+import { classSelector, type Node, serialize } from "frisket/preset";
 import postcss, { type Container, type Rule } from "postcss";
 import { describe, expect, test } from "vitest";
 
-import { generate, readUtilities } from "../../src/trim/generate";
-import { COMPLETE, readOwnClasses, readSource, usedClasses } from "../../src/trim/index";
+import { styles } from "../../src/frisket";
+import { readOwnClasses, readSource, readUtilities } from "../../src/trim/index";
+import { asked } from "../preset-source";
 import { compile, optimize, POLYFILLS_NONE } from "./tailwind";
 
-/* The generator writes a utility where Tailwind sorts it among the package's
-   own rules when it compiles `/tw` (docs/internal/generator.md, "Where a
+/* `frisket` writes a utility where Tailwind sorts it among the package's
+   own rules when it compiles `/tw`, from the sort keys the preset gives (docs/internal/generator.md, "Where a
    utility sits in the cascade"), so `class="btn mt-4"` resolves the same on
-   both paths. These tests build a page both ways, the generator's from the
+   both paths. These tests build a page both ways, the preset's from the
    package's `dist/`, Tailwind's with the consumer's release (`./tailwind.ts`),
    and hold each utility to the same side of every package rule it could meet. */
 
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
 const own = await readOwnClasses();
-const sourceTree = await readSource(COMPLETE, own);
 const utilities = await readUtilities();
-// Each complete stylesheet, and the `/tw` entry Tailwind compiles it from.
+const preset = asked(styles());
+// Each complete stylesheet, the import that names it, and the `/tw` entry Tailwind compiles it from.
 const SOURCES = [
-  ["dist/index.css", "index.css"],
-  ["dist/components.css", "components/index.css"],
-  ["dist/native.css", "native.css"],
+  ["dist/index.css", "@codenhub/styles", "index.css"],
+  ["dist/components.css", "@codenhub/styles/components", "components/index.css"],
+  ["dist/native.css", "@codenhub/styles/native", "native.css"],
 ] as const;
 const { droppable } = own;
 
@@ -138,7 +139,7 @@ function keyedIn(tree: readonly Node[], source: string): Set<string> {
   const selectorsOf = (keyed: boolean) =>
     selectorsIn(
       utilitiesLayer(
-        `@layer utilities{${serialize(children.filter((_, index) => (utilities.table.rules[source]![index] !== null) === keyed) as Node[])}}`,
+        `@layer utilities{${serialize(children.filter((_, index) => (utilities.rules[source]![index] !== null) === keyed) as Node[])}}`,
       ),
     );
   const unkeyed = new Set(selectorsOf(false));
@@ -158,23 +159,19 @@ async function tailwindBuild(entry: string, page: string[]): Promise<string> {
   return optimize(compiler.build(page), { minify: true }).code;
 }
 
-describe("the generator", () => {
+describe("the utilities", () => {
   test.each(
-    SOURCES.flatMap(([source, entry]) =>
-      Object.entries(PAGES).map(([name, page]) => [name, source, entry, page] as const),
+    SOURCES.flatMap(([source, entry, tw]) =>
+      Object.entries(PAGES).map(([name, page]) => [name, source, entry, tw, page] as const),
     ),
   )(
     "writes each utility of %s into %s on the side of each package rule Tailwind does",
-    async (_, source, entry, page) => {
+    async (_, source, entry, tw, page) => {
       const tree = await readSource(source, own);
       const keyed = keyedIn(tree, source);
-      const ours = selectorsIn(
-        utilitiesLayer(
-          serialize(purge(generate(tree, source, page, utilities), usedClasses(new Set(page), droppable))),
-        ),
-      );
-      const theirs = selectorsIn(utilitiesLayer(await tailwindBuild(entry, page)));
-      const written = page.filter((name) => utilities.names.has(name));
+      const ours = selectorsIn(utilitiesLayer(await preset.css(new Set(page), entry)));
+      const theirs = selectorsIn(utilitiesLayer(await tailwindBuild(tw, page)));
+      const written = page.filter((name) => preset.isClass(name) && !droppable.has(name));
       // The utility a rule the generator wrote starts with, as `.md\:flex` or `.hover\:underline:hover`.
       const names = (entry: string) => {
         const selector = entry.replace(/^@.*? (?=\.)/, "");
@@ -206,32 +203,28 @@ describe("the generator", () => {
     },
   );
 
-  test("adds the theme values the utilities read and the source lacks, once", () => {
-    const css = serialize(generate(sourceTree, COMPLETE, ["max-w-md", "md:max-w-md", "text-2xl"], utilities));
+  test("adds the theme values the utilities read and the stylesheet lacks, once", async () => {
+    const css = await preset.css(new Set(["max-w-md", "md:max-w-md", "text-2xl"]), "@codenhub/styles");
 
     expect(css.match(/--container-md:28rem/g)).toHaveLength(1);
     expect(css).toContain("--text-2xl:1.5rem;--text-2xl--line-height:calc(2 / 1.5)");
     expect(css).not.toContain("--container-lg");
   });
 
-  test("leaves the source as it was for a page that names no utility", () => {
-    expect(serialize(generate(sourceTree, COMPLETE, ["btn", "md:primary", "mt-13"], utilities))).toBe(
-      serialize(sourceTree),
-    );
+  test("writes the stylesheet as it ships for a page that names no utility", async () => {
+    const found = new Set(["btn", "md:primary", "mt-13"]);
+    const bare = asked({ ...styles(), rules: [] });
+
+    expect(await preset.css(found, "@codenhub/styles")).toBe(await bare.css(found, "@codenhub/styles"));
   });
 
   test("adds a theme value a stylesheet lacks even where the complete one declares it", async () => {
     // `/components` declares no `--font-sans`; the complete stylesheet does.
     const tree = await readSource("dist/components.css", own);
+    const found = new Set(["font-sans"]);
 
-    expect(serialize(generate(sourceTree, COMPLETE, ["font-sans"], utilities)).match(/--font-sans:/g)).toHaveLength(1);
+    expect((await preset.css(found, "@codenhub/styles")).match(/--font-sans:/g)).toHaveLength(1);
     expect(serialize(tree)).not.toContain("--font-sans:");
-    expect(serialize(generate(tree, "dist/components.css", ["font-sans"], utilities))).toContain("--font-sans:");
-  });
-
-  test("fails on a stylesheet the table has no utilities for", () => {
-    expect(() => generate(sourceTree, "dist/theme.css", ["mt-4"], utilities)).toThrow(
-      "dist/utilities.json has no utilities for dist/theme.css; reinstall @codenhub/styles.",
-    );
+    expect(await preset.css(found, "@codenhub/styles/components")).toContain("--font-sans:");
   });
 });

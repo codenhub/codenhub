@@ -20,7 +20,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { compile, optimize, Polyfills } from "@tailwindcss/node";
-import { parse, serialize, splitTop } from "frisket/source";
+import { parse, serialize, splitTop } from "frisket/preset";
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const PROBE = "zz-probe";
@@ -43,7 +43,7 @@ function utilityNames() {
   const names = new Set();
   const walk = (nodes, file) => {
     for (const node of nodes) {
-      if (node.kind === "statement") {
+      if (node.kind !== "rule" && node.kind !== "group" && node.kind !== "at-rule") {
         continue;
       }
 
@@ -89,10 +89,10 @@ function probeNodes(nodes, name) {
 
       return children.length === 0 ? [] : [{ ...node, children }];
     }
-    if (node.kind !== "block" || !serialize([node]).match(PROBE_CLASS)) {
+    if ((node.kind !== "rule" && node.kind !== "at-rule") || !serialize([node]).match(PROBE_CLASS)) {
       return [];
     }
-    if (!node.isRule) {
+    if (node.kind !== "rule") {
       fail(`${name}: Tailwind names the probe in "${node.prelude.trim()}", which is not a rule`);
     }
     if (!splitTop(node.prelude, ",").every((selector) => selector.match(PROBE_CLASS))) {

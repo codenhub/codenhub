@@ -3,27 +3,28 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { LAYER_ORDER, LAYERS, VARIANTS } from "@codenhub/style-system";
-import { classesOf, findClasses, parse } from "frisket/source";
+import { classesOf, findClasses, parse } from "frisket/preset";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { styles } from "../../src/frisket";
 import { findPackageRoot, readAestheticNames } from "../../src/trim";
 import { frisketBuild } from "../frisket-build";
+import { type Asked, asked } from "../preset-source";
 
 const packageRoot = path.resolve(import.meta.dirname, "../..");
 const PAGE = '<div class="card md:primary px-1.5 md:flex-col"><button class="btn soft">Save</button></div>\n';
 const BUTTON = '<button class="btn primary">Save</button>\n';
-// What the complete stylesheet the source writes starts with: Tailwind's banner, then the package's head.
+// What the complete stylesheet the preset writes starts with: Tailwind's banner, then the package's head.
 const HEADED = /^\/\*! tailwindcss [^*]*\*\/\n\/\*! @codenhub\/styles \| Apache-2\.0 \*\/\n/;
 
-// The classes `frisket build` hands the source: the words of `text` it claims.
-function claimed(source: ReturnType<typeof styles>, text: string): Set<string> {
+// The classes `frisket build` hands the preset: the words of `text` it claims.
+function claimed(source: Asked, text: string): Set<string> {
   return new Set(findClasses(text, { has: (word: string) => source.isClass(word) }));
 }
 
-// What the source writes for a project whose files hold `text`.
+// What the preset writes for a project whose files hold `text`.
 async function cssFor(text: string, aesthetics: readonly string[] = []): Promise<string> {
-  const source = styles({ aesthetics });
+  const source = asked(styles({ aesthetics }));
 
   return await source.css(claimed(source, text));
 }
@@ -38,7 +39,7 @@ function ruleFor(className: string): RegExp {
 
 describe("styles()", () => {
   it("claims the package's classes and the utilities, under the variants", () => {
-    const source = styles();
+    const source = asked(styles());
 
     expect(["btn", "md:primary", "px-1.5", "md:flex-col"].filter((word) => source.isClass(word))).toEqual([
       "btn",
@@ -77,7 +78,7 @@ describe("styles()", () => {
   });
 
   it("writes an entry trimmed, with the utilities only in a complete stylesheet", async () => {
-    const source = styles();
+    const source = asked(styles());
     const found = claimed(source, PAGE);
     const native = await source.css(found, "@codenhub/styles/native");
     const [aesthetic] = readAestheticNames();
@@ -90,7 +91,7 @@ describe("styles()", () => {
   });
 
   it("fails on an entry it does not replace", async () => {
-    await expect(styles().css(new Set(), "@codenhub/styles/tw")).rejects.toThrow(
+    await expect(asked(styles()).css(new Set(), "@codenhub/styles/tw")).rejects.toThrow(
       "@codenhub/styles does not replace @codenhub/styles/tw.",
     );
   });
@@ -112,6 +113,14 @@ describe("the complete stylesheet it writes", () => {
     expect(css).toContain(String.raw`.hover\:primary:hover{`);
     expect(css).not.toContain(String.raw`.md\:sm{`);
     expect(css).not.toContain(String.raw`.focus\:primary`);
+  });
+
+  it("writes a utility under stacked variants, the outermost first", async () => {
+    const css = await cssFor('<div class="md:hover:flex">Save</div>\n');
+
+    expect(css).toContain(
+      String.raw`@media (min-width:48rem){@media (hover:hover){.md\:hover\:flex:hover{display:flex}}}`,
+    );
   });
 
   it("writes the Tailwind utilities the files use, with the theme values they read", async () => {
@@ -163,7 +172,7 @@ describe("the complete stylesheet it writes", () => {
 
   it("writes the layer order for an aesthetic alone", async () => {
     const [name] = readAestheticNames();
-    const css = await styles().css(new Set(["btn"]), `@codenhub/styles/aesthetics/${name}`);
+    const css = await asked(styles()).css(new Set(["btn"]), `@codenhub/styles/aesthetics/${name}`);
 
     expect(css.replace(/^(?:\/\*![^]*?\*\/\n?)*/, "").startsWith(LAYER_ORDER)).toBe(true);
   });
@@ -178,7 +187,7 @@ describe("the complete stylesheet it writes", () => {
     // Read with frisket's own parser, so an escaped name such as `md\:lg` is named whole.
     const names = classesOf(parse(complete));
 
-    // With the layer order, which the source writes after the head.
+    // With the layer order, which the preset writes after the head.
     expect(await cssFor([...names].join(" "))).toBe(complete.replace(HEADED, (head) => head + LAYER_ORDER));
   });
 
@@ -245,7 +254,7 @@ describe("a copy of the package's files", () => {
     ).toBe(true);
   });
 
-  it("claims a stylesheet the source wrote", async () => {
+  it("claims a stylesheet the preset wrote", async () => {
     expect(await styles().isCopy!(await cssFor(BUTTON))).toBe(true);
   });
 
@@ -298,17 +307,17 @@ describe("frisket build", () => {
     );
   });
 
-  it("loads the built source, which imports only Node.js built-ins and frisket/source", async () => {
+  it("loads the built preset, which imports only Node.js built-ins and frisket/preset", async () => {
     const bundle = await readFile(path.join(packageRoot, "dist", "frisket.js"), "utf8");
     const imports = bundle.split("\n").filter((line) => line.startsWith("import "));
 
     expect(imports.length).toBeGreaterThan(0);
-    expect(imports.filter((line) => !/ from "(?:node:[\w/]+|frisket\/source)";$/.test(line))).toEqual([]);
+    expect(imports.filter((line) => !/ from "(?:node:[\w/]+|frisket\/preset)";$/.test(line))).toEqual([]);
     expect(bundle).not.toMatch(/\b(?:require|import)\(/);
   });
 });
 
-/* The source runs from `src/trim/` in the tests and from `dist/` once built,
+/* The preset runs from `src/trim/` in the tests and from `dist/` once built,
    two different depths below the package root, so the root is found by
    walking up. */
 describe("findPackageRoot", () => {

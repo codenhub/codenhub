@@ -1,13 +1,13 @@
 ---
 title: Vite
-description: Incluir solo las clases que usan tus páginas desde un proyecto Vite que no usa Tailwind, con el plugin de Vite de frisket y el source del paquete.
+description: Incluir solo las clases que usan tus páginas desde un proyecto Vite que no usa Tailwind, con el plugin de Vite de frisket y el preset del paquete.
 order: 6
-source: 43e7d4c871ae475c4401b6cb278910bc293c6e58
+source: 2c10fa71dfaff6b5bf9aa0bb6c268b23c373f451
 ---
 
 # Vite
 
-La hoja de estilos compilada contiene todas las clases del paquete, así que una página de ajustes que usa unos botones, una tarjeta y un formulario también se lleva las tablas, los tooltips y las alertas, por si cambia de idea. En un proyecto Vite que no usa Tailwind CSS, el plugin de Vite de [frisket](https://docs.codenhub.dev/frisket/) lo resuelve sin tocar tus imports. frisket es un paquete aparte que escribe solo el CSS que usa un proyecto, y este paquete le da un _source_: `styles()` de `@codenhub/styles/frisket`, que le dice a frisket qué palabras son clases de StyleKit y escribe sus reglas. Cuando Vite arranca, el plugin lee los archivos de tu proyecto en busca de nombres de clase y cambia la hoja de estilos que importas por una con solo las clases de StyleKit que usan esos archivos, y las [utilidades de Tailwind](./without-a-bundler.md#utilidades-de-tailwind) que nombran, como `flex` y `mt-4`. No hay comando que ejecutar ni archivo de salida que nombrar: añades el plugin a `vite.config.ts` y el resto del proyecto queda como estaba.
+La hoja de estilos compilada contiene todas las clases del paquete, así que una página de ajustes que usa unos botones, una tarjeta y un formulario también se lleva las tablas, los tooltips y las alertas, por si cambia de idea. En un proyecto Vite que no usa Tailwind CSS, el plugin de Vite de [frisket](https://docs.codenhub.dev/frisket/) lo resuelve sin tocar tus imports. frisket es un paquete aparte que escribe solo el CSS que usa un proyecto, y este paquete le da un _preset_: `styles()` de `@codenhub/styles/frisket`, que le dice a frisket qué palabras son clases de StyleKit y escribe sus reglas. Cuando Vite arranca, el plugin lee los archivos de tu proyecto en busca de nombres de clase y cambia la hoja de estilos que importas por una con solo las clases de StyleKit que usan esos archivos, y las [utilidades de Tailwind](./without-a-bundler.md#utilidades-de-tailwind) que nombran, como `flex` y `mt-4`. No hay comando que ejecutar ni archivo de salida que nombrar: añades el plugin a `vite.config.ts` y el resto del proyecto queda como estaba.
 
 Un proyecto que ya usa Tailwind CSS v4 no necesita el plugin. Su propio build recorta el [punto de entrada de código fuente](./tailwind.md) de la misma manera. Un proyecto sin Vite, con otro bundler o sin ninguno, escribe la hoja de estilos recortada con el [comando `frisket build`](./without-a-bundler.md#generar-solo-las-clases-que-usas).
 
@@ -19,7 +19,7 @@ Con el paquete instalado como en [Configuración inicial](../setup.md#instalaci�
 npm install --save-dev frisket
 ```
 
-Después añade su plugin a tu configuración de Vite, con el source de este paquete:
+Después añade su plugin a tu configuración de Vite, con el preset de este paquete:
 
 ```ts
 // vite.config.ts
@@ -28,7 +28,7 @@ import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [frisket({ sources: [styles()] })],
+  plugins: [frisket({ presets: [styles()] })],
 });
 ```
 
@@ -38,7 +38,7 @@ export default defineConfig({
 // frisket.config.mjs
 import styles from "@codenhub/styles/frisket";
 
-export default { sources: [styles()] };
+export default { presets: [styles()] };
 ```
 
 ```ts
@@ -51,7 +51,7 @@ export default defineConfig({
 });
 ```
 
-[La configuración de frisket](https://docs.codenhub.dev/frisket/configuration/) muestra cómo añadir el source de otro paquete o una hoja de estilos tuya junto a este.
+[La configuración de frisket](https://docs.codenhub.dev/frisket/configuration/) muestra cómo añadir el preset de otro paquete o una hoja de estilos tuya junto a este.
 
 Mantén el import que ya tienes, desde tu entrada de JavaScript o tu hoja de estilos global:
 
@@ -89,19 +89,19 @@ Cómo se reemplaza un import, dónde lo resuelve Vite y qué pasa cuando tu prop
 
 ## Qué archivos se leen
 
-Se lee todo lo que hay bajo la raíz de Vite, como lee un proyecto la detección automática de fuentes de Tailwind, salvo lo que al leerlo solo añadiría clases que tus páginas no usan: lo que excluye tu `.gitignore`, `node_modules`, la salida del build de Vite, las hojas de estilos y los archivos binarios. La página [Finding classes](https://docs.codenhub.dev/frisket/finding-classes/) de frisket enumera cada regla. La opción `content` del plugin añade archivos fuera de la raíz, como una carpeta de componentes compartida en un monorepo, como en `frisket({ sources: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })`.
+Se lee todo lo que hay bajo la raíz de Vite, como lee un proyecto la detección automática de fuentes de Tailwind, salvo lo que al leerlo solo añadiría clases que tus páginas no usan: lo que excluye tu `.gitignore`, `node_modules`, la salida del build de Vite, las hojas de estilos y los archivos binarios. La página [Finding classes](https://docs.codenhub.dev/frisket/finding-classes/) de frisket enumera cada regla. La opción `content` del plugin añade archivos fuera de la raíz, como una carpeta de componentes compartida en un monorepo, como en `frisket({ presets: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })`.
 
-El source de este paquete también omite cualquier copia de los propios archivos del paquete, como una hoja de estilos que escribió `chs build` o `frisket build`, una copia de su lista de clases o un archivo copiado de su `dist/`, con las reglas de [Cómo se encuentran las clases](./without-a-bundler.md#cómo-se-encuentran-las-clases). Cada una nombra todas las clases del paquete y conservaría la hoja de estilos entera.
+El preset de este paquete también omite cualquier copia de los propios archivos del paquete, como una hoja de estilos que escribió `chs build` o `frisket build`, una copia de su lista de clases o un archivo copiado de su `dist/`, con las reglas de [Cómo se encuentran las clases](./without-a-bundler.md#cómo-se-encuentran-las-clases). Cada una nombra todas las clases del paquete y conservaría la hoja de estilos entera.
 
 Los nombres de clase se encuentran como palabras: cuenta una clase escrita completa en cualquier archivo, fuera de un comentario o de la prosa de una página, y una clase que tu código arma al renderizar, como en `` `btn ${tone}` ``, nunca se encuentra. [Cómo se encuentran las clases](./without-a-bundler.md#cómo-se-encuentran-las-clases) explica las reglas y las dos salidas. Una de ellas es más fácil aquí: una lista de clases permitidas es cualquier archivo de texto bajo la raíz, como `stylekit-classes.txt` con un nombre de clase por línea, y el plugin lo lee como el resto, sin opción que configurar. Los diez prefijos de variante, como `md:lg` y `hover:primary`, funcionan como describe [Variantes](./without-a-bundler.md#variantes).
 
-frisket también elimina las reglas de elementos y atributos que tus archivos nunca muestran, así que `[data-theme=dark]` desaparece cuando nada en tus archivos escribe `data-theme`, mientras `.theme-dark` se queda. Cuando un script fuera de tus archivos pone uno de esos atributos, como un selector de tema de otro paquete que pone `data-theme`, `data-contrast` o `data-motion` en `<html>`, nómbralo en el [`keep`](https://docs.codenhub.dev/frisket/configuration/#keep) de frisket, como en `frisket({ sources: [styles()], keep: ["[data-theme]"] })`.
+frisket también elimina las reglas de elementos y atributos que tus archivos nunca muestran, así que `[data-theme=dark]` desaparece cuando nada en tus archivos escribe `data-theme`, mientras `.theme-dark` se queda. Cuando un script fuera de tus archivos pone uno de esos atributos, como un selector de tema de otro paquete que pone `data-theme`, `data-contrast` o `data-motion` en `<html>`, nómbralo en el [`keep`](https://docs.codenhub.dev/frisket/configuration/#keep) de frisket, como en `frisket({ presets: [styles()], keep: ["[data-theme]"] })`.
 
 Mientras corre el servidor de desarrollo, guardar un archivo que nombra una clase nueva actualiza la hoja de estilos en el sitio, y quitar el último uso de una clase elimina su regla. [El plugin de Vite de frisket](https://docs.codenhub.dev/frisket/vite/#live-update) describe las actualizaciones en vivo, `vite build --watch`, la carpeta de caché en la que se escriben los archivos recortados y cada error con el que el plugin puede detener Vite.
 
 ## Requisitos
 
-- **frisket:** 0.7.x. El paquete declara frisket como dependencia peer opcional, `^0.7.0`, así que instalar el paquete nunca instala frisket. Por debajo de 1.0, un rango con caret solo acepta parches, así que npm rechaza otra versión menor de frisket, como 0.6 o 0.8, junto a esta versión con `ERESOLVE`. Hasta su versión 0.16, este paquete aceptaba frisket `^0.3.0 || ^0.4.0 || ^0.5.1`.
+- **frisket:** 0.8.x. El paquete declara frisket como dependencia peer opcional, `^0.8.0`, así que instalar el paquete nunca instala frisket. Por debajo de 1.0, un rango con caret solo acepta parches, así que npm rechaza otra versión menor de frisket, como 0.7 o 0.9, junto a esta versión con `ERESOLVE`. Hasta su versión 0.16, este paquete aceptaba frisket `^0.3.0 || ^0.4.0 || ^0.5.1`.
 - **Vite:** las versiones que soporta el plugin de frisket, 5.0.0 o posterior.
 - **Node.js:** 24 o posterior en la máquina que ejecuta Vite.
 - **Tailwind:** ninguno. Un proyecto que usa Tailwind CSS v4 recorta con el [punto de entrada de código fuente](./tailwind.md) y no necesita el plugin.
@@ -110,7 +110,7 @@ Mientras corre el servidor de desarrollo, guardar un archivo que nombra una clas
 
 ## Migrar desde `viteStyles`
 
-Hasta 0.12.0, el paquete traía su propio plugin de Vite, `viteStyles` de `@codenhub/styles/vite`. 0.13.0 lo elimina: el plugin de frisket hace el mismo trabajo con el source de este paquete, y con los sources de otros paquetes a su lado. Instala frisket y después, en `vite.config.ts`, reemplaza el import de `viteStyles` y su plugin por el plugin de frisket y el source de este paquete, y pasa a él cualquier `content` que le dieras a `viteStyles`:
+Hasta 0.12.0, el paquete traía su propio plugin de Vite, `viteStyles` de `@codenhub/styles/vite`. 0.13.0 lo elimina: el plugin de frisket hace el mismo trabajo con el preset de este paquete, y con los presets de otros paquetes a su lado. Instala frisket y después, en `vite.config.ts`, reemplaza el import de `viteStyles` y su plugin por el plugin de frisket y el preset de este paquete, y pasa a él cualquier `content` que le dieras a `viteStyles`:
 
 ```ts
 // vite.config.ts
@@ -119,7 +119,7 @@ import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [frisket({ sources: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })],
+  plugins: [frisket({ presets: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })],
 });
 ```
 

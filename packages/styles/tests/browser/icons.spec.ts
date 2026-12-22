@@ -31,7 +31,7 @@ const FRISKET = path.join(path.dirname(createRequire(import.meta.url).resolve("f
 const ICONS_CONFIG = [
   `import { icons } from ${JSON.stringify(pathToFileURL(path.join(iconsDist, "frisket.js")).href)};`,
   `import lucide from ${JSON.stringify(pathToFileURL(path.join(iconsDist, "data", "lucide.js")).href)};`,
-  `export default { sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] };`,
+  `export default { presets: [icons({ families: [lucide], defaultPrefix: "lucide" })] };`,
   "",
 ].join("\n");
 
@@ -49,7 +49,9 @@ test.beforeAll(async () => {
   try {
     await writeFile(path.join(project, "page.html"), MARKUP);
     await writeFile(path.join(project, "frisket.config.mjs"), ICONS_CONFIG);
-    await executeFile(process.execPath, [FRISKET, "build", "-c", "page.html", "-o", "icons.css"], { cwd: project });
+    await executeFile(process.execPath, [FRISKET, "build", "--content", "page.html", "-o", "icons.css"], {
+      cwd: project,
+    });
     styles = frisketBuild({ "page.html": MARKUP });
     icons = await readFile(path.join(project, "icons.css"), "utf8");
   } finally {

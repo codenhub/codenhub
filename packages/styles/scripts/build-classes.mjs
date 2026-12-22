@@ -26,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { VARIANTS } from "@codenhub/style-system";
 import { compile, optimize, Polyfills } from "@tailwindcss/node";
-import { classesOf, parse, serialize } from "frisket/source";
+import { classesOf, parse, serialize } from "frisket/preset";
 
 import { withVariants } from "../src/trim/own.ts";
 import { STYLES_ENTRIES } from "./lib/entries.mjs";

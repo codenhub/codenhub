@@ -11,8 +11,8 @@ const FRISKET = path.join(path.dirname(createRequire(import.meta.url).resolve("f
 
 /**
  * Builds a stylesheet the way a project without a bundler builds it:
- * `frisket build` over `files`, with this package's source, `styles()` from
- * its build in `dist/`, as the only source.
+ * `frisket build` over `files`, with this package's preset, `styles()` from
+ * its build in `dist/`, as the only preset.
  */
 export function frisketBuild(files: Readonly<Record<string, string>>, aesthetics: readonly string[] = []): string {
   const project = mkdtempSync(path.join(tmpdir(), "styles-frisket-build-"));
@@ -26,13 +26,13 @@ export function frisketBuild(files: Readonly<Record<string, string>>, aesthetics
       path.join(project, "frisket.config.mjs"),
       [
         `import styles from ${JSON.stringify(pathToFileURL(path.join(packageRoot, "dist", "frisket.js")).href)};`,
-        `export default { sources: [styles({ aesthetics: ${JSON.stringify(aesthetics)} })] };`,
+        `export default { presets: [styles({ aesthetics: ${JSON.stringify(aesthetics)} })] };`,
         "",
       ].join("\n"),
     );
     execFileSync(
       process.execPath,
-      [FRISKET, "build", ...Object.keys(files).flatMap((name) => ["-c", name]), "-o", "out.css"],
+      [FRISKET, "build", ...Object.keys(files).flatMap((name) => ["--content", name]), "-o", "out.css"],
       { cwd: project, stdio: "pipe" },
     );
 

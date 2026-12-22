@@ -1284,8 +1284,8 @@ importers:
         specifier: 'catalog:'
         version: 4.1.12(vitest@4.1.12)
       frisket:
-        specifier: 'catalog:'
-        version: 0.7.0(css-select@7.0.0)(htmlparser2@12.0.0)(lightningcss@1.33.0)(postcss@8.5.35)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(yaml@2.9.1))
+        specifier: workspace:*
+        version: link:../frisket
       lightningcss:
         specifier: 'catalog:'
         version: 1.33.0
