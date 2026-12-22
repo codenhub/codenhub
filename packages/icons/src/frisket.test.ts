@@ -1,9 +1,23 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { Preset } from "frisket";
 import { findClasses } from "frisket/preset";
 import { describe, expect, it, vi } from "vitest";
 
-import { asked as presetSource } from "../tests/preset-source.js";
 import type { IconAttribution, IconFamilyData } from "./core/types.js";
 import { icons, type IconsOptions } from "./frisket.js";
+
+/* What `frisket` claims for a preset, from the compiler of the workspace's
+   frisket, which exports no way to run one preset alone. */
+const { presetSource } = (await import(
+  path.resolve(path.dirname(fileURLToPath(import.meta.resolve("frisket"))), "../src/core/preset.ts")
+)) as {
+  presetSource(preset: Preset): {
+    isClass(word: string): boolean;
+    compose(name: string): Promise<string | undefined>;
+  };
+};
 
 function createFamily(attribution: IconAttribution = "notice"): IconFamilyData {
   return {
