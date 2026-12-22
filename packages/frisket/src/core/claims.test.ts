@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { build, css } from "./browser.ts";
-import { checkConfig, shownByKeep } from "./claims.ts";
+import { build, css } from "../browser.ts";
+import { shownByKeep } from "./keep.ts";
+import { checkConfig } from "./validate.ts";
 
 describe("a plain word in keep", () => {
   it("marks the word too, in lowercase, for the keyframes and font families it keeps, and a class or id does not", () => {
@@ -180,7 +181,7 @@ describe("a configuration's keys", () => {
 
   it("fails on a key no known key is close to, naming the keys there are", () => {
     expect(() => check({ minify: false })).toThrow(
-      'frisket.config.mjs: unknown key "minify"; a config holds stylesheets, presets, content, scan, keep, languages, dropUnreferenced, report, output, bundle, and pages.',
+      'frisket.config.mjs: unknown key "minify"; a config holds stylesheets, presets, content, scan, keep, languages, dropUnreferenced, report, output, bundle, sourceMap, and pages.',
     );
   });
 
@@ -225,7 +226,7 @@ describe("a configuration's stylesheets and presets", () => {
 
   it("fails on sources, saying which keys it was split into", () => {
     expect(() => check({ sources: [preset] })).toThrow(
-      'frisket.config.mjs: sources was split in 0.8: list stylesheets in "stylesheets" and package sources such as styles() in "presets".',
+      'frisket.config.mjs: sources was split in 0.8: list stylesheets in "stylesheets" and package presets such as styles() in "presets".',
     );
   });
 
@@ -243,7 +244,7 @@ describe("a configuration's stylesheets and presets", () => {
 
   it("fails on a package's source in stylesheets, naming presets", () => {
     expect(() => check({ stylesheets: [preset] })).toThrow(
-      "frisket.config.mjs: stylesheet 1, kit, is a package's source; list it in presets, as in presets: [styles()].",
+      "frisket.config.mjs: stylesheet 1, kit, is a package's preset; list it in presets, as in presets: [styles()].",
     );
   });
 
@@ -281,6 +282,22 @@ describe("a configuration's stylesheets and presets", () => {
     );
 
     expect(written).toBe("/*! frisket */\n.btn {\n  color: red;\n}\n.a {\n  color: blue;\n}\n");
+  });
+});
+
+describe("a word under a variant no source claims", () => {
+  it("is read by its parts when a source claims the class after the variant, a dot or slash in it or not", async () => {
+    const kit = {
+      name: "kit",
+      rules: [{ name: "pad", css: "padding:1rem" }],
+      variants: { md: "@media (width>=48rem){$s{$b}}" },
+    };
+    const { css: written } = await build(
+      { stylesheets: [css("app.css", { text: ".w-1\\/2{color:red}.btn-save{color:blue}" })], presets: [kit] },
+      { files: [{ path: "page.html", text: '<b class="md:w-1/2 md:btn-save">' }] },
+    );
+
+    expect(written).toBe("/*! frisket */\n.w-1\\/2 {\n  color: red;\n}\n.btn-save {\n  color: blue;\n}\n");
   });
 });
 

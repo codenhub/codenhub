@@ -1,4 +1,4 @@
-import { classSelector, isBlock, type Node, parse, serialize, splitTop } from "./tree.ts";
+import { classSelector, isBlock, type Node, parse, serialize, splitTop } from "./trim.ts";
 
 /** A rule to write into a layer, and the sort key that places it among the layer's own rules. */
 export interface KeyedRule {
@@ -90,22 +90,40 @@ export function writeCandidate(candidate: string, css: string, variants: Readonl
 
 /**
  * `css`, a class's rules written with `&` for it, as `@compose` takes them for `candidate`, such as
- * `md:btn`: each rule wrapped as the variant before the first `:` says, with `&` still for the
- * class, so the class that composes them takes its place.
+ * `md:hover:btn`: each rule wrapped by each of `templates`, its variants' CSS, outermost first, as
+ * {@link wrapEach} does, with `&` still for the class, so the class that composes them takes its
+ * place. `plain` is the class as the stylesheet writes it, already escaped, as `btn`.
  *
  * @throws {RangeError} As {@link writeCandidate} does, on a selector that does not name `&`.
  */
-export function writeComposedUnder(candidate: string, css: string, variants: Readonly<Record<string, string>>): string {
-  const colon = candidate.indexOf(":");
+export function writeComposedUnder(
+  candidate: string,
+  css: string,
+  templates: readonly string[],
+  plain: string,
+): string {
+  return wrapEach(candidate, css, "&", templates, `.${plain}`);
+}
 
-  return writeUnder(parse(css), {
-    candidate,
-    from: "&",
-    to: "&",
-    template: variants[candidate.slice(0, colon)]!,
-    // As the stylesheet writes it, already escaped.
-    named: `.${candidate.slice(colon + 1)}`,
-  });
+/**
+ * `css`, rules each of whose selectors names `selector`, wrapped by each of `templates` in turn,
+ * the first outermost, as Tailwind CSS v4 reads `md:hover:`: each wraps every rule the one before
+ * it wrote, inside the at-rules that one opened, so `md` then `hover` writes
+ * `@media (width>=48rem){.x:hover{…}}`, and `hover` then `md` the same.
+ *
+ * @throws {RangeError} As {@link writeCandidate} does, on a selector that does not name `selector`.
+ */
+export function wrapEach(
+  candidate: string,
+  css: string,
+  selector: string,
+  templates: readonly string[],
+  named = selector,
+): string {
+  return templates.reduce(
+    (written, template) => writeUnder(parse(written), { candidate, from: selector, to: selector, template, named }),
+    css,
+  );
 }
 
 /**

@@ -1,4 +1,3 @@
-import { type Expanded, expandParts, hasCompose, rulesNaming } from "../compose.ts";
 import { type ModuleRules, moduleRulesOf } from "../modules.ts";
 import type { LanguageName, Reader } from "../readers.ts";
 import {
@@ -12,12 +11,13 @@ import {
   purgeWithin,
   serialize,
   unclosedBlockLines,
-} from "../tree.ts";
+} from "../trim.ts";
 import type { UnreferencedKind } from "../unreferenced.ts";
-import { conflictError, formOf, variantTable } from "../variants.ts";
+import { type Expanded, expandParts, hasCompose, rulesNaming } from "./compose.ts";
 import { type Paths, slashed } from "./paths.ts";
 import type { Preset } from "./preset.ts";
 import { rebase } from "./rebase.ts";
+import { conflictError, formOf, type VariantTable, variantTable } from "./variants.ts";
 
 /**
  * Where a source's CSS is delivered: in place of the imports it names, or as a stylesheet of its
@@ -50,6 +50,14 @@ export interface Source {
    * `undefined` when `name` is not a class it composes, so the next source is asked.
    */
   compose?(name: string): string | undefined | Promise<string | undefined>;
+  /**
+   * The theme values the rules `compose` gave the classes of `composed` read, as CSS, as
+   * `@layer theme{:root{--brand:#0af}}`, which `@compose` writes once, before the stylesheet's
+   * rules, or `""` for none.
+   */
+  themeOf?(composed: readonly string[]): string | Promise<string>;
+  /** Whether it writes `name`, one of its classes, from CSS of its own, which `@compose` cannot take. */
+  writesWhole?(name: string): boolean;
   /**
    * The variants a class composed in a project's stylesheet takes, as `md:btn-save`: each
    * variant's CSS by name, with `$s` for the selector and `$b` for the body, the table
@@ -145,6 +153,14 @@ export interface Config {
    */
   readonly bundle?: boolean;
   /**
+   * Whether `frisket build` writes a source map beside the output, as `<output>.map`, which the
+   * output names in a `sourceMappingURL` comment, and `build()` returns it as `map`. Each rule maps
+   * to its line in the stylesheet it came from, through the trim, a bundle, `@compose`, and the
+   * minify; a preset's rules, which no file wrote, map to nothing. `--source-map` turns it on too.
+   * The plugins ignore it, since Vite and PostCSS write their own maps. Defaults to `false`.
+   */
+  readonly sourceMap?: boolean;
+  /**
    * The built pages `frisket check` reads for this config, as paths or globs relative to the folder
    * it runs in, in the place of `--pages`, which then reads for each config that names none. In a
    * list of configs, each config's pages are the ones that load its stylesheet. Everything else ignores it.
@@ -211,6 +227,11 @@ export interface StylesheetOptions {
   readonly paths: Paths;
   /** Fails as reading the file does, when it cannot be read; without it, the stylesheet reads no file. */
   readonly check?: () => unknown;
+  /**
+   * The same stylesheet with its relative path read from `base`, the folder of the configuration
+   * that lists it; without it, the path is placed already, or absolute.
+   */
+  readonly placedAt?: (base: string) => CssFile;
 }
 
 /**
@@ -230,11 +251,17 @@ export class CssFile implements Source {
   readonly isCompiled: boolean;
   readonly #paths: Paths;
   readonly #check: (() => unknown) | undefined;
+  readonly #placedAt: ((base: string) => CssFile) | undefined;
   // A compiled stylesheet reads again the CSS it was last handed.
   readonly #textOf: () => string;
   #tree: readonly Node[] | undefined;
   // The tree without its composed classes under a variant, which only a page that names one keeps.
   #plain: readonly Node[] | undefined;
+  // Its composed classes under a variant, after `#plain`.
+  #forms: readonly Node[] = [];
+  /* The `@layer` blocks `@compose` wrote that go when the trim empties them: each of the forms,
+     and each in `#plain` whose layer an earlier block or statement names, so none moves a layer. */
+  #sheds: ReadonlySet<Node> = new Set();
   // The file as read, before `@compose` is expanded, which `compose` gives the rules of.
   #original: readonly Node[] | undefined;
   // The file as read, which a copy of it matches, and where each node of the tree comes from.
@@ -246,6 +273,11 @@ export class CssFile implements Source {
   #refused = new Map<string, Error>();
   #givers: ReadonlySet<Source> = new Set();
   #composed: readonly ComposedRules[] = [];
+  // What the last load expanded from: its sources, their variants, the classes it composes, and the stacks it wrote.
+  #sources: readonly Source[] = [];
+  #variants: VariantTable = { table: {}, conflicts: new Map() };
+  #composedNames: ReadonlySet<string> = new Set();
+  #stacks: ReadonlySet<string> = new Set();
 
   constructor(file: string, options: StylesheetOptions) {
     // As every message and report names it, with `/` on Windows too.
@@ -255,7 +287,16 @@ export class CssFile implements Source {
     this.isCompiled = options.readText === undefined;
     this.#paths = options.paths;
     this.#check = options.check;
+    this.#placedAt = options.placedAt;
     this.#textOf = options.readText ?? (() => this.#text);
+  }
+
+  /**
+   * This stylesheet as the configuration in `base` lists it: a relative path given to `css()` is
+   * read from there rather than from the working directory, as every path of a configuration is.
+   */
+  placedAt(base: string): CssFile {
+    return this.#placedAt?.(base) ?? this;
   }
 
   /* A `Source`'s members are the stylesheet's own properties, so a copy of
@@ -263,7 +304,7 @@ export class CssFile implements Source {
   readonly isClass = (word: string): boolean => {
     this.#read();
 
-    return this.#classes.has(word) || this.#refused.has(word);
+    return this.#classes.has(word) || this.#refused.has(word) || this.#isStack(word);
   };
 
   readonly isCopy = (content: string): boolean => {
@@ -275,7 +316,7 @@ export class CssFile implements Source {
   readonly css = (found: ReadonlySet<string>): string => {
     this.#assertWritable(found);
 
-    return serialize(purgeWithin(this.#read(), found, new Set()));
+    return serialize(this.#trimmed(found, new Set(), undefined));
   };
 
   /* A compiled stylesheet composes for no other: whether the build has
@@ -340,12 +381,18 @@ export class CssFile implements Source {
     return this.#composed;
   }
 
-  /** Each selector a `frisket keep` comment keeps, as written and as it matches, with the comment and its line. */
-  keptByComment(): { selector: string; resolved: string; comment: string; line: number }[] {
+  /** Each selector a `frisket keep` comment keeps, as written and as it matches, nothing for one too long to write out, with the comment and its line. */
+  keptByComment(): { selector: string; resolved: string | undefined; comment: string; line: number }[] {
     const kept: ReturnType<CssFile["keptByComment"]> = [];
     eachKeepComment(this.#read(), {
+      // Nothing for a nested selector too long to write out with its parents written in.
       kept: (selector, resolved, comment, at) =>
-        kept.push({ selector, resolved: resolved.text, comment, line: lineAt(this.#text, at) }),
+        kept.push({
+          selector,
+          resolved: resolved.isWritable ? resolved.text : undefined,
+          comment,
+          line: lineAt(this.#text, at),
+        }),
       unmatched() {},
     });
 
@@ -354,9 +401,15 @@ export class CssFile implements Source {
 
   /**
    * Reads the file again, or takes `text` in its place, as PostCSS hands the plugin the file it
-   * processes, with each `@compose` in it expanded from `sources`.
+   * processes, with each `@compose` in it expanded from `sources`, and each composed class under
+   * the stacked variants of `stacks`, as `md:hover:btn-save`.
    */
-  async load(sources: readonly Source[], onNotice?: (notice: string) => void, given?: string): Promise<void> {
+  async load(
+    sources: readonly Source[],
+    onNotice?: (notice: string) => void,
+    given?: string,
+    stacks: ReadonlySet<string> = new Set(),
+  ): Promise<void> {
     const file = this.name;
     const read = given ?? this.#textOf();
     // Read before expanding, so a `@compose` of this file composes the file's own classes.
@@ -388,7 +441,8 @@ export class CssFile implements Source {
 
         return toHere(css, giver);
       },
-      under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)![0]),
+      under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)!.variants[0]!),
+      stacked: stacks,
       refuse: (candidate, message) => unwritable.set(candidate, new Error(message)),
     });
 
@@ -401,6 +455,10 @@ export class CssFile implements Source {
     this.#refused = unwritable;
     this.#givers = composedFrom;
     this.#composed = copied;
+    this.#sources = sources;
+    this.#variants = variants;
+    this.#composedNames = new Set(expanded.composed);
+    this.#stacks = stacks;
 
     const unmatched: { comment: string; line: number }[] = [];
 
@@ -425,11 +483,35 @@ export class CssFile implements Source {
     return serialize(this.treeFor(found, inside, onDrop));
   }
 
+  /**
+   * Expands the file again with each composed class under stacked variants in `found` it has not
+   * written, as `md:hover:btn-save`, which only a page that names one gets, before it is trimmed.
+   */
+  async withStacks(found: ReadonlySet<string>): Promise<void> {
+    const unwritten = [...found].filter((word) => this.#isStack(word) && !this.#stacks.has(word));
+
+    if (unwritten.length > 0) {
+      await this.load(this.#sources, undefined, this.#text, new Set([...this.#stacks, ...unwritten]));
+    }
+  }
+
   /** As {@link cssFor}, the tree each node of which maps to where it comes from in {@link text}. */
   treeFor(found: ReadonlySet<string>, inside: Inside | undefined, onDrop: OnDrop | undefined): readonly Node[] {
     this.#assertWritable(found);
 
-    return purgeWithin(this.#read(), found, inside ?? new Set(), onDrop);
+    return this.#trimmed(found, inside ?? new Set(), onDrop);
+  }
+
+  /* The tree trimmed to `found`. A composed class under a variant no page names is no rule the
+     file holds, so `onDrop` is not told of it. */
+  #trimmed(found: ReadonlySet<string>, inside: Inside, onDrop: OnDrop | undefined): Node[] {
+    this.#read();
+
+    const plain = purgeWithin(this.#plain!, found, inside, onDrop, this.#sheds);
+
+    return this.#forms.length === 0
+      ? plain
+      : [...plain, ...purgeWithin(this.#forms, found, inside, undefined, this.#sheds)];
   }
 
   /**
@@ -453,9 +535,22 @@ export class CssFile implements Source {
     this.#text = read;
     this.#original = undefined;
     this.#plain = expanded.nodes ?? parseFile(this.name, expanded.css);
+    this.#forms = forms;
+    this.#sheds = shedding(this.#plain, expanded.composedNodes ?? [], forms);
     this.#tree = forms.length === 0 ? this.#plain : [...this.#plain, ...forms];
     this.#classes = classesOf(this.#tree);
     this.#rules = undefined;
+  }
+
+  // Whether `word` is a class this stylesheet composes under more than one variant, as `md:hover:btn-save`.
+  #isStack(word: string): boolean {
+    if (this.#composedNames.size === 0) {
+      return false;
+    }
+
+    const form = formOf(word, this.#variants);
+
+    return form !== undefined && form.variants.length > 1 && this.#composedNames.has(form.name);
   }
 
   #assertWritable(found: ReadonlySet<string>): void {
@@ -480,4 +575,36 @@ export class CssFile implements Source {
 
     return this.#tree!;
   }
+}
+
+const LAYER_BLOCK = /^\s*@layer\b([^{]*)$/i;
+// Matched against the trimmed text: a trailing `\s*` beside `[^;{]*` backtracks on a long run of spaces.
+const LAYER_STATEMENT = /^@layer\b([^;{]*);?$/i;
+
+/* The `@layer` blocks of `composed`, nodes of `plain` that `@compose` wrote, whose layer an earlier
+   block or statement of `plain` names, or that name none, and each of `forms`: a trim that empties
+   one moves no layer, which takes its place where the stylesheet first names it. */
+function shedding(plain: readonly Node[], composed: readonly Node[], forms: readonly Node[]): Set<Node> {
+  const sheds = new Set<Node>(forms);
+  const isComposed = new Set(composed);
+  const named = new Set<string>();
+
+  for (const node of plain) {
+    if (node.kind === "group") {
+      const layer = LAYER_BLOCK.exec(node.prelude)?.[1]?.trim();
+
+      if (layer !== undefined) {
+        if (isComposed.has(node) && (layer === "" || named.has(layer))) {
+          sheds.add(node);
+        }
+        named.add(layer);
+      }
+    } else if (node.kind === "statement") {
+      for (const layer of LAYER_STATEMENT.exec(node.text.trim())?.[1]?.split(",") ?? []) {
+        named.add(layer.trim());
+      }
+    }
+  }
+
+  return sheds;
 }

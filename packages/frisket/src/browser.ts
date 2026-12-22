@@ -5,14 +5,15 @@
  *
  * @packageDocumentation
  */
-import { checkConfig, checkOptions } from "./claims.ts";
+
 import { buildCss, checkFiles, checkOutput } from "./core/build.ts";
 import type { Host } from "./core/engine.ts";
 import { posix } from "./core/paths.ts";
 import type { Report } from "./core/report.ts";
 import { type Config as RootConfig, CssFile, type Stylesheet } from "./core/stylesheet.ts";
+import { checkConfig, checkOptions } from "./core/validate.ts";
 
-export type { DroppedSelector, Report } from "./core/report.ts";
+export type { DroppedSelector, KeptName, KeptSelector, Report } from "./core/report.ts";
 export type { Candidate, DynamicRule, Preset, PresetStylesheet, Rule, StaticRule, Value } from "./core/preset.ts";
 export type { Delivery, Stylesheet } from "./core/stylesheet.ts";
 export type { LanguageName, Reader, ReaderResult } from "./readers.ts";
@@ -20,13 +21,15 @@ export type { Dropped, UnreferencedKind } from "./unreferenced.ts";
 
 /**
  * What `build()` takes: the root's configuration, without what reads a file, since the browser
- * reads none. It has no `content` or `scan`, takes each stylesheet whole, and does not bundle.
+ * reads none. It has no `content` or `scan`, takes each stylesheet whole, and neither bundles nor writes a source map.
  */
-export interface Config extends Omit<RootConfig, "stylesheets" | "content" | "scan" | "bundle"> {
+export interface Config extends Omit<RootConfig, "stylesheets" | "content" | "scan" | "bundle" | "sourceMap"> {
   /** The stylesheets to trim, each from `css(file, { text })`, in the order their CSS is written after the presets'. */
   readonly stylesheets?: readonly Stylesheet[];
   /** `false`, as when it is left out: a bundle reads the files the stylesheets import, which the browser cannot. */
   readonly bundle?: false;
+  /** `false`, as when it is left out: a source map maps the output to files, which the browser does not read. */
+  readonly sourceMap?: false;
 }
 
 /** A file held in memory, for `build()` to read for classes. */
@@ -143,6 +146,11 @@ export async function build(config: Config, options: BuildOptions): Promise<Buil
   if (checked.bundle === true) {
     throw new TypeError(
       "build(): bundle in the config reads the files the stylesheets import, which the browser cannot; list each in stylesheets, as css(file, { text }).",
+    );
+  }
+  if (checked.sourceMap === true) {
+    throw new TypeError(
+      "build(): sourceMap in the config maps the stylesheet to the files it came from, which the browser does not; leave it out.",
     );
   }
   if (files === undefined) {

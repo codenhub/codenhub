@@ -12,7 +12,7 @@ import {
   readWith,
 } from "./readers.ts";
 import type { Config } from "./source.ts";
-import { growth, MAX_GROWTH } from "./test-utils.ts";
+import { growth, MAX_GROWTH, seeded } from "./test-utils.ts";
 
 // What `text`, as the file `file`, shows in each role; class-role text is split into its words.
 function shown(file: string, text: string) {
@@ -228,6 +228,11 @@ describe("markup", () => {
 
     expect(read.classes).toEqual(new Set(["classList", "add", "open", "a", "c", "d", "e"]));
     expect(read.elements).toEqual(new Set(["script", "open", "p", "style", "i", "d", "b"]));
+  });
+
+  // `İ` is two characters in lower case, which once moved the closing tag found in the text lowered.
+  it("ends a <script> at its closing tag after characters whose lower case is longer", () => {
+    expect(shown("page.html", `<script>"${"İ".repeat(10)}"</script><a class="after"></a>`).classes).toContain("after");
   });
 
   it("reads many <script> elements in linear time", async () => {
@@ -493,6 +498,58 @@ describe("class names built at runtime", () => {
     ["a dash with no name", "app.js", "const a = `- ${n}` + `--${n}`;"],
   ])("finds none in %s", (_, file, text) => {
     expect(prefixes(file, text).size).toBe(0);
+  });
+});
+
+describe("components a file renders", () => {
+  const components = (file: string, text: string) => [...readByLanguage(file, text).components];
+
+  it.each([
+    [
+      "Next.js's Link in JSX",
+      "app.tsx",
+      `export default () => <Link href="/"><Image src="/a.png" /></Link>;`,
+      ["Link", "Image"],
+    ],
+    ["a component inside a JSX expression", "app.jsx", "const a = open && <ChevronDown size={16} />;", ["ChevronDown"]],
+    [
+      "a component under a namespace",
+      "app.tsx",
+      "<Dialog.Trigger asChild><button /></Dialog.Trigger>",
+      ["Dialog.Trigger"],
+    ],
+    ["a provider", "layout.tsx", `<ThemeProvider attribute="class">{children}</ThemeProvider>`, ["ThemeProvider"]],
+    ["Vue Router's link", "a.vue", `<template><RouterLink to="/">Home</RouterLink></template>`, ["RouterLink"]],
+    ["a Svelte component", "a.svelte", "<Icon name={name} />", ["Icon"]],
+    ["an Astro component", "a.astro", "---\nimport Card from './Card.astro';\n---\n<Card />", ["Card"]],
+    ["an MDX component", "a.mdx", "# Title\n\n<Chart />\n", ["Chart"]],
+    [
+      "a component a framework renders nothing for beside one it does",
+      "a.tsx",
+      "<Suspense><Nav /></Suspense>",
+      ["Nav"],
+    ],
+  ])("finds %s", (_, file, text, expected) => {
+    expect(components(file, text)).toEqual(expected);
+  });
+
+  it.each([
+    ["plain elements", "app.tsx", `<a href="/"><svg /></a>`],
+    ["a fragment", "app.tsx", "<><Fragment key={1}><React.Fragment>a</React.Fragment></Fragment></>"],
+    [
+      "React's wrappers that render nothing",
+      "main.tsx",
+      "<StrictMode><Suspense fallback={null}><Profiler id='a' /></Suspense></StrictMode>",
+    ],
+    [
+      "Vue's built-ins that render nothing",
+      "a.vue",
+      "<template><KeepAlive><Teleport to='body' /></KeepAlive></template>",
+    ],
+    ["a capitalised tag in HTML, which is an element", "page.html", "<DIV>Hi</DIV>"],
+    ["a capitalised word in script outside a tag", "app.ts", `const a = "Link"; type B = Array<Link>;`],
+  ])("finds none in %s", (_, file, text) => {
+    expect(components(file, text)).toEqual([]);
   });
 });
 
@@ -977,11 +1034,125 @@ describe("code nested deep", () => {
     ["spreads, <a {, 4000 deep in a .vue page", "page.vue", "<a {", "}>", 4000, '\n<b class="after"></b>'],
     ["spreads, <a {, 4000 deep in a .svelte page", "page.svelte", "<a {", "}>", 4000, '\n<b class="after"></b>'],
     ["spreads, <a {, 4000 deep in a .astro page", "page.astro", "<a {", "}>", 4000, '\n<b class="after"></b>'],
-  ])(
-    "reads %s, and the class after them",
-    (_, file, open, close, depth, after) => {
-      expect(shown(file, `${open.repeat(depth)}${close.repeat(depth)}${after}`).classes).toContain("after");
-    },
-    10_000,
-  );
+  ])("reads %s, and the class after them", (_, file, open, close, depth, after) => {
+    expect(shown(file, `${open.repeat(depth)}${close.repeat(depth)}${after}`).classes).toContain("after");
+  });
+
+  // Each level used to search the rest of the file for where it closes: 8,000 Vue bindings took a second.
+  it.each([
+    ["template literals, `${", "page.js", "`${", "}`"],
+    ["template literals never closed, `${`${", "page.js", "`${`${", ""],
+    ['Vue bindings, <a :class="{', "page.vue", '<a :class="{', "}"],
+    ["JSX attributes, (<a b={", "page.tsx", "(<a b={", "}/>)"],
+    ["JSX children that never close, (<a>{", "page.tsx", "(<a>{", ""],
+    ["scripts in JSX, (<script>{", "page.tsx", "(<script>{", ""],
+    ["spreads, <a {, in a .svelte page", "page.svelte", "<a {", "}>"],
+  ])("reads %s in time that grows linearly with their depth", async (_, file, open, close) => {
+    const depth = 250;
+
+    expect(
+      await growth((scale) => readByLanguage(file, `${open.repeat(depth * scale)}${close.repeat(depth * scale)}`)),
+    ).toBeLessThan(MAX_GROWTH);
+  });
+});
+
+/* What random markup and script are made of: what starts or ends a tag, a
+   value, a string, a comment, template code, or a block in some language. */
+const PIECES = [
+  "<a ",
+  "<A ",
+  "<script>",
+  "</script>",
+  "<style>",
+  "</style>",
+  "<",
+  ">",
+  "/>",
+  "</a>",
+  "<>",
+  "</>",
+  "{",
+  "}",
+  "${",
+  "`",
+  '"',
+  "'",
+  "(",
+  ")",
+  "[",
+  "]",
+  "=",
+  ":class=",
+  "class=",
+  "className=",
+  "{{",
+  "}}",
+  "{%",
+  "%}",
+  "{#",
+  "<%",
+  "%>",
+  "<?",
+  "?>",
+  "@{",
+  "@(",
+  "@if (",
+  "@class([",
+  "{!!",
+  "<!--",
+  "-->",
+  "//",
+  "/*",
+  "*/",
+  "\n",
+  " ",
+  "x",
+  "btn-",
+  "/",
+  "\\",
+  "---\n",
+  "+",
+  "return ",
+  ",",
+  ":",
+  ".",
+  "İ",
+];
+// A file of each language, and one no language claims, read as words.
+const FILES = [...LANGUAGES.map((language) => `page${language.extensions[0]}`), "page.txt"];
+
+function randomText(random: ReturnType<typeof seeded>, pieces: number): string {
+  let text = "";
+
+  for (let piece = 0; piece < pieces; piece++) {
+    text += random.pick(PIECES);
+  }
+
+  return text;
+}
+
+describe("random markup and script", () => {
+  it("reads any of them in every language without failing", () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const random = seeded(seed);
+      const text = randomText(random, 1 + random.below(200));
+
+      for (const file of FILES) {
+        expect(() => readByLanguage(file, text), `seed ${seed}, ${file}: ${JSON.stringify(text)}`).not.toThrow();
+      }
+    }
+  });
+
+  // A few pieces repeated nest what they open, as code written to slow a build would.
+  it("reads a few of them repeated in time that grows linearly with the repeats", async () => {
+    for (let seed = 1; seed <= 120; seed++) {
+      const random = seeded(seed);
+      const unit = randomText(random, 1 + random.below(5));
+      const file = random.pick(FILES);
+      // oxlint-disable-next-line no-await-in-loop -- runs at once would slow each other
+      const grown = await growth((scale) => readByLanguage(file, unit.repeat(200 * scale)));
+
+      expect(grown, `seed ${seed}, ${file}: ${JSON.stringify(unit)}`).toBeLessThan(MAX_GROWTH);
+    }
+  });
 });

@@ -11,8 +11,8 @@ import type { AcceptedPlugin } from "postcss";
 import { compile, NodePackageImporter } from "sass";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { parse, purge, serialize } from "../preset/index.ts";
 import { type Config, css as cssFile, type Source } from "../source.ts";
-import { parse, purge, serialize } from "../source/index.ts";
 import { growth, MAX_GROWTH } from "../test-utils.ts";
 import { frisket } from "./plugin.ts";
 import { inliner } from "./test-utils.ts";
@@ -372,6 +372,23 @@ describe("frisket/postcss: a plain stylesheet", () => {
       { type: "dir-dependency", plugin: "frisket", dir: path.join(project, "templates"), glob: "**/*", parent: from },
       { type: "dir-dependency", plugin: "frisket", dir: path.join(project, "src"), glob: "**/*", parent: from },
     ]);
+  });
+
+  it("writes a preset without a delivery at the top of the first listed stylesheet, after its statements", async () => {
+    await writeFiles({ "templates/page.html": '<p class="widget mt-4"></p>', "src/app.css": WIDGETS });
+    const { css } = await run(`@layer a,b;${WIDGETS}`, {
+      stylesheets: [cssFile("./src/app.css")],
+      presets: [{ name: "app", rules: [{ name: "mt-4", css: "margin-top:1rem" }] }],
+      content: ["templates/*.html"],
+    });
+
+    expect(css).toBe("@layer a,b;.mt-4{margin-top:1rem}.widget{color:red}");
+  });
+
+  it("fails naming the preset without a delivery when it lists no stylesheet to write it with", () => {
+    expect(() => frisket({ presets: [{ name: "app", rules: [] }] })).toThrow(
+      /^frisket\/postcss: the preset app has no delivery, so its CSS is written with the first stylesheet, and stylesheets lists none; /,
+    );
   });
 
   it("leaves an unlisted file of the same name alone without scanning the project", async () => {
@@ -1065,6 +1082,32 @@ describe("frisket/postcss: an import inliner after it", () => {
     expect(css).toBe(".widget{color:green}.o{color:green}.page{color:green}");
   });
 
+  it("writes a preset without a delivery at the top of the first listed stylesheet the inliner writes in", async () => {
+    await writeFiles({
+      ...PARTIALS,
+      "index.html": `<p class="widget mt-4"></p>`,
+      "src/Page.jsx": "export const Page = () => <Modal />;\n",
+      "src/partials.css": `@import "./vendor/widgets.css";.o{color:red}`,
+    });
+
+    const result = await inlined(`@import "./partials.css";.page{color:red}`, {
+      stylesheets: [cssFile("src/vendor/widgets.css")],
+      presets: [
+        {
+          name: "app",
+          rules: [{ name: "mt-4", css: "margin-top:1rem" }],
+          stylesheets: () => [{ css: "dialog{margin:0}", keys: {} }],
+        },
+      ],
+    });
+
+    expect(result.css).toBe(".mt-4{margin-top:1rem}.widget{color:red}.o{color:red}.page{color:red}");
+    // The preset's stylesheet lost a rule this run trimmed, which it says.
+    expect(result.warnings().map(({ text }) => text)).toEqual([
+      expect.stringMatching(/^app lost 1 rule that needs elements or attributes no file shows, as dialog, /),
+    ]);
+  });
+
   it("writes a package imported at the top and by an inlined stylesheet once, where the top import was", async () => {
     await writeFiles({
       "index.html": `<button class="btn"></button>`,
@@ -1628,7 +1671,8 @@ describe("frisket/postcss: @compose", () => {
       stylesheets: [cssFile("src/vendor/widgets.css")],
     });
 
-    expect(css).toBe(`@layer components{.btn-save{padding:1rem}}@layer components{}`);
+    // `.btn-unused`'s layer goes with its rule, since `.btn-save`'s names it first.
+    expect(css).toBe(`@layer components{.btn-save{padding:1rem}}`);
   });
 
   it("composes the classes of a plain stylesheet, keeping its paths and what the copy reads", async () => {
@@ -1832,12 +1876,12 @@ describe("frisket/postcss: @compose", () => {
       postcss([frisket({ presets: [kit()] }), inline]).process(".panel{@compose card}", {
         from: path.join(project, "src", "app.css"),
       }),
-    ).rejects.toThrow('no source composes "card"');
+    ).rejects.toThrow('no preset or stylesheet composes "card"');
   });
 
   it("fails naming the plugin, the stylesheet, and the line", async () => {
     await expect(run(`a{}\n.x{@compose nope}`, { presets: [composing()] })).rejects.toThrow(
-      `frisket/postcss: src/app.css:2: no source composes "nope"`,
+      `frisket/postcss: src/app.css:2: no preset or stylesheet composes "nope"`,
     );
   });
 });

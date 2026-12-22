@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { camelCaseOf, moduleRulesOf, readImports } from "./modules.ts";
 import { growth, MAX_GROWTH } from "./test-utils.ts";
-import { parse } from "./tree.ts";
+import { parse } from "./trim.ts";
 
 // What `text`, a script beside `Button.module.css`, reads from it: its names, `"all"`, or nothing when it does not import it.
 function reads(text: string): string[] | "all" | undefined {

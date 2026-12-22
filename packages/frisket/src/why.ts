@@ -4,27 +4,26 @@
 
 import path from "node:path";
 
-import { readFiles } from "@codenhub/file-scanner";
-
 import { addBuilt, type Built, keepName } from "./built.ts";
-import { type Candidates, NO_CANDIDATES, type Shown, shownByKeep } from "./claims.ts";
 import { findClasses, findTokenClasses } from "./classes.ts";
-import { camelCaseOf, type ModuleReads } from "./modules.ts";
+import { type Candidates, NO_CANDIDATES, type Shown } from "./core/claims.ts";
+import type { LostRule } from "./core/components.ts";
+import {
+  alwaysThere,
+  FILES_SHOWN,
+  importersReading,
+  KeepEntries,
+  listed,
+  markOf,
+  neededNames,
+  renderedOf,
+} from "./core/kept.ts";
+import type { ModuleReads } from "./modules.ts";
 import { type LanguageTable, type Reading, readBuiltIn } from "./readers.ts";
 import type { DroppedSelector } from "./report.ts";
-import {
-  ALWAYS,
-  type ClassSet,
-  classSelector,
-  type Found,
-  freeFrom,
-  IDENT,
-  missingFrom,
-  namesIn,
-  type SelectorName,
-  SET_BY_BROWSER,
-  unescapeIdent,
-} from "./tree.ts";
+import { type ClassSet, classSelector, type Found, IDENT, namesIn, type SelectorName, unescapeIdent } from "./trim.ts";
+
+export { markOf } from "./core/kept.ts";
 
 /** What `frisket why` asks about: one name, or a whole selector. */
 export type Query =
@@ -33,8 +32,6 @@ export type Query =
 
 const ELEMENT = /^[a-z][\w-]*$/i;
 const ATTRIBUTE = /^\[\s*([a-z_][\w:.-]*)\s*\]$/i;
-// How many files a name's line lists before it counts the rest.
-const FILES_SHOWN = 3;
 
 const NOT_A_QUERY = 'write one name, as in .card, or quote a whole selector, as in ".nav .dropdown-menu".';
 
@@ -100,22 +97,12 @@ function isBalanced(selector: string): boolean {
   return open.length === 0;
 }
 
-/** A name as a selector writes it, as the report lists it. */
-export function markOf({ role, name }: SelectorName): string {
-  if (role === "class") {
-    return classSelector(name);
-  }
-  if (role === "id") {
-    return `#${name}`;
-  }
-
-  return role === "attribute" ? `[${name}]` : name;
-}
-
 /** What one file the scan read showed. */
 export interface FileShown {
   /** The file, as the scan named it. */
   readonly file: string;
+  /** The text the scan read, or nothing when it reused what the file showed, and the file gets no line. */
+  readonly text: string | undefined;
   readonly shown: Shown;
   /** Whether it shows the queried class, which no source claims, so the scan did not look for it. */
   readonly showsUnclaimed: boolean;
@@ -166,6 +153,10 @@ export interface SourceOutcome {
   /** Each selector it kept, as written and as it matches, and the `frisket keep` comment that kept it, with its line. */
   readonly kept: readonly { readonly selector: string; readonly resolved: string; readonly comment?: string }[];
   readonly dropped: readonly DroppedSelector[];
+  /** Whether it keeps the rules whose elements and attributes alone no file shows, as the project's own stylesheet does when its files render components. */
+  readonly isKeepingRendered?: boolean;
+  /** What a package's stylesheet or source dropped only for elements and attributes no file shows, which a component may render. */
+  readonly lost?: readonly LostRule[];
   /** For a CSS module, each file that imports it and the classes it reads, `"all"` when it uses the whole object. */
   readonly importers?: readonly { readonly file: string; readonly reads: ModuleReads }[];
 }
@@ -185,40 +176,167 @@ export interface Evidence {
   /** What each source that claims a class says it does, as `kit: margin-top 1rem`. */
   readonly descriptions?: (name: string) => readonly string[];
   readonly sources: readonly SourceOutcome[];
+  /** The components the project's files render, as `Link`, sorted. */
+  readonly components?: readonly string[];
 }
 
-/** The lines `frisket why` prints for `query`. */
-export function explain(query: Query, evidence: Evidence): string[] {
+/** What `frisket why` found for the name it was asked about, as `--json` writes it. */
+export interface NameAnswer {
+  /** The name as a selector writes it, as `.card`, `table`, `#main`, or `[data-state]`. */
+  readonly name: string;
+  /** Up to three files that show it, each as `file:line` when the line is known. */
+  readonly foundIn: readonly string[];
+  /** How many more files show it. */
+  readonly moreFiles: number;
+  /** The `keep` entry that keeps it, as the configuration writes it. */
+  readonly keep: string | null;
+  /** For a class, each CSS module it is read from, with the files that read it. */
+  readonly readFrom: readonly { readonly source: string; readonly files: readonly string[] }[];
+  /** Why it needs no file, as for an element every page holds. */
+  readonly always: string | null;
+  /** For a class no file shows, each file that builds class names its name starts with. */
+  readonly built: readonly string[];
+  /** For a class, the sources that claim it, and what each says it does. */
+  readonly claimedBy: readonly string[];
+  readonly descriptions: readonly string[];
+}
+
+/** One selector naming what `frisket why` was asked about, and whether the build kept it. */
+export interface SelectorAnswer {
+  readonly source: string;
+  readonly selector: string;
+  readonly kept: boolean;
+  /** The `frisket keep` comment that kept it, with its file and line. */
+  readonly keptBy: string | null;
+  /** For a selector kept, why each name it needs is there, as `from app/views/index.html:3`. */
+  readonly names: readonly { readonly name: string; readonly reason: string }[];
+  /** For a selector dropped, the names no file shows; empty when it can never match. */
+  readonly missing: readonly string[];
+  /**
+   * For a package's selector dropped only for elements or attributes no file shows, while the
+   * project renders components, which may render them: the components, and the `keep` entries
+   * that bring it back.
+   */
+  readonly reason: string | null;
+}
+
+/** What `frisket why` answers for `query`, from which its lines are written. */
+export interface WhyAnswer {
+  /** For a name, where the project shows it; `null` for a whole selector. */
+  readonly name: NameAnswer | null;
+  readonly selectors: readonly SelectorAnswer[];
+  /** When no selector names the query, what is said instead. */
+  readonly unmatched: string | null;
+}
+
+/** What `frisket why` answers for `query`. */
+export function answer(query: Query, evidence: Evidence): WhyAnswer {
   const where = new Where(evidence);
-  const lines = query.kind === "name" ? where.describe(query.name) : [];
   const isAsked = (selector: string, resolved: string): boolean =>
     query.kind === "name"
       ? namesIn(resolved, true).some(({ role, name }) => role === query.name.role && name === query.name.name)
       : normalized(selector) === normalized(query.selector);
-  let isAnyAsked = false;
+  const selectors: SelectorAnswer[] = [];
 
   for (const source of evidence.sources) {
     for (const { selector, resolved, comment } of source.kept) {
       if (isAsked(selector, resolved)) {
-        isAnyAsked = true;
-        lines.push(
-          `${source.name}: ${selector} kept`,
-          ...(comment === undefined ? where.needed(resolved, source) : [`  kept by ${comment}`]),
-        );
+        selectors.push({
+          source: source.name,
+          selector,
+          kept: true,
+          keptBy: comment ?? null,
+          names: comment === undefined ? where.needed(resolved, source) : [],
+          missing: [],
+          reason: null,
+        });
       }
     }
     for (const { selector, missing } of source.dropped) {
       if (isAsked(selector, selector)) {
-        isAnyAsked = true;
-        lines.push(
-          `${source.name}: ${selector} dropped (${missing.length === 0 ? "can never match" : `missing ${missing.join(", ")}`})`,
-        );
+        const lost = source.lost?.find((rule) => rule.selector === selector);
+
+        selectors.push({
+          source: source.name,
+          selector,
+          kept: false,
+          keptBy: null,
+          names: [],
+          missing,
+          reason:
+            lost === undefined
+              ? null
+              : `the project renders components, as ${renderedOf(evidence.components ?? [])}, which may render ${lost.names.join(", ")}; keep ${lost.names.map((name) => JSON.stringify(name)).join(", ")} brings the rule back`,
+        });
       }
     }
   }
 
-  if (!isAnyAsked) {
-    lines.push(query.kind === "name" ? noName(query.name, evidence.sources) : noMatch(query.selector));
+  return {
+    name: query.kind === "name" ? where.describe(query.name) : null,
+    selectors,
+    unmatched:
+      selectors.length > 0
+        ? null
+        : query.kind === "name"
+          ? noName(query.name, evidence.sources)
+          : noMatch(query.selector),
+  };
+}
+
+/** The lines `frisket why` prints for `query`. */
+export function explain(query: Query, evidence: Evidence): string[] {
+  return linesOf(answer(query, evidence));
+}
+
+/** The lines `frisket why` prints for what it answered. */
+export function linesOf({ name, selectors, unmatched }: WhyAnswer): string[] {
+  const lines = name === null ? [] : nameLines(name);
+
+  for (const { source, selector, kept, keptBy, names, missing, reason } of selectors) {
+    if (kept) {
+      lines.push(
+        `${source}: ${selector} kept`,
+        ...(keptBy === null ? names.map(({ name, reason }) => `  ${name} ${reason}`) : [`  kept by ${keptBy}`]),
+      );
+    } else {
+      lines.push(
+        `${source}: ${selector} dropped (${missing.length === 0 ? "can never match" : `missing ${missing.join(", ")}`})`,
+        ...(reason === null ? [] : [`  ${reason}`]),
+      );
+    }
+  }
+  if (unmatched !== null) {
+    lines.push(unmatched);
+  }
+
+  return lines;
+}
+
+// The lines describing one name: the files that show it, the `keep` entry, and for a class, its claimants.
+function nameLines(answer: NameAnswer): string[] {
+  const { name: mark, foundIn, moreFiles, keep, readFrom, always, built, claimedBy, descriptions } = answer;
+  const lines: string[] = [];
+
+  if (foundIn.length > 0) {
+    lines.push(
+      `${mark} found in ${foundIn.join(", ")}${moreFiles > 0 ? ` and ${moreFiles} more file${moreFiles === 1 ? "" : "s"}` : ""}`,
+    );
+  }
+  if (keep !== null) {
+    lines.push(`${mark} from keep ${keep}`);
+  }
+  for (const { source, files } of readFrom) {
+    lines.push(`${mark} read from ${source} in ${listed(files)}`);
+  }
+  if (always !== null) {
+    lines.push(`${mark} ${always}`);
+  }
+  if (lines.length === 0) {
+    lines.push(`${mark} not found`, ...built);
+  }
+  if (claimedBy.length > 0) {
+    lines.push(`Claimed by ${claimedBy.join(", ")}`, ...descriptions.map((line) => `  ${line}`));
   }
 
   return lines;
@@ -282,119 +400,76 @@ class Where {
   readonly #evidence: Evidence;
   readonly #presentClasses: Set<string>;
   readonly #lines = new Map<string, number | undefined>();
+  readonly #keep: KeepEntries;
 
   constructor(evidence: Evidence) {
     this.#evidence = evidence;
+    this.#keep = new KeepEntries(evidence.keep);
     this.#presentClasses = new Set(evidence.files.flatMap(({ shown }) => [...shown.classes]));
   }
 
-  // The lines describing one name: the files that show it, the `keep` entry, and for a class, its claimants.
-  describe(name: SelectorName): string[] {
+  // Where the project shows one name: the files, the `keep` entry, and for a class, its claimants.
+  describe(name: SelectorName): NameAnswer {
     const mark = markOf(name);
     const files = this.#filesShowing(name);
     const stylesheets = new Set(this.#evidence.sources.filter((source) => source.isStylesheet).map(({ name }) => name));
-    const entry = this.#keepEntryOf(
+    const entry = this.#keep.entryOf(
       name,
       name.role !== "class" || this.#evidence.claimants(name.name).some((claimant) => stylesheets.has(claimant)),
     );
-    const lines: string[] = [];
+    const readFrom =
+      name.role === "class"
+        ? this.#evidence.sources.flatMap((source) => {
+            const importers = this.#importersReading(name.name, source);
 
-    if (files.length > 0) {
-      const listed = files.slice(0, FILES_SHOWN).map((file) => this.#at(file, name));
-      const more = files.length - FILES_SHOWN;
+            return importers.length === 0 ? [] : [{ source: source.name, files: importers }];
+          })
+        : [];
+    const always = alwaysThere(name) ?? null;
+    const isFound = files.length > 0 || entry !== undefined || readFrom.length > 0 || always !== null;
+    const claimedBy = name.role === "class" ? this.#evidence.claimants(name.name) : [];
 
-      lines.push(
-        `${mark} found in ${listed.join(", ")}${more > 0 ? ` and ${more} more file${more === 1 ? "" : "s"}` : ""}`,
-      );
-    }
-    if (entry !== undefined) {
-      lines.push(`${mark} from keep ${entry}`);
-    }
-    if (name.role === "class") {
-      for (const source of this.#evidence.sources) {
-        const importers = this.#importersReading(name.name, source);
-
-        if (importers !== undefined) {
-          lines.push(`${mark} read from ${source.name} in ${importers}`);
-        }
-      }
-    }
-
-    const always = alwaysThere(name);
-
-    if (always !== undefined) {
-      lines.push(`${mark} ${always}`);
-    }
-    if (lines.length === 0) {
-      lines.push(`${mark} not found`, ...this.#builtLines(name));
-    }
-    if (name.role === "class") {
-      const claimants = this.#evidence.claimants(name.name);
-
-      if (claimants.length > 0) {
-        lines.push(
-          `Claimed by ${claimants.join(", ")}`,
-          ...(this.#evidence.descriptions?.(name.name) ?? []).map((line) => `  ${line}`),
-        );
-      }
-    }
-
-    return lines;
+    return {
+      name: mark,
+      foundIn: files.slice(0, FILES_SHOWN).map((file) => this.#at(file, name)),
+      moreFiles: Math.max(0, files.length - FILES_SHOWN),
+      keep: entry ?? null,
+      readFrom,
+      always,
+      built: isFound ? [] : this.#builtLines(name),
+      claimedBy,
+      descriptions: claimedBy.length > 0 ? (this.#evidence.descriptions?.(name.name) ?? []) : [],
+    };
   }
 
   // For a selector kept, where each name it needed came from, or that its source kept the class itself.
-  needed(resolved: string, outcome: SourceOutcome): string[] {
-    const { name: source, isStylesheet } = outcome;
-    const present: ClassSet = { has: (name) => this.#isClassPresent(name, isStylesheet) };
-    const lacking = new Set(missingFrom(resolved, present, this.#evidence.found));
-    const inside = this.#insideEntryOf(resolved);
-    // The names after a compound a `keep` entry such as ".prose *" names, which the rule did not need.
-    const freed = new Set(inside === undefined ? [] : namesIn(resolved.slice(inside.end)).map(markOf));
+  needed(resolved: string, outcome: SourceOutcome): { name: string; reason: string }[] {
+    return neededNames(resolved, {
+      source: outcome.name,
+      isStylesheet: outcome.isStylesheet,
+      isKeepingRendered: outcome.isKeepingRendered === true,
+      found: this.#evidence.found,
+      keep: this.#keep,
+      components: this.#evidence.components ?? [],
+      hasClass: (name) => this.#presentClasses.has(name),
+      importersReading: (name) => this.#importersReading(name, outcome),
+      filesShowing: (name) => {
+        const [first] = this.#filesShowing(name);
 
-    return namesIn(resolved).flatMap((name) => {
-      const mark = markOf(name);
-      const importers = name.role === "class" ? this.#importersReading(name.name, outcome) : undefined;
-
-      if (importers !== undefined) {
-        return [`  ${mark} read in ${importers}`];
-      }
-      if (lacking.has(mark)) {
-        return [`  ${mark} kept by ${source}`];
-      }
-
-      const files = this.#filesShowing(name);
-      const entry =
-        files.length === 0
-          ? (this.#keepEntryOf(name, name.role !== "class" || isStylesheet) ??
-            (freed.has(mark) ? inside!.entry : undefined))
-          : undefined;
-      const from = files.length > 0 ? `from ${this.#at(files[0]!, name)}` : entry && `from keep ${entry}`;
-      const reason = from ?? alwaysThere(name);
-
-      // A name of an `:is()` branch that did not match, which the rule did not need.
-      return reason === undefined ? [] : [`  ${mark} ${reason}`];
+        return first === undefined ? undefined : this.#at(first, name);
+      },
     });
   }
 
-  /* The files that import `source`, a CSS module, and read `name`, by its
-     own name, in camelCase, or by using the whole object, as a list to print. */
-  #importersReading(name: string, { importers = [] }: SourceOutcome): string | undefined {
-    const files = importers
-      .filter(({ reads }) => reads === "all" || reads.has(name) || reads.has(camelCaseOf(name)))
-      .map(({ file, reads }) => {
-        const shownAs = path.relative(this.#evidence.cwd, path.resolve(this.#evidence.cwd, file)).replaceAll("\\", "/");
-
-        return reads === "all" ? `${shownAs} (the whole object)` : shownAs;
-      });
-    const more = files.length - FILES_SHOWN;
-
-    return files.length === 0
-      ? undefined
-      : `${files.slice(0, FILES_SHOWN).join(", ")}${more > 0 ? ` and ${more} more file${more === 1 ? "" : "s"}` : ""}`;
-  }
-
-  #isClassPresent(name: string, isPatternKept: boolean): boolean {
-    return this.#presentClasses.has(name) || this.#keepEntryOf({ role: "class", name }, isPatternKept) !== undefined;
+  // The files that import `source`, a CSS module, and read `name`, named from the working directory.
+  #importersReading(name: string, { importers = [] }: SourceOutcome): string[] {
+    return importersReading(
+      name,
+      importers.map(({ file, reads }) => ({
+        file: path.relative(this.#evidence.cwd, path.resolve(this.#evidence.cwd, file)).replaceAll("\\", "/"),
+        reads,
+      })),
+    );
   }
 
   #filesShowing({ role, name }: SelectorName): FileShown[] {
@@ -438,11 +513,11 @@ class Where {
   }
 
   // `file:line`, the file relative to the working directory, and the line where it first shows `name`.
-  #at({ file, shown }: FileShown, name: SelectorName): string {
+  #at({ file, text, shown }: FileShown, name: SelectorName): string {
     const key = `${file}\n${name.role} ${name.name}`;
 
     if (!this.#lines.has(key)) {
-      this.#lines.set(key, firstLineShowing(file, this.#evidence.cwd, name, shown.classes, this.#evidence.languages));
+      this.#lines.set(key, firstLineShowing(file, text, name, shown.classes, this.#evidence.languages));
     }
 
     const line = this.#lines.get(key);
@@ -450,70 +525,18 @@ class Where {
 
     return line === undefined ? shownAs : `${shownAs}:${line}`;
   }
-
-  // The first `keep` entry with " *" that frees the end of `resolved`, as written, and where that end starts.
-  #insideEntryOf(resolved: string): { entry: string; end: number } | undefined {
-    for (const entry of this.#evidence.keep) {
-      if (typeof entry !== "string") {
-        continue;
-      }
-
-      const end = freeFrom(resolved, shownByKeep([entry], "keep").inside);
-
-      if (end !== undefined) {
-        return { entry: JSON.stringify(entry), end };
-      }
-    }
-
-    return undefined;
-  }
-
-  /* The `keep` entry that supplies `name`, as written in the configuration; a
-     pattern only when `isPatternKept`, since a pattern keeps no package source's class. */
-  #keepEntryOf(name: SelectorName, isPatternKept: boolean): string | undefined {
-    const marked = name.role === "element" ? `<${name.name}` : name.role === "id" ? `#${name.name}` : `[${name.name}`;
-
-    for (const entry of this.#evidence.keep) {
-      if (Object.prototype.toString.call(entry) === "[object RegExp]") {
-        const pattern = entry as RegExp;
-
-        if (isPatternKept && new RegExp(pattern.source, pattern.flags.replaceAll(/[gy]/g, "")).test(name.name)) {
-          return String(pattern);
-        }
-        continue;
-      }
-
-      const shown = shownByKeep([entry], "keep");
-
-      if (name.role === "class" ? shown.classes.has(name.name) : shown.names.has(marked)) {
-        return JSON.stringify(entry);
-      }
-    }
-
-    return undefined;
-  }
 }
 
-// Why a name needs no file: an element every page holds, or an attribute the browser sets.
-function alwaysThere({ role, name }: SelectorName): string | undefined {
-  if (role === "element" && ALWAYS.has(name)) {
-    return "is on every page";
-  }
-
-  return role === "attribute" && SET_BY_BROWSER.has(name) ? "is set by the browser" : undefined;
-}
-
-/* The first line of `file` by which it shows `name`: the shortest run of its
+/* The first line of `file`, whose text the scan read, by which it shows `name`: the shortest run of its
    first lines that, read alone, shows it. A reader never fails on cut text, and
    cut at a line end, no word is split. */
 function firstLineShowing(
   file: string,
-  cwd: string,
+  text: string | undefined,
   name: SelectorName,
   classes: ReadonlySet<string>,
   languages: LanguageTable,
 ): number | undefined {
-  const [text] = readFiles([file], { cwd });
   // A reader of the project's may fail on cut text, so a file it reads gets no line.
   const shows = (cut: string) => {
     const reading = readBuiltIn(languages, file, cut);

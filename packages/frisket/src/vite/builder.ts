@@ -3,15 +3,18 @@ import path from "node:path";
 import { waitUntilWritten } from "@codenhub/file-scanner";
 
 import type { RemovedSelector } from "../check.ts";
-import type { Engine, Target } from "../core/engine.ts";
+import { leadingCount } from "../core/compose.ts";
+import { type Engine, type Target, withFirstStylesheet } from "../core/engine.ts";
 import { realPathOf } from "../host.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import { fileOf } from "../rebase.ts";
-import { type DroppedSelector, writeReport } from "../report.ts";
+import { type DroppedSelector, type KeptSelector, writeReport } from "../report.ts";
 import type { Kept } from "../savings.ts";
 import { type Source, stylesheetOf } from "../source.ts";
-import type { Mapping } from "../tree.ts";
+import { parse, serialize } from "../syntax/index.ts";
+import type { Mapping } from "../trim.ts";
 import type { Dropped } from "../unreferenced.ts";
+import { LABEL } from "./errors.ts";
 import type { GuardEntry } from "./guard-client.ts";
 import { GUARD_MODULE, guardEntriesOf } from "./guard.ts";
 import { sourceMap } from "./map.ts";
@@ -51,7 +54,36 @@ export interface Trimmed {
 /* Where a write delivers a stylesheet: a file an import resolves to, with the stylesheet a source
    map names, an own module's CSS, or the CSS a stylesheet compiled from Sass, Less, or Stylus is trimmed to. */
 type Destination = { file: string; from: string | undefined } | { id: string } | { compiled: Source };
-type Delivered = Destination & { css: string; mapping: Mapping | undefined };
+type Delivered = Destination & { css: string; mapping: Mapping | undefined; isJoined: boolean };
+
+/* An empty rule that ends a copy's leading `@import` rules, before the CSS of the presets without
+   a delivery. Vite's inliner, postcss-import, moves each `@layer` statement among a stylesheet's
+   leading imports above every file they inline, which would rank the presets' layers ahead of an
+   imported preset's, unlike every other route; a rule ends those imports, and the plugin blanks it
+   once Vite has inlined them. A rule left in place matches nothing. */
+const ORDER_MARK = ":where(#frisket-keeps-order){}";
+
+/** `css`, a copy written with the presets without a delivery, with {@link ORDER_MARK} after its leading imports. */
+function withOrderMark(css: string): string {
+  const nodes = parse(css);
+  const imports = nodes
+    .slice(0, leadingCount(nodes))
+    .findLastIndex((node) => node.kind === "statement" && /^\s*@import\b/i.test(node.text));
+
+  if (imports === -1) {
+    return css;
+  }
+
+  // At the end of the import's own line, so no line a source map names moves.
+  const end = serialize(nodes.slice(0, imports + 1)).length;
+
+  return `${css.slice(0, end)}${ORDER_MARK}${css.slice(end)}`;
+}
+
+/** `css` with each {@link ORDER_MARK} blanked, its length kept, so the positions after it hold. */
+export function withoutOrderMarks(css: string): string {
+  return css.includes(ORDER_MARK) ? css.replaceAll(ORDER_MARK, " ".repeat(ORDER_MARK.length)) : css;
+}
 
 interface BuilderOptions {
   warn: (notice: string) => void;
@@ -84,6 +116,8 @@ export class Builder {
   readonly #annotations = new Map<string, string>();
   // For the report: the selectors each source last dropped, and what `dropUnreferenced` last dropped.
   readonly #droppedBy = new Map<Source, readonly DroppedSelector[]>();
+  // For the report: the selectors each source last kept, and what kept each.
+  readonly #keptBy = new Map<Source, readonly KeptSelector[]>();
   // For the guard: the selectors each source last removed, with nesting resolved, and what the page tests.
   readonly #removedBy = new Map<Source, readonly RemovedSelector[]>();
   #guardEntries: GuardEntry[] = [];
@@ -223,7 +257,10 @@ export class Builder {
     return fresh;
   }
 
-  /** `sources`, and every listed source their copies import, at any depth. */
+  /**
+   * `sources`, every listed source their copies import, at any depth, and, with the first
+   * stylesheet, the presets without a delivery written with it.
+   */
   withImported(sources: Iterable<Source>): Set<Source> {
     const reached = new Set(sources);
 
@@ -231,6 +268,14 @@ export class Builder {
     for (const source of reached) {
       for (const imported of this.#imported.get(source) ?? []) {
         reached.add(imported);
+      }
+    }
+
+    const joined = withFirstStylesheet(this.#options.engine.sources, LABEL);
+
+    if (joined.first !== undefined && reached.has(joined.first)) {
+      for (const source of joined.with) {
+        reached.add(source);
       }
     }
 
@@ -277,7 +322,7 @@ export class Builder {
       .toSorted()
       .join(" ");
 
-    engine.use({ classes: shown, names, modules: scan.modules(), built: scan.built() });
+    engine.use({ classes: shown, names, modules: scan.modules(), built: scan.built(), files: scan.byFile() });
     this.#writes++;
     if (this.#forms !== undefined && forms !== this.#forms) {
       this.#changed.files.push(...(this.#options.composing?.() ?? []));
@@ -289,7 +334,12 @@ export class Builder {
       this.#namesWritten = names;
     }
 
-    const isStale = (source: Source): boolean => !isSame(this.#writtenFor.get(source), engine.classesOf(source));
+    // The plugin checked there is a stylesheet to write the presets without a delivery with.
+    const joined = withFirstStylesheet(engine.sources, LABEL);
+    const isOwnStale = (source: Source): boolean => !isSame(this.#writtenFor.get(source), engine.classesOf(source));
+    // The first stylesheet is written again when a preset written with it is.
+    const isStale = (source: Source): boolean =>
+      isOwnStale(source) || (source === joined.first && joined.with.some(isOwnStale));
     /* A copy's import of another listed stylesheet names that one's copy in the same cache folder,
        each in a folder of its own there, since Vite inlines a CSS file's imports from disk, past every plugin. */
     const reach =
@@ -314,6 +364,7 @@ export class Builder {
         ? engine.sources
         : []
       : engine.sources.filter(isStale);
+    const withFirst = (source: Source) => (source === joined.first ? { with: joined.with } : {});
     const targets: (Target & { delivery: Destination })[] = stale.flatMap(
       (source): (Target & { delivery: Destination })[] => {
         this.#writtenFor.delete(source);
@@ -322,13 +373,16 @@ export class Builder {
         const sheet = stylesheetOf(source);
 
         return [
-          ...(sheet?.isCompiled === true ? [{ source, isMapped: maps, delivery: { compiled: source } }] : []),
+          ...(sheet?.isCompiled === true
+            ? [{ source, isMapped: maps, ...withFirst(source), delivery: { compiled: source } }]
+            : []),
           ...imports
             .filter((replaced) => replaced.source === source)
             .map(({ specifier, file, from }) => ({
               source,
               entry: specifier,
               isMapped: maps,
+              ...withFirst(source),
               ...(from !== undefined && { rebase: { from, to: file, reach: reach(source, file) } }),
               delivery: { file, from: maps ? sheet?.file : undefined },
             })),
@@ -337,11 +391,15 @@ export class Builder {
       },
     );
     // Every target's CSS, or the first failure, before anything is written.
-    const emitted = await engine.emit(targets, { isNoting: report !== undefined || this.#options.guard === true });
-    const written: Delivered[] = targets.map(({ delivery }, index) => ({
+    const emitted = await engine.emit(targets, {
+      isNoting: report !== undefined || this.#options.guard === true,
+      ...(report !== undefined && { explaining: { cwd: scan.root } }),
+    });
+    const written: Delivered[] = targets.map(({ delivery, with: joined = [] }, index) => ({
       ...delivery,
       css: emitted.outputs[index]!.css,
       mapping: emitted.outputs[index]!.mapping,
+      isJoined: joined.length > 0,
     }));
 
     if (claims.isMentioning) {
@@ -357,6 +415,9 @@ export class Builder {
 
           this.#annotations.set(target.file, annotation);
           target.css += `\n${annotation}`;
+        }
+        if (target.isJoined) {
+          target.css = withOrderMark(target.css);
         }
         // oxlint-disable-next-line no-await-in-loop -- one file at a time, so a failure names the first that failed
         if (await writeIfChanged(target.file, target.css)) {
@@ -378,6 +439,7 @@ export class Builder {
     for (const source of stale) {
       this.#writtenFor.set(source, engine.classesOf(source));
       this.#droppedBy.set(source, emitted.selectors.get(source) ?? []);
+      this.#keptBy.set(source, emitted.kept.get(source) ?? []);
       this.#removedBy.set(source, emitted.removed.get(source) ?? []);
 
       const sheet = stylesheetOf(source);
@@ -411,7 +473,7 @@ export class Builder {
 
   // The report of every source, as each last wrote it.
   async #writeReport(file: string): Promise<void> {
-    await writeReport(file, this.#options.engine.report([this.#droppedBy], this.#unreferenced));
+    await writeReport(file, this.#options.engine.report([this.#droppedBy], this.#unreferenced, [this.#keptBy]));
   }
 }
 

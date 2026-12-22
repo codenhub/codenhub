@@ -48,7 +48,7 @@ afterEach(async () => {
 });
 
 function build(): Promise<number> {
-  return run(["build", "-c", "app/*.html", "-o", "app.css"], {
+  return run(["build", "--content", "app/*.html", "-o", "app.css"], {
     cwd: project,
     nodeVersion: process.versions.node,
     stdout: () => undefined,
@@ -106,7 +106,7 @@ describe("the temporary file", () => {
       return handle;
     }) as typeof fsMock.open;
 
-    expect(await build()).toBe(1);
+    expect(await build()).toBe(2);
     expect(stderr).toEqual([
       "frisket: cannot write --output app.css: no space left on device (ENOSPC); free some space, or name a file on another disk.",
     ]);

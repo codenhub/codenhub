@@ -1,6 +1,6 @@
 import { splitWords } from "@codenhub/file-scanner/words";
 
-import type { ClassSet } from "./tree.ts";
+import type { ClassSet } from "./trim.ts";
 
 /**
  * Yields each class `known` holds that the content names, as often as it names it.

@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { builtNotices as builtNoticesWith } from "./core/built.ts";
 import type { Source } from "./core/stylesheet.ts";
-import type { Inside } from "./tree.ts";
+import type { Inside } from "./trim.ts";
 
 export { addBuilt, type Built, keepName } from "./core/built.ts";
 

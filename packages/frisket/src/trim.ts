@@ -90,6 +90,8 @@ interface Judge {
   readonly inside?: Inside;
   // Whether a `frisket keep` comment keeps what follows it whole, as in a `css()` stylesheet.
   readonly isReadingKeep?: boolean;
+  // The `@layer` blocks that go when the trim empties them, as `@compose` wrote them where an earlier block names the layer.
+  readonly sheds?: ReadonlySet<Node>;
 }
 
 /* One judging of selectors. `onClass` is told each class read, and with it or
@@ -115,7 +117,7 @@ interface Recalled {
  * what judging them gave each judge: every rule nested in it reads them, so they are judged once
  * for all of them, whatever the depth.
  */
-export class Context {
+class Context {
   readonly complexes: readonly Complex[];
   readonly parent: Context | undefined;
   readonly matched = new WeakMap<Judge, boolean>();
@@ -176,10 +178,15 @@ export class Resolved {
 
     return resolvedText(this.complex, this.context);
   }
+
+  /** Whether {@link text} can be written, within {@link MAX_PRINTED_LENGTH} characters. */
+  get isWritable(): boolean {
+    return resolvedLength(this.complex, this.context) <= MAX_PRINTED_LENGTH;
+  }
 }
 
 /** How many characters a nested selector may hold with its parents written in, for `why`, `check`, and the report to write it. */
-export const MAX_PRINTED_LENGTH = 1_000_000;
+const MAX_PRINTED_LENGTH = 1_000_000;
 
 // How long `resolvedText` would be, counted without writing it.
 function resolvedLength(complex: Complex, context: Context | undefined): number {
@@ -825,8 +832,11 @@ export function namesIn(selector: string | Resolved, isReadingAll = false): Sele
 
       return true;
     };
+  const judge: Judge = { class: note("class"), element: note("element"), id: note("id"), attribute: note("attribute") };
   const run: Run = {
-    judge: { class: note("class"), element: note("element"), id: note("id"), attribute: note("attribute") },
+    judge,
+    // Its parents are noted once each, not once for each list of parents above them.
+    key: judge,
     // `onClass` makes the run read the selectors inside `:not()` too; the judge notes their classes.
     onClass: isReadingAll ? () => undefined : undefined,
     isThorough: true,
@@ -1058,10 +1068,17 @@ export function purgeReporting(nodes: readonly Node[], used: ClassSet, onDrop?: 
 /**
  * {@link purge} of a `css()` stylesheet, with nothing required after a compound that holds one of
  * `inside`'s names and a descendant or child combinator, and what a `frisket keep` comment keeps
- * kept whole, telling `onDrop`, when given, each selector it removes.
+ * kept whole, telling `onDrop`, when given, each selector it removes. A `@layer` block of `sheds`
+ * goes when the trim empties it.
  */
-export function purgeWithin(nodes: readonly Node[], used: ClassSet, inside: Inside, onDrop?: OnDrop): Node[] {
-  return purgeIn(nodes, { ...byClasses(used, inside), isReadingKeep: true }, undefined, onDrop);
+export function purgeWithin(
+  nodes: readonly Node[],
+  used: ClassSet,
+  inside: Inside,
+  onDrop?: OnDrop,
+  sheds?: ReadonlySet<Node>,
+): Node[] {
+  return purgeIn(nodes, { ...byClasses(used, inside), isReadingKeep: true, sheds }, undefined, onDrop);
 }
 
 /**
@@ -1112,7 +1129,7 @@ function purgeIn(nodes: readonly Node[], judge: Judge, context: Context | undefi
     } else if (node.kind === "group") {
       const children = purgeIn(node.children, judge, context, onDrop);
 
-      if (isLayer(node) || children.some((child) => !isHollow(child))) {
+      if ((isLayer(node) && judge.sheds?.has(node) !== true) || children.some((child) => !isHollow(child))) {
         kept.push(withChildren(node, children));
       }
     } else if (node.kind === "rule") {
@@ -1162,7 +1179,7 @@ function purgeRule(
   const children = purgeIn(rule.children, judge, new Context(complexes, context), onDrop);
   const hasNestedKept = children.some(isBlock);
 
-  if (matching.length === 0 ? !hasNestedKept : children.every(isHollow)) {
+  if (matching.length === 0 ? !holdsMatchable(children, judge) : children.every(isHollow)) {
     if (matching.length === 0) {
       reportDropped();
     }
@@ -1177,6 +1194,21 @@ function purgeRule(
      names: `&` takes the highest specificity in the list, so dropping an
      unused `#id` selector from it would let another rule win over the nested one. */
   return withPrelude(withChildren(rule, children), hasNestedKept ? rule.prelude : written());
+}
+
+/* Whether nodes a trim kept in a rule that cannot match may match: a nested
+   rule or at-rule, or a block a `frisket keep` comment keeps. The declarations
+   of a `@media` or other group block apply to the rule's elements, which none
+   can be, so a block holding only them goes with it. */
+function holdsMatchable(nodes: readonly Node[], judge: Judge): boolean {
+  const keptBy = judge.isReadingKeep ? keptByComment(nodes).keptBy : [];
+
+  return nodes.some(
+    (node, index) =>
+      node.kind === "rule" ||
+      node.kind === "at-rule" ||
+      (node.kind === "group" && (keptBy[index] !== undefined || holdsMatchable(node.children, judge))),
+  );
 }
 
 // `block` holding `children`, itself when they are the ones it holds.

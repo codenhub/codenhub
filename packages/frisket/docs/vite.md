@@ -22,9 +22,9 @@ export default defineConfig({
 });
 ```
 
-`frisket(config)` takes the same object a [config file](configuration.md) exports, imported as above or written inline. `content` is optional here: the plugin reads the whole project already, and `content` adds files outside the Vite root, each entry read relative to that root. So are `stylesheets` and `presets`: with neither, the plugin trims each `.css` file of your project an import reaches, as [With no stylesheets or presets](configuration.md#with-no-stylesheets-or-presets) explains, while a Sass, Less, or Stylus stylesheet ships whole until you list it, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows.
+`frisket(config)` takes the same object a [config file](configuration.md) exports, imported as above or written inline. Each relative path in the configuration, a `content` entry, a `stylesheets` entry, or a `css(file)` path, is read from the Vite root, wherever the object was written, as [Relative paths](configuration.md#relative-paths) says. `content` is optional here: the plugin reads the whole project already, and `content` adds files outside the Vite root. So are `stylesheets` and `presets`: with neither, the plugin trims each `.css` file of your project an import reaches, as [With no stylesheets or presets](configuration.md#with-no-stylesheets-or-presets) explains, while a Sass, Less, or Stylus stylesheet ships whole until you list it, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows.
 
-`frisket()` with no argument reads the config file itself: the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the folder you run Vite from. Vite needs its plugins before it starts, so the file is loaded as `require()` loads an ES module, which Node.js 24 does. That rules out one thing: a config file that uses `await` at its top level fails with `cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead`. Import it and pass it, as above, and the `await` is fine.
+`frisket()` with no argument reads the config file itself: the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the Vite root, which is the folder you run Vite from unless your Vite config sets `root`. It loads the file as Vite resolves its configuration, so a file that uses `await` at its top level works too.
 
 Then import your stylesheets exactly as you did before. Nothing in your code changes:
 
@@ -41,7 +41,7 @@ A second argument holds what only the Vite plugin reads. Today that is `guard`, 
 
 A listed stylesheet, or a preset that replaces imports, as `@codenhub/styles` does, names the imports it replaces. For each one, the plugin writes the trimmed CSS to a file in its cache folder and points every import of the original at that file instead.
 
-**A package's import** is matched by its exact name, through `resolve.alias`. `@codenhub/styles` is replaced and `@codenhub/styles/tw` is not, unless the source lists it too. A query, such as `@codenhub/styles?inline`, is kept.
+**A package's import** is matched by its exact name, through `resolve.alias`. `@codenhub/styles` is replaced and `@codenhub/styles/tw` is not, unless the preset lists it too. A query, such as `@codenhub/styles?inline`, is kept.
 
 **A stylesheet's import** is matched by the file it reaches, however the import spells it. With `"./node_modules/bootstrap/dist/css/bootstrap.css"` in `stylesheets`, each of these loads the trimmed copy:
 
@@ -110,11 +110,11 @@ When your `resolve.alias` already maps a package import a preset or listed style
 frisket/vite: resolve.alias already maps "@codenhub/styles", so that import keeps your alias and is not replaced; remove the alias to replace it.
 ```
 
-An alias for a longer name, such as `@codenhub/styles-extra`, does not count. The other imports the source lists are still replaced.
+An alias for a longer name, such as `@codenhub/styles-extra`, does not count. The other imports the preset lists are still replaced.
 
 ### A Sass `pkg:` URL
 
-Sass's own package importer, which you add to `css.preprocessorOptions.scss.importers` as `new NodePackageImporter()`, loads a `pkg:` URL without asking Vite. So the plugin rewrites the URL before Sass compiles, to the file that importer would load: `@use "pkg:bootstrap/dist/css/bootstrap"` reaches the listed `bootstrap.css`, and `@use "pkg:@codenhub/styles"` the trimmed copy, as `@use "@codenhub/styles"` does.
+The plugin rewrites a Sass `pkg:` URL before Sass compiles, to the file Sass's package importer would load, since that importer, which you add to `css.preprocessorOptions.scss.importers` as `new NodePackageImporter()`, loads the URL without asking Vite: `@use "pkg:bootstrap/dist/css/bootstrap"` reaches the listed `bootstrap.css`, and `@use "pkg:@codenhub/styles"` the trimmed copy, as `@use "@codenhub/styles"` does.
 
 A package's name alone is read as Sass reads it, not as Vite does: the first of the `sass`, `style`, and `default` conditions its `exports` lists, else its `sass` field before its `style` field. A package whose Sass entry comes first gets its Sass, and its listed CSS is not part of the build. A URL the plugin reads another way than Sass, such as `pkg:kit/dist` for a folder's `index.css`, ships the stylesheet whole, and the build [warns that no import reached it](#when-no-import-reaches-a-listed-stylesheet). In both cases, list the Sass file that holds the `@use` instead, such as `css("./src/styles.scss")`: the plugin then trims everything Sass compiled into it, the package's Sass or CSS included, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) describes.
 
@@ -155,7 +155,7 @@ A preset can also deliver a stylesheet of its own, which replaces nothing: `@cod
 - **In dev**, as a `<script type="module">` in the `<head>`, which Vite updates in place when the CSS changes.
 - **In a build**, as a `<link rel="stylesheet">` to a CSS file the build emits, such as `assets/icons-<hash>.css`. A link rather than an inline `<style>` keeps it loading under a Content Security Policy that refuses inline styles.
 
-A build with no HTML page, such as a library or a framework that writes its own HTML, gets no link. Import the module from your JavaScript entry instead, by the name the source gives it:
+A build with no HTML page, such as a library or a framework that writes its own HTML, gets no link. Import the module from your JavaScript entry instead, by the name the preset gives it:
 
 ```js
 import "virtual:icons.css";
@@ -171,7 +171,7 @@ The dev server follows every file the plugin read, with no reload by hand:
 - **A file outside the root** that `content` names is followed too, as is a new file created in a folder a `content` entry reads from, except under `node_modules`, which Vite's watcher leaves out.
 - **A stylesheet that cannot be written** shows its error on the page and in the terminal, and is written on the next change.
 
-A `css(file)` source reads its stylesheet again when it changes. When the edit changes the classes the stylesheet defines, the plugin looks for them in the words it already read from each file, so it reads no other file again but a stylesheet of the project that uses `@compose`. An edit to it shows up live, as an edit to the files that name its classes does.
+A `css(file)` stylesheet is read again when it changes. When the edit changes the classes the stylesheet defines, the plugin looks for them in the words it already read from each file, so it reads no other file again but a stylesheet of the project that uses `@compose`. An edit to it shows up live, as an edit to the files that name its classes does.
 
 The plugin [warns about an unclosed block](troubleshooting.md#a-block-is-never-closed) through Vite's logger when it reads a `css(file)` stylesheet, including when you edit it.
 
@@ -181,7 +181,7 @@ A stylesheet that composes from a `css(file)` stylesheet updates too when you ed
 
 ## Catching what a script adds
 
-A class a script adds while the page runs, such as the `show` Bootstrap's script puts on an open dropdown, is written in none of your files, so the trim drops its rule and the dropdown never opens. In `vite dev`, the plugin watches each page for that: when an element matches a selector the trim removed, the terminal says so, the first time you open the dropdown. That beats hearing about it from a user after the deploy.
+In `vite dev`, the plugin watches each page, and when an element matches a selector the trim removed, the terminal says so, with the `keep` entry that brings it back. A class a script adds while the page runs, such as the `show` Bootstrap's script puts on an open dropdown, is written in none of your files, so the trim drops its rule and the dropdown never opens. The guard tells you the first time you open the dropdown, which beats hearing about it from a user after the deploy.
 
 ```text
 frisket/vite: .dropdown-menu.show (bootstrap.css) matched an element at /docs; add to keep: [".show"]
@@ -189,7 +189,7 @@ frisket/vite: .dropdown-menu.show (bootstrap.css) matched an element at /docs; a
 
 Add what it names to [`keep`](configuration.md#keep) and the rule comes back, in dev and in the build. The page's console shows the same line.
 
-- **It covers what the trim removes from a `css(file)` stylesheet.** A package source that generates its CSS, such as `@codenhub/styles`, writes a rule only for a class it finds, so it removes nothing to report.
+- **It covers what the trim removes from a `css(file)` stylesheet.** A package's preset that generates its CSS, such as `@codenhub/styles`, writes a rule only for a class it finds, so it removes nothing to report.
 - **It reports and changes nothing.** The rule stays dropped until `keep` names it, so the page in dev looks like the page a build ships.
 - **Each selector is reported once** while the server runs, from the first page that matches it; a page loaded after that no longer tests it. When one plugin serves two servers, as in Nuxt, that holds across both. A selector the browser cannot test is reported as a match, with the reason, rather than skipped.
 - **It tests the page when it loads and whenever an element is added or an attribute changes**, so it also catches HTML a component in `node_modules` or a CMS puts on the page.
@@ -221,8 +221,8 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 
 - `frisket/vite: this plugin needs Node.js 24 or newer; this is Node.js 18.20.4.` — thrown when your Vite config calls `frisket()`. Upgrade Node.js.
 - `frisket/vite: guard must be true or false, as in frisket(config, { guard: false }); it is "false".` and `frisket/vite: the second argument must be an object, as in frisket(config, { guard: false }).`
-- `frisket/vite: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the stylesheets, or pass frisket({ stylesheets: [...] }).` — `frisket()` was called with no configuration, and the folder Vite runs from has no config file. Run Vite from the project root, or pass the configuration.
-- `frisket/vite: cannot load frisket.config.mjs: it awaits at its top level, so pass its config to the plugin instead` — import the file in your Vite config and pass what it exports, as in [Setup](#setup). Any other reason the file cannot load follows `cannot load frisket.config.mjs:` in Node.js's words.
+- `frisket/vite: no frisket.config.js, frisket.config.mjs, frisket.config.ts, or frisket.config.mts in /home/me/app; write one that lists the stylesheets, or pass frisket({ stylesheets: [...] }).` — `frisket()` was called with no configuration, and the Vite root has no config file. Vite's start or build fails with it. Move the file to the Vite root, or pass the configuration.
+- `frisket/vite: cannot load frisket.config.mjs: …` — the config file failed to load, with the reason in Node.js's words.
 - `frisket/vite: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ stylesheets: [...] }).` — a [list of configs](configuration.md#several-stylesheets) is for the command. Pass the plugin one of them, such as `frisket(configs[0])`, or one config that lists every stylesheet the build imports.
 - `frisket/vite: the configuration: unknown key "keeps"; did you mean "keep"?` — a key the configuration does not hold, usually misspelled; when none is close, the message lists the keys it holds. `guard` is not one of them: pass it in the second argument, such as `frisket(config, { guard: false })`.
 - `frisket/vite: the configuration: preset 1 is not a preset; it needs a name, a delivery, and rules.` — usually a package's preset function listed without calling it, such as `presets: [styles]` for `presets: [styles()]`.
@@ -233,7 +233,7 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 - `frisket/vite: cannot read "src/secret.txt" (EACCES); fix its permissions or add it to .gitignore.` — for a `content` file, the advice is to remove it from `content`; for an unreadable `.gitignore`, to remove it.
 - `frisket/vite: cannot write to "/home/me/app/node_modules/.vite/frisket/…": permission denied (EACCES); fix that, or set cacheDir to a folder you can write to.`
 - `frisket/vite: a file changed before the plugin read the project; restart Vite.` — a change arrived before startup finished. Restart.
-- `frisket/vite: src/app.css:4: no source composes "btn"` — a `@compose` the plugin cannot expand. [Composing classes](composing.md#errors) lists each message.
+- `frisket/vite: src/app.css:4: no preset or stylesheet composes "btn"` — a `@compose` the plugin cannot expand. [Composing classes](composing.md#errors) lists each message.
 - `frisket/vite: src/app.css:1001: nests more than 1000 levels deep` — a stylesheet nested past 1,000 levels, or a selector past 1,000 parentheses. See [A stylesheet nests too deep](troubleshooting.md#a-stylesheet-nests-too-deep).
 - `frisket/vite: src/app.css: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out` — with `report`, or the guard on the dev server, selector lists nested in one another multiply the length of a removed selector written out with its parents. See [A nested selector is too long](troubleshooting.md#a-nested-selector-is-too-long).
 

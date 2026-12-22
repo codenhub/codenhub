@@ -6,7 +6,7 @@ import type { Rolldown } from "vite";
 import { describe, expect, it } from "vitest";
 
 import { build, css } from "./browser.ts";
-import { build as nodeBuild } from "./command.ts";
+import { build as nodeBuild } from "./build.ts";
 import { css as nodeCss } from "./source.ts";
 import { growth, MAX_GROWTH } from "./test-utils.ts";
 
@@ -30,6 +30,14 @@ describe("frisket/browser", () => {
           { source: "widgets.css", selector: "table td", missing: ["table", "td"] },
         ],
         unreferenced: [],
+        kept: [
+          {
+            source: "widgets.css",
+            selector: ".btn",
+            keptBy: null,
+            names: [{ name: ".btn", reason: "from views/page.html" }],
+          },
+        ],
       },
       notices: [],
       sizes: [{ source: "widgets.css", before: 50, after: 15 }],
@@ -212,6 +220,15 @@ describe("frisket/browser", () => {
       build({ stylesheets: [css("a.css", { text: ".a{}" })], content: ["*.html"] }, { files: [page("")] }),
     ).rejects.toThrow(
       "build(): content in the config names files to read, which the browser cannot; pass their text as files.",
+    );
+  });
+
+  it("refuses a config with sourceMap, which maps the output to files it does not read", async () => {
+    await expect(
+      // @ts-expect-error -- the browser's Config takes no sourceMap: true
+      build({ stylesheets: [css("a.css", { text: ".a{}" })], sourceMap: true }, { files: [page("")] }),
+    ).rejects.toThrow(
+      "build(): sourceMap in the config maps the stylesheet to the files it came from, which the browser does not; leave it out.",
     );
   });
 

@@ -1,6 +1,6 @@
 ---
 title: Compared with PurgeCSS
-description: What frisket and PurgeCSS each break on projects written the way nine common stacks write classes, what each keeps and drops from Bootstrap, Bulma, and a stylesheet of edge cases, how long each takes on 200 and 2,000 files, where each is the better choice, and how UnCSS, Lightning CSS, UnoCSS, and Tailwind CSS differ, with the inputs and commands to check it yourself.
+description: What frisket and PurgeCSS each break on projects written the way eleven common stacks write classes, what each keeps and drops from Bootstrap, Bulma, and a stylesheet of edge cases, how long each takes on 200 and 2,000 files, where each is the better choice, and how UnCSS, Lightning CSS, UnoCSS, and Tailwind CSS differ, with the inputs and commands to check it yourself.
 order: 15
 ---
 
@@ -15,28 +15,31 @@ Measured with `frisket` 0.8.0, PurgeCSS 9.1.0 through its own command, Bootstrap
 The difference behind almost every row below is what counts as a use.
 
 - **PurgeCSS** splits each file into words, by default every run of letters, digits, `-`, and `_`, and keeps a selector when its classes, tags, and ids are among the words. A word counts wherever it stands: a tag name, an id, an attribute's name or value, or prose.
-- **`frisket`** reads each file by its language and counts a word only in its role: a tag name is an element, a `class` value holds classes, an attribute name is an attribute, as [Finding classes](finding-classes.md) describes. The value of an attribute that may hold classes, such as `class`, a `data-` attribute, or a component's `enter-active-class`, holds classes, and the value of one HTML defines otherwise, such as `role`, `href`, or `type`, holds none. An attribute selector's value is never required, since a script can change it.
+- **`frisket`** reads each file by its language and counts a word only in its role: a tag name is an element, a `class` value holds classes, an attribute name is an attribute, as [How frisket decides](finding-classes.md) describes. The value of an attribute that may hold classes, such as `class`, a `data-` attribute, or a component's `enter-active-class`, holds classes, and the value of one HTML defines otherwise, such as `role`, `href`, or `type`, holds none. An attribute selector's value is never required, since a script can change it.
 
 So PurgeCSS keeps more where a class shares its name with a tag, an id, or an attribute, and `frisket` keeps more where a stylesheet matches an attribute's value.
 
 ## What each breaks
 
-Nine small projects, each written the way one stack writes classes, with the HTML its pages render in each state they reach: a menu while it opens and while it closes, a modal open, a table as the browser builds it. A rule is needed when one of its selectors matches an element of those pages, and lost when the trimmed stylesheet no longer holds that selector. Each cell gives the needed selectors lost, out of those the pages need, and the size of the output, minified by Lightning CSS for both. Both tools run with the setup their documentation gives, PurgeCSS with its default extractor, and the Bootstrap case gives both the names of the [Bootstrap](frameworks/bootstrap.md) page, as `keep` and as `safelist`.
+Eleven small projects, each written the way one stack writes classes, with the HTML its pages render in each state they reach: a menu while it opens and while it closes, a modal open, a table as the browser builds it. A rule is needed when one of its selectors matches an element of those pages, and lost when the trimmed stylesheet no longer holds that selector. Each cell gives the needed selectors lost, out of those the pages need, and the size of the output, minified by Lightning CSS for both. Both tools run with the setup their documentation gives, PurgeCSS with its default extractor, and the Bootstrap case gives both the names of the [Bootstrap](frameworks/bootstrap.md) page, as `keep` and as `safelist`.
 
-| Stack                                                                      | `frisket`                   | PurgeCSS                    |
-| -------------------------------------------------------------------------- | --------------------------- | --------------------------- |
-| Vue's `<Transition>`, by its classes and by its name                       | 0 of 25 lost, 790 bytes     | 13 of 25 lost, 434 bytes    |
-| React Transition Group's `<CSSTransition classNames>`                      | 0 of 5 lost, 279 bytes      | 4 of 5 lost, 37 bytes       |
-| A table written without `<tbody>`                                          | 0 of 4 lost, 156 bytes      | 3 of 4 lost, 31 bytes       |
-| Headless UI's `<Transition enterFrom>` in React                            | 0 of 11 lost, 406 bytes     | 0 of 11 lost, 405 bytes     |
-| Alpine's `x-transition` and `:class`                                       | 0 of 13 lost, 477 bytes     | 0 of 13 lost, 476 bytes     |
-| Livewire's `wire:loading.class` and Blade's `@class`                       | 0 of 6 lost, 194 bytes      | 0 of 6 lost, 193 bytes      |
-| `clsx` with shorthand keys, in React                                       | 0 of 7 lost, 243 bytes      | 0 of 7 lost, 242 bytes      |
-| Bootstrap 5.3.9 and its script, with the `keep` list of the Bootstrap page | 0 of 137 lost, 24,832 bytes | 0 of 137 lost, 31,746 bytes |
-| Bulma 1.0.4 and the script of its documentation                            | 0 of 76 lost, 21,008 bytes  | 0 of 76 lost, 142,871 bytes |
+| Stack                                                                                     | `frisket`                   | PurgeCSS                    |
+| ----------------------------------------------------------------------------------------- | --------------------------- | --------------------------- |
+| Vue's `<Transition>`, by its classes and by its name                                      | 0 of 25 lost, 790 bytes     | 13 of 25 lost, 434 bytes    |
+| Next.js's `<Link>` and `<Image>`, lucide-react, a Radix trigger, and next-themes in React | 0 of 8 lost, 270 bytes      | 6 of 8 lost, 46 bytes       |
+| React Transition Group's `<CSSTransition classNames>`                                     | 0 of 5 lost, 279 bytes      | 4 of 5 lost, 37 bytes       |
+| A table written without `<tbody>`                                                         | 0 of 4 lost, 156 bytes      | 3 of 4 lost, 31 bytes       |
+| Vue Router's `<RouterLink>` and `<RouterView>` in Vue                                     | 0 of 4 lost, 140 bytes      | 2 of 4 lost, 44 bytes       |
+| Headless UI's `<Transition enterFrom>` in React                                           | 0 of 11 lost, 406 bytes     | 0 of 11 lost, 405 bytes     |
+| Alpine's `x-transition` and `:class`                                                      | 0 of 13 lost, 477 bytes     | 0 of 13 lost, 476 bytes     |
+| Livewire's `wire:loading.class` and Blade's `@class`                                      | 0 of 6 lost, 194 bytes      | 0 of 6 lost, 193 bytes      |
+| `clsx` with shorthand keys, in React                                                      | 0 of 7 lost, 243 bytes      | 0 of 7 lost, 242 bytes      |
+| Bootstrap 5.3.9 and its script, with the `keep` list of the Bootstrap page                | 0 of 137 lost, 24,832 bytes | 0 of 137 lost, 31,746 bytes |
+| Bulma 1.0.4 and the script of its documentation                                           | 0 of 76 lost, 21,008 bytes  | 0 of 76 lost, 142,871 bytes |
 
 - **Vue's named transitions.** `<Transition name="fade">` makes Vue add `fade-enter-active`, `fade-leave-to`, and four more while an element enters or leaves, and `v-enter-active` and the rest with no name. No file writes those names, so PurgeCSS drops the rules, and the element appears and vanishes at once. `frisket` reads the name and keeps them. Both keep the classes written in `enter-active-class` and its siblings.
 - **React Transition Group.** `<CSSTransition classNames="alert">` adds `alert-enter`, `alert-enter-active`, `alert-exit`, and `alert-exit-active`; PurgeCSS keeps only `.alert`.
+- **Components.** Next.js's `<Link>` renders an `<a>`, lucide's `<ChevronDown>` an `<svg>`, a Radix trigger a `<button data-state>`, and Vue Router's `<RouterLink>` an `<a aria-current>`, but the project's files show only the components. PurgeCSS drops `a`, `svg`, `img`, `button`, and the rules on their attributes. `frisket` keeps the element and attribute rules of a project's own stylesheets when its files render components, as [How frisket decides](finding-classes.md#components) explains.
 - **A table without `<tbody>`.** The browser adds `<tbody>` around rows written straight in a `<table>`, and `<colgroup>` around a `<col>`, so `tbody tr:nth-child(odd)` stripes them. PurgeCSS finds no `tbody` in the file and drops the rule.
 
 Where neither loses anything, the sizes differ by a byte or two, but for Bootstrap and Bulma: there `frisket` also drops the custom properties, keyframes, and fonts no rule that stays reads, as [`dropUnreferenced`](configuration.md#dropunreferenced) does by default, which PurgeCSS keeps unless its `variables`, `keyframes`, and `fontFace` options are on. Where PurgeCSS is smaller, it is smaller by the rules the pages needed. The Bootstrap case caught us too: it found one name missing from the Bootstrap page's list, `h3`, which the popover's header is; the page now lists it.
@@ -89,16 +92,16 @@ Most of what stays without the second row is Bulma's custom properties: it decla
 
 ## Time
 
-Generated projects of 200 and 2,000 pages, each of 40 elements with one to four classes, picked from 15% of the stylesheet's classes, and a script naming ten of them for every ten pages, so 220 and 2,200 files. `frisket` ran with its defaults in the folder of pages, reading every file there, and again with `--no-scan` and `-c "pages/**/*"`, the 0.7 way. PurgeCSS read the same `.html` and `.js` files, once with its defaults and once with `--font-face --keyframes --variables`, its options closest to [`dropUnreferenced`](configuration.md#dropunreferenced). Each command ran 12 times, alternating among the five, counting the whole process from start to exit, Node.js's own start included. Before each run, the script waited until every core together had been under 12% busy for two seconds in a row, and it ran again, up to six times, a run during which they were over 22% busy, the run's own share included. The first run of each is left out, and the table gives the median and range of the other 11, in milliseconds.
+Generated projects of 200 and 2,000 pages, each of 40 elements with one to four classes, picked from 15% of the stylesheet's classes, and a script naming ten of them for every ten pages, so 220 and 2,200 files. `frisket` ran with its defaults in the folder of pages, reading every file there, and again with `--no-scan` and `--content "pages/**/*"`, the 0.7 way. PurgeCSS read the same `.html` and `.js` files, once with its defaults and once with `--font-face --keyframes --variables`, its options closest to [`dropUnreferenced`](configuration.md#dropunreferenced). Each command ran 12 times, alternating among the five, counting the whole process from start to exit, Node.js's own start included. Before each run, the script waited until every core together had been under 12% busy for two seconds in a row, and it ran again, up to six times, a run during which they were over 22% busy, the run's own share included. The first run of each is left out, and the table gives the median and range of the other 11, in milliseconds.
 
-| Project                | `frisket` 0.8   | 0.8, `--no-scan` | `frisket` 0.7         | PurgeCSS 9.1.0    | PurgeCSS, `-f -K -v` |
-| ---------------------- | --------------- | ---------------- | --------------------- | ----------------- | -------------------- |
-| Bootstrap, 200 pages   | 261, 254 to 266 | 267, 263 to 285  | 398, 391 to 479       | 303, 289 to 385   | 307, 294 to 425      |
-| Bootstrap, 2,000 pages | 528, 515 to 841 | 522, 506 to 731  | 1,248, 1,217 to 1,353 | 470, 454 to 1,224 | 467, 459 to 547      |
-| Bulma, 200 pages       | 324, 316 to 614 | 328, 321 to 374  | 643, 632 to 664       | 359, 348 to 875   | 372, 356 to 485      |
-| Bulma, 2,000 pages     | 617, 606 to 759 | 611, 602 to 634  | 1,556, 1,482 to 2,265 | 549, 520 to 575   | 546, 534 to 569      |
+| Project                | `frisket` 0.8   | 0.8, `--no-scan`  | `frisket` 0.7         | PurgeCSS 9.1.0  | PurgeCSS, `-f -K -v` |
+| ---------------------- | --------------- | ----------------- | --------------------- | --------------- | -------------------- |
+| Bootstrap, 200 pages   | 270, 262 to 282 | 271, 264 to 282   | 401, 388 to 426       | 298, 294 to 364 | 305, 296 to 322      |
+| Bootstrap, 2,000 pages | 557, 548 to 719 | 538, 520 to 1,013 | 1,293, 1,235 to 1,424 | 487, 463 to 691 | 499, 466 to 9,681    |
+| Bulma, 200 pages       | 331, 322 to 520 | 343, 329 to 3,583 | 660, 634 to 2,613     | 365, 355 to 382 | 382, 367 to 13,506   |
+| Bulma, 2,000 pages     | 660, 632 to 826 | 624, 617 to 835   | 1,560, 1,492 to 1,774 | 552, 534 to 685 | 553, 539 to 593      |
 
-On 200 pages, `frisket` 0.8 was the fastest, taking 0.86 to 0.91 of PurgeCSS's time. On 2,000, PurgeCSS was, and 0.8 took 1.11 to 1.12 times as long. `frisket` starts sooner, `frisket --version` taking 81 ms where `purgecss --version` takes 166, but each further file costs it more: 135 to 148 µs, where PurgeCSS takes 84 to 96, since it reads each file by its language rather than splitting it into words. Against 0.7, 0.8 took 0.40 to 0.66 times as long on every project. Reading the whole folder and reading only `content` took the same time, within 3%.
+On 200 pages, `frisket` 0.8 was the fastest, taking 0.87 to 0.91 of PurgeCSS's time. On 2,000, PurgeCSS was, and 0.8 took 1.12 to 1.20 times as long. `frisket` starts sooner, `frisket --version` taking 77 ms where `purgecss --version` takes 149, but each further file costs it more: 145 to 166 µs, where PurgeCSS takes 86 to 98, since it reads each file by its language rather than splitting it into words. Against 0.7, 0.8 took 0.42 to 0.67 times as long on every project. Reading the whole folder and reading only `content` took the same time, within 6%. A range that reaches seconds holds one run the machine slowed despite the wait, which the median leaves out.
 
 Both versions of `frisket` minified their output with Lightning CSS 1.33.0, and PurgeCSS does not minify, so its output is given as written and as Lightning CSS 1.33.0 minifies it. Each wrote, for 200 pages:
 
@@ -117,7 +120,7 @@ A fair comparison owes the other side a section. This is PurgeCSS's:
 
 - **It plugs into more tools.** PurgeCSS publishes plugins for PostCSS, webpack, Rollup, Gulp, Grunt, and Vue CLI, and from 9.1.0 its webpack plugin runs under Rspack and its Rollup plugin under Rolldown and Vite 8. `frisket` has a Vite plugin, a PostCSS plugin, and a command, and reaches webpack, Rspack, and Next.js through PostCSS, as [Build tools](build-tools/index.md) shows.
 - **It trims CSS modules unlisted.** From 9.1.0, PurgeCSS keeps the classes of a CSS module that the code uses, when its PostCSS plugin runs after `postcss-modules`, as in Vite, or through its webpack plugin. `frisket`'s plugins trim a component's `.module.css` unlisted only when the configuration lists no stylesheets or presets at all, as [With no stylesheets or presets](configuration.md#with-no-stylesheets-or-presets) describes. Once it lists one, and always on the command, a module ships whole until `stylesheets` lists it, for example with `"./src/**/*.module.css"`. A listed module is then judged by the files that import it, as [CSS modules](configuration.md#css-modules) describes.
-- **It publishes extractors.** An extractor is a function you give PurgeCSS for a file type, and it publishes extractors for HTML, Pug, JSX, and TSX. `frisket` reads the languages [Finding classes](finding-classes.md) lists, and takes a reader of your own for any other through [`languages`](configuration.md#languages), but publishes none, so a Pug project writes its own, as [A language of your own](finding-classes.md#a-language-of-your-own) shows.
+- **It publishes extractors.** An extractor is a function you give PurgeCSS for a file type, and it publishes extractors for HTML, Pug, JSX, and TSX. `frisket` reads the languages [How frisket decides](finding-classes.md) lists, and takes a reader of your own for any other through [`languages`](configuration.md#languages), but publishes none, so a Pug project writes its own, as [A language of your own](finding-classes.md#a-language-of-your-own) shows.
 - **Its safelist does more.** PurgeCSS's `safelist` keeps any selector a pattern matches anywhere in it (`greedy`), and `blocklist` removes selectors even when they are used. `frisket`'s `keep` takes names, patterns of names, braces that expand to names, such as `.col-{1..12}`, and a name with ` *` after it, such as `.prose *`, which keeps everything inside it much as PurgeCSS's `deep` does, as [Configuration](configuration.md#keep) describes. It leaves out the other two on purpose: a pattern over the whole selector keeps rules whose other names no file shows, and a blocklist removes rules a page uses.
 - **It checks attribute values.** PurgeCSS drops `[type=submit]` when no file writes `submit`; `frisket` keeps it whenever a `type` attribute appears, on purpose, since a script can change the value.
 - **It is faster on large projects.** On the 2,000 pages of [Time](#time), PurgeCSS took 0.89 of `frisket`'s time, since each file costs it less to read; on 200, `frisket` was the faster.
@@ -235,7 +238,7 @@ Each `frisket build` below passes `--no-scan`, so it reads only the files named,
 ```
 
 ```sh
-npx frisket build --no-scan --no-minify -c index.html -o frisket.css
+npx frisket build --no-scan --no-minify --content index.html -o frisket.css
 npx purgecss --css node_modules/bootstrap/dist/css/bootstrap.css --content index.html --output purgecss.css
 ```
 
@@ -285,7 +288,7 @@ npx purgecss --css node_modules/bootstrap/dist/css/bootstrap.css --content index
 ```
 
 ```sh
-npx frisket build --no-scan --no-minify -c index.html -o frisket.css
+npx frisket build --no-scan --no-minify --content index.html -o frisket.css
 npx purgecss --css edge.css --content index.html --output purgecss.css
 ```
 
@@ -373,7 +376,7 @@ document.addEventListener("DOMContentLoaded", () => {
 ```
 
 ```sh
-npx frisket build --no-scan --no-minify -c index.html -c app.js -o frisket.css
+npx frisket build --no-scan --no-minify --content index.html --content app.js -o frisket.css
 npx purgecss --css node_modules/bulma/css/bulma.css --content index.html app.js --output purgecss.css
 ```
 
@@ -447,8 +450,8 @@ const purgecss = ["node_modules/purgecss/bin/purgecss.js", "--css", sheet, "--co
 // Each command: the folder it runs in, and its arguments.
 const commands = {
   "frisket 0.8": [folder, [cli, "build", path.resolve(sheet), "-o", path.resolve("out/frisket-0.8.css")]],
-  "0.8, --no-scan": [".", [cli, "build", sheet, "--no-scan", "-c", `${folder}/**/*`, "-o", "out/frisket-no-scan.css"]],
-  "frisket 0.7": [".", ["f07/node_modules/frisket/dist/cli.js", "build", sheet, "-c", `${folder}/**/*`, "-o", "out/frisket-0.7.css"]],
+  "0.8, --no-scan": [".", [cli, "build", sheet, "--no-scan", "--content", `${folder}/**/*`, "-o", "out/frisket-no-scan.css"]],
+  "frisket 0.7": [".", ["f07/node_modules/frisket/dist/cli.js", "build", sheet, "--content", `${folder}/**/*`, "-o", "out/frisket-0.7.css"]],
   PurgeCSS: [".", [...purgecss, "--output", "out/purgecss.css"]],
   "PurgeCSS, -f -K -v": [".", [...purgecss, "-f", "-K", "-v", "--output", "out/purgecss-fkv/"]],
 };

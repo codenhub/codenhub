@@ -1,8 +1,3 @@
-/* `@compose` in a project's stylesheet: a rule whose selector is one class
-   takes the rules of the classes it names, which the sources give through
-   `compose`, with that class for `&` (packages/frisket/docs/internal/design.md#compose). */
-import { askAsync, closestKey } from "./claims.ts";
-import { type Source, stylesheetOf } from "./core/stylesheet.ts";
 import {
   classSelector,
   IDENT,
@@ -17,9 +12,15 @@ import {
   serialize,
   splitTop,
   unescapeIdent,
-} from "./tree.ts";
-import { conflictError, variantTable } from "./variants.ts";
-import { writeCandidate, writeComposedUnder } from "./write.ts";
+} from "../trim.ts";
+import { writeCandidate, writeComposedUnder } from "../write.ts";
+/* `@compose` in a project's stylesheet: a rule whose selector is one class
+   takes the rules of the classes it names, which the sources give through
+   `compose`, with that class for `&` (packages/frisket/docs/internal/design.md#compose). */
+import { askAsync } from "./claims.ts";
+import { type Source, stylesheetOf } from "./stylesheet.ts";
+import { closestKey } from "./validate.ts";
+import { conflictError, formOf, keyOf, MAX_VARIANTS, type VariantTable, variantTable } from "./variants.ts";
 
 const DIRECTIVE = /@compose(?![\w-])/g;
 // One class and nothing else, its name escaped or not, as `.btn-save` or `.btn\:save`.
@@ -28,6 +29,18 @@ const ONE_CLASS = new RegExp(`^\\.(${IDENT.source.slice(1)})$`, "u");
 const VARIANT = /^(?:\\[\s\S]|[^\\:])*:/u;
 // Each class a `@compose` names, its escapes whole, so a hex escape's space stays in it: `w-1\2f 2` is one.
 const NAME = /(?:\\[0-9a-fA-F]{1,6}\s?|\\[\s\S]|[^\s\\])+/gu;
+// A statement a stylesheet may start with before its rules, or a comment.
+const LEADING = /^\s*(?:\/\*|@(?:charset|import|layer)\b[^{]*;?\s*$|$)/i;
+
+/**
+ * How many of `nodes` lead the stylesheet before its rules: comments, whitespace, and its
+ * `@charset`, `@import`, and `@layer` statements, which CSS written ahead of its rules follows.
+ */
+export function leadingCount(nodes: readonly Node[]): number {
+  const index = nodes.findIndex((node) => !LEADING.test(node.kind === "comment" ? "/*" : serialize([node])));
+
+  return index === -1 ? nodes.length : index;
+}
 // Whitespace and comments alone.
 const BLANK = /^(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*$/;
 
@@ -43,8 +56,14 @@ interface ComposeOptions {
   /** Whether to write `candidate`, a composed class under one of the sources' variants, as `md:btn-save`. */
   under?: (candidate: string) => boolean;
   /**
-   * Given, a form `under` takes whose rules `writeCandidate` refuses is passed to it, with the
-   * message naming the file and line, and left out, rather than failing the stylesheet.
+   * Words pages name, of which each composed class under more than one variant, as
+   * `md:hover:btn-save`, is written, read as a preset reads a class under variants.
+   */
+  stacked?: Iterable<string>;
+  /**
+   * Given, a form `under` or `stacked` takes whose rules `writeCandidate` refuses, or a stack under
+   * a variant two sources give different CSS, is passed to it, with the message naming the file
+   * and line, and left out, rather than failing the stylesheet.
    */
   refuse?: (candidate: string, message: string) => void;
   /**
@@ -66,6 +85,8 @@ export interface Expanded {
   composed: string[];
   nodes?: Node[];
   formNodes?: Node[];
+  /** The nodes of `nodes` each rule that holds `@compose` was expanded to. */
+  composedNodes?: Node[];
 }
 
 interface Composed {
@@ -101,8 +122,8 @@ export function composedNames(css: string): string[] {
  * @throws Error naming `file` and the line for a `@compose` outside a top-level
  *   rule whose selector is one class, one that names no class or a class no
  *   source composes, a class composed twice, or a cycle; for a class under a
- *   variant no source gives, two sources give different CSS, or more than one
- *   variant, or whose rules the variant cannot wrap; and for a composed class
+ *   variant no source gives, two sources give different CSS, named twice, or
+ *   past the most a class stacks, or whose rules the variant cannot wrap; and for a composed class
  *   under a variant two sources give different CSS.
  */
 export async function expandCompose(css: string, options: ComposeOptions): Promise<string> {
@@ -121,7 +142,7 @@ export async function expandMapped(css: string, options: ComposeOptions): Promis
 /** As {@link expandCompose}, with the composed classes under a variant apart, and the classes composed. */
 export async function expandParts(
   css: string,
-  { file, sources, rebase, under, refuse, asWritten }: ComposeOptions,
+  { file, sources, rebase, under, stacked, refuse, asWritten }: ComposeOptions,
 ): Promise<Expanded> {
   const inert = blankInert(css);
   const directives = [...inert.matchAll(DIRECTIVE)].map((match) => match.index);
@@ -203,13 +224,23 @@ export async function expandParts(
   const answers = new Map<string, Promise<Answer | undefined>>();
   const variants = variantTable(sources);
 
+  // The source that answered for each class, by the name as `answers` holds it.
+  const answered = new Map<string, Source>();
   // A source's answer for the class `name` names, however it is escaped.
   const answerOf = (name: string): Promise<Answer | undefined> => {
     const unescaped = unescapeIdent(name);
     let answer = answers.get(unescaped);
 
     if (answer === undefined) {
-      answer = fromSources(unescaped, sources);
+      answer = (async () => {
+        const given = await fromSources(unescaped, sources);
+
+        if (given !== undefined) {
+          answered.set(unescaped, given.source);
+        }
+
+        return given;
+      })();
       answers.set(unescaped, answer);
     }
 
@@ -248,7 +279,14 @@ export async function expandParts(
     const own = ownRules(name);
 
     if (answer === undefined && own === undefined) {
-      fail(at, `no source composes "${name}"${meantOf(unescapeIdent(name), sources)}`);
+      const whole = sources.find((source) => source.writesWhole?.(unescapeIdent(name)) === true);
+
+      fail(
+        at,
+        whole === undefined
+          ? `no preset or stylesheet composes "${name}"${meantOf(unescapeIdent(name), sources)}`
+          : `${whole.name} writes "${name}" from its own stylesheet and cannot compose it`,
+      );
     }
 
     const set = sets?.bySource.get(name);
@@ -376,29 +414,43 @@ export async function expandParts(
 
     return lastCopies(rules);
   };
-  // One variant per class, as `writeCandidate` and a page's forms take, so `md:hover:btn` fails.
+  /* A class under variants, outermost first, as `md:hover:btn`: each variant the text before an
+     unescaped `:`, in the sources' tables, given the same CSS by each, and named once. */
   const underVariant = async (name: string, chain: readonly string[], at: number): Promise<string> => {
-    const colon = VARIANT.exec(name)![0].length - 1;
-    const variant = name.slice(0, colon);
-    const plain = name.slice(colon + 1);
+    const stack: string[] = [];
+    let plain = name;
 
-    if (VARIANT.test(plain)) {
-      fail(at, `@compose takes one variant per class, not "${name}"`);
-    }
-    if (!Object.hasOwn(variants.table, variant)) {
-      fail(at, `no source gives the variant "${variant}" in "${name}"`);
-    }
+    for (let found = VARIANT.exec(plain); found !== null; found = VARIANT.exec(plain)) {
+      const variant = found[0].slice(0, -1);
 
-    const conflict = variants.conflicts.get(variant);
+      if (!Object.hasOwn(variants.table, variant)) {
+        fail(at, `no preset gives the variant "${variant}" in "${name}"`);
+      }
+      if (stack.includes(variant)) {
+        fail(at, `"${name}" names the variant "${variant}" twice`);
+      }
+      if (stack.length === MAX_VARIANTS) {
+        fail(at, `"${name}" stacks more than ${MAX_VARIANTS} variants`);
+      }
 
-    if (conflict !== undefined) {
-      fail(at, conflictError(name, variant, conflict).message);
+      const conflict = variants.conflicts.get(variant);
+
+      if (conflict !== undefined) {
+        fail(at, conflictError(name, variant, conflict).message);
+      }
+      stack.push(variant);
+      plain = plain.slice(found[0].length);
     }
 
     const rules = await rulesOf(plain, chain, at);
 
     try {
-      return writeComposedUnder(name, rules, variants.table);
+      return writeComposedUnder(
+        name,
+        rules,
+        stack.map((variant) => variants.table[variant]!),
+        plain,
+      );
     } catch (error) {
       return fail(at, error instanceof Error ? error.message : String(error));
     }
@@ -412,10 +464,17 @@ export async function expandParts(
 
   let written = "";
   const writtenNodes: Node[] = [];
+  const composedNodes: Node[] = [];
+  // The stylesheet's leading `@charset`, `@import`, and `@layer` statements, which the theme values follow.
+  const leading = leadingCount(nodes);
+  let leadingLength = 0;
 
-  for (const node of nodes) {
+  for (const [index, node] of nodes.entries()) {
     const own = byNode.get(node);
 
+    if (index === leading) {
+      leadingLength = written.length;
+    }
     if (own === undefined) {
       written += serialize([node]);
       writtenNodes.push(node);
@@ -433,49 +492,81 @@ export async function expandParts(
     }
     written += text;
     // Each node of the rule's expansion comes from where its selector stands.
-    writtenNodes.push(...parseAt(text, node.start + whitespace.length));
+    const expansion = parseAt(text, node.start + whitespace.length);
+
+    writtenNodes.push(...expansion);
+    composedNodes.push(...expansion);
   }
 
-  // After every rule of the stylesheet, by the order of the variants, so `lg:` comes after `md:`.
+  /* After every rule of the stylesheet, by the order of the variants, so `lg:` comes after `md:`,
+     and a stack after every form under its last variant in the table alone, as a preset sorts. */
   let forms = "";
   const formNodes: Node[] = [];
 
-  for (const variant of under === undefined ? [] : Object.keys(variants.table)) {
-    for (const [name, own] of composed) {
-      const candidate = `${variant}:${name}`;
+  for (const { candidate, stack, name, own } of formsOf(variants, composed, under, stacked)) {
+    const conflicted = stack.find((variant) => variants.conflicts.has(variant));
 
-      if (!under!(candidate)) {
-        continue;
+    if (conflicted !== undefined) {
+      const message = at(own.at, conflictError(candidate, conflicted, variants.conflicts.get(conflicted)!).message);
+
+      if (stack.length === 1 || refuse === undefined) {
+        throw new Error(message);
       }
-
-      const conflict = variants.conflicts.get(variant);
-
-      if (conflict !== undefined) {
-        fail(own.at, conflictError(candidate, variant, conflict).message);
-      }
-
-      // What composing the class gives, so `md:btn-save` is what `@compose md:btn-save` gives, `.btn-save:hover` included.
-      // oxlint-disable-next-line no-await-in-loop -- as above
-      const rules = await everyRuleOf(own, [name]);
-      let copy: string;
-
-      try {
-        copy = writeCandidate(candidate, withSubject(rules, classSelector(name)), variants.table);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-
-        if (refuse === undefined) {
-          throw new Error(at(own.at, message));
-        }
-        refuse(candidate, at(own.at, message));
-        continue;
-      }
-      formNodes.push(...parseAt(copy, own.at));
-      forms += copy;
+      refuse(candidate, message);
+      continue;
     }
+
+    // What composing the class gives, so `md:btn-save` is what `@compose md:btn-save` gives, `.btn-save:hover` included.
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    const rules = await everyRuleOf(own, [name]);
+    let copy: string;
+
+    try {
+      copy =
+        stack.length === 1
+          ? writeCandidate(candidate, withSubject(rules, classSelector(name)), variants.table)
+          : withSubject(
+              writeComposedUnder(
+                candidate,
+                rules,
+                stack.map((variant) => variants.table[variant]!),
+                classSelector(name).slice(1),
+              ),
+              classSelector(candidate),
+            );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+
+      if (refuse === undefined) {
+        throw new Error(at(own.at, message));
+      }
+      refuse(candidate, at(own.at, message));
+      continue;
+    }
+    formNodes.push(...parseAt(copy, own.at));
+    forms += copy;
   }
 
-  return { css: written, forms, composed: [...composed.keys()], nodes: writtenNodes, formNodes };
+  /* The theme values the classes composed from each source read, written once, before the
+     stylesheet's rules, as a preset writes them before its own for a page that names the classes. */
+  let theme = "";
+
+  for (const source of sources) {
+    const names = [...answered].flatMap(([name, giver]) => (giver === source ? [name] : []));
+
+    if (source.themeOf !== undefined && names.length > 0) {
+      // oxlint-disable-next-line no-await-in-loop -- in the order of the sources, so the first failure is theirs
+      theme += await askAsync(source, () => source.themeOf!(names));
+    }
+  }
+  if (theme !== "") {
+    const at = leading === nodes.length ? written.length : leadingLength;
+
+    written = written.slice(0, at) + theme + written.slice(at);
+    writtenNodes.splice(leading, 0, ...parseAt(theme, directives[0]!));
+  }
+
+  return { css: written, forms, composed: [...composed.keys()], nodes: writtenNodes, formNodes, composedNodes };
 }
 
 // The classes of a rule that compose together: each class of a source's set, by class, and the stylesheet's own set.
@@ -488,6 +579,63 @@ interface Sets {
 interface Answer {
   source: Source;
   rules: string;
+}
+
+// A composed class under variants a page names, as `md:hover:btn-save`.
+interface Form {
+  candidate: string;
+  stack: string[];
+  name: string;
+  own: Composed;
+}
+
+/* The forms to write: each class composed under each variant `under` takes, by the variants'
+   order, then the classes', and each stack of `stacked` that names a composed class, sorted
+   among them by the key a preset sorts a class under the same variants by. */
+function formsOf(
+  variants: VariantTable,
+  composed: ReadonlyMap<string, Composed>,
+  under: ((candidate: string) => boolean) | undefined,
+  stacked: Iterable<string> | undefined,
+): Form[] {
+  if (under === undefined && stacked === undefined) {
+    return [];
+  }
+
+  const order = Object.keys(variants.table);
+  const names = [...composed.keys()];
+  const keyed: { form: Form; key: number }[] = [];
+
+  for (const [index, variant] of order.entries()) {
+    for (const [rank, name] of names.entries()) {
+      const candidate = `${variant}:${name}`;
+
+      if (under?.(candidate) === true) {
+        keyed.push({
+          form: { candidate, stack: [variant], name, own: composed.get(name)! },
+          key: keyOf([index], names.length, rank),
+        });
+      }
+    }
+  }
+  for (const word of new Set(stacked)) {
+    const form = formOf(word, variants);
+    const own = form === undefined ? undefined : composed.get(form.name);
+
+    if (form !== undefined && own !== undefined && form.variants.length > 1) {
+      const indices = form.variants.map((variant) => order.indexOf(variant));
+
+      keyed.push({
+        form: { candidate: word, stack: form.variants, name: form.name, own },
+        key: keyOf(indices, names.length, names.indexOf(form.name)),
+      });
+    }
+  }
+
+  // Two stacks of one class under the same variants, in either order, by name by code unit, as a preset sorts.
+  return keyed
+    .toSorted((a, b) => a.key - b.key || (a.form.candidate < b.form.candidate ? -1 : 1))
+    .map(({ form }) => form);
 }
 
 /* A hint after a class no source composes, from the classes the sources

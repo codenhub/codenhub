@@ -4,17 +4,20 @@
    from disk and the browser reads only what it is given. */
 
 import type { RemovedSelector } from "../check.ts";
-import { type Candidates, type Claims, HEAD, type Shown, shownByKeep, type Usage } from "../claims.ts";
 import { languagesOf } from "../readers.ts";
 import type { Kept } from "../savings.ts";
-import { format, parse } from "../tree.ts";
+import { format, parse } from "../trim.ts";
 import { kindsOf, mentionsIn } from "../unreferenced.ts";
-import { Engine, type Host } from "./engine.ts";
+import type { BuildMaps } from "./build-map.ts";
+import { type Candidates, type Claims, HEAD, NO_CANDIDATES, type Shown, type Usage } from "./claims.ts";
+import { Engine, type Host, withFirstStylesheet } from "./engine.ts";
+import { shownByKeep } from "./keep.ts";
 import { slashed } from "./paths.ts";
-import { type Bundled, bundle, place } from "./place.ts";
-import { readAhead, type Reads } from "./reads.ts";
+import { type Bundled, bundle, placed } from "./place.ts";
+import { type ReadOf, readEach, type Reads } from "./reads.ts";
 import { rebase } from "./rebase.ts";
 import type { Report } from "./report.ts";
+import type { RawMap, SourceMap } from "./sourcemap.ts";
 import { type CheckedConfig, loadStylesheets, type Source, stylesheetOf } from "./stylesheet.ts";
 
 /**
@@ -59,11 +62,20 @@ export interface ScanOptions {
   reads?: Reads;
 }
 
-/** Told what each file a scan read showed, before any source is asked about a word. */
-export type OnFile = (file: string, candidates: Candidates) => void;
+/** Told what each file a scan read showed, before any source is asked about a word, with its text, or nothing for a file whose stamp let the scan reuse what it showed. */
+export type OnFile = (file: string, candidates: Candidates, text: string | undefined) => void;
 
-/** Minifies the stylesheet, or returns it with the notice to report. */
-export type Minify = (css: string) => Promise<{ css: string; notice: string | undefined }>;
+/**
+ * Minifies the stylesheet, or returns it with the notice to report. Given the map of `css`, it
+ * returns the map of what it wrote, chained through it, or nothing when it returns `css` as given.
+ */
+export type Minify = (
+  css: string,
+  map?: RawMap,
+) => Promise<{ css: string; notice: string | undefined; map?: RawMap | undefined }>;
+
+/** The name `minify` gives the CSS it is handed, which a map it writes names beside the files. */
+export const MINIFIED_NAME = "frisket.css";
 
 /**
  * Copies each file the bundle's `css` names, given the stylesheet files it was built from, and returns
@@ -94,8 +106,15 @@ export async function buildCss(
     removed?: RemovedSelector[];
     /** Whether to measure how much of each plain stylesheet the trim kept, as `Sizes` measures it. */
     isMeasuring?: boolean;
+    /**
+     * Writes the source map `sourceMap` asks for, which only a route that writes one hands over, so
+     * `frisket/browser`, which refuses `sourceMap`, leaves the code out.
+     */
+    maps?: BuildMaps;
   },
 ): Promise<{
+  /** The source map of `css`, with `sourceMap`, its sources named from the output's folder, or `cwd` without one. */
+  map: SourceMap | undefined;
   css: string;
   report: Report | undefined;
   notices: readonly string[];
@@ -105,10 +124,16 @@ export async function buildCss(
   bundled: readonly string[];
 }> {
   const { output, host } = options;
+  const maps = config.sourceMap === true ? options.maps : undefined;
+
+  if (config.sourceMap === true && maps === undefined) {
+    throw new Error("sourceMap: this build writes no source map.");
+  }
+
+  const isMapping = maps !== undefined;
   const notices: string[] = [];
   const engine = await scanProject(config, options, undefined, (notice) => notices.push(notice));
 
-  notices.push(...engine.notices(options.cwd));
   // The file a source's relative paths start from, when it names one.
   const fromOf = (source: Source): string | undefined => {
     const { replaces } = source.delivery as { replaces?: readonly string[] };
@@ -116,24 +141,56 @@ export async function buildCss(
     return replaces?.map((specifier) => host.fileOf(specifier)).find(Boolean);
   };
   let bundled: Bundled[] = [];
-  const { outputs, report, removed } = await engine.emit(
-    config.sources.map((source) => {
+  /* A preset without a delivery is written with the first stylesheet, after its leading
+     statements, as the plugins write it; with no stylesheet, in its place among the sources. */
+  const joined = withFirstStylesheet(config.sources, "the config", false);
+  const isJoined = (source: Source): boolean => joined.first !== undefined && joined.with.includes(source);
+  const emitted = await engine.emit(
+    config.sources.flatMap((source) => {
       const from = fromOf(source);
 
       // A plain stylesheet's relative paths, rewritten to reach the same files from the output.
-      return { source, ...(from !== undefined && output !== undefined && { rebase: { from, to: output } }) };
+      return isJoined(source)
+        ? []
+        : [
+            {
+              source,
+              ...(from !== undefined && output !== undefined && { rebase: { from, to: output } }),
+              ...(isMapping && { isMapped: true }),
+              ...(source === joined.first && joined.with.length > 0 && { with: joined.with }),
+            },
+          ];
     }),
     {
       isNoting: options.isReporting || options.removed !== undefined,
+      ...(options.isReporting && { explaining: { cwd: options.cwd } }),
       // What a file the bundle writes whole reads stays, as what a project's file mentions does.
       read(trimmed) {
-        bundled = config.bundle === true ? bundleOf(config, trimmed, options) : [];
+        const each = trimmed.values();
+
+        bundled =
+          config.bundle === true
+            ? bundleOf(
+                config,
+                config.sources.map((source) => (isJoined(source) ? "" : each.next().value!)),
+                options,
+              )
+            : [];
 
         return bundled.reduce((all, { css }) => mentionsIn(css, all), new Set<string>());
       },
     },
   );
+  const { report, removed } = emitted;
+  // Each source's output, by its place in the configuration, a preset written with a stylesheet writing none of its own.
+  const written = emitted.outputs.values();
+  const outputs = config.sources.map((source) =>
+    isJoined(source) ? { css: "", trimmed: "", mapping: undefined, sizes: undefined } : written.next().value!,
+  );
   const trimmed = outputs.map((each) => each.trimmed);
+
+  // After the emit, which tells what a package's stylesheet lost that a component may render.
+  notices.push(...engine.notices(options.cwd));
 
   options.removed?.push(...[...removed.values()].flat());
 
@@ -150,7 +207,7 @@ export async function buildCss(
           ...bundled,
         ]
       : [];
-  const body = place(
+  const { css: body, spans } = placed(
     config.sources,
     outputs.map(({ css }) => css),
     trimmed,
@@ -161,8 +218,24 @@ export async function buildCss(
     config.bundle === true && options.copyAssets !== undefined
       ? await options.copyAssets(body, stylesheets)
       : { css: body, files: [], notices: [] };
-  const layOut = async (css: string): Promise<{ css: string; notice: string | undefined }> =>
-    options.minify === undefined ? { css: format(parse(css)), notice: undefined } : options.minify(css);
+  // Each node of the stylesheet as copied, with where it came from.
+  const nodes = maps?.nodesOf(copied.css, body, spans, config, outputs, bundled) ?? [];
+  const layOut = async (css: string): Promise<{ css: string; notice: string | undefined; map?: RawMap }> => {
+    if (options.minify !== undefined) {
+      const given = maps?.mapOf(css, nodes);
+      const done = await options.minify(css, given);
+
+      return { ...done, map: done.map === undefined ? given : maps?.minified(done.map) };
+    }
+
+    const formatted = format(parse(css));
+
+    return {
+      css: formatted,
+      notice: undefined,
+      map: maps?.followed(formatted, css, nodes),
+    };
+  };
   const minified = await layOut(copied.css);
 
   if (minified.notice !== undefined) {
@@ -181,8 +254,14 @@ export async function buildCss(
     }
   }
 
+  const map =
+    minified.map === undefined || maps === undefined
+      ? undefined
+      : maps.finished(minified.map, output ?? options.cwd, output, host);
+
   return {
-    css: `${HEAD}\n${minified.css}`,
+    css: `${HEAD}\n${minified.css}${output === undefined || map === undefined ? "" : `${minified.css.endsWith("\n") ? "" : "\n"}/*# sourceMappingURL=${encodeURIComponent(`${host.paths.basename(output)}.map`)} */`}`,
+    map,
     report: options.isReporting ? report : undefined,
     notices,
     kept,
@@ -315,30 +394,26 @@ async function findUsed(
 ): Promise<Usage> {
   const { reads, onFile } = options;
   const found: [file: string, stamp: string | undefined, candidates: Candidates][] = [];
-  // What the scan before found in a file unchanged since, or its text.
-  const readOrReuse = async (content: Content | FileContent) => {
-    const stamp = "stamp" in content ? content.stamp : undefined;
-    const kept = reads?.reuse(content.file, stamp);
-
-    if (kept !== undefined) {
-      return { stamp, kept };
-    }
-
-    return { stamp, text: "text" in content ? content.text : await content.read() };
+  // How a file held in memory or one on disk is read: the first has its text and no stamp.
+  const how: ReadOf<Content | FileContent> = {
+    file: (content) => content.file,
+    stamp: (content) => ("stamp" in content ? content.stamp : undefined),
+    text: (content) => ("text" in content ? content.text : content.read()),
   };
 
-  for await (const [{ file, isMentionOnly }, { stamp, kept, text }] of readAhead(options.contents, readOrReuse)) {
-    if (kept === undefined && text === undefined) {
+  for await (const [{ file, isMentionOnly }, { stamp, reused, text }] of readEach(options.contents, reads, how)) {
+    if (reused === undefined && text === undefined) {
       continue;
     }
 
     const candidates =
-      kept ??
+      reused ??
       // oxlint-disable-next-line no-await-in-loop -- one file at a time, in order, as the scan reads them
       (isMentionOnly === true ? claims.mentions(file, text!) : await claims.read(file, text!));
 
-    onFile?.(file, candidates);
-    found.push([file, stamp, candidates]);
+    onFile?.(file, candidates, text);
+    // A file that showed nothing, as a copy of a source's stylesheet, shows nothing only while it is one, so it is read again.
+    found.push([file, candidates === NO_CANDIDATES ? undefined : stamp, candidates]);
   }
   reads?.replace(found);
 

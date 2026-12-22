@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { frisket as postcssFrisket } from "../postcss/plugin.ts";
 import { type Config, cssFile, type Source, stylesheetOf } from "../source.ts";
-import { parse, purge, serialize } from "../tree.ts";
+import { parse, purge, serialize } from "../trim.ts";
 import frisket from "../vite.ts";
 
 // Walked as before, and counted, so a test can tell how often the project was walked.
@@ -361,6 +361,9 @@ describe("frisket/vite: an import a source replaces", () => {
       summary: "Dropped 1 selector.",
       selectors: [{ source: "fixture-kit", selector: "table td", missing: ["table", "td"] }],
       unreferenced: [],
+      kept: [
+        { source: "fixture-kit", selector: ".btn", keptBy: null, names: [{ name: ".btn", reason: "from index.html" }] },
+      ],
     });
   });
 
@@ -432,6 +435,26 @@ describe("frisket/vite: a plain stylesheet", () => {
     expect(warnings).toContain(
       "frisket/vite: src/widgets.css:2: a block opened here is never closed; frisket closed it at the end of the file.",
     );
+  });
+
+  it("writes a preset without a delivery at the top of the first listed stylesheet", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget mt-4">Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";',
+      "src/widgets.css": WIDGETS,
+    });
+
+    const { css } = await build(undefined, {
+      plugins: [
+        frisket({
+          stylesheets: [cssFile("src/widgets.css")],
+          presets: [{ name: "app", rules: [{ name: "mt-4", css: "margin-top:1rem" }] }],
+        }),
+      ],
+    });
+
+    expect(css).toMatch(/\.mt-4\{margin-top:1rem\}\s*\.widget\{color:red\}/);
+    expect(hasRuleFor(css, "gadget")).toBe(false);
   });
 
   it("fails on a stylesheet nested more than a thousand levels deep, naming it and the line", async () => {
@@ -509,6 +532,36 @@ describe("frisket/vite: a plain stylesheet", () => {
 
     expect(warnings.filter((warning) => warning.includes("at runtime"))).toEqual([
       'frisket/vite: src/main.js builds class names that start with "size-" at runtime, and no file writes .size-lg, .size-sm whole, so their rules were dropped. If the code can build them, add them to keep, as ".size-{lg,sm}".',
+    ]);
+  });
+
+  it("warns of the rules a preset without a delivery lost, written with the first stylesheet", async () => {
+    const warnings: string[] = [];
+
+    await writeFiles({
+      "index.html": PAGE(`<p class="widget mt-4">Hi</p>`, "/src/main.js"),
+      "src/main.js": 'import "./widgets.css";',
+      "src/Page.jsx": "export const Page = () => <Modal />;\n",
+      "src/widgets.css": ".widget{color:red}",
+    });
+
+    const plugins = frisket({
+      stylesheets: ["src/widgets.css"],
+      presets: [
+        {
+          name: "app",
+          rules: [{ name: "mt-4", css: "margin-top:1rem" }],
+          stylesheets: () => [{ css: "dialog{margin:0}", keys: {} }],
+        },
+      ],
+    });
+
+    await vite.build({ root: project, configFile: false, customLogger: collectingLogger(warnings), plugins });
+
+    expect(warnings.filter((warning) => warning.includes(" lost "))).toEqual([
+      expect.stringMatching(
+        /^frisket\/vite: app lost 1 rule that needs elements or attributes no file shows, as dialog, /,
+      ),
     ]);
   });
 
@@ -1700,7 +1753,7 @@ describe("frisket/vite: @compose", () => {
         "src/card.css": ".card{padding:1rem}\n",
       });
 
-      await expect(build([kit()])).rejects.toThrow('no source composes "card"');
+      await expect(build([kit()])).rejects.toThrow('no preset or stylesheet composes "card"');
     });
   });
 
@@ -1711,7 +1764,7 @@ describe("frisket/vite: @compose", () => {
       "src/app.css": `a{color:red}\n.x{@compose nope}\n`,
     });
 
-    await expect(build([composing()])).rejects.toThrow(`src/app.css:2: no source composes "nope"`);
+    await expect(build([composing()])).rejects.toThrow(`src/app.css:2: no preset or stylesheet composes "nope"`);
   });
 });
 
@@ -2177,6 +2230,48 @@ import "./view.js";
       },
       { stylesheets: [cssFile("vendor/widgets.css")] },
       { customLogger: collectingLogger(warnings) },
+    );
+  });
+
+  it("keeps a preset without a delivery after the preset its stylesheet imports, and after the stylesheet changes", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p>Hello</p>`),
+      "main.js": `import "./vendor/app.css";
+import "./view.js";
+`,
+      "view.js": VIEW(`<p class="btn mt-4 widget badge">Hi</p>`),
+      "vendor/app.css": `@import "fixture-kit";\n.widget{color:red}\n`,
+    });
+    // The kit's layer comes first, then the preset's, as the command writes them.
+    const expectOrdered = (css: string) => {
+      expect(css).not.toContain("frisket-keeps-order");
+      expect(css.indexOf("@layer kit")).toBeGreaterThan(-1);
+      expect(css.indexOf("@layer kit")).toBeLessThan(css.indexOf("@layer app"));
+    };
+
+    await withDevServer(
+      async (dev) => {
+        const stylesheet = await loadPage(dev);
+
+        expectOrdered(await dev.fetch(stylesheet, "text/css"));
+
+        const from = dev.messages.length;
+
+        await writeFiles({ "vendor/app.css": `@import "fixture-kit";\n.widget{color:red}\n.badge{color:teal}\n` });
+        await dev.waitFor((message) => updates(message, stylesheet), from);
+
+        const css = await dev.fetch(stylesheet, "text/css");
+
+        expect(hasRuleFor(css, "badge")).toBe(true);
+        expectOrdered(css);
+      },
+      {
+        stylesheets: [cssFile("vendor/app.css")],
+        presets: [
+          kit("@layer kit{.btn{color:red}.card{color:blue}}"),
+          { name: "app", layers: ["app"], rules: [{ name: "mt-4", css: "margin-top:1rem", layer: "app" }] },
+        ],
+      },
     );
   });
 
@@ -3513,7 +3608,7 @@ describe("frisket/vite: a stylesheet compiled from Sass", { timeout: 40_000 }, (
   it("offers no classes of its own to compose when it is not listed", async () => {
     await writeFiles({ ...FILES, "src/app.scss": `${SASS}.btn-save { @compose widget; }\n` });
 
-    await expect(build([kit()])).rejects.toThrow('no source composes "widget"');
+    await expect(build([kit()])).rejects.toThrow('no preset or stylesheet composes "widget"');
   });
 
   it("judges, with dropUnreferenced, the custom properties it reads with the other stylesheets'", async () => {
@@ -3806,7 +3901,11 @@ describe("frisket/vite: no sources", () => {
 
 describe("frisket/vite: the configuration", () => {
   it.each([
-    ["a preset with no delivery", { presets: [{ name: "x" }] }, "preset 1, x, has no delivery"],
+    [
+      "a preset with no delivery and no stylesheet to write it with",
+      { presets: [{ name: "x" }] },
+      "the preset x has no delivery, so its CSS is written with the first stylesheet, and stylesheets lists none",
+    ],
     ["an empty path", { stylesheets: [""] }, "stylesheet 1 is an empty path"],
     [
       "a source with no delivery",
@@ -3816,7 +3915,7 @@ describe("frisket/vite: the configuration", () => {
     [
       "a source whose delivery is neither shape",
       { presets: [{ ...kit(), delivery: { replaces: "fixture-kit" } }] },
-      "preset 1, fixture-kit, has no delivery",
+      "preset 1, fixture-kit, has a delivery that is neither",
     ],
     ["an empty content entry", { presets: [kit()], content: [" "] }, "content holds an empty entry"],
     [
@@ -3837,6 +3936,79 @@ describe("frisket/vite: the configuration", () => {
     ["an unknown key", { presets: [kit()], keeps: [".show"] }, 'unknown key "keeps"; did you mean "keep"\\?'],
   ])("fails when it holds %s", (_case, config, message) => {
     expect(() => frisket(config as never)).toThrow(new RegExp(`^frisket/vite: .*${message}`));
+  });
+
+  it("takes a preset with no delivery beside a listed stylesheet, read once Vite's root is known", async () => {
+    await writeFiles({
+      "index.html": PAGE(`<p class="mt-4 used"></p>`),
+      "main.js": `import "./vendor/widgets.css";\n`,
+      "vendor/widgets.css": ".used{color:red}.unused{color:blue}",
+    });
+
+    const plugins = frisket({
+      stylesheets: ["./vendor/widgets.css"],
+      presets: [{ name: "app", rules: [{ name: "mt-4", css: "margin-top:1rem" }] }],
+    });
+
+    await vite.build({ root: project, configFile: false, logLevel: "silent", plugins });
+
+    const folder = path.join(project, "dist", "assets");
+    const [file] = (await readdir(folder)).filter((name) => name.endsWith(".css"));
+
+    expect(await readFile(path.join(folder, file ?? ""), "utf8")).toBe(".mt-4{margin-top:1rem}.used{color:red}\n");
+  });
+
+  it("reads frisket.config.* from Vite's root, given no configuration, and its paths from there", async () => {
+    await writeFiles({
+      "web/frisket.config.mjs": `export default { stylesheets: ["./vendor/widgets.css"] };\n`,
+      "web/vendor/widgets.css": ".used{color:red}.unused{color:blue}",
+      "web/index.html": PAGE(`<p class="used"></p>`),
+      "web/main.js": `import "./vendor/widgets.css";\n`,
+    });
+
+    // From the folder above, as `vite web` or a workspace's script run from the top does.
+    await vite.build({ root: "web", configFile: false, logLevel: "silent", plugins: [frisket()] });
+
+    const folder = path.join(project, "web", "dist", "assets");
+    const [file] = (await readdir(folder)).filter((name) => name.endsWith(".css"));
+
+    expect(await readFile(path.join(folder, file ?? ""), "utf8")).toBe(".used{color:red}\n");
+  });
+
+  it("reads a css() path of the configuration passed to it from Vite's root", async () => {
+    await writeFiles({
+      "web/vendor/widgets.css": ".used{color:red}.unused{color:blue}",
+      "web/index.html": PAGE(`<p class="used"></p>`),
+      "web/main.js": `import "./vendor/widgets.css";\n`,
+    });
+
+    await vite.build({
+      root: "web",
+      configFile: false,
+      logLevel: "silent",
+      plugins: [frisket({ stylesheets: [cssFile("vendor/widgets.css")] })],
+    });
+
+    const folder = path.join(project, "web", "dist", "assets");
+    const [file] = (await readdir(folder)).filter((name) => name.endsWith(".css"));
+
+    expect(await readFile(path.join(folder, file ?? ""), "utf8")).toBe(".used{color:red}\n");
+  });
+
+  it("loads a config file that awaits at its top level", async () => {
+    await writeFiles({
+      "frisket.config.mjs": `await Promise.resolve();\nexport default { stylesheets: ["./vendor/widgets.css"] };\n`,
+      "vendor/widgets.css": ".used{color:red}.unused{color:blue}",
+      "index.html": PAGE(`<p class="used"></p>`),
+      "main.js": `import "./vendor/widgets.css";\n`,
+    });
+
+    await vite.build({ root: project, configFile: false, logLevel: "silent", plugins: [frisket()] });
+
+    const folder = path.join(project, "dist", "assets");
+    const [file] = (await readdir(folder)).filter((name) => name.endsWith(".css"));
+
+    expect(await readFile(path.join(folder, file ?? ""), "utf8")).toBe(".used{color:red}\n");
   });
 
   it("reads frisket.config.* from the working directory, given no configuration", async () => {
@@ -3871,8 +4043,10 @@ describe("frisket/vite: the configuration", () => {
     expect(await readFile(path.join(folder, file ?? ""), "utf8")).toBe(".used{color:red}\n");
   });
 
-  it("fails naming the plugin, given no configuration and no config file", () => {
-    expect(() => frisket()).toThrow(
+  it("fails naming the plugin, given no configuration and no config file", async () => {
+    await expect(
+      vite.build({ root: project, configFile: false, logLevel: "silent", plugins: [frisket()] }),
+    ).rejects.toThrow(
       /^frisket\/vite: no frisket\.config\.js, frisket\.config\.mjs, frisket\.config\.ts, or frisket\.config\.mts in .*or pass frisket\(\{ stylesheets: \[\.\.\.\] \}\)/,
     );
   });
@@ -3882,7 +4056,9 @@ describe("frisket/vite: the configuration", () => {
       "frisket.config.mjs": `export default [{ stylesheets: ["./a.css"], output: "a.out.css" }];\n`,
     });
 
-    expect(() => frisket()).toThrow(/^frisket\/vite: frisket\.config\.mjs exports a list of configs/);
+    await expect(
+      vite.build({ root: project, configFile: false, logLevel: "silent", plugins: [frisket()] }),
+    ).rejects.toThrow(/^frisket\/vite: frisket\.config\.mjs exports a list of configs/);
   });
 
   it("fails naming the source that failed", async () => {

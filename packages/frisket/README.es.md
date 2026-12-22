@@ -1,16 +1,16 @@
-<!-- source: f5d68963c918b354e2c9c534684c29b5ade87eea -->
+<!-- source: c57ae23127e91c3233edf8133c83db8cd21d4c46 -->
 
 # frisket
 
 Un recortador de CSS para un sitio que publica una hoja de estilos que no escribió, como la de Bootstrap o la de Bulma, o un sitio cuya propia hoja de estilos ha crecido más de la cuenta. Lee los archivos de tu proyecto como los escribe cada lenguaje y elimina cada regla que necesita una clase, un elemento, un id o un atributo que ninguno de ellos usa, y conserva cualquier regla de la que no puede estar seguro.
 
-En nueve proyectos pequeños, cada uno escrito como una pila escribe sus clases, `frisket` no pierde ninguno de los 284 selectores que necesitan sus páginas, mientras que PurgeCSS pierde 20: las clases de transición de Vue, las de React Transition Group y el `<tbody>` que un navegador añade a una tabla. Se ejecuta como comando (`frisket build`), que también puede empaquetar los imports y los recursos de una hoja de estilos, como plugin de Vite (`frisket/vite`), como plugin de PostCSS (`frisket/postcss`) y desde código (`build()` y `frisket/browser`). Un paquete puede darle un _preset_, a partir del cual genera solo las clases que nombra un proyecto. `frisket why` explica cada regla que conservó o eliminó, y `frisket check` prueba un recorte contra las páginas que generó tu sitio.
+En once proyectos pequeños, cada uno escrito como una pila escribe sus clases, `frisket` no pierde ninguno de los 297 selectores que necesitan sus páginas, mientras que PurgeCSS pierde 29: las clases de transición de Vue, las de React Transition Group, el `<tbody>` que un navegador añade a una tabla y las reglas de elemento escritas para lo que renderizan `<Link>` y otros componentes. Se ejecuta como comando (`frisket build`), que también puede empaquetar los imports y los recursos de una hoja de estilos, como plugin de Vite (`frisket/vite`), como plugin de PostCSS (`frisket/postcss`) y desde código (`build()` y `frisket/browser`). Un paquete puede darle un _preset_, a partir del cual genera solo las clases que nombra un proyecto. `frisket why` explica cada regla que conservó o eliminó, y `frisket check` prueba un recorte contra las páginas que generó tu sitio.
 
 Se llama así por la frasqueta de las imprentas (_frisket_ en inglés), la hoja que se recorta solo donde la página debe imprimirse: la tinta llega solo a esas partes, y a tu hoja de estilos llega solo el CSS que usan tus clases. La misma idea, con muchísimo más parseo.
 
 > [!WARNING]
 >
-> `frisket` es experimental: está por debajo de 1.0, y los únicos proyectos que se publican con él son los sitios de este repositorio. Una versión menor todavía puede cambiar sus opciones y sus valores por defecto, los mensajes que imprime y el CSS que escribe, y `frisket/source`, sobre el que se construyen los presets, sigue siendo experimental también después de 1.0.
+> `frisket` es experimental: está por debajo de 1.0, y los únicos proyectos que se publican con él son los sitios de este repositorio. Una versión menor todavía puede cambiar sus opciones y sus valores por defecto, los mensajes que imprime y el CSS que escribe, y `frisket/preset`, sobre el que se construyen los presets, sigue siendo experimental también después de 1.0.
 
 ## Instalación
 
@@ -68,7 +68,7 @@ La documentación de este paquete está en inglés.
 - [Escribir un preset](docs/writing-a-preset.md): el tipo `Preset` y los helpers, para autores de paquetes.
 - [Solución de problemas](docs/troubleshooting.md): una regla que falta, una regla que debería haber desaparecido y cada mensaje de error.
 - [Actualizar desde 0.7](docs/upgrading.md): cada cambio que puede romper un proyecto de 0.7.
-- [Referencia de la API](docs/reference/index.md): cada export de `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss` y `frisket/browser`.
+- [Referencia de la API](docs/reference/index.md): cada export de `frisket`, `frisket/preset`, `frisket/vite`, `frisket/postcss` y `frisket/browser`.
 - [Registro de cambios](docs/changelog/index.md): qué cambió en cada versión.
 
 ## Requisitos
@@ -87,7 +87,6 @@ La documentación de este paquete está en inglés.
 - Las clases, los elementos, los ids y los atributos se encuentran leyendo cada archivo según su lenguaje, nunca ejecutándolo. Un nombre de clase armado en tiempo de ejecución, como `"btn-" + kind`, nunca se encuentra; escribe el nombre completo en algún lugar que contengan los archivos del proyecto, o nómbralo en `keep`. El build avisa cuando un código así hizo perder reglas a una hoja de estilos, y da la entrada de `keep`.
 - Una hoja de estilos de `stylesheets` se recorta, nunca se amplía: no escribe ninguna variante que la hoja de estilos no compile ya, y juzga una regla anidada con el selector de su padre, como la lee el navegador.
 - `frisket` no encuentra presets por su cuenta. Instalar un paquete no hace nada hasta que la configuración enumera su preset en `presets`.
-- `@codenhub/styles` 0.17.0 y `@codenhub/icons` 0.9.0 solo aceptan `frisket` 0.7, así que npm se niega a instalarlos junto a 0.8. Quédate en 0.7 con ellos hasta que una versión de cada uno acepte 0.8.
 
 ## Licencia
 

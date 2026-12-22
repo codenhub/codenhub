@@ -1,12 +1,12 @@
 ---
 title: Writing a preset
-description: The Preset a package gives frisket, how frisket reads a class into a rule, orders and writes the rules, trims the stylesheets a preset ships, and the helpers in frisket/source.
+description: The Preset a package gives frisket, how frisket reads a class into a rule, orders and writes the rules, trims the stylesheets a preset ships, and the helpers in frisket/preset.
 order: 10
 ---
 
 # Writing a preset
 
-This page is for a package author whose CSS should take part in a `frisket` build. A project that only uses presets can skip it.
+A preset is a plain object a package gives `frisket`: a `name`, a `delivery` that says where its CSS goes, and `rules` from which `frisket` writes the CSS of each class a project names. This page is for a package author whose CSS should take part in a `frisket` build. A project that only uses presets can skip it.
 
 Most packages need no preset at all. If your package ships a plain stylesheet, a project trims it with `css("node_modules/your-package/dist/style.css")` or a copy of it, and you write nothing, which is the easiest to maintain. A preset is for classes a stylesheet cannot list ahead of time, such as a spacing scale with arbitrary values, `mt-[13px]`, or an icon per SVG file: you give the rules, and `frisket` writes the CSS of each class a project names.
 
@@ -129,7 +129,7 @@ Claimed by @acme/badges
   .md\:badge-hot from templates/index.html:1
 ```
 
-`name` and `delivery` are required. `frisket` checks the preset when the configuration is read, and its rules the first time it asks about a class, so a preset may read its tables lazily, from getters. Each error names the preset, and each rule by its place in `rules`.
+`name` is required, and a package's preset gives `delivery` too; one of your own leaves it out, as [`delivery`](#delivery) describes. `frisket` checks the preset when the configuration is read, and its rules the first time it asks about a class, so a preset may read its tables lazily, from getters. Each error names the preset, and each rule by its place in `rules`.
 
 ## Each field
 
@@ -145,6 +145,8 @@ Where your CSS goes. It is one of two shapes, and the [Vite](vite.md) and [PostC
 - **`{ module, after }`**: your CSS is a stylesheet of its own, next to an import that stays. Vite serves it as the virtual module `module`, such as `virtual:badges.css`, and links it from every page; PostCSS appends it to each stylesheet that imports `after`.
 
 `frisket build` writes either kind into its one output file, at the preset's place in `presets`, before the stylesheets.
+
+Leave `delivery` out for a preset of your own, written in your project's configuration, such as `presets: [{ name: "app", rules: [{ name: "stack", css: "display:flex;flex-direction:column" }] }]`. Its CSS is written with the first stylesheet `stylesheets` lists, at the top of it, after its leading `@charset`, `@import`, and `@layer` statements, by `frisket build`, `build()`, `frisket/browser`, and the Vite and PostCSS plugins alike. A configuration that lists such a preset and no stylesheet fails, naming the preset. `{ replaces: [] }` means the same as leaving `delivery` out.
 
 ### `rules`
 
@@ -165,13 +167,13 @@ A dynamic rule takes three more options, all off by default:
 
 A word from a project file is one of your classes when one of your rules writes it:
 
-1. **The variant.** The text before the first `:` outside brackets names one of your `variants`, such as `md` in `md:mt-4`. A word whose prefix is no variant of yours is not yours. One variant per class: `md:hover:mt-4` is not a class, and `@compose` refuses it too.
+1. **The variants.** Each part before a `:` outside brackets names one of your `variants`, such as `md` in `md:mt-4`, and `md` and `hover` in `md:hover:mt-4`. A word with a part that is no variant of yours is not yours, nor one that names a variant twice, such as `md:md:mt-4`, or stacks more than eight.
 2. **A static rule** whose name is the rest, such as `flex`.
 3. **A dynamic rule**, by the longest root that matches: the whole rest, then the text before each `-`, so `mt-x-4` is tried as the root `mt-x`, then `mt`, before any `[`. Rules that share a root are asked in their order in `rules`, and the first that writes a string wins.
 
-`write` gets the value, `{ kind: "named", text: "4" }` or `{ kind: "arbitrary", text: "13px" }`, or `undefined` for the root alone, and the whole `candidate`: its `name` as written, `variant`, `negative`, `root`, `value`, and `modifier`. There is no `!important` prefix, and no `mt-(--x)` shorthand for a custom property: write `mt-[var(--x)]`.
+`write` gets the value, `{ kind: "named", text: "4" }` or `{ kind: "arbitrary", text: "13px" }`, or `undefined` for the root alone, and the whole `candidate`: its `name` as written, `variant`, the first of its variants, `variants`, all of them outermost first, `negative`, `root`, `value`, and `modifier`. `variants` is there only for a class with a variant. There is no `!important` prefix, and no `mt-(--x)` shorthand for a custom property: write `mt-[var(--x)]`.
 
-A word no rule writes, and no other preset claims, is read again by its parts around each `:`, `.`, and `/`, as [Finding classes](finding-classes.md#words-and-their-parts) explains.
+A word no rule writes, and no other preset claims, is read again by its parts around each `:`, `.`, and `/`, as [How frisket decides](finding-classes.md#words-and-their-parts) explains.
 
 ### Arbitrary values
 
@@ -182,7 +184,7 @@ A value in brackets reaches `write` only when it cannot end the declaration, the
 - a comment, `</`, `<!--`, `-->`, or `--!>`;
 - a control character, or a backslash that escapes nothing.
 
-In the value, `_` is a space, since a class holds none, and `\_` an underscore: `w-[calc(100%_-_2rem)]` gives `calc(100% - 2rem)`. Check the value is one your property takes, as a length; `frisket` checks only that it stays inside its declaration.
+In the value, `_` is a space, since a class holds none, and `\_` an underscore: `w-[calc(100%_-_2rem)]` gives `calc(100% - 2rem)`. Inside `calc()`, `min()`, `max()`, `clamp()`, and the other math functions, `frisket` puts a space on each side of a `+` or `-` between two values, as Tailwind CSS does, since CSS requires one: `w-[calc(100%-2rem)]` gives `calc(100% - 2rem)` too. A sign, as in `calc(1px*-2)`, a name, as in `var(--gap-x)`, and a value outside a math function, as `url(a-b.png)`, are left as written. Check the value is one your property takes, as a length; `frisket` checks only that it stays inside its declaration.
 
 ### `layers`
 
@@ -192,11 +194,13 @@ Your cascade layers, in order. Your CSS starts with them, such as `@layer theme,
 
 Each variant's CSS by name, with `$s` for the selector and `$b` for the body, such as `{ md: "@media (width>=48rem){$s{$b}}" }`. Text before `$s`, such as `:is(:where(.group):hover $s)`, wraps each selector of a list on its own. A name that is empty, or holds a colon or a space, fails.
 
+Variants stack, outermost first, as Tailwind CSS v4 reads them: `md:hover:flex` writes `@media (width>=48rem){.md\:hover\:flex:hover{display:flex}}`. Each variant's template is applied in turn to what the one before it wrote, so a media query of a later variant goes inside an earlier one's.
+
 The same table gives a class composed in a project's stylesheet its variants, such as `md:btn-save`. When two presets give a variant different CSS, a class written under it fails, naming both, so give the same CSS as the other packages a project uses alongside yours.
 
 ### The order of the rules
 
-Within a layer, a class without a variant sorts by its rule's `rank`, and one with a variant after every class without one, by the variant's place in `variants`, then by rank, as Tailwind orders them, so `md:mt-4` overrides `mt-4`. Two classes of the same key sort by name, by code unit, so the CSS is the same on every machine.
+Within a layer, a class without a variant sorts by its rule's `rank`, and one with a variant after every class without one, by the variant's place in `variants`, then by rank, as Tailwind orders them, so `md:mt-4` overrides `mt-4`. A class with stacked variants comes after every class with only the last-listed of its variants, and before the classes of the next variant in `variants`, so `md:hover:mt-4` overrides `md:mt-4` and `hover:mt-4`. Two classes of the same key sort by name, by code unit, so the CSS is the same on every machine.
 
 `sort(candidate, rank)` returns the key in place of that one, lowest first, for a preset whose own order is kept elsewhere, as a stylesheet's [`keys`](#stylesheets-and-classes).
 
@@ -217,7 +221,7 @@ With `stylesheets`, your rules go only into stylesheets with keys, each into one
 
 ### `css(found, entry)` (optional)
 
-Your whole CSS for `found`, the classes you claimed, in place of what `frisket` writes from your rules and stylesheets, which then only claim. It is for a package whose output is not one rule per class, such as `@codenhub/icons`, which writes one rule for the icons that share their artwork. It may return a string or a promise of one, and fails beside `stylesheets`. Return the same CSS for the same set, with no timestamps or random ids.
+Your whole CSS for `found`, the classes you claimed, in place of what `frisket` writes from your rules and stylesheets, which then only claim. It is for a package whose output is not one rule per class, such as `@codenhub/icons`, which writes one rule for the icons that share their artwork. It may return a string or a promise of one, and fails beside `stylesheets`. None of your classes then composes: `@compose` fails, saying your preset writes the class from its own stylesheet. Return the same CSS for the same set, with no timestamps or random ids.
 
 ### `isCopy(text)` (optional)
 
@@ -225,11 +229,11 @@ Whether `text`, a project file's contents, is a copy of a file your package ship
 
 ### `compose(name)` (optional)
 
-The rules of `name` for a project that writes `@compose name`, as [Composing classes](composing.md) describes: written with `&` for the class, inside its `@layer`. Return `undefined` for a class you do not offer. Without `compose`, `frisket` composes each class of your rules from its rule, so `@compose mt-4` gives the composing class `margin-top:1rem` in your `mt` rule's layer, but not a class whose rule reads one of your `theme` values, which is written only for a class a page names. With it, `compose` answers for every class, those of your rules too. `name` never holds a variant: for `@compose md:badge-hot`, `frisket` asks for `badge-hot` and wraps it as your `variants` say.
+The rules of `name` for a project that writes `@compose name`, as [Composing classes](composing.md) describes: written with `&` for the class, inside its `@layer`. Return `undefined` for a class you do not offer. Without `compose`, `frisket` composes each class of your rules from its rule, so `@compose mt-4` gives the composing class `margin-top:1rem` in your `mt` rule's layer. A class whose rule reads one of your `theme` values brings them along: the composing stylesheet gets a `:root` rule of them in your first layer, once, after its leading `@charset`, `@import`, and `@layer` statements, leaving out the values your `stylesheets` declare in a `:root` rule in that layer. With it, `compose` answers first, and a class it returns `undefined` for composes from its rule, as without it; a class `compose` gives brings no theme values. `name` never holds a variant: for `@compose md:badge-hot`, `frisket` asks for `badge-hot` and wraps it as your `variants` say.
 
 ### `describe(name)` and `suggest(prefix)` (optional)
 
-`describe(name)` says what a class of yours does in a few words, such as `margin-top: 1rem`, which `frisket why .mt-4` prints under the line naming your preset. `suggest(prefix)` lists classes you write that start with `prefix`. After `@compose mt-44`, which no preset composes, `frisket` asks each preset for `mt-` and adds the closest, such as `no source composes "mt-44"; did you mean "mt-4"?`. When your `suggest` returns the class itself because you write it but `compose` refuses it, the message names your preset instead. Your static classes and `classes` are suggested without it.
+`describe(name)` says what a class of yours does in a few words, such as `margin-top: 1rem`, which `frisket why .mt-4` prints under the line naming your preset. `suggest(prefix)` lists classes you write that start with `prefix`. After `@compose mt-44`, which no preset composes, `frisket` asks each preset for `mt-` and adds the closest, such as `no preset or stylesheet composes "mt-44"; did you mean "mt-4"?`. When your `suggest` returns the class itself because you write it but `compose` refuses it, the message names your preset instead. Your static classes and `classes` are suggested without it.
 
 ## A source from frisket 0.7
 
@@ -251,7 +255,7 @@ As a peer, `frisket` is the copy the project installed, so your preset and the b
 
 ## The helpers
 
-`frisket/source` exports what a preset needs besides its rules: for its build scripts, its tests, and CSS it writes on its own. Each is listed in the [API reference](reference/source.md) with its full signature.
+`frisket/preset` exports what a preset needs besides its rules: for its build scripts, its tests, and CSS it writes on its own. Each is listed in the [API reference](reference/preset.md) with its full signature.
 
 - **`parse(css)`** reads CSS into a tree of `Node` objects, and **`serialize(nodes)`** writes it back byte for byte. **`format(nodes)`** writes one declaration per line and indents blocks, as [`frisket build --no-minify`](command.md#what-it-writes) does. Each node is a `comment`, `statement`, `declaration`, `rule`, `group` (`@media`, `@supports`, `@layer`, `@container`, `@scope`, `@starting-style`), or `at-rule` kept whole, such as `@keyframes`.
 - **`purge(nodes, used)`** returns the tree without the rules that cannot match `used`, by the rules [Configuration](configuration.md#a-stylesheet-of-your-own-cssfile) lists for `css(file)`. `used` is a `ClassSet`: a `Set`, or any object with a `has(name)` method.

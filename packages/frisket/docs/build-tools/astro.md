@@ -68,10 +68,10 @@ npm install -D htmlparser2 css-select
 
 ```sh
 npm run build
-npx frisket check -c "src/**/*" --pages "dist/**/*.html"
+npx frisket check --content "src/**/*" --pages "dist/**/*.html"
 ```
 
-The command reads the config above. Give it the files Vite reads for names, adding another `-c` for files outside `src/`. [The check](../command.md#checking-the-built-pages) fails if a removed selector matches a page. It can check only the routes Astro writes to disk.
+The command reads the config above. Give it the files Vite reads for names, adding another `--content` for files outside `src/`. [The check](../command.md#checking-the-built-pages) fails if a removed selector matches a page. It can check only the routes Astro writes to disk.
 
 ## Next
 

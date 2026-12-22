@@ -1,4 +1,4 @@
-import { type Inside, namesIn } from "../tree.ts";
+import { type Inside, namesIn } from "../trim.ts";
 import type { Paths } from "./paths.ts";
 import { type Source, stylesheetOf } from "./stylesheet.ts";
 

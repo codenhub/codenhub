@@ -2,7 +2,7 @@
    module's own rules keep. [Design](../docs/internal/design.md#css-modules)
    settles both. */
 
-import { canMatch, isBlock, type Node, serialize, splitTop } from "./tree.ts";
+import { canMatch, isBlock, type Node, serialize, splitTop } from "./trim.ts";
 
 /** What an importer reads from a module: the names it reads, or `"all"` when it uses the object in a way not followed. */
 export type ModuleReads = ReadonlySet<string> | "all";

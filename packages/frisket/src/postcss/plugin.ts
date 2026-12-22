@@ -16,24 +16,24 @@ import type {
   Stringifier,
 } from "postcss";
 
-import { expandMapped, hasCompose } from "../compose.ts";
 import { loadConfig } from "../config.ts";
 import { splitContent } from "../content.ts";
+import { expandMapped, hasCompose } from "../core/compose.ts";
 import { blocksOf } from "../core/conditions.ts";
-import { Engine } from "../core/engine.ts";
+import { Engine, withFirstStylesheet } from "../core/engine.ts";
 import { COMPILED_NAME } from "../core/files.ts";
 import { layerOrder, type Scope, TOP, within } from "../core/layers.ts";
 import { slashed } from "../core/paths.ts";
+import { variantTable } from "../core/variants.ts";
 import { NODE_HOST } from "../host.ts";
 import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
 import { globBase, ProjectScan, projectStylesheets, type Walked } from "../plugins/scan.ts";
 import { fileOf, NODE_PATHS } from "../rebase.ts";
-import { type DroppedSelector, type Report, writeReport } from "../report.ts";
+import { type DroppedSelector, type KeptSelector, type Report, writeReport } from "../report.ts";
 import { assertReadable, type Config, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
-import type { Mapping } from "../tree.ts";
+import type { Mapping } from "../trim.ts";
 import { type Dropped, mentionsIn } from "../unreferenced.ts";
-import { variantTable } from "../variants.ts";
 import { resolveImport, withoutPrefix } from "./resolve.ts";
 
 const LABEL = "frisket/postcss";
@@ -207,6 +207,7 @@ export const frisket = (config?: Config): Plugin => {
       entries: ReadonlySet<Replaced>;
       sheets: readonly string[];
       selectors: ReadonlyMap<Source, readonly DroppedSelector[]>;
+      kept: ReadonlyMap<Source, readonly KeptSelector[]>;
       dropped: readonly Dropped[];
     }
   >();
@@ -278,8 +279,18 @@ export const frisket = (config?: Config): Plugin => {
     }
     if (kept.size > 0) {
       await oneAtATime(async () => {
-        const { sources, report, engine } = setup;
+        const { sources, report, engine, joined } = setup;
         const wasLoaded = loaded.has(root);
+        /* The presets without a delivery go with the first stylesheet, as in `Once`, when the
+           inliner wrote it in: a copy `Once` wrote is removed above, so it is never kept twice. */
+        const isJoining = joined.first !== undefined && [...kept.keys()].some(({ source }) => source === joined.first);
+        const trimmedHere = new Set([...kept.keys()].map(({ source }) => source));
+
+        if (isJoining) {
+          for (const source of joined.with) {
+            trimmedHere.add(source);
+          }
+        }
 
         await loadOrFail(() => engine.load(warnTo(result)));
         loaded.add(root);
@@ -310,17 +321,24 @@ export const frisket = (config?: Config): Plugin => {
         const cwd = process.cwd();
 
         engine.use(scan.usage());
-        // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
-        for (const notice of engine.notices(cwd, new Set([...kept.keys()].map(({ source }) => source)))) {
-          warnOnce(result, notice);
-        }
 
         // Judged with what `Once` wrote and what each listed stylesheet neither writes mentions.
-        const writers = new Set([self, ...[...(before?.entries ?? []), ...kept.keys()].map(({ source }) => source)]);
-        const { outputs, selectors, unreferenced } = await engine.emit(
-          [...kept.keys()].map((entry) => ({ source: entry.source, entry: entry.specifier, isMapped: true })),
+        const writers = new Set([self, ...[...(before?.entries ?? [])].map(({ source }) => source), ...trimmedHere]);
+        const {
+          outputs,
+          selectors,
+          unreferenced,
+          kept: keptHere,
+        } = await engine.emit(
+          [...kept.keys()].map((entry) => ({
+            source: entry.source,
+            entry: entry.specifier,
+            isMapped: true,
+            ...(isJoining && entry.source === joined.first ? { with: joined.with } : {}),
+          })),
           {
             isNoting: report !== undefined,
+            ...(report !== undefined && { explaining: { cwd } }),
             read: () => {
               const names = mentionsOf(sources.filter((source) => !writers.has(source)));
 
@@ -333,10 +351,18 @@ export const frisket = (config?: Config): Plugin => {
           },
         );
 
+        // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
+        for (const notice of engine.notices(cwd, trimmedHere)) {
+          warnOnce(result, notice);
+        }
         if (report !== undefined) {
           await writeReportOrFail(
             path.resolve(cwd, report),
-            engine.report([before?.selectors ?? new Map(), selectors], [...(before?.dropped ?? []), ...unreferenced]),
+            engine.report(
+              [before?.selectors ?? new Map(), selectors],
+              [...(before?.dropped ?? []), ...unreferenced],
+              [before?.kept ?? new Map(), keptHere],
+            ),
           );
         }
         for (const [index, [entry, each]] of [...kept].entries()) {
@@ -396,7 +422,7 @@ export const frisket = (config?: Config): Plugin => {
       handedOver.set(root, root.toString());
 
       const setup = await ready();
-      const { sources, report, replaced, own } = setup;
+      const { sources, report, replaced, own, joined } = setup;
 
       if (setup.isUnsourced && sources.length === 0) {
         warnOnce(
@@ -452,34 +478,50 @@ export const frisket = (config?: Config): Plugin => {
         /* Judged together, so a custom property one source declares and another reads stays,
            with what each listed stylesheet this run does not write mentions. */
         const writtenHere = new Set([self, ...matched.map(({ match }) => match.source)]);
+        // The presets without a delivery go with the first stylesheet, once, where this run writes it.
+        const isJoining = joined.first !== undefined && writtenHere.has(joined.first);
+        const withFirst = (source: Source | undefined) =>
+          isJoining && source === joined.first ? { with: joined.with } : {};
 
-        // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
-        for (const notice of engine.notices(cwd, new Set([...writtenHere].filter((source) => source !== undefined)))) {
-          warnOnce(result, notice);
+        if (isJoining) {
+          for (const source of joined.with) {
+            writtenHere.add(source);
+          }
         }
+
         const {
           outputs,
           selectors,
           unreferenced,
+          kept,
           report: written,
         } = await engine.emit(
           [
             // Its own relative paths already start from where it is.
-            ...(self === undefined ? [] : [{ source: self, isMapped: true }]),
-            ...matched.map(({ match }) => ({
+            ...(self === undefined ? [] : [{ source: self, isMapped: true, ...withFirst(self) }]),
+            ...matched.map(({ match }, index) => ({
               source: match.source,
               entry: match.specifier,
               isMapped: true,
+              // Once, where its first import is.
+              ...(matched.findIndex((each) => each.match.source === match.source) === index && self !== match.source
+                ? withFirst(match.source)
+                : {}),
               ...(match.file === undefined || from === undefined ? {} : { rebase: { from: match.file, to: from } }),
             })),
             ...appended.map((source) => ({ source })),
           ],
           {
             isNoting: report !== undefined,
+            ...(report !== undefined && { explaining: { cwd } }),
             read: () => mentionsOf(sources.filter((source) => !writtenHere.has(source))),
           },
         );
 
+        // Only for what this run trims: a listed stylesheet it does not write lost no rules here.
+        for (const notice of engine.notices(cwd, new Set([...writtenHere].filter((source) => source !== undefined)))) {
+          warnOnce(result, notice);
+        }
         if (report !== undefined) {
           await writeReportOrFail(path.resolve(cwd, report), written);
         }
@@ -487,6 +529,7 @@ export const frisket = (config?: Config): Plugin => {
           entries: new Set(matched.map(({ match }) => match)),
           sheets: outputs.map(({ css }) => css),
           selectors,
+          kept,
           dropped: unreferenced,
         });
 
@@ -635,6 +678,7 @@ export const frisket = (config?: Config): Plugin => {
             sources: self === undefined ? sources : sources.filter((source) => source !== self),
             rebase: rebaseComposed(from, NODE_PATHS, givers),
             under: (candidate) => shown.has(candidate),
+            stacked: shown,
             asWritten: handedOver.get(root),
           });
         });
@@ -749,6 +793,8 @@ interface Setup {
   engine: Engine;
   replaced: Replaced[];
   own: Source[];
+  // The first listed stylesheet, and the presets without a delivery written with it.
+  joined: ReturnType<typeof withFirstStylesheet>;
   // No sources given, so the project's own stylesheets stand in for them.
   isUnsourced: boolean;
   // The walk that listed them, until a scan reads it.
@@ -764,7 +810,7 @@ function setupOf(config: Config): Setup {
     languages,
     dropUnreferenced: kinds,
     report,
-  } = readOptions(LABEL, config);
+  } = readOptions(LABEL, config, process.cwd());
   const isUnsourced = given.length === 0;
   // Listed once, as the plugin starts: a stylesheet added later ships whole until it starts again.
   const { sources, walked } = isUnsourced
@@ -792,6 +838,7 @@ function setupOf(config: Config): Setup {
         : [],
     ),
     own: sources.filter((source) => "module" in source.delivery),
+    joined: withFirstStylesheet(sources, LABEL),
     isUnsourced,
     walked,
   };

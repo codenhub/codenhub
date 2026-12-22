@@ -2,9 +2,9 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { cssFile as css, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
 import { composedNames, expandCompose } from "./compose.ts";
-import { presetSource } from "./core/preset.ts";
-import { cssFile as css, loadStylesheets, rebaseComposed, type Source, stylesheetOf } from "./source.ts";
+import { presetSource } from "./preset.ts";
 
 // A source that composes `btn` and `primary`, each with a rule in its own layer, as a package's would.
 const RULES: Record<string, string> = {
@@ -114,7 +114,7 @@ describe("expandCompose", () => {
 
   it.each([
     [".x{@compose}", "src/app.css:1: @compose names no class"],
-    [".x{@compose nope}", 'src/app.css:1: no source composes "nope"'],
+    [".x{@compose nope}", 'src/app.css:1: no preset or stylesheet composes "nope"'],
     [
       "a{}\n\n.a .x{@compose btn}",
       'src/app.css:3: @compose is only allowed in a rule whose selector is one class, not ".a .x"',
@@ -148,27 +148,66 @@ describe("expandCompose", () => {
     });
 
     await expect(expand(".x{@compose mt-44}", [preset])).rejects.toThrow(
-      'src/app.css:1: no source composes "mt-44"; did you mean "mt-4"?',
+      'src/app.css:1: no preset or stylesheet composes "mt-44"; did you mean "mt-4"?',
     );
     await expect(expand(".x{@compose flx}", [preset])).rejects.toThrow(
-      'src/app.css:1: no source composes "flx"; did you mean "flex"?',
+      'src/app.css:1: no preset or stylesheet composes "flx"; did you mean "flex"?',
     );
   });
 
-  it("names the preset that writes a class it does not compose, rather than suggesting the class", async () => {
+  it("names the source that writes a class it does not compose, rather than suggesting the class", async () => {
+    const source: Source = {
+      name: "kit",
+      delivery: { replaces: ["kit"] },
+      isClass: (word) => word === "mt-4",
+      css: () => "",
+      compose: () => undefined,
+      suggest: (prefix) => (prefix === "mt-" ? ["mt-4"] : []),
+    };
+
+    await expect(expand(".x{@compose mt-4}", [source])).rejects.toThrow(
+      'src/app.css:1: no preset or stylesheet composes "mt-4"; kit writes it for a page but does not compose it',
+    );
+    await expect(expand(String.raw`.x{@compose mt\-4}`, [source])).rejects.toThrow(
+      String.raw`src/app.css:1: no preset or stylesheet composes "mt\-4"; kit writes it for a page but does not compose it`,
+    );
+  });
+
+  it("composes a class from a preset's rules when its compose does not give it", async () => {
     const preset = presetSource({
       name: "kit",
       delivery: { replaces: ["kit"] },
-      rules: [{ root: "mt", write: (value) => (value?.text === "4" ? "margin-top:1rem" : undefined) }],
-      compose: () => undefined,
-      suggest: (prefix) => (prefix === "mt-" ? ["mt-4"] : []),
+      layers: ["theme", "utilities"],
+      theme: { "--kit-brand": "#0af" },
+      rules: [
+        { name: "flex", css: "display:flex", layer: "utilities" },
+        { name: "brand", css: "color:var(--kit-brand)", layer: "utilities" },
+      ],
+      compose: (name) => (name === "card" ? "&{padding:0}" : undefined),
     });
 
-    await expect(expand(".x{@compose mt-4}", [preset])).rejects.toThrow(
-      'src/app.css:1: no source composes "mt-4"; kit writes it for a page but does not compose it',
+    await expect(expand(".x{@compose card flex brand}", [preset])).resolves.toBe(
+      "@layer theme{:root{--kit-brand:#0af}}.x{padding:0}@layer utilities{.x{display:flex}}@layer utilities{.x{color:var(--kit-brand)}}",
     );
-    await expect(expand(String.raw`.x{@compose mt\-4}`, [preset])).rejects.toThrow(
-      String.raw`src/app.css:1: no source composes "mt\-4"; kit writes it for a page but does not compose it`,
+  });
+
+  it("fails naming the preset that writes a class from its own CSS, which it cannot compose", async () => {
+    const art = presetSource({
+      name: "art",
+      delivery: { module: "virtual:art.css", after: "art" },
+      variants: { md: "@media (width>=48rem){$s{$b}}" },
+      rules: [{ root: "ic", write: (value) => (value?.text === "star" ? "" : undefined) }],
+      css: () => "",
+    });
+
+    await expect(expand(".x{@compose ic-star}", [art])).rejects.toThrow(
+      'src/app.css:1: art writes "ic-star" from its own stylesheet and cannot compose it',
+    );
+    await expect(expand(".x{@compose md:ic-star}", [art])).rejects.toThrow(
+      'src/app.css:1: art writes "ic-star" from its own stylesheet and cannot compose it',
+    );
+    await expect(expand(".x{@compose ic-moon}", [art])).rejects.toThrow(
+      'src/app.css:1: no preset or stylesheet composes "ic-moon"',
     );
   });
 
@@ -554,6 +593,66 @@ describe("a variant inside @compose", () => {
     );
   });
 
+  it("writes a class under stacked variants, the first outermost, each around what the one before it wrote", async () => {
+    await expect(expandWith(".x{@compose md:hover:primary}")).resolves.toBe(
+      "@layer utilities{@layer families{@media (width >= 48rem){@media (hover:hover){.x:hover{--intent:blue}}}}}",
+    );
+    await expect(expandWith(".x{@compose hover:md:primary}")).resolves.toBe(
+      "@layer utilities{@layer families{@media (hover:hover){@media (width >= 48rem){.x:hover{--intent:blue}}}}}",
+    );
+  });
+
+  it("writes a stacked variant of a preset's class as the preset writes it for a page", async () => {
+    const preset = presetSource({
+      name: "kit",
+      delivery: { replaces: ["kit"] },
+      variants: { md: "@media (width>=48rem){$s{$b}}", hover: "$s:hover{$b}" },
+      rules: [{ name: "flex", css: "display:flex" }],
+    });
+
+    await expect(expandWith(".x{@compose md:hover:flex}", [preset])).resolves.toBe(
+      "@media (width>=48rem){.x:hover{display:flex}}",
+    );
+    expect(await preset.css(new Set(["md:hover:flex"]))).toBe(
+      String.raw`@media (width>=48rem){.md\:hover\:flex:hover{display:flex}}`,
+    );
+  });
+
+  it("writes the theme values a composed class reads once, after the stylesheet's leading statements", async () => {
+    const preset = presetSource({
+      name: "kit",
+      delivery: { replaces: ["kit"] },
+      layers: ["theme", "utilities"],
+      variants: { md: "@media (width>=48rem){$s{$b}}" },
+      theme: { "--kit-brand": "#0af", "--kit-ink": "#111", "--kit-gap": "1rem" },
+      rules: [
+        { name: "brand", css: "color:var(--kit-brand)", layer: "utilities" },
+        { name: "ink", css: "color:var(--kit-ink)", layer: "utilities" },
+        { name: "flex", css: "display:flex", layer: "utilities" },
+      ],
+    });
+
+    await expect(
+      expandWith('@charset "utf-8";\n@import "a.css";\n.x{@compose md:brand flex}\n.y{@compose brand ink}', [preset]),
+    ).resolves.toBe(
+      '@charset "utf-8";\n@import "a.css";@layer theme{:root{--kit-brand:#0af;--kit-ink:#111}}\n' +
+        "@layer utilities{@media (width>=48rem){.x{color:var(--kit-brand)}}}@layer utilities{.x{display:flex}}\n" +
+        "@layer utilities{.y{color:var(--kit-brand)}}@layer utilities{.y{color:var(--kit-ink)}}",
+    );
+    await expect(expandWith(".x{@compose flex}", [preset])).resolves.toBe("@layer utilities{.x{display:flex}}");
+  });
+
+  it("fails on a class under more variants than a class takes", async () => {
+    const variants = Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`v${index}`, "$s{$b}"]));
+
+    await expect(
+      expandWith(".x{@compose v0:v1:v2:v3:v4:v5:v6:v7:primary}", [withVariants(variants)]),
+    ).resolves.toContain(".x{--intent:blue}");
+    await expect(
+      expandWith(".x{@compose v0:v1:v2:v3:v4:v5:v6:v7:v8:primary}", [withVariants(variants)]),
+    ).rejects.toThrow('src/app.css:1: "v0:v1:v2:v3:v4:v5:v6:v7:v8:primary" stacks more than 8 variants');
+  });
+
   it("reads an escaped colon as part of the class, not the end of a variant", async () => {
     const tailwind = css("vendor/tailwind.css", { text: String.raw`@media (width >= 48rem){.md\:p-4{padding:1rem}}` });
 
@@ -570,16 +669,17 @@ describe("a variant inside @compose", () => {
   });
 
   it.each([
-    ["a{}\n.x{@compose sm:primary}", 'src/app.css:2: no source gives the variant "sm" in "sm:primary"'],
-    [".x{@compose md:hover:primary}", 'src/app.css:1: @compose takes one variant per class, not "md:hover:primary"'],
-    [".x{@compose md:nope}", 'src/app.css:1: no source composes "nope"'],
+    ["a{}\n.x{@compose sm:primary}", 'src/app.css:2: no preset gives the variant "sm" in "sm:primary"'],
+    [".x{@compose hover:hover:primary}", 'src/app.css:1: "hover:hover:primary" names the variant "hover" twice'],
+    [".x{@compose md:sm:primary}", 'src/app.css:1: no preset gives the variant "sm" in "md:sm:primary"'],
+    [".x{@compose md:nope}", 'src/app.css:1: no preset or stylesheet composes "nope"'],
   ])("fails on %j", async (css, message) => {
     await expect(expandWith(css)).rejects.toThrow(message);
   });
 
   it("fails on a variant no source gives when no source gives any", async () => {
     await expect(expandWith(".x{@compose md:primary}", [kit()])).rejects.toThrow(
-      'src/app.css:1: no source gives the variant "md" in "md:primary"',
+      'src/app.css:1: no preset gives the variant "md" in "md:primary"',
     );
   });
 
@@ -698,7 +798,7 @@ describe("the stylesheet's own classes", () => {
 
   it("reads them from the stylesheet as written, not from the text it expands", async () => {
     await expect(own(".card{color:blue}\n.x{@compose card}", ".x{@compose card}")).rejects.toThrow(
-      'src/app.css:2: no source composes "card"',
+      'src/app.css:2: no preset or stylesheet composes "card"',
     );
   });
 

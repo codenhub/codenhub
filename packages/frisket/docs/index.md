@@ -11,13 +11,15 @@ A stylesheet ships every rule it has, because it cannot know which ones your pag
 
 ## What it breaks: nothing, so far
 
-Nine small projects, each written the way one stack writes classes, give the HTML their pages render in each state they reach: a menu while it opens, a modal open, a table as the browser builds it. A rule is lost when a page needs it and the trimmed stylesheet no longer holds it. Both tools run with the setup their documentation gives:
+Eleven small projects, each written the way one stack writes classes, give the HTML their pages render in each state they reach: a menu while it opens, a modal open, a table as the browser builds it. A rule is lost when a page needs it and the trimmed stylesheet no longer holds it. Both tools run with the setup their documentation gives:
 
 | Stack                                                 | `frisket` loses | PurgeCSS loses |
 | ----------------------------------------------------- | --------------- | -------------- |
 | Vue's `<Transition>`                                  | 0 of 25         | 13 of 25       |
 | React Transition Group's `<CSSTransition classNames>` | 0 of 5          | 4 of 5         |
 | A table written without `<tbody>`                     | 0 of 4          | 3 of 4         |
+| Next.js's `<Link>`, lucide-react, and a Radix trigger | 0 of 8          | 6 of 8         |
+| Vue Router's `<RouterLink>`                           | 0 of 4          | 2 of 4         |
 | Headless UI, Alpine, Livewire, and `clsx`             | 0 of 37         | 0 of 37        |
 | Bootstrap 5.3.9 and its script                        | 0 of 137        | 0 of 137       |
 | Bulma 1.0.4 and its script                            | 0 of 76         | 0 of 76        |
@@ -41,9 +43,9 @@ And it explains itself. `frisket why .nav` names the file that showed a class an
 
 > [!WARNING]
 >
-> `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/source`, which presets build on, stays experimental after 1.0 too.
+> `frisket` is experimental: it is below 1.0, and the only projects that ship with it are the sites of this repository. A minor release may still change its options and their defaults, the messages it prints, and the CSS it writes, and `frisket/preset`, which presets build on, stays experimental after 1.0 too.
 
-To try it before installing anything, [the playground](https://demo.codenhub.dev/frisket/) trims a stylesheet against markup you paste, in your browser, and lists each rule it dropped and why.
+To try it before installing anything, [the playground](https://demo.codenhub.dev/frisket/) trims a stylesheet against markup you paste, in your browser, and tells why it dropped or kept each rule.
 
 ## Installation
 
@@ -51,7 +53,7 @@ To try it before installing anything, [the playground](https://demo.codenhub.dev
 pnpm add -D frisket lightningcss
 ```
 
-`lightningcss` is optional: [the command](command.md#what-it-writes) minifies the stylesheet it writes with it, and a project that builds only through the Vite or PostCSS plugin, which leave minifying to the bundler, can leave it out. `frisket` is a build tool, so it belongs in `devDependencies`. Install it in the project that builds, beside the packages whose presets the configuration lists: a package's preset may import helpers from `frisket/source`, so both have to resolve from your project.
+`lightningcss` is optional: [the command](command.md#what-it-writes) minifies the stylesheet it writes with it, and a project that builds only through the Vite or PostCSS plugin, which leave minifying to the bundler, can leave it out. `frisket` is a build tool, so it belongs in `devDependencies`. Install it in the project that builds, beside the packages whose presets the configuration lists: a package's preset may import helpers from `frisket/preset`, so both have to resolve from your project.
 
 ## Quick start
 
@@ -112,4 +114,4 @@ Read these in order the first time, and skip around after that, as everyone does
 
 [Build tools](build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and Eleventy, with the setup that tool reads, tried with the version it names. [CSS frameworks](frameworks/index.md) lists the names Bootstrap's and Bulma's scripts add, for `keep`.
 
-When you need the exact signature of an export, the [API reference](reference/index.md) lists every export of `frisket`, `frisket/source`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.
+When you need the exact signature of an export, the [API reference](reference/index.md) lists every export of `frisket`, `frisket/preset`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.

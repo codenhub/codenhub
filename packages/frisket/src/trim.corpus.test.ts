@@ -7,7 +7,7 @@ import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
 
 import * as syntax from "./syntax/index.ts";
-import { type Node, parse, serialize } from "./tree.ts";
+import { type Node, parse, serialize } from "./trim.ts";
 
 /* The parser is hand-written, so it is checked against PostCSS on stylesheets
    projects ship: both must find the same rules and at-rules, nested ones

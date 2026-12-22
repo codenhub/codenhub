@@ -1,6 +1,6 @@
 ---
 title: "/vite"
-description: "The Vite plugin: writes the CSS of a project's sources for the classes its files use, live in dev and once in a build."
+description: "The Vite plugin: writes the CSS of a project's stylesheets and presets for the classes its files use, live in dev and once in a build."
 order: 3
 ---
 
@@ -22,12 +22,12 @@ In `vite dev`, it also watches each page for an element that matches a selector 
 
 **Parameters**
 
-- `config` — The presets and stylesheets to write and, optionally, `content`: what a `frisket.config.js` exports. Without it, the plugin reads the config file the command reads from the working directory, at once, as `require` loads it.
+- `config` — The presets and stylesheets to write and, optionally, `content`: what a `frisket.config.js` exports. Its relative paths, a `css(file)` path's included, are read from Vite's root. Without it, the plugin reads the config file in Vite's root when Vite resolves its configuration, and that file's paths from its own folder.
 - `options` — What the plugin does in `vite dev` beyond the trim.
 
 **Returns** — The plugins to add to Vite's `plugins`, as one entry.
 
-**Throws** — Error when Node.js is older than 24, or when `config` holds a key no configuration has or a `content` that is not an array of non-empty strings, or when `options` is not an object or its `guard` is not a boolean. Vite's start or build fails instead for a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a stylesheet it cannot write; a stylesheet fails to load for a `@compose` it cannot expand. Without `config`, it also throws when the working directory has no config file, when the file exports a list of configs, which only the command builds, or when the file awaits at its top level.
+**Throws** — Error when Node.js is older than 24, or when `config` holds a key no configuration has or a `content` that is not an array of non-empty strings, or when `options` is not an object or its `guard` is not a boolean. Vite's start or build fails instead for a `content` entry that matches no file, a file the plugin cannot read, a source that fails, or a stylesheet it cannot write; a stylesheet fails to load for a `@compose` it cannot expand. Without `config`, Vite's start or build also fails when Vite's root has no config file, or when the file exports a list of configs, which only the command builds.
 
 Also exported as `default`.
 

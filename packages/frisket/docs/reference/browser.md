@@ -137,6 +137,7 @@ How much of each stylesheet the trim kept, in the configuration's order. A prese
 export interface Candidate {
     readonly name: string;
     readonly variant?: string;
+    readonly variants?: readonly string[];
     readonly negative: boolean;
     readonly root: string;
     readonly value?: Value;
@@ -190,18 +191,27 @@ readonly value?: Value;
 readonly variant?: string;
 ```
 
-The variant before its first `:`, as `md`.
+Its first variant, the outermost, as `md` in `md:hover:mt-4`.
+
+#### Candidate › variants
+
+```ts
+readonly variants?: readonly string[];
+```
+
+Its variants, outermost first, as `md` and `hover` in `md:hover:mt-4`.
 
 ### Config
 
 ```ts
-export interface Config extends Omit<RootConfig, "stylesheets" | "content" | "scan" | "bundle"> {
+export interface Config extends Omit<RootConfig, "stylesheets" | "content" | "scan" | "bundle" | "sourceMap"> {
     readonly stylesheets?: readonly Stylesheet[];
     readonly bundle?: false;
+    readonly sourceMap?: false;
 }
 ```
 
-What `build()` takes: the root's configuration, without what reads a file, since the browser reads none. It has no `content` or `scan`, takes each stylesheet whole, and does not bundle.
+What `build()` takes: the root's configuration, without what reads a file, since the browser reads none. It has no `content` or `scan`, takes each stylesheet whole, and neither bundles nor writes a source map.
 
 #### Config › bundle
 
@@ -238,6 +248,14 @@ Inherited from [`Config`](index.md#config--presets).
 #### Config › report
 
 Inherited from [`Config`](index.md#config--report).
+
+#### Config › sourceMap
+
+```ts
+readonly sourceMap?: false;
+```
+
+`false`, as when it is left out: a source map maps the output to files, which the browser does not read.
 
 #### Config › stylesheets
 
@@ -384,12 +402,76 @@ readonly root: string;
 write(value: Value | undefined, candidate: Candidate): string | undefined;
 ```
 
+### KeptName
+
+```ts
+export interface KeptName {
+    readonly name: string;
+    readonly reason: string;
+}
+```
+
+A name a kept selector needed, as a selector writes it, and why it is there, as `from index.html`.
+
+#### KeptName › name
+
+```ts
+readonly name: string;
+```
+
+#### KeptName › reason
+
+```ts
+readonly reason: string;
+```
+
+### KeptSelector
+
+```ts
+export interface KeptSelector {
+    readonly source: string;
+    readonly selector: string;
+    readonly keptBy: string | null;
+    readonly names: readonly KeptName[];
+}
+```
+
+A selector a build kept, as the report lists it: its source, the selector as written, and what kept it.
+
+#### KeptSelector › keptBy
+
+```ts
+readonly keptBy: string | null;
+```
+
+The `frisket keep` comment that kept it, with its file and line; the names are then not listed.
+
+#### KeptSelector › names
+
+```ts
+readonly names: readonly KeptName[];
+```
+
+Each name it needed and why it is there; none when it needs no name, as `*` or `:root`.
+
+#### KeptSelector › selector
+
+```ts
+readonly selector: string;
+```
+
+#### KeptSelector › source
+
+```ts
+readonly source: string;
+```
+
 ### Preset
 
 ```ts
 export interface Preset {
     readonly name: string;
-    readonly delivery: Delivery;
+    readonly delivery?: Delivery;
     readonly layers?: readonly string[];
     readonly variants?: Readonly<Record<string, string>>;
     readonly rules?: readonly Rule[];
@@ -418,10 +500,10 @@ The classes of its stylesheets a page must name to keep, as `md:card`; any other
 #### Preset › delivery
 
 ```ts
-readonly delivery: Delivery;
+readonly delivery?: Delivery;
 ```
 
-Where its CSS is delivered.
+Where its CSS is delivered. Left out, or as `{ replaces: [] }`, its CSS is written with the first stylesheet `stylesheets` lists, as a project's own preset in its configuration is.
 
 #### Preset › layers
 
@@ -467,7 +549,7 @@ Each variant's CSS by name, with `$s` for the selector and `$b` for the body, as
 compose?(name: string): string | undefined | Promise<string | undefined>;
 ```
 
-The rules of `name` for `@compose`, with `&` for the class, or `undefined` for a class it does not offer. Without it, each class its rules write composes from its rule, except a class whose rule reads a `theme` value, which is written only for a class a page names.
+The rules of `name` for `@compose`, with `&` for the class, or `undefined` for a class it does not offer. A class it does not give, or each class without it, composes from the rule that writes it, and the stylesheet that composes it gets the `theme` values the rule reads; with `css`, no class composes.
 
 #### Preset › css
 
@@ -499,7 +581,7 @@ Whether `text`, a project file's, is a copy of a file it ships, which names ever
 sort?(candidate: Candidate, rank: number): number;
 ```
 
-The sort key of `candidate`, from its rule's `rank`, lowest first. Defaults to the rank for a class without a variant; a class with one sorts after every class without, by its variant's place in `variants`, then by rank.
+The sort key of `candidate`, from its rule's `rank`, lowest first. Defaults to the rank for a class without a variant; a class with one sorts after every class without, by its variant's place in `variants`, then by rank; a class under stacked variants after every class under its last variant in `variants` alone, and before the next.
 
 #### Preset › stylesheets
 
@@ -587,6 +669,7 @@ export interface Report {
     readonly summary: string;
     readonly selectors: readonly DroppedSelector[];
     readonly unreferenced: readonly Dropped[];
+    readonly kept: readonly KeptSelector[];
 }
 ```
 
@@ -599,6 +682,14 @@ readonly frisket: "report";
 ```
 
 Marks the file as a report, which no route reads back for the names it lists.
+
+#### Report › kept
+
+```ts
+readonly kept: readonly KeptSelector[];
+```
+
+Each selector the build kept, by source, and what kept it.
 
 #### Report › selectors
 

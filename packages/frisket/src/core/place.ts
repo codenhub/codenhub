@@ -13,11 +13,12 @@
    every other `@import` the output keeps that names a file is written in its
    place the same way, the file whole. */
 
-import { isBlock, MAX_DEPTH, type Node, parseFile, serialize } from "../tree.ts";
+import { isBlock, MAX_DEPTH, type Node, parseFile, serialize } from "../trim.ts";
 import { blocksOf } from "./conditions.ts";
 import type { Host } from "./engine.ts";
 import { layerOrder, type Scope, TOP, within } from "./layers.ts";
 import type { Paths } from "./paths.ts";
+import type { Span } from "./sourcemap.ts";
 import { type Source, stylesheetOf } from "./stylesheet.ts";
 
 /* An `@import` statement, trimmed and without its `;`: what it names, by a
@@ -188,6 +189,20 @@ export function place(
   host: Host,
   bundled: readonly Bundled[] = [],
 ): string {
+  return placed(sources, written, trimmed, host, bundled).css;
+}
+
+/**
+ * {@link place}, with the spans of the CSS each copied from one stylesheet's written CSS, the
+ * sources first, then the files `bundled`, for a source map.
+ */
+export function placed(
+  sources: readonly Source[],
+  written: readonly string[],
+  trimmed: readonly string[],
+  host: Host,
+  bundled: readonly Bundled[] = [],
+): { css: string; spans: Span[] } {
   const graph = graphOf(sources, host);
 
   for (const { file } of bundled) {
@@ -200,6 +215,12 @@ export function place(
   const imports = [...trimmed, ...bundled.map((unit) => unit.css)].map((css, index) => importsIn(css, names[index]!));
   const { roots, writtenAt } = lastImports(names.length, imports, (index, request) => graph.targetOf(index, request));
   const out: string[] = [];
+  // Beside each piece of `out`, the stylesheet and the offset in its written CSS it was copied from.
+  const copiedFrom: (readonly [unit: number, from: number] | undefined)[] = [];
+  const put = (text: string, from?: readonly [number, number]): void => {
+    out.push(text);
+    copiedFrom.push(from);
+  };
   const placed = new Set<string>();
   const isPreset = (at: number) => at < sources.length && stylesheetOf(sources[at]!) === undefined;
   // The first source to write a rule, and the first that is no preset.
@@ -215,7 +236,7 @@ export function place(
      import moved there: declared before that point, or named by a statement written there. */
   const layers = new Set<string>();
   const named = new Set<string>();
-  const hoist = (text: string, conditions: string): void => {
+  const hoist = (text: string, conditions: string, from: readonly [number, number]): void => {
     const at = hoistAt ?? out.length;
     const layer = blocksOf(conditions).find((block) => block.name === "layer");
     const before = layer === undefined ? [] : [...layers].filter((each) => !named.has(each));
@@ -228,6 +249,7 @@ export function place(
       named.add(layer.params);
     }
     out.splice(at, 0, ...statement, text);
+    copiedFrom.splice(at, 0, ...statement.map(() => undefined), from);
     hoistAt = at + statement.length + 1;
   };
   // Before the point an import moves to, a layer is already ordered above it.
@@ -352,7 +374,7 @@ export function place(
               opened.push(out.length);
             }
             ordered.order(layersIn([node], scope));
-            out.push(opening);
+            put(opening);
             yield write(
               target,
               blocks.length === 0 ? outer : { name, request, conditions },
@@ -360,7 +382,7 @@ export function place(
               depth + blocks.length,
               within(scope, blocks),
             );
-            out.push("}".repeat(blocks.length));
+            put("}".repeat(blocks.length));
             if (blocks.length > 0) {
               opened.pop();
             }
@@ -376,7 +398,7 @@ export function place(
             for (const each of parseFile(name, statements)) {
               account(each, index);
             }
-            out.push(statements);
+            put(statements);
           }
           continue;
         }
@@ -400,7 +422,7 @@ export function place(
              a browser reads it, it comes before the preset's rules rather than after them. */
           if (ownRuleFrom === undefined && !isPreset(index)) {
             ordered.order(layersIn([node], TOP));
-            hoist(text, conditions);
+            hoist(text, conditions, [index, node.start]);
             continue;
           }
 
@@ -421,7 +443,7 @@ export function place(
         account(node, index);
       }
       ordered.order(layersIn([node], scope));
-      out.push(text);
+      put(text, [index, node.start]);
     }
     inside.set(index, inside.get(index)! - 1);
   };
@@ -432,7 +454,17 @@ export function place(
     }
   }
 
-  return out.join("");
+  const spans: Span[] = [];
+  let at = 0;
+
+  for (const [position, text] of out.entries()) {
+    const from = copiedFrom[position];
+
+    spans.push(from === undefined ? { at, unit: -1, from: 0 } : { at, unit: from[0], from: from[1] });
+    at += text.length;
+  }
+
+  return { css: out.join(""), spans };
 }
 
 // How many blocks deep `node` nests, itself counted: none for a leaf.

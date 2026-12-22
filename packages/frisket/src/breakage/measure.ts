@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { transform } from "lightningcss";
 
 import { forMatching, loadPeers } from "../check.ts";
-import { eachSelector, parse, type Node } from "../tree.ts";
+import { eachSelector, parse, type Node } from "../trim.ts";
 
 export const CASES = fileURLToPath(new URL("../../fixtures/breakage/", import.meta.url));
 

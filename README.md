@@ -18,7 +18,7 @@ Shared packages, apps, and project standards for and by [coden.agency](https://c
 - `packages/components`: Lightweight, native Web Components wrapper for fast-loading SPA UIs.
 - `packages/crypto`: Argon2id password hashing that gives the same bytes on Node.js, Bun, Deno, Cloudflare Workers and browsers.
 - `packages/error`: Typed error normalization, result helpers, and opt-in registry presets for TypeScript apps.
-- `packages/frisket`: A CSS trimmer that does not break your pages: drops the rules no file uses from any stylesheet, judging escaped, nested, and never-matching selectors, as a command or a Vite or PostCSS plugin.
+- `packages/frisket`: A CSS trimmer that does not break your pages: drops the rules no file uses, as a command or a Vite or PostCSS plugin.
 - `packages/hadar`: Typed router built on the Navigation API, with React bindings: nested layouts, typed params and search, and navigation blocking.
 - `packages/i18n`: Runtime-neutral translations with optional browser and locale-path integrations.
 - `packages/icons`: Zero-runtime CSS icons from Lucide, Phosphor, Material Symbols, and Simple Icons, for Tailwind v4, Vite, PostCSS, or plain CSS.

@@ -1,18 +1,17 @@
 import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { checkConfig } from "./claims.ts";
 import { slashed } from "./core/paths.ts";
+import { checkConfig } from "./core/validate.ts";
 import { realPathOf } from "./host.ts";
-import { type CheckedConfig, type Config, listedStylesheets } from "./source.ts";
+import { type CheckedConfig, type Config, listedStylesheets, type Source } from "./source.ts";
 
 /* A TypeScript config loads through Node.js's type stripping, on by default from Node.js 23.6. */
 export const CONFIG_FILES = ["frisket.config.js", "frisket.config.mjs", "frisket.config.ts", "frisket.config.mts"];
 
 /* The config `given` names, as `--config` does, or the first of `CONFIG_FILES`
-   in the working directory; `other` ends the message when there is none. It
+   in `cwd`; `other` ends the message when there is none. It
    exports what the plugins take, and is checked here, so a mistake in it reads
    as one rather than as a call to a missing method. A plugin delivers each
    stylesheet a page imports on its own, so it takes one config: a list, which
@@ -28,41 +27,7 @@ export async function loadConfig(given: string | undefined, cwd: string, other: 
     );
   }
 
-  checkConfig(config, label, SHAPE, listedStylesheets, true);
-
-  return config as Config;
-}
-
-/**
- * `loadConfig` for a plugin that must have its config before it returns, as Vite's: the file is
- * read as `require()` reads it, which a config that awaits at its top level cannot be.
- */
-export function loadConfigSync(cwd: string, other: string): Config {
-  const { file, label } = configFileOf(undefined, cwd, other);
-  let config: unknown;
-
-  try {
-    ({ default: config } = createRequire(import.meta.url)(file) as { default?: unknown });
-  } catch (error) {
-    const reason =
-      (error as { code?: string }).code === "ERR_REQUIRE_ASYNC_MODULE"
-        ? "it awaits at its top level, so pass its config to the plugin instead"
-        : error instanceof Error
-          ? error.message
-          : String(error);
-
-    throw new Error(`cannot load ${label}: ${reason}`, { cause: error });
-  }
-  if (typeof config !== "object" || config === null) {
-    throw new Error(`${label} exports no default object; ${SHAPE}.`);
-  }
-  if (Array.isArray(config)) {
-    throw new Error(
-      `${label} exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, ${other}.`,
-    );
-  }
-
-  checkConfig(config, label, SHAPE, listedStylesheets, true);
+  checkConfig(config, label, SHAPE, listedFrom(file), true, path.dirname(file));
 
   return config as Config;
 }
@@ -80,6 +45,8 @@ export interface LoadedConfigs {
   /** Whether the file exports a list, though it holds one config. */
   readonly isList: boolean;
   readonly file: string;
+  /** The file's folder, which each relative path of its configs starts from. */
+  readonly base: string;
   readonly label: string;
 }
 
@@ -90,12 +57,14 @@ export interface LoadedConfigs {
  */
 export async function loadConfigs(given: string | undefined, cwd: string, other: string): Promise<LoadedConfigs> {
   const { file, label } = configFileOf(given, cwd, other);
+  const base = path.dirname(file);
   const config = await importConfig(file, label, `${SHAPE}, or a list of them`);
 
   if (!Array.isArray(config)) {
     return {
+      base,
       // The command finds a stylesheet to trim in its arguments, and says so when there is none.
-      entries: [{ config: checkConfig(config, label, SHAPE, listedStylesheets, true), label }],
+      entries: [{ config: checkConfig(config, label, SHAPE, listedFrom(file), true, base), label }],
       isList: false,
       file,
       label,
@@ -108,7 +77,10 @@ export async function loadConfigs(given: string | undefined, cwd: string, other:
   const entries = config.map((entry: unknown, index) => {
     const entryLabel = `${label}, config ${index + 1}`;
 
-    return { config: checkConfig(entry, entryLabel, LIST_SHAPE, listedStylesheets), label: entryLabel };
+    return {
+      config: checkConfig(entry, entryLabel, LIST_SHAPE, listedFrom(file), false, base),
+      label: entryLabel,
+    };
   });
   // Each file written, resolved as the system resolves it, with the config and the key that writes it.
   const written = new Map<string, { label: string; key: string; given: string }>();
@@ -129,7 +101,7 @@ export async function loadConfigs(given: string | undefined, cwd: string, other:
         continue;
       }
 
-      const resolved = realPathOf(path.resolve(cwd, name));
+      const resolved = realPathOf(path.resolve(base, name));
       const id = process.platform === "win32" ? resolved.toLowerCase() : resolved;
       const earlier = written.get(id);
 
@@ -148,7 +120,12 @@ export async function loadConfigs(given: string | undefined, cwd: string, other:
     }
   }
 
-  return { entries, isList: true, file, label };
+  return { entries, isList: true, file, base, label };
+}
+
+// Each path in `stylesheets` of the config `file`, read from the file's folder.
+function listedFrom(file: string): (entry: string, label: string) => Source[] {
+  return (entry, label) => listedStylesheets(entry, label, path.dirname(file));
 }
 
 const SHAPE = "export default { stylesheets: [...] }";

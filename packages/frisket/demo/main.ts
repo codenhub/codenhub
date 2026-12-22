@@ -1,11 +1,12 @@
 import { resolveNavLinks } from "@codenhub/site/nav";
 import { packageDocsUrl } from "@codenhub/site/package-links";
 import { nextTheme, resolveInitialTheme, themeToggleAria, THEME_STORAGE_KEY } from "@codenhub/site/theme";
-import type { Report } from "frisket/browser";
+import type { KeptSelector, Report } from "frisket/browser";
 
 import "virtual:icons.css";
 import "./style.css";
 
+import { splitKept } from "./kept.ts";
 import { PRESETS, type Preset } from "./presets.ts";
 import { decodeState, encodeState, fileNameProblem, MAX_FILES, StateError } from "./state.ts";
 import type { PlaygroundFile, PlaygroundState, TrimResult } from "./trim.ts";
@@ -55,6 +56,11 @@ const ui = {
   droppedSummary: required<HTMLParagraphElement>("dropped-summary"),
   droppedWrap: required<HTMLDivElement>("dropped-wrap"),
   droppedRows: required<HTMLTableSectionElement>("dropped-rows"),
+  keptSummary: required<HTMLParagraphElement>("kept-summary"),
+  keptWrap: required<HTMLDivElement>("kept-wrap"),
+  keptRows: required<HTMLTableSectionElement>("kept-rows"),
+  unjudgedWrap: required<HTMLDivElement>("unjudged-wrap"),
+  unjudged: required<HTMLElement>("unjudged"),
   output: required<HTMLElement>("output"),
 };
 
@@ -283,6 +289,18 @@ function unreferencedRow({ kind, name }: Report["unreferenced"][number]): HTMLTa
   return row;
 }
 
+// Each name the selector needed and why frisket says it is there, as `.card` from index.html, or the comment that kept it.
+function keptRow({ selector, keptBy, names }: KeptSelector): HTMLTableRowElement {
+  const row = document.createElement("tr");
+  const reasons: (Node | string)[][] =
+    keptBy === null ? names.map(({ name, reason }) => [code(name), ` ${reason}.`]) : [["Kept by ", code(keptBy), "."]];
+  const why = document.createElement("td");
+
+  why.append(...reasons.flatMap((reason, index) => (index === 0 ? reason : [" ", ...reason])));
+  row.append(cell(code(selector)), why);
+  return row;
+}
+
 function showResult(result: TrimResult): void {
   const { report } = result;
   const dropped = report.selectors.length + report.unreferenced.length;
@@ -299,6 +317,16 @@ function showResult(result: TrimResult): void {
     dropped === 0 ? "Nothing. Every rule matches something in the markup, or is kept." : report.summary;
   ui.droppedWrap.hidden = dropped === 0;
   ui.droppedRows.replaceChildren(...report.selectors.map(selectorRow), ...report.unreferenced.map(unreferencedRow));
+
+  const kept = splitKept(report);
+  ui.keptSummary.textContent =
+    kept.selectors.length === 0
+      ? "No rule needed a name from the markup to stay."
+      : `${kept.selectors.length} ${kept.selectors.length === 1 ? "selector" : "selectors"} stayed for what the markup shows or what keeps it.`;
+  ui.keptWrap.hidden = kept.selectors.length === 0;
+  ui.keptRows.replaceChildren(...kept.selectors.map(keptRow));
+  ui.unjudgedWrap.hidden = kept.unjudged.trim() === "";
+  ui.unjudged.textContent = kept.unjudged;
 
   ui.output.textContent = result.css;
 

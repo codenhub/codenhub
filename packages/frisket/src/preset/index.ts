@@ -8,6 +8,6 @@
  * @packageDocumentation
  */
 export { findClasses } from "../classes.ts";
-export { canMatch, classesOf, classSelector, format, parse, purge, serialize, splitTop } from "../tree.ts";
-export type { ClassSet, Node } from "../tree.ts";
+export { canMatch, classesOf, classSelector, format, parse, purge, serialize, splitTop } from "../trim.ts";
+export type { ClassSet, Node } from "../trim.ts";
 export { writeCandidate } from "../write.ts";
