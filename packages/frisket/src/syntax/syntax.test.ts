@@ -342,7 +342,14 @@ describe("random stylesheets", () => {
       const nodes = parse(css);
 
       expect(serialize(nodes), `seed ${seed}: ${JSON.stringify(css)}`).toBe(css);
-      expect(print(nodes, css).css, `seed ${seed}: ${JSON.stringify(css)}`).toBe(css);
+      const { css: printed, mapping } = print(nodes, css);
+      // Written back unchanged, every offset maps to itself.
+      const unmapped = Array.from({ length: css.length }, (_, offset) => offset).filter(
+        (offset) => mapping.source(offset) !== offset,
+      );
+
+      expect(printed, `seed ${seed}: ${JSON.stringify(css)}`).toBe(css);
+      expect(unmapped, `seed ${seed}: ${JSON.stringify(css)}`).toEqual([]);
     }
   });
 
