@@ -2,7 +2,7 @@
 title: frisket
 description: El preset de iconos para frisket, que escribe solo los iconos que usan tus archivos, desde Vite, PostCSS o un comando.
 order: 3
-source: f5f0f735ef647d25e07d9644b83cf440d00731e6
+source: b195fb948f458161845aabee8bd34f296bd5a8d1
 ---
 
 # frisket

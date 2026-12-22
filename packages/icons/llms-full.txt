@@ -717,13 +717,13 @@ import config from "./frisket.config.mjs";
 export default { plugins: [frisket(config)] };
 ```
 
-Or with the command, which reads only the files you name and writes one stylesheet:
+Or with the command, which reads the project's files, and the files you name besides, and writes one stylesheet:
 
 ```sh
 npx frisket build --content "templates/**/*.html" --output static/app.css
 ```
 
-[Configuration](https://docs.codenhub.dev/frisket/configuration/) covers the config file and its `content` option, which the command needs and the plugins use only for files outside the project.
+[Configuration](https://docs.codenhub.dev/frisket/configuration/) covers the config file, its `content` option, for files outside the project, and `scan: false`, which reads only the files `content` names.
 
 ## Options
 
@@ -755,7 +755,7 @@ That import carries the base rules, and the preset writes them as well unless `i
 
 ## Finding classes
 
-`frisket` claims every word shaped like an icon class, as `ic-heart`, `md:ic-lg`, or `ic-lucide-heart/1.5`, in the files it reads: the whole project for the plugins, and the files you name for the command. [Finding classes](https://docs.codenhub.dev/frisket/finding-classes/) says which files those are.
+`frisket` claims every word shaped like an icon class, as `ic-heart`, `md:ic-lg`, or `ic-lucide-heart/1.5`, in the files it reads: the whole project, on every route, and the files you name besides. [Finding classes](https://docs.codenhub.dev/frisket/finding-classes/) says which files those are.
 
 Write every icon class out in full: a class assembled at runtime, such as `` `ic-${name}` ``, is not in any file, so its icon gets no rule. When the name comes from data, list each class it can take in full in a file `frisket` reads, or use [one module per icon](docs/delivery/vite.md#one-module-per-icon) with Vite.
 
