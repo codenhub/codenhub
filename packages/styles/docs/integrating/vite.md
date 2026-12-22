@@ -1,12 +1,12 @@
 ---
 title: Vite
-description: Shipping only the classes your pages use from a Vite project that does not run Tailwind, with frisket's Vite plugin and the package's source.
+description: Shipping only the classes your pages use from a Vite project that does not run Tailwind, with frisket's Vite plugin and the package's preset.
 order: 6
 ---
 
 # Vite
 
-The compiled stylesheet holds every class the package has, so a settings page that uses a few buttons, a card, and a form ships the tables, tooltips, and alerts too, in case it changes its mind. In a Vite project that does not run Tailwind CSS, [frisket](https://docs.codenhub.dev/frisket/)'s Vite plugin fixes that without touching your imports. frisket is a separate package that writes only the CSS a project uses, and this package gives it a _source_: `styles()` from `@codenhub/styles/frisket`, which tells frisket which words are StyleKit classes and writes their rules. When Vite starts, the plugin reads your project's files for class names and swaps the stylesheet you import for one with only the StyleKit classes those files use, and the [Tailwind utilities](./without-a-bundler.md#tailwind-utilities) they name, such as `flex` and `mt-4`. There is no command to run and no output file to name: you add the plugin to `vite.config.ts`, and the rest of the project stays as it was.
+The compiled stylesheet holds every class the package has, so a settings page that uses a few buttons, a card, and a form ships the tables, tooltips, and alerts too, in case it changes its mind. In a Vite project that does not run Tailwind CSS, [frisket](https://docs.codenhub.dev/frisket/)'s Vite plugin fixes that without touching your imports. frisket is a separate package that writes only the CSS a project uses, and this package gives it a _preset_: `styles()` from `@codenhub/styles/frisket`, which tells frisket which words are StyleKit classes and writes their rules. When Vite starts, the plugin reads your project's files for class names and swaps the stylesheet you import for one with only the StyleKit classes those files use, and the [Tailwind utilities](./without-a-bundler.md#tailwind-utilities) they name, such as `flex` and `mt-4`. There is no command to run and no output file to name: you add the plugin to `vite.config.ts`, and the rest of the project stays as it was.
 
 A project that already runs Tailwind CSS v4 does not need the plugin. Its own build trims the [source entrypoint](./tailwind.md) the same way. A project without Vite, with another bundler or none, writes the trimmed stylesheet with the [`frisket build` command](./without-a-bundler.md#build-only-the-classes-you-use) instead.
 
@@ -18,7 +18,7 @@ With the package installed as in [Setup](../setup.md#install), install frisket a
 npm install --save-dev frisket
 ```
 
-Then add its plugin to your Vite configuration, with this package's source:
+Then add its plugin to your Vite configuration, with this package's preset:
 
 ```ts
 // vite.config.ts
@@ -27,7 +27,7 @@ import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [frisket({ sources: [styles()] })],
+  plugins: [frisket({ presets: [styles()] })],
 });
 ```
 
@@ -37,7 +37,7 @@ export default defineConfig({
 // frisket.config.mjs
 import styles from "@codenhub/styles/frisket";
 
-export default { sources: [styles()] };
+export default { presets: [styles()] };
 ```
 
 ```ts
@@ -50,7 +50,7 @@ export default defineConfig({
 });
 ```
 
-[frisket's configuration](https://docs.codenhub.dev/frisket/configuration/) shows how to add another package's source or a stylesheet of your own beside this one.
+[frisket's configuration](https://docs.codenhub.dev/frisket/configuration/) shows how to add another package's preset or a stylesheet of your own beside this one.
 
 Keep the import you already have, from your JavaScript entry or your global stylesheet:
 
@@ -88,19 +88,19 @@ How an import is replaced, where Vite resolves it, and what happens when your ow
 
 ## Which files are read
 
-Everything under Vite's root is read, as Tailwind's automatic source detection reads a project, less what reading would only add classes your pages do not use: what your `.gitignore` excludes, `node_modules`, Vite's build output, stylesheets, and binary files. [frisket's Finding classes](https://docs.codenhub.dev/frisket/finding-classes/) lists each rule. The plugin's `content` option adds files outside the root, such as a shared component folder in a monorepo, as in `frisket({ sources: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })`.
+Everything under Vite's root is read, as Tailwind's automatic source detection reads a project, less what reading would only add classes your pages do not use: what your `.gitignore` excludes, `node_modules`, Vite's build output, stylesheets, and binary files. [frisket's Finding classes](https://docs.codenhub.dev/frisket/finding-classes/) lists each rule. The plugin's `content` option adds files outside the root, such as a shared component folder in a monorepo, as in `frisket({ presets: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })`.
 
-This package's source also skips any copy of the package's own files, such as a stylesheet `chs build` or `frisket build` wrote, a copy of its class list, or a file copied from its `dist/`, by the rules in [How classes are found](./without-a-bundler.md#how-classes-are-found). Each names every class the package has and would keep the whole stylesheet.
+This package's preset also skips any copy of the package's own files, such as a stylesheet `chs build` or `frisket build` wrote, a copy of its class list, or a file copied from its `dist/`, by the rules in [How classes are found](./without-a-bundler.md#how-classes-are-found). Each names every class the package has and would keep the whole stylesheet.
 
 Class names are found as words: a class written whole in any file counts, outside a comment or a page's prose, and a class your code assembles while rendering, as in `` `btn ${tone}` ``, is never found. [How classes are found](./without-a-bundler.md#how-classes-are-found) explains the rules and the two ways out. One of them gets easier here: a safelist is any text file under the root, such as `stylekit-classes.txt` with one class name per line, and the plugin reads it like the rest, with no option to set. The ten variant prefixes, such as `md:lg` and `hover:primary`, work as [Variants](./without-a-bundler.md#variants) describes.
 
-frisket also drops the rules for elements and attributes your files never show, so `[data-theme=dark]` goes when nothing in your files writes `data-theme`, while `.theme-dark` stays. When a script outside your files sets one of these attributes, such as a theme switcher from another package setting `data-theme`, `data-contrast`, or `data-motion` on `<html>`, name it in frisket's [`keep`](https://docs.codenhub.dev/frisket/configuration/#keep), as in `frisket({ sources: [styles()], keep: ["[data-theme]"] })`.
+frisket also drops the rules for elements and attributes your files never show, so `[data-theme=dark]` goes when nothing in your files writes `data-theme`, while `.theme-dark` stays. When a script outside your files sets one of these attributes, such as a theme switcher from another package setting `data-theme`, `data-contrast`, or `data-motion` on `<html>`, name it in frisket's [`keep`](https://docs.codenhub.dev/frisket/configuration/#keep), as in `frisket({ presets: [styles()], keep: ["[data-theme]"] })`.
 
 While the dev server runs, saving a file that names a new class updates the stylesheet in place, and removing the last use of a class drops its rule. [frisket's Vite plugin](https://docs.codenhub.dev/frisket/vite/#live-update) describes live updates, `vite build --watch`, the cache folder the trimmed files are written to, and each error the plugin can stop Vite with.
 
 ## Requirements
 
-- **frisket:** 0.7.x. The package lists frisket as an optional peer dependency, `^0.7.0`, so installing the package never installs frisket. Below 1.0, a caret range accepts patches only, so npm refuses another minor version of frisket, such as 0.6 or 0.8, beside this version with `ERESOLVE`. Up to its version 0.16, this package accepted frisket `^0.3.0 || ^0.4.0 || ^0.5.1`.
+- **frisket:** 0.8.x. The package lists frisket as an optional peer dependency, `^0.8.0`, so installing the package never installs frisket. Below 1.0, a caret range accepts patches only, so npm refuses another minor version of frisket, such as 0.7 or 0.9, beside this version with `ERESOLVE`. Up to its version 0.16, this package accepted frisket `^0.3.0 || ^0.4.0 || ^0.5.1`.
 - **Vite:** the versions frisket's plugin supports, 5.0.0 or newer.
 - **Node.js:** 24 or newer on the machine that runs Vite.
 - **Tailwind:** none. A project that runs Tailwind CSS v4 trims through the [source entrypoint](./tailwind.md) and does not need the plugin.
@@ -109,7 +109,7 @@ While the dev server runs, saving a file that names a new class updates the styl
 
 ## Moving from `viteStyles`
 
-Up to 0.12.0, the package carried its own Vite plugin, `viteStyles` from `@codenhub/styles/vite`. 0.13.0 removes it: frisket's plugin does the same work with this package's source, and with the sources of other packages beside it. Install frisket, then, in `vite.config.ts`, replace the `viteStyles` import and its plugin with frisket's plugin and this package's source, and move any `content` you gave `viteStyles` to it:
+Up to 0.12.0, the package carried its own Vite plugin, `viteStyles` from `@codenhub/styles/vite`. 0.13.0 removes it: frisket's plugin does the same work with this package's preset, and with the presets of other packages beside it. Install frisket, then, in `vite.config.ts`, replace the `viteStyles` import and its plugin with frisket's plugin and this package's preset, and move any `content` you gave `viteStyles` to it:
 
 ```ts
 // vite.config.ts
@@ -118,7 +118,7 @@ import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [frisket({ sources: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })],
+  plugins: [frisket({ presets: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })],
 });
 ```
 
