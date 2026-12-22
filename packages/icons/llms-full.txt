@@ -504,7 +504,7 @@ Write a variant in front of an icon, size, or motion class to apply it only in a
 | `sm`, `md`, `lg`, `xl`, `2xl`      | From `40rem`, `48rem`, `64rem`, `80rem`, and `96rem` wide                                                                                                    |
 | `dark`                             | Under `.dark` on the root, `.theme-dark` or `[data-theme="dark"]` on an ancestor, or the dark OS preference outside `.theme-light` or `[data-theme="light"]` |
 
-They are the variants `@codenhub/styles` takes, with the same meaning. Variants stack, up to eight, each named once: `md:hover:ic-anim-spin` spins on hover from `48rem` wide, with the leftmost variant outermost. A class under a variant is written after every plain class, so `ic-sm md:ic-lg` is large from `48rem` whatever their order in the attribute, and a class under stacked variants after every class under its last variant in the table alone.
+They are the variants `@codenhub/styles` takes, with the same meaning. Variants stack, up to eight, each named once: `md:hover:ic-anim-spin` spins on hover from `48rem` wide, with the leftmost variant outermost. A class under a variant is written after every plain class, so `ic-sm md:ic-lg` is large from `48rem` whatever their order in the attribute, and a class under stacked variants is written after every class under the one of its variants that comes last in the table, alone, and before the classes under the next variant in the table.
 
 Variants need a method that reads your markup: [`frisket`](docs/delivery/frisket.md), from any of its routes, or [Tailwind](docs/delivery/tailwind.md), where every Tailwind variant works, `peer-hover:` and stacked ones included, with the meaning Tailwind gives it. The family stylesheets and the base stylesheet are written ahead of your markup, so they hold no rule for a class under a variant, and neither does [inline SVG](docs/delivery/vite.md), which serves no stylesheet of its own.
 
@@ -1307,7 +1307,7 @@ Return to the [Overview](docs/index.md) for the full reading path, or look up in
 ## Added
 
 - `colorOverride`, on the Vite plugin and `renderSvg`. Set to `false`, it inlines brand marks and multicolor logos without the `style` attributes that let `--ic-color` recolor them, so a site whose Content Security Policy blocks style attributes reports no violations. Those icons then keep their own colors. The default, `true`, renders as before. See Inline SVG, Content Security Policy. [codenhub/codenhub#1111](https://github.com/codenhub/codenhub/issues/1111)
-- Stacked variants, with `frisket` and in `generateIconSetCss`: `md:hover:ic-anim-spin` spins on hover from `48rem` wide, up to eight variants, each named once, nested with the leftmost outermost and written after every class under its last variant alone. 0.8.0 read such a class by its parts, as `ic-anim-spin` alone. See Concepts, Variants.
+- Stacked variants, with `frisket` and in `generateIconSetCss`: `md:hover:ic-anim-spin` spins on hover from `48rem` wide, up to eight variants, each named once, nested with the leftmost outermost. Such a class is written after every class under the one of its variants that comes last in `@codenhub/styles`'s order, alone, and before the classes under the next variant. 0.8.0 read such a class by its parts, as `ic-anim-spin` alone. See Concepts, Variants.
 
 ## Changed
 

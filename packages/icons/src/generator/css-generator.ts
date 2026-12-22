@@ -390,8 +390,9 @@ function paintOf(
  * `dark:ic-lucide-moon`, gets its rules under that variant, after every plain
  * rule. The variants are `@codenhub/styles`'s fourteen. A class under stacked
  * variants, as `md:hover:ic-lg`, takes up to eight, none twice, nested with
- * the leftmost outermost, and sorts after every class under its last variant
- * alone, as frisket writes a stack.
+ * the leftmost outermost. It sorts by whichever of its variants comes last in
+ * that list, not as written: after every class under that variant alone and
+ * before the classes under the next one, as frisket writes a stack.
  *
  * The stylesheet opens with the statements that fix the cascade layer order,
  * keeps the motion keyframes outside any layer, and writes every rule into

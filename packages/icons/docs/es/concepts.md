@@ -2,7 +2,7 @@
 title: Conceptos
 description: Familias, resolución de nombres, nombres reservados, grosor de trazo y las formas del marcado — el modelo que comparte cada método de entrega.
 order: 1
-source: f7463b4ba06f50724e2598a6d253292aa5adf203
+source: 76623774b0794249c192ed2f614bde1efa3186d1
 ---
 
 # Cómo encaja el sistema de iconos
@@ -365,7 +365,7 @@ Escribe una variante delante de una clase de icono, de tamaño o de movimiento p
 | `sm`, `md`, `lg`, `xl`, `2xl`      | Desde `40rem`, `48rem`, `64rem`, `80rem` y `96rem` de ancho                                                                                                             |
 | `dark`                             | Bajo `.dark` en la raíz, `.theme-dark` o `[data-theme="dark"]` en un ancestro, o con la preferencia oscura del sistema fuera de `.theme-light` o `[data-theme="light"]` |
 
-Son las variantes que acepta `@codenhub/styles`, con el mismo significado. Las variantes se apilan, hasta ocho, cada una nombrada una sola vez: `md:hover:ic-anim-spin` gira al pasar el puntero desde `48rem` de ancho, con la variante de más a la izquierda como la más externa. Una clase con variante se escribe después de todas las clases sin ella, así que `ic-sm md:ic-lg` es grande desde `48rem` sea cual sea su orden en el atributo, y una clase con variantes apiladas después de todas las clases con solo su última variante de la tabla.
+Son las variantes que acepta `@codenhub/styles`, con el mismo significado. Las variantes se apilan, hasta ocho, cada una nombrada una sola vez: `md:hover:ic-anim-spin` gira al pasar el puntero desde `48rem` de ancho, con la variante de más a la izquierda como la más externa. Una clase con variante se escribe después de todas las clases sin ella, así que `ic-sm md:ic-lg` es grande desde `48rem` sea cual sea su orden en el atributo, y una clase con variantes apiladas se escribe después de todas las clases con solo la de sus variantes que va última en la tabla, y antes de las clases con la variante siguiente de la tabla.
 
 Las variantes necesitan un método que lea tu marcado: [`frisket`](delivery/frisket.md), desde cualquiera de sus rutas, o [Tailwind](delivery/tailwind.md), donde funciona cada variante de Tailwind, `peer-hover:` y las apiladas incluidas, con el significado que Tailwind le da. Las hojas de estilos de familia y la hoja base se escriben antes que tu marcado, así que no tienen regla para una clase con variante, y tampoco el [SVG en línea](delivery/vite.md), que no sirve una hoja de estilos propia.
 
