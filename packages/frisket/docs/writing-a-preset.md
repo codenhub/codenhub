@@ -6,7 +6,7 @@ order: 10
 
 # Writing a preset
 
-This page is for a package author whose CSS should take part in a `frisket` build. A project that only uses presets can skip it.
+A preset is a plain object a package gives `frisket`: a `name`, a `delivery` that says where its CSS goes, and `rules` from which `frisket` writes the CSS of each class a project names. This page is for a package author whose CSS should take part in a `frisket` build. A project that only uses presets can skip it.
 
 Most packages need no preset at all. If your package ships a plain stylesheet, a project trims it with `css("node_modules/your-package/dist/style.css")` or a copy of it, and you write nothing, which is the easiest to maintain. A preset is for classes a stylesheet cannot list ahead of time, such as a spacing scale with arbitrary values, `mt-[13px]`, or an icon per SVG file: you give the rules, and `frisket` writes the CSS of each class a project names.
 
@@ -173,7 +173,7 @@ A word from a project file is one of your classes when one of your rules writes 
 
 `write` gets the value, `{ kind: "named", text: "4" }` or `{ kind: "arbitrary", text: "13px" }`, or `undefined` for the root alone, and the whole `candidate`: its `name` as written, `variant`, the first of its variants, `variants`, all of them outermost first, `negative`, `root`, `value`, and `modifier`. `variants` is there only for a class with a variant. There is no `!important` prefix, and no `mt-(--x)` shorthand for a custom property: write `mt-[var(--x)]`.
 
-A word no rule writes, and no other preset claims, is read again by its parts around each `:`, `.`, and `/`, as [Finding classes](finding-classes.md#words-and-their-parts) explains.
+A word no rule writes, and no other preset claims, is read again by its parts around each `:`, `.`, and `/`, as [How frisket decides](finding-classes.md#words-and-their-parts) explains.
 
 ### Arbitrary values
 
