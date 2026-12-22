@@ -221,14 +221,26 @@ export async function entriesOf(configs: Configs, options: CommandOptions, io: C
 
   /* Each stylesheet a page links, built on its own into the folder the output
      names, at its path in the project. */
-  return {
-    entries: found.map((file) => ({
-      config: unsourced(config, [stylesheet(path.relative(process.cwd(), path.resolve(io.cwd, file)))]),
-      label: found.length > 1 ? file.split(path.sep).join("/") : undefined,
-      output: folder === undefined ? undefined : path.join(folder, file),
-    })),
-    read,
-  };
+  const entries = found.map((file) => ({
+    config: unsourced(config, [stylesheet(path.relative(process.cwd(), path.resolve(io.cwd, file)))]),
+    label: found.length > 1 ? file.split(path.sep).join("/") : undefined,
+    output: folder === undefined ? undefined : path.join(folder, file),
+  }));
+  // Every build's output and the source map beside it, which names every class the output keeps, are read by none.
+  const written = entries.flatMap(({ output }) => {
+    const file = output === undefined ? undefined : resolvedOutput(path.resolve(io.cwd, output));
+
+    return file === undefined ? [] : [file, `${file}.map`];
+  });
+  // By name first, so only a file that could be one is resolved.
+  const isWritten = (file: string): boolean =>
+    written.some(
+      (each) =>
+        path.basename(each).toLowerCase() === path.basename(file).toLowerCase() &&
+        path.relative(each, resolvedOutput(path.resolve(io.cwd, file))) === "",
+    );
+
+  return { entries, read: read.filter(({ file }) => !isWritten(file)) };
 }
 
 /* A config that lists no stylesheets or presets trims the stylesheets named, and, when it

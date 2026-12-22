@@ -6,11 +6,11 @@
         "build": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 89193,
+              "bytes": 89289,
               "declarations": {
                 "expandParts": 4954,
                 "Engine": 4602,
-                "Claims": 4318,
+                "Claims": 4325,
                 "placed": 3892,
                 "CssFile": 3476,
                 "checkConfig": 2545,
@@ -20,8 +20,8 @@
                 "readTag": 1566,
                 "readScript": 1127,
                 "bundle": 1119,
-                "resolveWith": 1106,
-                "compile": 1036,
+                "resolveWith": 1119,
+                "compile": 1112,
                 "noticeOf": 979,
                 "shownByKeep": 967,
                 "lastImports": 965,
@@ -580,9 +580,9 @@
               }
             },
             "dist/index.js": {
-              "bytes": 1127,
+              "bytes": 1178,
               "declarations": {
-                "build": 1069,
+                "build": 1120,
                 "BUILD_OPTIONS": 52,
                 "(top level)": 6
               }
@@ -591,8 +591,8 @@
               "bytes": 321
             }
           },
-          "gzip": 51145,
-          "minified": 148247
+          "gzip": 51209,
+          "minified": 148394
         },
         "css": {
           "files": {
@@ -897,11 +897,11 @@
       },
       "files": {
         "dist/reads-2edc1989.js": {
-          "bytes": 89194,
+          "bytes": 89290,
           "declarations": {
             "expandParts": 4955,
             "Engine": 4602,
-            "Claims": 4318,
+            "Claims": 4325,
             "placed": 3892,
             "CssFile": 3476,
             "checkConfig": 2545,
@@ -911,8 +911,8 @@
             "readTag": 1566,
             "readScript": 1127,
             "bundle": 1119,
-            "resolveWith": 1106,
-            "compile": 1036,
+            "resolveWith": 1119,
+            "compile": 1112,
             "noticeOf": 979,
             "shownByKeep": 967,
             "lastImports": 965,
@@ -1474,9 +1474,9 @@
           }
         },
         "dist/index.js": {
-          "bytes": 1127,
+          "bytes": 1178,
           "declarations": {
-            "build": 1069,
+            "build": 1120,
             "BUILD_OPTIONS": 52,
             "(top level)": 6
           }
@@ -1485,9 +1485,9 @@
           "bytes": 350
         }
       },
-      "gzip": 51189,
-      "minified": 148387,
-      "sha256": "4ec86adb68b6cd23d6c29488e9f0c698340ca264d72b4ab7e43a2ccad13a7f9f"
+      "gzip": 51254,
+      "minified": 148534,
+      "sha256": "a1b8ecc6f291ac6dbdcceccab773601a01f335477a94d8672e63e5387144ef6a"
     },
     "./preset": {
       "exports": {
@@ -2022,11 +2022,11 @@
         "default": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 81149,
+              "bytes": 81245,
               "declarations": {
                 "expandParts": 4955,
                 "Engine": 4602,
-                "Claims": 4315,
+                "Claims": 4322,
                 "CssFile": 3479,
                 "checkConfig": 2545,
                 "presetSource": 2544,
@@ -2034,8 +2034,8 @@
                 "checkPreset": 1727,
                 "readTag": 1565,
                 "readScript": 1127,
-                "resolveWith": 1106,
-                "compile": 1036,
+                "resolveWith": 1119,
+                "compile": 1112,
                 "noticeOf": 979,
                 "shownByKeep": 967,
                 "readJsx": 911,
@@ -2601,17 +2601,17 @@
               "bytes": 336
             }
           },
-          "gzip": 51531,
-          "minified": 151004
+          "gzip": 51577,
+          "minified": 151100
         },
         "frisket": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 81149,
+              "bytes": 81245,
               "declarations": {
                 "expandParts": 4955,
                 "Engine": 4602,
-                "Claims": 4315,
+                "Claims": 4322,
                 "CssFile": 3479,
                 "checkConfig": 2545,
                 "presetSource": 2544,
@@ -2619,8 +2619,8 @@
                 "checkPreset": 1727,
                 "readTag": 1565,
                 "readScript": 1127,
-                "resolveWith": 1106,
-                "compile": 1036,
+                "resolveWith": 1119,
+                "compile": 1112,
                 "noticeOf": 979,
                 "shownByKeep": 967,
                 "readJsx": 911,
@@ -3186,17 +3186,17 @@
               "bytes": 336
             }
           },
-          "gzip": 51531,
-          "minified": 151004
+          "gzip": 51576,
+          "minified": 151100
         },
         "module.exports": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 81149,
+              "bytes": 81245,
               "declarations": {
                 "expandParts": 4955,
                 "Engine": 4602,
-                "Claims": 4315,
+                "Claims": 4322,
                 "CssFile": 3479,
                 "checkConfig": 2545,
                 "presetSource": 2544,
@@ -3204,8 +3204,8 @@
                 "checkPreset": 1727,
                 "readTag": 1565,
                 "readScript": 1127,
-                "resolveWith": 1106,
-                "compile": 1036,
+                "resolveWith": 1119,
+                "compile": 1112,
                 "noticeOf": 979,
                 "shownByKeep": 967,
                 "readJsx": 911,
@@ -3771,17 +3771,17 @@
               "bytes": 344
             }
           },
-          "gzip": 51536,
-          "minified": 151012
+          "gzip": 51582,
+          "minified": 151108
         }
       },
       "files": {
         "dist/reads-2edc1989.js": {
-          "bytes": 81149,
+          "bytes": 81245,
           "declarations": {
             "expandParts": 4955,
             "Engine": 4602,
-            "Claims": 4315,
+            "Claims": 4322,
             "CssFile": 3479,
             "checkConfig": 2545,
             "presetSource": 2544,
@@ -3789,8 +3789,8 @@
             "checkPreset": 1727,
             "readTag": 1565,
             "readScript": 1127,
-            "resolveWith": 1106,
-            "compile": 1036,
+            "resolveWith": 1119,
+            "compile": 1112,
             "noticeOf": 979,
             "shownByKeep": 967,
             "readJsx": 911,
@@ -4356,20 +4356,20 @@
           "bytes": 372
         }
       },
-      "gzip": 51544,
-      "minified": 151040,
-      "sha256": "34b501763926ca97c4d5ec306bef90243293244c45698c5d2cad18d78d5fb874"
+      "gzip": 51591,
+      "minified": 151136,
+      "sha256": "649c0712e57d08f17b27846128c53bccd6932154cc7562a4be06c0593815fe7b"
     },
     "./vite": {
       "exports": {
         "default": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 79913,
+              "bytes": 80009,
               "declarations": {
                 "expandParts": 4956,
                 "Engine": 4606,
-                "Claims": 4323,
+                "Claims": 4330,
                 "CssFile": 3479,
                 "checkConfig": 2545,
                 "presetSource": 2544,
@@ -4377,8 +4377,8 @@
                 "checkPreset": 1727,
                 "readTag": 1568,
                 "readScript": 1127,
-                "resolveWith": 1106,
-                "compile": 1036,
+                "resolveWith": 1119,
+                "compile": 1112,
                 "noticeOf": 979,
                 "shownByKeep": 967,
                 "readJsx": 912,
@@ -5006,17 +5006,17 @@
               "bytes": 463
             }
           },
-          "gzip": 57232,
-          "minified": 166652
+          "gzip": 57276,
+          "minified": 166748
         },
         "frisket": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 79913,
+              "bytes": 80009,
               "declarations": {
                 "expandParts": 4956,
                 "Engine": 4606,
-                "Claims": 4323,
+                "Claims": 4330,
                 "CssFile": 3479,
                 "checkConfig": 2545,
                 "presetSource": 2544,
@@ -5024,8 +5024,8 @@
                 "checkPreset": 1727,
                 "readTag": 1568,
                 "readScript": 1127,
-                "resolveWith": 1106,
-                "compile": 1036,
+                "resolveWith": 1119,
+                "compile": 1112,
                 "noticeOf": 979,
                 "shownByKeep": 967,
                 "readJsx": 912,
@@ -5653,17 +5653,17 @@
               "bytes": 463
             }
           },
-          "gzip": 57229,
-          "minified": 166652
+          "gzip": 57273,
+          "minified": 166748
         }
       },
       "files": {
         "dist/reads-2edc1989.js": {
-          "bytes": 79913,
+          "bytes": 80009,
           "declarations": {
             "expandParts": 4956,
             "Engine": 4605,
-            "Claims": 4318,
+            "Claims": 4325,
             "CssFile": 3479,
             "checkConfig": 2545,
             "presetSource": 2544,
@@ -5671,8 +5671,8 @@
             "checkPreset": 1727,
             "readTag": 1572,
             "readScript": 1127,
-            "resolveWith": 1106,
-            "compile": 1036,
+            "resolveWith": 1119,
+            "compile": 1112,
             "noticeOf": 979,
             "shownByKeep": 967,
             "readJsx": 913,
@@ -6300,20 +6300,20 @@
           "bytes": 477
         }
       },
-      "gzip": 57238,
-      "minified": 166666,
-      "sha256": "28142b423e793de8540a0135eba046dcae15baff734737d4010ad3b4a75ed0f9"
+      "gzip": 57284,
+      "minified": 166762,
+      "sha256": "dbc067339e9a80a24520dbf5a4d4e39c40e665301dd61fe03d920cea48a07a67"
     },
     "./browser": {
       "exports": {
         "build": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 89935,
+              "bytes": 90031,
               "declarations": {
                 "expandParts": 4952,
                 "Engine": 4602,
-                "Claims": 4318,
+                "Claims": 4325,
                 "placed": 3892,
                 "CssFile": 3475,
                 "checkConfig": 2545,
@@ -6323,8 +6323,8 @@
                 "readTag": 1565,
                 "readScript": 1127,
                 "bundle": 1119,
-                "resolveWith": 1106,
-                "compile": 1036,
+                "resolveWith": 1119,
+                "compile": 1112,
                 "noticeOf": 979,
                 "shownByKeep": 967,
                 "lastImports": 965,
@@ -6763,8 +6763,8 @@
               "bytes": 98
             }
           },
-          "gzip": 43383,
-          "minified": 126277
+          "gzip": 43430,
+          "minified": 126373
         },
         "css": {
           "files": {
@@ -6991,11 +6991,11 @@
       },
       "files": {
         "dist/reads-2edc1989.js": {
-          "bytes": 89941,
+          "bytes": 90037,
           "declarations": {
             "expandParts": 4952,
             "Engine": 4602,
-            "Claims": 4318,
+            "Claims": 4325,
             "placed": 3892,
             "CssFile": 3475,
             "checkConfig": 2545,
@@ -7005,8 +7005,8 @@
             "readTag": 1566,
             "readScript": 1127,
             "bundle": 1119,
-            "resolveWith": 1106,
-            "compile": 1036,
+            "resolveWith": 1119,
+            "compile": 1112,
             "noticeOf": 979,
             "shownByKeep": 967,
             "lastImports": 965,
@@ -7447,9 +7447,9 @@
           "bytes": 108
         }
       },
-      "gzip": 43471,
-      "minified": 126551,
-      "sha256": "f350a635b7be88830ba786c06d4113d287ff43aeb818f029bd9f06ff71cbc025"
+      "gzip": 43519,
+      "minified": 126647,
+      "sha256": "c5142c4bcf587910121db74ab64de6af6d146f575722b84107686ef3e06c419e"
     }
   }
 }

@@ -123,6 +123,8 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
   const output = given === undefined ? undefined : path.resolve(cwd, given);
   const entries = [...(checked.content ?? []), ...(options.content ?? [])];
   const files = checkFiles(options.files ?? []);
+  // The report names every selector a build removed, so reading it would keep them all.
+  const reportFile = checked.report === undefined ? undefined : path.resolve(cwd, checked.report.trim());
 
   if (checked.scan === false && entries.length === 0 && files.length === 0) {
     throw new Error(
@@ -144,7 +146,7 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
     given,
     // Files held in memory are what a calling tool has to read, so the project is read only when asked for,
     // even when the batch is empty.
-    walk: options.files !== undefined && checked.scan !== true ? undefined : walkOf(checked, undefined),
+    walk: options.files !== undefined && checked.scan !== true ? undefined : walkOf(checked, reportFile),
     shouldMinify: options.minify ?? true,
     isReporting: true,
     nodeVersion: process.versions.node,

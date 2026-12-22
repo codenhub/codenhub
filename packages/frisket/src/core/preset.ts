@@ -138,6 +138,8 @@ interface Compiled {
   readonly statics: ReadonlyMap<string, { readonly rule: StaticRule; readonly rank: number }>;
   readonly roots: ReadonlyMap<string, readonly { readonly rule: DynamicRule; readonly rank: number }[]>;
   readonly stride: number;
+  // The lowest rank below 0, or 0: keys count from it, so a negative rank sorts no variant among plain classes.
+  readonly offset: number;
   readonly classes: ReadonlySet<string>;
 }
 
@@ -332,7 +334,7 @@ function compile(preset: Preset): Compiled {
 
   const statics = new Map<string, { rule: StaticRule; rank: number }>();
   const roots = new Map<string, { rule: DynamicRule; rank: number }[]>();
-  let stride = 0;
+  const ranks: number[] = [];
 
   rules.forEach((rule: Partial<StaticRule & DynamicRule> | undefined, index) => {
     const rank = rule?.rank ?? index;
@@ -352,8 +354,11 @@ function compile(preset: Preset): Compiled {
         `${name}: rule ${index + 1} is neither { name, css } nor { root, write }; give it one of the two.`,
       );
     }
-    stride = Math.max(stride, rank + 1);
+    ranks.push(rank);
   });
+
+  const offset = ranks.reduce((lowest, rank) => Math.min(lowest, rank), 0);
+  const stride = ranks.reduce((widest, rank) => Math.max(widest, rank - offset + 1), 0);
 
   const classes = preset.classes ?? [];
 
@@ -361,13 +366,13 @@ function compile(preset: Preset): Compiled {
     throw new TypeError(`${name}: classes is not a list of class names.`);
   }
 
-  return { statics, roots, stride, classes: classes instanceof Set ? classes : new Set(classes) };
+  return { statics, roots, stride, offset, classes: classes instanceof Set ? classes : new Set(classes) };
 }
 
 // What `word` writes, when it is a class of one of the preset's rules.
 function resolveWith(
   word: string,
-  { statics, roots, stride }: Compiled,
+  { statics, roots, stride, offset }: Compiled,
   preset: Preset,
   variantNames: readonly string[],
 ): Written | undefined {
@@ -393,8 +398,8 @@ function resolveWith(
       keyOf(
         variants.map((one) => variantNames.indexOf(one)),
         stride,
-        rank,
-      );
+        rank - offset,
+      ) + offset;
     const templates = variants.map((one) => preset.variants![one]!);
 
     return {

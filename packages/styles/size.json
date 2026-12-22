@@ -6,9 +6,9 @@
         "default": {
           "files": {
             "dist/frisket.js": {
-              "bytes": 5466,
+              "bytes": 5612,
               "declarations": {
-                "styles": 1158,
+                "styles": 1153,
                 "VARIANTS": 948,
                 "(top level)": 724,
                 "withVariants": 524,
@@ -17,6 +17,7 @@
                 "findPackageRoot": 180,
                 "importsOf": 166,
                 "isClassList": 153,
+                "keyOf": 151,
                 "readStylesheet": 112,
                 "isTable": 108,
                 "readAestheticNames": 106,
@@ -40,15 +41,15 @@
               "bytes": 257
             }
           },
-          "gzip": 2477,
-          "minified": 5723
+          "gzip": 2562,
+          "minified": 5869
         },
         "styles": {
           "files": {
             "dist/frisket.js": {
-              "bytes": 5466,
+              "bytes": 5612,
               "declarations": {
-                "styles": 1158,
+                "styles": 1153,
                 "VARIANTS": 948,
                 "(top level)": 724,
                 "withVariants": 524,
@@ -57,6 +58,7 @@
                 "findPackageRoot": 180,
                 "importsOf": 166,
                 "isClassList": 153,
+                "keyOf": 151,
                 "readStylesheet": 112,
                 "isTable": 108,
                 "readAestheticNames": 106,
@@ -80,15 +82,15 @@
               "bytes": 256
             }
           },
-          "gzip": 2476,
-          "minified": 5722
+          "gzip": 2561,
+          "minified": 5868
         }
       },
       "files": {
         "dist/frisket.js": {
-          "bytes": 5466,
+          "bytes": 5612,
           "declarations": {
-            "styles": 1158,
+            "styles": 1153,
             "VARIANTS": 948,
             "(top level)": 724,
             "withVariants": 524,
@@ -97,6 +99,7 @@
             "findPackageRoot": 180,
             "importsOf": 166,
             "isClassList": 153,
+            "keyOf": 151,
             "readStylesheet": 112,
             "isTable": 108,
             "readAestheticNames": 106,
@@ -120,9 +123,9 @@
           "bytes": 269
         }
       },
-      "gzip": 2481,
-      "minified": 5735,
-      "sha256": "43fa99b09ce197e7ac9af5ee5affb04cd8ed3b84c67c7b5b7acc6e7a5241ea60"
+      "gzip": 2567,
+      "minified": 5881,
+      "sha256": "4297d5a281ac163bfe9520036f9457837c2c934ba13b2f245fe1d99cd424b30e"
     }
   }
 }

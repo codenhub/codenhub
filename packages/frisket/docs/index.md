@@ -18,7 +18,7 @@ Eleven small projects, each written the way one stack writes classes, give the H
 | Vue's `<Transition>`                                  | 0 of 25         | 13 of 25       |
 | React Transition Group's `<CSSTransition classNames>` | 0 of 5          | 4 of 5         |
 | A table written without `<tbody>`                     | 0 of 4          | 3 of 4         |
-| Next.js's `<Link>`, lucide-react, and a Radix trigger | 0 of 9          | 7 of 9         |
+| Next.js's `<Link>`, lucide-react, and a Radix trigger | 0 of 8          | 6 of 8         |
 | Vue Router's `<RouterLink>`                           | 0 of 4          | 2 of 4         |
 | Headless UI, Alpine, Livewire, and `clsx`             | 0 of 37         | 0 of 37        |
 | Bootstrap 5.3.9 and its script                        | 0 of 137        | 0 of 137       |

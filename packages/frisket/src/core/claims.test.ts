@@ -285,6 +285,22 @@ describe("a configuration's stylesheets and presets", () => {
   });
 });
 
+describe("a word under a variant no source claims", () => {
+  it("is read by its parts when a source claims the class after the variant, a dot or slash in it or not", async () => {
+    const kit = {
+      name: "kit",
+      rules: [{ name: "pad", css: "padding:1rem" }],
+      variants: { md: "@media (width>=48rem){$s{$b}}" },
+    };
+    const { css: written } = await build(
+      { stylesheets: [css("app.css", { text: ".w-1\\/2{color:red}.btn-save{color:blue}" })], presets: [kit] },
+      { files: [{ path: "page.html", text: '<b class="md:w-1/2 md:btn-save">' }] },
+    );
+
+    expect(written).toBe("/*! frisket */\n.w-1\\/2 {\n  color: red;\n}\n.btn-save {\n  color: blue;\n}\n");
+  });
+});
+
 describe("a configuration's content", () => {
   const source = { name: "x", delivery: { module: "virtual:x", after: "x" }, isClass: () => true, css: () => "" };
 

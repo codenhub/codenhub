@@ -37,6 +37,22 @@ const PACKAGE = "@codenhub/styles";
 const COMPOSE_TABLE = "dist/compose.json";
 const VARIANT_ORDER = Object.keys(VARIANTS);
 
+/* The sort key of a class under the variants at `indices` in `VARIANT_ORDER`, as Tailwind sorts them
+   and frisket's default does, with the table's stride, which the shipped stylesheet's keys use: a
+   class without a variant by its rank, under one past every class without, by the variant's place,
+   then the rank, and under a stack past every class under its highest variant alone and before the
+   next, by its other variants, then the rank. So `sm:lg:mt-2` follows `md:mt-4`, as `lg` does. */
+function keyOf(indices: readonly number[], stride: number, rank: number): number {
+  if (indices.length < 2) {
+    return ((indices[0] ?? -1) + 1) * stride + rank;
+  }
+
+  const highest = Math.max(...indices);
+  const lower = indices.reduce((bits, index) => (index === highest ? bits : bits + 2 ** index), 0);
+
+  return (highest + 2) * stride - 1 + (lower * stride + rank + 1) / (2 ** highest * stride + 1);
+}
+
 // Each import the preset replaces, and the export subpath it names.
 function importsOf(): Map<string, string> {
   return new Map([
@@ -126,9 +142,12 @@ export function styles({ aesthetics = [] }: StylesOptions = {}): Preset {
     get classes() {
       return ownClasses().droppable;
     },
-    // Under a variant, past every class without one, by the variant's place, then the rank, as Tailwind sorts them.
     sort: (candidate, rank) =>
-      candidate.variant === undefined ? rank : (VARIANT_ORDER.indexOf(candidate.variant) + 1) * table().stride + rank,
+      keyOf(
+        (candidate.variants ?? []).map((variant) => VARIANT_ORDER.indexOf(variant)),
+        table().stride,
+        rank,
+      ),
     async stylesheets(entry) {
       if (entry === undefined) {
         return Promise.all(
