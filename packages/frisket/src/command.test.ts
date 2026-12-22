@@ -3145,6 +3145,27 @@ export default { stylesheets: ["./src/app.css", css("src/more.css")], content: [
     expect(css).toBe(`/*! frisket */\n@layer components{.btn{--api:1}.px-1{--api:1}}`);
   });
 
+  it("given an empty files array, reads content alone, not the project", async () => {
+    await writeFile(path.join(project, "app", "extra.html"), '<i class="px-1"></i>\n');
+
+    const { css } = await buildCss(
+      { dropUnreferenced: false, presets: await sourcesOf("api") },
+      { cwd: path.join(project, "app"), content: ["extra.html"], files: [] },
+    );
+
+    expect(css).toBe(`/*! frisket */\n@layer components{.px-1{--api:1}}`);
+  });
+
+  it("given an empty files array and no content, fails rather than reading the project", async () => {
+    await expect(
+      buildCss({ presets: await sourcesOf("api") }, { cwd: path.join(project, "app"), files: [] }),
+    ).rejects.toThrow(
+      new Error(
+        "build(): files is empty and no content is given, so there is nothing to read; pass the files, or leave files out to read the files under cwd.",
+      ),
+    );
+  });
+
   it("given files and scan: true, reads them beside the project", async () => {
     const { css } = await buildCss(
       { scan: true, dropUnreferenced: false, presets: await sourcesOf("api") },

@@ -90,7 +90,8 @@ export interface BuildResult {
  * each preset's CSS, then each stylesheet's, in the configuration's order, a listed stylesheet or
  * preset another imports written where that import was. It writes no file, the report included.
  * It reads the files under `options.cwd` as the command does, then `content` beside them. Given
- * `options.files`, it reads those and `content` alone, unless the configuration sets `scan: true`.
+ * `options.files`, even an empty array, it reads those and `content` alone, unless the configuration
+ * sets `scan: true`, and fails when both are empty.
  * With `scan: false`, it reads `content` and `files` alone, and fails when neither is given. It fails as the
  * command does, on a `content` entry that matches no file or a file it cannot read.
  *
@@ -129,14 +130,21 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
     );
   }
 
+  if (options.files !== undefined && checked.scan !== true && entries.length === 0 && files.length === 0) {
+    throw new Error(
+      "build(): files is empty and no content is given, so there is nothing to read; pass the files, or leave files out to read the files under cwd.",
+    );
+  }
+
   const { css, report, notices, map } = await buildCss(checked, {
     entries,
     files: files.map((file) => ({ file: path.resolve(cwd, file.path), text: file.text })),
     cwd,
     output: output === undefined ? undefined : resolvedOutput(output),
     given,
-    // Files held in memory are what a calling tool has to read, so the project is read only when asked for.
-    walk: files.length > 0 && checked.scan !== true ? undefined : walkOf(checked, undefined),
+    // Files held in memory are what a calling tool has to read, so the project is read only when asked for,
+    // even when the batch is empty.
+    walk: options.files !== undefined && checked.scan !== true ? undefined : walkOf(checked, undefined),
     shouldMinify: options.minify ?? true,
     isReporting: true,
     nodeVersion: process.versions.node,

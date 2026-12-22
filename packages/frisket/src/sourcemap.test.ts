@@ -187,6 +187,21 @@ describe("build() with sourceMap", () => {
     expect(originOf(css, map!, ".card")).toEqual({ source: "../src/app.css", line: 2 });
   });
 
+  it("reads no classes from the map beside the output when content matches it", async () => {
+    await mkdir(path.join(project, "dist"));
+    await writeFile(
+      path.join(project, "dist", "app.css.map"),
+      JSON.stringify({ sourcesContent: ['<b class="gone">'] }),
+    );
+
+    const { css } = await build(
+      { stylesheets: [app()], sourceMap: true },
+      { cwd: project, content: ["**/*.{html,map}"], output: "dist/app.css", minify: false },
+    );
+
+    expect(css).not.toContain(".gone");
+  });
+
   it("maps a rule @compose wrote to the rule that asked for it", async () => {
     await writeFile(path.join(project, "src", "app.css"), ".card{color:red}\n\n.save{@compose btn}\n");
     await writeFile(path.join(project, "page.html"), '<b class="card save">');
