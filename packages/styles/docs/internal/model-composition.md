@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-20
+last_updated: 2026-12-21
 scope: `@codenhub/styles` styling model: shared composition.
 ---
 
@@ -14,11 +14,11 @@ There is no taxonomy of roles above them. A role would have to be complete -- ev
 
 ## A build the package owns, with Tailwind as an adapter
 
-The package compiles `src/` with a build of its own: CSS with nesting, `@layer`, and custom properties, plus `@compose`, which copies a utility's body in at build time. The compiled entrypoints need Tailwind neither when the package is built nor in the consumer's project; Tailwind compiles only the variants in `dist/classes.json`, and supplies the generator's table. `/tw` is generated from `src/`, so a Tailwind project keeps one build, one theme, the variants, `@apply`, and a stylesheet of only the classes it names, and `frisket` with the package's [source](./frisket.md) is the canonical route. Class names and layer order stay Tailwind's, since they are plain CSS and keep the same markup working on both paths. `tests/integration/adapter.test.ts` holds `/tw` to the compiled output, rule for rule.
+The package compiles `src/` with a build of its own: CSS with nesting, `@layer`, and custom properties, plus `@compose`, which copies a utility's body in at build time. The compiled entrypoints need Tailwind neither when the package is built nor in the consumer's project; Tailwind compiles only the variants in `dist/classes.json`, and supplies the generator's table. `/tw` is generated from `src/`, so a Tailwind project keeps one build, one theme, the variants, `@apply`, and a stylesheet of only the classes it names, and `frisket` with the package's [preset](./frisket.md) is the canonical route. Class names and layer order stay Tailwind's, since they are plain CSS and keep the same markup working on both paths. `tests/integration/adapter.test.ts` holds `/tw` to the compiled output, rule for rule.
 
 The reason: what cost the package was Tailwind's compiler, not its utilities, which are single declarations such as `flex`. The compiler strips a referenced file's theme tokens ([Which files import the theme](#which-files-import-the-theme)), repeats a body per route ([One route to each utility](#one-route-to-each-utility)), and ships prose words as classes; its next major would be a port of the whole source, and with an adapter it is a port of the adapter. A package compiled by another project's compiler also cannot decide what its own build does, which the [generator](./generator.md) needs.
 
-Rejected: removing Tailwind altogether, because a Tailwind project would lose the single build, the variants, and `@apply`, and most projects this package is for run Tailwind. Rejected: forking Tailwind, because it means maintaining a scanner and compiler that track another project, for the reason [The frisket source](./frisket.md#the-source-compiles-nothing) gives. Rejected: staying compiled by Tailwind, because every feature would be designed around the compiler's behavior. Rejected: a plain-CSS source stating a shared body once under a selector list, because `/native` gives a bare `button` the body of `btn` in another layer at element specificity, and a mixed list becomes `:is(.btn, button)`, so a copying step is needed anyway.
+Rejected: removing Tailwind altogether, because a Tailwind project would lose the single build, the variants, and `@apply`, and most projects this package is for run Tailwind. Rejected: forking Tailwind, because it means maintaining a scanner and compiler that track another project, for the reason [The frisket preset](./frisket.md#the-source-compiles-nothing) gives. Rejected: staying compiled by Tailwind, because every feature would be designed around the compiler's behavior. Rejected: a plain-CSS source stating a shared body once under a selector list, because `/native` gives a bare `button` the body of `btn` in another layer at element specificity, and a mixed list becomes `:is(.btn, button)`, so a copying step is needed anyway.
 
 ## The bounds that survive, and the test for keeping one
 
@@ -83,7 +83,7 @@ Rejected: the prefix first, `./tw/native`, which needs the reader to know where 
 
 ## No Tailwind peer
 
-The package declares no `tailwindcss` peer; the supported range, `>=4.3.2 <5`, is stated in `docs/integrating/tailwind.md`, where `.github/workflows/tailwind.yml` reads the floor it tests. npm resolves an optional peer that is installed, so a `tailwindcss` peer fails `npm install` with `ERESOLVE` for a project on Tailwind 3 or below the floor, even one that only links the compiled CSS. `tests/integration/exports.test.ts` ("declares no peer but an optional frisket") holds it; `frisket` is the one optional peer, for the source `/frisket` exports. The cost is that nothing checks the version of a `/tw` consumer's Tailwind, so one below the floor compiles without a word. Rejected: keeping the peer for the check it gives `/tw` consumers, which is paid for by every consumer of the compiled CSS on another Tailwind, the larger group.
+The package declares no `tailwindcss` peer; the supported range, `>=4.3.2 <5`, is stated in `docs/integrating/tailwind.md`, where `.github/workflows/tailwind.yml` reads the floor it tests. npm resolves an optional peer that is installed, so a `tailwindcss` peer fails `npm install` with `ERESOLVE` for a project on Tailwind 3 or below the floor, even one that only links the compiled CSS. `tests/integration/exports.test.ts` ("declares no peer but an optional frisket") holds it; `frisket` is the one optional peer, for the preset `/frisket` exports. The cost is that nothing checks the version of a `/tw` consumer's Tailwind, so one below the floor compiles without a word. Rejected: keeping the peer for the check it gives `/tw` consumers, which is paid for by every consumer of the compiled CSS on another Tailwind, the larger group.
 
 The floor is 4.3.2 because that is the version CI tests; lowering it moves the Tailwind workflow's floor job in the same change.
 

@@ -1,12 +1,12 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-20
-scope: How `@codenhub/styles`' frisket source makes the package's classes composable with `frisket`'s `@compose`.
+last_updated: 2026-12-21
+scope: How `@codenhub/styles`' frisket preset makes the package's classes composable with `frisket`'s `@compose`.
 ---
 
 # Composing the package's classes
 
-[`frisket`'s design](../../../frisket/docs/internal/design.md#compose) adds `@compose` to `frisket`, so a project on the canonical route writes `.btn-save { @compose btn primary soft sm; }` where a Tailwind project writes `@utility btn-save { @apply btn primary soft sm; }`. `frisket` asks each source for a class's own rules through the source's `compose` method. This document is what that method returns for this package's classes. Rejected: leaving composition to Tailwind, because the canonical route would then be a way to use this design system and not to build one on it.
+[`frisket`'s design](../../../frisket/docs/internal/design.md#compose) adds `@compose` to `frisket`, so a project on the canonical route writes `.btn-save { @compose btn primary soft sm; }` where a Tailwind project writes `@utility btn-save { @apply btn primary soft sm; }`. `frisket` asks each preset for a class's own rules through the preset's `compose` method. This document is what that method returns for this package's classes. Rejected: leaving composition to Tailwind, because the canonical route would then be a way to use this design system and not to build one on it.
 
 ## What a composed class must hold
 

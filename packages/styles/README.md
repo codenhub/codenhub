@@ -27,7 +27,7 @@ Import the compiled stylesheet, which holds everything the package ships:
 </form>
 ```
 
-To use the Tailwind CSS v4 source entrypoints instead, or to load only part of the package, see [Setup](./docs/setup.md). In a Vite project, [frisket's Vite plugin](./docs/integrating/vite.md), with the package's source, trims that same import to the classes your pages use. The [demo](https://demo.codenhub.dev/styles/) shows every component in every intent, presentation, and aesthetic.
+To use the Tailwind CSS v4 source entrypoints instead, or to load only part of the package, see [Setup](./docs/setup.md). In a Vite project, [frisket's Vite plugin](./docs/integrating/vite.md), with the package's preset, trims that same import to the classes your pages use. The [demo](https://demo.codenhub.dev/styles/) shows every component in every intent, presentation, and aesthetic.
 
 ## Documentation
 
@@ -48,7 +48,7 @@ The docs build one account settings screen from start to finish, in this order:
 | CSS imports   | Consumer tooling must resolve package CSS imports.                                                                                                                                                                                            |
 | Browsers      | Chrome 123, Safari 17.5, or Firefox 128 and newer (`light-dark()` theming; `:has()` for `.input-group` state; `@property` for non-inheriting elevation).                                                                                      |
 | Tailwind CSS  | 4.3.2 or newer, below 5, only for the `/tw` source entrypoints. Install it yourself; the package does not.                                                                                                                                    |
-| frisket       | 0.7.x, to build only the classes you use. An optional peer, `^0.7.0`, so npm refuses the install beside another minor version of frisket, even without the source.                                                                            |
+| frisket       | 0.8.x, to build only the classes you use. An optional peer, `^0.8.0`, so npm refuses the install beside another minor version of frisket, even without the preset.                                                                            |
 | Node.js       | 24 or newer on the machine that runs `frisket build` or frisket's Vite plugin. The stylesheets need none, but the package declares it as its engine, so Yarn 1, and npm or pnpm with `engine-strict`, refuse the install on an older Node.js. |
 | Accessibility | Consumers provide semantic HTML, ARIA, keyboard behavior, and focus management.                                                                                                                                                               |
 

@@ -82,7 +82,7 @@ With the Tailwind source entrypoints, every component, helper, and axis class is
 
 `btn-save` behaves like `btn primary soft sm` written out, aesthetics and hover included, and changing the recipe changes every save button. Modifiers that belong to one component, such as `.tight` on `.stack` or `.icon` on `.btn`, are utilities too, so `@apply btn icon` gives you an icon button of your own. [Tailwind CSS v4 → Build your own components with `@apply`](../integrating/tailwind.md#build-your-own-components-with-apply) has the rules, including why `@utility` beats a plain rule.
 
-Without Tailwind, [frisket](https://docs.codenhub.dev/frisket/) builds the same class from your own stylesheet, with `@compose` and the package's source listed, through its Vite plugin, its PostCSS plugin, or the `frisket build` command:
+Without Tailwind, [frisket](https://docs.codenhub.dev/frisket/) builds the same class from your own stylesheet, with `@compose` and the package's preset listed, through its Vite plugin, its PostCSS plugin, or the `frisket build` command:
 
 ```css
 @import "@codenhub/styles";
