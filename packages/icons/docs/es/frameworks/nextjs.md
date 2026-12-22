@@ -2,7 +2,7 @@
 title: Next.js
 description: Next.js no tiene pipeline de Vite, así que usa Tailwind v4, frisket mediante PostCSS o imports de familias en CSS simple.
 order: 2
-source: be26024c772b652c8b25a1926b16a232612766bf
+source: cb0b37b56b3bdf68bdb695b1b64aa2f1b4e79c4e
 ---
 
 # Next.js
@@ -23,7 +23,7 @@ Se emiten únicamente los iconos que usa tu marcado. `/tw` nunca resuelve las fa
 
 ## frisket
 
-Sin Tailwind, registra [`frisket/postcss`](https://docs.codenhub.dev/frisket/postcss/) con la fuente de iconos en `postcss.config.mjs`:
+Sin Tailwind, registra [`frisket/postcss`](https://docs.codenhub.dev/frisket/postcss/) con el preset de iconos en `postcss.config.mjs`:
 
 ```js
 import lucide from "@codenhub/icons/data/lucide";
@@ -31,7 +31,7 @@ import icons from "@codenhub/icons/frisket";
 import frisket from "frisket/postcss";
 
 export default {
-  plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
+  plugins: [frisket({ presets: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
 };
 ```
 

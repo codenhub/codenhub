@@ -21,7 +21,7 @@ Icons reach a project through CSS. With Tailwind CSS v4 it takes one line: every
 @import "@codenhub/icons/tw";
 ```
 
-No Tailwind? A plain stylesheet per family needs no build step, the [`frisket`](docs/delivery/frisket.md) source writes only the icons you used from Vite, PostCSS, or a command, and the [Vite plugin](docs/delivery/vite.md) inlines icons as SVG. [Delivery methods](docs/delivery/index.md) compares them, and all of them understand the same classes.
+No Tailwind? A plain stylesheet per family needs no build step, the [`frisket`](docs/delivery/frisket.md) preset writes only the icons you used from Vite, PostCSS, or a command, and the [Vite plugin](docs/delivery/vite.md) inlines icons as SVG. [Delivery methods](docs/delivery/index.md) compares them, and all of them understand the same classes.
 
 An icon is an element carrying an icon class — an `<i>`, or `.ic` on any element you own.
 
@@ -50,7 +50,7 @@ Size and color follow custom properties: set `--ic-size` and `--ic-color` on the
 
 - [Documentation overview](docs/index.md): what the package is, installation, and the shortest working setup.
 - [Concepts](docs/concepts.md): families, finding icon names, name resolution, color, stroke width, size, and accessibility.
-- [Delivery methods](docs/delivery/index.md): plain CSS, Tailwind CSS v4, the `frisket` source, and inline SVG.
+- [Delivery methods](docs/delivery/index.md): plain CSS, Tailwind CSS v4, the `frisket` preset, and inline SVG.
 - [Frameworks](docs/frameworks/index.md): setup for Astro, Next.js, and SvelteKit.
 - [JavaScript API](docs/javascript-api.md): the registry, renderers, and third-party set adapter.
 - [Licensing](docs/licensing.md): attribution modes and what each build owes.
@@ -61,11 +61,11 @@ Size and color follow custom properties: set `--ic-size` and `--ic-color` on the
 
 | Requirement  | Details                                                                                                                                                 |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node.js      | 26 or newer, for the build-time plugins, the `frisket` source, and helpers.                                                                             |
+| Node.js      | 26 or newer, for the build-time plugins, the `frisket` preset, and helpers.                                                                             |
 | CSS imports  | Consumer tooling must resolve package CSS imports.                                                                                                      |
 | Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG. Animated masks have been tested in Chromium; Firefox and Safari are untested. |
 | Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.                                                                                |
-| Optional     | `frisket` ^0.7.0 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin.                                                                        |
+| Optional     | `frisket` ^0.8.0 for the `/frisket` preset, `vite` >= 5.0.0 for the Vite plugin.                                                                        |
 
 ## Notes
 
@@ -117,17 +117,17 @@ Icons reach a project through CSS. The shortest path with no build step is the b
 
 An icon is an `<i>` carrying an icon class (or `.ic` on any element, in the CSS-based methods). Size and color follow custom properties: set `--ic-size` and `--ic-color` on the icon or any ancestor, or use the `ic-xs`–`ic-xl` size classes. Icons follow the text color, except brand icons, which arrive in their brand color; see [Color](docs/concepts.md#color).
 
-Four delivery methods understand the same classes — plain CSS, Tailwind CSS v4, the `frisket` source, which runs from Vite, PostCSS, or a command, and a Vite plugin that inlines SVG. Tailwind and `frisket` read your markup and emit only the rules you used; the plain-CSS family stylesheets are complete and large by construction. See [Delivery methods](docs/delivery/index.md) to choose one, and [Frameworks](docs/frameworks/index.md) for framework-specific setup.
+Four delivery methods understand the same classes — plain CSS, Tailwind CSS v4, the `frisket` preset, which runs from Vite, PostCSS, or a command, and a Vite plugin that inlines SVG. Tailwind and `frisket` read your markup and emit only the rules you used; the plain-CSS family stylesheets are complete and large by construction. See [Delivery methods](docs/delivery/index.md) to choose one, and [Frameworks](docs/frameworks/index.md) for framework-specific setup.
 
 ## Requirements
 
 | Requirement  | Details                                                                          |
 | ------------ | -------------------------------------------------------------------------------- |
-| Node.js      | 26 or newer, for the build-time plugins, the `frisket` source, and helpers.      |
+| Node.js      | 26 or newer, for the build-time plugins, the `frisket` preset, and helpers.      |
 | CSS imports  | Consumer tooling must resolve package CSS imports.                               |
 | Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG.        |
 | Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.         |
-| Optional     | `frisket` ^0.7.0 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin. |
+| Optional     | `frisket` ^0.8.0 for the `/frisket` preset, `vite` >= 5.0.0 for the Vite plugin. |
 
 ## Reading path
 
@@ -526,7 +526,7 @@ Every delivery method understands the exact same icon classes, and every CSS met
 | `@codenhub/icons/tw`       | Tailwind CSS v4                               | Base rules plus the plugin. Every non-brand family resolvable, only used icons emitted. Brand families need `@plugin` with `families` naming them. |
 | `@codenhub/icons/tailwind` | Tailwind CSS v4, configured                   | The plugin on its own, so `@plugin` can carry options.                                                                                             |
 | `@codenhub/icons/<family>` | Plain CSS, no build step                      | One complete family, every icon written out.                                                                                                       |
-| `@codenhub/icons/frisket`  | `frisket`, from Vite, PostCSS, or its command | The source that writes the base rules and only the icons your files use.                                                                           |
+| `@codenhub/icons/frisket`  | `frisket`, from Vite, PostCSS, or its command | The preset that writes the base rules and only the icons your files use.                                                                           |
 | `@codenhub/icons/vite`     | Vite, inline SVG                              | Rewrites icon tags into inline `<svg>` and serves one module per icon.                                                                             |
 
 `@import "@codenhub/icons"` means one thing everywhere: the base rules that icon classes build on. Nothing rewrites it, and nothing strips it out. The only moving part is which mechanism generates the per-icon mask rules beside it.
@@ -662,7 +662,7 @@ The icon classes, the size classes, and the motion classes are all Tailwind util
 
 # frisket
 
-Without Tailwind CSS, the icons your markup uses reach a build through [`frisket`](https://docs.codenhub.dev/frisket/), a separate package that reads your project's files, finds the classes they name, and asks each package it lists, called a _source_, for the rules those classes need. `@codenhub/icons/frisket` is this package's source: given the icon classes found, it writes the base `.ic` rules and a mask rule for each icon, so a page with three icons gets about 10 KB of CSS rather than a whole family. Of the size, motion, and hover classes of the base rules, as `ic-lg`, `ic-anim-spin`, and `ic-on-hover`, it writes only those your files name, so write each one whole, as you write an icon class, rather than building it from pieces in a script. The motion keyframes always ship, since a stylesheet of your own may name one.
+Without Tailwind CSS, the icons your markup uses reach a build through [`frisket`](https://docs.codenhub.dev/frisket/), a separate package that reads your project's files, finds the classes they name, and asks each package it lists, called a _preset_, for the rules those classes need. `@codenhub/icons/frisket` is this package's preset: given the icon classes found, it writes the base `.ic` rules and a mask rule for each icon, so a page with three icons gets about 10 KB of CSS rather than a whole family. Of the size, motion, and hover classes of the base rules, as `ic-lg`, `ic-anim-spin`, and `ic-on-hover`, it writes only those your files name, so write each one whole, as you write an icon class, rather than building it from pieces in a script. The motion keyframes always ship, since a stylesheet of your own may name one.
 
 `frisket` runs three ways, all from the same configuration:
 
@@ -672,7 +672,7 @@ Without Tailwind CSS, the icons your markup uses reach a build through [`frisket
 | Runs a PostCSS pipeline but not Vite (Next.js, others)     | [`frisket/postcss`](https://docs.codenhub.dev/frisket/postcss/) |
 | Runs none of these, but can run a command before deploying | [`frisket build`](https://docs.codenhub.dev/frisket/command/)   |
 
-This page covers what is particular to icons: the source's options and where its CSS lands. How each route reads files, live updates, and its errors belong to `frisket`'s own documentation, linked above.
+This page covers what is particular to icons: the preset's options and where its CSS lands. How each route reads files, live updates, and its errors belong to `frisket`'s own documentation, linked above.
 
 ## Setup
 
@@ -682,7 +682,7 @@ Install `frisket` beside this package. It is a build tool, so it belongs in `dev
 pnpm add -D frisket
 ```
 
-Then list the source in a config file, with the families it resolves against:
+Then list the preset in a config file, with the families it resolves against:
 
 ```js
 // frisket.config.mjs
@@ -690,7 +690,7 @@ import lucide from "@codenhub/icons/data/lucide";
 import icons from "@codenhub/icons/frisket";
 
 export default {
-  sources: [icons({ defaultPrefix: "lucide", families: [lucide] })],
+  presets: [icons({ defaultPrefix: "lucide", families: [lucide] })],
 };
 ```
 
@@ -740,18 +740,18 @@ A family is a JavaScript value, so a set adopted with [`adoptIconifySet`](docs/j
 
 ## Where the CSS lands
 
-The source writes its rules as a stylesheet of its own, delivered beside the `@codenhub/icons` import rather than in place of it. That import keeps meaning one thing everywhere: the base rules.
+The preset writes its rules as a stylesheet of its own, delivered beside the `@codenhub/icons` import rather than in place of it. That import keeps meaning one thing everywhere: the base rules.
 
 - **Vite** serves the rules as the module `virtual:icons.css` and links it from every HTML page it serves or builds. A build with no HTML page of its own, such as a framework that writes its own HTML, imports the module from its JavaScript entry instead: `import "virtual:icons.css";`. [Frameworks](docs/frameworks/index.md) shows where for each.
 - **PostCSS** appends the rules to the end of each stylesheet that has `@import "@codenhub/icons";`. Import it from one global stylesheet, and the rules arrive once.
-- **The command** writes the rules into its output file, after any source listed before this one. Link that file; it already holds the base rules, so nothing else is imported.
+- **The command** writes the rules into its output file, after any preset listed before this one. Link that file; it already holds the base rules, so nothing else is imported.
 
 ```css
 /* With Vite or PostCSS */
 @import "@codenhub/icons";
 ```
 
-That import carries the base rules, and the source writes them as well unless `injectBase` is `false`. With Vite or PostCSS, `injectBase: false` ships them once, except under Next.js with Turbopack, which drops that import: keep the default there, as [Next.js](docs/frameworks/nextjs.md) shows. Keep the default with the command, whose output is the only stylesheet you link.
+That import carries the base rules, and the preset writes them as well unless `injectBase` is `false`. With Vite or PostCSS, `injectBase: false` ships them once, except under Next.js with Turbopack, which drops that import: keep the default there, as [Next.js](docs/frameworks/nextjs.md) shows. Keep the default with the command, whose output is the only stylesheet you link.
 
 ## Finding classes
 
@@ -771,7 +771,7 @@ A class that resolves to no icon, such as a misspelled `ic-lucide-hart`, gets no
 
 # Inline SVG
 
-When you would rather ship icons as `<svg>` elements than as CSS masks, the Vite plugin rewrites each `<i class="ic-...">` tag into an inline `<svg>` at build time, and serves any single icon as a module of its own. It writes no mask rules: for those, use the [frisket source](docs/delivery/frisket.md).
+When you would rather ship icons as `<svg>` elements than as CSS masks, the Vite plugin rewrites each `<i class="ic-...">` tag into an inline `<svg>` at build time, and serves any single icon as a module of its own. It writes no mask rules: for those, use the [frisket preset](docs/delivery/frisket.md).
 
 ```ts
 // vite.config.ts
@@ -801,7 +801,7 @@ export default defineConfig({
 
 Keep `@import "@codenhub/icons";` in a stylesheet: the base rules size and color the inlined `<svg>` as they do an `<i>`.
 
-The plugin serves `virtual:icons.css` as an empty module, so a layout that imports it for the [frisket source](docs/delivery/frisket.md#where-the-css-lands) still builds. Use the plugin instead of the frisket source, not beside it: both answer `virtual:icons.css`, and the plugin's empty module wins.
+The plugin serves `virtual:icons.css` as an empty module, so a layout that imports it for the [frisket preset](docs/delivery/frisket.md#where-the-css-lands) still builds. Use the plugin instead of the frisket preset, not beside it: both answer `virtual:icons.css`, and the plugin's empty module wins.
 
 ## What it rewrites
 
@@ -914,7 +914,7 @@ Only the icons your markup uses are emitted. See [Tailwind CSS](docs/delivery/ta
 
 ## frisket
 
-Add [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) with the icons source in `astro.config.mjs`:
+Add [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) with the icons preset in `astro.config.mjs`:
 
 ```js
 import lucide from "@codenhub/icons/data/lucide";
@@ -924,7 +924,7 @@ import frisket from "frisket/vite";
 
 export default defineConfig({
   vite: {
-    plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
+    plugins: [frisket({ presets: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
   },
 });
 ```
@@ -942,7 +942,7 @@ The first line is whatever stylesheet already carries `@import "@codenhub/icons"
 
 `frisket` reads every file in the project from disk, `.astro`, `.md`, and `.mdx` included, before Vite transforms any of them, so no `content` entry is needed for files under the project root. See [frisket](docs/delivery/frisket.md).
 
-Check that every class you write resolves in a family you registered. An icon name the source cannot resolve is left without a rule and renders as a solid square. Nothing reports it, in any host, not only in Astro, so the build stays green and the gap is visible only on the page. Inline SVG does warn, naming the class and the file.
+Check that every class you write resolves in a family you registered. An icon name the preset cannot resolve is left without a rule and renders as a solid square. Nothing reports it, in any host, not only in Astro, so the build stays green and the gap is visible only on the page. Inline SVG does warn, naming the class and the file.
 
 ## Inline SVG
 
@@ -984,7 +984,7 @@ Only the icons your markup uses are emitted. `/tw` never resolves the brand fami
 
 ## frisket
 
-Without Tailwind, register [`frisket/postcss`](https://docs.codenhub.dev/frisket/postcss/) with the icons source in `postcss.config.mjs`:
+Without Tailwind, register [`frisket/postcss`](https://docs.codenhub.dev/frisket/postcss/) with the icons preset in `postcss.config.mjs`:
 
 ```js
 import lucide from "@codenhub/icons/data/lucide";
@@ -992,7 +992,7 @@ import icons from "@codenhub/icons/frisket";
 import frisket from "frisket/postcss";
 
 export default {
-  plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
+  plugins: [frisket({ presets: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
 };
 ```
 
@@ -1034,7 +1034,7 @@ SvelteKit builds on Vite, and `frisket/vite` reads every `.svelte` file in the p
 
 ## frisket
 
-Add [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) with the icons source in `vite.config.ts`, alongside `sveltekit()`:
+Add [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) with the icons preset in `vite.config.ts`, alongside `sveltekit()`:
 
 ```ts
 import { sveltekit } from "@sveltejs/kit/vite";
@@ -1044,7 +1044,7 @@ import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [sveltekit(), frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
+  plugins: [sveltekit(), frisket({ presets: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
 });
 ```
 
@@ -1077,7 +1077,7 @@ Then import both stylesheets from the root layout, so every page loads them:
 
 ## See also
 
-- [frisket](docs/delivery/frisket.md) — the source's options and where its CSS lands.
+- [frisket](docs/delivery/frisket.md) — the preset's options and where its CSS lands.
 - [Delivery methods](docs/delivery/index.md) — how the methods compare.
 - [JavaScript API](docs/javascript-api.md) — next on the reading path, for programmatic CSS or SVG generation.
 
@@ -1085,7 +1085,7 @@ Then import both stylesheets from the root layout, so every page loads them:
 
 # JavaScript API
 
-The Tailwind plugin, the Vite plugin, and the `frisket` source are thin wrappers around a small set of exported helpers. Reach for these functions directly when you generate CSS or SVG outside a bundler, load icon families lazily at runtime, animate icons from application events, or wire up a pre-configured `IconRegistry` for a plugin to reuse.
+The Tailwind plugin, the Vite plugin, and the `frisket` preset are thin wrappers around a small set of exported helpers. Reach for these functions directly when you generate CSS or SVG outside a bundler, load icon families lazily at runtime, animate icons from application events, or wire up a pre-configured `IconRegistry` for a plugin to reuse.
 
 ```ts
 import { generateIconSetCss, getIconCssProps, IconRegistry, renderSvg } from "@codenhub/icons";
@@ -1241,7 +1241,7 @@ A set adopted through `adoptIconifySet` belongs to the `extended` tier — you r
 
 `simple-icons` and `logos` belong to the `brand` tier: one-color logos from [Simple Icons](https://simpleicons.org) and full-color logos from [gilbarbara/logos](https://github.com/gilbarbara/logos), both dedicated to the public domain under CC0. Neither family owes a license notice, but a logo is a trademark, and the trademark is separate from the copyright license: using a mark remains subject to its owner's brand guidelines, which no build option can satisfy or verify.
 
-- **Opt-in only.** The `frisket` source and the Vite plugin load only the families you pass. `@codenhub/icons/tw` never resolves brand families; a declared `@plugin "@codenhub/icons/tailwind"` resolves them only when its `families` option names them.
+- **Opt-in only.** The `frisket` preset and the Vite plugin load only the families you pass. `@codenhub/icons/tw` never resolves brand families; a declared `@plugin "@codenhub/icons/tailwind"` resolves them only when its `families` option names them.
 - **Trademark notice line.** Each family's notice line, wherever the build emits one, states that the marks are trademarks of their owners. Setting `attribution: "off"` suppresses it without a warning because no license requires it.
 - **Excluded Simple Icons entries.** Simple Icons records a separate license for some icons. Icons whose own license adds any obligation are excluded, so no icon in the family carries a recorded license obligation: each is CC0, Unlicense, or has no license recorded upstream.
 - **Recoloring and guidelines.** Each brand icon renders in its brand colors by default, and `--ic-color` can recolor it; a full-color logo becomes a monochrome silhouette. Owners' guidelines commonly permit a mark in its official colors or plain monochrome and restrict arbitrary colors; check the owner's terms when recoloring a mark. See [Color](docs/concepts.md#color).
@@ -1262,7 +1262,7 @@ Most icon failures are silent: the build succeeds and the missing or broken icon
 
 No base rule matched the element, so it has no size — or, with inline SVG, no SVG replaced it or an ID collision hid it.
 
-- **No base rules.** Plain CSS and a declared Tailwind `@plugin` need `@import "@codenhub/icons";` in a stylesheet. `@codenhub/icons/tw`, the output of `frisket build`, and the `frisket` source's stylesheet include the base rules already, unless the source sets `injectBase: false`. Inline SVG renders without base rules, though adding `@import "@codenhub/icons"` supplies `--ic-size`, the size classes, and `--ic-color` for icons without a color of their own.
+- **No base rules.** Plain CSS and a declared Tailwind `@plugin` need `@import "@codenhub/icons";` in a stylesheet. `@codenhub/icons/tw`, the output of `frisket build`, and the `frisket` preset's stylesheet include the base rules already, unless the preset sets `injectBase: false`. Inline SVG renders without base rules, though adding `@import "@codenhub/icons"` supplies `--ic-size`, the size classes, and `--ic-color` for icons without a color of their own.
 - **The element is not an `<i>` and has no `.ic`.** The base rules match `<i class="ic-…">`, or any element that also carries `.ic`. A `<span class="ic-lucide-heart">` without `.ic` matches neither.
 - **An inlined logo whose first copy is hidden.** With inline SVG, two copies of the same `logos` icon share gradient, mask, and clip-path ids. If the first copy sits inside a `display: none` element, every later copy renders blank (seen in Chromium). Move a visible copy ahead of the hidden one, hide with `visibility: hidden`, or use CSS masks; see [Inline SVG](docs/delivery/vite.md#what-it-rewrites).
 
@@ -1271,8 +1271,8 @@ No base rule matched the element, so it has no size — or, with inline SVG, no 
 The base rules sized and colored the element, so it appears as a box — but no mask rule matched it, leaving the entire box painted in the icon color.
 
 - **The name does not exist in the family.** Names are upstream names: Material Symbols writes `check_circle`, Lucide writes `circle-check`, and Lucide has no `close` (it is `x`). Check the exact name in the family; see [Finding an icon's name](docs/concepts.md#finding-an-icons-name).
-- **An unqualified name with no default family.** `ic-heart` resolves only where you set a default: `defaultPrefix` in the `frisket` source and the Vite plugin, `default:` in the Tailwind plugin, or the last core family stylesheet imported in plain CSS. Write the qualified `ic-lucide-heart`, or configure a default. See [Names](docs/concepts.md#names).
-- **The family is not loaded.** The `frisket` source and the Vite plugin resolve only the families listed in `families`, or, for the Vite plugin, registered in the `registry` passed in its place.
+- **An unqualified name with no default family.** `ic-heart` resolves only where you set a default: `defaultPrefix` in the `frisket` preset and the Vite plugin, `default:` in the Tailwind plugin, or the last core family stylesheet imported in plain CSS. Write the qualified `ic-lucide-heart`, or configure a default. See [Names](docs/concepts.md#names).
+- **The family is not loaded.** The `frisket` preset and the Vite plugin resolve only the families listed in `families`, or, for the Vite plugin, registered in the `registry` passed in its place.
 - **A brand icon through `@codenhub/icons/tw`.** `/tw` never resolves `simple-icons` or `logos`. Declare the plugin with `families` naming the brand family; see [Tailwind CSS](docs/delivery/tailwind.md#configuring-the-plugin).
 - **The class is assembled at runtime.** A build step finds a class only when it is written out in full: `` `ic-${name}` `` is invisible at build time. Write each class literally, or load the icon as a [module](docs/delivery/vite.md#one-module-per-icon).
 - **The class is in a file `frisket` does not read.** Its plugins read every file under the project root except what `.gitignore` excludes, `node_modules`, and stylesheets; `frisket build` reads only the files `--content` and `content` name. A file outside the root needs a `content` entry. See [Finding classes](https://docs.codenhub.dev/frisket/finding-classes/).
@@ -1310,5 +1310,5 @@ Return to the [Overview](docs/index.md) for the full reading path, or look up in
 
 ## Changed
 
-- **Breaking.** The optional `frisket` peer is `^0.7.0`, where 0.8.0 accepted `^0.2.0 || ^0.3.0 || ^0.4.0 || ^0.5.1`. The `/frisket` source now imports its helpers from `frisket/source`, where `frisket` 0.6 moved them from `frisket`, and `@codenhub/styles` 0.17 needs `frisket` 0.7, so one `frisket` serves both packages. npm checks an optional peer that is installed, so a project with an older `frisket` fails to install with `ERESOLVE` until it upgrades `frisket` to 0.7; `frisket`'s 0.6.0 changelog lists what that upgrade changes in its own config. A project without `frisket` changes nothing, and the stylesheets in `dist/` are unchanged.
+- **Breaking.** `icons()`, from `@codenhub/icons/frisket`, is a `frisket` 0.8 preset, and the optional `frisket` peer is `^0.8.0`, where 0.8.0 accepted `^0.2.0 || ^0.3.0 || ^0.4.0 || ^0.5.1`. List it in `presets`, as `frisket({ presets: [icons({ families: [lucide] })] })`, where a config named it in `sources`, which `frisket` 0.8 refuses with a message that says so. It claims the same words and writes the same CSS for them, byte for byte, and `@codenhub/styles` 0.17 needs `frisket` 0.8 too, so one `frisket` serves both packages. npm checks an optional peer that is installed, so a project with an older `frisket` fails to install with `ERESOLVE` until it upgrades `frisket` to 0.8; `frisket`'s changelogs for 0.6.0 to 0.8.0 list what that upgrade changes in its own config. A project without `frisket` changes nothing, and the stylesheets in `dist/` are unchanged.
 - **Breaking.** `eyeglasses_2` and `eyeglasses_2_sound` are gone from all six Material Symbols families, removed upstream in `@material-symbols/svg-400` 0.51.0. Material Symbols now has 3,949 icons per family, up from 3,946, Lucide 2,509, up from 2,502 (`lucide-static` 1.91.0), and Simple Icons 3,264, up from 3,262 (`simple-icons` 16.41.0).

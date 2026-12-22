@@ -19,7 +19,7 @@ Icons reach a project through CSS. With Tailwind CSS v4 it takes one line: every
 @import "@codenhub/icons/tw";
 ```
 
-No Tailwind? A plain stylesheet per family needs no build step, the [`frisket`](docs/delivery/frisket.md) source writes only the icons you used from Vite, PostCSS, or a command, and the [Vite plugin](docs/delivery/vite.md) inlines icons as SVG. [Delivery methods](docs/delivery/index.md) compares them, and all of them understand the same classes.
+No Tailwind? A plain stylesheet per family needs no build step, the [`frisket`](docs/delivery/frisket.md) preset writes only the icons you used from Vite, PostCSS, or a command, and the [Vite plugin](docs/delivery/vite.md) inlines icons as SVG. [Delivery methods](docs/delivery/index.md) compares them, and all of them understand the same classes.
 
 An icon is an element carrying an icon class — an `<i>`, or `.ic` on any element you own.
 
@@ -48,7 +48,7 @@ Size and color follow custom properties: set `--ic-size` and `--ic-color` on the
 
 - [Documentation overview](docs/index.md): what the package is, installation, and the shortest working setup.
 - [Concepts](docs/concepts.md): families, finding icon names, name resolution, color, stroke width, size, and accessibility.
-- [Delivery methods](docs/delivery/index.md): plain CSS, Tailwind CSS v4, the `frisket` source, and inline SVG.
+- [Delivery methods](docs/delivery/index.md): plain CSS, Tailwind CSS v4, the `frisket` preset, and inline SVG.
 - [Frameworks](docs/frameworks/index.md): setup for Astro, Next.js, and SvelteKit.
 - [JavaScript API](docs/javascript-api.md): the registry, renderers, and third-party set adapter.
 - [Licensing](docs/licensing.md): attribution modes and what each build owes.
@@ -59,11 +59,11 @@ Size and color follow custom properties: set `--ic-size` and `--ic-color` on the
 
 | Requirement  | Details                                                                                                                                                 |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node.js      | 26 or newer, for the build-time plugins, the `frisket` source, and helpers.                                                                             |
+| Node.js      | 26 or newer, for the build-time plugins, the `frisket` preset, and helpers.                                                                             |
 | CSS imports  | Consumer tooling must resolve package CSS imports.                                                                                                      |
 | Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG. Animated masks have been tested in Chromium; Firefox and Safari are untested. |
 | Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.                                                                                |
-| Optional     | `frisket` ^0.7.0 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin.                                                                        |
+| Optional     | `frisket` ^0.8.0 for the `/frisket` preset, `vite` >= 5.0.0 for the Vite plugin.                                                                        |
 
 ## Notes
 

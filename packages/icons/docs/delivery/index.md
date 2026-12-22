@@ -17,7 +17,7 @@ Every delivery method understands the exact same icon classes, and every CSS met
 | `@codenhub/icons/tw`       | Tailwind CSS v4                               | Base rules plus the plugin. Every non-brand family resolvable, only used icons emitted. Brand families need `@plugin` with `families` naming them. |
 | `@codenhub/icons/tailwind` | Tailwind CSS v4, configured                   | The plugin on its own, so `@plugin` can carry options.                                                                                             |
 | `@codenhub/icons/<family>` | Plain CSS, no build step                      | One complete family, every icon written out.                                                                                                       |
-| `@codenhub/icons/frisket`  | `frisket`, from Vite, PostCSS, or its command | The source that writes the base rules and only the icons your files use.                                                                           |
+| `@codenhub/icons/frisket`  | `frisket`, from Vite, PostCSS, or its command | The preset that writes the base rules and only the icons your files use.                                                                           |
 | `@codenhub/icons/vite`     | Vite, inline SVG                              | Rewrites icon tags into inline `<svg>` and serves one module per icon.                                                                             |
 
 `@import "@codenhub/icons"` means one thing everywhere: the base rules that icon classes build on. Nothing rewrites it, and nothing strips it out. The only moving part is which mechanism generates the per-icon mask rules beside it.

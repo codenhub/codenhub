@@ -3,7 +3,7 @@ title: Comparación
 description: Las formas en que las clases de icono llegan a una página, los puntos de entrada del paquete detrás de ellas y cómo elegir.
 group: Métodos de entrega
 order: 2
-source: 5d5e7fd5df8480c89f64a671d3a09cd90fc67920
+source: 83953263c4d552d2af725439577e71d88e47f63a
 ---
 
 # Cómo llegan los iconos a tu CSS
@@ -18,7 +18,7 @@ Todos los métodos de entrega entienden exactamente las mismas clases de icono, 
 | `@codenhub/icons/tw`       | Tailwind CSS v4                             | Reglas base más el plugin. Todas las familias no de marca resolubles; solo emite los usados. Las familias de marcas necesitan `@plugin` con `families` nombrándolas. |
 | `@codenhub/icons/tailwind` | Tailwind CSS v4, configurado                | El plugin por sí solo, para que `@plugin` pueda llevar opciones.                                                                                                     |
 | `@codenhub/icons/<family>` | CSS simple, sin paso de build               | Una familia completa, con cada icono ya escrito.                                                                                                                     |
-| `@codenhub/icons/frisket`  | `frisket`, desde Vite, PostCSS o su comando | La fuente que escribe las reglas base y solo los iconos que usan tus archivos.                                                                                       |
+| `@codenhub/icons/frisket`  | `frisket`, desde Vite, PostCSS o su comando | El preset que escribe las reglas base y solo los iconos que usan tus archivos.                                                                                       |
 | `@codenhub/icons/vite`     | Vite, SVG en línea                          | Reescribe las etiquetas de icono a `<svg>` en línea y sirve un módulo por icono.                                                                                     |
 
 `@import "@codenhub/icons"` significa una sola cosa en todas partes: las reglas base sobre las que se apoyan las clases de icono. Nada lo reescribe y nada lo elimina. La única pieza móvil es qué mecanismo genera a su lado las reglas de máscara por icono.

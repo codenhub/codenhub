@@ -42,7 +42,7 @@ Only the icons your markup uses are emitted. See [Tailwind CSS](../delivery/tail
 
 ## frisket
 
-Add [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) with the icons source in `astro.config.mjs`:
+Add [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) with the icons preset in `astro.config.mjs`:
 
 ```js
 import lucide from "@codenhub/icons/data/lucide";
@@ -52,7 +52,7 @@ import frisket from "frisket/vite";
 
 export default defineConfig({
   vite: {
-    plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
+    plugins: [frisket({ presets: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
   },
 });
 ```
@@ -70,7 +70,7 @@ The first line is whatever stylesheet already carries `@import "@codenhub/icons"
 
 `frisket` reads every file in the project from disk, `.astro`, `.md`, and `.mdx` included, before Vite transforms any of them, so no `content` entry is needed for files under the project root. See [frisket](../delivery/frisket.md).
 
-Check that every class you write resolves in a family you registered. An icon name the source cannot resolve is left without a rule and renders as a solid square. Nothing reports it, in any host, not only in Astro, so the build stays green and the gap is visible only on the page. Inline SVG does warn, naming the class and the file.
+Check that every class you write resolves in a family you registered. An icon name the preset cannot resolve is left without a rule and renders as a solid square. Nothing reports it, in any host, not only in Astro, so the build stays green and the gap is visible only on the page. Inline SVG does warn, naming the class and the file.
 
 ## Inline SVG
 

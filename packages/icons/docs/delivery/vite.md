@@ -6,7 +6,7 @@ order: 4
 
 # Inline SVG
 
-When you would rather ship icons as `<svg>` elements than as CSS masks, the Vite plugin rewrites each `<i class="ic-...">` tag into an inline `<svg>` at build time, and serves any single icon as a module of its own. It writes no mask rules: for those, use the [frisket source](frisket.md).
+When you would rather ship icons as `<svg>` elements than as CSS masks, the Vite plugin rewrites each `<i class="ic-...">` tag into an inline `<svg>` at build time, and serves any single icon as a module of its own. It writes no mask rules: for those, use the [frisket preset](frisket.md).
 
 ```ts
 // vite.config.ts
@@ -36,7 +36,7 @@ export default defineConfig({
 
 Keep `@import "@codenhub/icons";` in a stylesheet: the base rules size and color the inlined `<svg>` as they do an `<i>`.
 
-The plugin serves `virtual:icons.css` as an empty module, so a layout that imports it for the [frisket source](frisket.md#where-the-css-lands) still builds. Use the plugin instead of the frisket source, not beside it: both answer `virtual:icons.css`, and the plugin's empty module wins.
+The plugin serves `virtual:icons.css` as an empty module, so a layout that imports it for the [frisket preset](frisket.md#where-the-css-lands) still builds. Use the plugin instead of the frisket preset, not beside it: both answer `virtual:icons.css`, and the plugin's empty module wins.
 
 ## What it rewrites
 

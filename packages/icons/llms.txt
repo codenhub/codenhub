@@ -3,7 +3,7 @@
 > Zero-runtime icon system: icon classes in markup become CSS mask rules at build time, drawn from generated icon families that carry their own license notices.
 
 - An icon is `prefix:name`, written `ic-prefix-name` as a class. An unqualified `ic-name` resolves only against a configured default family; the package ships no curated map of semantic names.
-- Families are data, imported from `@codenhub/icons/data/<prefix>` and passed to the `frisket` source or a plugin. Nothing is bundled by default.
+- Families are data, imported from `@codenhub/icons/data/<prefix>` and passed to the `frisket` preset or a plugin. Nothing is bundled by default.
 - Variants such as filled or duotone are separate families with their own prefixes, never options on one family.
 - Stroke width is a modifier on the class, `ic-lucide-heart/1.5`. It applies only to families drawn with strokes, and needs a build step: Tailwind, `frisket`, or inline SVG.
 - Whole-glyph motion: `ic-anim-spin`, `ic-anim-pulse`, `ic-anim-beat`, `ic-anim-bounce`, `ic-anim-wiggle`; they run always. `ic-on-hover` plays motion and animated artwork only while the icon, its parent, or an `ic-trigger` ancestor is hovered or has visible focus, once per hover by default. `--ic-anim-iterations` sets the repeat count (`infinite` by default, `1` under `ic-on-hover`), `--ic-anim-duration` the speed. `playIcon` from `@codenhub/icons/play` plays an icon from code. Reduced-motion preferences disable motion; see [Motion](docs/concepts.md#motion).
@@ -21,7 +21,7 @@
 - [Delivery methods](docs/delivery/index.md): the four ways icons reach your page and how to choose.
 - [Plain CSS](docs/delivery/plain-css.md): base import plus one stylesheet per family, no build step.
 - [Tailwind CSS](docs/delivery/tailwind.md): the `/tw` import and the configurable `@plugin`.
-- [frisket](docs/delivery/frisket.md): the `/frisket` source, which writes only the icons your files use through `frisket/vite`, `frisket/postcss`, or `frisket build`.
+- [frisket](docs/delivery/frisket.md): the `/frisket` preset, which writes only the icons your files use through `frisket/vite`, `frisket/postcss`, or `frisket build`.
 - [Inline SVG](docs/delivery/vite.md): the Vite plugin, which rewrites icon tags into inline SVG, and per-icon modules.
 - [Frameworks](docs/frameworks/index.md): setup for Astro, Next.js, and SvelteKit.
 - [JavaScript API](docs/javascript-api.md): the registry, renderers, on-demand loading, and the third-party set adapter.

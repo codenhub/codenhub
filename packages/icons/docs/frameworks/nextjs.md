@@ -22,7 +22,7 @@ Only the icons your markup uses are emitted. `/tw` never resolves the brand fami
 
 ## frisket
 
-Without Tailwind, register [`frisket/postcss`](https://docs.codenhub.dev/frisket/postcss/) with the icons source in `postcss.config.mjs`:
+Without Tailwind, register [`frisket/postcss`](https://docs.codenhub.dev/frisket/postcss/) with the icons preset in `postcss.config.mjs`:
 
 ```js
 import lucide from "@codenhub/icons/data/lucide";
@@ -30,7 +30,7 @@ import icons from "@codenhub/icons/frisket";
 import frisket from "frisket/postcss";
 
 export default {
-  plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
+  plugins: [frisket({ presets: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
 };
 ```
 

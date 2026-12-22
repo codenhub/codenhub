@@ -2,7 +2,7 @@
 title: Solución de problemas
 description: Por qué un icono no renderiza nada, sale como un cuadrado sólido, tiene el grosor incorrecto o pierde su aviso de licencia, y cómo resolver cada caso.
 order: 6
-source: d7056619edcf97144a5a8cab96692354100b5ed6
+source: fe006dd614d28ba7e050f09cc16748de230c2c2b
 ---
 
 # Solución de problemas
@@ -13,7 +13,7 @@ La mayoría de los fallos con iconos son silenciosos: el build termina bien y el
 
 Ninguna regla base coincidió con el elemento, así que no tiene tamaño — o, con SVG en línea, ningún SVG lo sustituyó o una colisión de IDs lo ocultó.
 
-- **Faltan las reglas base.** CSS simple y un `@plugin` de Tailwind declarado necesitan `@import "@codenhub/icons";` en una hoja de estilos. `@codenhub/icons/tw`, la salida de `frisket build` y la hoja de estilos de la fuente de `frisket` ya incluyen las reglas base, salvo que la fuente defina `injectBase: false`. El SVG en línea renderiza sin reglas base, aunque añadir `@import "@codenhub/icons"` aporta `--ic-size`, las clases de tamaño y `--ic-color` para iconos que no tienen color propio.
+- **Faltan las reglas base.** CSS simple y un `@plugin` de Tailwind declarado necesitan `@import "@codenhub/icons";` en una hoja de estilos. `@codenhub/icons/tw`, la salida de `frisket build` y la hoja de estilos del preset de `frisket` ya incluyen las reglas base, salvo que el preset defina `injectBase: false`. El SVG en línea renderiza sin reglas base, aunque añadir `@import "@codenhub/icons"` aporta `--ic-size`, las clases de tamaño y `--ic-color` para iconos que no tienen color propio.
 - **El elemento no es un `<i>` ni tiene `.ic`.** Las reglas base coinciden con `<i class="ic-…">`, o con cualquier elemento que también lleve `.ic`. Un `<span class="ic-lucide-heart">` sin `.ic` no coincide con ninguna regla.
 - **Un logotipo en línea cuya primera copia está oculta.** Con SVG en línea, dos copias del mismo icono de `logos` comparten los IDs de gradient, mask y clip-path. Si la primera copia está dentro de un elemento con `display: none`, todas las copias posteriores se renderizan en blanco (observado en Chromium). Coloca una copia visible antes de la oculta, oculta con `visibility: hidden` o usa máscaras CSS; consulta [SVG en línea](delivery/vite.md#qué-reescribe).
 
@@ -22,8 +22,8 @@ Ninguna regla base coincidió con el elemento, así que no tiene tamaño — o, 
 Las reglas base dieron tamaño y color al elemento, así que aparece como una caja — pero ninguna regla de máscara coincidió con él, dejando toda la caja pintada con el color del icono.
 
 - **El nombre no existe en la familia.** Los nombres son los del proyecto original: Material Symbols escribe `check_circle`, Lucide escribe `circle-check` y Lucide no tiene `close` (es `x`). Comprueba el nombre exacto en la familia; consulta [Cómo encontrar el nombre de un icono](concepts.md#cómo-encontrar-el-nombre-de-un-icono).
-- **Un nombre sin calificar y sin familia por defecto.** `ic-heart` solo se resuelve donde hayas definido un valor por defecto: `defaultPrefix` en la fuente de `frisket` y en el plugin de Vite, `default:` en el plugin de Tailwind, o la última hoja de estilos de familia base importada en CSS simple. Escribe el nombre calificado `ic-lucide-heart`, o configura un valor por defecto. Consulta [Nombres](concepts.md#nombres).
-- **La familia no está cargada.** La fuente de `frisket` y el plugin de Vite resuelven únicamente las familias listadas en `families`, o, en el caso del plugin de Vite, registradas en el `registry` pasado en su lugar.
+- **Un nombre sin calificar y sin familia por defecto.** `ic-heart` solo se resuelve donde hayas definido un valor por defecto: `defaultPrefix` en el preset de `frisket` y en el plugin de Vite, `default:` en el plugin de Tailwind, o la última hoja de estilos de familia base importada en CSS simple. Escribe el nombre calificado `ic-lucide-heart`, o configura un valor por defecto. Consulta [Nombres](concepts.md#nombres).
+- **La familia no está cargada.** El preset de `frisket` y el plugin de Vite resuelven únicamente las familias listadas en `families`, o, en el caso del plugin de Vite, registradas en el `registry` pasado en su lugar.
 - **Un icono de marca a través de `@codenhub/icons/tw`.** `/tw` nunca resuelve `simple-icons` ni `logos`. Declara el plugin con `families` nombrando la familia de marcas; consulta [Tailwind CSS](delivery/tailwind.md#configurar-el-plugin).
 - **La clase se arma en tiempo de ejecución.** Un paso de build encuentra una clase solo cuando está escrita completa: `` `ic-${name}` `` es invisible en tiempo de build. Escribe cada clase literalmente, o carga el icono como un [módulo](delivery/vite.md#un-módulo-por-icono).
 - **La clase está en un archivo que `frisket` no lee.** Sus plugins leen cada archivo bajo la raíz del proyecto excepto lo que excluye `.gitignore`, `node_modules` y las hojas de estilos; `frisket build` lee solo los archivos que nombran `--content` y `content`. Un archivo fuera de la raíz necesita una entrada en `content`. Consulta [Búsqueda de clases](https://docs.codenhub.dev/frisket/finding-classes/).

@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-05
+last_updated: 2026-12-21
 scope: `@codenhub/icons` package test strategy.
 ---
 
@@ -10,7 +10,7 @@ scope: `@codenhub/icons` package test strategy.
 
 Validate `@codenhub/icons` before publishing changes on every route a project reaches it by:
 
-- The `frisket` source, `/frisket`, which `frisket`'s command and its Vite and PostCSS plugins call.
+- The `frisket` preset, `/frisket`, which `frisket`'s command and its Vite and PostCSS plugins call.
 - The Vite plugin, which inlines SVG.
 - The Tailwind CSS plugin and the `/tw` entry.
 - The JavaScript API: the registry, rendering, the CSS generator, and on-demand playback.
@@ -32,11 +32,11 @@ packages/icons/
 
 ## Unit tests
 
-Each `src/**/*.test.ts` file sits beside the module it covers: the registry and rendering in `src/core/`, the CSS generator and its static fallback in `src/generator/`, the class scanner, the Iconify adapter, the attribution catalog, the `frisket` source in `src/frisket.ts`, and each plugin in `src/vite/` and `src/tailwind/`.
+Each `src/**/*.test.ts` file sits beside the module it covers: the registry and rendering in `src/core/`, the CSS generator and its static fallback in `src/generator/`, the class scanner, the Iconify adapter, the attribution catalog, the `frisket` preset in `src/frisket.ts`, and each plugin in `src/vite/` and `src/tailwind/`.
 
 - Core resolution, aliasing, tiering, and loader behavior are tested with small hand-written fixtures, never against a real family.
 - Source adapters are tested against a few checked-in SVG fixtures per family, so a layout change upstream fails loudly.
-- The `frisket` source's tests hand it the classes `findClasses` from `frisket` finds in a page and hold what it writes: the base rules, a rule per class, motion utilities, static masks, and the license banner. The CSS generator's tests hold the icon rules to the `utilities.icons` layer, a variant class such as `md:ic-lg` to the rule it writes, and the variants to their order. The Tailwind plugin's tests compile with Tailwind and hold its output to the same layer.
+- The `frisket` preset's tests hand it the classes `findClasses` from `frisket` finds in a page and hold what it writes: the base rules, a rule per class, motion utilities, static masks, and the license banner. The CSS generator's tests hold the icon rules to the `utilities.icons` layer, a variant class such as `md:ic-lg` to the rule it writes, and the variants to their order. The Tailwind plugin's tests compile with Tailwind and hold its output to the same layer.
 
 ## `tests/integration/`
 
@@ -57,9 +57,9 @@ Rejected: a Playwright suite in this package. It would add a configuration, a se
 ## `playground/`, `dev/`, `debug/`, and `demo/`
 
 - `playground/` is one page of fixtures for manual review.
-- `dev/` serves it from `src/` through `frisket/vite` and the `/frisket` source, on port 5197.
+- `dev/` serves it from `src/` through `frisket/vite` and the `/frisket` preset, on port 5197.
 - `debug/` serves it from the built `dist/`, beside the built `@codenhub/styles`, on port 5199.
-- `demo/` is the package's demo app, built on `frisket/vite` and the `/frisket` source.
+- `demo/` is the package's demo app, built on `frisket/vite` and the `/frisket` preset.
 
 ## Scripts
 

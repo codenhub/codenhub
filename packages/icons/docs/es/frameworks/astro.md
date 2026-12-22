@@ -2,7 +2,7 @@
 title: Astro
 description: CSS simple y Tailwind v4 funcionan sin configuración; frisket necesita un import en un layout, y el SVG en línea omite Markdown.
 order: 1
-source: 97ffdabbd3cd8e099c1726b7e7d531915d393d84
+source: 363d250f2d8c85db03029185dacf1bb421b9d2b2
 ---
 
 # Astro
@@ -43,7 +43,7 @@ Se emiten únicamente los iconos que usa tu marcado. Consulta [Tailwind CSS](../
 
 ## frisket
 
-Añade [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) con la fuente de iconos en `astro.config.mjs`:
+Añade [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) con el preset de iconos en `astro.config.mjs`:
 
 ```js
 import lucide from "@codenhub/icons/data/lucide";
@@ -53,7 +53,7 @@ import frisket from "frisket/vite";
 
 export default defineConfig({
   vite: {
-    plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
+    plugins: [frisket({ presets: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
   },
 });
 ```
@@ -71,7 +71,7 @@ La primera línea corresponde a la hoja de estilos que ya lleve `@import "@coden
 
 `frisket` lee cada archivo del proyecto desde disco, incluidos `.astro`, `.md` y `.mdx`, antes de que Vite transforme ninguno, así que no hace falta una entrada `content` para los archivos dentro de la raíz del proyecto. Consulta [frisket](../delivery/frisket.md).
 
-Comprueba que cada clase que escribas se resuelva en una familia que hayas registrado. Un nombre de icono que la fuente no pueda resolver se queda sin regla y se renderiza como un cuadrado sólido. Nada lo reporta, en ningún entorno, no solo en Astro, así que el build queda en verde y la ausencia solo se ve en la página. El SVG en línea sí avisa, nombrando la clase y el archivo.
+Comprueba que cada clase que escribas se resuelva en una familia que hayas registrado. Un nombre de icono que el preset no pueda resolver se queda sin regla y se renderiza como un cuadrado sólido. Nada lo reporta, en ningún entorno, no solo en Astro, así que el build queda en verde y la ausencia solo se ve en la página. El SVG en línea sí avisa, nombrando la clase y el archivo.
 
 ## SVG en línea
 

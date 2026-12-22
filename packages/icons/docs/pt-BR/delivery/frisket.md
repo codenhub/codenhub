@@ -1,13 +1,13 @@
 ---
 title: frisket
-description: A fonte de ícones para o frisket, que escreve só os ícones que os seus arquivos usam, a partir do Vite, do PostCSS ou de um comando.
+description: O preset de ícones para o frisket, que escreve só os ícones que os seus arquivos usam, a partir do Vite, do PostCSS ou de um comando.
 order: 3
-source: 3a0f1e80c16dd8aa02030fa93b7e31405b436135
+source: f5f0f735ef647d25e07d9644b83cf440d00731e6
 ---
 
 # frisket
 
-Sem Tailwind CSS, os ícones que o seu markup usa chegam a um build pelo [`frisket`](https://docs.codenhub.dev/frisket/), um pacote separado que lê os arquivos do seu projeto, encontra as classes que eles nomeiam e pede a cada pacote que ele lista, chamado de _fonte_, as regras de que essas classes precisam. `@codenhub/icons/frisket` é a fonte deste pacote: dadas as classes de ícone encontradas, ela escreve as regras base `.ic` e uma regra de máscara para cada ícone, então uma página com três ícones recebe cerca de 10 KB de CSS em vez de uma família inteira. Das classes de tamanho, movimento e hover das regras base, como `ic-lg`, `ic-anim-spin` e `ic-on-hover`, ela escreve só as que os seus arquivos nomeiam, então escreva cada uma inteira, como escreve uma classe de ícone, em vez de montá-la por partes em um script. Os keyframes de movimento sempre vão junto, já que uma folha de estilos sua pode nomear um deles.
+Sem Tailwind CSS, os ícones que o seu markup usa chegam a um build pelo [`frisket`](https://docs.codenhub.dev/frisket/), um pacote separado que lê os arquivos do seu projeto, encontra as classes que eles nomeiam e pede a cada pacote que ele lista, chamado de _preset_, as regras de que essas classes precisam. `@codenhub/icons/frisket` é o preset deste pacote: dadas as classes de ícone encontradas, ele escreve as regras base `.ic` e uma regra de máscara para cada ícone, então uma página com três ícones recebe cerca de 10 KB de CSS em vez de uma família inteira. Das classes de tamanho, movimento e hover das regras base, como `ic-lg`, `ic-anim-spin` e `ic-on-hover`, ela escreve só as que os seus arquivos nomeiam, então escreva cada uma inteira, como escreve uma classe de ícone, em vez de montá-la por partes em um script. Os keyframes de movimento sempre vão junto, já que uma folha de estilos sua pode nomear um deles.
 
 O `frisket` roda de três formas, todas a partir da mesma configuração:
 
@@ -17,7 +17,7 @@ O `frisket` roda de três formas, todas a partir da mesma configuração:
 | Roda um pipeline PostCSS, mas não o Vite (Next.js, outros)        | [`frisket/postcss`](https://docs.codenhub.dev/frisket/postcss/) |
 | Não roda nenhum desses, mas pode rodar um comando antes do deploy | [`frisket build`](https://docs.codenhub.dev/frisket/command/)   |
 
-Esta página cobre o que é particular aos ícones: as opções da fonte e onde o CSS dela chega. Como cada rota lê arquivos, as atualizações ao vivo e os erros dela ficam na documentação do próprio `frisket`, com links acima.
+Esta página cobre o que é particular aos ícones: as opções do preset e onde o CSS dele chega. Como cada rota lê arquivos, as atualizações ao vivo e os erros dela ficam na documentação do próprio `frisket`, com links acima.
 
 ## Configuração
 
@@ -27,7 +27,7 @@ Instale o `frisket` ao lado deste pacote. Ele é uma ferramenta de build, então
 pnpm add -D frisket
 ```
 
-Depois liste a fonte num arquivo de configuração, com as famílias contra as quais ela resolve:
+Depois liste o preset num arquivo de configuração, com as famílias contra as quais ele resolve:
 
 ```js
 // frisket.config.mjs
@@ -35,7 +35,7 @@ import lucide from "@codenhub/icons/data/lucide";
 import icons from "@codenhub/icons/frisket";
 
 export default {
-  sources: [icons({ defaultPrefix: "lucide", families: [lucide] })],
+  presets: [icons({ defaultPrefix: "lucide", families: [lucide] })],
 };
 ```
 
@@ -85,18 +85,18 @@ Uma família é um valor JavaScript, então um conjunto adotado com [`adoptIconi
 
 ## Onde o CSS chega
 
-A fonte escreve suas regras como uma folha de estilos própria, entregue ao lado do import de `@codenhub/icons` e não no lugar dele. Esse import continua significando uma coisa só em todo lugar: as regras base.
+O preset escreve suas regras como uma folha de estilos própria, entregue ao lado do import de `@codenhub/icons` e não no lugar dele. Esse import continua significando uma coisa só em todo lugar: as regras base.
 
 - **O Vite** serve as regras como o módulo `virtual:icons.css` e o vincula a partir de toda página HTML que serve ou compila. Um build sem página HTML própria, como um framework que escreve o próprio HTML, importa o módulo a partir do seu entrypoint JavaScript: `import "virtual:icons.css";`. [Frameworks](../frameworks/index.md) mostra onde em cada um.
 - **O PostCSS** acrescenta as regras ao final de cada folha de estilos que tenha `@import "@codenhub/icons";`. Importe-o de uma folha de estilos global, e as regras chegam uma vez só.
-- **O comando** escreve as regras no seu arquivo de saída, depois de qualquer fonte listada antes desta. Vincule esse arquivo; ele já contém as regras base, então nada mais é importado.
+- **O comando** escreve as regras no seu arquivo de saída, depois de qualquer preset listado antes deste. Vincule esse arquivo; ele já contém as regras base, então nada mais é importado.
 
 ```css
 /* With Vite or PostCSS */
 @import "@codenhub/icons";
 ```
 
-Esse import traz as regras base, e a fonte também as escreve, a menos que `injectBase` seja `false`. Com Vite ou PostCSS, `injectBase: false` as entrega uma vez só, exceto no Next.js com Turbopack, que descarta esse import: lá mantenha o padrão, como mostra [Next.js](../frameworks/nextjs.md). Mantenha o padrão com o comando, cuja saída é a única folha de estilos que você vincula.
+Esse import traz as regras base, e o preset também as escreve, a menos que `injectBase` seja `false`. Com Vite ou PostCSS, `injectBase: false` as entrega uma vez só, exceto no Next.js com Turbopack, que descarta esse import: lá mantenha o padrão, como mostra [Next.js](../frameworks/nextjs.md). Mantenha o padrão com o comando, cuja saída é a única folha de estilos que você vincula.
 
 ## Encontrando classes
 

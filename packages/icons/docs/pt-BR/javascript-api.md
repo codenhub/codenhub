@@ -2,12 +2,12 @@
 title: API JavaScript
 description: O registro, os renderizadores, carregamento de famílias sob demanda e o adaptador para conjuntos de ícones de terceiros.
 order: 4
-source: f06e7f24f4fbf325c2caef1e130387021b8d0063
+source: c1004b8be2f1b635541af8cb33505e1da97134fe
 ---
 
 # API JavaScript
 
-O plugin do Tailwind, o plugin do Vite e a fonte `frisket` são camadas finas em cima de um conjunto pequeno de helpers exportados. Recorra a essas funções diretamente quando você gerar CSS ou SVG fora de um bundler, carregar famílias de ícones sob demanda em runtime, animar ícones a partir de eventos da aplicação ou montar um `IconRegistry` pré-configurado para um plugin reutilizar.
+O plugin do Tailwind, o plugin do Vite e o preset `frisket` são camadas finas em cima de um conjunto pequeno de helpers exportados. Recorra a essas funções diretamente quando você gerar CSS ou SVG fora de um bundler, carregar famílias de ícones sob demanda em runtime, animar ícones a partir de eventos da aplicação ou montar um `IconRegistry` pré-configurado para um plugin reutilizar.
 
 ```ts
 import { generateIconSetCss, getIconCssProps, IconRegistry, renderSvg } from "@codenhub/icons";

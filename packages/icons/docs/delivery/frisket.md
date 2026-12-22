@@ -1,12 +1,12 @@
 ---
 title: frisket
-description: The icons source for frisket, which writes only the icons your files use, from Vite, PostCSS, or a command.
+description: The icons preset for frisket, which writes only the icons your files use, from Vite, PostCSS, or a command.
 order: 3
 ---
 
 # frisket
 
-Without Tailwind CSS, the icons your markup uses reach a build through [`frisket`](https://docs.codenhub.dev/frisket/), a separate package that reads your project's files, finds the classes they name, and asks each package it lists, called a _source_, for the rules those classes need. `@codenhub/icons/frisket` is this package's source: given the icon classes found, it writes the base `.ic` rules and a mask rule for each icon, so a page with three icons gets about 10 KB of CSS rather than a whole family. Of the size, motion, and hover classes of the base rules, as `ic-lg`, `ic-anim-spin`, and `ic-on-hover`, it writes only those your files name, so write each one whole, as you write an icon class, rather than building it from pieces in a script. The motion keyframes always ship, since a stylesheet of your own may name one.
+Without Tailwind CSS, the icons your markup uses reach a build through [`frisket`](https://docs.codenhub.dev/frisket/), a separate package that reads your project's files, finds the classes they name, and asks each package it lists, called a _preset_, for the rules those classes need. `@codenhub/icons/frisket` is this package's preset: given the icon classes found, it writes the base `.ic` rules and a mask rule for each icon, so a page with three icons gets about 10 KB of CSS rather than a whole family. Of the size, motion, and hover classes of the base rules, as `ic-lg`, `ic-anim-spin`, and `ic-on-hover`, it writes only those your files name, so write each one whole, as you write an icon class, rather than building it from pieces in a script. The motion keyframes always ship, since a stylesheet of your own may name one.
 
 `frisket` runs three ways, all from the same configuration:
 
@@ -16,7 +16,7 @@ Without Tailwind CSS, the icons your markup uses reach a build through [`frisket
 | Runs a PostCSS pipeline but not Vite (Next.js, others)     | [`frisket/postcss`](https://docs.codenhub.dev/frisket/postcss/) |
 | Runs none of these, but can run a command before deploying | [`frisket build`](https://docs.codenhub.dev/frisket/command/)   |
 
-This page covers what is particular to icons: the source's options and where its CSS lands. How each route reads files, live updates, and its errors belong to `frisket`'s own documentation, linked above.
+This page covers what is particular to icons: the preset's options and where its CSS lands. How each route reads files, live updates, and its errors belong to `frisket`'s own documentation, linked above.
 
 ## Setup
 
@@ -26,7 +26,7 @@ Install `frisket` beside this package. It is a build tool, so it belongs in `dev
 pnpm add -D frisket
 ```
 
-Then list the source in a config file, with the families it resolves against:
+Then list the preset in a config file, with the families it resolves against:
 
 ```js
 // frisket.config.mjs
@@ -34,7 +34,7 @@ import lucide from "@codenhub/icons/data/lucide";
 import icons from "@codenhub/icons/frisket";
 
 export default {
-  sources: [icons({ defaultPrefix: "lucide", families: [lucide] })],
+  presets: [icons({ defaultPrefix: "lucide", families: [lucide] })],
 };
 ```
 
@@ -84,18 +84,18 @@ A family is a JavaScript value, so a set adopted with [`adoptIconifySet`](../jav
 
 ## Where the CSS lands
 
-The source writes its rules as a stylesheet of its own, delivered beside the `@codenhub/icons` import rather than in place of it. That import keeps meaning one thing everywhere: the base rules.
+The preset writes its rules as a stylesheet of its own, delivered beside the `@codenhub/icons` import rather than in place of it. That import keeps meaning one thing everywhere: the base rules.
 
 - **Vite** serves the rules as the module `virtual:icons.css` and links it from every HTML page it serves or builds. A build with no HTML page of its own, such as a framework that writes its own HTML, imports the module from its JavaScript entry instead: `import "virtual:icons.css";`. [Frameworks](../frameworks/index.md) shows where for each.
 - **PostCSS** appends the rules to the end of each stylesheet that has `@import "@codenhub/icons";`. Import it from one global stylesheet, and the rules arrive once.
-- **The command** writes the rules into its output file, after any source listed before this one. Link that file; it already holds the base rules, so nothing else is imported.
+- **The command** writes the rules into its output file, after any preset listed before this one. Link that file; it already holds the base rules, so nothing else is imported.
 
 ```css
 /* With Vite or PostCSS */
 @import "@codenhub/icons";
 ```
 
-That import carries the base rules, and the source writes them as well unless `injectBase` is `false`. With Vite or PostCSS, `injectBase: false` ships them once, except under Next.js with Turbopack, which drops that import: keep the default there, as [Next.js](../frameworks/nextjs.md) shows. Keep the default with the command, whose output is the only stylesheet you link.
+That import carries the base rules, and the preset writes them as well unless `injectBase` is `false`. With Vite or PostCSS, `injectBase: false` ships them once, except under Next.js with Turbopack, which drops that import: keep the default there, as [Next.js](../frameworks/nextjs.md) shows. Keep the default with the command, whose output is the only stylesheet you link.
 
 ## Finding classes
 

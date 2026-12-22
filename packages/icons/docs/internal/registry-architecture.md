@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-20
+last_updated: 2026-12-21
 scope: Icon data model, family catalog, generation pipeline, and resolution core of `@codenhub/icons`.
 ---
 
@@ -33,14 +33,14 @@ src/core/                     schema, registry, resolution, aliases, loaders
 src/generator/ src/scanner/   CSS mask output, class extraction
         |
         v
-src/frisket.ts                the `frisket` source, mask rules for the classes it finds
+src/frisket.ts                the `frisket` preset, mask rules for the classes it finds
 src/vite/                     inline SVG and per-icon modules, attribution emission
 src/tailwind/                 Tailwind v4 plugin, icons generated on demand
 ```
 
 Family data is generated and committed, never library source, because an object literal in source neither tree-shakes nor re-syncs from upstream. Direction is one-way. The core never imports a family, an integration, or the catalog. Family data never imports code.
 
-Reading a project's files is `frisket`'s, as [CSS build](../../../../docs/specs/css-build.md) designs it; the source only says which words are icon classes and what they write. `src/scanner/` keeps the icon-class pattern for the Vite plugin, which finds the icon classes inline SVG leaves unrendered.
+Reading a project's files is `frisket`'s, as [CSS build](../../../../docs/specs/css-build.md) designs it; the preset only says which words are icon classes and what they write. `src/scanner/` keeps the icon-class pattern for the Vite plugin, which finds the icon classes inline SVG leaves unrendered.
 
 ## Data model
 
@@ -206,7 +206,7 @@ A brand mark carries two obligations: the artwork's copyright license, which the
 
 - **Source.** [Simple Icons](https://simpleicons.org) (`simple-icons` on npm, CC0-1.0), under the prefix `simple-icons`, as in `ic-simple-icons-github`. Its icons are one-color, fill-based 24×24 paths, so they fit the mask pipeline unchanged.
 - **Per-icon licenses.** Simple Icons is CC0 as a project but records a separate license for some icons. At 16.35.0, 211 of 3,466 icons carry one, including GPL, CC-BY-NC, CC-BY-ND, and custom terms. The data model has one license per family, so the source adapter keeps only icons with no recorded license or one whose obligation is `"none"` (CC0-1.0, Unlicense), 3,255 at that version, 3,254 once `lg` is dropped (below). `ATTRIBUTION.md` states how many were excluded. Upstream warns that missing license data does not prove an icon is unlicensed; that remaining risk is part of why the tier sits outside the core promise.
-- **Opt-in.** A brand family is never resolvable unless a project names it. The `frisket` source and the Vite plugin load only the families passed in `families`. The Tailwind plugin without a `families` option, and `@codenhub/icons/tw`, resolve every family except brand ones; the generated plugin still imports brand families, because it imports every family statically, but excludes them from default resolution. `/tw` takes no options, so a project that wants a brand family declares the plugin itself. The per-family stylesheet, `@codenhub/icons/simple-icons`, is already an explicit import, and it carries only qualified names (`ic-simple-icons-github`, never `ic-github`). A core family stylesheet also answers to bare names, the last import winning them, which is how plain CSS gets a default family; a brand stylesheet that did the same would take names from the core family imported before it, since the brand families share 21–38 names with each core family (`x`, `play`, `moon`, `close`). Imported after Phosphor, `logos` would turn `ic-x`, the usual close icon, into the X logo. Rejected: keeping bare names and documenting that brand stylesheets go first, which relies on import order, which nothing checks, and leaves plain CSS as the one method where a brand family answers bare names without being chosen.
+- **Opt-in.** A brand family is never resolvable unless a project names it. The `frisket` preset and the Vite plugin load only the families passed in `families`. The Tailwind plugin without a `families` option, and `@codenhub/icons/tw`, resolve every family except brand ones; the generated plugin still imports brand families, because it imports every family statically, but excludes them from default resolution. `/tw` takes no options, so a project that wants a brand family declares the plugin itself. The per-family stylesheet, `@codenhub/icons/simple-icons`, is already an explicit import, and it carries only qualified names (`ic-simple-icons-github`, never `ic-github`). A core family stylesheet also answers to bare names, the last import winning them, which is how plain CSS gets a default family; a brand stylesheet that did the same would take names from the core family imported before it, since the brand families share 21–38 names with each core family (`x`, `play`, `moon`, `close`). Imported after Phosphor, `logos` would turn `ic-x`, the usual close icon, into the X logo. Rejected: keeping bare names and documenting that brand stylesheets go first, which relies on import order, which nothing checks, and leaves plain CSS as the one method where a brand family answers bare names without being chosen.
 - **Notice.** A brand family gets a notice line wherever the build emits one, although its license owes none, and that line adds that the marks are trademarks of their owners and subject to their guidelines. `attribution: "off"` drops it without a warning, since no license requires it.
 - **Names.** Icon names are upstream slugs, with `_` mapped to `-` (6 slugs at 16.35.0). The slug `lg` is a reserved size token. The adapter drops it and the generator reports it, rather than refusing the whole family as it does for a core family.
 - **Upgrades.** Simple Icons removes icons at brand owners' request, in major releases. Moving `simple-icons` across a major version is a breaking change for this family, and its changelog entry lists the removed names.

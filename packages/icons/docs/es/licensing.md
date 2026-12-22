@@ -2,7 +2,7 @@
 title: Licencias
 description: Qué debe incluir cada build por el material gráfico que distribuye, los modos de atribución y cómo viaja el aviso según el método de entrega.
 order: 5
-source: 03c4a758f5b4fb862abdaa73a795cc4b16cfcbbf
+source: d91e6e727d3d3baea70d4c7bdca36c92c4128bb6
 ---
 
 # Licencias y atribución
@@ -51,7 +51,7 @@ Un conjunto adoptado mediante `adoptIconifySet` pertenece al nivel `extended`: s
 
 `simple-icons` y `logos` pertenecen al nivel `brand`: logotipos monocromáticos de [Simple Icons](https://simpleicons.org) y logotipos a todo color de [gilbarbara/logos](https://github.com/gilbarbara/logos), ambos dedicados al dominio público bajo CC0. Ninguna de las dos familias debe un aviso de licencia, pero un logotipo es una marca registrada, y la marca registrada es independiente de la licencia de derechos de autor: usar una marca sigue estando sujeto a las guías de marca de su propietario, algo que ninguna opción de build puede satisfacer ni verificar.
 
-- **Solo bajo activación explícita.** La fuente de `frisket` y el plugin de Vite cargan únicamente las familias que pasas. `@codenhub/icons/tw` nunca resuelve familias de marcas; un `@plugin "@codenhub/icons/tailwind"` declarado las resuelve solo cuando su opción `families` las nombra.
+- **Solo bajo activación explícita.** El preset de `frisket` y el plugin de Vite cargan únicamente las familias que pasas. `@codenhub/icons/tw` nunca resuelve familias de marcas; un `@plugin "@codenhub/icons/tailwind"` declarado las resuelve solo cuando su opción `families` las nombra.
 - **Línea de aviso de marca registrada.** La línea de aviso de cada familia, dondequiera que el build emita una, declara que los signos son marcas registradas de sus propietarios. Fijar `attribution: "off"` la suprime sin advertencia porque ninguna licencia la exige.
 - **Entradas excluidas de Simple Icons.** Simple Icons registra una licencia aparte para algunos iconos. Los iconos cuya propia licencia añade alguna obligación quedan excluidos, así que ningún icono de la familia lleva una obligación de licencia registrada: cada uno es CC0, Unlicense o no tiene ninguna licencia registrada en el proyecto original.
 - **Recoloreado y guías.** Cada icono de marca se renderiza con sus colores de marca por defecto, y `--ic-color` puede recolorearlo; un logotipo a todo color se convierte en una silueta monocromática. Las guías de los propietarios suelen permitir una marca en sus colores oficiales o en monocromo simple y restringir colores arbitrarios; consulta los términos del propietario al recolorear una marca. Consulta [Color](concepts.md#color).
