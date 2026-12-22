@@ -1094,15 +1094,15 @@
         "default": {
           "files": {
             "dist/frisket.js": {
-              "bytes": 13159,
+              "bytes": 13225,
               "declarations": {
                 "IconRegistry": 1992,
                 "iconSetCss": 1192,
                 "VARIANTS": 948,
                 "(top level)": 752,
+                "icons": 691,
                 "ICON_MOTIONS": 680,
                 "baseRules": 652,
-                "icons": 625,
                 "renderSvg": 491,
                 "overridePaintAttributes": 344,
                 "generateIconCss": 316,
@@ -1164,21 +1164,21 @@
               "bytes": 1140
             }
           },
-          "gzip": 5469,
-          "minified": 14299
+          "gzip": 5496,
+          "minified": 14365
         },
         "icons": {
           "files": {
             "dist/frisket.js": {
-              "bytes": 13159,
+              "bytes": 13225,
               "declarations": {
                 "IconRegistry": 1992,
                 "iconSetCss": 1192,
                 "VARIANTS": 948,
                 "(top level)": 752,
+                "icons": 691,
                 "ICON_MOTIONS": 680,
                 "baseRules": 652,
-                "icons": 625,
                 "renderSvg": 491,
                 "overridePaintAttributes": 344,
                 "generateIconCss": 316,
@@ -1240,21 +1240,21 @@
               "bytes": 1138
             }
           },
-          "gzip": 5469,
-          "minified": 14297
+          "gzip": 5495,
+          "minified": 14363
         }
       },
       "files": {
         "dist/frisket.js": {
-          "bytes": 13160,
+          "bytes": 13226,
           "declarations": {
             "IconRegistry": 1992,
             "iconSetCss": 1191,
             "VARIANTS": 948,
             "(top level)": 752,
+            "icons": 690,
             "ICON_MOTIONS": 680,
             "baseRules": 652,
-            "icons": 624,
             "renderSvg": 492,
             "overridePaintAttributes": 344,
             "generateIconCss": 316,
@@ -1316,9 +1316,9 @@
           "bytes": 1150
         }
       },
-      "gzip": 5471,
-      "minified": 14310,
-      "sha256": "2086b1e6578a784b4eb4b8b6837af81c35986757229f956d4b750f324441883b"
+      "gzip": 5498,
+      "minified": 14376,
+      "sha256": "37f96f4fe3336f31270cc1d93c1ade089c5205359de5a811569da1bd4f13e925"
     },
     "./play": {
       "exports": {
