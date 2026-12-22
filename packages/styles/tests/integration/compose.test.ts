@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 
 import { build, css } from "frisket";
 import { frisket } from "frisket/postcss";
-import { type Node, parse, serialize } from "frisket/source";
+import { type Node, parse, serialize } from "frisket/preset";
 import postcss, { type AtRule, type Rule } from "postcss";
 import { describe, expect, it } from "vitest";
 
@@ -30,7 +30,7 @@ function ownNodes(nodes: readonly Node[]): Node[] {
       return children.length === 0 ? [] : [{ ...node, children }];
     }
 
-    return node.kind === "block" && OWN_CLASS.test(node.prelude) ? [node] : [];
+    return node.kind === "rule" && OWN_CLASS.test(node.prelude) ? [node] : [];
   });
 }
 
@@ -72,7 +72,7 @@ async function composed(classes: string): Promise<string> {
   /* The plugin reads the package for words, and its docs, build and tests name
      `md:btn-save`, which would write that form too: leave them out. */
   const content = ["!**/*.md", "!llms*.txt", "!dist/**", "!tests/**"];
-  const { css } = await postcss([frisket({ sources: [styles()], content })]).process(`.${OWN}{@compose ${classes}}`, {
+  const { css } = await postcss([frisket({ presets: [styles()], content })]).process(`.${OWN}{@compose ${classes}}`, {
     from: path.join(packageRoot, "app.css"),
   });
 
@@ -103,11 +103,11 @@ describe("@compose with the package's source", () => {
 });
 
 describe("@compose under a variant", () => {
-  /* The package's source gives `VARIANTS`, so a project's composed class takes
+  /* The package's preset gives `VARIANTS`, so a project's composed class takes
      them in markup, as Tailwind's `md:` does on a project's `@utility`. */
   it("writes md:btn-save under md, and no form the files do not name", async () => {
     const { css: out } = await build(
-      { sources: [styles(), css("app.css", { text: `.${OWN}{@compose btn primary soft sm}` })] },
+      { presets: [styles()], stylesheets: [css("app.css", { text: `.${OWN}{@compose btn primary soft sm}` })] },
       { cwd: packageRoot, files: [{ path: "index.html", text: `<a class="md:${OWN}">Save</a>` }] },
     );
 

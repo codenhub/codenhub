@@ -222,10 +222,10 @@ const representativePublicRules = [".box{--_fill-cap:100%;--_cap-lift:0%;--_d-fi
 /* An optional peer still takes part in npm's resolution: a project on Tailwind
    3, or on 4.x below the documented floor, failed `npm install` with ERESOLVE
    even when it only linked the compiled CSS. The floor is documented instead.
-   `frisket` is the one peer, for the source `/frisket` exports, whose range is
-   meant to be reported (docs/specs/css-build.md, "A source"). */
+   `frisket` is the one peer, for the preset `/frisket` exports, whose range is
+   meant to be reported (docs/specs/css-build.md, "A preset"). */
 test("declares no peer but an optional frisket, so no consumer's Tailwind blocks the install", () => {
-  expect(manifest.peerDependencies).toEqual({ frisket: "^0.7.0" });
+  expect(manifest.peerDependencies).toEqual({ frisket: "^0.8.0" });
   expect(manifest.peerDependenciesMeta).toEqual({ frisket: { optional: true } });
 });
 
@@ -478,7 +478,7 @@ test.each([
     extension: ".mts",
   },
 ])(
-  "the frisket source's declarations typecheck as a $name config imports them",
+  "the frisket preset's declarations typecheck as a $name config imports them",
   { timeout: 60_000 },
   ({ module, moduleResolution, extension }) => {
     const options: ts.CompilerOptions = {
@@ -490,12 +490,12 @@ test.each([
       types: [],
     };
     const entry = path.join(packageRoot, `frisket.config${extension}`).replaceAll("\\", "/");
-    // The last line names an option the source does not have, so the check fails if the options type stops being checked.
+    // The last line names an option the preset does not have, so the check fails if the options type stops being checked.
     const source = [
-      `import type { Source } from "frisket";`,
+      `import type { Preset } from "frisket";`,
       `import styles, { styles as named, type StylesOptions } from "@codenhub/styles/frisket";`,
       `const options: StylesOptions = { aesthetics: ["glass"] };`,
-      `export const sources: Source[] = [styles(options), named()];`,
+      `export const presets: Preset[] = [styles(options), named()];`,
       `// @ts-expect-error`,
       `styles({ content: ["templates/**/*.html"] });`,
     ].join("\n");

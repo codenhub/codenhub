@@ -6,22 +6,16 @@
    changelog. */
 import path from "node:path";
 
-import { findClasses } from "frisket/source";
+import { findClasses } from "frisket/preset";
 import { describe, expect, it } from "vitest";
 
 import { styles, type StylesOptions } from "../../src/frisket";
+import { type Asked, asked } from "../preset-source";
 
 const FIXTURES = path.resolve(import.meta.dirname, "../fixtures/frisket-0.7");
 
-// What every route asks of the package: the words it claims, their CSS, and a composed class's rules.
-interface Asked {
-  isClass(word: string): boolean;
-  css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
-  compose?(name: string): string | undefined | Promise<string | undefined>;
-}
-
 function sourceOf(options?: StylesOptions): Asked {
-  return styles(options);
+  return asked(styles(options));
 }
 
 /* A page that names the package's classes, plain and under variants, and
