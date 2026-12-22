@@ -94,14 +94,14 @@ Most of what stays without the second row is Bulma's custom properties: it decla
 
 Generated projects of 200 and 2,000 pages, each of 40 elements with one to four classes, picked from 15% of the stylesheet's classes, and a script naming ten of them for every ten pages, so 220 and 2,200 files. `frisket` ran with its defaults in the folder of pages, reading every file there, and again with `--no-scan` and `--content "pages/**/*"`, the 0.7 way. PurgeCSS read the same `.html` and `.js` files, once with its defaults and once with `--font-face --keyframes --variables`, its options closest to [`dropUnreferenced`](configuration.md#dropunreferenced). Each command ran 12 times, alternating among the five, counting the whole process from start to exit, Node.js's own start included. Before each run, the script waited until every core together had been under 12% busy for two seconds in a row, and it ran again, up to six times, a run during which they were over 22% busy, the run's own share included. The first run of each is left out, and the table gives the median and range of the other 11, in milliseconds.
 
-| Project                | `frisket` 0.8   | 0.8, `--no-scan` | `frisket` 0.7         | PurgeCSS 9.1.0    | PurgeCSS, `-f -K -v` |
-| ---------------------- | --------------- | ---------------- | --------------------- | ----------------- | -------------------- |
-| Bootstrap, 200 pages   | 261, 254 to 266 | 267, 263 to 285  | 398, 391 to 479       | 303, 289 to 385   | 307, 294 to 425      |
-| Bootstrap, 2,000 pages | 528, 515 to 841 | 522, 506 to 731  | 1,248, 1,217 to 1,353 | 470, 454 to 1,224 | 467, 459 to 547      |
-| Bulma, 200 pages       | 324, 316 to 614 | 328, 321 to 374  | 643, 632 to 664       | 359, 348 to 875   | 372, 356 to 485      |
-| Bulma, 2,000 pages     | 617, 606 to 759 | 611, 602 to 634  | 1,556, 1,482 to 2,265 | 549, 520 to 575   | 546, 534 to 569      |
+| Project                | `frisket` 0.8   | 0.8, `--no-scan`  | `frisket` 0.7         | PurgeCSS 9.1.0  | PurgeCSS, `-f -K -v` |
+| ---------------------- | --------------- | ----------------- | --------------------- | --------------- | -------------------- |
+| Bootstrap, 200 pages   | 270, 262 to 282 | 271, 264 to 282   | 401, 388 to 426       | 298, 294 to 364 | 305, 296 to 322      |
+| Bootstrap, 2,000 pages | 557, 548 to 719 | 538, 520 to 1,013 | 1,293, 1,235 to 1,424 | 487, 463 to 691 | 499, 466 to 9,681    |
+| Bulma, 200 pages       | 331, 322 to 520 | 343, 329 to 3,583 | 660, 634 to 2,613     | 365, 355 to 382 | 382, 367 to 13,506   |
+| Bulma, 2,000 pages     | 660, 632 to 826 | 624, 617 to 835   | 1,560, 1,492 to 1,774 | 552, 534 to 685 | 553, 539 to 593      |
 
-On 200 pages, `frisket` 0.8 was the fastest, taking 0.86 to 0.91 of PurgeCSS's time. On 2,000, PurgeCSS was, and 0.8 took 1.11 to 1.12 times as long. `frisket` starts sooner, `frisket --version` taking 81 ms where `purgecss --version` takes 166, but each further file costs it more: 135 to 148 µs, where PurgeCSS takes 84 to 96, since it reads each file by its language rather than splitting it into words. Against 0.7, 0.8 took 0.40 to 0.66 times as long on every project. Reading the whole folder and reading only `content` took the same time, within 3%.
+On 200 pages, `frisket` 0.8 was the fastest, taking 0.87 to 0.91 of PurgeCSS's time. On 2,000, PurgeCSS was, and 0.8 took 1.12 to 1.20 times as long. `frisket` starts sooner, `frisket --version` taking 77 ms where `purgecss --version` takes 149, but each further file costs it more: 145 to 166 µs, where PurgeCSS takes 86 to 98, since it reads each file by its language rather than splitting it into words. Against 0.7, 0.8 took 0.42 to 0.67 times as long on every project. Reading the whole folder and reading only `content` took the same time, within 6%. A range that reaches seconds holds one run the machine slowed despite the wait, which the median leaves out.
 
 Both versions of `frisket` minified their output with Lightning CSS 1.33.0, and PurgeCSS does not minify, so its output is given as written and as Lightning CSS 1.33.0 minifies it. Each wrote, for 200 pages:
 
