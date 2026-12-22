@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-20
+last_updated: 2026-12-21
 scope: `@codenhub/styles` package direction.
 ---
 
@@ -18,7 +18,7 @@ Finished work is not tracked here. The current token contract, component coverag
 
 ## Current Focus
 
-Nothing is committed to a version. `frisket` with the package's [source](./frisket.md) is the canonical route and `/tw` the adapter, as [A build the package owns](./model-composition.md#a-build-the-package-owns-with-tailwind-as-an-adapter) records. The foundation was built for structure, not for a look: a new material part must pass [What enters the material contract](./model-aesthetic.md#what-enters-the-material-contract), independently of the aesthetic that would use it. An aesthetic the foundation cannot express without breaking that rule needs a separate decision before implementation.
+Nothing is committed to a version. `frisket` with the package's [preset](./frisket.md) is the canonical route and `/tw` the adapter, as [A build the package owns](./model-composition.md#a-build-the-package-owns-with-tailwind-as-an-adapter) records. The foundation was built for structure, not for a look: a new material part must pass [What enters the material contract](./model-aesthetic.md#what-enters-the-material-contract), independently of the aesthetic that would use it. An aesthetic the foundation cannot express without breaking that rule needs a separate decision before implementation.
 
 ## Planned
 
@@ -39,7 +39,7 @@ Ideas kept for later, not planned: no release is prepared toward them, so they a
 - **A compiled entrypoint that states a shared body once.** A body several classes apply is written out under each of them; joining their selectors saves bytes but not matching time, and the largest saving would change which declaration wins on `class="alert surface"`. Worth deciding again when either holds:
   - the order-safe saving on `dist/index.css` passes about 100 KB minified, roughly 4 to 5 ms of parsing with the CPU slowed four times; measure it again whenever a component that composes a body over 1 KB is added;
   - the package decides, on both paths, which declarations win when a component and a helper it composes sit on one element. That is a contract decision of its own, and it would let `surface`'s body be written once.
-- **`frisket build` for `/native` and `/components`.** Without an entry the source writes only the complete stylesheet, so a project without a bundler that links `/native`, such as a Rails or Django app wanting bare elements styled, ships all of it. The source already trims both for an import a plugin replaces ([Which imports it replaces](./frisket.md#which-imports-it-replaces)); what is missing is an option of `styles()` to name one, which is public surface to document and test. Deferred because no consumer has asked, and adding it later breaks no project. It moves to Planned when one does.
+- **`frisket build` for `/native` and `/components`.** Without an entry the preset ships only the complete stylesheet, so a project without a bundler that links `/native`, such as a Rails or Django app wanting bare elements styled, ships all of it. The preset already trims both for an import a plugin replaces ([Which imports it replaces](./frisket.md#which-imports-it-replaces)); what is missing is an option of `styles()` to name one, which is public surface to document and test. Deferred because no consumer has asked, and adding it later breaks no project. It moves to Planned when one does.
 
 ## Known gaps
 
@@ -65,7 +65,7 @@ Documentation status remains `active`: supported for normal consumer use, not fr
 - **A configuration file for look**: a project file that would give a plain class such as `.btn` a default look, such as a `.lg` soft button under `.neobrutalism`. The component, intent, presentation, elevation, corner, size, and modifier classes are `/tw` utilities, so a project names a look once in a class of its own, `@utility btn-save { @apply btn primary soft sm; }`, as [Presets](../usage/presets.md) describes. What the file would add is a default for the plain class itself, and that is what it costs: the same markup would render differently from one project to the next, and it needs a build step that writes this package's rules for each project. The [generator](./generator.md) now is such a step, so the entry stands on the first cost: the generator writes only what the content names, never a default for a plain class.
 - **Neumorphism**: Its defining trait is a borderless control distinguished only by low-contrast shadow, which fails WCAG 1.4.11 non-text contrast. Not shipped unless a variant is found that keeps the look and passes.
 - **Bundled fonts**: `.pixel` reads `--font-pixel` and falls back to monospace. The package ships no font binary and stays free of network side effects. The playground supplies Pixelify Sans from a CDN so the aesthetic can be reviewed against a real bitmap face; that is preview scaffolding and never ships. A substitute needs distinct uppercase and lowercase glyphs and real 400-700 weights, since components set `font-weight` 500 to 700 and synthetic bold smears a bitmap glyph. Silkscreen fails the first requirement: it draws the same glyph for both cases, which makes every heading read as shouting and hides real casing mistakes.
-- **JS/TS Helpers**: Runtime DOM helpers such as a typed `createElement` wrapper are not planned. The package ships no runtime JavaScript. The JavaScript it ships runs at build time on the developer's machine, never in the browser: the `frisket` source, which trims this package's compiled stylesheet to a project's files, through `frisket`, for a project that does not run Tailwind. Its decisions and limits are in [The frisket source](./frisket.md).
+- **JS/TS Helpers**: Runtime DOM helpers such as a typed `createElement` wrapper are not planned. The package ships no runtime JavaScript. The JavaScript it ships runs at build time on the developer's machine, never in the browser: the `frisket` preset, which trims this package's compiled stylesheet to a project's files, through `frisket`, for a project that does not run Tailwind. Its decisions and limits are in [The frisket preset](./frisket.md).
 - **Public JavaScript behavior**: Toast dismissal, focus management, and app-level theme state remain outside this package.
 - **A primary that reads under a shade, in light theme**: `.chunky-tile`'s bar mixes 72% of `--intent-border` into a fixed black (`--elevation-color: rgb(0 0 0)`, chosen so a hued intent's bar composites darker, not lighter, than its plate); a hued intent separates cleanly from its own plate this way (`.btn.success`: `1.88:1`, 56.6 units), but `.primary` is `light-dark(neutral-950, neutral-50)` -- near-black in light theme, matching the black the bar mixes toward, so the two collapse into each other (`1.04:1`, 10.4 units; in dark theme it is fine, `2.48:1`, 154 units). There is no clean fix: moving `--color-primary` off monochrome repaints every `.primary` everywhere for one aesthetic's benefit, and special-casing primary inside `.chunky-tile` breaks the one rule that makes every other intent's bar read consistently -- "a shade of itself". Documented in `docs/usage/aesthetics.md`'s `.chunky-tile` exceptions.
 - **Elevation coupled to size**: a bare `.elevation` that infers its level from a sibling `.sm`/`.lg` size class would read naturally, but `.sm.raised` (two classes) has higher specificity than an explicit override, so the override would lose to the implicit pairing without extra plumbing no other modifier needs, since none of them reads a sibling modifier's class to set its own default. That mechanism, for one pairing, is worse for a consumer to reason about than writing the elevation class explicitly.
@@ -81,4 +81,4 @@ Documentation status remains `active`: supported for normal consumer use, not fr
 - [Usage](../usage/index.md)
 - [Integrating](../integrating/index.md)
 - [Tests](./tests.md)
-- [The frisket source](./frisket.md)
+- [The frisket preset](./frisket.md)

@@ -13,7 +13,7 @@ What needs a build tool is the import _name_. `@import "@codenhub/styles"` names
 The `/tw` entrypoints are Tailwind source and need a Tailwind build. `/aesthetics/tw` is the exception, plain CSS with nothing for Tailwind to process, but without a bundler link the compiled `dist/aesthetics/` files instead, as below. This page is for a page that has no Node.js CSS build: plain HTML, Rails, Laravel, Django, or any server-rendered app. There are two paths:
 
 1. **Link the compiled stylesheet.** It needs nothing but static files. You ship every class, whether your pages use it or not.
-2. **Build a stylesheet with the `frisket build` command and this package's source.** It scans your templates and writes a stylesheet with only the classes they use. See [Build only the classes you use](#build-only-the-classes-you-use).
+2. **Build a stylesheet with the `frisket build` command and this package's preset.** It reads your project's files, and the templates you name besides, and writes a stylesheet with only the classes they use; `--no-scan` reads only the templates you name. See [Build only the classes you use](#build-only-the-classes-you-use).
 
 ## Which file to link
 
@@ -85,7 +85,7 @@ Then link it from the layout, by its path below that folder:
 
 Point the path at `node_modules/@codenhub` rather than at `dist/` itself. Propshaft serves files by their path below each asset folder, so adding `dist/` directly would publish a bare `index.css` that collides with any `index.css` of your own.
 
-The files you link are in `dist/`, which holds finished CSS with no `@import` to resolve, plus an empty `index.d.cts` for TypeScript and the package's frisket source with the files it reads. The Tailwind source lives in `tw/`, outside `dist/`, so a static pipeline that serves or fingerprints `dist/` meets no `@import` it cannot resolve.
+The files you link are in `dist/`, which holds finished CSS with no `@import` to resolve, plus an empty `index.d.cts` for TypeScript and the package's frisket preset with the files it reads. The Tailwind source lives in `tw/`, outside `dist/`, so a static pipeline that serves or fingerprints `dist/` meets no `@import` it cannot resolve.
 
 ### Django
 
@@ -103,7 +103,7 @@ STATICFILES_DIRS = [
 <link rel="stylesheet" href="{% static 'codenhub-styles/index.css' %}" />
 ```
 
-Point the prefix at `dist`, not at the package folder. `dist/` holds finished CSS with no `@import` to resolve, plus an empty `index.d.cts` for TypeScript and the package's frisket source with the files it reads, which the storage copies as they are, so `collectstatic` also works with `ManifestStaticFilesStorage`, which fingerprints each file and rewrites the references inside it. The package folder also holds the Tailwind source in `tw/`, whose `@import "tailwindcss/..."` lines that storage cannot resolve.
+Point the prefix at `dist`, not at the package folder. `dist/` holds finished CSS with no `@import` to resolve, plus an empty `index.d.cts` for TypeScript and the package's frisket preset with the files it reads, which the storage copies as they are, so `collectstatic` also works with `ManifestStaticFilesStorage`, which fingerprints each file and rewrites the references inside it. The package folder also holds the Tailwind source in `tw/`, whose `@import "tailwindcss/..."` lines that storage cannot resolve.
 
 ### Laravel
 
@@ -111,7 +111,7 @@ A Laravel app runs Vite by default, so it has a bundler: import the package from
 
 ## Build only the classes you use
 
-[frisket](https://docs.codenhub.dev/frisket/), a separate package, reads your templates for class names and writes one stylesheet with only the CSS they use. This package gives it a _source_, `styles()` from `@codenhub/styles/frisket`, which tells frisket which words are StyleKit classes and writes their rules, minified. A page that uses one button gets about a seventh of the full stylesheet; the exact size depends on which classes you use, since each component brings the shared rules it relies on.
+[frisket](https://docs.codenhub.dev/frisket/), a separate package, reads your templates for class names and writes one stylesheet with only the CSS they use. This package gives it a _preset_, `styles()` from `@codenhub/styles/frisket`, which tells frisket which words are StyleKit classes and writes their rules, minified. A page that uses one button gets about a seventh of the full stylesheet; the exact size depends on which classes you use, since each component brings the shared rules it relies on.
 
 The command works with a bundler too. A project whose bundler does not run Tailwind, such as a webpack build, can write the stylesheet into its sources, `--output src/stylekit.css`, and import that file where it would import `@codenhub/styles`. A Vite project gets the same stylesheet from [frisket's Vite plugin](./vite.md), with no command to run and no file to import, and a project that runs Tailwind CSS v4 gets the same trimming from the [source entrypoint](./tailwind.md); neither needs the command.
 
@@ -121,14 +121,14 @@ It needs Node.js 24 or newer on the machine that builds the CSS, whether that is
 npm install --save-dev @codenhub/styles frisket
 ```
 
-Then list this package's source in a `frisket.config.mjs` file at your project root:
+Then list this package's preset in a `frisket.config.mjs` file at your project root:
 
 ```js
 // frisket.config.mjs
 import styles from "@codenhub/styles/frisket";
 
 export default {
-  sources: [styles()],
+  presets: [styles()],
 };
 ```
 
@@ -200,7 +200,7 @@ Quote every glob, with `\"` inside a `package.json` script, or your shell expand
 import styles from "@codenhub/styles/frisket";
 
 export default {
-  sources: [styles({ aesthetics: ["glass", "pixel"] })],
+  presets: [styles({ aesthetics: ["glass", "pixel"] })],
 };
 ```
 
@@ -214,7 +214,7 @@ The output starts with frisket's head comment, `/*! frisket */`. Then comes this
 
 The build does not run your templates. It reads each file your `--content` globs match, by its language, as [frisket's finding classes](https://docs.codenhub.dev/frisket/finding-classes/) describes, and writes the rules for the words that are StyleKit classes. A word that only looks like a class also counts: a string that says "card" adds the card's full rules, which makes the file larger and changes nothing on the page.
 
-A class name your code assembles while rendering never appears whole in any file, so the build cannot find it, and frisket does not warn about it for a package source. In `class="btn <%= @order.priority %>"`, `btn` is found, but if `priority` holds `destructive` at render time, the button renders without its red. Two ways out:
+A class name your code assembles while rendering never appears whole in any file, so the build cannot find it, and frisket does not warn about it for a package preset. In `class="btn <%= @order.priority %>"`, `btn` is found, but if `priority` holds `destructive` at render time, the button renders without its red. Two ways out:
 
 - **Write class names whole.** Map each value to a complete class name in a file the build reads, such as `{ "urgent" => "destructive", "normal" => "neutral" }.fetch(@order.priority)` in a helper.
 - **List them in a safelist file.** A plain text file with one class name per line, added with its own `--content`, such as `--content config/stylekit-classes.txt`. Keep it next to the code that builds the class names, so whoever changes one sees the other.
@@ -259,12 +259,12 @@ They are a fixed list, not all of Tailwind:
 
 A utility that reads a theme value the package does not declare, such as `--container-md` for `max-w-md`, brings that value, and only the values your utilities read are written. The utilities sit in the `utilities` layer where Tailwind sorts them among the package's own rules, so `class="btn mt-4"` resolves as it does in a project that compiles the [source entrypoint](./tailwind.md).
 
-Anything else is not styled, and the element renders without it: color and border utilities, such as `text-red-500` and `border-2`, since the [intent and presentation classes](../concepts.md#intent-which-color) own color; a step off the list, such as `mt-13`; a negative step on anything but margin and the offsets, such as `-translate-x-4`; an arbitrary value, such as `mt-[13px]`; another decimal, such as `mt-4.5`; another fraction, or one on spacing, such as `w-1/5` or `p-1/2`; and stacked prefixes, such as `md:hover:flex`.
+Anything else is not styled, and the element renders without it: color and border utilities, such as `text-red-500` and `border-2`, since the [intent and presentation classes](../concepts.md#intent-which-color) own color; a step off the list, such as `mt-13`; a negative step on anything but margin and the offsets, such as `-translate-x-4`; an arbitrary value, such as `mt-[13px]`; another decimal, such as `mt-4.5`; and another fraction, or one on spacing, such as `w-1/5` or `p-1/2`. A utility takes the fourteen [prefixes](#variants), stacked too, as `md:hover:flex`, which applies from the `md` breakpoint up while the element is hovered.
 
 ### What it does not do
 
-- **Not all of Tailwind.** Only the [utilities above](#tailwind-utilities) are written. For layout, StyleKit's own [layout helpers](../usage/content-and-layout.md) are in the build like any other class. A project that wants the rest of Tailwind's utilities, its other variants, or prefixes stacked runs Tailwind itself and imports the [source entrypoint](./tailwind.md), which gives all three.
-- **No custom theme.** You cannot add your own `@theme` values, `@utility` definitions, or Tailwind plugins. To change the look, override the custom properties in a stylesheet of your own loaded after this one, as [Customizing](../usage/customizing.md) describes. That stylesheet can go through the same build, as a `css(file)` source beside `styles()`, as [frisket's configuration](https://docs.codenhub.dev/frisket/configuration/#a-stylesheet-of-your-own-cssfile) describes.
+- **Not all of Tailwind.** Only the [utilities above](#tailwind-utilities) are written. For layout, StyleKit's own [layout helpers](../usage/content-and-layout.md) are in the build like any other class. A project that wants the rest of Tailwind's utilities, its other variants, or prefixes stacked on StyleKit's classes runs Tailwind itself and imports the [source entrypoint](./tailwind.md), which gives all three.
+- **No custom theme.** You cannot add your own `@theme` values, `@utility` definitions, or Tailwind plugins. To change the look, override the custom properties in a stylesheet of your own loaded after this one, as [Customizing](../usage/customizing.md) describes. That stylesheet can go through the same build, listed in `stylesheets` as `css(file)` beside `styles()` in `presets`, as [frisket's configuration](https://docs.codenhub.dev/frisket/configuration/#a-stylesheet-of-your-own-cssfile) describes.
 
 ### In a deploy
 
@@ -277,7 +277,7 @@ Pin the versions. Below 1.0 a minor release may rename or remove a class, so the
 A failure prints one line starting with `frisket:`, writes nothing, and exits with status 1, so a deploy script stops instead of shipping a stale or empty stylesheet. [frisket's command](https://docs.codenhub.dev/frisket/command/#errors) lists each message. Two come from this package:
 
 - **`cannot load frisket.config.mjs: unknown aesthetic "<name>"; choose from ...`.** Pick one of the names listed.
-- **`frisket.config.mjs: source 1 is not a source; it needs a name, isClass, and css.`** The config lists `styles` where `styles()` was meant. Call it.
+- **`frisket.config.mjs: preset 1 is not a preset; it needs a name, a delivery, and rules.`** The config lists `styles` where `styles()` was meant. Call it.
 
 ## Verifying it worked
 

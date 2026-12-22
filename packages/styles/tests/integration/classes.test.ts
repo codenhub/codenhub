@@ -5,13 +5,15 @@ import { fileURLToPath } from "node:url";
 import { splitWords } from "@codenhub/file-scanner";
 import { describe, expect, it } from "vitest";
 
-import { readUtilities } from "../../src/trim/generate";
-import { findClasses, knownClasses, readOwnClasses } from "../../src/trim/index";
+import { styles } from "../../src/frisket";
+import { findClasses, readOwnClasses } from "../../src/trim/index";
+import { asked } from "../preset-source";
 
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
 const { droppable } = await readOwnClasses();
-const utilities = await readUtilities();
-const known = knownClasses(droppable, utilities);
+const preset = asked(styles());
+// The words the preset claims: its own classes and the utilities, under the variants.
+const known = { has: (word: string) => preset.isClass(word) };
 const found = (content: string) => new Set(findClasses(content, known));
 
 // The scan before 0.12.0, whose words held no dot or slash.

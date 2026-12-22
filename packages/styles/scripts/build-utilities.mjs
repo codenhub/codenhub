@@ -35,7 +35,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { VARIANTS } from "@codenhub/style-system";
 import { __unstable__loadDesignSystem, compile, optimize, Polyfills } from "@tailwindcss/node";
-import { classesOf, classSelector, parse, serialize, splitTop } from "frisket/source";
+import { classesOf, classSelector, parse, serialize, splitTop } from "frisket/preset";
 import postcss from "postcss";
 
 import { withVariants } from "../src/trim/own.ts";
@@ -198,7 +198,7 @@ const keyOf = (candidate) => {
 const owner = new Map();
 const selectorsOf = (nodes, into = []) => {
   for (const node of nodes) {
-    if (node.kind === "block" && node.isRule) {
+    if (node.kind === "rule") {
       into.push(...splitTop(node.prelude, ",").map((selector) => selector.trim()));
     } else if (node.kind === "group") {
       selectorsOf(node.children, into);
@@ -304,7 +304,7 @@ const keysOf = (node, unnamed) => {
     // A nested layer, such as `utilities.families`, is no utility's: none is written into it.
     return /^\s*@layer\b/.test(node.prelude) ? [] : node.children.flatMap((child) => keysOf(child, unnamed));
   }
-  if (node.kind !== "block" || !node.isRule || !setsWhatUtilitiesSet(node.body)) {
+  if (node.kind !== "rule" || !setsWhatUtilitiesSet(serialize(node.children))) {
     return [];
   }
 

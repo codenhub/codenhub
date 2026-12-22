@@ -2,7 +2,7 @@
 title: Sin bundler
 description: Enlazar las hojas de estilos compiladas desde HTML simple, Rails, Laravel, Django o cualquier aplicación renderizada en el servidor, y generar solo las clases que usas con frisket.
 order: 7
-source: 74ba917647ef234dbad0b31eee979eab24b66eb8
+source: 66b45136cb13ac62ba56ee90c8e55fe4cd2b8fef
 ---
 
 # Sin bundler
@@ -14,7 +14,7 @@ Lo que necesita una herramienta de build es el _nombre_ del import. `@import "@c
 Los puntos de entrada `/tw` son código fuente de Tailwind y necesitan un build de Tailwind. `/aesthetics/tw` es la excepción, CSS simple sin nada que Tailwind tenga que procesar, pero sin bundler enlaza en su lugar los archivos compilados de `dist/aesthetics/`, como se muestra abajo. Esta página es para una página que no tiene un build de CSS con Node.js: HTML simple, Rails, Laravel, Django o cualquier aplicación renderizada en el servidor. Hay dos caminos:
 
 1. **Enlazar la hoja de estilos compilada.** No necesita más que archivos estáticos. Envías todas las clases, las usen tus páginas o no.
-2. **Generar una hoja de estilos con el comando `frisket build` y el source de este paquete.** Escanea tus plantillas y escribe una hoja de estilos con solo las clases que usan. Consulta [Generar solo las clases que usas](#generar-solo-las-clases-que-usas).
+2. **Generar una hoja de estilos con el comando `frisket build` y el preset de este paquete.** Lee los archivos de tu proyecto, y además las plantillas que nombras, y escribe una hoja de estilos con solo las clases que usan; `--no-scan` lee solo las plantillas que nombras. Consulta [Generar solo las clases que usas](#generar-solo-las-clases-que-usas).
 
 ## Qué archivo enlazar
 
@@ -86,7 +86,7 @@ Después enlázala desde el layout, por su ruta dentro de esa carpeta:
 
 Apunta la ruta a `node_modules/@codenhub` y no directamente a `dist/`. Propshaft sirve los archivos por su ruta dentro de cada carpeta de assets, así que añadir `dist/` directamente publicaría un `index.css` suelto que choca con cualquier `index.css` tuyo.
 
-Los archivos que enlazas están en `dist/`, que contiene CSS terminado sin `@import` que resolver, más un `index.d.cts` vacío para TypeScript y el source de frisket del paquete con los archivos que lee. El código fuente de Tailwind vive en `tw/`, fuera de `dist/`, así que un pipeline estático que sirve `dist/` o le añade huellas no encuentra ningún `@import` que no pueda resolver.
+Los archivos que enlazas están en `dist/`, que contiene CSS terminado sin `@import` que resolver, más un `index.d.cts` vacío para TypeScript y el preset de frisket del paquete con los archivos que lee. El código fuente de Tailwind vive en `tw/`, fuera de `dist/`, así que un pipeline estático que sirve `dist/` o le añade huellas no encuentra ningún `@import` que no pueda resolver.
 
 ### Django
 
@@ -104,7 +104,7 @@ STATICFILES_DIRS = [
 <link rel="stylesheet" href="{% static 'codenhub-styles/index.css' %}" />
 ```
 
-Apunta el prefijo a `dist`, no a la carpeta del paquete. `dist/` contiene CSS terminado sin `@import` que resolver, más un `index.d.cts` vacío para TypeScript y el source de frisket del paquete con los archivos que lee, que el almacenamiento copia tal cual, así que `collectstatic` también funciona con `ManifestStaticFilesStorage`, que añade una huella a cada archivo y reescribe las referencias que contiene. La carpeta del paquete también contiene el código fuente de Tailwind en `tw/`, cuyas líneas `@import "tailwindcss/..."` ese almacenamiento no puede resolver.
+Apunta el prefijo a `dist`, no a la carpeta del paquete. `dist/` contiene CSS terminado sin `@import` que resolver, más un `index.d.cts` vacío para TypeScript y el preset de frisket del paquete con los archivos que lee, que el almacenamiento copia tal cual, así que `collectstatic` también funciona con `ManifestStaticFilesStorage`, que añade una huella a cada archivo y reescribe las referencias que contiene. La carpeta del paquete también contiene el código fuente de Tailwind en `tw/`, cuyas líneas `@import "tailwindcss/..."` ese almacenamiento no puede resolver.
 
 ### Laravel
 
@@ -112,7 +112,7 @@ Una aplicación Laravel usa Vite por defecto, así que tiene un bundler: importa
 
 ## Generar solo las clases que usas
 
-[frisket](https://docs.codenhub.dev/frisket/), un paquete aparte, lee tus plantillas en busca de nombres de clase y escribe una sola hoja de estilos con solo el CSS que usan. Este paquete le da un _source_, `styles()` de `@codenhub/styles/frisket`, que le dice a frisket qué palabras son clases de StyleKit y escribe sus reglas, minificadas. Una página que usa un botón recibe alrededor de una séptima parte de la hoja de estilos completa; el tamaño exacto depende de las clases que uses, porque cada componente trae las reglas compartidas de las que depende.
+[frisket](https://docs.codenhub.dev/frisket/), un paquete aparte, lee tus plantillas en busca de nombres de clase y escribe una sola hoja de estilos con solo el CSS que usan. Este paquete le da un _preset_, `styles()` de `@codenhub/styles/frisket`, que le dice a frisket qué palabras son clases de StyleKit y escribe sus reglas, minificadas. Una página que usa un botón recibe alrededor de una séptima parte de la hoja de estilos completa; el tamaño exacto depende de las clases que uses, porque cada componente trae las reglas compartidas de las que depende.
 
 El comando también sirve con un bundler. Un proyecto cuyo bundler no ejecuta Tailwind, como un build con webpack, puede escribir la hoja de estilos entre sus fuentes, `--output src/stylekit.css`, e importar ese archivo donde importaría `@codenhub/styles`. Un proyecto Vite obtiene la misma hoja de estilos con el [plugin de Vite de frisket](./vite.md), sin comando que ejecutar ni archivo que importar, y un proyecto que usa Tailwind CSS v4 obtiene la misma reducción con el [punto de entrada de código fuente](./tailwind.md); ninguno de los dos necesita el comando.
 
@@ -122,14 +122,14 @@ Necesita Node.js 24 o posterior en la máquina que genera el CSS, sea tu portát
 npm install --save-dev @codenhub/styles frisket
 ```
 
-Después enumera el source de este paquete en un archivo `frisket.config.mjs` en la raíz de tu proyecto:
+Después enumera el preset de este paquete en un archivo `frisket.config.mjs` en la raíz de tu proyecto:
 
 ```js
 // frisket.config.mjs
 import styles from "@codenhub/styles/frisket";
 
 export default {
-  sources: [styles()],
+  presets: [styles()],
 };
 ```
 
@@ -201,7 +201,7 @@ Pon cada glob entre comillas, con `\"` dentro de un script de `package.json`, o 
 import styles from "@codenhub/styles/frisket";
 
 export default {
-  sources: [styles({ aesthetics: ["glass", "pixel"] })],
+  presets: [styles({ aesthetics: ["glass", "pixel"] })],
 };
 ```
 
@@ -215,7 +215,7 @@ La salida empieza con el comentario de cabecera de frisket, `/*! frisket */`. De
 
 El build no ejecuta tus plantillas. Lee cada archivo que coincide con tus globs de `--content`, según su lenguaje, como describe [cómo encuentra frisket las clases](https://docs.codenhub.dev/frisket/finding-classes/), y escribe las reglas de las palabras que son clases de StyleKit. Una palabra que solo parece una clase también cuenta: una cadena que dice "card" añade todas las reglas de la tarjeta, lo que agranda el archivo y no cambia nada en la página.
 
-Un nombre de clase que tu código arma al renderizar nunca aparece completo en ningún archivo, así que el build no puede encontrarlo, y frisket no avisa de ello para el source de un paquete. En `class="btn <%= @order.priority %>"`, `btn` se encuentra, pero si `priority` contiene `destructive` al renderizar, el botón se renderiza sin su rojo. Hay dos salidas:
+Un nombre de clase que tu código arma al renderizar nunca aparece completo en ningún archivo, así que el build no puede encontrarlo, y frisket no avisa de ello para el preset de un paquete. En `class="btn <%= @order.priority %>"`, `btn` se encuentra, pero si `priority` contiene `destructive` al renderizar, el botón se renderiza sin su rojo. Hay dos salidas:
 
 - **Escribe los nombres de clase completos.** Asigna cada valor a un nombre de clase completo en un archivo que el build lea, como `{ "urgent" => "destructive", "normal" => "neutral" }.fetch(@order.priority)` en un helper.
 - **Enuméralos en un archivo de safelist.** Un archivo de texto simple con un nombre de clase por línea, añadido con su propio `--content`, como `--content config/stylekit-classes.txt`. Guárdalo junto al código que arma los nombres de clase, para que quien cambie uno vea el otro.
@@ -260,12 +260,12 @@ Son una lista fija, no todo Tailwind:
 
 Una utilidad que lee un valor del tema que el paquete no declara, como `--container-md` para `max-w-md`, trae ese valor, y solo se escriben los valores que leen tus utilidades. Las utilidades van en la capa `utilities` donde Tailwind las ordena entre las reglas del propio paquete, así que `class="btn mt-4"` se resuelve como en un proyecto que compila el [punto de entrada de código fuente](./tailwind.md).
 
-Lo demás no recibe estilo, y el elemento se renderiza sin ello: las utilidades de color y de borde, como `text-red-500` y `border-2`, porque el color es de las [clases de intención y de presentación](../concepts.md#intención-qué-color); un paso fuera de la lista, como `mt-13`; un paso negativo en cualquier cosa salvo margin y los desplazamientos, como `-translate-x-4`; un valor arbitrario, como `mt-[13px]`; otro decimal, como `mt-4.5`; otra fracción, o una en el espaciado, como `w-1/5` o `p-1/2`; y los prefijos apilados, como `md:hover:flex`.
+Lo demás no recibe estilo, y el elemento se renderiza sin ello: las utilidades de color y de borde, como `text-red-500` y `border-2`, porque el color es de las [clases de intención y de presentación](../concepts.md#intención-qué-color); un paso fuera de la lista, como `mt-13`; un paso negativo en cualquier cosa salvo margin y los desplazamientos, como `-translate-x-4`; un valor arbitrario, como `mt-[13px]`; otro decimal, como `mt-4.5`; y otra fracción, o una en el espaciado, como `w-1/5` o `p-1/2`. Una utilidad acepta los catorce [prefijos](#variantes), también apilados, como `md:hover:flex`, que se aplica desde el breakpoint `md` mientras el elemento está bajo el puntero.
 
 ### Lo que no hace
 
-- **No incluye todo Tailwind.** Solo se escriben las [utilidades de arriba](#utilidades-de-tailwind). Para el layout, los propios [helpers de layout](../usage/content-and-layout.md) de StyleKit están en el build como cualquier otra clase. Un proyecto que quiere el resto de las utilidades de Tailwind, sus demás variantes o prefijos apilados ejecuta Tailwind por su cuenta e importa el [punto de entrada de código fuente](./tailwind.md), que da las tres cosas.
-- **No admite un tema propio.** No puedes añadir tus propios valores de `@theme`, definiciones de `@utility` ni plugins de Tailwind. Para cambiar el aspecto, sobrescribe las propiedades personalizadas en una hoja de estilos tuya cargada después de esta, como describe [Personalización](../usage/customizing.md). Esa hoja de estilos puede pasar por el mismo build, como un source `css(file)` junto a `styles()`, como describe [la configuración de frisket](https://docs.codenhub.dev/frisket/configuration/#a-stylesheet-of-your-own-cssfile).
+- **No incluye todo Tailwind.** Solo se escriben las [utilidades de arriba](#utilidades-de-tailwind). Para el layout, los propios [helpers de layout](../usage/content-and-layout.md) de StyleKit están en el build como cualquier otra clase. Un proyecto que quiere el resto de las utilidades de Tailwind, sus demás variantes o prefijos apilados en las clases de StyleKit ejecuta Tailwind por su cuenta e importa el [punto de entrada de código fuente](./tailwind.md), que da las tres cosas.
+- **No admite un tema propio.** No puedes añadir tus propios valores de `@theme`, definiciones de `@utility` ni plugins de Tailwind. Para cambiar el aspecto, sobrescribe las propiedades personalizadas en una hoja de estilos tuya cargada después de esta, como describe [Personalización](../usage/customizing.md). Esa hoja de estilos puede pasar por el mismo build, enumerada en `stylesheets` como `css(file)` junto a `styles()` en `presets`, como describe [la configuración de frisket](https://docs.codenhub.dev/frisket/configuration/#a-stylesheet-of-your-own-cssfile).
 
 ### En un despliegue
 
@@ -278,7 +278,7 @@ Fija las versiones. Por debajo de 1.0 una versión menor puede renombrar o elimi
 Un fallo imprime una línea que empieza por `frisket:`, no escribe nada y termina con estado 1, así que un script de despliegue se detiene en lugar de publicar una hoja de estilos desactualizada o vacía. [El comando de frisket](https://docs.codenhub.dev/frisket/command/#errors) enumera cada mensaje. Dos vienen de este paquete:
 
 - **`cannot load frisket.config.mjs: unknown aesthetic "<name>"; choose from ...`.** Elige uno de los nombres de la lista.
-- **`frisket.config.mjs: source 1 is not a source; it needs a name, isClass, and css.`** La configuración enumera `styles` donde se quería `styles()`. Llámalo.
+- **`frisket.config.mjs: preset 1 is not a preset; it needs a name, a delivery, and rules.`** La configuración enumera `styles` donde se quería `styles()`. Llámalo.
 
 ## Comprobar que funciona
 

@@ -2,7 +2,7 @@
 title: Predefinições
 description: Três formas de definir um visual uma única vez em vez de em cada elemento, e quando usar cada uma.
 order: 11
-source: db33db1cadb094c7ed25f06c8db6504fcccb8397
+source: 04b2e5997d4287846e9a0ea350781d9527627981
 ---
 
 # Predefinições
@@ -83,7 +83,7 @@ Com os entrypoints de código-fonte do Tailwind, todo componente, helper e class
 
 `btn-save` se comporta como `btn primary soft sm` escrito por extenso, com estéticas e hover incluídos, e mudar a receita muda todos os botões de salvar. Modificadores que pertencem a um componente, como `.tight` no `.stack` ou `.icon` no `.btn`, também são utilitários, então `@apply btn icon` dá a você um botão de ícone próprio. [Tailwind CSS v4 → Construa seus próprios componentes com `@apply`](../integrating/tailwind.md#construa-seus-próprios-componentes-com-apply) tem as regras, inclusive por que `@utility` é melhor que uma regra simples.
 
-Sem Tailwind, o [frisket](https://docs.codenhub.dev/frisket/) constrói a mesma classe a partir da sua própria folha de estilos, com `@compose` e a fonte do pacote na lista, pelo plugin de Vite dele, pelo plugin de PostCSS ou pelo comando `frisket build`:
+Sem Tailwind, o [frisket](https://docs.codenhub.dev/frisket/) constrói a mesma classe a partir da sua própria folha de estilos, com `@compose` e o preset do pacote na lista, pelo plugin de Vite dele, pelo plugin de PostCSS ou pelo comando `frisket build`:
 
 ```css
 @import "@codenhub/styles";

@@ -268,7 +268,7 @@
     "@tailwindcss/node": "catalog:",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "frisket": "catalog:",
+    "frisket": "workspace:*",
     "lightningcss": "catalog:",
     "postcss": "catalog:",
     "sass": "catalog:",
@@ -278,7 +278,7 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "frisket": "^0.7.0"
+    "frisket": "^0.8.0"
   },
   "peerDependenciesMeta": {
     "frisket": {

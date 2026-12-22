@@ -29,7 +29,7 @@ Import the compiled stylesheet, which holds everything the package ships:
 </form>
 ```
 
-To use the Tailwind CSS v4 source entrypoints instead, or to load only part of the package, see [Setup](./docs/setup.md). In a Vite project, [frisket's Vite plugin](./docs/integrating/vite.md), with the package's source, trims that same import to the classes your pages use. The [demo](https://demo.codenhub.dev/styles/) shows every component in every intent, presentation, and aesthetic.
+To use the Tailwind CSS v4 source entrypoints instead, or to load only part of the package, see [Setup](./docs/setup.md). In a Vite project, [frisket's Vite plugin](./docs/integrating/vite.md), with the package's preset, trims that same import to the classes your pages use. The [demo](https://demo.codenhub.dev/styles/) shows every component in every intent, presentation, and aesthetic.
 
 ## Documentation
 
@@ -50,7 +50,7 @@ The docs build one account settings screen from start to finish, in this order:
 | CSS imports   | Consumer tooling must resolve package CSS imports.                                                                                                                                                                                            |
 | Browsers      | Chrome 123, Safari 17.5, or Firefox 128 and newer (`light-dark()` theming; `:has()` for `.input-group` state; `@property` for non-inheriting elevation).                                                                                      |
 | Tailwind CSS  | 4.3.2 or newer, below 5, only for the `/tw` source entrypoints. Install it yourself; the package does not.                                                                                                                                    |
-| frisket       | 0.7.x, to build only the classes you use. An optional peer, `^0.7.0`, so npm refuses the install beside another minor version of frisket, even without the source.                                                                            |
+| frisket       | 0.8.x, to build only the classes you use. An optional peer, `^0.8.0`, so npm refuses the install beside another minor version of frisket, even without the preset.                                                                            |
 | Node.js       | 24 or newer on the machine that runs `frisket build` or frisket's Vite plugin. The stylesheets need none, but the package declares it as its engine, so Yarn 1, and npm or pnpm with `engine-strict`, refuse the install on an older Node.js. |
 | Accessibility | Consumers provide semantic HTML, ARIA, keyboard behavior, and focus management.                                                                                                                                                               |
 
@@ -121,7 +121,7 @@ The package ships the same classes two ways:
 Know these costs before you adopt it:
 
 - **Class names are short and unprefixed.** `.primary`, `.success`, `.dark`, `.label`, `.field`, `.section`, `.stack`, `.flat`, and `.ghost` are global names. Another stylesheet on the same page that uses them collides with this one. The package sits in [cascade layers](docs/setup.md#cascade-layers), so your own unlayered CSS wins a collision, but a third-party library's rules for the same name still apply alongside the package's.
-- **The complete stylesheets are large before compression.** Minified, the complete stylesheet is about 249 KB, `/native` about 373 KB, and `/components` about 198 KB. Served with gzip they are about 20 KB, 27 KB, and 15 KB. Focused files are much smaller: `/theme` is about 13 KB (3 KB with gzip) and one aesthetic is 5 to 15 KB (1 to 2 KB with gzip). Most of the size is composition that every component repeats, which is why compression removes so much of it. A compiled file ships every class, whether a page uses it or not. To ship only the classes your pages use, compile the package in your own build: through [Tailwind CSS v4](docs/integrating/tailwind.md) when the project runs it, with [frisket](https://docs.codenhub.dev/frisket/) and the package's source otherwise: its [Vite plugin](docs/integrating/vite.md) in a Vite project, or its [`build` command](docs/integrating/without-a-bundler.md#build-only-the-classes-you-use) in any other project. Measured on a page with one `btn primary` button, `@import "@codenhub/styles/tw"` with Tailwind CSS 4.3.4 gives about 34 KB minified (7 KB with gzip), `@import "tailwindcss"` with `/button/tw` about 26 KB (6 KB), `frisket build` about 34 KB (7 KB), and frisket's Vite plugin the same rules, to which Vite's minifier may add a fallback for each `light-dark()` color. About 4 KB of the Tailwind figures is Tailwind's own Preflight and theme, which a Tailwind project ships anyway. Otherwise import the narrowest entrypoint that covers a page; see [Setup → All entrypoints](docs/setup.md#all-entrypoints).
+- **The complete stylesheets are large before compression.** Minified, the complete stylesheet is about 249 KB, `/native` about 373 KB, and `/components` about 198 KB. Served with gzip they are about 20 KB, 27 KB, and 15 KB. Focused files are much smaller: `/theme` is about 13 KB (3 KB with gzip) and one aesthetic is 5 to 15 KB (1 to 2 KB with gzip). Most of the size is composition that every component repeats, which is why compression removes so much of it. A compiled file ships every class, whether a page uses it or not. To ship only the classes your pages use, compile the package in your own build: through [Tailwind CSS v4](docs/integrating/tailwind.md) when the project runs it, with [frisket](https://docs.codenhub.dev/frisket/) and the package's preset otherwise: its [Vite plugin](docs/integrating/vite.md) in a Vite project, or its [`build` command](docs/integrating/without-a-bundler.md#build-only-the-classes-you-use) in any other project. Measured on a page with one `btn primary` button, `@import "@codenhub/styles/tw"` with Tailwind CSS 4.3.4 gives about 34 KB minified (7 KB with gzip), `@import "tailwindcss"` with `/button/tw` about 26 KB (6 KB), `frisket build` about 34 KB (7 KB), and frisket's Vite plugin the same rules, to which Vite's minifier may add a fallback for each `light-dark()` color. About 4 KB of the Tailwind figures is Tailwind's own Preflight and theme, which a Tailwind project ships anyway. Otherwise import the narrowest entrypoint that covers a page; see [Setup → All entrypoints](docs/setup.md#all-entrypoints).
 - **`--color-foreground` is a background, not a text color.** It is the tone one step off the page that a quiet card or panel sits on. The text color is `--color-text`.
 - **Four hover colors are fixed values.** `--color-success-hover`, `--color-warning-hover`, `--color-destructive-hover`, and `--color-info-hover` are precomputed, because mixing them live crashed WebKit. If you override `--color-success` alone, its hover keeps the old hue, so replace the whole family; see [Theming → Color tokens](docs/usage/theming.md#color-tokens).
 - **Modern browsers only.** Chrome 123, Safari 17.5, or Firefox 128 and newer. There is no fallback layer for older browsers.
@@ -209,7 +209,7 @@ Pick one:
 - **Tailwind CSS v4 source** (`@codenhub/styles/tw`). Use it when your project already runs Tailwind v4. Your build compiles the package with your own utilities, so you get one stylesheet and Tailwind's `dark:` variant matches the package's theme. It needs Tailwind 4.3.2 or newer, below 5.
 - **No bundler.** Link the compiled file from `node_modules` or a CDN with a `<link>` tag; see [Without a bundler](docs/integrating/without-a-bundler.md).
 
-To ship only the classes your pages use in a project that does not run Tailwind, the package gives [frisket](https://docs.codenhub.dev/frisket/), a separate package that reads your files for class names, a source that knows its classes. In a Vite project, frisket's [Vite plugin](docs/integrating/vite.md) trims the stylesheet you already import, with a few lines of configuration. In any other project, with a bundler or without one, the `frisket build` command writes a stylesheet with only those classes, which you import or link in place of the compiled one; see [Build only the classes you use](docs/integrating/without-a-bundler.md#build-only-the-classes-you-use).
+To ship only the classes your pages use in a project that does not run Tailwind, the package gives [frisket](https://docs.codenhub.dev/frisket/), a separate package that reads your files for class names, a preset that knows its classes. In a Vite project, frisket's [Vite plugin](docs/integrating/vite.md) trims the stylesheet you already import, with a few lines of configuration. In any other project, with a bundler or without one, the `frisket build` command writes a stylesheet with only those classes, which you import or link in place of the compiled one; see [Build only the classes you use](docs/integrating/without-a-bundler.md#build-only-the-classes-you-use).
 
 Your framework may need its own wiring, such as where the global stylesheet goes in Next.js or Astro. Each of these guides covers one setup and then sends you back here:
 
@@ -236,8 +236,8 @@ The order of the two imports does not matter, because every entrypoint declares 
 
 - **Browsers:** Chrome 123, Safari 17.5, or Firefox 128 and newer. Colors use `light-dark()` and `color-scheme` (Firefox 120). `.input-group` reads a nested control's invalid and disabled state with `:has()` (Firefox 121). The elevation classes register a non-inheriting property with `@property` (Firefox 128); without it, an elevation class would also reach the unclassed elements inside it. A few newer features are used where a browser has them and skipped where it does not, with nothing broken at the floor: `corner-shape`, without which `.cyber`'s bevelled corners are square, `scrollbar-color` and `scrollbar-width`, without which Safari 17.5 draws its own scrollbar, and the parts the reduced-motion setting stops, such as a scroll-driven animation, which a browser without them never animates.
 - **Tooling:** an `@import` of a package name needs a tool that resolves CSS imports from packages through their `exports` map. Without one, link the compiled file by its path or from a CDN; see [Without a bundler](docs/integrating/without-a-bundler.md). Two common tools need a nudge, described in [Integrating → Bundlers that need a nudge](docs/integrating/index.md#bundlers-that-need-a-nudge): Parcel, and PostCSS with `postcss-import`.
-- **Tailwind:** 4.3.2 or newer, below 5, only for the `/tw` source entrypoints. The package does not depend on it, so the compiled entrypoints and the frisket source work in a project on any Tailwind or none, and nothing checks the version for you.
-- **frisket:** 0.7.x, to [build only the classes you use](docs/integrating/vite.md#requirements). The package lists it as an optional peer dependency, `^0.7.0`, so installing the package never installs frisket, and npm refuses the install in a project with another minor version of frisket, such as 0.5.2, even one that never loads the source.
+- **Tailwind:** 4.3.2 or newer, below 5, only for the `/tw` source entrypoints. The package does not depend on it, so the compiled entrypoints and the frisket preset work in a project on any Tailwind or none, and nothing checks the version for you.
+- **frisket:** 0.8.x, to [build only the classes you use](docs/integrating/vite.md#requirements). The package lists it as an optional peer dependency, `^0.8.0`, so installing the package never installs frisket, and npm refuses the install in a project with another minor version of frisket, such as 0.5.2, even one that never loads the preset.
 - **Node.js:** 24 or newer on the machine that runs `frisket build` or frisket's Vite plugin. The stylesheets need none, but the package declares it as its engine, so Yarn 1, and npm or pnpm with `engine-strict`, refuse the install on an older Node.js.
 - **Your application:** the package has no JavaScript. Semantic HTML, ARIA, keyboard behavior, focus management, validation, and announcements are yours; see [Accessibility](docs/accessibility.md).
 
@@ -724,7 +724,7 @@ createApp(App).mount("#app");
 
 Running Tailwind CSS v4? Import `@codenhub/styles/tw` from a CSS entry file instead of `main.ts`, using the `@tailwindcss/vite` plugin — see [Tailwind CSS v4](docs/integrating/tailwind.md).
 
-Not running Tailwind? The import above ships every class. Add [frisket's Vite plugin](docs/integrating/vite.md), with the package's source, to `vite.config.ts` and the same import ships only the classes your `.vue` files and the rest of the project use.
+Not running Tailwind? The import above ships every class. Add [frisket's Vite plugin](docs/integrating/vite.md), with the package's preset, to `vite.config.ts` and the same import ships only the classes your `.vue` files and the rest of the project use.
 
 ## Force a theme
 
@@ -821,7 +821,7 @@ Return to the main path: [Building a screen](docs/concepts.md) adds the first ca
 
 # Vite
 
-The compiled stylesheet holds every class the package has, so a settings page that uses a few buttons, a card, and a form ships the tables, tooltips, and alerts too, in case it changes its mind. In a Vite project that does not run Tailwind CSS, [frisket](https://docs.codenhub.dev/frisket/)'s Vite plugin fixes that without touching your imports. frisket is a separate package that writes only the CSS a project uses, and this package gives it a _source_: `styles()` from `@codenhub/styles/frisket`, which tells frisket which words are StyleKit classes and writes their rules. When Vite starts, the plugin reads your project's files for class names and swaps the stylesheet you import for one with only the StyleKit classes those files use, and the [Tailwind utilities](docs/integrating/without-a-bundler.md#tailwind-utilities) they name, such as `flex` and `mt-4`. There is no command to run and no output file to name: you add the plugin to `vite.config.ts`, and the rest of the project stays as it was.
+The compiled stylesheet holds every class the package has, so a settings page that uses a few buttons, a card, and a form ships the tables, tooltips, and alerts too, in case it changes its mind. In a Vite project that does not run Tailwind CSS, [frisket](https://docs.codenhub.dev/frisket/)'s Vite plugin fixes that without touching your imports. frisket is a separate package that writes only the CSS a project uses, and this package gives it a _preset_: `styles()` from `@codenhub/styles/frisket`, which tells frisket which words are StyleKit classes and writes their rules. When Vite starts, the plugin reads your project's files for class names and swaps the stylesheet you import for one with only the StyleKit classes those files use, and the [Tailwind utilities](docs/integrating/without-a-bundler.md#tailwind-utilities) they name, such as `flex` and `mt-4`. There is no command to run and no output file to name: you add the plugin to `vite.config.ts`, and the rest of the project stays as it was.
 
 A project that already runs Tailwind CSS v4 does not need the plugin. Its own build trims the [source entrypoint](docs/integrating/tailwind.md) the same way. A project without Vite, with another bundler or none, writes the trimmed stylesheet with the [`frisket build` command](docs/integrating/without-a-bundler.md#build-only-the-classes-you-use) instead.
 
@@ -833,7 +833,7 @@ With the package installed as in [Setup](docs/setup.md#install), install frisket
 npm install --save-dev frisket
 ```
 
-Then add its plugin to your Vite configuration, with this package's source:
+Then add its plugin to your Vite configuration, with this package's preset:
 
 ```ts
 // vite.config.ts
@@ -842,7 +842,7 @@ import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [frisket({ sources: [styles()] })],
+  plugins: [frisket({ presets: [styles()] })],
 });
 ```
 
@@ -852,7 +852,7 @@ export default defineConfig({
 // frisket.config.mjs
 import styles from "@codenhub/styles/frisket";
 
-export default { sources: [styles()] };
+export default { presets: [styles()] };
 ```
 
 ```ts
@@ -865,7 +865,7 @@ export default defineConfig({
 });
 ```
 
-[frisket's configuration](https://docs.codenhub.dev/frisket/configuration/) shows how to add another package's source or a stylesheet of your own beside this one.
+[frisket's configuration](https://docs.codenhub.dev/frisket/configuration/) shows how to add another package's preset or a stylesheet of your own beside this one.
 
 Keep the import you already have, from your JavaScript entry or your global stylesheet:
 
@@ -903,19 +903,19 @@ How an import is replaced, where Vite resolves it, and what happens when your ow
 
 ## Which files are read
 
-Everything under Vite's root is read, as Tailwind's automatic source detection reads a project, less what reading would only add classes your pages do not use: what your `.gitignore` excludes, `node_modules`, Vite's build output, stylesheets, and binary files. [frisket's Finding classes](https://docs.codenhub.dev/frisket/finding-classes/) lists each rule. The plugin's `content` option adds files outside the root, such as a shared component folder in a monorepo, as in `frisket({ sources: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })`.
+Everything under Vite's root is read, as Tailwind's automatic source detection reads a project, less what reading would only add classes your pages do not use: what your `.gitignore` excludes, `node_modules`, Vite's build output, stylesheets, and binary files. [frisket's Finding classes](https://docs.codenhub.dev/frisket/finding-classes/) lists each rule. The plugin's `content` option adds files outside the root, such as a shared component folder in a monorepo, as in `frisket({ presets: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })`.
 
-This package's source also skips any copy of the package's own files, such as a stylesheet `chs build` or `frisket build` wrote, a copy of its class list, or a file copied from its `dist/`, by the rules in [How classes are found](docs/integrating/without-a-bundler.md#how-classes-are-found). Each names every class the package has and would keep the whole stylesheet.
+This package's preset also skips any copy of the package's own files, such as a stylesheet `chs build` or `frisket build` wrote, a copy of its class list, or a file copied from its `dist/`, by the rules in [How classes are found](docs/integrating/without-a-bundler.md#how-classes-are-found). Each names every class the package has and would keep the whole stylesheet.
 
 Class names are found as words: a class written whole in any file counts, outside a comment or a page's prose, and a class your code assembles while rendering, as in `` `btn ${tone}` ``, is never found. [How classes are found](docs/integrating/without-a-bundler.md#how-classes-are-found) explains the rules and the two ways out. One of them gets easier here: a safelist is any text file under the root, such as `stylekit-classes.txt` with one class name per line, and the plugin reads it like the rest, with no option to set. The ten variant prefixes, such as `md:lg` and `hover:primary`, work as [Variants](docs/integrating/without-a-bundler.md#variants) describes.
 
-frisket also drops the rules for elements and attributes your files never show, so `[data-theme=dark]` goes when nothing in your files writes `data-theme`, while `.theme-dark` stays. When a script outside your files sets one of these attributes, such as a theme switcher from another package setting `data-theme`, `data-contrast`, or `data-motion` on `<html>`, name it in frisket's [`keep`](https://docs.codenhub.dev/frisket/configuration/#keep), as in `frisket({ sources: [styles()], keep: ["[data-theme]"] })`.
+frisket also drops the rules for elements and attributes your files never show, so `[data-theme=dark]` goes when nothing in your files writes `data-theme`, while `.theme-dark` stays. When a script outside your files sets one of these attributes, such as a theme switcher from another package setting `data-theme`, `data-contrast`, or `data-motion` on `<html>`, name it in frisket's [`keep`](https://docs.codenhub.dev/frisket/configuration/#keep), as in `frisket({ presets: [styles()], keep: ["[data-theme]"] })`.
 
 While the dev server runs, saving a file that names a new class updates the stylesheet in place, and removing the last use of a class drops its rule. [frisket's Vite plugin](https://docs.codenhub.dev/frisket/vite/#live-update) describes live updates, `vite build --watch`, the cache folder the trimmed files are written to, and each error the plugin can stop Vite with.
 
 ## Requirements
 
-- **frisket:** 0.7.x. The package lists frisket as an optional peer dependency, `^0.7.0`, so installing the package never installs frisket. Below 1.0, a caret range accepts patches only, so npm refuses another minor version of frisket, such as 0.6 or 0.8, beside this version with `ERESOLVE`. Up to its version 0.16, this package accepted frisket `^0.3.0 || ^0.4.0 || ^0.5.1`.
+- **frisket:** 0.8.x. The package lists frisket as an optional peer dependency, `^0.8.0`, so installing the package never installs frisket. Below 1.0, a caret range accepts patches only, so npm refuses another minor version of frisket, such as 0.7 or 0.9, beside this version with `ERESOLVE`. Up to its version 0.16, this package accepted frisket `^0.3.0 || ^0.4.0 || ^0.5.1`.
 - **Vite:** the versions frisket's plugin supports, 5.0.0 or newer.
 - **Node.js:** 24 or newer on the machine that runs Vite.
 - **Tailwind:** none. A project that runs Tailwind CSS v4 trims through the [source entrypoint](docs/integrating/tailwind.md) and does not need the plugin.
@@ -924,7 +924,7 @@ While the dev server runs, saving a file that names a new class updates the styl
 
 ## Moving from `viteStyles`
 
-Up to 0.12.0, the package carried its own Vite plugin, `viteStyles` from `@codenhub/styles/vite`. 0.13.0 removes it: frisket's plugin does the same work with this package's source, and with the sources of other packages beside it. Install frisket, then, in `vite.config.ts`, replace the `viteStyles` import and its plugin with frisket's plugin and this package's source, and move any `content` you gave `viteStyles` to it:
+Up to 0.12.0, the package carried its own Vite plugin, `viteStyles` from `@codenhub/styles/vite`. 0.13.0 removes it: frisket's plugin does the same work with this package's preset, and with the presets of other packages beside it. Install frisket, then, in `vite.config.ts`, replace the `viteStyles` import and its plugin with frisket's plugin and this package's preset, and move any `content` you gave `viteStyles` to it:
 
 ```ts
 // vite.config.ts
@@ -933,7 +933,7 @@ import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [frisket({ sources: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })],
+  plugins: [frisket({ presets: [styles()], content: ["../../packages/ui/src/**/*.{vue,ts}"] })],
 });
 ```
 
@@ -964,7 +964,7 @@ What needs a build tool is the import _name_. `@import "@codenhub/styles"` names
 The `/tw` entrypoints are Tailwind source and need a Tailwind build. `/aesthetics/tw` is the exception, plain CSS with nothing for Tailwind to process, but without a bundler link the compiled `dist/aesthetics/` files instead, as below. This page is for a page that has no Node.js CSS build: plain HTML, Rails, Laravel, Django, or any server-rendered app. There are two paths:
 
 1. **Link the compiled stylesheet.** It needs nothing but static files. You ship every class, whether your pages use it or not.
-2. **Build a stylesheet with the `frisket build` command and this package's source.** It scans your templates and writes a stylesheet with only the classes they use. See [Build only the classes you use](#build-only-the-classes-you-use).
+2. **Build a stylesheet with the `frisket build` command and this package's preset.** It reads your project's files, and the templates you name besides, and writes a stylesheet with only the classes they use; `--no-scan` reads only the templates you name. See [Build only the classes you use](#build-only-the-classes-you-use).
 
 ## Which file to link
 
@@ -1036,7 +1036,7 @@ Then link it from the layout, by its path below that folder:
 
 Point the path at `node_modules/@codenhub` rather than at `dist/` itself. Propshaft serves files by their path below each asset folder, so adding `dist/` directly would publish a bare `index.css` that collides with any `index.css` of your own.
 
-The files you link are in `dist/`, which holds finished CSS with no `@import` to resolve, plus an empty `index.d.cts` for TypeScript and the package's frisket source with the files it reads. The Tailwind source lives in `tw/`, outside `dist/`, so a static pipeline that serves or fingerprints `dist/` meets no `@import` it cannot resolve.
+The files you link are in `dist/`, which holds finished CSS with no `@import` to resolve, plus an empty `index.d.cts` for TypeScript and the package's frisket preset with the files it reads. The Tailwind source lives in `tw/`, outside `dist/`, so a static pipeline that serves or fingerprints `dist/` meets no `@import` it cannot resolve.
 
 ### Django
 
@@ -1054,7 +1054,7 @@ STATICFILES_DIRS = [
 <link rel="stylesheet" href="{% static 'codenhub-styles/index.css' %}" />
 ```
 
-Point the prefix at `dist`, not at the package folder. `dist/` holds finished CSS with no `@import` to resolve, plus an empty `index.d.cts` for TypeScript and the package's frisket source with the files it reads, which the storage copies as they are, so `collectstatic` also works with `ManifestStaticFilesStorage`, which fingerprints each file and rewrites the references inside it. The package folder also holds the Tailwind source in `tw/`, whose `@import "tailwindcss/..."` lines that storage cannot resolve.
+Point the prefix at `dist`, not at the package folder. `dist/` holds finished CSS with no `@import` to resolve, plus an empty `index.d.cts` for TypeScript and the package's frisket preset with the files it reads, which the storage copies as they are, so `collectstatic` also works with `ManifestStaticFilesStorage`, which fingerprints each file and rewrites the references inside it. The package folder also holds the Tailwind source in `tw/`, whose `@import "tailwindcss/..."` lines that storage cannot resolve.
 
 ### Laravel
 
@@ -1062,7 +1062,7 @@ A Laravel app runs Vite by default, so it has a bundler: import the package from
 
 ## Build only the classes you use
 
-[frisket](https://docs.codenhub.dev/frisket/), a separate package, reads your templates for class names and writes one stylesheet with only the CSS they use. This package gives it a _source_, `styles()` from `@codenhub/styles/frisket`, which tells frisket which words are StyleKit classes and writes their rules, minified. A page that uses one button gets about a seventh of the full stylesheet; the exact size depends on which classes you use, since each component brings the shared rules it relies on.
+[frisket](https://docs.codenhub.dev/frisket/), a separate package, reads your templates for class names and writes one stylesheet with only the CSS they use. This package gives it a _preset_, `styles()` from `@codenhub/styles/frisket`, which tells frisket which words are StyleKit classes and writes their rules, minified. A page that uses one button gets about a seventh of the full stylesheet; the exact size depends on which classes you use, since each component brings the shared rules it relies on.
 
 The command works with a bundler too. A project whose bundler does not run Tailwind, such as a webpack build, can write the stylesheet into its sources, `--output src/stylekit.css`, and import that file where it would import `@codenhub/styles`. A Vite project gets the same stylesheet from [frisket's Vite plugin](docs/integrating/vite.md), with no command to run and no file to import, and a project that runs Tailwind CSS v4 gets the same trimming from the [source entrypoint](docs/integrating/tailwind.md); neither needs the command.
 
@@ -1072,14 +1072,14 @@ It needs Node.js 24 or newer on the machine that builds the CSS, whether that is
 npm install --save-dev @codenhub/styles frisket
 ```
 
-Then list this package's source in a `frisket.config.mjs` file at your project root:
+Then list this package's preset in a `frisket.config.mjs` file at your project root:
 
 ```js
 // frisket.config.mjs
 import styles from "@codenhub/styles/frisket";
 
 export default {
-  sources: [styles()],
+  presets: [styles()],
 };
 ```
 
@@ -1151,7 +1151,7 @@ Quote every glob, with `\"` inside a `package.json` script, or your shell expand
 import styles from "@codenhub/styles/frisket";
 
 export default {
-  sources: [styles({ aesthetics: ["glass", "pixel"] })],
+  presets: [styles({ aesthetics: ["glass", "pixel"] })],
 };
 ```
 
@@ -1165,7 +1165,7 @@ The output starts with frisket's head comment, `/*! frisket */`. Then comes this
 
 The build does not run your templates. It reads each file your `--content` globs match, by its language, as [frisket's finding classes](https://docs.codenhub.dev/frisket/finding-classes/) describes, and writes the rules for the words that are StyleKit classes. A word that only looks like a class also counts: a string that says "card" adds the card's full rules, which makes the file larger and changes nothing on the page.
 
-A class name your code assembles while rendering never appears whole in any file, so the build cannot find it, and frisket does not warn about it for a package source. In `class="btn <%= @order.priority %>"`, `btn` is found, but if `priority` holds `destructive` at render time, the button renders without its red. Two ways out:
+A class name your code assembles while rendering never appears whole in any file, so the build cannot find it, and frisket does not warn about it for a package preset. In `class="btn <%= @order.priority %>"`, `btn` is found, but if `priority` holds `destructive` at render time, the button renders without its red. Two ways out:
 
 - **Write class names whole.** Map each value to a complete class name in a file the build reads, such as `{ "urgent" => "destructive", "normal" => "neutral" }.fetch(@order.priority)` in a helper.
 - **List them in a safelist file.** A plain text file with one class name per line, added with its own `--content`, such as `--content config/stylekit-classes.txt`. Keep it next to the code that builds the class names, so whoever changes one sees the other.
@@ -1210,12 +1210,12 @@ They are a fixed list, not all of Tailwind:
 
 A utility that reads a theme value the package does not declare, such as `--container-md` for `max-w-md`, brings that value, and only the values your utilities read are written. The utilities sit in the `utilities` layer where Tailwind sorts them among the package's own rules, so `class="btn mt-4"` resolves as it does in a project that compiles the [source entrypoint](docs/integrating/tailwind.md).
 
-Anything else is not styled, and the element renders without it: color and border utilities, such as `text-red-500` and `border-2`, since the [intent and presentation classes](docs/concepts.md#intent-which-color) own color; a step off the list, such as `mt-13`; a negative step on anything but margin and the offsets, such as `-translate-x-4`; an arbitrary value, such as `mt-[13px]`; another decimal, such as `mt-4.5`; another fraction, or one on spacing, such as `w-1/5` or `p-1/2`; and stacked prefixes, such as `md:hover:flex`.
+Anything else is not styled, and the element renders without it: color and border utilities, such as `text-red-500` and `border-2`, since the [intent and presentation classes](docs/concepts.md#intent-which-color) own color; a step off the list, such as `mt-13`; a negative step on anything but margin and the offsets, such as `-translate-x-4`; an arbitrary value, such as `mt-[13px]`; another decimal, such as `mt-4.5`; and another fraction, or one on spacing, such as `w-1/5` or `p-1/2`. A utility takes the fourteen [prefixes](#variants), stacked too, as `md:hover:flex`, which applies from the `md` breakpoint up while the element is hovered.
 
 ### What it does not do
 
-- **Not all of Tailwind.** Only the [utilities above](#tailwind-utilities) are written. For layout, StyleKit's own [layout helpers](docs/usage/content-and-layout.md) are in the build like any other class. A project that wants the rest of Tailwind's utilities, its other variants, or prefixes stacked runs Tailwind itself and imports the [source entrypoint](docs/integrating/tailwind.md), which gives all three.
-- **No custom theme.** You cannot add your own `@theme` values, `@utility` definitions, or Tailwind plugins. To change the look, override the custom properties in a stylesheet of your own loaded after this one, as [Customizing](docs/usage/customizing.md) describes. That stylesheet can go through the same build, as a `css(file)` source beside `styles()`, as [frisket's configuration](https://docs.codenhub.dev/frisket/configuration/#a-stylesheet-of-your-own-cssfile) describes.
+- **Not all of Tailwind.** Only the [utilities above](#tailwind-utilities) are written. For layout, StyleKit's own [layout helpers](docs/usage/content-and-layout.md) are in the build like any other class. A project that wants the rest of Tailwind's utilities, its other variants, or prefixes stacked on StyleKit's classes runs Tailwind itself and imports the [source entrypoint](docs/integrating/tailwind.md), which gives all three.
+- **No custom theme.** You cannot add your own `@theme` values, `@utility` definitions, or Tailwind plugins. To change the look, override the custom properties in a stylesheet of your own loaded after this one, as [Customizing](docs/usage/customizing.md) describes. That stylesheet can go through the same build, listed in `stylesheets` as `css(file)` beside `styles()` in `presets`, as [frisket's configuration](https://docs.codenhub.dev/frisket/configuration/#a-stylesheet-of-your-own-cssfile) describes.
 
 ### In a deploy
 
@@ -1228,7 +1228,7 @@ Pin the versions. Below 1.0 a minor release may rename or remove a class, so the
 A failure prints one line starting with `frisket:`, writes nothing, and exits with status 1, so a deploy script stops instead of shipping a stale or empty stylesheet. [frisket's command](https://docs.codenhub.dev/frisket/command/#errors) lists each message. Two come from this package:
 
 - **`cannot load frisket.config.mjs: unknown aesthetic "<name>"; choose from ...`.** Pick one of the names listed.
-- **`frisket.config.mjs: source 1 is not a source; it needs a name, isClass, and css.`** The config lists `styles` where `styles()` was meant. Call it.
+- **`frisket.config.mjs: preset 1 is not a preset; it needs a name, a delivery, and rules.`** The config lists `styles` where `styles()` was meant. Call it.
 
 ## Verifying it worked
 
@@ -2238,7 +2238,7 @@ With the Tailwind source entrypoints (`/tw`), the package replaces Tailwind's `d
 
 It differs from the tokens in one case: an explicit theme nested inside the opposite one. A `.theme-light` element inside a `.theme-dark` one has light tokens, because the nearest `color-scheme` wins. But `dark:` matches by selector, and `.theme-dark *` matches every element inside `.theme-dark`, so a `dark:` utility inside that `.theme-light` element still applies. If a page uses both tokens and `dark:` utilities, do not nest opposite themes.
 
-The compiled entrypoints do not define a `dark:` variant; they have no Tailwind build to define it in. The package's frisket source, through [`frisket build`](docs/integrating/without-a-bundler.md#variants) or [frisket's Vite plugin](docs/integrating/vite.md), does offer `dark:`, with the same selectors, on the intent, presentation, and modifier classes only.
+The compiled entrypoints do not define a `dark:` variant; they have no Tailwind build to define it in. The package's frisket preset, through [`frisket build`](docs/integrating/without-a-bundler.md#variants) or [frisket's Vite plugin](docs/integrating/vite.md), does offer `dark:`, with the same selectors, on the intent, presentation, and modifier classes and on the [Tailwind utilities](docs/integrating/without-a-bundler.md#tailwind-utilities) it writes, as `dark:hidden`.
 
 ## Change the brand color
 
@@ -3729,7 +3729,7 @@ With the Tailwind source entrypoints, every component, helper, and axis class is
 
 `btn-save` behaves like `btn primary soft sm` written out, aesthetics and hover included, and changing the recipe changes every save button. Modifiers that belong to one component, such as `.tight` on `.stack` or `.icon` on `.btn`, are utilities too, so `@apply btn icon` gives you an icon button of your own. [Tailwind CSS v4 → Build your own components with `@apply`](docs/integrating/tailwind.md#build-your-own-components-with-apply) has the rules, including why `@utility` beats a plain rule.
 
-Without Tailwind, [frisket](https://docs.codenhub.dev/frisket/) builds the same class from your own stylesheet, with `@compose` and the package's source listed, through its Vite plugin, its PostCSS plugin, or the `frisket build` command:
+Without Tailwind, [frisket](https://docs.codenhub.dev/frisket/) builds the same class from your own stylesheet, with `@compose` and the package's preset listed, through its Vite plugin, its PostCSS plugin, or the `frisket build` command:
 
 ```css
 @import "@codenhub/styles";
@@ -3965,7 +3965,8 @@ That completes the reading path. The [Introduction](docs/index.md) links every p
 ## Added
 
 - **Variants on a class of your own.** A class composed with `@compose`, as `.btn-save { @compose btn primary soft sm; }`, takes the package's variants in markup, as `class="md:btn-save"`, which gives the saved button from the `md` breakpoint up. `frisket` writes each form only where your files name it. See Presets, Your own component classes.
+- **Stacked prefixes on a Tailwind utility.** The utilities `frisket` writes take two or more of the fourteen prefixes, as `md:hover:flex`, which applies from the `md` breakpoint up while the element is hovered, and sit after every utility under their highest prefix alone, as Tailwind sorts them. A StyleKit class still takes one prefix. See [Without a bundler → Tailwind utilities](docs/integrating/without-a-bundler.md#tailwind-utilities).
 
 ## Changed
 
-- **Breaking.** The optional `frisket` peer is `^0.7.0`, where 0.16.1 accepted `^0.3.0 || ^0.4.0 || ^0.5.1`. Variants on a composed class need `frisket` 0.7, and the package's source now imports its helpers from `frisket/source`, where 0.6 moved them. npm checks an optional peer that is installed, so a project with an older `frisket` fails to install with `ERESOLVE` until it upgrades `frisket` to 0.7; `frisket`'s 0.6.0 changelog lists what that upgrade changes in its own config. A project without `frisket` changes nothing. The stylesheet the source writes still starts with the package's layer order, though `frisket build` 0.6 stopped writing it.
+- **Breaking.** `styles()`, from `@codenhub/styles/frisket`, is a `frisket` 0.8 preset, and the optional `frisket` peer is `^0.8.0`, where 0.16.1 accepted `^0.3.0 || ^0.4.0 || ^0.5.1`. List it in `presets`, as `frisket({ presets: [styles()] })`, where a config named it in `sources`, which `frisket` 0.8 refuses with a message that says so. `frisket` now writes, sorts, and places the Tailwind utilities a project names from the rules and sort keys the package gives it, where the package did that itself, and the CSS it writes for the same classes is the same, byte for byte. npm checks an optional peer that is installed, so a project with an older `frisket` fails to install with `ERESOLVE` until it upgrades `frisket` to 0.8; `frisket`'s changelogs for 0.6.0 to 0.8.0 list what that upgrade changes in its own config. A project without `frisket` changes nothing. The stylesheet the preset writes still starts with the package's layer order.
