@@ -31,7 +31,7 @@ const FRISKET = path.join(path.dirname(createRequire(import.meta.url).resolve("f
 const ICONS_CONFIG = [
   `import { icons } from ${JSON.stringify(pathToFileURL(path.join(iconsDist, "frisket.js")).href)};`,
   `import lucide from ${JSON.stringify(pathToFileURL(path.join(iconsDist, "data", "lucide.js")).href)};`,
-  `export default { sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] };`,
+  `export default { presets: [icons({ families: [lucide], defaultPrefix: "lucide" })] };`,
   "",
 ].join("\n");
 

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { classesOf, type Node, parse, purge, serialize } from "frisket/source";
+import { classesOf, type Node, parse, purge, serialize } from "frisket/preset";
 import { describe, expect, it } from "vitest";
 
 import { COMPLETE, readOwnClasses, readSource } from "../../src/trim/index";
@@ -36,10 +36,10 @@ describe("the stylesheets the source reads", () => {
     const nodes = (tree: readonly Node[]): Node[] =>
       tree.flatMap((node) => (node.kind === "group" ? nodes(node.children) : [node]));
     const misread = nodes(await readSource(file, own)).filter(
-      (node) => node.kind === "block" && node.isRule && node.prelude.includes("@"),
+      (node) => node.kind === "rule" && node.prelude.includes("@"),
     );
 
-    expect(misread.map((node) => (node.kind === "block" ? node.prelude.slice(-40) : ""))).toEqual([]);
+    expect(misread.map((node) => (node.kind === "rule" ? node.prelude.slice(-40) : ""))).toEqual([]);
   });
 
   it.each(SOURCES)("%s with its variants, purged to its own classes, is itself", async (file) => {
