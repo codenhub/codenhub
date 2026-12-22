@@ -53,6 +53,6 @@ describe("stacked variants, as frisket writes them", () => {
     const expected = selectors(bare(await rulesWritten.css(new Set(words))));
 
     expect(expected).toHaveLength(words.length);
-    expect(selectors(iconsCss(words)).filter((name) => expected.includes(name))).toEqual(expected);
+    expect(selectors(iconsCss(words))).toEqual(expected);
   });
 });
