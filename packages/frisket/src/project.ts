@@ -335,7 +335,11 @@ function namedFiles({ include, exclude }: ContentEntries, { cwd, output, given }
       throw error instanceof UnmatchedEntryError ? new Error(`--content ${unmatchedMessage(error)}`) : error;
     }
 
-    const content = output === undefined ? matched : matched.filter((file) => !isOutput(file, output));
+    // Nor the source map beside the output, whose sourcesContent holds the stylesheets before the trim.
+    const content =
+      output === undefined
+        ? matched
+        : matched.filter((file) => !isOutput(file, output) && !isOutput(file, `${output}.map`));
 
     if (content.length === 0) {
       throw new Error(
