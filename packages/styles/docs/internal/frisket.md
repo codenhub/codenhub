@@ -35,7 +35,7 @@ The preset's `rules` are a closed set of Tailwind utilities, the [generator](./g
 
 The variants are a fixed list, `VARIANTS` in the private `@codenhub/style-system`: `group-hover`, `focus-within`, `hover`, `focus`, `focus-visible`, `active`, `disabled`, `motion-reduce`, `sm`, `md`, `lg`, `xl`, `2xl`, and `dark`, on the intent, presentation (fill and edge), and modifier classes from `registry.json`, except `disabled`, which the documentation tells consumers to write as the attribute or the class. `group-hover:` reads the `group` class, a marker Tailwind writes no CSS for, so the trim treats `group` as defined and keeps the rules that name it. Each variant costs its copy of every class it applies to, about 3 KB minified for the axis classes alone, and a page pays only for the ones it uses, but every install carries them all.
 
-Rejected: all of Tailwind's variants, several times the preset's size, and more again stacking breakpoints on states, for combinations few pages use. Rejected too: component classes, such as `btn` or `card`, under a variant; a component switched on at a breakpoint is better written as two elements or a layout helper, and doubling the components would double the preset.
+Rejected: all of Tailwind's variants, several times the preset's size, and more again stacking breakpoints on states of the package's classes, for combinations few pages use. A Tailwind utility stacks them, as `md:hover:flex`, since frisket writes each form a page names rather than the package shipping a copy. Rejected too: component classes, such as `btn` or `card`, under a variant; a component switched on at a breakpoint is better written as two elements or a layout helper, and doubling the components would double the preset.
 
 ## Which classes the preset may drop
 
@@ -66,7 +66,7 @@ The package declares `engines.node` as `>=24`, the line `.node-floor` names, and
 ## Limits
 
 - **Classes are found as words.** A class assembled at render time, such as `class="btn <%= kind %>"`, is never found. The public page documents the two workarounds: write class names whole in a file the route reads, or list them in a safelist file.
-- **Only the generator's Tailwind utilities, under fourteen variants, none stacked.** Another utility, an arbitrary value such as `mt-[3px]`, another variant, or two stacked, as `md:hover:flex`, is not written. A consumer who needs them imports `@codenhub/styles/tw` from their own Tailwind input.
+- **Only the generator's Tailwind utilities, under the fourteen variants, stacked or not.** Another utility, an arbitrary value such as `mt-[3px]`, another variant, or a package class under two stacked, as `md:hover:primary`, is not written. A consumer who needs them imports `@codenhub/styles/tw` from their own Tailwind input.
 - **`/theme` and `/palette` are not trimmed**, as [Which imports it replaces](#which-imports-it-replaces) records.
 - **One option, `aesthetics`.** A project changes the look with tokens and container classes, and its own stylesheet goes through frisket listed in `stylesheets` as `css(file)`; [Roadmap → Not Planned](./roadmap.md#not-planned) records why a configuration of the package's own was dropped.
 
