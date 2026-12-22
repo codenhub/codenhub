@@ -62,13 +62,13 @@ import config from "./frisket.config.mjs";
 export default { plugins: [frisket(config)] };
 ```
 
-Ou com o comando, que lê só os arquivos que você nomeia e escreve uma folha de estilos:
+Ou com o comando, que lê os arquivos do projeto, e também os que você nomeia, e escreve uma folha de estilos:
 
 ```sh
 npx frisket build --content "templates/**/*.html" --output static/app.css
 ```
 
-[Configuração](https://docs.codenhub.dev/frisket/configuration/) cobre o arquivo de configuração e a opção `content` dele, de que o comando precisa e que os plugins usam só para arquivos fora do projeto.
+[Configuração](https://docs.codenhub.dev/frisket/configuration/) cobre o arquivo de configuração, a opção `content` dele, para arquivos fora do projeto, e `scan: false`, que lê só os arquivos que `content` nomeia.
 
 ## Opções
 
@@ -100,7 +100,7 @@ Esse import traz as regras base, e o preset também as escreve, a menos que `inj
 
 ## Encontrando classes
 
-O `frisket` reivindica toda palavra com formato de classe de ícone, como `ic-heart`, `md:ic-lg` ou `ic-lucide-heart/1.5`, nos arquivos que lê: o projeto inteiro, para os plugins, e os arquivos que você nomeia, para o comando. [Finding classes](https://docs.codenhub.dev/frisket/finding-classes/) diz quais arquivos são esses.
+O `frisket` reivindica toda palavra com formato de classe de ícone, como `ic-heart`, `md:ic-lg` ou `ic-lucide-heart/1.5`, nos arquivos que lê: o projeto inteiro, em todas as rotas, e também os arquivos que você nomeia. [Finding classes](https://docs.codenhub.dev/frisket/finding-classes/) diz quais arquivos são esses.
 
 Escreva cada classe de ícone por extenso: uma classe montada em tempo de execução, como `` `ic-${name}` ``, não está em arquivo nenhum, então o ícone dela não recebe regra. Quando o nome vem de dados, liste por extenso cada classe que ele pode assumir num arquivo que o `frisket` lê, ou use [um módulo por ícone](vite.md#um-módulo-por-ícone) com o Vite.
 

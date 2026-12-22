@@ -62,13 +62,13 @@ import config from "./frisket.config.mjs";
 export default { plugins: [frisket(config)] };
 ```
 
-O con el comando, que lee solo los archivos que nombres y escribe una hoja de estilos:
+O con el comando, que lee los archivos del proyecto, y además los que nombres, y escribe una hoja de estilos:
 
 ```sh
 npx frisket build --content "templates/**/*.html" --output static/app.css
 ```
 
-[Configuración](https://docs.codenhub.dev/frisket/configuration/) cubre el archivo de configuración y su opción `content`, que el comando necesita y que los plugins usan solo para archivos fuera del proyecto.
+[Configuración](https://docs.codenhub.dev/frisket/configuration/) cubre el archivo de configuración, su opción `content`, para archivos fuera del proyecto, y `scan: false`, que lee solo los archivos que nombra `content`.
 
 ## Opciones
 
@@ -100,7 +100,7 @@ Ese import trae las reglas base, y el preset también las escribe salvo que `inj
 
 ## Cómo se encuentran las clases
 
-`frisket` reclama cada palabra con forma de clase de icono, como `ic-heart`, `md:ic-lg` o `ic-lucide-heart/1.5`, en los archivos que lee: el proyecto entero para los plugins, y los archivos que nombres para el comando. [Búsqueda de clases](https://docs.codenhub.dev/frisket/finding-classes/) indica cuáles son esos archivos.
+`frisket` reclama cada palabra con forma de clase de icono, como `ic-heart`, `md:ic-lg` o `ic-lucide-heart/1.5`, en los archivos que lee: el proyecto entero, en cada ruta, y además los archivos que nombres. [Búsqueda de clases](https://docs.codenhub.dev/frisket/finding-classes/) indica cuáles son esos archivos.
 
 Escribe cada clase de icono completa: una clase armada en tiempo de ejecución, como `` `ic-${name}` ``, no está en ningún archivo, así que su icono no recibe regla. Cuando el nombre viene de datos, enumera completa cada clase que puede tomar en un archivo que `frisket` lea, o usa [un módulo por icono](vite.md#un-módulo-por-icono) con Vite.
 
