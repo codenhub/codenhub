@@ -307,7 +307,7 @@ A rule takes such values only with `arbitrary: true`, since the maintainer's dec
 
 ### Order
 
-Within a layer, a class sorts by `(variant index + 1) × stride + rank`, where `stride` is one more than the highest rank and a class without a variant has index −1, then by name by code unit, so the output does not depend on the order files were read. It is the key `@codenhub/styles` sorted by before 0.8, so its output stays the same bytes, and the one Tailwind uses: a variant overrides every plain class, and later variants override earlier ones. `sort` replaces the key, for a preset whose stylesheet keeps its own, and gets the stack in `variants`.
+Within a layer, a class sorts by `(variant index + 1) × stride + rank`, where `stride` is one more than the highest rank and a class without a variant has index −1 (ranks below 0 count from the lowest, so `stride` spans them all), then by name by code unit, so the output does not depend on the order files were read. It is the key `@codenhub/styles` sorted by before 0.8, so its output stays the same bytes, and the one Tailwind uses: a variant overrides every plain class, and later variants override earlier ones. `sort` replaces the key, for a preset whose stylesheet keeps its own, and gets the stack in `variants`.
 
 A stacked class sorts as Tailwind CSS v4 sorts one: after every class whose highest variant is the same alone, and before the classes of the next variant, then by its other variants as the bits of a number, so `md:hover:flex` follows `md:flex` and precedes `dark:flex` when the table lists `hover`, `md`, `dark` in that order. Its key stays between those of the single variants, so a stack changes no single-variant class's place.
 
