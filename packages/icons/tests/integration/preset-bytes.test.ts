@@ -7,11 +7,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { findClasses } from "frisket/source";
+import { findClasses } from "frisket/preset";
 import { describe, expect, it, vi } from "vitest";
 
 import type { IconFamilyData } from "../../src/core/types.js";
 import { icons, type IconsOptions } from "../../src/frisket.js";
+import { type Asked, asked } from "../preset-source.js";
 
 const packageRoot = path.resolve(import.meta.dirname, "../..");
 const FIXTURES = path.join(packageRoot, "tests/fixtures/frisket-0.7");
@@ -20,14 +21,8 @@ const family = (prefix: string) =>
   JSON.parse(readFileSync(path.join(packageRoot, "data", prefix, "icons.json"), "utf8")) as IconFamilyData;
 const FAMILIES = [family("lucide"), family("line-md")];
 
-// What every route asks of the package: the words it claims, and their CSS.
-interface Asked {
-  isClass(word: string): boolean;
-  css(found: ReadonlySet<string>, entry?: string): string | Promise<string>;
-}
-
 function sourceOf(options: IconsOptions = {}): Asked {
-  return icons({ defaultPrefix: "lucide", families: FAMILIES, ...options });
+  return asked(icons({ defaultPrefix: "lucide", families: FAMILIES, ...options }));
 }
 
 /* Icons of both families, by the default family and by prefix, with a

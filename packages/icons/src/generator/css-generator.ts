@@ -1,5 +1,5 @@
 import { LAYERS, VARIANTS } from "@codenhub/style-system";
-import { classSelector, format, parse, writeCandidate } from "frisket/source";
+import { classSelector, format, parse, writeCandidate } from "frisket/preset";
 
 import { carriesNotice, describeFamilyNotice } from "../catalog/attribution.js";
 import { isMotionName, parseIconClass, resolveIconClassName, splitIconCandidate } from "../core/class-names.js";

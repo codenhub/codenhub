@@ -1,11 +1,11 @@
 /**
- * The `frisket` source of `@codenhub/icons`: the rules of the icon classes a
+ * The `frisket` preset of `@codenhub/icons`: the rules of the icon classes a
  * project names, for `frisket/vite`, `frisket/postcss`, and `frisket build`.
  *
  * @packageDocumentation
  */
 import { VARIANTS } from "@codenhub/style-system";
-import type { Source } from "frisket";
+import type { Preset } from "frisket";
 
 import { renderAttributionBanner, renderSuppressedAttributionWarning } from "./catalog/attribution.js";
 import { IconRegistry } from "./core/registry.js";
@@ -37,18 +37,19 @@ export interface IconsOptions {
 
 const PACKAGE = "@codenhub/icons";
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+// An icon's name, as `heart` in `ic-heart`, and a stroke width, as `1.5` in `ic-heart/1.5`.
+const NAME = /^[a-zA-Z0-9_-]+$/;
+const STROKE_WIDTH = /^[0-9]+(?:\.[0-9]+)?$/;
 
 /**
- * The source of `@codenhub/icons`. It claims every word shaped like an icon
- * class, as `ic-heart`, `md:ic-lg`, or `ic-heart/1.5`, and writes the base
+ * The preset of `@codenhub/icons`. It claims every word shaped like an icon
+ * class, as `ic-heart`, `md:ic-lg`, or `ic-heart/1.5`, under one variant at
+ * most, and writes the base
  * rules and the rules of the classes found into a stylesheet of its own
  * beside the `@codenhub/icons` import. Of the size, motion, and hover classes
  * of the base rules, it writes only those found.
  */
-export function icons(options: IconsOptions = {}): Source {
+export function icons(options: IconsOptions = {}): Preset {
   const prefix = options.prefix ?? "ic";
   const injectBase = options.injectBase ?? true;
   const attribution = options.attribution ?? "auto";
@@ -58,17 +59,25 @@ export function icons(options: IconsOptions = {}): Source {
     registry.registerFamily(family);
   }
 
-  // One variant at most, as the scanner reads one: `md:hover:ic-x` is read by its parts, which find `ic-x`.
-  const variants = Object.keys(VARIANTS).map(escapeRegExp).join("|");
-  const pattern = new RegExp(`^(?:(?:${variants}):)?${escapeRegExp(prefix)}-[a-zA-Z0-9_-]+(?:/[0-9]+(?:\\.[0-9]+)?)?$`);
-
   return {
     name: PACKAGE,
     delivery: { module: "virtual:icons.css", after: PACKAGE },
     variants: VARIANTS,
-    isClass(word) {
-      return pattern.test(word);
-    },
+    /* The rule only claims a class, with `""`: `css` writes the icons found.
+       `md:hover:ic-x` holds two variants and is no class; the scanner reads it
+       by its parts, which find `ic-x`. */
+    rules: [
+      {
+        root: prefix,
+        modifier: true,
+        write: (value, { modifier }) =>
+          value?.kind === "named" &&
+          NAME.test(value.text) &&
+          (modifier === undefined || (modifier.kind === "named" && STROKE_WIDTH.test(modifier.text)))
+            ? ""
+            : undefined,
+      },
+    ],
     css(found) {
       if (found.size === 0 && !injectBase) {
         return "";

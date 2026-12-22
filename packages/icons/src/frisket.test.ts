@@ -1,8 +1,20 @@
-import { findClasses } from "frisket/source";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { Preset } from "frisket";
+import { findClasses } from "frisket/preset";
 import { describe, expect, it, vi } from "vitest";
 
 import type { IconAttribution, IconFamilyData } from "./core/types.js";
 import { icons, type IconsOptions } from "./frisket.js";
+
+/* What `frisket` claims for a preset, from the compiler of the workspace's
+   frisket, which exports no way to run one preset alone. */
+const { presetSource } = (await import(
+  path.resolve(path.dirname(fileURLToPath(import.meta.resolve("frisket"))), "../src/core/preset.ts")
+)) as {
+  presetSource(preset: Preset): { isClass(word: string): boolean; compose(name: string): Promise<string | undefined> };
+};
 
 function createFamily(attribution: IconAttribution = "notice"): IconFamilyData {
   return {
@@ -23,16 +35,17 @@ function createFamily(attribution: IconAttribution = "notice"): IconFamilyData {
 
 const PAGE = '<i class="ic ic-search md:ic-lg ic-test-search/1.5 ic-anim-spin"></i> <i class="md:hover:ic-xs"></i>';
 
-// What `frisket build` hands the source for `text`: the words it claims.
+// What the preset writes for the classes of `text`, the words `frisket` claims for it.
 function cssOf(options: Omit<IconsOptions, "families">, text: string): string {
-  const source = icons({ defaultPrefix: "test", families: [createFamily()], ...options });
+  const preset = icons({ defaultPrefix: "test", families: [createFamily()], ...options });
+  const source = presetSource(preset);
 
-  return source.css(new Set(findClasses(text, { has: (word: string) => source.isClass(word) }))) as string;
+  return preset.css!(new Set(findClasses(text, { has: (word: string) => source.isClass(word) }))) as string;
 }
 
 describe("icons()", () => {
   it("claims the words shaped like an icon class, with one variant and a stroke width", () => {
-    const source = icons();
+    const source = presetSource(icons());
 
     expect(
       ["ic-heart", "md:ic-lg", "ic-heart/1.5", "md:hover:ic-x", "my-ic-heart", "icon", "ic-"].filter((word) =>
@@ -42,10 +55,20 @@ describe("icons()", () => {
   });
 
   it("follows the class prefix", () => {
-    const source = icons({ prefix: "i" });
+    const source = presetSource(icons({ prefix: "i" }));
 
     expect(source.isClass("i-heart")).toBe(true);
     expect(source.isClass("ic-heart")).toBe(false);
+  });
+
+  /* `css` writes every icon class, so no rule holds one's CSS to compose, as
+     with frisket 0.7, where the package gave no `compose`: `@compose ic-heart`
+     fails, naming the class. */
+  it("offers no class to @compose", async () => {
+    const source = presetSource(icons({ defaultPrefix: "test", families: [createFamily()] }));
+
+    expect(await source.compose("ic-search")).toBeUndefined();
+    expect(await source.compose("ic-lg")).toBeUndefined();
   });
 
   it("is delivered beside the @codenhub/icons import", () => {
@@ -102,7 +125,7 @@ describe("icons()", () => {
   it("writes static masks for reduced motion, including stroke modifiers", () => {
     const family = createFamily();
     family.icons.search.staticBody = '<path stroke-width="2" d="static" />';
-    const css = icons({ defaultPrefix: "test", families: [family] }).css(new Set(["ic-search/1.5"]));
+    const css = icons({ defaultPrefix: "test", families: [family] }).css!(new Set(["ic-search/1.5"]));
 
     expect(css).toContain("--ic-static-mask: url(");
     expect(css).toContain("d=%22static%22");
@@ -121,7 +144,7 @@ describe("icons()", () => {
   });
 
   it("omits the banner for a family that owes nothing", () => {
-    const css = icons({ defaultPrefix: "test", families: [createFamily("none")] }).css(new Set(["ic-search"]));
+    const css = icons({ defaultPrefix: "test", families: [createFamily("none")] }).css!(new Set(["ic-search"]));
 
     expect((css as string).startsWith("/*!")).toBe(false);
   });
@@ -144,6 +167,6 @@ describe("icons()", () => {
   });
 
   it("includes no family unless one is given", () => {
-    expect(icons({ families: [] }).css(new Set(["ic-test-search"]))).not.toContain(".ic-test-search");
+    expect(icons({ families: [] }).css!(new Set(["ic-test-search"]))).not.toContain(".ic-test-search");
   });
 });
