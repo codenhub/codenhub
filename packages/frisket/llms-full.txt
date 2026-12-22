@@ -373,9 +373,9 @@ It prints the same kept line the command section shows. The [PostCSS plugin](doc
 
 # How frisket decides
 
-The shop from [Getting started](docs/getting-started.md) kept `.card-title`, dropped `.nav`, and lost `.dropdown-menu.show` until `keep` named `.show`. This page explains each of those calls. It covers what `frisket` reads in your files, when a rule stays, what `keep` and `dropUnreferenced` change, and how a preset differs from a stylesheet. When a rule is missing, or one stays that you expected gone, the answer is almost always here.
+`frisket` drops a rule only when it is sure the rule cannot match. When it cannot tell, it keeps the rule, since a few bytes too many cost less than a broken page.
 
-The short version: `frisket` drops a rule only when it is sure the rule cannot match. When it cannot tell, it keeps the rule, since a few bytes too many cost less than a broken page.
+The shop from [Getting started](docs/getting-started.md) kept `.card-title`, dropped `.nav`, and lost `.dropdown-menu.show` until `keep` named `.show`. This page explains each of those calls. It covers what `frisket` reads in your files, when a rule stays, what `keep` and `dropUnreferenced` change, and how a preset differs from a stylesheet. When a rule is missing, or one stays that you expected gone, the answer is almost always here.
 
 ## Asking about one rule
 
@@ -546,7 +546,7 @@ A stylesheet's rule stays when every name its selector requires was found. Each 
 
 ### Components
 
-A component's markup is out of sight: `<Link href="/">` in a Next.js page renders an `<a>`, lucide's `<ChevronDown />` an `<svg>`, and next-themes sets `data-theme` on `<html>`, all from code inside `node_modules`, which `frisket` never reads. So when a component file, such as a `.jsx`, `.tsx`, `.vue`, `.svelte`, or `.astro` file, renders a tag that starts with a capital letter, `frisket` treats every element and attribute as found for your own stylesheets, those outside `node_modules`:
+When a component file, such as a `.jsx`, `.tsx`, `.vue`, `.svelte`, or `.astro` file, renders a tag that starts with a capital letter, `frisket` treats every element and attribute as found for your own stylesheets, those outside `node_modules`. A class or id no file shows still drops a rule:
 
 ```css
 a { color: inherit; }                  /* stays */
@@ -555,7 +555,7 @@ a { color: inherit; }                  /* stays */
 .nope a { … }                          /* goes: no file uses .nope */
 ```
 
-A class or id no file shows still drops a rule. `<Fragment>`, `<StrictMode>`, `<Suspense>`, `<Profiler>`, `<KeepAlive>`, and `<Teleport>` render nothing of their own and do not count. A project of plain HTML or templates trims element rules as before.
+A component's markup is out of sight: `<Link href="/">` in a Next.js page renders an `<a>`, lucide's `<ChevronDown />` an `<svg>`, and next-themes sets `data-theme` on `<html>`, all from code inside `node_modules`, which `frisket` never reads. `<Fragment>`, `<StrictMode>`, `<Suspense>`, `<Profiler>`, `<KeepAlive>`, and `<Teleport>` render nothing of their own and do not count. A project of plain HTML or templates trims element rules as before.
 
 A package's stylesheet, such as `bootstrap.css`, and a preset, are still trimmed by the elements and attributes your files show. When one loses a rule a component may need, the build says so once, naming a few of the rules and the [`keep`](#what-no-file-shows-keep) entries that bring them back:
 
@@ -573,9 +573,9 @@ node_modules/bootstrap/dist/css/bootstrap.css: .nav dropped (missing .nav)
 
 ## What no file shows: `keep`
 
-Some names never appear in your files. Bootstrap's script adds `show` to an open dropdown, a CMS writes `<div class="prose">` around an article, and a theme switcher from another package sets `data-theme`. `frisket` cannot read any of those, so their rules go.
+`keep` names what to treat as found though no file shows it, such as `keep: [".show"]`. These are the names `frisket` takes on your word.
 
-`keep` names what to treat as found though no file shows it. These are the names `frisket` takes on your word. The shop's config keeps `.show`, and `why` now gives the config file and line as the reason:
+Some names never appear in your files. Bootstrap's script adds `show` to an open dropdown, a CMS writes `<div class="prose">` around an article, and a theme switcher from another package sets `data-theme`. `frisket` cannot read any of those, so their rules go until `keep` names them. The shop's config keeps `.show`, and `why` now gives the config file and line as the reason:
 
 ```sh
 npx frisket why .show
@@ -606,7 +606,7 @@ Finding what to keep is the hard part. Three things help:
 
 ## What nothing reads: `dropUnreferenced`
 
-A stylesheet declares more than rules. Bootstrap's `:root` declares custom properties such as `--bs-blue`, which the shop never reads. `dropUnreferenced` drops the custom properties, `@property`, `@keyframes`, and `@font-face` rules that nothing reads. It is on by default.
+`dropUnreferenced` drops the custom properties, `@property`, `@keyframes`, and `@font-face` rules that nothing reads. It is on by default. A stylesheet declares more than rules: Bootstrap's `:root` declares custom properties such as `--bs-blue`, which the shop never reads.
 
 In the shop, it dropped 143 custom properties and 5 `@keyframes` rules. With `dropUnreferenced: false`, the output grows from 10,163 to 15,506 bytes.
 
@@ -633,7 +633,7 @@ A word that two presets both claim goes to both, and each writes its rules for i
 
 ## Names built at runtime
 
-Sooner or later, a project builds a class name from parts. `frisket` notices code that builds a class name from a start and something only known at runtime:
+A class name built from parts at runtime is never found, so its rules go. `frisket` notices code that builds a class name from a start and something only known at runtime, and warns when that cost a stylesheet rules:
 
 - a template literal, such as `` `btn-${size}` ``;
 - a string added to, such as `"btn-" + size`;
@@ -667,7 +667,7 @@ A component library that builds its names inside `node_modules` gets no warning,
 
 ## Classes a framework adds
 
-Some frameworks add classes from their own code, which sits in `node_modules`, an installed Python package, a gem, or a `vendor` folder. `frisket` never sees those names, and no warning says so. Name in [`keep`](docs/configuration.md#keep) the ones your stylesheet styles:
+Name in [`keep`](docs/configuration.md#keep) the classes a framework adds from its own code, when your stylesheet styles them. That code sits in `node_modules`, an installed Python package, a gem, or a `vendor` folder, so `frisket` never sees those names, and no warning says so:
 
 - **Angular forms** add `ng-valid`, `ng-invalid`, `ng-pending`, `ng-pristine`, `ng-dirty`, `ng-touched`, and `ng-untouched` to each control and its form, and `ng-submitted` to a submitted form: `".ng-{valid,invalid,pending,pristine,dirty,touched,untouched,submitted}"`.
 - **Vue Router's `<RouterLink>`**, and Nuxt's `<NuxtLink>`, add `router-link-active` to a link whose route is the current one or holds it, and `router-link-exact-active` to a link to the current route itself: `".router-link-{active,exact-active}"`. A link that sets `active-class` or `exact-active-class` writes its own names, which are found.
@@ -705,7 +705,7 @@ A link to a file is read. A link to a folder is not followed, so a link cycle ca
 
 ## Copies are skipped
 
-A copy of a stylesheet names every class that stylesheet has, so reading it would keep them all. Django's `collectstatic`, for one, copies each package's stylesheets into a static folder that is easy to point `--content` at. Every route skips two kinds of copy:
+Every route skips two kinds of copy of a stylesheet, since a copy names every class the stylesheet has, and reading it would keep them all. Django's `collectstatic`, for one, copies each package's stylesheets into a static folder that is easy to point `--content` at.
 
 - **A file `frisket build` wrote**, recognized by the comment it starts with, `/*! frisket */`. Reading last build's output would keep last build's classes forever. The command also never reads its own `--output`, however a glob reaches it.
 - **A file a stylesheet or preset recognizes as its own copy.** A stylesheet recognizes a file whose text is exactly its own. A preset recognizes its copies through its [`isCopy`](docs/writing-a-preset.md#iscopytext-optional), and `@codenhub/styles` recognizes its stylesheets and tables this way.
@@ -719,6 +719,17 @@ A copy nothing recognizes, such as a stylesheet you edited after copying it, is 
 <!-- Source: docs/configuration.md -->
 
 # Configuration
+
+A configuration is an object that lists the stylesheets to trim and the presets to write from, with any options. Put it in `frisket.config.mjs` at the project root, as its default export. This is the shop's, from [Getting started](docs/getting-started.md):
+
+```js
+// frisket.config.mjs
+export default {
+  stylesheets: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
+  output: "static/app.css",
+  keep: [".show"],
+};
+```
 
 Every route reads the same configuration: the command, `build()`, the Vite plugin, and the PostCSS plugin. This page lists every key it holds, then says where the file lives, then gives each key a section. Nothing takes part because it is installed: a build writes only for the stylesheets and presets you list, or for your project's own stylesheets when you list none. `frisket` does not go looking for work.
 
@@ -745,16 +756,7 @@ Every route reads the same configuration: the command, `build()`, the Vite plugi
 
 ## The config file
 
-The command reads the first of `frisket.config.js`, `frisket.config.mjs`, `frisket.config.ts`, and `frisket.config.mts` it finds in the folder you run it in, or the file `--config` names. The file is an ES module whose default export is the configuration. This is the shop's, from [Getting started](docs/getting-started.md):
-
-```js
-// frisket.config.mjs
-export default {
-  stylesheets: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
-  output: "static/app.css",
-  keep: [".show"],
-};
-```
+The command reads the first of `frisket.config.js`, `frisket.config.mjs`, `frisket.config.ts`, and `frisket.config.mts` it finds in the folder you run it in, or the file `--config` names. The file is an ES module whose default export is the configuration, as the shop's above.
 
 Name it `.mjs` unless your `package.json` sets `"type": "module"`, in which case `.js` works too. Node.js loads it, so it may import anything your project can: a package's preset, a family of icons, a helper of your own. A file that fails to load stops the build with `cannot load frisket.config.mjs:` and Node.js's own reason.
 
@@ -875,7 +877,7 @@ An entry is read as [Relative paths](#relative-paths) says: from the config file
 
 ### Leaving files out
 
-An entry that starts with `!` leaves out every file its glob matches, on every route: the files the routes find in the project, and the files the other entries name. Stories, tests, and fixtures name classes that no page uses, and their rules ship until they are left out. A story exists to show every variant, which is exactly what a trimmer should not count:
+An entry that starts with `!` leaves out every file its glob matches, on every route: the files the routes find in the project, and the files the other entries name.
 
 ```js
 export default {
@@ -883,6 +885,8 @@ export default {
   content: ["!**/*.stories.*", "!**/*.{test,spec}.*", "!src/fixtures/**"],
 };
 ```
+
+Stories, tests, and fixtures name classes that no page uses, and their rules ship until they are left out. A story exists to show every variant, which is exactly what a trimmer should not count.
 
 The glob is matched against each file's path from the folder entries are read from. So `!src/fixtures/**` leaves out that folder of the project, and `!**/*.stories.*` every story in it. The order of the entries does not matter, and no entry brings back a file a `!` entry leaves out. `*` and `**` do not match a name that starts with a dot, as in the other entries.
 
@@ -972,7 +976,7 @@ The command takes more entries with [`--keep`](docs/command.md#options), such as
 
 ### Keeping a rule from its stylesheet
 
-A rule only a script uses can be kept where it is written, beside its reason, instead of in `keep`. The next person to tidy up the stylesheet then sees why the rule stays before deleting it as unused. In a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, put `/* frisket keep */` before the rule, or `/* frisket keep start */` and `/* frisket keep end */` around several:
+In a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, put `/* frisket keep */` before a rule to keep it, or `/* frisket keep start */` and `/* frisket keep end */` around several:
 
 ```css
 /* frisket keep */
@@ -989,6 +993,8 @@ A rule only a script uses can be kept where it is written, beside its reason, in
 }
 /* frisket keep end */
 ```
+
+That keeps a rule only a script uses where it is written, beside its reason, instead of in `keep`, so the next person to tidy up the stylesheet sees why it stays before deleting it as unused.
 
 - `/* frisket keep */` keeps the rule or at-rule after it whole, with every selector in its list and every rule nested in it, so it keeps a whole `@media` block too. Only whitespace and other comments may stand between the comment and the rule.
 - `/* frisket keep start */` and `/* frisket keep end */` keep every rule and at-rule between them, at the level where they stand: inside a `@media` block or a rule, both go inside it. A start with no end keeps everything after it to the end of its block, and an end with no start does nothing. The build continues and says so, as [Troubleshooting](docs/troubleshooting.md#a-keep-comment-has-no-start-or-no-end) shows.
@@ -1179,7 +1185,7 @@ export default {
 
 ## Several stylesheets
 
-A site that ships one stylesheet to its public pages and another to its admin pages needs two outputs: visitors never see the admin's data tables, and the admins can live without the landing page. Export a list of configurations, and `frisket build` writes each as its own stylesheet, in turn:
+Export a list of configurations, and `frisket build` writes each as its own stylesheet, in turn. A site that ships one stylesheet to its public pages and another to its admin pages needs two outputs: visitors never see the admin's data tables, and the admins can live without the landing page.
 
 ```js
 // frisket.config.mjs
@@ -1193,7 +1199,7 @@ export default [
 
 - **One config, one file.** Two stylesheets in one config's `stylesheets` are trimmed into one output. Two configs write two files, each trimmed for its own files. Pick by what the pages load, not by how the source files are split.
 - **Each config names its own `output`**, and its `report` when it has one. Two configs that write the same file fail. So does `--output` or `--report` on the command line, or a stylesheet named after `build`, since none of them says which config it belongs to. `--content` and the other options apply to every config.
-- **Each config's messages carry its place in the list**, counted from 1, such as `frisket.config.mjs, config 2 has no output; each config of a list writes its own stylesheet, so name it, as in output: "dist/admin.css".` A config the file gets wrong, such as one with no `output`, stops the command with `1` before any config is built. A config whose build fails stops it with `1` after the configs before it have written their files, and those after it are not built.
+- **Each config's messages carry its place in the list**, counted from 1, such as `frisket.config.mjs, config 2 has no output; each config of a list writes its own stylesheet, so name it, as in output: "dist/admin.css".` A config the file gets wrong, such as one with no `output`, stops the command with `2` before any config is built. A config whose build fails stops it with `2` after the configs before it have written their files, and those after it are not built.
 
 Each config of a list still reads the whole project unless it sets `scan: false`, so its `content` adds files rather than limiting them. For the site and admin above, set `scan: false` in each, so each reads only its own templates.
 
@@ -1318,13 +1324,38 @@ The Vite plugin's trimmed copy keeps the `.module.css` ending, so Vite still rew
 
 # The command
 
-`frisket build` is for a project with no bundler to plug into: a Django, Rails, or plain static site that serves a stylesheet from a folder. It reads the whole project and the files you name, asks the stylesheets and presets in your [configuration](docs/configuration.md) for their CSS, and writes one stylesheet. Run it before you deploy, or from a `package.json` script. This page covers `frisket build`, its options, what it writes, and each error it can stop with. Its two companions, `frisket why` and `frisket check`, have [a page of their own](docs/why-and-check.md).
+`frisket build` reads the whole project, trims the stylesheets you name or list in your [configuration](docs/configuration.md), adds the CSS its presets write for the classes it found, and writes one stylesheet:
 
 ```sh
 npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -o static/app.css
 ```
 
+It is for a project with no bundler to plug into: a Django, Rails, or plain static site that serves a stylesheet from a folder. Run it before you deploy, or from a `package.json` script. This page covers `frisket build`, its options, what it writes, and each error it can stop with. Its two companions, `frisket why` and `frisket check`, have [a page of their own](docs/why-and-check.md).
+
+On success it prints the output's full path and size on one line, such as `/home/me/shop/static/app.css 10163 bytes`, and exits with `0`. With a [report](docs/configuration.md#report), a second line gives its path and what was removed, such as `/home/me/shop/frisket-report.json: Dropped 2879 selectors, 143 custom properties and 5 @keyframes rules.`
+
+Then each plain stylesheet gets a line saying how much of it the trim kept, named from the folder the command runs in, such as `node_modules/bootstrap/dist/css/bootstrap.css: kept 12326 of 280620 bytes, 95% trimmed`.
+
+- Both sizes are in bytes of the stylesheet as its file lays it out, each [`@compose`](docs/composing.md) expanded, before its relative paths are rewritten and before it is minified. So the Vite plugin and [`frisket/browser`](docs/api.md#frisketbrowser) give the same sizes for the same stylesheet.
+- The first is what the trim kept, after [`dropUnreferenced`](docs/configuration.md#dropunreferenced), and the second is the whole stylesheet. The share is what the trim removed, not what the minifier saved, and it never reads below `0%`.
+- The output line before it gives the size of the file written.
+- A preset prints no such line, since it generates its CSS and has no original to compare with.
+
 A stylesheet named on the command line is listed too, trimmed after the configuration's `stylesheets`, as `css(file)` would be. With one named, the configuration is optional.
+
+A stylesheet both named on the command line and listed in the config is trimmed once, at its place in the config, however each spells its path.
+
+The options can live in the [configuration](docs/configuration.md#output) instead, such as `content` and `output`, which leaves the command bare:
+
+```json
+{
+  "scripts": {
+    "build:css": "frisket build"
+  }
+}
+```
+
+Inside a script, `frisket` is on the path already. Outside one, `npx frisket` runs the copy installed in the project. What you type is read from the folder it runs in: `--config`, each stylesheet argument, `--content`, `--output`, `--report`, and `--pages`. A path in the config file, `css(file)`'s included, is read from the file's folder instead, as [Relative paths](docs/configuration.md#relative-paths) says, so `frisket --config web/frisket.config.mjs` builds the same stylesheet from any folder. With no `--content`, the command reads the files of the folder it runs in, so run it from the project root.
 
 `--content` is optional too. The command reads every file in the folder it runs in, as the plugins do, less what `.gitignore` excludes, `node_modules`, stylesheets, binaries, and its own output and report, and the files `--content` and `content` name besides. [The routes read different files](docs/finding-classes.md#the-command) has the rules. When the project holds pages this stylesheet never serves, pass `--no-scan`, or set [`scan: false`](docs/configuration.md#scan) in the configuration, and the command reads only the files you name:
 
@@ -1353,29 +1384,6 @@ With `index.html` linking `css/site.css`, that writes `dist/css/site.css`.
 - When no page links one, the command stops and asks for the stylesheet rather than guess. When every one they link lies inside the output folder, it stops and says so.
 
 An argument is taken for a stylesheet only when it ends in `.css`, so a `--content` glob your shell expanded still fails, as [Errors](#errors) shows.
-
-The options can live in the [configuration](docs/configuration.md#output) instead, such as `content` and `output`, which leaves the command bare:
-
-```json
-{
-  "scripts": {
-    "build:css": "frisket build"
-  }
-}
-```
-
-Inside a script, `frisket` is on the path already. Outside one, `npx frisket` runs the copy installed in the project. What you type is read from the folder it runs in: `--config`, each stylesheet argument, `--content`, `--output`, `--report`, and `--pages`. A path in the config file, `css(file)`'s included, is read from the file's folder instead, as [Relative paths](docs/configuration.md#relative-paths) says, so `frisket --config web/frisket.config.mjs` builds the same stylesheet from any folder. With no `--content`, the command reads the files of the folder it runs in, so run it from the project root.
-
-On success it prints the output's full path and size on one line, such as `/home/me/shop/static/app.css 10163 bytes`, and exits with `0`. With a [report](docs/configuration.md#report), a second line gives its path and what was removed, such as `/home/me/shop/frisket-report.json: Dropped 2879 selectors, 143 custom properties and 5 @keyframes rules.`
-
-Then each plain stylesheet gets a line saying how much of it the trim kept, named from the folder the command runs in, such as `node_modules/bootstrap/dist/css/bootstrap.css: kept 12326 of 280620 bytes, 95% trimmed`.
-
-- Both sizes are in bytes of the stylesheet as its file lays it out, each [`@compose`](docs/composing.md) expanded, before its relative paths are rewritten and before it is minified. So the Vite plugin and [`frisket/browser`](docs/api.md#frisketbrowser) give the same sizes for the same stylesheet.
-- The first is what the trim kept, after [`dropUnreferenced`](docs/configuration.md#dropunreferenced), and the second is the whole stylesheet. The share is what the trim removed, not what the minifier saved, and it never reads below `0%`.
-- The output line before it gives the size of the file written.
-- A preset prints no such line, since it generates its CSS and has no original to compare with.
-
-A stylesheet both named on the command line and listed in the config is trimmed once, at its place in the config, however each spells its path.
 
 ## Why a rule stayed or went
 
@@ -1490,7 +1498,7 @@ To start both from one npm script on any system, use a runner such as [`concurre
 - A build that fails prints its error and keeps watching, leaving the last stylesheet it wrote in place. Fix the file and it builds again. Only a failure in the first build exits, with `2`.
 - It loads the config once. When the config file changes, it prints `frisket: frisket.config.mjs changed; restart the command to use it.` and keeps building with the config it loaded.
 - It never builds again for its own output, its source map, its report, or the copies the bundle writes to `assets/`, even inside a folder it watches.
-- When a folder it watches is deleted, it builds again, then watches from the nearest folder that still exists, so the folder is seen again when it comes back. A folder it cannot watch stops it, with [an error](#errors) that names the folder, and `1`.
+- When a folder it watches is deleted, it builds again, then watches from the nearest folder that still exists, so the folder is seen again when it comes back. A folder it cannot watch stops it, with [an error](#errors) that names the folder, and `2`.
 - With [a list of configs](docs/configuration.md#several-stylesheets), each config watches its own folders, and a change builds again only the configs that read that folder, one at a time.
 - With the stylesheets your pages link, it builds again those the first build found, each into its own file. A link you add while it watches is followed when you start it again.
 - `Ctrl+C` ends it, with `0`.
@@ -1514,7 +1522,7 @@ The command does not write the link into your pages itself. It cannot know the t
 
 ## When it refuses to overwrite
 
-Every build tool is eventually handed the wrong output path. The output is replaced whole, so the command replaces only a file that holds nothing to lose:
+The command replaces only a file that holds nothing to lose, since the output is replaced whole and every build tool is eventually handed the wrong output path:
 
 - a file it wrote, starting with `/*! frisket */`;
 - an empty file, or one of whitespace alone.
@@ -1761,13 +1769,13 @@ frisket.config.mjs, config 2:
 
 ## `frisket check`
 
-The shop's dropdown opens when Bootstrap's script adds `show` to its menu. No template names `show`, so without `keep` the trim drops `.dropdown-menu.show`, and the menu never appears. `frisket check` catches that before you deploy. Install its two optional peers once:
+`frisket check --pages "dist/**/*.html"` tests every selector the trim removed against the HTML your site built, and exits with `1` when one would match an element, so CI can stop the deploy. Install its two optional peers once:
 
 ```sh
 npm install -D htmlparser2 css-select
 ```
 
-Then, after your site has written its HTML, give `check` the same stylesheets, config, and `--content` entries as `build`, and the built pages separately. Here `dist/index.html` is the page as a visitor's browser holds it once the menu opens, with `class="dropdown-menu show"`. Without `keep` in the config:
+Then, after your site has written its HTML, give `check` the same stylesheets, config, and `--content` entries as `build`, and the built pages separately. The shop's dropdown opens when Bootstrap's script adds `show` to its menu. No template names `show`, so without `keep` the trim drops `.dropdown-menu.show`, and the menu never appears. Here `dist/index.html` is the page as a visitor's browser holds it once the menu opens, with `class="dropdown-menu show"`. Without `keep` in the config:
 
 ```sh
 npx frisket check node_modules/bootstrap/dist/css/bootstrap.css --pages "dist/**/*.html"
@@ -1779,7 +1787,7 @@ Checked 1 page: 1 removed selector matches an element.
 To keep every selector above, add to keep: [".show"]
 ```
 
-It exits with `1`, so CI can stop the deploy. With `keep: [".show"]` in the config, the same check passes and exits with `0`:
+It exits with `1`. With `keep: [".show"]` in the config, the same check passes and exits with `0`:
 
 ```text
 Checked 1 page: 0 removed selectors match an element.
@@ -1841,13 +1849,13 @@ Give `why` or `check` `--json` and it writes its answer as one JSON document on 
   "config": null,
   "name": {
     "name": ".btn",
-    "foundIn": ["templates/index.html:4"],
+    "foundIn": ["templates/index.html:13"],
     "moreFiles": 0,
     "keep": null,
     "readFrom": [],
     "always": null,
     "built": [],
-    "claimedBy": [],
+    "claimedBy": ["node_modules/bootstrap/dist/css/bootstrap.css"],
     "descriptions": []
   },
   "selectors": [
@@ -1856,7 +1864,7 @@ Give `why` or `check` `--json` and it writes its answer as one JSON document on 
       "selector": ".btn",
       "kept": true,
       "keptBy": null,
-      "names": [{ "name": ".btn", "reason": "from templates/index.html:4" }],
+      "names": [{ "name": ".btn", "reason": "from templates/index.html:13" }],
       "missing": [],
       "reason": null
     }
@@ -1893,7 +1901,7 @@ export default defineConfig({
 });
 ```
 
-`frisket(config)` takes the same object a [config file](docs/configuration.md) exports, imported as above or written inline. `content` is optional here: the plugin reads the whole project already, and `content` adds files outside the Vite root. Each relative path in the configuration, a `content` entry, a `stylesheets` entry, or a `css(file)` path, is read from the Vite root, wherever the object was written, as [Relative paths](docs/configuration.md#relative-paths) says. So are `stylesheets` and `presets`: with neither, the plugin trims each `.css` file of your project an import reaches, as [With no stylesheets or presets](docs/configuration.md#with-no-stylesheets-or-presets) explains, while a Sass, Less, or Stylus stylesheet ships whole until you list it, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows.
+`frisket(config)` takes the same object a [config file](docs/configuration.md) exports, imported as above or written inline. Each relative path in the configuration, a `content` entry, a `stylesheets` entry, or a `css(file)` path, is read from the Vite root, wherever the object was written, as [Relative paths](docs/configuration.md#relative-paths) says. `content` is optional here: the plugin reads the whole project already, and `content` adds files outside the Vite root. So are `stylesheets` and `presets`: with neither, the plugin trims each `.css` file of your project an import reaches, as [With no stylesheets or presets](docs/configuration.md#with-no-stylesheets-or-presets) explains, while a Sass, Less, or Stylus stylesheet ships whole until you list it, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows.
 
 `frisket()` with no argument reads the config file itself: the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the Vite root, which is the folder you run Vite from unless your Vite config sets `root`. It loads the file as Vite resolves its configuration, so a file that uses `await` at its top level works too.
 
@@ -1985,7 +1993,7 @@ An alias for a longer name, such as `@codenhub/styles-extra`, does not count. Th
 
 ### A Sass `pkg:` URL
 
-Sass's own package importer, which you add to `css.preprocessorOptions.scss.importers` as `new NodePackageImporter()`, loads a `pkg:` URL without asking Vite. So the plugin rewrites the URL before Sass compiles, to the file that importer would load: `@use "pkg:bootstrap/dist/css/bootstrap"` reaches the listed `bootstrap.css`, and `@use "pkg:@codenhub/styles"` the trimmed copy, as `@use "@codenhub/styles"` does.
+The plugin rewrites a Sass `pkg:` URL before Sass compiles, to the file Sass's package importer would load, since that importer, which you add to `css.preprocessorOptions.scss.importers` as `new NodePackageImporter()`, loads the URL without asking Vite: `@use "pkg:bootstrap/dist/css/bootstrap"` reaches the listed `bootstrap.css`, and `@use "pkg:@codenhub/styles"` the trimmed copy, as `@use "@codenhub/styles"` does.
 
 A package's name alone is read as Sass reads it, not as Vite does: the first of the `sass`, `style`, and `default` conditions its `exports` lists, else its `sass` field before its `style` field. A package whose Sass entry comes first gets its Sass, and its listed CSS is not part of the build. A URL the plugin reads another way than Sass, such as `pkg:kit/dist` for a folder's `index.css`, ships the stylesheet whole, and the build [warns that no import reached it](#when-no-import-reaches-a-listed-stylesheet). In both cases, list the Sass file that holds the `@use` instead, such as `css("./src/styles.scss")`: the plugin then trims everything Sass compiled into it, the package's Sass or CSS included, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) describes.
 
@@ -2052,7 +2060,7 @@ A stylesheet that composes from a `css(file)` stylesheet updates too when you ed
 
 ## Catching what a script adds
 
-A class a script adds while the page runs, such as the `show` Bootstrap's script puts on an open dropdown, is written in none of your files, so the trim drops its rule and the dropdown never opens. In `vite dev`, the plugin watches each page for that: when an element matches a selector the trim removed, the terminal says so, the first time you open the dropdown. That beats hearing about it from a user after the deploy.
+In `vite dev`, the plugin watches each page, and when an element matches a selector the trim removed, the terminal says so, with the `keep` entry that brings it back. A class a script adds while the page runs, such as the `show` Bootstrap's script puts on an open dropdown, is written in none of your files, so the trim drops its rule and the dropdown never opens. The guard tells you the first time you open the dropdown, which beats hearing about it from a user after the deploy.
 
 ```text
 frisket/vite: .dropdown-menu.show (bootstrap.css) matched an element at /docs; add to keep: [".show"]
@@ -2161,7 +2169,7 @@ With `css("./src/vendor/widgets.css")` among the stylesheets, the `@import` beco
 
 ### A framework that names plugins
 
-Next.js and Angular take a PostCSS plugin by its name, with options they read from JSON or pass on as given, so a configuration holding presets or `css(file)` cannot be written there. Name the plugin with empty options, and it loads the [config file](docs/configuration.md#the-config-file) the command reads, from the working directory, when it first runs:
+Name the plugin with empty options, and it loads the [config file](docs/configuration.md#the-config-file) the command reads, from the working directory, when it first runs. Next.js and Angular take a PostCSS plugin by its name, with options they read from JSON or pass on as given, so a configuration holding presets or `css(file)` cannot be written there:
 
 ```js
 // postcss.config.mjs, in Next.js
@@ -2174,7 +2182,7 @@ export default {
 
 ### A Sass, Less, or Stylus stylesheet
 
-A build that compiles Sass, Less, or Stylus runs PostCSS on the compiled CSS and names the source file as the one processed, as webpack's `postcss-loader`, Next.js, and Angular do. Turbopack, Next.js's default bundler, names it with `.css` added for good measure, such as `app/globals.scss.css`, and the plugin takes that name as the Sass file's. List that file, and the plugin trims its compiled CSS in place, as it trims a listed `.css` file:
+List the Sass, Less, or Stylus file itself, and the plugin trims the CSS your build compiles from it in place, as it trims a listed `.css` file:
 
 ```js
 // frisket.config.mjs
@@ -2182,6 +2190,8 @@ export default {
   stylesheets: ["./src/styles.scss"],
 };
 ```
+
+That works because a build that compiles Sass, Less, or Stylus runs PostCSS on the compiled CSS and names the source file as the one processed, as webpack's `postcss-loader`, Next.js, and Angular do. Turbopack, Next.js's default bundler, names it with `.css` added for good measure, such as `app/globals.scss.css`, and the plugin takes that name as the Sass file's.
 
 Its classes are read from the CSS each run hands over, never from the Sass. So are the classes a Sass stylesheet's [`@compose`](docs/composing.md#your-stylesheets-own-classes) takes from itself, whether you list it or not. It replaces no `@import`, since the preprocessor has already compiled in what the file uses. With the PostCSS API, pass the Sass file's path as `from`. [Configuration](docs/configuration.md#a-sass-less-or-stylus-stylesheet) lists what holds on every route.
 
@@ -2273,7 +2283,7 @@ Each error points at the import's line, as PostCSS reports a syntax error.
 
 ## What it reads, and when
 
-The plugin reads every file under the working directory, by the rules in [Finding classes](docs/finding-classes.md#the-plugins), and the files `content` names, each entry read relative to the working directory. Run your build from the project root: the working directory is the project as far as the plugin knows.
+The plugin reads every file under the working directory, by the rules in [How frisket decides](docs/finding-classes.md#the-plugins), and the files `content` names, each entry read relative to the working directory. Run your build from the project root: the working directory is the project as far as the plugin knows.
 
 On every run, and for every stylesheet the plugin changes, it lists the project's files again, but reads only the ones that changed since it last read them, by their size and modification time, and the files created since. A file changed in the two seconds before the plugin read it is read once more on the next run, since a filesystem's clock may not show a second edit that quick. When a `css(file)` stylesheet changes the classes it defines, the plugin looks for them in the words it already read from each file, so it reads no file again but a stylesheet of the project that uses `@compose`.
 
@@ -2408,7 +2418,7 @@ const { css: trimmed, sizes } = await build({ stylesheets: [css("widgets.css", {
 
 # Composing classes
 
-A design system's classes are meant to be combined: a save button is `btn primary soft sm` wherever it appears. Writing those four words in every template works until the save button changes, and then every template changes with it, including the one nobody remembers. `@compose` names the combination once, in your own stylesheet:
+`@compose` builds a class of your own from the classes your presets and stylesheets write, in your own stylesheet, on the command and both plugins:
 
 ```css
 /* src/app.css */
@@ -2424,6 +2434,8 @@ A design system's classes are meant to be combined: a save button is `btn primar
 ```
 
 `frisket` replaces the rule with the rules of `btn`, `primary`, `soft`, and `sm`, in that order, with `.btn-save` wherever they had their own class. The page gets the same styles as `class="btn primary soft sm"`, and every rule stays in the `@layer` its source put it in, so `.btn-save` weighs what the four classes weigh together.
+
+A design system's classes are meant to be combined: a save button is `btn primary soft sm` wherever it appears. Writing those four words in every template works until the save button changes, and then every template changes with it, including the one nobody remembers. `@compose` names the combination once.
 
 The classes come from the presets and the stylesheets you list. A preset that offers them gives `frisket` their rules, as [Writing a preset](docs/writing-a-preset.md#composename-optional) describes. A stylesheet in `stylesheets` offers its classes, as [A plain stylesheet](#a-plain-stylesheet) describes, and your stylesheet offers its own, as [Your stylesheet's own classes](#your-stylesheets-own-classes) describes. Every class a preset's rules write composes, unless the preset writes its CSS from a stylesheet of its own, as `@codenhub/icons` does; check a package's own documentation for what its preset gives.
 
@@ -2576,7 +2588,7 @@ A `css(file)` stylesheet that holds `@compose`, read outside the command and the
 
 # Writing a preset
 
-This page is for a package author whose CSS should take part in a `frisket` build. A project that only uses presets can skip it.
+A preset is a plain object a package gives `frisket`: a `name`, a `delivery` that says where its CSS goes, and `rules` from which `frisket` writes the CSS of each class a project names. This page is for a package author whose CSS should take part in a `frisket` build. A project that only uses presets can skip it.
 
 Most packages need no preset at all. If your package ships a plain stylesheet, a project trims it with `css("node_modules/your-package/dist/style.css")` or a copy of it, and you write nothing, which is the easiest to maintain. A preset is for classes a stylesheet cannot list ahead of time, such as a spacing scale with arbitrary values, `mt-[13px]`, or an icon per SVG file: you give the rules, and `frisket` writes the CSS of each class a project names.
 
@@ -2743,7 +2755,7 @@ A word from a project file is one of your classes when one of your rules writes 
 
 `write` gets the value, `{ kind: "named", text: "4" }` or `{ kind: "arbitrary", text: "13px" }`, or `undefined` for the root alone, and the whole `candidate`: its `name` as written, `variant`, the first of its variants, `variants`, all of them outermost first, `negative`, `root`, `value`, and `modifier`. `variants` is there only for a class with a variant. There is no `!important` prefix, and no `mt-(--x)` shorthand for a custom property: write `mt-[var(--x)]`.
 
-A word no rule writes, and no other preset claims, is read again by its parts around each `:`, `.`, and `/`, as [Finding classes](docs/finding-classes.md#words-and-their-parts) explains.
+A word no rule writes, and no other preset claims, is read again by its parts around each `:`, `.`, and `/`, as [How frisket decides](docs/finding-classes.md#words-and-their-parts) explains.
 
 ### Arbitrary values
 
@@ -2849,8 +2861,8 @@ Something shipped that should not have, or did not ship that should. This page s
 
 Start with [`frisket why .card`](docs/command.md#why-a-rule-stayed-or-went), giving it the same config, stylesheets and content as your build. It shows who claimed the class and what each dropped selector lacked. If the rule never made it that far, check, in order:
 
-1. **Is the file read?** Every route but `frisket/browser`, which reads only the `files` it is given, reads the project root but skips what `.gitignore` excludes, `node_modules`, stylesheets, and everything outside the root, and reads what `content` names besides; with `scan: false` or `--no-scan`, it reads only what `content` names, and a template folder you forgot is invisible to it. Add the file or its folder to `content`. [Finding classes](docs/finding-classes.md#the-routes-read-different-files) lists every rule.
-2. **Is the name written out whole?** A class assembled at runtime, such as `` `btn-${size}` ``, is never found, because `frisket` reads text and runs nothing. The build says so when it sees such code, as [Finding classes](docs/finding-classes.md#names-built-at-runtime) shows, and `frisket why .btn-lg` names the file. Name the sizes in [`keep`](docs/configuration.md#keep), such as `keep: [".btn-{sm,lg}"]`, or write each full name in your files.
+1. **Is the file read?** Every route but `frisket/browser`, which reads only the `files` it is given, reads the project root but skips what `.gitignore` excludes, `node_modules`, stylesheets, and everything outside the root, and reads what `content` names besides; with `scan: false` or `--no-scan`, it reads only what `content` names, and a template folder you forgot is invisible to it. Add the file or its folder to `content`. [How frisket decides](docs/finding-classes.md#the-routes-read-different-files) lists every rule.
+2. **Is the name written out whole?** A class assembled at runtime, such as `` `btn-${size}` ``, is never found, because `frisket` reads text and runs nothing. The build says so when it sees such code, as [How frisket decides](docs/finding-classes.md#names-built-at-runtime) shows, and `frisket why .btn-lg` names the file. Name the sizes in [`keep`](docs/configuration.md#keep), such as `keep: [".btn-{sm,lg}"]`, or write each full name in your files.
 3. **Is the preset in `presets`?** Installing a package does nothing until the configuration lists its preset.
 4. **Is it a variant `css(file)` cannot write?** `md:card` gets a rule from a plain stylesheet only when that stylesheet compiles `.md\:card` itself. [Configuration](docs/configuration.md#what-it-does-not-do) explains why.
 5. **Is it inside a nested rule?** A rule nested in another needs the outer rule's classes too: `.card { .title { … } }` is `.card .title`, so a template naming only `title` keeps nothing. That is what the browser does too; the rule could never apply.
@@ -2859,9 +2871,9 @@ Start with [`frisket why .card`](docs/command.md#why-a-rule-stayed-or-went), giv
 
 ## An element's, id's, or attribute's rule is missing
 
-Try [`frisket why table`](docs/command.md#why-a-rule-stayed-or-went), `frisket why "#main"` or `frisket why "[data-state]"` first, with your build's inputs.
+Try [`frisket why table`](docs/command.md#why-a-rule-stayed-or-went), `frisket why "#main"` or `frisket why "[data-state]"` first, with your build's inputs. To bring the rule back, name it in [`keep`](docs/configuration.md#keep), such as `keep: ["table", "#main", "[data-state]"]`, or write it as a string beside the code that renders it.
 
-A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads shows the name in its role: a `<table>` tag or a `"table"` string, an `id="main"`, a `data-state` attribute. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. A comment or prose no longer counts, as [Finding classes](docs/finding-classes.md#each-file-by-its-language) explains. Name it in [`keep`](docs/configuration.md#keep), such as `keep: ["table", "#main", "[data-state]"]`, or write it as a string beside the code that renders it.
+A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads shows the name in its role: a `<table>` tag or a `"table"` string, an `id="main"`, a `data-state` attribute. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. A comment or prose does not count, as [How frisket decides](docs/finding-classes.md#each-file-by-its-language) explains.
 
 When your files render components, such as `<Link>` or `<Image>`, your own stylesheets keep their element and attribute rules, as [Components](docs/finding-classes.md#components) explains, so a rule missing there lacked a class or id. A package's stylesheet still loses them, and the build names the rules in a notice, as below.
 
@@ -2871,7 +2883,7 @@ When your files render components, such as `<Link>` or `<Image>`, your own style
 frisket: node_modules/kit/kit.css lost 2 rules that need elements or attributes no file shows, as img, a[aria-current=page], though the project renders components whose markup frisket does not read, as <ChevronDown>, <Link>. If they render any of them, add those to keep, as "img", "a", "[aria-current]".
 ```
 
-A component's markup sits inside `node_modules`, which `frisket` does not read, so it cannot tell whether `<Link>` renders the `<a>` the rule needs. Add the names your components render to [`keep`](docs/configuration.md#keep), such as `keep: ["a", "[aria-current]"]`, and leave out those they never render; `frisket why a` shows each rule that needs one. The notice is printed on each build until nothing it names is lost.
+Add the names your components render to [`keep`](docs/configuration.md#keep), such as `keep: ["a", "[aria-current]"]`, and leave out those they never render; `frisket why a` shows each rule that needs one. A component's markup sits inside `node_modules`, which `frisket` does not read, so it cannot tell whether `<Link>` renders the `<a>` the rule needs. The notice is printed on each build until nothing it names is lost.
 
 ## A rule is missing only on the built site
 
@@ -2903,19 +2915,19 @@ Start with [`frisket why .card`](docs/command.md#why-a-rule-stayed-or-went) with
 frisket/vite: no import reached node_modules/bootstrap/dist/css/bootstrap.css, so nothing was trimmed for it; import the file stylesheets lists, as an import of another copy of it, such as a .min.css, ships whole.
 ```
 
-The plugin trims the file `stylesheets` lists and nothing else. An import of `bootstrap.min.css` with `bootstrap.css` listed reaches another file, which ships whole. Import the file you list, and let Vite minify it. If nothing imports the stylesheet at all, it was never part of the build: remove it from `stylesheets`. [The Vite plugin](docs/vite.md#when-no-import-reaches-a-listed-stylesheet) has the rest. Under PostCSS, the same import ships whole without a warning, so check which file the stylesheet imports.
+Import the file you list, and let Vite minify it. The plugin trims the file `stylesheets` lists and nothing else, so an import of `bootstrap.min.css` with `bootstrap.css` listed reaches another file, which ships whole. If nothing imports the stylesheet at all, it was never part of the build: remove it from `stylesheets`. [The Vite plugin](docs/vite.md#when-no-import-reaches-a-listed-stylesheet) has the rest. Under PostCSS, the same import ships whole without a warning, so check which file the stylesheet imports.
 
 ```text
 frisket/vite: no import reached src/scss/_buttons.scss, so nothing was trimmed for it; list the stylesheet a script or page imports, which Sass, Less, or Stylus compiles the files it uses into.
 ```
 
-A Sass partial is compiled into the stylesheet that `@use`s it, and only that stylesheet reaches Vite. List the stylesheet your script or page imports, such as `src/styles.scss`, in place of the partial.
+List the stylesheet your script or page imports, such as `src/styles.scss`, in place of the partial. A Sass partial is compiled into the stylesheet that `@use`s it, and only that stylesheet reaches Vite.
 
 ```text
 frisket/vite: node_modules/bootstrap/dist/css/bootstrap.css ships whole, all 280620 bytes of it, as stylesheets does not list it; to trim it, add "./node_modules/bootstrap/dist/css/bootstrap.css" to stylesheets.
 ```
 
-The project imports a package's stylesheet that `stylesheets` does not list, so Vite ships all of it. Add the entry the line gives to `stylesheets`. [A package's stylesheet `stylesheets` does not list](docs/vite.md#a-packages-stylesheet-stylesheets-does-not-list) has the rest.
+Add the entry the line gives to `stylesheets`. The project imports a package's stylesheet that `stylesheets` does not list, so Vite ships all of it. [A package's stylesheet `stylesheets` does not list](docs/vite.md#a-packages-stylesheet-stylesheets-does-not-list) has the rest.
 
 ## A build says nothing was trimmed
 
@@ -2937,13 +2949,13 @@ PostCSS never learns that a build ended, so it says `the project holds no .css f
 css(./src/app.scss): the frisket command and build() compile no Sass, Less, or Stylus; list the .css file it compiles to instead, or trim it with the Vite or PostCSS plugin, which trims the CSS your build compiles from it.
 ```
 
-The command and `build()` read a stylesheet as it is on disk, and a Sass, Less, or Stylus file is not CSS until your build compiles it. List the `.css` file it compiles to, or the package's compiled stylesheet. Or keep the file and run the [Vite](docs/vite.md#a-sass-less-or-stylus-stylesheet) or [PostCSS](docs/postcss.md#a-sass-less-or-stylus-stylesheet) plugin, which trims the CSS your build compiles from it.
+List the `.css` file it compiles to, or the package's compiled stylesheet. Or keep the file and run the [Vite](docs/vite.md#a-sass-less-or-stylus-stylesheet) or [PostCSS](docs/postcss.md#a-sass-less-or-stylus-stylesheet) plugin, which trims the CSS your build compiles from it. The command and `build()` read a stylesheet as it is on disk, and a Sass, Less, or Stylus file is not CSS until your build compiles it.
 
 ```text
 css(./src/card.module.scss): frisket trims a CSS module only as a .module.css file; leave this one out of stylesheets, and it ships whole.
 ```
 
-The step that compiles a CSS module written in Sass, Less, or Stylus also renames its classes, before any plugin sees them. Leave it out of `stylesheets`.
+Leave it out of `stylesheets`. The step that compiles a CSS module written in Sass, Less, or Stylus also renames its classes, before any plugin sees them.
 
 ```text
 css(./src/app.scss): text is CSS, so it names a .css file; the CSS of a Sass, Less, or Stylus file is the one its build compiles.
@@ -2955,7 +2967,7 @@ css(./src/app.scss): text is CSS, so it names a .css file; the CSS of a Sass, Le
 cannot read bootstrap/dist/css/bootstrap.css; a package's stylesheet is listed by its path, as "./node_modules/bootstrap/dist/css/bootstrap.css": ENOENT: …
 ```
 
-A path in `stylesheets` is read from the config file's folder, as [Relative paths](docs/configuration.md#relative-paths) says, not resolved as a package name. Write it from there, starting with `./node_modules/`.
+Write the path from the config file's folder, starting with `./node_modules/`. A path in `stylesheets` is read from there, as [Relative paths](docs/configuration.md#relative-paths) says, not resolved as a package name.
 
 ## A config lists no stylesheets or presets
 
@@ -2963,7 +2975,7 @@ A path in `stylesheets` is read from the config file's folder, as [Relative path
 frisket.config.mjs lists no stylesheets or presets, and no page of the project links one of its stylesheets; name the stylesheet to build, as in frisket build src/app.css --bundle, which trims each stylesheet it imports too.
 ```
 
-The command found no stylesheet to trim: the config's `stylesheets` and `presets` are missing or empty, none was named after `build`, and no page it read links a `.css` file of the project by a written-out path. A link written with template code, as Django's `{% static 'app.css' %}`, names no file the command can find, nor does a page it does not read, outside `content`. Name the stylesheet your layout links, and add `--bundle` to trim the stylesheets of your project it imports as well. A package's stylesheet is trimmed only once listed in `stylesheets`, as [With no stylesheets or presets](docs/configuration.md#with-no-stylesheets-or-presets) explains. `build()` and `frisket/browser` fail with `build() lists no stylesheets or presets` instead, since nothing names them a stylesheet: pass `stylesheets`.
+Name the stylesheet your layout links, such as `frisket build src/app.css`, and add `--bundle` to trim the stylesheets of your project it imports as well. The command found no stylesheet to trim: the config's `stylesheets` and `presets` are missing or empty, none was named after `build`, and no page it read links a `.css` file of the project by a written-out path. A link written with template code, as Django's `{% static 'app.css' %}`, names no file the command can find, nor does a page it does not read, outside `content`. A package's stylesheet is trimmed only once listed in `stylesheets`, as [With no stylesheets or presets](docs/configuration.md#with-no-stylesheets-or-presets) explains. `build()` and `frisket/browser` fail with `build() lists no stylesheets or presets` instead, since nothing names them a stylesheet: pass `stylesheets`.
 
 ## The command will not build what a page links
 
@@ -2998,7 +3010,7 @@ The command writes each stylesheet your pages link under the output folder, at i
 frisket: frisket.config.mjs: unknown key "keeps"; did you mean "keep"?
 ```
 
-Every route, the command, `build()`, and both plugins, stops on a key the configuration does not hold, rather than ignore it: a misspelled `keep` would keep nothing, and a misspelled `dropUnreferenced` would drop nothing, both without a word. Rename the key to the one the message suggests. It suggests one that differs only in case, such as `Content`, or by a letter or two, such as `dropUnrefrenced`. When none is close, the message lists every key a config holds instead.
+Rename the key to the one the message suggests. Every route, the command, `build()`, and both plugins, stops on a key the configuration does not hold, rather than ignore it: a misspelled `keep` would keep nothing, and a misspelled `dropUnreferenced` would drop nothing, both without a word. It suggests one that differs only in case, such as `Content`, or by a letter or two, such as `dropUnrefrenced`. When none is close, the message lists every key a config holds instead.
 
 `guard` is not one of them, and the message says where it goes instead: it is the Vite plugin's own option and goes in its second argument, such as `frisket(config, { guard: false })`, since the command and the PostCSS plugin have no use for it.
 
@@ -3008,7 +3020,7 @@ Every route, the command, `build()`, and both plugins, stops on a key the config
 frisket: frisket.config.mjs: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …
 ```
 
-A [`keep`](docs/configuration.md#keep) entry is one name a file could show: an element, a class, an id, an attribute without a value, or a custom property, such as `"table"`, `".prose"`, `"#app"`, `"[data-theme]"`, or `"--brand"`. A whole selector such as `"table td"` names two, so write each as its own entry, or `".prose *"` to keep everything inside `.prose`.
+Write each name as its own entry, such as `"table", "td"` for `"table td"`, or `".prose *"` to keep everything inside `.prose`. A [`keep`](docs/configuration.md#keep) entry is one name a file could show: an element, a class, an id, an attribute without a value, or a custom property, such as `"table"`, `".prose"`, `"#app"`, `"[data-theme]"`, or `"--brand"`.
 
 [`--keep`](docs/command.md#options) takes the same entries, and its message starts `--keep: keep holds`. It refuses a pattern:
 
@@ -3016,7 +3028,7 @@ A [`keep`](docs/configuration.md#keep) entry is one name a file could show: an e
 frisket: --keep "/^modal-/" is a pattern, which the command line cannot give; …
 ```
 
-The shell hands `frisket` text, which `keep` would read as a name. Name each class instead, with braces for several, such as `--keep ".modal-{open,backdrop}"`, or put the pattern in the config's `keep`, such as `keep: [/^modal-/]`.
+Name each class instead, with braces for several, such as `--keep ".modal-{open,backdrop}"`, or put the pattern in the config's `keep`, such as `keep: [/^modal-/]`. The shell hands `frisket` text, which `keep` would read as a name.
 
 ## A content entry matches no file
 
@@ -3047,7 +3059,7 @@ The build continues. For each open block in a [`css(file)` stylesheet](docs/conf
 frisket: src/widgets.css:1001: nests more than 1000 levels deep
 ```
 
-frisket reads a stylesheet up to 1,000 levels deep. Every block counts one level, whether a rule, an at-rule such as `@media`, or a rule nested in another. The selectors nested in one another's parentheses, such as `:is(:not(.a))`, count on their own, up to 1,000 in one selector. A stylesheet a person writes stays far below both, so look at line 1001 of `src/widgets.css` for what a tool generated there, such as a rule nested in itself over and over, or many blocks opened and never closed.
+Look at line 1001 of `src/widgets.css` for what a tool generated there, such as a rule nested in itself over and over, or many blocks opened and never closed. frisket reads a stylesheet up to 1,000 levels deep. Every block counts one level, whether a rule, an at-rule such as `@media`, or a rule nested in another. The selectors nested in one another's parentheses, such as `:is(:not(.a))`, count on their own, up to 1,000 in one selector. A stylesheet a person writes stays far below both.
 
 The build stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's preset writes CSS that nests too deep, the message names the source in place of a file, such as `@acme/ui:1: nests more than 1000 levels deep`; report it to the package.
 
@@ -3058,7 +3070,7 @@ frisket: src/s500.css: @import "./s501.css" has conditions (layer(a) screen) tha
 frisket: src/theme.css: nests more than 1000 levels deep inside the conditions of @import "./theme.css" in src/app.css and the imports that reach it; import it plainly.
 ```
 
-Only a chain of imports that each add conditions reaches it. Import some of them without conditions, or put the rules of the chain in fewer files.
+Import some of them without conditions, or put the rules of the chain in fewer files. Only a chain of imports that each add conditions reaches it.
 
 ## A nested selector is too long
 
@@ -3066,11 +3078,11 @@ Only a chain of imports that each add conditions reaches it. Import some of them
 frisket: src/widgets.css: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out
 ```
 
+Look in `src/widgets.css` for a selector list nested in itself over and over. Write those rules without nesting the list in itself, or remove them if a tool generated them. Only a hostile or generated stylesheet reaches this limit.
+
 `frisket why`, `frisket check`, the [report](docs/configuration.md#report), and the Vite plugin's [guard](docs/vite.md#catching-what-a-script-adds) show a removed nested selector with its parents written in: each `&` stands for the parent's selectors, and a selector with no `&` follows them. Each selector list nested in another multiplies the length of that text. `.a,.b{` nested in itself 20 levels deep is 149 bytes, and its selectors written out pass 1,000,000 characters at the 18th level, so past that length frisket stops rather than write them.
 
 The trim itself has no such limit: it judges each nested rule by its parents' selectors without writing them in, so `frisket build` and the plugins trim the stylesheet as usual when nothing asks for the selectors written out.
-
-Only a hostile or generated stylesheet reaches this limit. Look in `src/widgets.css` for a selector list nested in itself over and over. Write those rules without nesting the list in itself, or remove them if a tool generated them.
 
 The command stops and writes nothing. The Vite and PostCSS plugins fail with the same message, after `frisket/vite:` or `frisket/postcss:`. When a package's preset writes such CSS, the message names the source in place of a file, such as `@acme/ui: a nested selector, with its parents written in, passes 1,000,000 characters, too long to write out`; report it to the package.
 
@@ -3081,7 +3093,7 @@ frisket: src/widgets.css:12: /* frisket keep start */ has no end; frisket kept e
 frisket: src/widgets.css:30: /* frisket keep end */ has no start; frisket ignored it.
 ```
 
-A [keep comment](docs/configuration.md#keeping-a-rule-from-its-stylesheet) start and end pair only at the same level: a start inside a `@media` block or a rule ends at the first end inside that same block. Add the missing `/* frisket keep end */` where the kept rules end, or remove the end left over from an earlier edit. Until then, a start keeps every rule after it to the end of its block, the safe way to be wrong, and an end does nothing.
+Add the missing `/* frisket keep end */` where the kept rules end, or remove the end left over from an earlier edit. A [keep comment](docs/configuration.md#keeping-a-rule-from-its-stylesheet) start and end pair only at the same level: a start inside a `@media` block or a rule ends at the first end inside that same block. Until then, a start keeps every rule after it to the end of its block, the safe way to be wrong, and an end does nothing.
 
 The build continues, and the notice reaches you as for [a block never closed](#a-block-is-never-closed): on stderr from the command, in `notices` from `build()`, as a Vite warning, or in PostCSS's `result.warnings()`.
 
