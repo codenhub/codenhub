@@ -62,7 +62,7 @@ export async function minify(
         written === undefined
           ? undefined
           : {
-              sources: written.sources,
+              sources: written.sources.map((name) => givenName(name, map!.sources)),
               sourcesContent: written.sources.map((_, index) => written.sourcesContent?.[index] ?? ""),
               mappings: written.mappings,
             },
@@ -70,6 +70,13 @@ export async function minify(
   } catch (error) {
     throw new Error(`lightningcss cannot minify the stylesheet: ${messageOf(error)}`, { cause: error });
   }
+}
+
+/* The name the input map gave a source Lightning CSS wrote back: it drops an absolute path's
+   leading `/`, so `/home/me/app.css` comes back as `home/me/app.css`, which a map then resolves
+   from the folder it sits in. A Windows path, which starts with its drive, comes back as given. */
+function givenName(name: string, given: readonly string[]): string {
+  return given.includes(name) ? name : (given.find((source) => source === `/${name}`) ?? name);
 }
 
 // Only `lightningcss` itself missing: a module it fails to load, such as its native binary, is an error.

@@ -33,6 +33,13 @@ describe("minify", () => {
     );
   });
 
+  // Lightning CSS writes `/app/src/a.css` back as `app/src/a.css`, which a map resolves from its own folder.
+  it("keeps an absolute source's name through the map it chains", async () => {
+    const map = { sources: ["/app/src/a.css"], sourcesContent: [".a{color:red}"], mappings: "AAAA" };
+
+    expect((await minify(".a{color:red}", map)).map!.sources).toContain("/app/src/a.css");
+  });
+
   it("fails on CSS it cannot parse, rather than dropping rules", async () => {
     await expect(minify(".a{color:red}}.b{")).rejects.toThrow(/^lightningcss cannot minify the stylesheet: /);
   });
