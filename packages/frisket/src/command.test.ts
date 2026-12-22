@@ -1894,6 +1894,18 @@ describe("check", () => {
     ]);
   });
 
+  it("never reads the source map beside the config's output for classes, as build does not", async () => {
+    await writeFile(path.join(project, ".gitignore"), "dist/\n");
+    await writeFile(
+      path.join(project, "check-map.mjs"),
+      CONFIG.replace("scan: false,", 'output: "out.css", sourceMap: true,'),
+    );
+    await writeFile(path.join(project, "out.css.map"), JSON.stringify({ sourcesContent: [".note:hover{}"] }));
+
+    expect(await build("check", "site.css", "--config", "check-map.mjs", "--pages", "dist/*.html")).toBe(1);
+    expect(stdout[0]).toMatch(/^\.note:hover \(/);
+  });
+
   it("succeeds when no removed selector matches, honoring keep and config content", async () => {
     await writeFile(
       path.join(project, "check-keeps.mjs"),
@@ -3499,6 +3511,22 @@ describe("no stylesheets or presets", () => {
       expect(await build("build", ...content, "-o", "static/")).toBe(0);
       expect(stderr).toEqual([]);
       expect(await readOutput("static/src/print.css")).toBe("/*! frisket */\n.btn{color:black}");
+    });
+
+    it("never reads the source map it wrote beside a stylesheet a page links, on the next build", async () => {
+      await page("layout.html", '<link rel="stylesheet" href="/src/print.css">');
+      await writeFile(path.join(project, "src", "print.css"), ".btn{color:black}.unused-print{color:gray}");
+      await writeFile(
+        path.join(project, "mapped.config.mjs"),
+        'export default { output: "static", sourceMap: true };\n',
+      );
+
+      expect(await build("build", "--config", "mapped.config.mjs")).toBe(0);
+      expect(await build("build", "--config", "mapped.config.mjs")).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(await readOutput("static/src/print.css")).toBe(
+        "/*! frisket */\n.btn{color:black}\n/*# sourceMappingURL=print.css.map */",
+      );
     });
 
     it("keeps what --keep names in each stylesheet a page links, given a config that lists no stylesheets or presets", async () => {
