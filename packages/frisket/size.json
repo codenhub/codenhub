@@ -6,7 +6,7 @@
         "build": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 89192,
+              "bytes": 89193,
               "declarations": {
                 "expandParts": 4954,
                 "Engine": 4602,
@@ -69,8 +69,8 @@
                 "expandParts$1": 381,
                 "declarationsLeft": 380,
                 "meantOf": 324,
+                "shedding": 322,
                 "readCodeIn": 318,
-                "shedding": 315,
                 "laidOut": 312,
                 "checkOptions": 304,
                 "readImageSet": 301,
@@ -247,7 +247,6 @@
                 "cssOf$1": 35,
                 "AT_PROPERTY": 34,
                 "PROPERTY": 34,
-                "LAYER_STATEMENT": 33,
                 "copyOf": 33,
                 "CLASS_NAME": 32,
                 "TOOL_PREFIX": 32,
@@ -258,6 +257,7 @@
                 "OWN_HEAD": 28,
                 "SIDE_EFFECT": 28,
                 "LAYER_BLOCK": 27,
+                "LAYER_STATEMENT": 27,
                 "NO_WORDS": 27,
                 "TOP": 27,
                 "VAR": 26,
@@ -531,11 +531,11 @@
               }
             },
             "dist/build-34203bc1.js": {
-              "bytes": 7047,
+              "bytes": 7156,
               "declarations": {
-                "minify": 821,
+                "minify": 845,
                 "fromDisk": 747,
-                "namedFiles": 623,
+                "namedFiles": 642,
                 "contentOf": 456,
                 "walkedContent": 432,
                 "buildMaps": 411,
@@ -557,6 +557,7 @@
                 "onDisk": 73,
                 "startOf": 72,
                 "BASE64": 70,
+                "givenName": 66,
                 "shifted": 64,
                 "messageOf": 61,
                 "resolvedOutput": 61,
@@ -579,9 +580,9 @@
               }
             },
             "dist/index.js": {
-              "bytes": 903,
+              "bytes": 1127,
               "declarations": {
-                "build": 845,
+                "build": 1069,
                 "BUILD_OPTIONS": 52,
                 "(top level)": 6
               }
@@ -590,8 +591,8 @@
               "bytes": 321
             }
           },
-          "gzip": 51051,
-          "minified": 147913
+          "gzip": 51145,
+          "minified": 148247
         },
         "css": {
           "files": {
@@ -711,7 +712,7 @@
               }
             },
             "dist/reads-2edc1989.js": {
-              "bytes": 23861,
+              "bytes": 23862,
               "declarations": {
                 "expandParts": 4947,
                 "CssFile": 3473,
@@ -726,7 +727,7 @@
                 "syntax": 413,
                 "razorExpression": 386,
                 "meantOf": 324,
-                "shedding": 315,
+                "shedding": 322,
                 "checkOptions": 304,
                 "readImageSet": 301,
                 "addGlobals": 292,
@@ -783,11 +784,11 @@
                 "BLANK": 42,
                 "NOT_RELATIVE": 36,
                 "WORD_UNITS": 35,
-                "LAYER_STATEMENT": 33,
                 "CLASS_NAME": 32,
                 "URL_PATH": 30,
                 "VARIANT": 28,
                 "LAYER_BLOCK": 27,
+                "LAYER_STATEMENT": 27,
                 "DIRECTIVE": 24,
                 "TEMPLATE_CODE": 24,
                 "DOTTED": 19,
@@ -822,8 +823,8 @@
               "bytes": 251
             }
           },
-          "gzip": 17964,
-          "minified": 50236
+          "gzip": 17967,
+          "minified": 50237
         },
         "defineConfig": {
           "files": {
@@ -896,7 +897,7 @@
       },
       "files": {
         "dist/reads-2edc1989.js": {
-          "bytes": 89193,
+          "bytes": 89194,
           "declarations": {
             "expandParts": 4955,
             "Engine": 4602,
@@ -959,8 +960,8 @@
             "expandParts$1": 381,
             "declarationsLeft": 380,
             "meantOf": 324,
+            "shedding": 322,
             "readCodeIn": 318,
-            "shedding": 315,
             "laidOut": 312,
             "checkOptions": 304,
             "readImageSet": 301,
@@ -1137,7 +1138,6 @@
             "cssOf$1": 35,
             "AT_PROPERTY": 34,
             "PROPERTY": 34,
-            "LAYER_STATEMENT": 33,
             "copyOf": 33,
             "CLASS_NAME": 32,
             "TOOL_PREFIX": 32,
@@ -1148,6 +1148,7 @@
             "OWN_HEAD": 28,
             "SIDE_EFFECT": 28,
             "LAYER_BLOCK": 27,
+            "LAYER_STATEMENT": 27,
             "NO_WORDS": 27,
             "TOP": 27,
             "VAR": 26,
@@ -1424,11 +1425,11 @@
           }
         },
         "dist/build-34203bc1.js": {
-          "bytes": 7047,
+          "bytes": 7156,
           "declarations": {
-            "minify": 821,
+            "minify": 845,
             "fromDisk": 747,
-            "namedFiles": 623,
+            "namedFiles": 642,
             "contentOf": 456,
             "walkedContent": 432,
             "buildMaps": 411,
@@ -1450,6 +1451,7 @@
             "onDisk": 73,
             "startOf": 72,
             "BASE64": 70,
+            "givenName": 66,
             "shifted": 64,
             "messageOf": 61,
             "resolvedOutput": 61,
@@ -1472,9 +1474,9 @@
           }
         },
         "dist/index.js": {
-          "bytes": 903,
+          "bytes": 1127,
           "declarations": {
-            "build": 845,
+            "build": 1069,
             "BUILD_OPTIONS": 52,
             "(top level)": 6
           }
@@ -1483,9 +1485,9 @@
           "bytes": 350
         }
       },
-      "gzip": 51090,
-      "minified": 148053,
-      "sha256": "9b4b76c94713014f093eb1115dc0bbe46c3523bb2249e6bb19ab749f6e956a65"
+      "gzip": 51189,
+      "minified": 148387,
+      "sha256": "4ec86adb68b6cd23d6c29488e9f0c698340ca264d72b4ab7e43a2ccad13a7f9f"
     },
     "./preset": {
       "exports": {
@@ -2020,7 +2022,7 @@
         "default": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 81148,
+              "bytes": 81149,
               "declarations": {
                 "expandParts": 4955,
                 "Engine": 4602,
@@ -2078,8 +2080,8 @@
                 "expandParts$1": 381,
                 "declarationsLeft": 380,
                 "meantOf": 324,
+                "shedding": 322,
                 "readCodeIn": 317,
-                "shedding": 315,
                 "laidOut": 312,
                 "checkOptions": 304,
                 "readImageSet": 301,
@@ -2249,7 +2251,6 @@
                 "cssOf$1": 35,
                 "AT_PROPERTY": 34,
                 "PROPERTY": 34,
-                "LAYER_STATEMENT": 33,
                 "CLASS_NAME": 32,
                 "WORD": 32,
                 "URL_PATH": 31,
@@ -2258,6 +2259,7 @@
                 "OWN_HEAD": 28,
                 "SIDE_EFFECT": 28,
                 "LAYER_BLOCK": 27,
+                "LAYER_STATEMENT": 27,
                 "NO_WORDS": 27,
                 "TOP": 27,
                 "VAR": 26,
@@ -2599,13 +2601,13 @@
               "bytes": 336
             }
           },
-          "gzip": 51529,
-          "minified": 151003
+          "gzip": 51531,
+          "minified": 151004
         },
         "frisket": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 81148,
+              "bytes": 81149,
               "declarations": {
                 "expandParts": 4955,
                 "Engine": 4602,
@@ -2663,8 +2665,8 @@
                 "expandParts$1": 381,
                 "declarationsLeft": 380,
                 "meantOf": 324,
+                "shedding": 322,
                 "readCodeIn": 317,
-                "shedding": 315,
                 "laidOut": 312,
                 "checkOptions": 304,
                 "readImageSet": 301,
@@ -2834,7 +2836,6 @@
                 "cssOf$1": 35,
                 "AT_PROPERTY": 34,
                 "PROPERTY": 34,
-                "LAYER_STATEMENT": 33,
                 "CLASS_NAME": 32,
                 "WORD": 32,
                 "URL_PATH": 31,
@@ -2843,6 +2844,7 @@
                 "OWN_HEAD": 28,
                 "SIDE_EFFECT": 28,
                 "LAYER_BLOCK": 27,
+                "LAYER_STATEMENT": 27,
                 "NO_WORDS": 27,
                 "TOP": 27,
                 "VAR": 26,
@@ -3184,13 +3186,13 @@
               "bytes": 336
             }
           },
-          "gzip": 51528,
-          "minified": 151003
+          "gzip": 51531,
+          "minified": 151004
         },
         "module.exports": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 81148,
+              "bytes": 81149,
               "declarations": {
                 "expandParts": 4955,
                 "Engine": 4602,
@@ -3248,8 +3250,8 @@
                 "expandParts$1": 381,
                 "declarationsLeft": 380,
                 "meantOf": 324,
+                "shedding": 322,
                 "readCodeIn": 317,
-                "shedding": 315,
                 "laidOut": 312,
                 "checkOptions": 304,
                 "readImageSet": 301,
@@ -3419,7 +3421,6 @@
                 "cssOf$1": 35,
                 "AT_PROPERTY": 34,
                 "PROPERTY": 34,
-                "LAYER_STATEMENT": 33,
                 "CLASS_NAME": 32,
                 "WORD": 32,
                 "URL_PATH": 31,
@@ -3428,6 +3429,7 @@
                 "OWN_HEAD": 28,
                 "SIDE_EFFECT": 28,
                 "LAYER_BLOCK": 27,
+                "LAYER_STATEMENT": 27,
                 "NO_WORDS": 27,
                 "TOP": 27,
                 "VAR": 26,
@@ -3769,13 +3771,13 @@
               "bytes": 344
             }
           },
-          "gzip": 51533,
-          "minified": 151011
+          "gzip": 51536,
+          "minified": 151012
         }
       },
       "files": {
         "dist/reads-2edc1989.js": {
-          "bytes": 81148,
+          "bytes": 81149,
           "declarations": {
             "expandParts": 4955,
             "Engine": 4602,
@@ -3833,8 +3835,8 @@
             "expandParts$1": 381,
             "declarationsLeft": 380,
             "meantOf": 324,
+            "shedding": 322,
             "readCodeIn": 317,
-            "shedding": 315,
             "laidOut": 312,
             "checkOptions": 304,
             "readImageSet": 301,
@@ -4004,7 +4006,6 @@
             "cssOf$1": 35,
             "AT_PROPERTY": 34,
             "PROPERTY": 34,
-            "LAYER_STATEMENT": 33,
             "CLASS_NAME": 32,
             "WORD": 32,
             "URL_PATH": 31,
@@ -4013,6 +4014,7 @@
             "OWN_HEAD": 28,
             "SIDE_EFFECT": 28,
             "LAYER_BLOCK": 27,
+            "LAYER_STATEMENT": 27,
             "NO_WORDS": 27,
             "TOP": 27,
             "VAR": 26,
@@ -4354,16 +4356,16 @@
           "bytes": 372
         }
       },
-      "gzip": 51542,
-      "minified": 151039,
-      "sha256": "ab5db6189dc14c312c5ab97e09e9fbf770df5a020dd23c26881a7ce16d7851da"
+      "gzip": 51544,
+      "minified": 151040,
+      "sha256": "34b501763926ca97c4d5ec306bef90243293244c45698c5d2cad18d78d5fb874"
     },
     "./vite": {
       "exports": {
         "default": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 79912,
+              "bytes": 79913,
               "declarations": {
                 "expandParts": 4956,
                 "Engine": 4606,
@@ -4419,8 +4421,8 @@
                 "expandParts$1": 381,
                 "declarationsLeft": 380,
                 "meantOf": 324,
+                "shedding": 322,
                 "readCodeIn": 318,
-                "shedding": 315,
                 "laidOut": 312,
                 "checkOptions": 304,
                 "readImageSet": 301,
@@ -4589,7 +4591,6 @@
                 "cssOf$1": 35,
                 "AT_PROPERTY": 34,
                 "PROPERTY": 34,
-                "LAYER_STATEMENT": 33,
                 "CLASS_NAME": 32,
                 "WORD": 32,
                 "URL_PATH": 31,
@@ -4598,6 +4599,7 @@
                 "OWN_HEAD": 28,
                 "SIDE_EFFECT": 28,
                 "LAYER_BLOCK": 27,
+                "LAYER_STATEMENT": 27,
                 "NO_WORDS": 27,
                 "VAR": 26,
                 "ATTRIBUTE_NAME": 25,
@@ -5004,13 +5006,13 @@
               "bytes": 463
             }
           },
-          "gzip": 57231,
-          "minified": 166651
+          "gzip": 57232,
+          "minified": 166652
         },
         "frisket": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 79912,
+              "bytes": 79913,
               "declarations": {
                 "expandParts": 4956,
                 "Engine": 4606,
@@ -5066,8 +5068,8 @@
                 "expandParts$1": 381,
                 "declarationsLeft": 380,
                 "meantOf": 324,
+                "shedding": 322,
                 "readCodeIn": 318,
-                "shedding": 315,
                 "laidOut": 312,
                 "checkOptions": 304,
                 "readImageSet": 301,
@@ -5236,7 +5238,6 @@
                 "cssOf$1": 35,
                 "AT_PROPERTY": 34,
                 "PROPERTY": 34,
-                "LAYER_STATEMENT": 33,
                 "CLASS_NAME": 32,
                 "WORD": 32,
                 "URL_PATH": 31,
@@ -5245,6 +5246,7 @@
                 "OWN_HEAD": 28,
                 "SIDE_EFFECT": 28,
                 "LAYER_BLOCK": 27,
+                "LAYER_STATEMENT": 27,
                 "NO_WORDS": 27,
                 "VAR": 26,
                 "ATTRIBUTE_NAME": 25,
@@ -5651,13 +5653,13 @@
               "bytes": 463
             }
           },
-          "gzip": 57228,
-          "minified": 166651
+          "gzip": 57229,
+          "minified": 166652
         }
       },
       "files": {
         "dist/reads-2edc1989.js": {
-          "bytes": 79912,
+          "bytes": 79913,
           "declarations": {
             "expandParts": 4956,
             "Engine": 4605,
@@ -5713,8 +5715,8 @@
             "expandParts$1": 381,
             "declarationsLeft": 380,
             "meantOf": 324,
+            "shedding": 322,
             "readCodeIn": 318,
-            "shedding": 315,
             "laidOut": 312,
             "checkOptions": 304,
             "readImageSet": 301,
@@ -5883,7 +5885,6 @@
             "cssOf$1": 35,
             "AT_PROPERTY": 34,
             "PROPERTY": 34,
-            "LAYER_STATEMENT": 33,
             "CLASS_NAME": 32,
             "WORD": 32,
             "URL_PATH": 31,
@@ -5892,6 +5893,7 @@
             "OWN_HEAD": 28,
             "SIDE_EFFECT": 28,
             "LAYER_BLOCK": 27,
+            "LAYER_STATEMENT": 27,
             "NO_WORDS": 27,
             "VAR": 26,
             "ATTRIBUTE_NAME": 25,
@@ -6299,15 +6301,15 @@
         }
       },
       "gzip": 57238,
-      "minified": 166665,
-      "sha256": "40fb4b7249de130583b7257c77d4c6c4564ac2bd9501232eb4f02cc4f1a32e0f"
+      "minified": 166666,
+      "sha256": "28142b423e793de8540a0135eba046dcae15baff734737d4010ad3b4a75ed0f9"
     },
     "./browser": {
       "exports": {
         "build": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 89934,
+              "bytes": 89935,
               "declarations": {
                 "expandParts": 4952,
                 "Engine": 4602,
@@ -6371,8 +6373,8 @@
                 "expandParts$1": 381,
                 "declarationsLeft": 380,
                 "meantOf": 324,
+                "shedding": 322,
                 "readCodeIn": 317,
-                "shedding": 315,
                 "laidOut": 312,
                 "checkOptions": 304,
                 "readImageSet": 301,
@@ -6551,7 +6553,6 @@
                 "cssOf$1": 35,
                 "AT_PROPERTY": 34,
                 "PROPERTY": 34,
-                "LAYER_STATEMENT": 33,
                 "copyOf": 33,
                 "CLASS_NAME": 32,
                 "TOOL_PREFIX": 32,
@@ -6562,6 +6563,7 @@
                 "OWN_HEAD": 28,
                 "SIDE_EFFECT": 28,
                 "LAYER_BLOCK": 27,
+                "LAYER_STATEMENT": 27,
                 "NO_WORDS": 27,
                 "TOP": 27,
                 "VAR": 26,
@@ -6761,13 +6763,13 @@
               "bytes": 98
             }
           },
-          "gzip": 43384,
-          "minified": 126276
+          "gzip": 43383,
+          "minified": 126277
         },
         "css": {
           "files": {
             "dist/reads-2edc1989.js": {
-              "bytes": 24599,
+              "bytes": 24600,
               "declarations": {
                 "expandParts": 4945,
                 "CssFile": 3471,
@@ -6783,7 +6785,7 @@
                 "syntax": 413,
                 "razorExpression": 386,
                 "meantOf": 324,
-                "shedding": 315,
+                "shedding": 322,
                 "checkOptions": 304,
                 "readImageSet": 297,
                 "addGlobals": 292,
@@ -6842,11 +6844,11 @@
                 "BLANK": 42,
                 "NOT_RELATIVE": 36,
                 "WORD_UNITS": 35,
-                "LAYER_STATEMENT": 33,
                 "CLASS_NAME": 32,
                 "URL_PATH": 30,
                 "VARIANT": 28,
                 "LAYER_BLOCK": 27,
+                "LAYER_STATEMENT": 27,
                 "DIRECTIVE": 24,
                 "TEMPLATE_CODE": 24,
                 "DOTTED": 19,
@@ -6983,13 +6985,13 @@
               "bytes": 30
             }
           },
-          "gzip": 17604,
-          "minified": 49024
+          "gzip": 17607,
+          "minified": 49025
         }
       },
       "files": {
         "dist/reads-2edc1989.js": {
-          "bytes": 89940,
+          "bytes": 89941,
           "declarations": {
             "expandParts": 4952,
             "Engine": 4602,
@@ -7053,8 +7055,8 @@
             "expandParts$1": 381,
             "declarationsLeft": 380,
             "meantOf": 324,
+            "shedding": 322,
             "readCodeIn": 318,
-            "shedding": 315,
             "laidOut": 312,
             "checkOptions": 304,
             "readImageSet": 301,
@@ -7233,7 +7235,6 @@
             "cssOf$1": 35,
             "AT_PROPERTY": 34,
             "PROPERTY": 34,
-            "LAYER_STATEMENT": 33,
             "copyOf": 33,
             "CLASS_NAME": 32,
             "TOOL_PREFIX": 32,
@@ -7244,6 +7245,7 @@
             "OWN_HEAD": 28,
             "SIDE_EFFECT": 28,
             "LAYER_BLOCK": 27,
+            "LAYER_STATEMENT": 27,
             "NO_WORDS": 27,
             "TOP": 27,
             "VAR": 26,
@@ -7445,9 +7447,9 @@
           "bytes": 108
         }
       },
-      "gzip": 43473,
-      "minified": 126550,
-      "sha256": "13b93c4cb333b0d1506e786e06e11a05bcf39f9a8bac9155e2a8ad6a36e56949"
+      "gzip": 43471,
+      "minified": 126551,
+      "sha256": "f350a635b7be88830ba786c06d4113d287ff43aeb818f029bd9f06ff71cbc025"
     }
   }
 }
