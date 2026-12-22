@@ -2,7 +2,7 @@
 title: Sin bundler
 description: Enlazar las hojas de estilos compiladas desde HTML simple, Rails, Laravel, Django o cualquier aplicación renderizada en el servidor, y generar solo las clases que usas con frisket.
 order: 7
-source: e6a08f3c31672401d45e0aa799639660d6da7e8f
+source: 66b45136cb13ac62ba56ee90c8e55fe4cd2b8fef
 ---
 
 # Sin bundler
@@ -14,7 +14,7 @@ Lo que necesita una herramienta de build es el _nombre_ del import. `@import "@c
 Los puntos de entrada `/tw` son código fuente de Tailwind y necesitan un build de Tailwind. `/aesthetics/tw` es la excepción, CSS simple sin nada que Tailwind tenga que procesar, pero sin bundler enlaza en su lugar los archivos compilados de `dist/aesthetics/`, como se muestra abajo. Esta página es para una página que no tiene un build de CSS con Node.js: HTML simple, Rails, Laravel, Django o cualquier aplicación renderizada en el servidor. Hay dos caminos:
 
 1. **Enlazar la hoja de estilos compilada.** No necesita más que archivos estáticos. Envías todas las clases, las usen tus páginas o no.
-2. **Generar una hoja de estilos con el comando `frisket build` y el preset de este paquete.** Escanea tus plantillas y escribe una hoja de estilos con solo las clases que usan. Consulta [Generar solo las clases que usas](#generar-solo-las-clases-que-usas).
+2. **Generar una hoja de estilos con el comando `frisket build` y el preset de este paquete.** Lee los archivos de tu proyecto, y además las plantillas que nombras, y escribe una hoja de estilos con solo las clases que usan; `--no-scan` lee solo las plantillas que nombras. Consulta [Generar solo las clases que usas](#generar-solo-las-clases-que-usas).
 
 ## Qué archivo enlazar
 
@@ -260,11 +260,11 @@ Son una lista fija, no todo Tailwind:
 
 Una utilidad que lee un valor del tema que el paquete no declara, como `--container-md` para `max-w-md`, trae ese valor, y solo se escriben los valores que leen tus utilidades. Las utilidades van en la capa `utilities` donde Tailwind las ordena entre las reglas del propio paquete, así que `class="btn mt-4"` se resuelve como en un proyecto que compila el [punto de entrada de código fuente](./tailwind.md).
 
-Lo demás no recibe estilo, y el elemento se renderiza sin ello: las utilidades de color y de borde, como `text-red-500` y `border-2`, porque el color es de las [clases de intención y de presentación](../concepts.md#intención-qué-color); un paso fuera de la lista, como `mt-13`; un paso negativo en cualquier cosa salvo margin y los desplazamientos, como `-translate-x-4`; un valor arbitrario, como `mt-[13px]`; otro decimal, como `mt-4.5`; otra fracción, o una en el espaciado, como `w-1/5` o `p-1/2`; y los prefijos apilados, como `md:hover:flex`.
+Lo demás no recibe estilo, y el elemento se renderiza sin ello: las utilidades de color y de borde, como `text-red-500` y `border-2`, porque el color es de las [clases de intención y de presentación](../concepts.md#intención-qué-color); un paso fuera de la lista, como `mt-13`; un paso negativo en cualquier cosa salvo margin y los desplazamientos, como `-translate-x-4`; un valor arbitrario, como `mt-[13px]`; otro decimal, como `mt-4.5`; y otra fracción, o una en el espaciado, como `w-1/5` o `p-1/2`. Una utilidad acepta los catorce [prefijos](#variantes), también apilados, como `md:hover:flex`, que se aplica desde el breakpoint `md` mientras el elemento está bajo el puntero.
 
 ### Lo que no hace
 
-- **No incluye todo Tailwind.** Solo se escriben las [utilidades de arriba](#utilidades-de-tailwind). Para el layout, los propios [helpers de layout](../usage/content-and-layout.md) de StyleKit están en el build como cualquier otra clase. Un proyecto que quiere el resto de las utilidades de Tailwind, sus demás variantes o prefijos apilados ejecuta Tailwind por su cuenta e importa el [punto de entrada de código fuente](./tailwind.md), que da las tres cosas.
+- **No incluye todo Tailwind.** Solo se escriben las [utilidades de arriba](#utilidades-de-tailwind). Para el layout, los propios [helpers de layout](../usage/content-and-layout.md) de StyleKit están en el build como cualquier otra clase. Un proyecto que quiere el resto de las utilidades de Tailwind, sus demás variantes o prefijos apilados en las clases de StyleKit ejecuta Tailwind por su cuenta e importa el [punto de entrada de código fuente](./tailwind.md), que da las tres cosas.
 - **No admite un tema propio.** No puedes añadir tus propios valores de `@theme`, definiciones de `@utility` ni plugins de Tailwind. Para cambiar el aspecto, sobrescribe las propiedades personalizadas en una hoja de estilos tuya cargada después de esta, como describe [Personalización](../usage/customizing.md). Esa hoja de estilos puede pasar por el mismo build, enumerada en `stylesheets` como `css(file)` junto a `styles()` en `presets`, como describe [la configuración de frisket](https://docs.codenhub.dev/frisket/configuration/#a-stylesheet-of-your-own-cssfile).
 
 ### En un despliegue

@@ -13,7 +13,7 @@ What needs a build tool is the import _name_. `@import "@codenhub/styles"` names
 The `/tw` entrypoints are Tailwind source and need a Tailwind build. `/aesthetics/tw` is the exception, plain CSS with nothing for Tailwind to process, but without a bundler link the compiled `dist/aesthetics/` files instead, as below. This page is for a page that has no Node.js CSS build: plain HTML, Rails, Laravel, Django, or any server-rendered app. There are two paths:
 
 1. **Link the compiled stylesheet.** It needs nothing but static files. You ship every class, whether your pages use it or not.
-2. **Build a stylesheet with the `frisket build` command and this package's preset.** It scans your templates and writes a stylesheet with only the classes they use. See [Build only the classes you use](#build-only-the-classes-you-use).
+2. **Build a stylesheet with the `frisket build` command and this package's preset.** It reads your project's files, and the templates you name besides, and writes a stylesheet with only the classes they use; `--no-scan` reads only the templates you name. See [Build only the classes you use](#build-only-the-classes-you-use).
 
 ## Which file to link
 
@@ -259,11 +259,11 @@ They are a fixed list, not all of Tailwind:
 
 A utility that reads a theme value the package does not declare, such as `--container-md` for `max-w-md`, brings that value, and only the values your utilities read are written. The utilities sit in the `utilities` layer where Tailwind sorts them among the package's own rules, so `class="btn mt-4"` resolves as it does in a project that compiles the [source entrypoint](./tailwind.md).
 
-Anything else is not styled, and the element renders without it: color and border utilities, such as `text-red-500` and `border-2`, since the [intent and presentation classes](../concepts.md#intent-which-color) own color; a step off the list, such as `mt-13`; a negative step on anything but margin and the offsets, such as `-translate-x-4`; an arbitrary value, such as `mt-[13px]`; another decimal, such as `mt-4.5`; another fraction, or one on spacing, such as `w-1/5` or `p-1/2`; and stacked prefixes, such as `md:hover:flex`.
+Anything else is not styled, and the element renders without it: color and border utilities, such as `text-red-500` and `border-2`, since the [intent and presentation classes](../concepts.md#intent-which-color) own color; a step off the list, such as `mt-13`; a negative step on anything but margin and the offsets, such as `-translate-x-4`; an arbitrary value, such as `mt-[13px]`; another decimal, such as `mt-4.5`; and another fraction, or one on spacing, such as `w-1/5` or `p-1/2`. A utility takes the fourteen [prefixes](#variants), stacked too, as `md:hover:flex`, which applies from the `md` breakpoint up while the element is hovered.
 
 ### What it does not do
 
-- **Not all of Tailwind.** Only the [utilities above](#tailwind-utilities) are written. For layout, StyleKit's own [layout helpers](../usage/content-and-layout.md) are in the build like any other class. A project that wants the rest of Tailwind's utilities, its other variants, or prefixes stacked runs Tailwind itself and imports the [source entrypoint](./tailwind.md), which gives all three.
+- **Not all of Tailwind.** Only the [utilities above](#tailwind-utilities) are written. For layout, StyleKit's own [layout helpers](../usage/content-and-layout.md) are in the build like any other class. A project that wants the rest of Tailwind's utilities, its other variants, or prefixes stacked on StyleKit's classes runs Tailwind itself and imports the [source entrypoint](./tailwind.md), which gives all three.
 - **No custom theme.** You cannot add your own `@theme` values, `@utility` definitions, or Tailwind plugins. To change the look, override the custom properties in a stylesheet of your own loaded after this one, as [Customizing](../usage/customizing.md) describes. That stylesheet can go through the same build, listed in `stylesheets` as `css(file)` beside `styles()` in `presets`, as [frisket's configuration](https://docs.codenhub.dev/frisket/configuration/#a-stylesheet-of-your-own-cssfile) describes.
 
 ### In a deploy
