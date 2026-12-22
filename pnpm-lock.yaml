@@ -252,9 +252,6 @@ catalogs:
     esbuild:
       specifier: ^0.28.1
       version: 0.28.2
-    frisket:
-      specifier: ^0.7.0
-      version: 0.7.0
     htmlparser2:
       specifier: ^12.0.0
       version: 12.0.0
@@ -4029,28 +4026,6 @@ packages:
       postcss: '>=8.0.0'
       vite: '>=5.0.0'
     peerDependenciesMeta:
-      postcss:
-        optional: true
-      vite:
-        optional: true
-
-  frisket@0.7.0:
-    resolution: {integrity: sha512-j6CUsfLoSy/azQS4RK4pvSEHvIFfKmOQLkH2Z3uVzFW9Ae4rrRwmo/xo8BcVJE7AXVIqmYl7/SQimR2g/8TaHQ==}
-    engines: {node: '>=24'}
-    hasBin: true
-    peerDependencies:
-      css-select: ^7.0.0
-      htmlparser2: ^12.0.0
-      lightningcss: '>=1.0.0'
-      postcss: '>=8.1.0'
-      vite: '>=5.0.0'
-    peerDependenciesMeta:
-      css-select:
-        optional: true
-      htmlparser2:
-        optional: true
-      lightningcss:
-        optional: true
       postcss:
         optional: true
       vite:
@@ -7887,14 +7862,6 @@ snapshots:
       postcss: 8.5.35
       vite: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(yaml@2.9.1)
     optional: true
-
-  frisket@0.7.0(css-select@7.0.0)(htmlparser2@12.0.0)(lightningcss@1.33.0)(postcss@8.5.35)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(yaml@2.9.1)):
-    optionalDependencies:
-      css-select: 7.0.0
-      htmlparser2: 12.0.0
-      lightningcss: 1.33.0
-      postcss: 8.5.35
-      vite: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(yaml@2.9.1)
 
   fsevents@2.3.3:
     optional: true
