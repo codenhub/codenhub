@@ -6,6 +6,17 @@ order: 3
 
 # Configuration
 
+A configuration is an object that lists the stylesheets to trim and the presets to write from, with any options. Put it in `frisket.config.mjs` at the project root, as its default export. This is the shop's, from [Getting started](getting-started.md):
+
+```js
+// frisket.config.mjs
+export default {
+  stylesheets: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
+  output: "static/app.css",
+  keep: [".show"],
+};
+```
+
 Every route reads the same configuration: the command, `build()`, the Vite plugin, and the PostCSS plugin. This page lists every key it holds, then says where the file lives, then gives each key a section. Nothing takes part because it is installed: a build writes only for the stylesheets and presets you list, or for your project's own stylesheets when you list none. `frisket` does not go looking for work.
 
 ## Every key
@@ -31,16 +42,7 @@ Every route reads the same configuration: the command, `build()`, the Vite plugi
 
 ## The config file
 
-The command reads the first of `frisket.config.js`, `frisket.config.mjs`, `frisket.config.ts`, and `frisket.config.mts` it finds in the folder you run it in, or the file `--config` names. The file is an ES module whose default export is the configuration. This is the shop's, from [Getting started](getting-started.md):
-
-```js
-// frisket.config.mjs
-export default {
-  stylesheets: ["./node_modules/bootstrap/dist/css/bootstrap.css"],
-  output: "static/app.css",
-  keep: [".show"],
-};
-```
+The command reads the first of `frisket.config.js`, `frisket.config.mjs`, `frisket.config.ts`, and `frisket.config.mts` it finds in the folder you run it in, or the file `--config` names. The file is an ES module whose default export is the configuration, as the shop's above.
 
 Name it `.mjs` unless your `package.json` sets `"type": "module"`, in which case `.js` works too. Node.js loads it, so it may import anything your project can: a package's preset, a family of icons, a helper of your own. A file that fails to load stops the build with `cannot load frisket.config.mjs:` and Node.js's own reason.
 
@@ -161,7 +163,7 @@ An entry is read as [Relative paths](#relative-paths) says: from the config file
 
 ### Leaving files out
 
-An entry that starts with `!` leaves out every file its glob matches, on every route: the files the routes find in the project, and the files the other entries name. Stories, tests, and fixtures name classes that no page uses, and their rules ship until they are left out. A story exists to show every variant, which is exactly what a trimmer should not count:
+An entry that starts with `!` leaves out every file its glob matches, on every route: the files the routes find in the project, and the files the other entries name.
 
 ```js
 export default {
@@ -169,6 +171,8 @@ export default {
   content: ["!**/*.stories.*", "!**/*.{test,spec}.*", "!src/fixtures/**"],
 };
 ```
+
+Stories, tests, and fixtures name classes that no page uses, and their rules ship until they are left out. A story exists to show every variant, which is exactly what a trimmer should not count.
 
 The glob is matched against each file's path from the folder entries are read from. So `!src/fixtures/**` leaves out that folder of the project, and `!**/*.stories.*` every story in it. The order of the entries does not matter, and no entry brings back a file a `!` entry leaves out. `*` and `**` do not match a name that starts with a dot, as in the other entries.
 
@@ -258,7 +262,7 @@ The command takes more entries with [`--keep`](command.md#options), such as `fri
 
 ### Keeping a rule from its stylesheet
 
-A rule only a script uses can be kept where it is written, beside its reason, instead of in `keep`. The next person to tidy up the stylesheet then sees why the rule stays before deleting it as unused. In a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, put `/* frisket keep */` before the rule, or `/* frisket keep start */` and `/* frisket keep end */` around several:
+In a [`css(file)`](#a-stylesheet-of-your-own-cssfile) stylesheet, put `/* frisket keep */` before a rule to keep it, or `/* frisket keep start */` and `/* frisket keep end */` around several:
 
 ```css
 /* frisket keep */
@@ -275,6 +279,8 @@ A rule only a script uses can be kept where it is written, beside its reason, in
 }
 /* frisket keep end */
 ```
+
+That keeps a rule only a script uses where it is written, beside its reason, instead of in `keep`, so the next person to tidy up the stylesheet sees why it stays before deleting it as unused.
 
 - `/* frisket keep */` keeps the rule or at-rule after it whole, with every selector in its list and every rule nested in it, so it keeps a whole `@media` block too. Only whitespace and other comments may stand between the comment and the rule.
 - `/* frisket keep start */` and `/* frisket keep end */` keep every rule and at-rule between them, at the level where they stand: inside a `@media` block or a rule, both go inside it. A start with no end keeps everything after it to the end of its block, and an end with no start does nothing. The build continues and says so, as [Troubleshooting](troubleshooting.md#a-keep-comment-has-no-start-or-no-end) shows.
@@ -465,7 +471,7 @@ export default {
 
 ## Several stylesheets
 
-A site that ships one stylesheet to its public pages and another to its admin pages needs two outputs: visitors never see the admin's data tables, and the admins can live without the landing page. Export a list of configurations, and `frisket build` writes each as its own stylesheet, in turn:
+Export a list of configurations, and `frisket build` writes each as its own stylesheet, in turn. A site that ships one stylesheet to its public pages and another to its admin pages needs two outputs: visitors never see the admin's data tables, and the admins can live without the landing page.
 
 ```js
 // frisket.config.mjs
@@ -479,7 +485,7 @@ export default [
 
 - **One config, one file.** Two stylesheets in one config's `stylesheets` are trimmed into one output. Two configs write two files, each trimmed for its own files. Pick by what the pages load, not by how the source files are split.
 - **Each config names its own `output`**, and its `report` when it has one. Two configs that write the same file fail. So does `--output` or `--report` on the command line, or a stylesheet named after `build`, since none of them says which config it belongs to. `--content` and the other options apply to every config.
-- **Each config's messages carry its place in the list**, counted from 1, such as `frisket.config.mjs, config 2 has no output; each config of a list writes its own stylesheet, so name it, as in output: "dist/admin.css".` A config the file gets wrong, such as one with no `output`, stops the command with `1` before any config is built. A config whose build fails stops it with `1` after the configs before it have written their files, and those after it are not built.
+- **Each config's messages carry its place in the list**, counted from 1, such as `frisket.config.mjs, config 2 has no output; each config of a list writes its own stylesheet, so name it, as in output: "dist/admin.css".` A config the file gets wrong, such as one with no `output`, stops the command with `2` before any config is built. A config whose build fails stops it with `2` after the configs before it have written their files, and those after it are not built.
 
 Each config of a list still reads the whole project unless it sets `scan: false`, so its `content` adds files rather than limiting them. For the site and admin above, set `scan: false` in each, so each reads only its own templates.
 
