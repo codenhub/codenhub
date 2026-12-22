@@ -30,7 +30,7 @@ import { pluginError } from "../plugins/errors.ts";
 import { readOptions } from "../plugins/options.ts";
 import { globBase, ProjectScan, projectStylesheets, type Walked } from "../plugins/scan.ts";
 import { fileOf, NODE_PATHS } from "../rebase.ts";
-import { type DroppedSelector, type Report, writeReport } from "../report.ts";
+import { type DroppedSelector, type KeptSelector, type Report, writeReport } from "../report.ts";
 import { assertReadable, type Config, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
 import type { Mapping } from "../trim.ts";
 import { type Dropped, mentionsIn } from "../unreferenced.ts";
@@ -207,6 +207,7 @@ export const frisket = (config?: Config): Plugin => {
       entries: ReadonlySet<Replaced>;
       sheets: readonly string[];
       selectors: ReadonlyMap<Source, readonly DroppedSelector[]>;
+      kept: ReadonlyMap<Source, readonly KeptSelector[]>;
       dropped: readonly Dropped[];
     }
   >();
@@ -323,7 +324,12 @@ export const frisket = (config?: Config): Plugin => {
 
         // Judged with what `Once` wrote and what each listed stylesheet neither writes mentions.
         const writers = new Set([self, ...[...(before?.entries ?? [])].map(({ source }) => source), ...trimmedHere]);
-        const { outputs, selectors, unreferenced } = await engine.emit(
+        const {
+          outputs,
+          selectors,
+          unreferenced,
+          kept: keptHere,
+        } = await engine.emit(
           [...kept.keys()].map((entry) => ({
             source: entry.source,
             entry: entry.specifier,
@@ -332,6 +338,7 @@ export const frisket = (config?: Config): Plugin => {
           })),
           {
             isNoting: report !== undefined,
+            ...(report !== undefined && { explaining: { cwd } }),
             read: () => {
               const names = mentionsOf(sources.filter((source) => !writers.has(source)));
 
@@ -351,7 +358,11 @@ export const frisket = (config?: Config): Plugin => {
         if (report !== undefined) {
           await writeReportOrFail(
             path.resolve(cwd, report),
-            engine.report([before?.selectors ?? new Map(), selectors], [...(before?.dropped ?? []), ...unreferenced]),
+            engine.report(
+              [before?.selectors ?? new Map(), selectors],
+              [...(before?.dropped ?? []), ...unreferenced],
+              [before?.kept ?? new Map(), keptHere],
+            ),
           );
         }
         for (const [index, [entry, each]] of [...kept].entries()) {
@@ -482,6 +493,7 @@ export const frisket = (config?: Config): Plugin => {
           outputs,
           selectors,
           unreferenced,
+          kept,
           report: written,
         } = await engine.emit(
           [
@@ -501,6 +513,7 @@ export const frisket = (config?: Config): Plugin => {
           ],
           {
             isNoting: report !== undefined,
+            ...(report !== undefined && { explaining: { cwd } }),
             read: () => mentionsOf(sources.filter((source) => !writtenHere.has(source))),
           },
         );
@@ -516,6 +529,7 @@ export const frisket = (config?: Config): Plugin => {
           entries: new Set(matched.map(({ match }) => match)),
           sheets: outputs.map(({ css }) => css),
           selectors,
+          kept,
           dropped: unreferenced,
         });
 

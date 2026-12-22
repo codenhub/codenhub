@@ -1,4 +1,7 @@
 import type { Dropped } from "../unreferenced.ts";
+import type { KeptSelector } from "./kept.ts";
+
+export type { KeptName, KeptSelector } from "./kept.ts";
 
 /** A selector a build removed: the source it came from, the selector as written, and the names it lacks. */
 export interface DroppedSelector {
@@ -20,9 +23,15 @@ export interface Report {
   readonly selectors: readonly DroppedSelector[];
   /** The custom properties, keyframes, and fonts `dropUnreferenced` removed. */
   readonly unreferenced: readonly Dropped[];
+  /** Each selector the build kept, by source, and what kept it. */
+  readonly kept: readonly KeptSelector[];
 }
 
-export function reportOf(selectors: readonly DroppedSelector[], unreferenced: readonly Dropped[]): Report {
+export function reportOf(
+  selectors: readonly DroppedSelector[],
+  unreferenced: readonly Dropped[],
+  kept: readonly KeptSelector[] = [],
+): Report {
   const counts = [
     count(selectors.length, "selector"),
     count(unreferenced.filter(({ kind }) => kind === "property").length, "custom property", "custom properties"),
@@ -31,7 +40,7 @@ export function reportOf(selectors: readonly DroppedSelector[], unreferenced: re
   ].filter((part, index) => index === 0 || !part.startsWith("0 "));
   const listed = counts.length === 1 ? counts[0]! : `${counts.slice(0, -1).join(", ")} and ${counts.at(-1)!}`;
 
-  return { frisket: "report", summary: `Dropped ${listed}.`, selectors, unreferenced };
+  return { frisket: "report", summary: `Dropped ${listed}.`, selectors, unreferenced, kept };
 }
 
 function count(n: number, one: string, many = `${one}s`): string {

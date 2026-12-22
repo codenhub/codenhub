@@ -39,7 +39,7 @@ An option `build()` does not take stops it, naming the one you likely meant, suc
 It returns an object with four fields:
 
 - **`css`**: the stylesheet the command would write. It starts with the same head comment, `/*! frisket */`, so no route reads it back for classes wherever you write it.
-- **`report`**: what the build removed and why, in the shape of the [report](configuration.md#report) file, whether or not the configuration names `report`.
+- **`report`**: what the build removed and kept, and why, in the shape of the [report](configuration.md#report) file, whether or not the configuration names `report`.
 - **`notices`**: the lines the command would print on stderr without failing, such as those for an unclosed block or a missing `lightningcss`, so your script decides where they go. Empty when there is nothing to say.
 - **`map`**: with [`sourceMap: true`](configuration.md#sourcemap), the source map of `css`, as the command writes it beside the output: a Source Map v3 object, its `sources` named from the output's folder, or from `cwd` without an output. `css` then ends with the comment naming `<output>.map`, when there is an output, so a script that writes the map there with `JSON.stringify(map)` gives the browser both. `undefined` otherwise.
 

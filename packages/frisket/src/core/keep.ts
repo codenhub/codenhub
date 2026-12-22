@@ -199,7 +199,7 @@ export function shownByKeep(
   keep: readonly (string | RegExp)[],
   label: string,
   canHoldPatterns = true,
-): Shown & { inside: Inside } {
+): Shown & { inside: Inside; entries: readonly (string | RegExp)[] } {
   const classes = new Set<string>();
   const names = new Set<string>();
   const inside = new Set<string>();
@@ -250,7 +250,7 @@ export function shownByKeep(
     }
   }
 
-  return { classes, names, patterns, inside };
+  return { classes, names, patterns, inside, entries: keep };
 }
 
 /* A name as `Shown` marks it, `.` before a class, or nothing for a string that

@@ -369,12 +369,18 @@ export class CssFile implements Source {
     return this.#composed;
   }
 
-  /** Each selector a `frisket keep` comment keeps, as written and as it matches, with the comment and its line. */
-  keptByComment(): { selector: string; resolved: string; comment: string; line: number }[] {
+  /** Each selector a `frisket keep` comment keeps, as written and as it matches, nothing for one too long to write out, with the comment and its line. */
+  keptByComment(): { selector: string; resolved: string | undefined; comment: string; line: number }[] {
     const kept: ReturnType<CssFile["keptByComment"]> = [];
     eachKeepComment(this.#read(), {
+      // Nothing for a nested selector too long to write out with its parents written in.
       kept: (selector, resolved, comment, at) =>
-        kept.push({ selector, resolved: resolved.text, comment, line: lineAt(this.#text, at) }),
+        kept.push({
+          selector,
+          resolved: resolved.isWritable ? resolved.text : undefined,
+          comment,
+          line: lineAt(this.#text, at),
+        }),
       unmatched() {},
     });
 

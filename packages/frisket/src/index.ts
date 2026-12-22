@@ -8,7 +8,7 @@
 export { build } from "./build.ts";
 export type { BuildFile, BuildOptions, BuildResult } from "./build.ts";
 export type { LanguageName, Reader, ReaderResult } from "./readers.ts";
-export type { DroppedSelector, Report } from "./report.ts";
+export type { DroppedSelector, KeptName, KeptSelector, Report } from "./report.ts";
 export type { SourceMap } from "./core/sourcemap.ts";
 export { css, defineConfig } from "./source.ts";
 export type { Candidate, DynamicRule, Preset, PresetStylesheet, Rule, StaticRule, Value } from "./core/preset.ts";

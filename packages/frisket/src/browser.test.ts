@@ -30,6 +30,14 @@ describe("frisket/browser", () => {
           { source: "widgets.css", selector: "table td", missing: ["table", "td"] },
         ],
         unreferenced: [],
+        kept: [
+          {
+            source: "widgets.css",
+            selector: ".btn",
+            keptBy: null,
+            names: [{ name: ".btn", reason: "from views/page.html" }],
+          },
+        ],
       },
       notices: [],
       sizes: [{ source: "widgets.css", before: 50, after: 15 }],

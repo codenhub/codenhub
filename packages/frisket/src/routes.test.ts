@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { build as browserBuild, css as browserCss } from "./browser.ts";
 import { run } from "./command.ts";
-import { type DroppedSelector, type Report, reportOf } from "./core/report.ts";
+import { type DroppedSelector, type KeptSelector, type Report, reportOf } from "./core/report.ts";
 import { build } from "./index.ts";
 import { frisket as postcssFrisket } from "./postcss/plugin.ts";
 import { inliner } from "./postcss/test-utils.ts";
@@ -123,6 +123,13 @@ const dropped = (selector: string, missing: string[], source = "src/app.css"): D
   missing,
 });
 
+const kept = (selector: string, names: [string, string][], source = "src/app.css"): KeptSelector => ({
+  source,
+  selector,
+  keptBy: null,
+  names: names.map(([name, reason]) => ({ name, reason })),
+});
+
 interface Fixture {
   readonly name: string;
   // The configuration's keys besides `presets`, `stylesheets`, `content`, and `report`, as JavaScript.
@@ -133,8 +140,10 @@ interface Fixture {
   readonly stylesheets?: readonly string[];
   // `src/app.css`, listed in `stylesheets`, which come after the presets.
   readonly stylesheet: string;
-  // The report the command writes, which pins what the fixture exercises.
+  // The report the command writes, which pins what the fixture exercises, but for what it kept.
   readonly report: Report;
+  // Selectors the command's report lists as kept, each with what kept it, among the others.
+  readonly kept?: readonly KeptSelector[];
   // Files the project holds besides `PROJECT`'s, each but a stylesheet read as `content` names it.
   readonly files?: Readonly<Record<string, string>>;
   // The notices every route gives, each once, besides any other.
@@ -220,6 +229,28 @@ ul li { margin: 0; }
       ],
       [],
     ),
+    kept: [
+      kept(".layout", [[".layout", "from index.html"]]),
+      kept("& > .lead", [
+        [".layout", "from index.html"],
+        [".lead", "from index.html"],
+      ]),
+      kept(":is(.drawer, .missing) > .ic-star", [
+        [".drawer", "from src/App.jsx"],
+        [".ic-star", "from src/App.jsx"],
+      ]),
+      kept("table td", [
+        ["table", "from index.html"],
+        ["td", "from index.html"],
+      ]),
+      kept(".pinned", [[".pinned", 'from keep ".pinned"']]),
+      kept(".prose .note", [
+        [".prose", "from index.html"],
+        [".note", 'from keep ".prose *"'],
+      ]),
+      kept(".k-card", [[".k-card", "from src/App.jsx"]], "fixture-kit"),
+      kept("dialog", [["dialog", 'from keep "dialog"']], "fixture-kit"),
+    ],
   },
   {
     name: "dropUnreferenced",
@@ -721,7 +752,13 @@ describe.each(FIXTURES.map((fixture, index) => ({ ...fixture, index })))("$name"
   }, 60_000);
 
   it("the command writes the report the fixture expects", () => {
-    expect(outputOf("command").report).toEqual(fixture.report);
+    const { kept: listed, ...report } = outputOf("command").report;
+
+    expect({ ...report, kept: [] }).toEqual(fixture.report);
+    expect(listed.length).toBeGreaterThan(0);
+    for (const each of fixture.kept ?? []) {
+      expect(listed).toContainEqual(each);
+    }
   });
 
   // A check the fixture records as diverging is expected to fail, so fixing the defect fails it until the record goes.

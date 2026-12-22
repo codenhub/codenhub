@@ -361,6 +361,9 @@ describe("frisket/vite: an import a source replaces", () => {
       summary: "Dropped 1 selector.",
       selectors: [{ source: "fixture-kit", selector: "table td", missing: ["table", "td"] }],
       unreferenced: [],
+      kept: [
+        { source: "fixture-kit", selector: ".btn", keptBy: null, names: [{ name: ".btn", reason: "from index.html" }] },
+      ],
     });
   });
 
