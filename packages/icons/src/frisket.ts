@@ -59,6 +59,9 @@ export function icons(options: IconsOptions = {}): Preset {
     registry.registerFamily(family);
   }
 
+  // frisket reads a leading `-` as a negative class, so a prefix such as `-ic` is its root `ic`, signed.
+  const isSigned = prefix.startsWith("-");
+
   return {
     name: PACKAGE,
     delivery: { module: "virtual:icons.css", after: PACKAGE },
@@ -67,9 +70,11 @@ export function icons(options: IconsOptions = {}): Preset {
        under their variants, stacked ones as frisket nests them. */
     rules: [
       {
-        root: prefix,
+        root: isSigned ? prefix.slice(1) : prefix,
+        negative: isSigned,
         modifier: true,
-        write: (value, { modifier }) =>
+        write: (value, { modifier, negative }) =>
+          negative === isSigned &&
           value?.kind === "named" &&
           NAME.test(value.text) &&
           (modifier === undefined || (modifier.kind === "named" && STROKE_WIDTH.test(modifier.text)))

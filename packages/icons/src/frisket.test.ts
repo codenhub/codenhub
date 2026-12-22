@@ -80,6 +80,14 @@ describe("icons()", () => {
     expect(source.isClass("ic-heart")).toBe(false);
   });
 
+  it("follows a class prefix that starts with a hyphen, which frisket reads as a sign", () => {
+    const source = presetSource(icons({ prefix: "-ic" }));
+
+    expect(source.isClass("-ic-heart")).toBe(true);
+    expect(source.isClass("ic-heart")).toBe(false);
+    expect(presetSource(icons()).isClass("-ic-heart")).toBe(false);
+  });
+
   /* `css` writes every icon class, so no rule holds one's CSS to compose, as
      with frisket 0.7, where the package gave no `compose`: `@compose ic-heart`
      fails, naming the class. */
