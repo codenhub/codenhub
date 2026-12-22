@@ -22,7 +22,7 @@ export default defineConfig({
 });
 ```
 
-`frisket(config)` takes the same object a [config file](configuration.md) exports, imported as above or written inline. `content` is optional here: the plugin reads the whole project already, and `content` adds files outside the Vite root. Each relative path in the configuration, a `content` entry, a `stylesheets` entry, or a `css(file)` path, is read from the Vite root, wherever the object was written, as [Relative paths](configuration.md#relative-paths) says. So are `stylesheets` and `presets`: with neither, the plugin trims each `.css` file of your project an import reaches, as [With no stylesheets or presets](configuration.md#with-no-stylesheets-or-presets) explains, while a Sass, Less, or Stylus stylesheet ships whole until you list it, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows.
+`frisket(config)` takes the same object a [config file](configuration.md) exports, imported as above or written inline. Each relative path in the configuration, a `content` entry, a `stylesheets` entry, or a `css(file)` path, is read from the Vite root, wherever the object was written, as [Relative paths](configuration.md#relative-paths) says. `content` is optional here: the plugin reads the whole project already, and `content` adds files outside the Vite root. So are `stylesheets` and `presets`: with neither, the plugin trims each `.css` file of your project an import reaches, as [With no stylesheets or presets](configuration.md#with-no-stylesheets-or-presets) explains, while a Sass, Less, or Stylus stylesheet ships whole until you list it, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) shows.
 
 `frisket()` with no argument reads the config file itself: the first of `frisket.config.js`, `.mjs`, `.ts`, and `.mts` in the Vite root, which is the folder you run Vite from unless your Vite config sets `root`. It loads the file as Vite resolves its configuration, so a file that uses `await` at its top level works too.
 
@@ -114,7 +114,7 @@ An alias for a longer name, such as `@codenhub/styles-extra`, does not count. Th
 
 ### A Sass `pkg:` URL
 
-Sass's own package importer, which you add to `css.preprocessorOptions.scss.importers` as `new NodePackageImporter()`, loads a `pkg:` URL without asking Vite. So the plugin rewrites the URL before Sass compiles, to the file that importer would load: `@use "pkg:bootstrap/dist/css/bootstrap"` reaches the listed `bootstrap.css`, and `@use "pkg:@codenhub/styles"` the trimmed copy, as `@use "@codenhub/styles"` does.
+The plugin rewrites a Sass `pkg:` URL before Sass compiles, to the file Sass's package importer would load, since that importer, which you add to `css.preprocessorOptions.scss.importers` as `new NodePackageImporter()`, loads the URL without asking Vite: `@use "pkg:bootstrap/dist/css/bootstrap"` reaches the listed `bootstrap.css`, and `@use "pkg:@codenhub/styles"` the trimmed copy, as `@use "@codenhub/styles"` does.
 
 A package's name alone is read as Sass reads it, not as Vite does: the first of the `sass`, `style`, and `default` conditions its `exports` lists, else its `sass` field before its `style` field. A package whose Sass entry comes first gets its Sass, and its listed CSS is not part of the build. A URL the plugin reads another way than Sass, such as `pkg:kit/dist` for a folder's `index.css`, ships the stylesheet whole, and the build [warns that no import reached it](#when-no-import-reaches-a-listed-stylesheet). In both cases, list the Sass file that holds the `@use` instead, such as `css("./src/styles.scss")`: the plugin then trims everything Sass compiled into it, the package's Sass or CSS included, as [A Sass, Less, or Stylus stylesheet](#a-sass-less-or-stylus-stylesheet) describes.
 
@@ -181,7 +181,7 @@ A stylesheet that composes from a `css(file)` stylesheet updates too when you ed
 
 ## Catching what a script adds
 
-A class a script adds while the page runs, such as the `show` Bootstrap's script puts on an open dropdown, is written in none of your files, so the trim drops its rule and the dropdown never opens. In `vite dev`, the plugin watches each page for that: when an element matches a selector the trim removed, the terminal says so, the first time you open the dropdown. That beats hearing about it from a user after the deploy.
+In `vite dev`, the plugin watches each page, and when an element matches a selector the trim removed, the terminal says so, with the `keep` entry that brings it back. A class a script adds while the page runs, such as the `show` Bootstrap's script puts on an open dropdown, is written in none of your files, so the trim drops its rule and the dropdown never opens. The guard tells you the first time you open the dropdown, which beats hearing about it from a user after the deploy.
 
 ```text
 frisket/vite: .dropdown-menu.show (bootstrap.css) matched an element at /docs; add to keep: [".show"]

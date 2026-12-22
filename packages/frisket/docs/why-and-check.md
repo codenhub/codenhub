@@ -124,13 +124,13 @@ frisket.config.mjs, config 2:
 
 ## `frisket check`
 
-The shop's dropdown opens when Bootstrap's script adds `show` to its menu. No template names `show`, so without `keep` the trim drops `.dropdown-menu.show`, and the menu never appears. `frisket check` catches that before you deploy. Install its two optional peers once:
+`frisket check --pages "dist/**/*.html"` tests every selector the trim removed against the HTML your site built, and exits with `1` when one would match an element, so CI can stop the deploy. Install its two optional peers once:
 
 ```sh
 npm install -D htmlparser2 css-select
 ```
 
-Then, after your site has written its HTML, give `check` the same stylesheets, config, and `--content` entries as `build`, and the built pages separately. Here `dist/index.html` is the page as a visitor's browser holds it once the menu opens, with `class="dropdown-menu show"`. Without `keep` in the config:
+Then, after your site has written its HTML, give `check` the same stylesheets, config, and `--content` entries as `build`, and the built pages separately. The shop's dropdown opens when Bootstrap's script adds `show` to its menu. No template names `show`, so without `keep` the trim drops `.dropdown-menu.show`, and the menu never appears. Here `dist/index.html` is the page as a visitor's browser holds it once the menu opens, with `class="dropdown-menu show"`. Without `keep` in the config:
 
 ```sh
 npx frisket check node_modules/bootstrap/dist/css/bootstrap.css --pages "dist/**/*.html"
@@ -142,7 +142,7 @@ Checked 1 page: 1 removed selector matches an element.
 To keep every selector above, add to keep: [".show"]
 ```
 
-It exits with `1`, so CI can stop the deploy. With `keep: [".show"]` in the config, the same check passes and exits with `0`:
+It exits with `1`. With `keep: [".show"]` in the config, the same check passes and exits with `0`:
 
 ```text
 Checked 1 page: 0 removed selectors match an element.
@@ -204,13 +204,13 @@ Give `why` or `check` `--json` and it writes its answer as one JSON document on 
   "config": null,
   "name": {
     "name": ".btn",
-    "foundIn": ["templates/index.html:4"],
+    "foundIn": ["templates/index.html:13"],
     "moreFiles": 0,
     "keep": null,
     "readFrom": [],
     "always": null,
     "built": [],
-    "claimedBy": [],
+    "claimedBy": ["node_modules/bootstrap/dist/css/bootstrap.css"],
     "descriptions": []
   },
   "selectors": [
@@ -219,7 +219,7 @@ Give `why` or `check` `--json` and it writes its answer as one JSON document on 
       "selector": ".btn",
       "kept": true,
       "keptBy": null,
-      "names": [{ "name": ".btn", "reason": "from templates/index.html:4" }],
+      "names": [{ "name": ".btn", "reason": "from templates/index.html:13" }],
       "missing": [],
       "reason": null
     }

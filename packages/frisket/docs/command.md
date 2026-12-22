@@ -6,13 +6,38 @@ order: 4
 
 # The command
 
-`frisket build` is for a project with no bundler to plug into: a Django, Rails, or plain static site that serves a stylesheet from a folder. It reads the whole project and the files you name, asks the stylesheets and presets in your [configuration](configuration.md) for their CSS, and writes one stylesheet. Run it before you deploy, or from a `package.json` script. This page covers `frisket build`, its options, what it writes, and each error it can stop with. Its two companions, `frisket why` and `frisket check`, have [a page of their own](why-and-check.md).
+`frisket build` reads the whole project, trims the stylesheets you name or list in your [configuration](configuration.md), adds the CSS its presets write for the classes it found, and writes one stylesheet:
 
 ```sh
 npx frisket build node_modules/bootstrap/dist/css/bootstrap.css -o static/app.css
 ```
 
+It is for a project with no bundler to plug into: a Django, Rails, or plain static site that serves a stylesheet from a folder. Run it before you deploy, or from a `package.json` script. This page covers `frisket build`, its options, what it writes, and each error it can stop with. Its two companions, `frisket why` and `frisket check`, have [a page of their own](why-and-check.md).
+
+On success it prints the output's full path and size on one line, such as `/home/me/shop/static/app.css 10163 bytes`, and exits with `0`. With a [report](configuration.md#report), a second line gives its path and what was removed, such as `/home/me/shop/frisket-report.json: Dropped 2879 selectors, 143 custom properties and 5 @keyframes rules.`
+
+Then each plain stylesheet gets a line saying how much of it the trim kept, named from the folder the command runs in, such as `node_modules/bootstrap/dist/css/bootstrap.css: kept 12326 of 280620 bytes, 95% trimmed`.
+
+- Both sizes are in bytes of the stylesheet as its file lays it out, each [`@compose`](composing.md) expanded, before its relative paths are rewritten and before it is minified. So the Vite plugin and [`frisket/browser`](api.md#frisketbrowser) give the same sizes for the same stylesheet.
+- The first is what the trim kept, after [`dropUnreferenced`](configuration.md#dropunreferenced), and the second is the whole stylesheet. The share is what the trim removed, not what the minifier saved, and it never reads below `0%`.
+- The output line before it gives the size of the file written.
+- A preset prints no such line, since it generates its CSS and has no original to compare with.
+
 A stylesheet named on the command line is listed too, trimmed after the configuration's `stylesheets`, as `css(file)` would be. With one named, the configuration is optional.
+
+A stylesheet both named on the command line and listed in the config is trimmed once, at its place in the config, however each spells its path.
+
+The options can live in the [configuration](configuration.md#output) instead, such as `content` and `output`, which leaves the command bare:
+
+```json
+{
+  "scripts": {
+    "build:css": "frisket build"
+  }
+}
+```
+
+Inside a script, `frisket` is on the path already. Outside one, `npx frisket` runs the copy installed in the project. What you type is read from the folder it runs in: `--config`, each stylesheet argument, `--content`, `--output`, `--report`, and `--pages`. A path in the config file, `css(file)`'s included, is read from the file's folder instead, as [Relative paths](configuration.md#relative-paths) says, so `frisket --config web/frisket.config.mjs` builds the same stylesheet from any folder. With no `--content`, the command reads the files of the folder it runs in, so run it from the project root.
 
 `--content` is optional too. The command reads every file in the folder it runs in, as the plugins do, less what `.gitignore` excludes, `node_modules`, stylesheets, binaries, and its own output and report, and the files `--content` and `content` name besides. [The routes read different files](finding-classes.md#the-command) has the rules. When the project holds pages this stylesheet never serves, pass `--no-scan`, or set [`scan: false`](configuration.md#scan) in the configuration, and the command reads only the files you name:
 
@@ -41,29 +66,6 @@ With `index.html` linking `css/site.css`, that writes `dist/css/site.css`.
 - When no page links one, the command stops and asks for the stylesheet rather than guess. When every one they link lies inside the output folder, it stops and says so.
 
 An argument is taken for a stylesheet only when it ends in `.css`, so a `--content` glob your shell expanded still fails, as [Errors](#errors) shows.
-
-The options can live in the [configuration](configuration.md#output) instead, such as `content` and `output`, which leaves the command bare:
-
-```json
-{
-  "scripts": {
-    "build:css": "frisket build"
-  }
-}
-```
-
-Inside a script, `frisket` is on the path already. Outside one, `npx frisket` runs the copy installed in the project. What you type is read from the folder it runs in: `--config`, each stylesheet argument, `--content`, `--output`, `--report`, and `--pages`. A path in the config file, `css(file)`'s included, is read from the file's folder instead, as [Relative paths](configuration.md#relative-paths) says, so `frisket --config web/frisket.config.mjs` builds the same stylesheet from any folder. With no `--content`, the command reads the files of the folder it runs in, so run it from the project root.
-
-On success it prints the output's full path and size on one line, such as `/home/me/shop/static/app.css 10163 bytes`, and exits with `0`. With a [report](configuration.md#report), a second line gives its path and what was removed, such as `/home/me/shop/frisket-report.json: Dropped 2879 selectors, 143 custom properties and 5 @keyframes rules.`
-
-Then each plain stylesheet gets a line saying how much of it the trim kept, named from the folder the command runs in, such as `node_modules/bootstrap/dist/css/bootstrap.css: kept 12326 of 280620 bytes, 95% trimmed`.
-
-- Both sizes are in bytes of the stylesheet as its file lays it out, each [`@compose`](composing.md) expanded, before its relative paths are rewritten and before it is minified. So the Vite plugin and [`frisket/browser`](api.md#frisketbrowser) give the same sizes for the same stylesheet.
-- The first is what the trim kept, after [`dropUnreferenced`](configuration.md#dropunreferenced), and the second is the whole stylesheet. The share is what the trim removed, not what the minifier saved, and it never reads below `0%`.
-- The output line before it gives the size of the file written.
-- A preset prints no such line, since it generates its CSS and has no original to compare with.
-
-A stylesheet both named on the command line and listed in the config is trimmed once, at its place in the config, however each spells its path.
 
 ## Why a rule stayed or went
 
@@ -178,7 +180,7 @@ To start both from one npm script on any system, use a runner such as [`concurre
 - A build that fails prints its error and keeps watching, leaving the last stylesheet it wrote in place. Fix the file and it builds again. Only a failure in the first build exits, with `2`.
 - It loads the config once. When the config file changes, it prints `frisket: frisket.config.mjs changed; restart the command to use it.` and keeps building with the config it loaded.
 - It never builds again for its own output, its source map, its report, or the copies the bundle writes to `assets/`, even inside a folder it watches.
-- When a folder it watches is deleted, it builds again, then watches from the nearest folder that still exists, so the folder is seen again when it comes back. A folder it cannot watch stops it, with [an error](#errors) that names the folder, and `1`.
+- When a folder it watches is deleted, it builds again, then watches from the nearest folder that still exists, so the folder is seen again when it comes back. A folder it cannot watch stops it, with [an error](#errors) that names the folder, and `2`.
 - With [a list of configs](configuration.md#several-stylesheets), each config watches its own folders, and a change builds again only the configs that read that folder, one at a time.
 - With the stylesheets your pages link, it builds again those the first build found, each into its own file. A link you add while it watches is followed when you start it again.
 - `Ctrl+C` ends it, with `0`.
@@ -202,7 +204,7 @@ The command does not write the link into your pages itself. It cannot know the t
 
 ## When it refuses to overwrite
 
-Every build tool is eventually handed the wrong output path. The output is replaced whole, so the command replaces only a file that holds nothing to lose:
+The command replaces only a file that holds nothing to lose, since the output is replaced whole and every build tool is eventually handed the wrong output path:
 
 - a file it wrote, starting with `/*! frisket */`;
 - an empty file, or one of whitespace alone.

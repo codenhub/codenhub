@@ -2,7 +2,7 @@
   "name": "frisket",
   "version": "0.8.0",
   "private": false,
-  "description": "A CSS trimmer that does not break your pages: drops the rules no file uses from any stylesheet, judging escaped, nested, and never-matching selectors, as a command or a Vite or PostCSS plugin.",
+  "description": "A CSS trimmer that does not break your pages: drops the rules no file uses, as a command or a Vite or PostCSS plugin.",
   "keywords": [
     "css",
     "postcss-plugin",

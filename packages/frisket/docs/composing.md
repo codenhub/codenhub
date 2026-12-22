@@ -6,7 +6,7 @@ order: 9
 
 # Composing classes
 
-A design system's classes are meant to be combined: a save button is `btn primary soft sm` wherever it appears. Writing those four words in every template works until the save button changes, and then every template changes with it, including the one nobody remembers. `@compose` names the combination once, in your own stylesheet:
+`@compose` builds a class of your own from the classes your presets and stylesheets write, in your own stylesheet, on the command and both plugins:
 
 ```css
 /* src/app.css */
@@ -22,6 +22,8 @@ A design system's classes are meant to be combined: a save button is `btn primar
 ```
 
 `frisket` replaces the rule with the rules of `btn`, `primary`, `soft`, and `sm`, in that order, with `.btn-save` wherever they had their own class. The page gets the same styles as `class="btn primary soft sm"`, and every rule stays in the `@layer` its source put it in, so `.btn-save` weighs what the four classes weigh together.
+
+A design system's classes are meant to be combined: a save button is `btn primary soft sm` wherever it appears. Writing those four words in every template works until the save button changes, and then every template changes with it, including the one nobody remembers. `@compose` names the combination once.
 
 The classes come from the presets and the stylesheets you list. A preset that offers them gives `frisket` their rules, as [Writing a preset](writing-a-preset.md#composename-optional) describes. A stylesheet in `stylesheets` offers its classes, as [A plain stylesheet](#a-plain-stylesheet) describes, and your stylesheet offers its own, as [Your stylesheet's own classes](#your-stylesheets-own-classes) describes. Every class a preset's rules write composes, unless the preset writes its CSS from a stylesheet of its own, as `@codenhub/icons` does; check a package's own documentation for what its preset gives.
 
