@@ -2,7 +2,7 @@
 title: Astro
 description: CSS puro e Tailwind v4 funcionam sem configuração; o frisket precisa de um import num layout, e o SVG inline pula Markdown.
 order: 1
-source: 97ffdabbd3cd8e099c1726b7e7d531915d393d84
+source: 363d250f2d8c85db03029185dacf1bb421b9d2b2
 ---
 
 # Astro
@@ -43,7 +43,7 @@ Apenas os ícones que o seu markup usa são emitidos. Veja [Tailwind CSS](../del
 
 ## frisket
 
-Adicione o [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) com a fonte de ícones em `astro.config.mjs`:
+Adicione o [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) com o preset de ícones em `astro.config.mjs`:
 
 ```js
 import lucide from "@codenhub/icons/data/lucide";
@@ -53,7 +53,7 @@ import frisket from "frisket/vite";
 
 export default defineConfig({
   vite: {
-    plugins: [frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
+    plugins: [frisket({ presets: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
   },
 });
 ```
@@ -71,7 +71,7 @@ A primeira linha é qualquer folha de estilos que já carregue `@import "@codenh
 
 O `frisket` lê do disco todo arquivo do projeto, incluindo `.astro`, `.md` e `.mdx`, antes que o Vite transforme qualquer um deles, então nenhuma entrada `content` é necessária para arquivos sob a raiz do projeto. Veja [frisket](../delivery/frisket.md).
 
-Confira se toda classe que você escreve resolve em uma família que você registrou. Um nome de ícone que a fonte não consegue resolver fica sem regra e renderiza como um quadrado sólido. Nada o relata, em qualquer host, não só no Astro, então o build continua verde e a falha só aparece na página. O SVG inline avisa, nomeando a classe e o arquivo.
+Confira se toda classe que você escreve resolve em uma família que você registrou. Um nome de ícone que o preset não consegue resolver fica sem regra e renderiza como um quadrado sólido. Nada o relata, em qualquer host, não só no Astro, então o build continua verde e a falha só aparece na página. O SVG inline avisa, nomeando a classe e o arquivo.
 
 ## SVG inline
 

@@ -10,7 +10,7 @@ SvelteKit builds on Vite, and `frisket/vite` reads every `.svelte` file in the p
 
 ## frisket
 
-Add [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) with the icons source in `vite.config.ts`, alongside `sveltekit()`:
+Add [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) with the icons preset in `vite.config.ts`, alongside `sveltekit()`:
 
 ```ts
 import { sveltekit } from "@sveltejs/kit/vite";
@@ -20,7 +20,7 @@ import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [sveltekit(), frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
+  plugins: [sveltekit(), frisket({ presets: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
 });
 ```
 
@@ -53,6 +53,6 @@ Then import both stylesheets from the root layout, so every page loads them:
 
 ## See also
 
-- [frisket](../delivery/frisket.md) — the source's options and where its CSS lands.
+- [frisket](../delivery/frisket.md) — the preset's options and where its CSS lands.
 - [Delivery methods](../delivery/index.md) — how the methods compare.
 - [JavaScript API](../javascript-api.md) — next on the reading path, for programmatic CSS or SVG generation.

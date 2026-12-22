@@ -3,7 +3,7 @@ title: Comparação
 description: As formas como classes de ícone chegam a uma página, os entrypoints do pacote por trás delas e como escolher.
 group: Métodos de entrega
 order: 2
-source: 5d5e7fd5df8480c89f64a671d3a09cd90fc67920
+source: 83953263c4d552d2af725439577e71d88e47f63a
 ---
 
 # Como os ícones chegam ao seu CSS
@@ -18,7 +18,7 @@ Todo método de entrega entende exatamente as mesmas classes de ícone, e todo m
 | `@codenhub/icons/tw`       | Tailwind CSS v4                                           | Regras base mais o plugin. Toda família sem ser de marcas resolvida, só usados emitidos. Famílias de marcas precisam de `@plugin` com `families` nomeando-as. |
 | `@codenhub/icons/tailwind` | Tailwind CSS v4, configurado                              | O plugin por si só, para que `@plugin` possa receber opções.                                                                                                  |
 | `@codenhub/icons/<family>` | CSS puro, sem etapa de build                              | Uma família completa, cada ícone escrito por extenso.                                                                                                         |
-| `@codenhub/icons/frisket`  | `frisket`, a partir do Vite, do PostCSS ou do seu comando | A fonte que escreve as regras base e só os ícones que os seus arquivos usam.                                                                                  |
+| `@codenhub/icons/frisket`  | `frisket`, a partir do Vite, do PostCSS ou do seu comando | O preset que escreve as regras base e só os ícones que os seus arquivos usam.                                                                                 |
 | `@codenhub/icons/vite`     | Vite, SVG inline                                          | Reescreve tags de ícone em `<svg>` inline e serve um módulo por ícone.                                                                                        |
 
 `@import "@codenhub/icons"` significa uma única coisa em todo lugar: as regras base em que as classes de ícone se apoiam. Nada a reescreve, e nada a remove. A única peça móvel é qual mecanismo gera as regras de máscara por ícone ao lado dela.

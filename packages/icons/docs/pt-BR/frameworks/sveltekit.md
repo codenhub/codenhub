@@ -2,7 +2,7 @@
 title: SvelteKit
 description: O SvelteKit compila sobre o Vite e o frisket lê arquivos .svelte, então a configuração é um plugin e um import no layout.
 order: 3
-source: 8f2c4c01cfc4a8042ecc207ae69e25f7e791c401
+source: 61a01c1a524453740e1711d70011a0b7588bccd8
 ---
 
 # SvelteKit
@@ -11,7 +11,7 @@ O SvelteKit compila sobre o Vite, e o `frisket/vite` lê todo arquivo `.svelte` 
 
 ## frisket
 
-Adicione o [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) com a fonte de ícones em `vite.config.ts`, ao lado de `sveltekit()`:
+Adicione o [`frisket/vite`](https://docs.codenhub.dev/frisket/vite/) com o preset de ícones em `vite.config.ts`, ao lado de `sveltekit()`:
 
 ```ts
 import { sveltekit } from "@sveltejs/kit/vite";
@@ -21,7 +21,7 @@ import frisket from "frisket/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [sveltekit(), frisket({ sources: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
+  plugins: [sveltekit(), frisket({ presets: [icons({ families: [lucide], defaultPrefix: "lucide" })] })],
 });
 ```
 
@@ -54,6 +54,6 @@ O `frisket` lê do disco todo arquivo do projeto antes que o Vite transforme qua
 
 ## Veja também
 
-- [frisket](../delivery/frisket.md) — as opções da fonte e onde o CSS dela chega.
+- [frisket](../delivery/frisket.md) — as opções do preset e onde o CSS dele chega.
 - [Métodos de entrega](../delivery/index.md) — como os métodos se comparam.
 - [API JavaScript](../javascript-api.md) — próximo passo na ordem de leitura, para geração programática de CSS ou SVG.

@@ -1,0 +1,191 @@
+/*!
+Icon artwork in this build:
+- Line MD (line-md) 3.0.5 — MIT License (MIT) — Vjacheslav Trushkin https://github.com/cyberalien/line-md
+- Lucide (lucide) 1.91.0 — ISC License (ISC) — Lucide Contributors https://lucide.dev
+*/
+@layer theme,base,components,utilities;
+@layer utilities.families,utilities.icons;
+
+@keyframes ux-anim-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ux-anim-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes ux-anim-beat {
+  0%, 40%, 100% {
+    transform: scale(1);
+  }
+  10%, 25% {
+    transform: scale(1.1);
+  }
+  17.5%, 32.5% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ux-anim-bounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-15%);
+  }
+}
+
+@keyframes ux-anim-wiggle {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-6deg);
+  }
+  75% {
+    transform: rotate(6deg);
+  }
+}
+
+@layer utilities.icons {
+i[class^="ux-"],
+i[class*=" ux-"],
+.ux {
+  display: inline-block;
+  width: var(--ux-size, 1em);
+  height: var(--ux-size, 1em);
+  vertical-align: -0.125em;
+  background: var(--ux-color, var(--ux-brand-paint, var(--ux-brand-color, currentColor)));
+  mask-image: var(--ux-mask);
+  -webkit-mask-image: var(--ux-mask);
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  -webkit-mask-size: 100% 100%;
+}
+
+svg[class^="ux-"],
+svg[class*=" ux-"] {
+  display: inline-block;
+  width: var(--ux-size, 1em);
+  height: var(--ux-size, 1em);
+  vertical-align: -0.125em;
+  color: var(--ux-color, currentColor);
+}
+
+.ux-xs {
+  --ux-size: 0.75rem;
+}
+
+.ux-xl {
+  --ux-size: 1.5rem;
+}
+
+.ux-anim-spin {
+  animation: ux-anim-spin var(--ux-anim-duration, 1s) linear var(--ux-anim-iterations, infinite);
+}
+
+.ux-on-hover[class*="ux-anim-"] {
+  animation-iteration-count: var(--ux-anim-iterations, 1);
+}
+
+.ux-on-hover:not(:hover):not(:focus-visible):not(:hover > *):not(:focus-visible > *):not(.ux-trigger:hover *):not(.ux-trigger:focus-visible *) {
+  animation: none;
+}
+
+i.ux-on-hover:not(:hover):not(:focus-visible):not(:hover > *):not(:focus-visible > *):not(.ux-trigger:hover *):not(.ux-trigger:focus-visible *),
+.ux.ux-on-hover:not(:hover):not(:focus-visible):not(:hover > *):not(:focus-visible > *):not(.ux-trigger:hover *):not(.ux-trigger:focus-visible *) {
+  mask-image: var(--ux-static-mask, var(--ux-mask));
+  -webkit-mask-image: var(--ux-static-mask, var(--ux-mask));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  i[class^="ux-"],
+  i[class*=" ux-"],
+  .ux {
+    mask-image: var(--ux-static-mask, var(--ux-mask)) !important;
+    -webkit-mask-image: var(--ux-static-mask, var(--ux-mask)) !important;
+  }
+  .ux-anim-spin {
+    animation: none !important;
+  }
+}
+
+.ux-heart {
+  --ux-uri: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%221em%22 height=%221em%22 fill=%22currentColor%22%3E%3Cg fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5%22 /%3E%3C/g%3E%3C/svg%3E");
+  --ux-mask: var(--ux-uri);
+}
+
+.ux-search {
+  --ux-uri: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%221em%22 height=%221em%22 fill=%22currentColor%22%3E%3Cg fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m21 21-4.34-4.34%22 /%3E%3Ccircle cx=%2211%22 cy=%2211%22 r=%228%22 /%3E%3C/g%3E%3C/svg%3E");
+  --ux-mask: var(--ux-uri);
+}
+
+.ux-lucide-house {
+  --ux-uri: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%221em%22 height=%221em%22 fill=%22currentColor%22%3E%3Cg fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8%22 /%3E%3Cpath d=%22M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z%22 /%3E%3C/g%3E%3C/svg%3E");
+  --ux-mask: var(--ux-uri);
+}
+
+.ux-heart\/1\.5 {
+  --ux-uri: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%221em%22 height=%221em%22 fill=%22currentColor%22%3E%3Cg fill=%22none%22 stroke=%22currentColor%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5%22 /%3E%3C/g%3E%3C/svg%3E");
+  --ux-mask: var(--ux-uri);
+}
+
+.ux-search\/3 {
+  --ux-uri: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%221em%22 height=%221em%22 fill=%22currentColor%22%3E%3Cg fill=%22none%22 stroke=%22currentColor%22 stroke-width=%223%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m21 21-4.34-4.34%22 /%3E%3Ccircle cx=%2211%22 cy=%2211%22 r=%228%22 /%3E%3C/g%3E%3C/svg%3E");
+  --ux-mask: var(--ux-uri);
+}
+
+.ux-line-md-account-alert-loop {
+  --ux-uri: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%221em%22 height=%221em%22 fill=%22currentColor%22%3E%3Cg fill=%22none%22 stroke=%22currentColor%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cg stroke-width=%222%22 stroke-dasharray=%2222%22%3E%3Cpath d=%22M5 21v-1c0 -2.21 1.79 -4 4 -4h4c2.21 0 4 1.79 4 4v1%22%3E%3Canimate attributeName=%22stroke-dashoffset%22 dur=%220.3s%22 fill=%22freeze%22 values=%2222;0%22 /%3E%3C/path%3E%3Cpath d=%22M11 13c-1.66 0 -3 -1.34 -3 -3c0 -1.66 1.34 -3 3 -3c1.66 0 3 1.34 3 3c0 1.66 -1.34 3 -3 3Z%22 stroke-dashoffset=%2222%22%3E%3Canimate attributeName=%22stroke-dashoffset%22 begin=%220.3s%22 dur=%220.3s%22 fill=%22freeze%22 to=%220%22 /%3E%3C/path%3E%3C/g%3E%3Cpath d=%22M20 3v4%22 stroke-width=%222%22 stroke-dasharray=%226%22 stroke-dashoffset=%226%22%3E%3Canimate attributeName=%22stroke-dashoffset%22 begin=%220.7s%22 dur=%220.2s%22 fill=%22freeze%22 to=%220%22 /%3E%3Canimate attributeName=%22stroke-width%22 begin=%220.9s%22 dur=%223s%22 repeatCount=%22indefinite%22 keyTimes=%220;0.1;0.2;0.3;1%22 values=%222;3;3;2;2%22 /%3E%3C/path%3E%3Cpath d=%22M20 11v0.01%22 stroke-width=%222%22 stroke-dasharray=%224%22 stroke-dashoffset=%224%22%3E%3Canimate attributeName=%22stroke-dashoffset%22 begin=%220.9s%22 dur=%220.2s%22 fill=%22freeze%22 to=%220%22 /%3E%3Canimate attributeName=%22stroke-width%22 begin=%221.2s%22 dur=%223s%22 repeatCount=%22indefinite%22 keyTimes=%220;0.1;0.2;0.3;1%22 values=%222;3;3;2;2%22 /%3E%3C/path%3E%3C/g%3E%3C/svg%3E");
+  --ux-mask: var(--ux-uri);
+  --ux-static-mask: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%221em%22 height=%221em%22 fill=%22currentColor%22%3E%3Cg fill=%22none%22 stroke=%22currentColor%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 21v-1c0 -2.21 1.79 -4 4 -4h4c2.21 0 4 1.79 4 4v1M11 13c-1.66 0 -3 -1.34 -3 -3c0 -1.66 1.34 -3 3 -3c1.66 0 3 1.34 3 3c0 1.66 -1.34 3 -3 3Z%22 stroke-width=%222%22 /%3E%3Cpath d=%22M20 3v4%22 stroke-width=%223%22 /%3E%3Cpath d=%22M20 11v0.01%22 stroke-width=%222%22 /%3E%3C/g%3E%3C/svg%3E");
+}
+
+.ux-line-md-account-add\/1\.5 {
+  --ux-uri: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%221em%22 height=%221em%22 fill=%22currentColor%22%3E%3Cg fill=%22none%22 stroke=%22currentColor%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke-width=%221.5%22%3E%3Cg stroke-dasharray=%2222%22%3E%3Cpath d=%22M3 21v-1c0 -2.21 1.79 -4 4 -4h4c2.21 0 4 1.79 4 4v1%22%3E%3Canimate attributeName=%22stroke-dashoffset%22 dur=%220.3s%22 fill=%22freeze%22 values=%2222;0%22 /%3E%3C/path%3E%3Cpath d=%22M9 13c-1.66 0 -3 -1.34 -3 -3c0 -1.66 1.34 -3 3 -3c1.66 0 3 1.34 3 3c0 1.66 -1.34 3 -3 3Z%22 stroke-dashoffset=%2222%22%3E%3Canimate attributeName=%22stroke-dashoffset%22 begin=%220.3s%22 dur=%220.3s%22 fill=%22freeze%22 to=%220%22 /%3E%3C/path%3E%3C/g%3E%3Cg stroke-dasharray=%228%22%3E%3Cpath d=%22M15 6h6%22 stroke-dashoffset=%228%22%3E%3Canimate attributeName=%22stroke-dashoffset%22 begin=%220.7s%22 dur=%220.2s%22 fill=%22freeze%22 to=%220%22 /%3E%3C/path%3E%3Cpath d=%22M18 3v6%22 stroke-dashoffset=%228%22%3E%3Canimate attributeName=%22stroke-dashoffset%22 begin=%220.9s%22 dur=%220.2s%22 fill=%22freeze%22 to=%220%22 /%3E%3C/path%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  --ux-mask: var(--ux-uri);
+  --ux-static-mask: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%221em%22 height=%221em%22 fill=%22currentColor%22%3E%3Cg fill=%22none%22 stroke=%22currentColor%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke-width=%221.5%22%3E%3Cpath d=%22M3 21v-1c0 -2.21 1.79 -4 4 -4h4c2.21 0 4 1.79 4 4v1M9 13c-1.66 0 -3 -1.34 -3 -3c0 -1.66 1.34 -3 3 -3c1.66 0 3 1.34 3 3c0 1.66 -1.34 3 -3 3ZM15 6h6%22 /%3E%3Cpath d=%22M18 3v6%22 stroke-dasharray=%228%22 /%3E%3C/g%3E%3C/svg%3E");
+}
+
+@media (hover:hover) {
+  .hover\:ux-heart:hover {
+    --ux-uri: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%221em%22 height=%221em%22 fill=%22currentColor%22%3E%3Cg fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5%22 /%3E%3C/g%3E%3C/svg%3E");
+    --ux-mask: var(--ux-uri);
+  }
+}
+
+@media (min-width:48rem) {
+  .md\:ux-arrow-left {
+    --ux-uri: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 width=%221em%22 height=%221em%22 fill=%22currentColor%22%3E%3Cg fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m12 19-7-7 7-7%22 /%3E%3Cpath d=%22M19 12H5%22 /%3E%3C/g%3E%3C/svg%3E");
+    --ux-mask: var(--ux-uri);
+  }
+}
+
+@media (min-width:48rem) {
+  .md\:ux-lg {
+    --ux-size: 1.25rem;
+  }
+}
+
+.dark\:ux-sm:where(:root.dark,:root.dark *,.theme-dark,.theme-dark *,[data-theme=dark],[data-theme=dark] *) {
+  --ux-size: 0.875rem;
+}
+@media (prefers-color-scheme:dark) {
+  .dark\:ux-sm:not(:where(.theme-light,.theme-light *,[data-theme=light],[data-theme=light] *)) {
+    --ux-size: 0.875rem;
+  }
+}
+}

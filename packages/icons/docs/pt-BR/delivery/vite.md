@@ -2,12 +2,12 @@
 title: SVG inline
 description: O plugin do Vite, que reescreve tags de ícone em SVG inline em tempo de build e serve um módulo por ícone.
 order: 4
-source: eee4b61a45c7edc6f8f164cae92766b0a52f0750
+source: 6ee4661bf289b3d4838351bbc3714a2e893f62c7
 ---
 
 # SVG inline
 
-Quando você prefere entregar ícones como elementos `<svg>` em vez de máscaras CSS, o plugin do Vite reescreve cada tag `<i class="ic-...">` em um `<svg>` inline em tempo de build, e serve qualquer ícone avulso como um módulo próprio. Ele não escreve regras de máscara: para isso, use a [fonte frisket](frisket.md).
+Quando você prefere entregar ícones como elementos `<svg>` em vez de máscaras CSS, o plugin do Vite reescreve cada tag `<i class="ic-...">` em um `<svg>` inline em tempo de build, e serve qualquer ícone avulso como um módulo próprio. Ele não escreve regras de máscara: para isso, use o [preset frisket](frisket.md).
 
 ```ts
 // vite.config.ts
@@ -37,7 +37,7 @@ export default defineConfig({
 
 Mantenha `@import "@codenhub/icons";` numa folha de estilos: as regras base dimensionam e colorem o `<svg>` inline como fazem com um `<i>`.
 
-O plugin serve `virtual:icons.css` como um módulo vazio, então um layout que o importa para a [fonte frisket](frisket.md#onde-o-css-chega) continua compilando. Use o plugin no lugar da fonte frisket, não ao lado dela: os dois respondem por `virtual:icons.css`, e o módulo vazio do plugin vence.
+O plugin serve `virtual:icons.css` como um módulo vazio, então um layout que o importa para o [preset frisket](frisket.md#onde-o-css-chega) continua compilando. Use o plugin no lugar do preset frisket, não ao lado dele: os dois respondem por `virtual:icons.css`, e o módulo vazio do plugin vence.
 
 ## O que ele reescreve
 

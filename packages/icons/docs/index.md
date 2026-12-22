@@ -36,17 +36,17 @@ Icons reach a project through CSS. The shortest path with no build step is the b
 
 An icon is an `<i>` carrying an icon class (or `.ic` on any element, in the CSS-based methods). Size and color follow custom properties: set `--ic-size` and `--ic-color` on the icon or any ancestor, or use the `ic-xs`–`ic-xl` size classes. Icons follow the text color, except brand icons, which arrive in their brand color; see [Color](concepts.md#color).
 
-Four delivery methods understand the same classes — plain CSS, Tailwind CSS v4, the `frisket` source, which runs from Vite, PostCSS, or a command, and a Vite plugin that inlines SVG. Tailwind and `frisket` read your markup and emit only the rules you used; the plain-CSS family stylesheets are complete and large by construction. See [Delivery methods](delivery/index.md) to choose one, and [Frameworks](frameworks/index.md) for framework-specific setup.
+Four delivery methods understand the same classes — plain CSS, Tailwind CSS v4, the `frisket` preset, which runs from Vite, PostCSS, or a command, and a Vite plugin that inlines SVG. Tailwind and `frisket` read your markup and emit only the rules you used; the plain-CSS family stylesheets are complete and large by construction. See [Delivery methods](delivery/index.md) to choose one, and [Frameworks](frameworks/index.md) for framework-specific setup.
 
 ## Requirements
 
 | Requirement  | Details                                                                          |
 | ------------ | -------------------------------------------------------------------------------- |
-| Node.js      | 26 or newer, for the build-time plugins, the `frisket` source, and helpers.      |
+| Node.js      | 26 or newer, for the build-time plugins, the `frisket` preset, and helpers.      |
 | CSS imports  | Consumer tooling must resolve package CSS imports.                               |
 | Browsers     | Must support CSS `mask-image`, which every method uses except inline SVG.        |
 | Tailwind CSS | Version 4 or newer, and only for the `/tw` and `/tailwind` entry points.         |
-| Optional     | `frisket` ^0.7.0 for the `/frisket` source, `vite` >= 5.0.0 for the Vite plugin. |
+| Optional     | `frisket` ^0.8.0 for the `/frisket` preset, `vite` >= 5.0.0 for the Vite plugin. |
 
 ## Reading path
 

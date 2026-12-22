@@ -186,6 +186,42 @@ describe("variants", () => {
   });
 });
 
+describe("stacked variants", () => {
+  const set = (classes: string[]) => generateIconSetCss(classes, createRegistry(), { injectBase: false }).css;
+
+  it("nests a class under each of its variants, the leftmost outermost", () => {
+    expect(set(["md:hover:ic-xl"])).toContain(
+      "@media (min-width:48rem) {\n  @media (hover:hover) {\n    .md\\:hover\\:ic-xl:hover {\n      --ic-size: 1.5rem;\n    }\n  }\n}",
+    );
+    expect(set(["hover:md:ic-xl"])).toContain(
+      "@media (hover:hover) {\n  @media (min-width:48rem) {\n    .hover\\:md\\:ic-xl:hover {\n      --ic-size: 1.5rem;\n    }\n  }\n}",
+    );
+  });
+
+  it("writes an icon's artwork and a motion class's reduced-motion rule under a stack", () => {
+    expect(set(["md:focus:ic-heart/1.5"])).toContain(
+      "@media (min-width:48rem) {\n  .md\\:focus\\:ic-heart\\/1\\.5:focus {\n    --ic-uri: url(",
+    );
+    expect(set(["md:hover:ic-anim-spin"])).toContain(
+      "@media (prefers-reduced-motion: reduce) {\n  @media (min-width:48rem) {\n    @media (hover:hover) {\n      .md\\:hover\\:ic-anim-spin:hover {\n        animation: none !important;",
+    );
+  });
+
+  it("writes a stack after every class under its last variant alone, and before the next", () => {
+    const css = set(["lg:ic-sm", "md:hover:ic-xs", "md:ic-lg", "focus:hover:ic-xl", "hover:ic-md"]);
+    const order = [...css.matchAll(/^ *\.((?:[\w-]|\\.)+)/gm)].map(([, selector]) => selector);
+
+    expect(order).toEqual(["hover\\:ic-md", "focus\\:hover\\:ic-xl", "md\\:ic-lg", "md\\:hover\\:ic-xs", "lg\\:ic-sm"]);
+  });
+
+  it("writes nothing for a repeated variant, one it lacks, or more than eight", () => {
+    const nine = "group-hover:focus-within:hover:focus:focus-visible:active:disabled:sm:md";
+
+    expect(set(["md:md:ic-lg", "md:print:ic-lg", "print:md:ic-lg", `${nine}:ic-lg`])).toBe("");
+    expect(set([`${nine.slice(nine.indexOf(":") + 1)}:ic-lg`])).toContain(".focus-within\\:hover\\:");
+  });
+});
+
 describe("generateBaseCss", () => {
   it("covers the standalone element and .ic forms only", () => {
     const css = generateBaseCss();

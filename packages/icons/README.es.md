@@ -1,4 +1,4 @@
-<!-- source: e27dc4c81151758656a56b7b5328345a9affb291 -->
+<!-- source: d0e2d742b1ffbf8d83c3599b2cf7b0eb57bb6700 -->
 
 # @codenhub/icons
 
@@ -21,7 +21,7 @@ Los iconos llegan al proyecto a través de CSS. Con Tailwind CSS v4 basta una l�
 @import "@codenhub/icons/tw";
 ```
 
-¿Sin Tailwind? Una hoja de estilos por familia no necesita paso de build, la fuente de [`frisket`](docs/es/delivery/frisket.md) escribe solo los iconos que usaste desde Vite, PostCSS o un comando, y el [plugin de Vite](docs/es/delivery/vite.md) inserta los iconos como SVG en línea. [Métodos de entrega](docs/es/delivery/index.md) los compara, y todos entienden las mismas clases.
+¿Sin Tailwind? Una hoja de estilos por familia no necesita paso de build, el preset de [`frisket`](docs/es/delivery/frisket.md) escribe solo los iconos que usaste desde Vite, PostCSS o un comando, y el [plugin de Vite](docs/es/delivery/vite.md) inserta los iconos como SVG en línea. [Métodos de entrega](docs/es/delivery/index.md) los compara, y todos entienden las mismas clases.
 
 Un icono es un elemento que lleva una clase de icono: un `<i>`, o `.ic` en cualquier elemento que tú controles.
 
@@ -50,7 +50,7 @@ El tamaño y el color siguen custom properties: define `--ic-size` y `--ic-color
 
 - [Introducción a la documentación](docs/es/index.md): qué es el paquete, instalación y la configuración mínima que funciona.
 - [Conceptos](docs/es/concepts.md): familias, cómo encontrar nombres de iconos, resolución de nombres, color, grosor de trazo, tamaño y accesibilidad.
-- [Métodos de entrega](docs/es/delivery/index.md): CSS simple, Tailwind CSS v4, la fuente de `frisket` y SVG en línea.
+- [Métodos de entrega](docs/es/delivery/index.md): CSS simple, Tailwind CSS v4, el preset de `frisket` y SVG en línea.
 - [Frameworks](docs/es/frameworks/index.md): configuración para Astro, Next.js y SvelteKit.
 - [API de JavaScript](docs/es/javascript-api.md): el registro, los renderizadores y el adaptador para conjuntos de terceros.
 - [Licencias](docs/es/licensing.md): modos de atribución y qué debe incluir cada build.
@@ -61,11 +61,11 @@ El tamaño y el color siguen custom properties: define `--ic-size` y `--ic-color
 
 | Requisito    | Detalles                                                                                                                                                                 |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Node.js      | 26 o posterior, para los plugins en tiempo de build, la fuente de `frisket` y los helpers.                                                                               |
+| Node.js      | 26 o posterior, para los plugins en tiempo de build, el preset de `frisket` y los helpers.                                                                               |
 | Imports CSS  | Las herramientas del proyecto deben resolver imports de CSS desde paquetes.                                                                                              |
 | Navegadores  | Debe soportar `mask-image` en CSS, que usan todos los métodos excepto el SVG en línea. Las máscaras animadas se probaron en Chromium; Firefox y Safari están sin probar. |
 | Tailwind CSS | Versión 4 o posterior, y solo para los puntos de entrada `/tw` y `/tailwind`.                                                                                            |
-| Opcional     | `frisket` ^0.7.0 para la fuente `/frisket`, `vite` >= 5.0.0 para el plugin de Vite.                                                                                      |
+| Opcional     | `frisket` ^0.8.0 para el preset `/frisket`, `vite` >= 5.0.0 para el plugin de Vite.                                                                                      |
 
 ## Notas
 

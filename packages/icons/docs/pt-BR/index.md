@@ -1,7 +1,7 @@
 ---
 title: Visão geral
 description: Sistema de ícones zero-runtime para a web — classes de ícone no seu markup viram regras de máscara CSS em tempo de build.
-source: dde3a0e692e9a94ecc996171ff1a2786376f7e01
+source: e374894483574d05f7492a27c2ba57ccf8e53de4
 ---
 
 # Ícones via CSS, sem runtime
@@ -37,17 +37,17 @@ Os ícones chegam ao projeto via CSS. O caminho mais curto sem etapa de build s�
 
 Um ícone é um `<i>` carregando uma classe de ícone (ou `.ic` em qualquer elemento, nos métodos baseados em CSS). Tamanho e cor seguem custom properties: defina `--ic-size` e `--ic-color` no ícone ou em qualquer ancestral, ou use as classes de tamanho `ic-xs`–`ic-xl`. Os ícones seguem a cor do texto, exceto os ícones de marca, que chegam na cor da própria marca; veja [Cor](concepts.md#cor).
 
-Quatro métodos de entrega entendem as mesmas classes — CSS puro, Tailwind CSS v4, a fonte `frisket`, que roda a partir do Vite, do PostCSS ou de um comando, e um plugin do Vite que insere SVG inline. O Tailwind e o `frisket` leem o seu markup e emitem apenas as regras que você usou; as folhas de estilos de família em CSS puro vêm completas e são grandes por construção. Veja [Métodos de entrega](delivery/index.md) para escolher um, e [Frameworks](frameworks/index.md) para a configuração específica de cada framework.
+Quatro métodos de entrega entendem as mesmas classes — CSS puro, Tailwind CSS v4, o preset `frisket`, que roda a partir do Vite, do PostCSS ou de um comando, e um plugin do Vite que insere SVG inline. O Tailwind e o `frisket` leem o seu markup e emitem apenas as regras que você usou; as folhas de estilos de família em CSS puro vêm completas e são grandes por construção. Veja [Métodos de entrega](delivery/index.md) para escolher um, e [Frameworks](frameworks/index.md) para a configuração específica de cada framework.
 
 ## Requisitos
 
 | Requisito      | Detalhes                                                                           |
 | -------------- | ---------------------------------------------------------------------------------- |
-| Node.js        | 26 ou mais recente, para os plugins de build, a fonte `frisket` e os helpers.      |
+| Node.js        | 26 ou mais recente, para os plugins de build, o preset `frisket` e os helpers.     |
 | Imports de CSS | O ferramental do projeto precisa resolver imports de CSS de pacotes.               |
 | Navegadores    | Precisa suportar CSS `mask-image`, usado por todos os métodos exceto o SVG inline. |
 | Tailwind CSS   | Versão 4 ou mais recente, e apenas para os entrypoints `/tw` e `/tailwind`.        |
-| Opcional       | `frisket` ^0.7.0 para a fonte `/frisket`, `vite` >= 5.0.0 para o plugin do Vite.   |
+| Opcional       | `frisket` ^0.8.0 para o preset `/frisket`, `vite` >= 5.0.0 para o plugin do Vite.  |
 
 ## Ordem de leitura
 

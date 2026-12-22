@@ -2,7 +2,7 @@
 title: Licenciamento
 description: O que cada build deve incluir pela arte que entrega, os modos de atribuição e como o aviso viaja em cada método de entrega.
 order: 5
-source: 03c4a758f5b4fb862abdaa73a795cc4b16cfcbbf
+source: d91e6e727d3d3baea70d4c7bdca36c92c4128bb6
 ---
 
 # Licenciamento e atribuição
@@ -51,7 +51,7 @@ Um conjunto adotado com `adoptIconifySet` pertence ao nível `extended` — voc�
 
 `simple-icons` e `logos` pertencem ao nível `brand`: logotipos em uma cor do [Simple Icons](https://simpleicons.org) e logotipos coloridos de [gilbarbara/logos](https://github.com/gilbarbara/logos), ambos dedicados ao domínio público sob CC0. Nenhuma das duas famílias exige aviso de licença, mas um logotipo é uma marca registrada, e a marca registrada é separada da licença de direitos autorais: usar uma marca continua sujeito às diretrizes da marca do seu proprietário, o que nenhuma opção de build consegue satisfazer ou verificar.
 
-- **Apenas opt-in.** A fonte `frisket` e o plugin do Vite carregam apenas as famílias que você passar. `@codenhub/icons/tw` nunca resolve famílias de marcas; um `@plugin "@codenhub/icons/tailwind"` declarado manualmente só as resolve quando a opção `families` as nomeia.
+- **Apenas opt-in.** O preset `frisket` e o plugin do Vite carregam apenas as famílias que você passar. `@codenhub/icons/tw` nunca resolve famílias de marcas; um `@plugin "@codenhub/icons/tailwind"` declarado manualmente só as resolve quando a opção `families` as nomeia.
 - **Linha de aviso de marca registrada.** A linha de aviso de cada família, onde quer que o build a emita, declara que as marcas são marcas registradas de seus proprietários. Definir `attribution: "off"` a suprime sem emitir alerta porque nenhuma licença a exige.
 - **Entradas excluídas do Simple Icons.** O Simple Icons registra uma licença separada para alguns ícones. Ícones cuja licença própria acrescenta qualquer obrigação são excluídos, então nenhum ícone na família carrega uma obrigação de licença registrada: cada um é CC0, Unlicense ou não tem licença registrada na origem.
 - **Recoloração e diretrizes.** Cada ícone de marca é renderizado nas cores da marca por padrão, e `--ic-color` pode recolori-lo; um logotipo colorido vira uma silhueta monocromática. As diretrizes dos proprietários costumam permitir a marca em suas cores oficiais ou em monocromático simples e restringir cores arbitrárias; confira os termos do proprietário ao recolorir uma marca. Veja [Cor](concepts.md#cor).

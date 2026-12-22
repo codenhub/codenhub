@@ -1,5 +1,5 @@
 import { LAYERS, VARIANTS } from "@codenhub/style-system";
-import { classSelector, format, parse, writeCandidate } from "frisket/source";
+import { classSelector, format, parse, writeCandidate } from "frisket/preset";
 
 import { carriesNotice, describeFamilyNotice } from "../catalog/attribution.js";
 import { isMotionName, parseIconClass, resolveIconClassName, splitIconCandidate } from "../core/class-names.js";
@@ -388,7 +388,11 @@ function paintOf(
  *
  * A class under a variant, as `md:ic-lg`, `hover:ic-anim-spin`, or
  * `dark:ic-lucide-moon`, gets its rules under that variant, after every plain
- * rule. The variants are `@codenhub/styles`'s fourteen, one at a time.
+ * rule. The variants are `@codenhub/styles`'s fourteen. A class under stacked
+ * variants, as `md:hover:ic-lg`, takes up to eight, none twice, nested with
+ * the leftmost outermost. It sorts by whichever of its variants comes last in
+ * that list, not as written: after every class under that variant alone and
+ * before the classes under the next one, as frisket writes a stack.
  *
  * The stylesheet opens with the statements that fix the cascade layer order,
  * keeps the motion keyframes outside any layer, and writes every rule into
@@ -423,6 +427,44 @@ export function generateUsedIconSetCss(
   return iconSetCss(classes, registry, options, true);
 }
 
+const VARIANT_ORDER = Object.keys(VARIANTS);
+
+/**
+ * Where a class under `variants` sorts, as frisket sorts a rule-written
+ * preset's, after Tailwind CSS v4: by its last variant in `VARIANTS`, then by
+ * its other variants as the bits of a number, so a class under one variant
+ * comes first, and a stack after every class under its last variant alone and
+ * before the next variant's.
+ */
+function variantKey(variants: readonly string[]): [highest: number, lower: number] {
+  const indices = variants.map((variant) => VARIANT_ORDER.indexOf(variant));
+  const highest = Math.max(...indices);
+  return [highest, indices.reduce((bits, index) => (index === highest ? bits : bits + 2 ** index), 0)];
+}
+
+/**
+ * The CSS of `candidate`, as `md:hover:ic-xl`, from `source`, the rules of
+ * its class written plain, under each of `variants`, the leftmost outermost,
+ * as frisket nests a stack: each variant wraps every rule the one before it
+ * wrote, inside the at-rules that one opened.
+ *
+ * frisket's `writeCandidate` takes one variant, and renames the class after
+ * it, as `.ic-xl` to `.hover\:ic-xl` for `hover:ic-xl`. Each step below
+ * wraps with the next variant from the outside in, under the name of a variant
+ * from the inside out, so the class grows to the whole candidate as the
+ * wrappers go on: `md:hover:ic-xl` wraps `.ic-xl` in `md`'s CSS as
+ * `hover:ic-xl`, then that in `hover`'s as `md:hover:ic-xl`.
+ */
+function writeUnderVariants(candidate: string, variants: readonly string[], source: string): string {
+  const className = candidate.slice(variants.join(":").length + 1);
+  return variants.reduce((css, variant, step) => {
+    const name = variants.at(-1 - step)!;
+    return writeCandidate(`${variants.slice(-1 - step).join(":")}:${className}`, css, {
+      [name]: VARIANTS[variant]!,
+    });
+  }, source);
+}
+
 function iconSetCss(
   classes: Iterable<string>,
   registry: IconRegistry,
@@ -452,22 +494,22 @@ function iconSetCss(
     rules.set(key, { svg, ...paint, selectors: [selector] });
   }
 
-  // Each candidate under a variant, with the plain rules of its class to write under it.
-  const underVariants: { candidate: string; variant: string; source: string }[] = [];
+  // Each candidate under variants, with the plain rules of its class to write under them.
+  const underVariants: { candidate: string; variants: readonly string[]; source: string }[] = [];
   // The classes found with no variant, whose base rules a trimmed set keeps.
   const plain = new Set<string>();
 
   for (const candidate of classes) {
-    const [variant, className] = splitIconCandidate(candidate);
+    const [variants, className] = splitIconCandidate(candidate);
     if (!className.startsWith(prefixDash)) {
       continue;
     }
-    if (variant === undefined) {
+    if (variants.length === 0) {
       plain.add(className);
     }
-    const own = variant === undefined ? undefined : variantSource(prefix, className);
-    if (variant !== undefined && own !== undefined) {
-      underVariants.push({ candidate, variant, source: own });
+    const own = variants.length === 0 ? undefined : variantSource(prefix, className);
+    if (own !== undefined) {
+      underVariants.push({ candidate, variants, source: own });
       continue;
     }
     const parsed = parseIconClass(className.slice(prefixDash.length));
@@ -478,7 +520,7 @@ function iconSetCss(
     usedPrefixes.add(icon.prefix);
 
     const strokeWidth = parsed.strokeWidth ?? options?.strokeWidth;
-    if (variant === undefined) {
+    if (variants.length === 0) {
       addRule(icon, `.${escapeSelectorClass(className)}`, strokeWidth);
     } else {
       // Written with the generator's own escaping, which is how it finds the class to rename.
@@ -486,7 +528,7 @@ function iconSetCss(
         prefix,
         ...paintOf(icon, strokeWidth),
       });
-      underVariants.push({ candidate, variant, source });
+      underVariants.push({ candidate, variants, source });
     }
   }
 
@@ -494,14 +536,15 @@ function iconSetCss(
   for (const { svg, selectors, ...paint } of rules.values()) {
     chunks.push(generateIconCss(selectors, svg, { prefix, ...paint }));
   }
-  // After every plain rule, in the order of the variants, as Tailwind writes them.
-  const order = Object.keys(VARIANTS);
-  const sorted = underVariants.toSorted(
-    (first, second) =>
-      order.indexOf(first.variant) - order.indexOf(second.variant) || first.candidate.localeCompare(second.candidate),
-  );
-  for (const { candidate, source } of sorted) {
-    chunks.push(format(parse(writeCandidate(candidate, source, VARIANTS))).trimEnd());
+  // After every plain rule, in the order of the variants, as frisket writes them.
+  const sorted = underVariants
+    .map((under) => ({ ...under, key: variantKey(under.variants) }))
+    .toSorted(
+      (first, second) =>
+        first.key[0] - second.key[0] || first.key[1] - second.key[1] || first.candidate.localeCompare(second.candidate),
+    );
+  for (const { candidate, variants, source } of sorted) {
+    chunks.push(format(parse(writeUnderVariants(candidate, variants, source))).trimEnd());
   }
 
   return {

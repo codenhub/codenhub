@@ -1,0 +1,91 @@
+@layer theme,base,components,utilities;
+@layer utilities.families,utilities.icons;
+
+@keyframes ic-anim-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ic-anim-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes ic-anim-beat {
+  0%, 40%, 100% {
+    transform: scale(1);
+  }
+  10%, 25% {
+    transform: scale(1.1);
+  }
+  17.5%, 32.5% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ic-anim-bounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-15%);
+  }
+}
+
+@keyframes ic-anim-wiggle {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-6deg);
+  }
+  75% {
+    transform: rotate(6deg);
+  }
+}
+
+@layer utilities.icons {
+i[class^="ic-"],
+i[class*=" ic-"],
+.ic {
+  display: inline-block;
+  width: var(--ic-size, 1em);
+  height: var(--ic-size, 1em);
+  vertical-align: -0.125em;
+  background: var(--ic-color, var(--ic-brand-paint, var(--ic-brand-color, currentColor)));
+  mask-image: var(--ic-mask);
+  -webkit-mask-image: var(--ic-mask);
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  -webkit-mask-size: 100% 100%;
+}
+
+svg[class^="ic-"],
+svg[class*=" ic-"] {
+  display: inline-block;
+  width: var(--ic-size, 1em);
+  height: var(--ic-size, 1em);
+  vertical-align: -0.125em;
+  color: var(--ic-color, currentColor);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  i[class^="ic-"],
+  i[class*=" ic-"],
+  .ic {
+    mask-image: var(--ic-static-mask, var(--ic-mask)) !important;
+    -webkit-mask-image: var(--ic-static-mask, var(--ic-mask)) !important;
+  }
+}
+}

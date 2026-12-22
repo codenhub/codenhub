@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-07
+last_updated: 2026-12-21
 scope: `@codenhub/icons` package direction.
 ---
 
@@ -18,7 +18,7 @@ The public documentation owns the consumer contract under `docs/specs/packages-d
 
 ## Current Focus
 
-Nothing is committed to a version after 0.6.0, which finishes the move to [CSS build](../../../../docs/specs/css-build.md) for this package: mask rules reach a project only through the `/frisket` source, so a project that uses both CSS packages reads its files once, under `frisket`'s rules, and the package's own command, PostCSS plugin, and the mask mode of its Vite plugin are gone.
+Nothing is committed to a version after 0.6.0, which finishes the move to [CSS build](../../../../docs/specs/css-build.md) for this package: mask rules reach a project only through the `/frisket` preset, so a project that uses both CSS packages reads its files once, under `frisket`'s rules, and the package's own command, PostCSS plugin, and the mask mode of its Vite plugin are gone.
 
 ## Planned
 
@@ -32,7 +32,7 @@ Not started, and waiting on purpose. What it would add is the semantic names, on
 
 Ideas kept for later, not planned: no release is prepared toward them, so they are not deferred features in the sense of `docs/specs/packages-lifecycle.md`. Each moves to Planned only by a decision that names the need it meets.
 
-- **A warning for a class that resolves to no icon, from the `/frisket` source.** The removed command warned once per build. A source is handed every class found at once, so it could too, but `frisket/vite` asks it again on every change in dev, and a word that only looks like a class, such as `ic-` text in a comment, would warn each time. Worth doing once that repetition has an answer.
+- **A warning for a class that resolves to no icon, from the `/frisket` preset.** The removed command warned once per build. A preset's `css` is handed every class found at once, so it could too, but `frisket/vite` asks it again on every change in dev, and a word that only looks like a class, such as `ic-` text in a comment, would warn each time. Worth doing once that repetition has an answer.
 - **Icon rewriting in `.md` and `.mdx` in an Astro host.** An integration working on the emitted HTML at `astro:build:done` would cover them, at the cost of a new public entrypoint and of missing per-request output. Not obviously worth it yet.
 - **Per-icon virtual modules for bundlers other than Vite.** Only the Vite plugin serves them today.
 - **A Tailwind plugin entry point per family**, such as `@plugin "@codenhub/icons/tailwind/lucide"`. A Tailwind plugin handler must be synchronous, since utilities registered after an `await` are dropped, so the generated `dist/tw/plugin.js` imports every family statically and every build pays to load them: measured at ~265 ms and ~103 MB RSS with all fourteen, ~220 ms and ~89 MB with the thirteen non-brand families, and ~35 ms and ~53 MB for one (Node 24.14, importing the built plugin or the family modules in a fresh process). With `logos`, it is ~150–190 ms and ~112 MB RSS with all fifteen (Node 24.19, same method), which every Tailwind build pays though `logos` resolves only when named. A per-family entry would load only what a project names, at the cost of one generated module per family, a `./tailwind/*` export, and a rule for how `default:` resolves across several `@plugin` imports (`default: true` per plugin, last import wins bare names by cascade). `/tw` stays all non-brand families: that is the price of its zero configuration. The cost is per build and does not grow with project size, so this is optimisation, not correctness.
@@ -47,7 +47,7 @@ Each of these is a limit of what ships today, recorded so it is decided rather t
 
 ### A build tool is an adapter, not the path
 
-`@codenhub/icons` works the same in a project that runs no bundler at all: `frisket build` writes the icons a project's files use through the `/frisket` source, and the Tailwind CSS plugin and `frisket`'s Vite and PostCSS plugins are adapters for projects that already run one, never a requirement. This follows the direction `@codenhub/styles` records in [A build the package owns](../../../styles/docs/internal/model-composition.md#a-build-the-package-owns-with-tailwind-as-an-adapter), and the adapter rule of [Few dependencies](../../../../docs/guidelines/code.md#few-dependencies).
+`@codenhub/icons` works the same in a project that runs no bundler at all: `frisket build` writes the icons a project's files use through the `/frisket` preset, and the Tailwind CSS plugin and `frisket`'s Vite and PostCSS plugins are adapters for projects that already run one, never a requirement. This follows the direction `@codenhub/styles` records in [A build the package owns](../../../styles/docs/internal/model-composition.md#a-build-the-package-owns-with-tailwind-as-an-adapter), and the adapter rule of [Few dependencies](../../../../docs/guidelines/code.md#few-dependencies).
 
 Rejected: the Tailwind plugin as the main route, with the command a fallback, which ties what a project without Tailwind gets to a tool it does not run.
 

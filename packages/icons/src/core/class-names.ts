@@ -102,19 +102,26 @@ export function resolveIconClassName(registry: IconRegistry, name: string): Reso
   return undefined;
 }
 
+// The most variants a class takes, as frisket reads them.
+const MAX_VARIANTS = 8;
+
 /**
- * Splits a scanned candidate such as `md:ic-lg` into its variant and its class.
- * A candidate whose part before a colon is not one of the variants has none,
- * so it is read as a class, which no icon prefix then matches.
- * @param candidate - A class as written, with its variant if it has one.
- * @returns The variant, or `undefined`, and the class.
+ * Splits a candidate such as `md:hover:ic-lg` into its variants, outermost
+ * first, and its class, as frisket reads a stack: the text before each `:`
+ * is a variant, none twice and at most eight. A candidate with any other text
+ * before a colon has none, so it is read as a class, which no icon prefix then
+ * matches. An icon class holds no colon, bracket, or parenthesis, so a colon
+ * inside one is never a class's.
+ * @param candidate - A class as written, with its variants if it has any.
+ * @returns The variants, empty for none, and the class.
  * @internal
  */
-export function splitIconCandidate(candidate: string): [variant: string | undefined, className: string] {
-  const colon = candidate.indexOf(":");
-  const variant = candidate.slice(0, colon);
+export function splitIconCandidate(candidate: string): [variants: readonly string[], className: string] {
+  const parts = candidate.split(":");
+  const className = parts.pop()!;
 
-  return colon !== -1 && Object.hasOwn(VARIANTS, variant)
-    ? [variant, candidate.slice(colon + 1)]
-    : [undefined, candidate];
+  return parts.length <= MAX_VARIANTS &&
+    parts.every((variant, index) => Object.hasOwn(VARIANTS, variant) && parts.indexOf(variant) === index)
+    ? [parts, className]
+    : [[], candidate];
 }
