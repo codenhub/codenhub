@@ -5647,6 +5647,34 @@ describe("a list of configs", () => {
     expect(stderr).toEqual([]);
   });
 
+  it("with --watch, asks once for a restart when the file changes, and builds no config again", async () => {
+    const name = await siteAndAdmin("restart.mjs");
+    const stop = new AbortController();
+    // Every config reads the project, the config file among its files.
+    const done = run(["build", "--config", name, "--watch"], {
+      cwd: project,
+      nodeVersion,
+      stdout: (line) => stdout.push(line),
+      stderr: (line) => stderr.push(line),
+      signal: stop.signal,
+    });
+
+    await vi.waitFor(() => expect(stdout).toContain("watching for changes; press Ctrl+C to stop."), { timeout: 5000 });
+    await writeFile(path.join(project, name), `${await readFile(path.join(project, name), "utf8")}// edited\n`);
+    await vi.waitFor(
+      () => expect(stderr).toEqual([`frisket: --config ${name} changed; restart the command to use it.`]),
+      {
+        timeout: 5000,
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    stop.abort();
+    expect(await done).toBe(0);
+    expect(stdout.filter((line) => line.endsWith(" bytes"))).toHaveLength(2);
+    expect(stderr).toHaveLength(1);
+  });
+
   describe("with --watch, a folder that cannot be watched", () => {
     const UNWATCHABLE =
       "cannot watch admin/secret: permission denied (EACCES); check that you can read it and every folder in it.";

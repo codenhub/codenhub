@@ -120,12 +120,15 @@ export async function watchAndBuild(options: CommandOptions, io: CliIo): Promise
             ...(watched[index]!.scan === false ? [] : [io.cwd]),
             ...includes[index]!.map((entry) => folderOf(entry, io.cwd)),
           ],
-          // Watched once, so a change asks for a restart once.
-          configFile: index === 0 ? configFile : undefined,
+          // Every watcher owns the file, so none builds again when it changes, and one asks for a restart.
+          configFile,
           signal: io.signal ?? new AbortController().signal,
           // oxlint-disable-next-line promise/prefer-await-to-then -- a chain, so the watches build one at a time
           rebuild: (changed) => (building = building.then(() => buildAgainAndTell(builtBy(index), changed))),
-          configChanged: () => io.stderr(`${BIN}: ${label!} changed; restart the command to use it.`),
+          configChanged:
+            index === 0
+              ? () => io.stderr(`${BIN}: ${label!} changed; restart the command to use it.`)
+              : () => undefined,
         }),
       );
     }
