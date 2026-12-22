@@ -123,6 +123,15 @@ describe("the complete stylesheet it writes", () => {
     );
   });
 
+  it("writes a stacked utility after the single variants below its highest one", async () => {
+    const css = await cssFor('<div class="sm:lg:mt-2 md:mt-4 lg:mt-1 xl:mt-3">Save</div>\n');
+    const at = (name: string) => css.indexOf(String.raw`.${name.replaceAll(":", "\\:")}{`);
+
+    expect(at("md:mt-4")).toBeLessThan(at("sm:lg:mt-2"));
+    expect(at("lg:mt-1")).toBeLessThan(at("sm:lg:mt-2"));
+    expect(at("sm:lg:mt-2")).toBeLessThan(at("xl:mt-3"));
+  });
+
   it("writes the Tailwind utilities the files use, with the theme values they read", async () => {
     const css = await cssFor('<div class="mt-4 md:flex hover:underline max-w-md mt-13">Save</div>\n');
 
