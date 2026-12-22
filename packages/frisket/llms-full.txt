@@ -107,7 +107,7 @@ Eleven small projects, each written the way one stack writes classes, give the H
 | Vue's `<Transition>`                                  | 0 of 25         | 13 of 25       |
 | React Transition Group's `<CSSTransition classNames>` | 0 of 5          | 4 of 5         |
 | A table written without `<tbody>`                     | 0 of 4          | 3 of 4         |
-| Next.js's `<Link>`, lucide-react, and a Radix trigger | 0 of 9          | 7 of 9         |
+| Next.js's `<Link>`, lucide-react, and a Radix trigger | 0 of 8          | 6 of 8         |
 | Vue Router's `<RouterLink>`                           | 0 of 4          | 2 of 4         |
 | Headless UI, Alpine, Livewire, and `clsx`             | 0 of 37         | 0 of 37        |
 | Bootstrap 5.3.9 and its script                        | 0 of 137        | 0 of 137       |
@@ -4660,7 +4660,7 @@ Eleven small projects, each written the way one stack writes classes, with the H
 | Stack                                                                                     | `frisket`                   | PurgeCSS                    |
 | ----------------------------------------------------------------------------------------- | --------------------------- | --------------------------- |
 | Vue's `<Transition>`, by its classes and by its name                                      | 0 of 25 lost, 790 bytes     | 13 of 25 lost, 434 bytes    |
-| Next.js's `<Link>` and `<Image>`, lucide-react, a Radix trigger, and next-themes in React | 0 of 9 lost, 270 bytes      | 7 of 9 lost, 46 bytes       |
+| Next.js's `<Link>` and `<Image>`, lucide-react, a Radix trigger, and next-themes in React | 0 of 8 lost, 270 bytes      | 6 of 8 lost, 46 bytes       |
 | React Transition Group's `<CSSTransition classNames>`                                     | 0 of 5 lost, 279 bytes      | 4 of 5 lost, 37 bytes       |
 | A table written without `<tbody>`                                                         | 0 of 4 lost, 156 bytes      | 3 of 4 lost, 31 bytes       |
 | Vue Router's `<RouterLink>` and `<RouterView>` in Vue                                     | 0 of 4 lost, 140 bytes      | 2 of 4 lost, 44 bytes       |
