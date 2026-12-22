@@ -61,7 +61,7 @@ Or set `scan: false` in the config. With it, `content` must name a file, and `bu
 
 ## Paths start at the config file's folder
 
-In 0.7, a relative path in the config was read from the folder the command ran in. In 0.8, every relative path in a config file starts at the file's folder: each entry of `stylesheets`, `content`, and `pages`, `output`, `report`, and each `css(file)` path. A config at the project root, run from the root, as most are, reads the same files as before. One in a subfolder, or run from another folder, does not. With `web/frisket.config.mjs` holding `stylesheets: ["./web/src/app.css"]`, run from the root as `frisket --config web/frisket.config.mjs`, 0.8 looks for `web/web/src/app.css` and stops with `cannot read …`. Write each path from the config file's folder:
+In 0.7, a relative path in the config was read from the folder the command ran in. In 0.8, every relative path in a config file starts at the file's folder: each entry of `stylesheets`, `content`, and `pages`, `output`, `report`, and each `css(file)` path. A config at the project root, run from the root, as most are, reads the same files as before. One in a subfolder, or run from another folder, does not. With `web/frisket.config.mjs` holding `stylesheets: ["./web/src/app.css"]`, run from the root as `frisket build --config web/frisket.config.mjs`, 0.8 looks for `web/web/src/app.css` and stops with `cannot read …`. Write each path from the config file's folder:
 
 ```js
 // web/frisket.config.mjs

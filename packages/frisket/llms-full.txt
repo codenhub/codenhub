@@ -107,7 +107,7 @@ Eleven small projects, each written the way one stack writes classes, give the H
 | Vue's `<Transition>`                                  | 0 of 25         | 13 of 25       |
 | React Transition Group's `<CSSTransition classNames>` | 0 of 5          | 4 of 5         |
 | A table written without `<tbody>`                     | 0 of 4          | 3 of 4         |
-| Next.js's `<Link>`, lucide-react, and a Radix trigger | 0 of 9          | 7 of 9         |
+| Next.js's `<Link>`, lucide-react, and a Radix trigger | 0 of 8          | 6 of 8         |
 | Vue Router's `<RouterLink>`                           | 0 of 4          | 2 of 4         |
 | Headless UI, Alpine, Livewire, and `clsx`             | 0 of 37         | 0 of 37        |
 | Bootstrap 5.3.9 and its script                        | 0 of 137        | 0 of 137       |
@@ -633,7 +633,7 @@ A word that two presets both claim goes to both, and each writes its rules for i
 
 ## Names built at runtime
 
-A class name built from parts at runtime is never found, so its rules go. `frisket` notices code that builds a class name from a start and something only known at runtime, and warns when that cost a stylesheet rules:
+A class name built from parts at runtime is never found, so its rules go, unless another file or [`keep`](docs/configuration.md#keep) names the class. `frisket` notices code that builds a class name from a start and something only known at runtime, and warns when a stylesheet lost rules to it:
 
 - a template literal, such as `` `btn-${size}` ``;
 - a string added to, such as `"btn-" + size`;
@@ -679,7 +679,7 @@ Laravel's `$users->links()` renders its pagination from views in `vendor/laravel
 
 ## The routes read different files
 
-Every route reads the whole project, and `content` names more files to read, but for `frisket/browser`, which reads only the `files` it is given. `scan: false`, or the command's `--no-scan`, reads only what `content` names.
+Every route reads the whole project, and `content` names more files to read, but for `frisket/browser`, which reads only the `files` it is given, and `build()` given `files`, which reads only those and `content` unless the configuration sets `scan: true`. `scan: false`, or the command's `--no-scan`, reads only what `content` names.
 
 ### The command
 
@@ -1188,7 +1188,7 @@ export default {
 
 - **Each rule, at-rule, and declaration maps to its file and line**, through every step between: the trim, a listed stylesheet written where another imports it, a file [`bundle`](#bundle) writes in an import's place, and the minify, whose map Lightning CSS chains to the build's.
 - **A rule [`@compose`](docs/composing.md) wrote maps to the rule that asked for it**, as on [Vite](docs/vite.md#source-maps-in-development) and [PostCSS](docs/postcss.md).
-- **A preset's rules map to nothing**, since no file wrote them: the developer tools show them in the output itself.
+- **A preset's rules map to nothing**, since no file wrote them: the developer tools show them in the output itself. A preset with no `delivery`, written into the first stylesheet, is the exception: its rules map to where they are written in that stylesheet, at its top.
 - **The map names each stylesheet from its own folder**, such as `../src/app.css` for `static/app.css.map`, and holds each one's text, so it works wherever the output is served from.
 - **`--watch` writes it again with each build**, and never reads it for classes. Like the output, a `.map` file there that this command did not write is never replaced: [When it refuses to overwrite](docs/command.md#when-it-refuses-to-overwrite) has the message.
 
@@ -2368,13 +2368,13 @@ console.log(report.summary);
 
 Its options take the place of the command's:
 
-| Option    | What it does                                                                                                                                                                                                                                                                                                                   |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is. Like the command, `build()` reads the project under `cwd` besides, unless `files` is given, even as an empty array, or the configuration sets `scan: false`; either reads only `content` and `files`, and fails with neither.   |
-| `files`   | Files held in memory, such as `[{ path: "page.html", text: "<b class=\"btn\">" }]`, read for classes beside `content`. Each `path` picks how its `text` is read, as a file's extension does. Given `files`, `build()` reads them and `content` alone, not the project under `cwd`, unless the configuration sets `scan: true`. |
-| `cwd`     | The folder every relative path is read from: `content`, `files`, `output`, and each path of the configuration, a `css(file)` path included. The working directory by default.                                                                                                                                                  |
-| `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, the configuration's `output` is used, and without either, they stay as written.                                                                       |
-| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true`, the default, minifies it with Lightning CSS when it is installed.                                                                                                                                                                    |
+| Option    | What it does                                                                                                                                                                                                                                                                                                                                                            |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content` | Files or globs to read for classes, added to the configuration's `content`, as `--content` is. Like the command, `build()` reads the project under `cwd` besides, unless `files` is given, even as an empty array, without `scan: true` in the configuration, or the configuration sets `scan: false`; either reads only `content` and `files`, and fails with neither. |
+| `files`   | Files held in memory, such as `[{ path: "page.html", text: "<b class=\"btn\">" }]`, read for classes beside `content`. Each `path` picks how its `text` is read, as a file's extension does. Given `files`, `build()` reads them and `content` alone, not the project under `cwd`, unless the configuration sets `scan: true`.                                          |
+| `cwd`     | The folder every relative path is read from: `content`, `files`, `output`, and each path of the configuration, a `css(file)` path included. The working directory by default.                                                                                                                                                                                           |
+| `output`  | Where you will write the stylesheet. It is never read for classes, and a `css(file)` stylesheet's relative paths are rewritten to reach their files from it. Without it, the configuration's `output` is used, and without either, they stay as written.                                                                                                                |
+| `minify`  | `false` lays the stylesheet out one declaration to a line, as `--no-minify` does. `true`, the default, minifies it with Lightning CSS when it is installed.                                                                                                                                                                                                             |
 
 An option `build()` does not take stops it, naming the one you likely meant, such as `build(): unknown option "minfy"; did you mean "minify"?`.
 
@@ -2559,7 +2559,7 @@ A class your stylesheet defines composes in that stylesheet, on every route, wit
   ```
 
 - **A class you composed in the same stylesheet**, in any order: `.btn-danger { @compose btn-save destructive; }` takes every rule `.btn-save` has, as `class="btn-save"` would: what its `@compose` gives and its declarations, where its rule stands, and its other rules, such as `.btn-save:hover` or one inside `@media`, in your stylesheet's order. A class composed in another stylesheet cannot be composed, since each stylesheet is expanded on its own.
-- **A preset's class that reads a theme value**, such as a `text-brand` whose rule reads `var(--brand)`: your stylesheet gets the values it reads too, once, in a `:root` rule in the preset's first layer, after your stylesheet's leading `@charset`, `@import`, and `@layer` statements, unless the preset's own stylesheet declares them. A class the preset's own `compose` gives decides what it brings instead.
+- **A preset's class that reads a theme value**, such as a `text-brand` whose rule reads `var(--brand)`: your stylesheet gets the values it reads too, once, in a `:root` rule in the preset's first layer, after your stylesheet's leading `@charset`, `@import`, and `@layer` statements, unless the preset's own stylesheet declares them in a `:root` rule in that layer. A class the preset's own `compose` gives decides what it brings instead.
 - **A class under a variant**, such as `@compose btn md:primary`: the rules `md:primary` gets in your markup, from the same [`variants`](docs/writing-a-preset.md#variants) table, with `.btn-save` in place of the class. A class composed in the same stylesheet takes one too. An escaped colon is part of the class, so `@compose md\:p-4` composes Tailwind's `md:p-4` with no variant. Variants stack, outermost first, as in Tailwind CSS v4: `@compose md:hover:btn` gives `btn`'s rules on hover, inside `md`'s media query. A variant named twice, as `md:md:btn`, or more than eight fail. A variant two sources give different CSS, or a rule the variant cannot wrap, fails at the `@compose` that names it, as [Under a variant](#under-a-variant) describes for your markup.
 
 ## Under a variant
@@ -2571,7 +2571,7 @@ A composed class takes the variants of your presets, in your markup, as any of t
 <a class="link md:btn-save" href="/save">Save</a>
 ```
 
-`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` and its other rules, such as `.btn-save:hover`, included, inside the variant's media query. The variants are the ones your presets list in their [`variants`](docs/writing-a-preset.md#variants) table; with no preset that lists one, `md:btn-save` gets no rule. Variants stack, as on a preset's class: `md:hover:btn-save` gets the rules on hover, inside `md`'s media query, after every single-variant form; a variant named twice, as `md:md:btn-save`, gives no rule.
+`md:btn-save` gets every rule `btn-save` gets, your declarations beside `@compose` and its other rules, such as `.btn-save:hover`, included, inside the variant's media query. The variants are the ones your presets list in their [`variants`](docs/writing-a-preset.md#variants) table; with no preset that lists one, `md:btn-save` gets no rule. Variants stack, as on a preset's class: `md:hover:btn-save` gets the rules on hover, inside `md`'s media query, after the single-variant forms of its last-listed variant and before those of the next, as [the order of the rules](docs/writing-a-preset.md#the-order-of-the-rules) describes; a variant named twice, as `md:md:btn-save`, gives no rule.
 
 - **Only the forms your files name are written**, on every route, so a class you compose costs nothing under the variants no page uses. In `vite dev`, the stylesheet updates when a page first names a new one.
 - **After your stylesheet's own rules**, in the `@layer` its rule was in, and in the order of the variants in the table: a variant the table lists later comes after one it lists earlier, so it wins between selectors of the same specificity. With a table that lists `md` before `lg`, `lg:btn-save` overrides `md:btn-save`, which overrides `btn-save`. A variant that adds to the selector, as `hover` writes `.hover\:btn-save:hover`, outweighs `btn-save` wherever it matches, wherever the table lists it.
@@ -2735,7 +2735,7 @@ Claimed by @acme/badges
   .md\:badge-hot from templates/index.html:1
 ```
 
-`name` and `delivery` are required. `frisket` checks the preset when the configuration is read, and its rules the first time it asks about a class, so a preset may read its tables lazily, from getters. Each error names the preset, and each rule by its place in `rules`.
+`name` is required, and a package's preset gives `delivery` too; one of your own leaves it out, as [`delivery`](#delivery) describes. `frisket` checks the preset when the configuration is read, and its rules the first time it asks about a class, so a preset may read its tables lazily, from getters. Each error names the preset, and each rule by its place in `rules`.
 
 ## Each field
 
@@ -2835,7 +2835,7 @@ Whether `text`, a project file's contents, is a copy of a file your package ship
 
 ### `compose(name)` (optional)
 
-The rules of `name` for a project that writes `@compose name`, as [Composing classes](docs/composing.md) describes: written with `&` for the class, inside its `@layer`. Return `undefined` for a class you do not offer. Without `compose`, `frisket` composes each class of your rules from its rule, so `@compose mt-4` gives the composing class `margin-top:1rem` in your `mt` rule's layer. A class whose rule reads one of your `theme` values brings them along: the composing stylesheet gets a `:root` rule of them in your first layer, once, after its leading `@charset`, `@import`, and `@layer` statements, leaving out the values your `stylesheets` declare. With it, `compose` answers first, and a class it returns `undefined` for composes from its rule, as without it; a class `compose` gives brings no theme values. `name` never holds a variant: for `@compose md:badge-hot`, `frisket` asks for `badge-hot` and wraps it as your `variants` say.
+The rules of `name` for a project that writes `@compose name`, as [Composing classes](docs/composing.md) describes: written with `&` for the class, inside its `@layer`. Return `undefined` for a class you do not offer. Without `compose`, `frisket` composes each class of your rules from its rule, so `@compose mt-4` gives the composing class `margin-top:1rem` in your `mt` rule's layer. A class whose rule reads one of your `theme` values brings them along: the composing stylesheet gets a `:root` rule of them in your first layer, once, after its leading `@charset`, `@import`, and `@layer` statements, leaving out the values your `stylesheets` declare in a `:root` rule in that layer. With it, `compose` answers first, and a class it returns `undefined` for composes from its rule, as without it; a class `compose` gives brings no theme values. `name` never holds a variant: for `@compose md:badge-hot`, `frisket` asks for `badge-hot` and wraps it as your `variants` say.
 
 ### `describe(name)` and `suggest(prefix)` (optional)
 
@@ -2885,7 +2885,7 @@ Something shipped that should not have, or did not ship that should. This page s
 
 Start with [`frisket why .card`](docs/command.md#why-a-rule-stayed-or-went), giving it the same config, stylesheets and content as your build. It shows who claimed the class and what each dropped selector lacked. If the rule never made it that far, check, in order:
 
-1. **Is the file read?** Every route but `frisket/browser`, which reads only the `files` it is given, reads the project root but skips what `.gitignore` excludes, `node_modules`, stylesheets, and everything outside the root, and reads what `content` names besides; with `scan: false` or `--no-scan`, it reads only what `content` names, and a template folder you forgot is invisible to it. Add the file or its folder to `content`. [How frisket decides](docs/finding-classes.md#the-routes-read-different-files) lists every rule.
+1. **Is the file read?** Every route but `frisket/browser`, which reads only the `files` it is given, and `build()` given `files`, which reads only those and `content` unless the configuration sets `scan: true`, reads the project root but skips what `.gitignore` excludes, `node_modules`, stylesheets, and everything outside the root, and reads what `content` names besides; with `scan: false` or `--no-scan`, it reads only what `content` names, and a template folder you forgot is invisible to it. Add the file or its folder to `content`. [How frisket decides](docs/finding-classes.md#the-routes-read-different-files) lists every rule.
 2. **Is the name written out whole?** A class assembled at runtime, such as `` `btn-${size}` ``, is never found, because `frisket` reads text and runs nothing. The build says so when it sees such code, as [How frisket decides](docs/finding-classes.md#names-built-at-runtime) shows, and `frisket why .btn-lg` names the file. Name the sizes in [`keep`](docs/configuration.md#keep), such as `keep: [".btn-{sm,lg}"]`, or write each full name in your files.
 3. **Is the preset in `presets`?** Installing a package does nothing until the configuration lists its preset.
 4. **Is it a variant `css(file)` cannot write?** `md:card` gets a rule from a plain stylesheet only when that stylesheet compiles `.md\:card` itself. [Configuration](docs/configuration.md#what-it-does-not-do) explains why.
@@ -3229,7 +3229,7 @@ Or set `scan: false` in the config. With it, `content` must name a file, and `bu
 
 ## Paths start at the config file's folder
 
-In 0.7, a relative path in the config was read from the folder the command ran in. In 0.8, every relative path in a config file starts at the file's folder: each entry of `stylesheets`, `content`, and `pages`, `output`, `report`, and each `css(file)` path. A config at the project root, run from the root, as most are, reads the same files as before. One in a subfolder, or run from another folder, does not. With `web/frisket.config.mjs` holding `stylesheets: ["./web/src/app.css"]`, run from the root as `frisket --config web/frisket.config.mjs`, 0.8 looks for `web/web/src/app.css` and stops with `cannot read …`. Write each path from the config file's folder:
+In 0.7, a relative path in the config was read from the folder the command ran in. In 0.8, every relative path in a config file starts at the file's folder: each entry of `stylesheets`, `content`, and `pages`, `output`, `report`, and each `css(file)` path. A config at the project root, run from the root, as most are, reads the same files as before. One in a subfolder, or run from another folder, does not. With `web/frisket.config.mjs` holding `stylesheets: ["./web/src/app.css"]`, run from the root as `frisket build --config web/frisket.config.mjs`, 0.8 looks for `web/web/src/app.css` and stops with `cannot read …`. Write each path from the config file's folder:
 
 ```js
 // web/frisket.config.mjs
@@ -4660,7 +4660,7 @@ Eleven small projects, each written the way one stack writes classes, with the H
 | Stack                                                                                     | `frisket`                   | PurgeCSS                    |
 | ----------------------------------------------------------------------------------------- | --------------------------- | --------------------------- |
 | Vue's `<Transition>`, by its classes and by its name                                      | 0 of 25 lost, 790 bytes     | 13 of 25 lost, 434 bytes    |
-| Next.js's `<Link>` and `<Image>`, lucide-react, a Radix trigger, and next-themes in React | 0 of 9 lost, 270 bytes      | 7 of 9 lost, 46 bytes       |
+| Next.js's `<Link>` and `<Image>`, lucide-react, a Radix trigger, and next-themes in React | 0 of 8 lost, 270 bytes      | 6 of 8 lost, 46 bytes       |
 | React Transition Group's `<CSSTransition classNames>`                                     | 0 of 5 lost, 279 bytes      | 4 of 5 lost, 37 bytes       |
 | A table written without `<tbody>`                                                         | 0 of 4 lost, 156 bytes      | 3 of 4 lost, 31 bytes       |
 | Vue Router's `<RouterLink>` and `<RouterView>` in Vue                                     | 0 of 4 lost, 140 bytes      | 2 of 4 lost, 44 bytes       |

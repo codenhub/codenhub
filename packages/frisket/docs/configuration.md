@@ -474,7 +474,7 @@ export default {
 
 - **Each rule, at-rule, and declaration maps to its file and line**, through every step between: the trim, a listed stylesheet written where another imports it, a file [`bundle`](#bundle) writes in an import's place, and the minify, whose map Lightning CSS chains to the build's.
 - **A rule [`@compose`](composing.md) wrote maps to the rule that asked for it**, as on [Vite](vite.md#source-maps-in-development) and [PostCSS](postcss.md).
-- **A preset's rules map to nothing**, since no file wrote them: the developer tools show them in the output itself.
+- **A preset's rules map to nothing**, since no file wrote them: the developer tools show them in the output itself. A preset with no `delivery`, written into the first stylesheet, is the exception: its rules map to where they are written in that stylesheet, at its top.
 - **The map names each stylesheet from its own folder**, such as `../src/app.css` for `static/app.css.map`, and holds each one's text, so it works wherever the output is served from.
 - **`--watch` writes it again with each build**, and never reads it for classes. Like the output, a `.map` file there that this command did not write is never replaced: [When it refuses to overwrite](command.md#when-it-refuses-to-overwrite) has the message.
 

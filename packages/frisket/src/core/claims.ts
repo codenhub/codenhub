@@ -229,7 +229,9 @@ export class Claims {
     return (
       form !== undefined &&
       this.claimants(word).length === 0 &&
-      [...form.variants, ...form.name.split(/[./]/)].every((part) => part === "" || this.claimants(part).length === 0)
+      [...form.variants, form.name, ...form.name.split(/[./]/)].every(
+        (part) => part === "" || this.claimants(part).length === 0,
+      )
     );
   }
 

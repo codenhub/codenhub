@@ -10,7 +10,7 @@ import { walkOf } from "../project.ts";
 import { unmatchedMessage } from "../source.ts";
 import { type CommandOptions, MISSING_PAGES } from "./args.ts";
 import { buildCss } from "./build.ts";
-import { type Entry, optionsFor, within, configsOf, entriesOf } from "./configs.ts";
+import { type Entry, optionsFor, within, configsOf, entriesOf, resolvedOutput } from "./configs.ts";
 import { type CliIo } from "./io.ts";
 
 /** What `check` found for one config, as `--json` writes it. */
@@ -81,14 +81,16 @@ async function checkEntry(
   read: readonly Content[] | undefined,
 ): Promise<CheckAnswer> {
   const removed: RemovedSelector[] = [];
+  // What build writes is never read, as build reads nothing it writes: the source map beside the output names every class it keeps.
+  const given = options.output ?? config.output?.trim();
 
   await buildCss(config, {
     entries: [...(config.content ?? []), ...options.content],
     files: [],
     read,
     cwd: io.cwd,
-    output: undefined,
-    given: undefined,
+    output: given === undefined ? undefined : resolvedOutput(path.resolve(io.cwd, given)),
+    given,
     walk: walkOf(config, config.report === undefined ? undefined : path.resolve(io.cwd, config.report.trim())),
     shouldMinify: false,
     isReporting: false,

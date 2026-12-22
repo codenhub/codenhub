@@ -18,6 +18,10 @@ function sourcesIn(folder: string): string[] {
     .map((file) => path.join(folder, file).replaceAll("\\", "/"));
 }
 
+function resolved(file: string, specifier: string): string {
+  return specifier.startsWith(".") ? path.join(path.dirname(file), specifier).replaceAll("\\", "/") : specifier;
+}
+
 // What `file` imports at run time, each resolved from `src/`, or a bare specifier as written.
 function runtimeImports(file: string): string[] {
   const text = readFileSync(path.join(SRC, file), "utf8");
@@ -38,10 +42,12 @@ function runtimeImports(file: string): string[] {
           .every((name) => name.startsWith("type ")));
 
     if (!isTypeOnly) {
-      found.push(
-        specifier!.startsWith(".") ? path.join(path.dirname(file), specifier!).replaceAll("\\", "/") : specifier!,
-      );
+      found.push(resolved(file, specifier!));
     }
+  }
+  // A dynamic import, as `await import("node:fs")`, loads its module at run time too.
+  for (const [, specifier] of text.matchAll(/\bimport\(\s*"([^"]+)"\s*\)/g)) {
+    found.push(resolved(file, specifier!));
   }
 
   return found;

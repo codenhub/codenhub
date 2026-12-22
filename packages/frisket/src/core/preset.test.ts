@@ -91,6 +91,20 @@ describe("presetSource", () => {
     );
   });
 
+  it("writes a class under a variant after every class without one, when the ranks are negative", async () => {
+    const preset = kit({
+      rules: [
+        { name: "flex", css: "display:flex", layer: "utilities", rank: -2 },
+        { name: "grid", css: "display:grid", layer: "utilities", rank: -1 },
+      ],
+    });
+
+    expect(await cssOf(preset, ["md:flex", "grid", "flex"])).toBe(
+      "@layer theme,utilities;@layer utilities{.flex{display:flex}.grid{display:grid}" +
+        "@media (width>=48rem){.md\\:flex{display:flex}}}",
+    );
+  });
+
   it("writes the theme values the written rules read in the first layer", async () => {
     expect(await cssOf(kit(), ["brand"])).toBe(
       "@layer theme,utilities;@layer theme{:root{--kit-brand:#0af}}@layer utilities{.brand{color:var(--kit-brand)}}",
