@@ -178,6 +178,11 @@ export class Resolved {
 
     return resolvedText(this.complex, this.context);
   }
+
+  /** Whether {@link text} can be written, within {@link MAX_PRINTED_LENGTH} characters. */
+  get isWritable(): boolean {
+    return resolvedLength(this.complex, this.context) <= MAX_PRINTED_LENGTH;
+  }
 }
 
 /** How many characters a nested selector may hold with its parents written in, for `why`, `check`, and the report to write it. */
@@ -827,8 +832,11 @@ export function namesIn(selector: string | Resolved, isReadingAll = false): Sele
 
       return true;
     };
+  const judge: Judge = { class: note("class"), element: note("element"), id: note("id"), attribute: note("attribute") };
   const run: Run = {
-    judge: { class: note("class"), element: note("element"), id: note("id"), attribute: note("attribute") },
+    judge,
+    // Its parents are noted once each, not once for each list of parents above them.
+    key: judge,
     // `onClass` makes the run read the selectors inside `:not()` too; the judge notes their classes.
     onClass: isReadingAll ? () => undefined : undefined,
     isThorough: true,

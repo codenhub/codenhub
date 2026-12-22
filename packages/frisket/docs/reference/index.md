@@ -504,6 +504,70 @@ readonly root: string;
 write(value: Value | undefined, candidate: Candidate): string | undefined;
 ```
 
+### KeptName
+
+```ts
+export interface KeptName {
+    readonly name: string;
+    readonly reason: string;
+}
+```
+
+A name a kept selector needed, as a selector writes it, and why it is there, as `from index.html`.
+
+#### KeptName › name
+
+```ts
+readonly name: string;
+```
+
+#### KeptName › reason
+
+```ts
+readonly reason: string;
+```
+
+### KeptSelector
+
+```ts
+export interface KeptSelector {
+    readonly source: string;
+    readonly selector: string;
+    readonly keptBy: string | null;
+    readonly names: readonly KeptName[];
+}
+```
+
+A selector a build kept, as the report lists it: its source, the selector as written, and what kept it.
+
+#### KeptSelector › keptBy
+
+```ts
+readonly keptBy: string | null;
+```
+
+The `frisket keep` comment that kept it, with its file and line; the names are then not listed.
+
+#### KeptSelector › names
+
+```ts
+readonly names: readonly KeptName[];
+```
+
+Each name it needed and why it is there; none when it needs no name, as `*` or `:root`.
+
+#### KeptSelector › selector
+
+```ts
+readonly selector: string;
+```
+
+#### KeptSelector › source
+
+```ts
+readonly source: string;
+```
+
 ### Preset
 
 ```ts
@@ -707,6 +771,7 @@ export interface Report {
     readonly summary: string;
     readonly selectors: readonly DroppedSelector[];
     readonly unreferenced: readonly Dropped[];
+    readonly kept: readonly KeptSelector[];
 }
 ```
 
@@ -719,6 +784,14 @@ readonly frisket: "report";
 ```
 
 Marks the file as a report, which no route reads back for the names it lists.
+
+#### Report › kept
+
+```ts
+readonly kept: readonly KeptSelector[];
+```
+
+Each selector the build kept, by source, and what kept it.
 
 #### Report › selectors
 

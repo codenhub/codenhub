@@ -8,6 +8,7 @@
 import type { RemovedSelector } from "../check.ts";
 import { type LanguageTable, languagesOf } from "../readers.ts";
 import {
+  eachSelector,
   type Found,
   type Mapping,
   missingFinder,
@@ -32,6 +33,7 @@ import {
   withRendered,
 } from "./components.ts";
 import { leadingCount } from "./compose.ts";
+import { importersReading, KeepEntries, type KeptSelector, listed, neededNames } from "./kept.ts";
 import type { Paths } from "./paths.ts";
 import { rebaseTree } from "./rebase.ts";
 import { type DroppedSelector, type Report, reportOf } from "./report.ts";
@@ -143,12 +145,19 @@ export interface Emission {
   readonly unreferenced: readonly Dropped[];
   /** Each selector each source removed, with nesting resolved, for `frisket check` and the dev server's guard. */
   readonly removed: ReadonlyMap<Source, readonly RemovedSelector[]>;
+  /** The selectors each source kept and what kept each, once however many of its imports were written, with `explaining`. */
+  readonly kept: ReadonlyMap<Source, readonly KeptSelector[]>;
   readonly report: Report;
 }
 
 export interface EmitOptions {
   /** Whether to note what is removed, for the report and the guard. */
   readonly isNoting?: boolean;
+  /**
+   * Whether to tell, for the report, what kept each selector kept, naming files from `cwd`: left
+   * out unless a report is written, since it reads every name of every rule kept again.
+   */
+  readonly explaining?: { readonly cwd: string };
   /** Whether `dropUnreferenced` drops what nothing reads, as the configuration says unless `false`. */
   readonly isDropping?: boolean;
   /**
@@ -279,6 +288,8 @@ export class Engine {
     const noted = new Map<Source, DroppedSelector[][]>();
     const removed = new Map<Source, RemovedSelector[]>();
     const lost = new Map<Source, LostRule[][]>();
+    // Each tree each source wrote, for what kept its rules.
+    const written = new Map<Source, (readonly Node[])[]>();
     const isRendering = this.#components.length > 0;
     const trim = async (source: Source, entry: string | undefined): Promise<readonly Node[]> => {
       const selectors: DroppedSelector[] = [];
@@ -304,6 +315,9 @@ export class Engine {
       noted.set(source, [...(noted.get(source) ?? []), selectors]);
       lost.set(source, [...(lost.get(source) ?? []), lostHere]);
       removed.set(source, removedHere);
+      if (options.explaining !== undefined) {
+        written.set(source, [...(written.get(source) ?? []), tree]);
+      }
 
       return tree;
     };
@@ -346,6 +360,7 @@ export class Engine {
       return next + joined.length;
     }, outputs.length);
     const selectors = new Map([...noted].map(([source, lists]) => [source, mergeNoted(lists)]));
+    const kept = options.explaining === undefined ? new Map() : this.#keptIn(written, options.explaining.cwd);
 
     for (const [source, lists] of lost) {
       this.#lost.set(source, mergeLost(lists));
@@ -373,24 +388,115 @@ export class Engine {
       selectors,
       unreferenced: unreferenced.dropped,
       removed,
-      report: this.report([selectors], unreferenced.dropped),
+      kept,
+      report: this.report([selectors], unreferenced.dropped, [kept]),
     };
   }
 
   /**
    * The report of what each emit in `selectors` dropped, in the order of `sources`, each selector a
-   * source dropped once however many emits or imports wrote it, with what `dropUnreferenced` dropped.
+   * source dropped once however many emits or imports wrote it, with what `dropUnreferenced` dropped,
+   * and what each emit in `kept` kept, each selector once alike.
    */
   report(
     selectors: readonly ReadonlyMap<Source, readonly DroppedSelector[]>[],
     unreferenced: readonly Dropped[],
+    kept: readonly ReadonlyMap<Source, readonly KeptSelector[]>[] = [],
   ): Report {
-    return reportOf(
+    const joined = <T>(maps: readonly ReadonlyMap<Source, readonly T[]>[]): T[] =>
       this.sources.flatMap((source) =>
-        mergeNoted(selectors.flatMap((each) => (each.has(source) ? [each.get(source)!] : []))),
-      ),
-      unreferenced,
-    );
+        mergeNoted(maps.flatMap((each) => (each.has(source) ? [each.get(source)!] : []))),
+      );
+
+    return reportOf(joined(selectors), unreferenced, joined(kept));
+  }
+
+  /* What kept each selector in each tree `written` holds: the names it needed
+     and the files that show each, named from `cwd`, the `keep` entry, or the
+     `frisket keep` comment, as `frisket why` tells it. */
+  #keptIn(written: ReadonlyMap<Source, readonly (readonly Node[])[]>, cwd: string): Map<Source, KeptSelector[]> {
+    const { usage, found } = this.#used();
+    const { paths } = this.host;
+    const keep = new KeepEntries(this.keep.entries ?? []);
+    const named = (file: string) => paths.relative(cwd, paths.resolve(cwd, file)).replaceAll("\\", "/") || file;
+    const files = [...(usage.files ?? [])].map(([file, candidates]) => ({
+      file,
+      shown: this.claims.shown(file, candidates),
+    }));
+    // The files that show each class, and each name in the other roles, marked as `Shown` marks it.
+    const showingClass = new Map<string, string[]>();
+    const showingName = new Map<string, string[]>();
+    const note = (showing: Map<string, string[]>, name: string, file: string) => {
+      const shownIn = showing.get(name);
+
+      if (shownIn === undefined) {
+        showing.set(name, [file]);
+      } else {
+        shownIn.push(file);
+      }
+    };
+
+    for (const { file, shown } of files) {
+      for (const name of shown.classes) {
+        note(showingClass, name, file);
+      }
+      for (const name of shown.names) {
+        note(showingName, name, file);
+      }
+    }
+
+    const kept = new Map<Source, KeptSelector[]>();
+
+    for (const [source, trees] of written) {
+      const comments = stylesheetOf(source)?.keptByComment() ?? [];
+      const importers = files.flatMap(({ file, shown }) => {
+        const reads = shown.modules?.get(source);
+
+        return reads === undefined ? [] : [{ file: named(file), reads }];
+      });
+      const of = {
+        source: source.name,
+        isStylesheet: stylesheetOf(source) !== undefined,
+        isKeepingRendered: this.isKeepingRendered(source),
+        found,
+        keep,
+        components: this.#components,
+        hasClass: (name: string) => showingClass.has(name),
+        importersReading: (name: string) => importersReading(name, importers),
+        filesShowing: ({ role, name }: { role: string; name: string }) => {
+          const shownIn =
+            role === "class"
+              ? showingClass.get(name)
+              : showingName.get(`${role === "element" ? "<" : role === "id" ? "#" : "["}${name}`);
+
+          return shownIn === undefined ? undefined : listed([named(shownIn[0]!)], 1, shownIn.length);
+        },
+      };
+      const lists = trees.map((tree) => {
+        const list: KeptSelector[] = [];
+
+        eachSelector(tree, (selector, resolved) => {
+          // Matched by the selector as written first, so a nested one is written out only for a rule a comment kept.
+          const by = comments.find(
+            (entry) => entry.selector === selector && resolved.isWritable && entry.resolved === resolved.text,
+          );
+
+          list.push({
+            source: source.name,
+            // As written, as `why` lists a rule kept: with its parents written in, a nested one can pass a million characters.
+            selector,
+            keptBy: by === undefined ? null : `${by.comment} at ${source.name}:${by.line}`,
+            names: by === undefined ? ask(source, () => neededNames(resolved, of)) : [],
+          });
+        });
+
+        return list;
+      });
+
+      kept.set(source, mergeNoted(lists));
+    }
+
+    return kept;
   }
 
   #used(): { usage: Usage; classes: Map<Source, Set<string>>; found: Found } {
@@ -424,15 +530,15 @@ function withJoined(tree: readonly Node[], joined: readonly (readonly Node[])[])
 /* One list of what a source dropped from the lists of its targets: every
    selector each list holds, as many times as the list that holds it most,
    since each import of a source writes the same rules. */
-function mergeNoted(lists: readonly (readonly DroppedSelector[])[]): DroppedSelector[] {
-  const merged: DroppedSelector[] = [];
+function mergeNoted<T>(lists: readonly (readonly T[])[]): T[] {
+  const merged: T[] = [];
   const counts = new Map<string, number>();
 
   for (const list of lists) {
     const seen = new Map<string, number>();
 
     for (const dropped of list) {
-      const key = JSON.stringify([dropped.selector, dropped.missing]);
+      const key = JSON.stringify(dropped);
       const count = (seen.get(key) ?? 0) + 1;
 
       seen.set(key, count);

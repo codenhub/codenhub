@@ -8,23 +8,22 @@ import { addBuilt, type Built, keepName } from "./built.ts";
 import { findClasses, findTokenClasses } from "./classes.ts";
 import { type Candidates, NO_CANDIDATES, type Shown } from "./core/claims.ts";
 import type { LostRule } from "./core/components.ts";
-import { shownByKeep } from "./core/keep.ts";
-import { camelCaseOf, type ModuleReads } from "./modules.ts";
+import {
+  alwaysThere,
+  FILES_SHOWN,
+  importersReading,
+  KeepEntries,
+  listed,
+  markOf,
+  neededNames,
+  renderedOf,
+} from "./core/kept.ts";
+import type { ModuleReads } from "./modules.ts";
 import { type LanguageTable, type Reading, readBuiltIn } from "./readers.ts";
 import type { DroppedSelector } from "./report.ts";
-import {
-  ALWAYS,
-  type ClassSet,
-  classSelector,
-  type Found,
-  freeFrom,
-  IDENT,
-  missingFrom,
-  namesIn,
-  type SelectorName,
-  SET_BY_BROWSER,
-  unescapeIdent,
-} from "./trim.ts";
+import { type ClassSet, classSelector, type Found, IDENT, namesIn, type SelectorName, unescapeIdent } from "./trim.ts";
+
+export { markOf } from "./core/kept.ts";
 
 /** What `frisket why` asks about: one name, or a whole selector. */
 export type Query =
@@ -33,8 +32,6 @@ export type Query =
 
 const ELEMENT = /^[a-z][\w-]*$/i;
 const ATTRIBUTE = /^\[\s*([a-z_][\w:.-]*)\s*\]$/i;
-// How many files a name's line lists before it counts the rest.
-const FILES_SHOWN = 3;
 
 const NOT_A_QUERY = 'write one name, as in .card, or quote a whole selector, as in ".nav .dropdown-menu".';
 
@@ -98,18 +95,6 @@ function isBalanced(selector: string): boolean {
   }
 
   return open.length === 0;
-}
-
-/** A name as a selector writes it, as the report lists it. */
-export function markOf({ role, name }: SelectorName): string {
-  if (role === "class") {
-    return classSelector(name);
-  }
-  if (role === "id") {
-    return `#${name}`;
-  }
-
-  return role === "attribute" ? `[${name}]` : name;
 }
 
 /** What one file the scan read showed. */
@@ -193,17 +178,6 @@ export interface Evidence {
   readonly sources: readonly SourceOutcome[];
   /** The components the project's files render, as `Link`, sorted. */
   readonly components?: readonly string[];
-}
-
-// The components a line names before it counts the rest.
-const COMPONENTS_SHOWN = 3;
-
-// The components the project renders, as a line names them: `<Image>, <Link>`.
-function renderedOf(components: readonly string[]): string {
-  const shown = components.slice(0, COMPONENTS_SHOWN).map((component) => `<${component}>`);
-  const more = components.length - COMPONENTS_SHOWN;
-
-  return more > 0 ? `${shown.join(", ")}, and ${more} more` : shown.join(", ");
 }
 
 /** What `frisket why` found for the name it was asked about, as `--json` writes it. */
@@ -368,13 +342,6 @@ function nameLines(answer: NameAnswer): string[] {
   return lines;
 }
 
-// Up to three files, then how many more.
-function listed(files: readonly string[]): string {
-  const more = files.length - FILES_SHOWN;
-
-  return `${files.slice(0, FILES_SHOWN).join(", ")}${more > 0 ? ` and ${more} more file${more === 1 ? "" : "s"}` : ""}`;
-}
-
 /* For a name no stylesheet holds. A bare word reads as an element, so for one
    written as the class or id it names, as `dropdown-menu`, it says which of
    them a stylesheet holds. */
@@ -433,9 +400,11 @@ class Where {
   readonly #evidence: Evidence;
   readonly #presentClasses: Set<string>;
   readonly #lines = new Map<string, number | undefined>();
+  readonly #keep: KeepEntries;
 
   constructor(evidence: Evidence) {
     this.#evidence = evidence;
+    this.#keep = new KeepEntries(evidence.keep);
     this.#presentClasses = new Set(evidence.files.flatMap(({ shown }) => [...shown.classes]));
   }
 
@@ -444,7 +413,7 @@ class Where {
     const mark = markOf(name);
     const files = this.#filesShowing(name);
     const stylesheets = new Set(this.#evidence.sources.filter((source) => source.isStylesheet).map(({ name }) => name));
-    const entry = this.#keepEntryOf(
+    const entry = this.#keep.entryOf(
       name,
       name.role !== "class" || this.#evidence.claimants(name.name).some((claimant) => stylesheets.has(claimant)),
     );
@@ -475,62 +444,32 @@ class Where {
 
   // For a selector kept, where each name it needed came from, or that its source kept the class itself.
   needed(resolved: string, outcome: SourceOutcome): { name: string; reason: string }[] {
-    const { name: source, isStylesheet } = outcome;
-    const present: ClassSet = { has: (name) => this.#isClassPresent(name, isStylesheet) };
-    const lacking = new Set(missingFrom(resolved, present, this.#evidence.found));
-    const inside = this.#insideEntryOf(resolved);
-    // The names after a compound a `keep` entry such as ".prose *" names, which the rule did not need.
-    const freed = new Set(inside === undefined ? [] : namesIn(resolved.slice(inside.end)).map(markOf));
+    return neededNames(resolved, {
+      source: outcome.name,
+      isStylesheet: outcome.isStylesheet,
+      isKeepingRendered: outcome.isKeepingRendered === true,
+      found: this.#evidence.found,
+      keep: this.#keep,
+      components: this.#evidence.components ?? [],
+      hasClass: (name) => this.#presentClasses.has(name),
+      importersReading: (name) => this.#importersReading(name, outcome),
+      filesShowing: (name) => {
+        const [first] = this.#filesShowing(name);
 
-    return namesIn(resolved).flatMap((name) => {
-      const mark = markOf(name);
-      const importers = name.role === "class" ? this.#importersReading(name.name, outcome) : undefined;
-
-      if (importers !== undefined && importers.length > 0) {
-        return [{ name: mark, reason: `read in ${listed(importers)}` }];
-      }
-      if (lacking.has(mark)) {
-        return [
-          {
-            name: mark,
-            reason:
-              outcome.isKeepingRendered === true && (name.role === "element" || name.role === "attribute")
-                ? `kept, since the project renders components, as ${renderedOf(this.#evidence.components ?? [])}, which may render it`
-                : `kept by ${source}`,
-          },
-        ];
-      }
-
-      const files = this.#filesShowing(name);
-      const entry =
-        files.length === 0
-          ? (this.#keepEntryOf(name, name.role !== "class" || isStylesheet) ??
-            (freed.has(mark) ? inside!.entry : undefined))
-          : undefined;
-      const from = files.length > 0 ? `from ${this.#at(files[0]!, name)}` : entry && `from keep ${entry}`;
-      const reason = from ?? alwaysThere(name);
-
-      // A name of an `:is()` branch that did not match, which the rule did not need.
-      return reason === undefined ? [] : [{ name: mark, reason }];
+        return first === undefined ? undefined : this.#at(first, name);
+      },
     });
   }
 
-  /* The files that import `source`, a CSS module, and read `name`, by its
-     own name, in camelCase, or by using the whole object. */
+  // The files that import `source`, a CSS module, and read `name`, named from the working directory.
   #importersReading(name: string, { importers = [] }: SourceOutcome): string[] {
-    const files = importers
-      .filter(({ reads }) => reads === "all" || reads.has(name) || reads.has(camelCaseOf(name)))
-      .map(({ file, reads }) => {
-        const shownAs = path.relative(this.#evidence.cwd, path.resolve(this.#evidence.cwd, file)).replaceAll("\\", "/");
-
-        return reads === "all" ? `${shownAs} (the whole object)` : shownAs;
-      });
-
-    return files;
-  }
-
-  #isClassPresent(name: string, isPatternKept: boolean): boolean {
-    return this.#presentClasses.has(name) || this.#keepEntryOf({ role: "class", name }, isPatternKept) !== undefined;
+    return importersReading(
+      name,
+      importers.map(({ file, reads }) => ({
+        file: path.relative(this.#evidence.cwd, path.resolve(this.#evidence.cwd, file)).replaceAll("\\", "/"),
+        reads,
+      })),
+    );
   }
 
   #filesShowing({ role, name }: SelectorName): FileShown[] {
@@ -586,57 +525,6 @@ class Where {
 
     return line === undefined ? shownAs : `${shownAs}:${line}`;
   }
-
-  // The first `keep` entry with " *" that frees the end of `resolved`, as written, and where that end starts.
-  #insideEntryOf(resolved: string): { entry: string; end: number } | undefined {
-    for (const entry of this.#evidence.keep) {
-      if (typeof entry !== "string") {
-        continue;
-      }
-
-      const end = freeFrom(resolved, shownByKeep([entry], "keep").inside);
-
-      if (end !== undefined) {
-        return { entry: JSON.stringify(entry), end };
-      }
-    }
-
-    return undefined;
-  }
-
-  /* The `keep` entry that supplies `name`, as written in the configuration; a
-     pattern only when `isPatternKept`, since a pattern keeps no package source's class. */
-  #keepEntryOf(name: SelectorName, isPatternKept: boolean): string | undefined {
-    const marked = name.role === "element" ? `<${name.name}` : name.role === "id" ? `#${name.name}` : `[${name.name}`;
-
-    for (const entry of this.#evidence.keep) {
-      if (Object.prototype.toString.call(entry) === "[object RegExp]") {
-        const pattern = entry as RegExp;
-
-        if (isPatternKept && new RegExp(pattern.source, pattern.flags.replaceAll(/[gy]/g, "")).test(name.name)) {
-          return String(pattern);
-        }
-        continue;
-      }
-
-      const shown = shownByKeep([entry], "keep");
-
-      if (name.role === "class" ? shown.classes.has(name.name) : shown.names.has(marked)) {
-        return JSON.stringify(entry);
-      }
-    }
-
-    return undefined;
-  }
-}
-
-// Why a name needs no file: an element every page holds, or an attribute the browser sets.
-function alwaysThere({ role, name }: SelectorName): string | undefined {
-  if (role === "element" && ALWAYS.has(name)) {
-    return "is on every page";
-  }
-
-  return role === "attribute" && SET_BY_BROWSER.has(name) ? "is set by the browser" : undefined;
 }
 
 /* The first line of `file`, whose text the scan read, by which it shows `name`: the shortest run of its

@@ -244,9 +244,20 @@ export class ProjectScan {
     return built;
   }
 
+  // What each file read showed, before the sources claim its words, by the file.
+  byFile(): ReadonlyMap<string, Candidates> {
+    return this.#byFile;
+  }
+
   // What the project uses, as the engine takes it.
   usage(): Usage {
-    return { classes: this.classes(), names: this.names(), modules: this.modules(), built: this.built() };
+    return {
+      classes: this.classes(),
+      names: this.names(),
+      modules: this.modules(),
+      built: this.built(),
+      files: this.byFile(),
+    };
   }
 
   // The folder the scan reads, which the notices name files from.

@@ -175,13 +175,21 @@ The readers note the start of a name that touches code: the text before a templa
 - A name is listed when it was not found, whether or not finding it alone would keep the rule; a matched `:is()` leaves out its other branches' names, and `:not()` lists none. Rejected: one name per selector, which blames `.a` in `:is(.a,.b) td` while `td` is missing.
 - A package source's report lists what `frisket` trimmed from its CSS, never what it did not write. Rejected: asking each source what it left out, a new method for a list as long as its class list.
 
+**`kept` lists each selector a build kept, by source, and what kept it**: the names it needed, each with the first file that shows it and the count of the rest, the `keep` entry, or why it needs no file; the `frisket keep` comment and its line; or no name, for a selector that needs none (decided 2026-12-21). The playground built the trim again without markup, without each `keep` line, and without each file to tell why a rule stayed, up to a build per file; the report already holds what decided it.
+
+- The reasons are `why`'s, from one function (`neededNames` in `src/core/kept.ts`), so the two agree, without the line, which only `why` reads the file again for. Each is a string, as in `why --json`, rather than a field per kind.
+- A selector is listed as its rule writes it, as `why` lists a kept one. Rejected: with its parents written in, as `selectors` lists a dropped one, which fails a build whose kept nesting passes a million characters and took two minutes on a thousand levels, where the trim takes none of that; `why` and `check` fail on such a stylesheet as before.
+- The reasons are read only for a report: the command and the plugins with `report`, and `build()` and `frisket/browser`, which always return one. A build without a report reads no reason. On `build()` with Bootstrap and 2,000 pages, measured with the [timing scripts](../comparison.md#timing-scripts) on 2026-12-21, they took the median cold call from 587 to 653 ms, against the same build reading none, and left its output byte-identical.
+- In the Vite dev server, a stylesheet a rebuild does not write again keeps the files its last write named. Rejected: reading every source's reasons again on each change, a rebuild of the whole report for a count of files.
+- The default text output does not change.
+
 ### Why a rule stayed or went
 
 `frisket why <query>` takes `build`'s inputs, runs the same scan and trim, prints plain text, and writes nothing, an output only being left out of the files read. `--watch` is refused. Finding nothing exits 0; a bad query or failing input fails as a build does.
 
 - A single name, written as in a selector, gives up to three files that show it in that role with the first line in each and the count of the rest, or the `keep` entry, or `not found`, and for a class each source that claims it; then each selector naming it, including inside `:not()`. Anything else is a whole selector, matched after normalizing whitespace, in each `css(file)` stylesheet and each source's CSS.
 - Each selector gives its source, whether it stayed, the names it needed with their first file and line or `keep` entry, or the same missing names as the report, and whether it can never match. A query with no whitespace, combinator, or bracket that matches nothing says how to write it as a class, since `.md:flex` is a class with a pseudo-class.
-- `why` claims the runs each file showed, as the build does, and rereads only the few files it prints, since the readers record no positions. Rejected: a `kept` list in the report, thousands of entries for Bootstrap and the cost of tracking origins in every build.
+- `why` claims the runs each file showed, as the build does, and rereads only the few files it prints, since the readers record no positions. The report's [`kept`](#the-report) reverses "Rejected: a `kept` list in the report, thousands of entries for Bootstrap and the cost of tracking origins in every build": that weighed tracking origins in every build, but the reasons need only what the scan already keeps, read once a report is asked for, and not the playground, which built the trim again once per file to tell them.
 
 ### Checking the built pages
 

@@ -530,6 +530,15 @@ export default { stylesheets: [css(${JSON.stringify(path.join(project, "widgets.
         { kind: "property", name: "--unused" },
         { kind: "keyframes", name: "fade" },
       ],
+      kept: [
+        { source: slashed(path.join(project, "widgets.css")), selector: ":root", keptBy: null, names: [] },
+        {
+          source: slashed(path.join(project, "widgets.css")),
+          selector: ".btn",
+          keptBy: null,
+          names: [{ name: ".btn", reason: "from app/views/show.html and 1 more file" }],
+        },
+      ],
     });
     expect(stdout[1]).toBe(`${slashed(file)}: Dropped 2 selectors, 1 custom property and 1 @keyframes rule.`);
 
@@ -2611,6 +2620,14 @@ describe("build()", () => {
         },
       ],
       unreferenced: [],
+      kept: [
+        {
+          source: slashed(path.join(project, "widgets.css")),
+          selector: ".btn",
+          keptBy: null,
+          names: [{ name: ".btn", reason: "from app/views/show.html and 1 more file" }],
+        },
+      ],
     });
     expect(await readdir(project)).not.toContain("frisket-report.json");
   });

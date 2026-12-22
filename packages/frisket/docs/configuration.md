@@ -287,7 +287,7 @@ That keeps a rule only a script uses where it is written, beside its reason, ins
 - The comment's text, trimmed, must be exactly `frisket keep`, `frisket keep start`, or `frisket keep end`. Any other text, such as `frisket: keep` or `FRISKET KEEP`, is an ordinary comment.
 - Only `css(file)` stylesheets are read for these comments. A preset writes its own CSS for the classes it is asked about.
 - What a kept rule reads, its custom properties, keyframes, and fonts, stays under [`dropUnreferenced`](#dropunreferenced), as for any rule that stays.
-- [`frisket why`](why-and-check.md#frisket-why) names the comment and its line as the reason the rule stayed. The [report](#report) lists what was removed, so a kept rule is not in it.
+- [`frisket why`](why-and-check.md#frisket-why) names the comment and its line as the reason the rule stayed, and so does the [report](#report) in `kept`.
 
 [CSS frameworks](frameworks/index.md) lists, for Bootstrap and Bulma, the names their scripts add that the framework's stylesheet styles, and which components were tried in a browser.
 
@@ -351,7 +351,7 @@ To keep one token instead of a whole kind, name it in [`keep`](#keep), such as `
 
 ## `report`
 
-`report` names a JSON file to write what a build removed to, and why, so "where did my rule go?" has an answer. It is optional. It is read as [Relative paths](#relative-paths) says, and missing folders are created. The command's `--report` takes its place. For the shop, with `--report frisket-report.json`, its `summary` reads `Dropped 2879 selectors, 143 custom properties and 5 @keyframes rules.` A smaller one shows its shape:
+`report` names a JSON file to write what a build removed to, and why, so "where did my rule go?" has an answer, and what it kept, and why. It is optional. It is read as [Relative paths](#relative-paths) says, and missing folders are created. The command's `--report` takes its place. For the shop, with `--report frisket-report.json`, its `summary` reads `Dropped 2879 selectors, 143 custom properties and 5 @keyframes rules.` A smaller one shows its shape:
 
 ```json
 {
@@ -361,7 +361,19 @@ To keep one token instead of a whole kind, name it in [`keep`](#keep), such as `
     { "source": "./vendor/bootstrap.css", "selector": ".modal-backdrop", "missing": [".modal-backdrop"] },
     { "source": "./vendor/bootstrap.css", "selector": "table td", "missing": ["table", "td"] }
   ],
-  "unreferenced": [{ "kind": "property", "name": "--bs-gutter-y" }]
+  "unreferenced": [{ "kind": "property", "name": "--bs-gutter-y" }],
+  "kept": [
+    {
+      "source": "./vendor/bootstrap.css",
+      "selector": ".modal .btn-close",
+      "keptBy": null,
+      "names": [
+        { "name": ".modal", "reason": "from src/checkout.html and 2 more files" },
+        { "name": ".btn-close", "reason": "from keep \".btn-close\"" }
+      ]
+    },
+    { "source": "./vendor/bootstrap.css", "selector": ":root", "keptBy": null, "names": [] }
+  ]
 }
 ```
 
@@ -371,10 +383,22 @@ To keep one token instead of a whole kind, name it in [`keep`](#keep), such as `
   - In `missing`, a class is written `.name`, an element `name`, an id `#name`, and an attribute `[name]`. A selector that can never match, such as `.btn:not(.btn)`, lacks none.
   - A selector list loses only the selectors that cannot match, so a rule can show here and still stand with the rest of its list.
 - **`unreferenced`** lists what [`dropUnreferenced`](#dropunreferenced) removed, each `kind` one of `property`, `keyframes`, or `font-face`.
+- **`kept`** lists each selector the build kept, under its `source`, in the order the stylesheet writes it, and what kept it, as [`frisket why`](why-and-check.md#frisket-why) tells it for one selector.
+  - The selector is written as its rule writes it: a nested one without its parents, since nesting lists of selectors in one another can make it longer than any file holds. So `.title` inside `.card { … }` is `& .title`, or `.title`.
+  - `keptBy` names the [`/* frisket keep */` comment](#keeping-a-rule-from-its-stylesheet) that kept it, with its file and line, as `/* frisket keep */ at src/app.css:12`, and `names` is then empty. It is `null` for any other rule.
+  - `names` lists each name the selector needed, written as in `missing`, and why it is there in `reason`:
+    - `from index.html`, or `from index.html and 2 more files`: the first file that shows it, from the folder the build runs in, and how many more do;
+    - `from keep ".card"`: the [`keep`](#keep) entry that supplies it, as the configuration writes it, a pattern as `/^modal-/`;
+    - `read in src/Card.tsx`: a [CSS module](#css-modules)'s class, with up to three files that read it;
+    - `is on every page` for `html` and `body`, and `is set by the browser` for `[open]`;
+    - `kept, since the project renders components, as <Link>, which may render it`: an element or attribute of your own stylesheet, as [Components](finding-classes.md#components) explains;
+    - `kept by <source>`: a name the source kept itself.
+  - A selector that needs no name at all, such as `*`, `:root`, or `:hover`, lists none. A name of an `:is()` branch that did not match is left out, since the rule did not need it.
+  - The terminal output does not change: the command prints the summary line alone.
 
 A preset, such as `@codenhub/styles`, writes only the classes it was asked for, so the classes it never wrote are not listed; the rules `frisket` trims from what it wrote are.
 
-- The Vite plugin writes the report again after each rebuild in the dev server, and the PostCSS plugin after each stylesheet it changes.
+- The Vite plugin writes the report again after each rebuild in the dev server, and the PostCSS plugin after each stylesheet it changes. In the dev server, a stylesheet a rebuild leaves as it was, since the classes and names it is trimmed for did not change, keeps in `kept` the files its last write named.
 - No route reads a report back for the names it lists, wherever it is written.
 - A build replaces an earlier report, or an empty file, and refuses any other, so a `report` that names a page by mistake fails rather than overwriting it.
 - `build()` writes no report file, and returns the report instead, as [`build()`](api.md#build) shows.

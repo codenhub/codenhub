@@ -35,6 +35,8 @@ export interface Shown {
   readonly patterns: readonly RegExp[];
   /** The names `keep` keeps everything inside of, as `.prose *`; a file shows none. */
   readonly inside?: Inside;
+  /** The `keep` entries, as the configuration writes them, which name what keeps a rule; a file shows none. */
+  readonly entries?: readonly (string | RegExp)[];
   /** The start of each class name the file builds at runtime, as `size-` in `` `size-${size}` ``. */
   readonly prefixes?: ReadonlySet<string>;
   /** What the file reads from each CSS module it imports, by the module's source. */
@@ -69,6 +71,8 @@ export interface Usage {
   readonly mentioned?: Mentioned;
   readonly modules: ModuleUses;
   readonly built: Built;
+  /** What each file the scan read held, by its name, which the report reads for the files that show a kept rule's names. */
+  readonly files?: Iterable<readonly [file: string, candidates: Candidates]>;
 }
 
 // A listed CSS module: its source, its file as the system resolves it, and its file name.
@@ -330,7 +334,7 @@ export class Claims {
    * What `files` show together once the sources claim their words, with `keep`'s classes and
    * names, each run of class-role text asked about once however many files hold it.
    */
-  usage(files: Iterable<readonly [file: string, candidates: Candidates]>, keep: Shown): Usage {
+  usage(files: readonly (readonly [file: string, candidates: Candidates])[], keep: Shown): Usage {
     const tokens = new Set<string>();
     const names = new Set(keep.names);
     const mentions: [file: string, mentions: Mentions][] = [];
@@ -358,6 +362,7 @@ export class Claims {
       mentioned: new MentionIndex(mentions, (file) => !this.isOwnFile(file)),
       modules,
       built,
+      files,
     };
   }
 

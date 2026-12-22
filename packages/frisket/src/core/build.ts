@@ -163,6 +163,7 @@ export async function buildCss(
     }),
     {
       isNoting: options.isReporting || options.removed !== undefined,
+      ...(options.isReporting && { explaining: { cwd: options.cwd } }),
       // What a file the bundle writes whole reads stays, as what a project's file mentions does.
       read(trimmed) {
         const each = trimmed.values();

@@ -1,4 +1,3 @@
-import { explainKept, type KeptReport } from "./kept.ts";
 import { trim, type PlaygroundState, type TrimResult } from "./trim.ts";
 
 export interface TrimRequest {
@@ -6,13 +5,8 @@ export interface TrimRequest {
   readonly state: PlaygroundState;
 }
 
-// The trim, and why each rule it kept stayed.
-export interface ExplainedResult extends TrimResult {
-  readonly kept: KeptReport;
-}
-
 export type TrimResponse =
-  | { readonly id: number; readonly ok: true; readonly result: ExplainedResult }
+  | { readonly id: number; readonly ok: true; readonly result: TrimResult }
   | { readonly id: number; readonly ok: false; readonly message: string };
 
 /* `frisket/browser` bounds neither the size of what it reads nor the time it
@@ -31,9 +25,7 @@ addEventListener("message", async (event: MessageEvent<TrimRequest>) => {
     return;
   }
   try {
-    const result = await trim(state);
-
-    respond({ id, ok: true, result: { ...result, kept: await explainKept(state, result.report) } });
+    respond({ id, ok: true, result: await trim(state) });
   } catch (error) {
     respond({ id, ok: false, message: error instanceof Error ? error.message : String(error) });
   }

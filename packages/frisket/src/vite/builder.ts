@@ -8,7 +8,7 @@ import { type Engine, type Target, withFirstStylesheet } from "../core/engine.ts
 import { realPathOf } from "../host.ts";
 import type { FileEvent, ProjectScan } from "../plugins/scan.ts";
 import { fileOf } from "../rebase.ts";
-import { type DroppedSelector, writeReport } from "../report.ts";
+import { type DroppedSelector, type KeptSelector, writeReport } from "../report.ts";
 import type { Kept } from "../savings.ts";
 import { type Source, stylesheetOf } from "../source.ts";
 import { parse, serialize } from "../syntax/index.ts";
@@ -116,6 +116,8 @@ export class Builder {
   readonly #annotations = new Map<string, string>();
   // For the report: the selectors each source last dropped, and what `dropUnreferenced` last dropped.
   readonly #droppedBy = new Map<Source, readonly DroppedSelector[]>();
+  // For the report: the selectors each source last kept, and what kept each.
+  readonly #keptBy = new Map<Source, readonly KeptSelector[]>();
   // For the guard: the selectors each source last removed, with nesting resolved, and what the page tests.
   readonly #removedBy = new Map<Source, readonly RemovedSelector[]>();
   #guardEntries: GuardEntry[] = [];
@@ -320,7 +322,7 @@ export class Builder {
       .toSorted()
       .join(" ");
 
-    engine.use({ classes: shown, names, modules: scan.modules(), built: scan.built() });
+    engine.use({ classes: shown, names, modules: scan.modules(), built: scan.built(), files: scan.byFile() });
     this.#writes++;
     if (this.#forms !== undefined && forms !== this.#forms) {
       this.#changed.files.push(...(this.#options.composing?.() ?? []));
@@ -389,7 +391,10 @@ export class Builder {
       },
     );
     // Every target's CSS, or the first failure, before anything is written.
-    const emitted = await engine.emit(targets, { isNoting: report !== undefined || this.#options.guard === true });
+    const emitted = await engine.emit(targets, {
+      isNoting: report !== undefined || this.#options.guard === true,
+      ...(report !== undefined && { explaining: { cwd: scan.root } }),
+    });
     const written: Delivered[] = targets.map(({ delivery, with: joined = [] }, index) => ({
       ...delivery,
       css: emitted.outputs[index]!.css,
@@ -434,6 +439,7 @@ export class Builder {
     for (const source of stale) {
       this.#writtenFor.set(source, engine.classesOf(source));
       this.#droppedBy.set(source, emitted.selectors.get(source) ?? []);
+      this.#keptBy.set(source, emitted.kept.get(source) ?? []);
       this.#removedBy.set(source, emitted.removed.get(source) ?? []);
 
       const sheet = stylesheetOf(source);
@@ -467,7 +473,7 @@ export class Builder {
 
   // The report of every source, as each last wrote it.
   async #writeReport(file: string): Promise<void> {
-    await writeReport(file, this.#options.engine.report([this.#droppedBy], this.#unreferenced));
+    await writeReport(file, this.#options.engine.report([this.#droppedBy], this.#unreferenced, [this.#keptBy]));
   }
 }
 

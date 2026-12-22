@@ -13,7 +13,7 @@ import type { Report } from "./core/report.ts";
 import { type Config as RootConfig, CssFile, type Stylesheet } from "./core/stylesheet.ts";
 import { checkConfig, checkOptions } from "./core/validate.ts";
 
-export type { DroppedSelector, Report } from "./core/report.ts";
+export type { DroppedSelector, KeptName, KeptSelector, Report } from "./core/report.ts";
 export type { Candidate, DynamicRule, Preset, PresetStylesheet, Rule, StaticRule, Value } from "./core/preset.ts";
 export type { Delivery, Stylesheet } from "./core/stylesheet.ts";
 export type { LanguageName, Reader, ReaderResult } from "./readers.ts";
