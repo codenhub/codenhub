@@ -266,7 +266,7 @@ A word that two presets both claim goes to both, and each writes its rules for i
 
 ## Names built at runtime
 
-A class name built from parts at runtime is never found, so its rules go. `frisket` notices code that builds a class name from a start and something only known at runtime, and warns when that cost a stylesheet rules:
+A class name built from parts at runtime is never found, so its rules go, unless another file or [`keep`](configuration.md#keep) names the class. `frisket` notices code that builds a class name from a start and something only known at runtime, and warns when a stylesheet lost rules to it:
 
 - a template literal, such as `` `btn-${size}` ``;
 - a string added to, such as `"btn-" + size`;
@@ -312,7 +312,7 @@ Laravel's `$users->links()` renders its pagination from views in `vendor/laravel
 
 ## The routes read different files
 
-Every route reads the whole project, and `content` names more files to read, but for `frisket/browser`, which reads only the `files` it is given. `scan: false`, or the command's `--no-scan`, reads only what `content` names.
+Every route reads the whole project, and `content` names more files to read, but for `frisket/browser`, which reads only the `files` it is given, and `build()` given `files`, which reads only those and `content` unless the configuration sets `scan: true`. `scan: false`, or the command's `--no-scan`, reads only what `content` names.
 
 ### The command
 
