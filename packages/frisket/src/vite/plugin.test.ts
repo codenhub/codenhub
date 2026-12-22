@@ -4085,8 +4085,8 @@ interface BuildWatcher {
 interface WatchedBuild {
   // Makes a change, repeating it until the watcher reports one, and returns the CSS the build after it emits.
   rebuild: (change: () => Promise<void>) => Promise<string>;
-  // How many builds have started, the first among them.
-  builds: () => number;
+  // Each file the watcher has reported changed, in order.
+  changed: () => readonly string[];
 }
 
 // A build in watch mode, its first build ended, closed once `use` settles.
@@ -4105,12 +4105,12 @@ async function withWatchedBuild(
   })) as unknown as BuildWatcher;
   let starts = 0;
   let ends = 0;
-  // How many changes the watcher has reported, each before the build it starts.
-  let changes = 0;
+  // Each file the watcher has reported changed, before the build it starts.
+  const changed: string[] = [];
   let failure: Error | undefined;
 
-  watcher.on("change", () => {
-    changes += 1;
+  watcher.on("change", (id) => {
+    changed.push(id);
   });
   watcher.on("event", (event) => {
     starts += event.code === "START" ? 1 : 0;
@@ -4132,7 +4132,7 @@ async function withWatchedBuild(
     await use({
       rebuild: async (change) => {
         const before = starts;
-        const reported = changes;
+        const reported = changed.length;
 
         /* The watcher takes a moment to watch a file after the build that added it, so a change it missed is made
            again. Only one it has not reported: a busy machine can take longer than the interval to start the build
@@ -4140,7 +4140,7 @@ async function withWatchedBuild(
         await vi.waitFor(
           async () => {
             if (starts === before) {
-              if (changes === reported) {
+              if (changed.length === reported) {
                 await change();
               }
               throw new Error("no build started");
@@ -4155,7 +4155,7 @@ async function withWatchedBuild(
 
         return readCss(path.join(project, "dist"));
       },
-      builds: () => starts,
+      changed: () => changed,
     });
   } finally {
     await watcher.close();
@@ -4217,23 +4217,30 @@ describe("frisket/vite: build --watch", { timeout: 40_000 }, () => {
     }
   });
 
-  it("builds once for a change that rewrites the CSS a source writes", async () => {
+  it("starts no build from its own copy for a change that rewrites the CSS a source writes", async () => {
     await writeFiles({
       "index.html": PAGE(`<p>Hello</p>`),
       "main.js": `import "fixture-kit";\n`,
       "card.txt": "Card\n",
     });
-    await withWatchedBuild(async ({ rebuild, builds }) => {
+    await withWatchedBuild(async ({ rebuild, changed }) => {
       await rebuild(() => writeFiles({ "card.txt": BUTTON }));
 
-      const before = builds();
+      const before = changed().length;
       const css = await rebuild(() => writeFiles({ "card.txt": `<p class="card">Card</p>` }));
 
       // A build the plugin's own write starts follows within milliseconds of the one before it.
       await delay(1000);
 
+      /* Only the edited file starts a build, never the copy frisket writes. The count of builds is no measure:
+         on a busy machine, `rebuild` makes its change again when the watcher is slow to report it, and that
+         second write starts a second build of its own. */
       expect(hasRuleFor(css, "card")).toBe(true);
-      expect(builds() - before).toBe(1);
+      expect(
+        changed()
+          .slice(before)
+          .filter((id) => path.basename(id) !== "card.txt"),
+      ).toEqual([]);
     });
   });
 
