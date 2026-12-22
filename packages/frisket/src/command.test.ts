@@ -2594,6 +2594,20 @@ describe("build()", () => {
     expect(css).not.toContain("px-1");
   });
 
+  it("never reads the configuration's report for classes, as the command does not", async () => {
+    // The config file names px-1 too, and the build reads the project.
+    await rm(path.join(project, "frisket.config.mjs"));
+    await writeFile(path.join(project, "report.json"), '{"selectors":[{"selector":".px-1"}]}\n');
+
+    const { css } = await buildCss(
+      { dropUnreferenced: false, presets: await sourcesOf("api"), report: "report.json" },
+      { cwd: project },
+    );
+
+    expect(css).toContain(".btn");
+    expect(css).not.toContain("px-1");
+  });
+
   it("returns what it removed and why, though the configuration names no report", async () => {
     await writeFile(path.join(project, "widgets.css"), ".btn{color:red}.gone{color:blue}table td{margin:0}\n");
     const { css: cssOf } = await import("./source.ts");
