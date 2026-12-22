@@ -6,9 +6,9 @@ order: 2
 
 # How frisket decides
 
-The shop from [Getting started](getting-started.md) kept `.card-title`, dropped `.nav`, and lost `.dropdown-menu.show` until `keep` named `.show`. This page explains each of those calls. It covers what `frisket` reads in your files, when a rule stays, what `keep` and `dropUnreferenced` change, and how a preset differs from a stylesheet. When a rule is missing, or one stays that you expected gone, the answer is almost always here.
+`frisket` drops a rule only when it is sure the rule cannot match. When it cannot tell, it keeps the rule, since a few bytes too many cost less than a broken page.
 
-The short version: `frisket` drops a rule only when it is sure the rule cannot match. When it cannot tell, it keeps the rule, since a few bytes too many cost less than a broken page.
+The shop from [Getting started](getting-started.md) kept `.card-title`, dropped `.nav`, and lost `.dropdown-menu.show` until `keep` named `.show`. This page explains each of those calls. It covers what `frisket` reads in your files, when a rule stays, what `keep` and `dropUnreferenced` change, and how a preset differs from a stylesheet. When a rule is missing, or one stays that you expected gone, the answer is almost always here.
 
 ## Asking about one rule
 
@@ -179,7 +179,7 @@ A stylesheet's rule stays when every name its selector requires was found. Each 
 
 ### Components
 
-A component's markup is out of sight: `<Link href="/">` in a Next.js page renders an `<a>`, lucide's `<ChevronDown />` an `<svg>`, and next-themes sets `data-theme` on `<html>`, all from code inside `node_modules`, which `frisket` never reads. So when a component file, such as a `.jsx`, `.tsx`, `.vue`, `.svelte`, or `.astro` file, renders a tag that starts with a capital letter, `frisket` treats every element and attribute as found for your own stylesheets, those outside `node_modules`:
+When a component file, such as a `.jsx`, `.tsx`, `.vue`, `.svelte`, or `.astro` file, renders a tag that starts with a capital letter, `frisket` treats every element and attribute as found for your own stylesheets, those outside `node_modules`. A class or id no file shows still drops a rule:
 
 ```css
 a { color: inherit; }                  /* stays */
@@ -188,7 +188,7 @@ a { color: inherit; }                  /* stays */
 .nope a { … }                          /* goes: no file uses .nope */
 ```
 
-A class or id no file shows still drops a rule. `<Fragment>`, `<StrictMode>`, `<Suspense>`, `<Profiler>`, `<KeepAlive>`, and `<Teleport>` render nothing of their own and do not count. A project of plain HTML or templates trims element rules as before.
+A component's markup is out of sight: `<Link href="/">` in a Next.js page renders an `<a>`, lucide's `<ChevronDown />` an `<svg>`, and next-themes sets `data-theme` on `<html>`, all from code inside `node_modules`, which `frisket` never reads. `<Fragment>`, `<StrictMode>`, `<Suspense>`, `<Profiler>`, `<KeepAlive>`, and `<Teleport>` render nothing of their own and do not count. A project of plain HTML or templates trims element rules as before.
 
 A package's stylesheet, such as `bootstrap.css`, and a preset, are still trimmed by the elements and attributes your files show. When one loses a rule a component may need, the build says so once, naming a few of the rules and the [`keep`](#what-no-file-shows-keep) entries that bring them back:
 
@@ -206,9 +206,9 @@ node_modules/bootstrap/dist/css/bootstrap.css: .nav dropped (missing .nav)
 
 ## What no file shows: `keep`
 
-Some names never appear in your files. Bootstrap's script adds `show` to an open dropdown, a CMS writes `<div class="prose">` around an article, and a theme switcher from another package sets `data-theme`. `frisket` cannot read any of those, so their rules go.
+`keep` names what to treat as found though no file shows it, such as `keep: [".show"]`. These are the names `frisket` takes on your word.
 
-`keep` names what to treat as found though no file shows it. These are the names `frisket` takes on your word. The shop's config keeps `.show`, and `why` now gives the config file and line as the reason:
+Some names never appear in your files. Bootstrap's script adds `show` to an open dropdown, a CMS writes `<div class="prose">` around an article, and a theme switcher from another package sets `data-theme`. `frisket` cannot read any of those, so their rules go until `keep` names them. The shop's config keeps `.show`, and `why` now gives the config file and line as the reason:
 
 ```sh
 npx frisket why .show
@@ -239,7 +239,7 @@ Finding what to keep is the hard part. Three things help:
 
 ## What nothing reads: `dropUnreferenced`
 
-A stylesheet declares more than rules. Bootstrap's `:root` declares custom properties such as `--bs-blue`, which the shop never reads. `dropUnreferenced` drops the custom properties, `@property`, `@keyframes`, and `@font-face` rules that nothing reads. It is on by default.
+`dropUnreferenced` drops the custom properties, `@property`, `@keyframes`, and `@font-face` rules that nothing reads. It is on by default. A stylesheet declares more than rules: Bootstrap's `:root` declares custom properties such as `--bs-blue`, which the shop never reads.
 
 In the shop, it dropped 143 custom properties and 5 `@keyframes` rules. With `dropUnreferenced: false`, the output grows from 10,163 to 15,506 bytes.
 
@@ -266,7 +266,7 @@ A word that two presets both claim goes to both, and each writes its rules for i
 
 ## Names built at runtime
 
-Sooner or later, a project builds a class name from parts. `frisket` notices code that builds a class name from a start and something only known at runtime:
+A class name built from parts at runtime is never found, so its rules go. `frisket` notices code that builds a class name from a start and something only known at runtime, and warns when that cost a stylesheet rules:
 
 - a template literal, such as `` `btn-${size}` ``;
 - a string added to, such as `"btn-" + size`;
@@ -300,7 +300,7 @@ A component library that builds its names inside `node_modules` gets no warning,
 
 ## Classes a framework adds
 
-Some frameworks add classes from their own code, which sits in `node_modules`, an installed Python package, a gem, or a `vendor` folder. `frisket` never sees those names, and no warning says so. Name in [`keep`](configuration.md#keep) the ones your stylesheet styles:
+Name in [`keep`](configuration.md#keep) the classes a framework adds from its own code, when your stylesheet styles them. That code sits in `node_modules`, an installed Python package, a gem, or a `vendor` folder, so `frisket` never sees those names, and no warning says so:
 
 - **Angular forms** add `ng-valid`, `ng-invalid`, `ng-pending`, `ng-pristine`, `ng-dirty`, `ng-touched`, and `ng-untouched` to each control and its form, and `ng-submitted` to a submitted form: `".ng-{valid,invalid,pending,pristine,dirty,touched,untouched,submitted}"`.
 - **Vue Router's `<RouterLink>`**, and Nuxt's `<NuxtLink>`, add `router-link-active` to a link whose route is the current one or holds it, and `router-link-exact-active` to a link to the current route itself: `".router-link-{active,exact-active}"`. A link that sets `active-class` or `exact-active-class` writes its own names, which are found.
@@ -338,7 +338,7 @@ A link to a file is read. A link to a folder is not followed, so a link cycle ca
 
 ## Copies are skipped
 
-A copy of a stylesheet names every class that stylesheet has, so reading it would keep them all. Django's `collectstatic`, for one, copies each package's stylesheets into a static folder that is easy to point `--content` at. Every route skips two kinds of copy:
+Every route skips two kinds of copy of a stylesheet, since a copy names every class the stylesheet has, and reading it would keep them all. Django's `collectstatic`, for one, copies each package's stylesheets into a static folder that is easy to point `--content` at.
 
 - **A file `frisket build` wrote**, recognized by the comment it starts with, `/*! frisket */`. Reading last build's output would keep last build's classes forever. The command also never reads its own `--output`, however a glob reaches it.
 - **A file a stylesheet or preset recognizes as its own copy.** A stylesheet recognizes a file whose text is exactly its own. A preset recognizes its copies through its [`isCopy`](writing-a-preset.md#iscopytext-optional), and `@codenhub/styles` recognizes its stylesheets and tables this way.
