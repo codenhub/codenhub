@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { explainKept } from "./kept.ts";
+import { splitKept } from "./kept.ts";
 import { type PlaygroundState, trim } from "./trim.ts";
 
 const STATE: PlaygroundState = {
@@ -11,72 +11,45 @@ const STATE: PlaygroundState = {
   minify: false,
 };
 
-async function explain(state: PlaygroundState) {
-  return explainKept(state, (await trim(state)).report);
+async function split(state: PlaygroundState) {
+  return splitKept((await trim(state)).report);
 }
 
-describe("explainKept", () => {
-  it("names the names each kept selector needs, with the file that shows them", async () => {
-    const { selectors } = await explain(STATE);
-
-    expect(selectors).toEqual([
-      { selector: ".card", shown: [{ name: ".card", files: ["index.html"] }], keptBy: [], marked: false },
+describe("splitKept", () => {
+  it("shows each selector the markup kept, with what it needed", async () => {
+    expect((await split(STATE)).selectors).toEqual([
+      { source: "app.css", selector: ".card", keptBy: null, names: [{ name: ".card", reason: "from index.html" }] },
     ]);
   });
 
-  it("names each file that shows a name, when there are several", async () => {
-    const { selectors } = await explain({
+  it("shows a selector a keep line or a frisket keep comment kept", async () => {
+    const { selectors } = await split({
       ...STATE,
-      files: [
-        { path: " a.html ", text: '<b class="btn"></b>' },
-        { path: "b.html", text: '<i class="primary card"></i>' },
-        { path: "c.html", text: '<i class="btn primary"></i>' },
-      ],
+      css: `/* frisket keep */\n.x {\n  color: red;\n}\n${STATE.css}`,
+      keep: "/^gone$/",
     });
 
-    expect(selectors).toEqual([
-      { selector: ".card", shown: [{ name: ".card", files: ["b.html"] }], keptBy: [], marked: false },
-      {
-        selector: ".btn.primary",
-        shown: [
-          { name: ".btn", files: ["a.html", "c.html"] },
-          { name: ".primary", files: ["b.html", "c.html"] },
-        ],
-        keptBy: [],
-        marked: false,
-      },
-    ]);
-  });
-
-  it("names the keep line that keeps a selector the markup does not", async () => {
-    const { selectors } = await explain({ ...STATE, keep: "/^gone$/\n.card" });
-
-    expect(selectors).toContainEqual({ selector: ".gone", shown: [], keptBy: ["/^gone$/"], marked: false });
-    // The markup keeps .card on its own, so its keep line is not its reason.
     expect(selectors).toContainEqual({
-      selector: ".card",
-      shown: [{ name: ".card", files: ["index.html"] }],
-      keptBy: [],
-      marked: false,
+      source: "app.css",
+      selector: ".gone",
+      keptBy: null,
+      names: [{ name: ".gone", reason: "from keep /^gone$/" }],
+    });
+    expect(selectors).toContainEqual({
+      source: "app.css",
+      selector: ".x",
+      keptBy: "/* frisket keep */ at app.css:1",
+      names: [],
     });
   });
 
-  it("tells a selector a frisket keep comment keeps", async () => {
-    const { selectors } = await explain({ ...STATE, css: `/* frisket keep */\n${STATE.css.replace(".card", ".x")}` });
-
-    expect(selectors).toContainEqual({ selector: ".x", shown: [], keptBy: [], marked: true });
-  });
-
-  it("gives the rules kept with no markup at all, which need nothing frisket checks", async () => {
-    const report = await explain({
+  it("lists apart the selectors that need nothing frisket checks", async () => {
+    const kept = await split({
       ...STATE,
-      css: `${STATE.css}:root {\n  color: red;\n}\n[open] {\n  color: red;\n}\n`,
+      css: `${STATE.css}:root {\n  color: red;\n}\nbody, [open] {\n  color: red;\n}\n`,
     });
 
-    expect(report.unjudged).toContain(":root");
-    expect(report.unjudged).toContain("[open]");
-    expect(report.unjudged).not.toContain(".card");
-    expect(report.unjudged).not.toMatch(/^\/\*!/);
-    expect(report.selectors.map(({ selector }) => selector)).toEqual([".card"]);
+    expect(kept.unjudged).toBe(":root\nbody\n[open]");
+    expect(kept.selectors.map(({ selector }) => selector)).toEqual([".card"]);
   });
 });

@@ -1,16 +1,16 @@
 import { resolveNavLinks } from "@codenhub/site/nav";
 import { packageDocsUrl } from "@codenhub/site/package-links";
 import { nextTheme, resolveInitialTheme, themeToggleAria, THEME_STORAGE_KEY } from "@codenhub/site/theme";
-import type { Report } from "frisket/browser";
+import type { KeptSelector, Report } from "frisket/browser";
 
 import "virtual:icons.css";
 import "./style.css";
 
-import type { KeptSelector } from "./kept.ts";
+import { splitKept } from "./kept.ts";
 import { PRESETS, type Preset } from "./presets.ts";
 import { decodeState, encodeState, fileNameProblem, MAX_FILES, StateError } from "./state.ts";
-import type { PlaygroundFile, PlaygroundState } from "./trim.ts";
-import type { ExplainedResult, TrimRequest, TrimResponse } from "./worker.ts";
+import type { PlaygroundFile, PlaygroundState, TrimResult } from "./trim.ts";
+import type { TrimRequest, TrimResponse } from "./worker.ts";
 
 const TYPING_DELAY_MS = 250;
 // How long a build may run before the page gives up on it and starts a fresh worker.
@@ -289,28 +289,19 @@ function unreferencedRow({ kind, name }: Report["unreferenced"][number]): HTMLTa
   return row;
 }
 
-// "a.html", "a.html and b.html", "a.html, b.html, and c.html".
-const and = new Intl.ListFormat("en", { type: "conjunction" });
-
-function keptRow({ selector, shown, keptBy, marked }: KeptSelector): HTMLTableRowElement {
+// Each name the selector needed and why frisket says it is there, as `.card` from index.html, or the comment that kept it.
+function keptRow({ selector, keptBy, names }: KeptSelector): HTMLTableRowElement {
   const row = document.createElement("tr");
-  const reasons: (Node | string)[][] = [
-    ...shown.map(({ name, files }) => [code(name), ` is in ${and.format(files)}.`]),
-    ...keptBy.map((line) => ["The keep entry ", code(line), " keeps it."]),
-    ...(marked ? [["A ", code("/* frisket keep */"), " comment keeps it."]] : []),
-  ];
+  const reasons: (Node | string)[][] =
+    keptBy === null ? names.map(({ name, reason }) => [code(name), ` ${reason}.`]) : [["Kept by ", code(keptBy), "."]];
   const why = document.createElement("td");
 
-  if (reasons.length === 0) {
-    why.append("frisket keeps it, though no single file, keep entry, or comment explains it alone.");
-  } else {
-    why.append(...reasons.flatMap((reason, index) => (index === 0 ? reason : [" ", ...reason])));
-  }
+  why.append(...reasons.flatMap((reason, index) => (index === 0 ? reason : [" ", ...reason])));
   row.append(cell(code(selector)), why);
   return row;
 }
 
-function showResult(result: ExplainedResult): void {
+function showResult(result: TrimResult): void {
   const { report } = result;
   const dropped = report.selectors.length + report.unreferenced.length;
   const saved = result.bytesBefore === 0 ? 0 : (result.bytesBefore - result.bytesAfter) / result.bytesBefore;
@@ -327,7 +318,7 @@ function showResult(result: ExplainedResult): void {
   ui.droppedWrap.hidden = dropped === 0;
   ui.droppedRows.replaceChildren(...report.selectors.map(selectorRow), ...report.unreferenced.map(unreferencedRow));
 
-  const { kept } = result;
+  const kept = splitKept(report);
   ui.keptSummary.textContent =
     kept.selectors.length === 0
       ? "No rule needed a name from the markup to stay."
