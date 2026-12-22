@@ -3,6 +3,6 @@ card: @layer utilities{@layer families{:where(&:not(.p-xs)){--_m-p-xs:initial}:w
 alert-icon: @layer utilities{&{float:inline-start;--ic-size:1.25rem;width:1.25rem;height:1.25rem;justify-content:center;align-items:center;margin-inline-end:calc(var(--spacing) * 3);display:inline-flex}}
 primary: @layer utilities{@layer families{&{--intent-color:var(--color-primary);--intent-contrast:var(--color-primary-contrast);--intent-hover:var(--color-primary-hover);--intent-strong:var(--color-primary-strong);--intent-subtle:var(--color-primary-subtle);--intent-border:var(--color-primary);--_line-strong:var(--color-primary-strong);--intent-fill-max:100%}@media (prefers-contrast:more){&:not(:where(:root[data-contrast=standard] *)){--intent-border:var(--color-primary-strong)}}&:where(:root[data-contrast=more] *){--intent-border:var(--color-primary-strong)}}}
 auto-grid: @layer utilities{@layer families{:where(&:not(.tight)){--_m-tight:initial}:where(&:not(.loose)){--_m-loose:initial}}&{gap:var(--_gap);--_tight-gap:var(--_m-tight) .5rem;--_loose-gap:var(--_m-loose) 1.5rem;--_gap:var(--_loose-gap,var(--_tight-gap,var(--layout-gap)));grid-template-columns:repeat(auto-fit, minmax(min(var(--layout-grid-min), 100%), 1fr));display:grid}}
-flex: (none)
-mt-4: (none)
+flex: @layer utilities{&{display:flex}}
+mt-4: @layer utilities{&{margin-top:calc(var(--spacing) * 4)}}
 save: (none)
