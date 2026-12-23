@@ -596,11 +596,65 @@ describe("script", () => {
     expect(grown).toBeLessThan(MAX_GROWTH);
   }, 30_000);
 
+  it("reads slashes that no regular expression closes in linear time", async () => {
+    const grown = await growth((scale) =>
+      expect(shown("app.jsx", `<p title={${"(/[".repeat(2000 * scale)}} />`).attributes).toContain("title"),
+    );
+
+    expect(grown).toBeLessThan(MAX_GROWTH);
+  }, 30_000);
+
   it("skips a regular expression, so a quote in it opens no string", () => {
     expect(shown("app.js", `const re = /["'\\/]/g; const cls = "badge"; a = b / c; d("x");`).classes).toEqual(
       new Set(["badge", "x"]),
     );
     expect(shown("app.js", `if (/[/"]/.test(s)) f("badge");`).classes.has("badge")).toBe(true);
+  });
+
+  it.each([
+    ["an if", `if (x) /["]/.test(y); const a = "badge";`],
+    ["a while with parentheses in it", `while (f(x)) /["]/.test(y); const a = "badge";`],
+    ["a for", `for (const x of xs) /["]/.test(x); const a = "badge";`],
+    ["a for await", `for await (const x of xs) /["]/.test(x); const a = "badge";`],
+    ["an else", `if (x) y(); else /["]/.test(y); const a = "badge";`],
+    ["a case", `switch (true) { case /["]/.test(y): f("badge"); }`],
+    ["a typeof", `typeof /["]/; const a = "badge";`],
+  ])("skips a regular expression after %s, so a quote in it opens no string", (_case, text) => {
+    expect(shown("app.js", text).classes).toContain("badge");
+  });
+
+  it.each([
+    ["a call", `f(x) / 2; const a = "badge"; b = c / d;`],
+    ["a method named if", `a.if(x) / 2; const a = "badge"; b = c / d;`],
+    ["a property named case", `a.case / 2; const a = "badge"; b = c / d;`],
+  ])("reads a / after %s as a division", (_case, text) => {
+    expect(shown("app.js", text).classes).toContain("badge");
+  });
+
+  it.each([
+    ["a template literal", "app.js", 'const a = `card ${x.replace(/"/g, "")} badge`;'],
+    ["a template literal whose code returns it", "app.js", 'const a = `card ${f(() => { return /["}]/; })} badge`;'],
+    ["a JSX attribute", "app.jsx", `const a = <p title={x.replace(/"/g, "")} className="badge" />;`],
+    ["a JSX child", "app.jsx", `const a = <div>{x.split(/'/)[0]}<p className="badge" /></div>;`],
+    ["an arrow function in JSX", "app.jsx", `const a = <p title={f(() => /"/)} className="badge" />;`],
+  ])("skips a regular expression in %s, so a quote in it hides no brace", (_case, file, text) => {
+    expect(shown(file, text).classes).toContain("badge");
+  });
+
+  it.each([
+    ["a closing tag", `const a = <div>{on && <b>x</b>}<p className="badge" /></div>;`],
+    ["a slash in text", `const a = <div>{on && <b>a / {b} / c</b>}<p className="badge" /></div>;`],
+    ["a slash that starts a tag's text", `const a = <div>{on && <b>/{\nb}</b>}<p className="badge" /></div>;`],
+    ["a slash after a semicolon", `const a = <div>{on && <b>a; / {\nb}</b>}<p className="badge" /></div>;`],
+  ])("reads %s inside a JSX expression as no regular expression", (_case, text) => {
+    expect(shown("app.jsx", text).classes).toContain("badge");
+  });
+
+  it.each([
+    ["after a colon", "{on && <b>a: / {\nb}</b>}"],
+    ["at its start", "{on && <b>/{a/b}</b>}"],
+  ])("reads a slash in JSX text as text %s", (_case, child) => {
+    expect(shown("app.jsx", `const a = <div>${child} don't prose-word</div>;`).classes).not.toContain("prose-word");
   });
 
   it("skips a comment in an expression, so a brace in it closes nothing", () => {
@@ -1471,6 +1525,7 @@ const PIECES = [
   "@let x =",
   "@code {",
   '<template lang="pug">',
+  "if (",
   "@class([",
   "{!!",
   "<!--",

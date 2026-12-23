@@ -172,6 +172,18 @@ const JSX_BEFORE = new Set([
   "yield",
   "default",
 ]);
+// The statements whose parentheses a statement follows, and what `previous` is after their `)`.
+const HEADED = new Set(["if", "while", "for", "with"]);
+const HEAD_END = "if()";
+// Where a `/` starts a regular expression: after these, it cannot divide.
+const REGEX_BEFORE = new Set([
+  ...JSX_BEFORE,
+  HEAD_END,
+  ..."await case do else in instanceof throw typeof void".split(" "),
+]);
+// The same, right before `at`, for a reader that keeps no token before it.
+const REGEX_AFTER = /(?:[(,=:?[!&|{;]|=>|(?<![\w$.])(?:case|return|typeof))\s*$/;
+
 /**
  * What reading a file learns once and reuses for every piece of it, by index in the file. A reader
  * reads pieces of the file, each a slice of it, as the code in a `{…}` or a `<script>`'s content;
@@ -1527,6 +1539,7 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
   // The brackets open where `i` stands, so a shorthand key is told from an argument or an array item.
   const open: string[] = [];
   const jsx: JsxPass = { piece, unclosed: new Map() };
+  // The token before `i`: a character, a word, with its `.` when it is a property, or a name for what it ends.
   let previous = "";
   let i = 0;
 
@@ -1537,7 +1550,7 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
       i = endOf(text, "\n", i);
     } else if (text.startsWith("/*", i)) {
       i = endOf(text, "*/", i + 2);
-    } else if (char === "/" && JSX_BEFORE.has(previous)) {
+    } else if (char === "/" && REGEX_BEFORE.has(previous)) {
       // A regular expression, where an expression starts: `/` there cannot divide.
       i = endOfRegex(text, i);
       previous = "regex";
@@ -1593,15 +1606,23 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
         reading.elements.add(element);
       }
       i += word.length;
-      previous = word;
-    } else {
-      if ("{([".includes(char)) {
-        open.push(char);
-      } else if ("})]".includes(char)) {
-        open.pop();
+      if (previous === ".") {
+        // No keyword, as `case` in `row.case / 2`.
+        previous = `.${word}`;
+      } else if (previous !== "for" || word !== "await") {
+        previous = word;
       }
+    } else {
+      let token = char;
+
+      if ("{([".includes(char)) {
+        open.push(char === "(" && HEADED.has(previous) ? HEAD_END : char);
+      } else if ("})]".includes(char) && open.pop() === HEAD_END) {
+        token = HEAD_END;
+      }
+
       if (!isSpace(char)) {
-        previous = char;
+        previous = token;
       }
       i++;
     }
@@ -1766,7 +1787,8 @@ function endOfString(text: string, start: number): number {
 }
 
 /* The index past the `}` that closes the `{` at `start`, past strings, template
-   literals, and comments inside, and the code in each template literal's `${…}`.
+   literals, regular expressions, and comments inside, and the code in each
+   template literal's `${…}`.
    What is open nests on a stack of its own, so code nested deep reads without
    deepening the call stack. Where each `{` read as code closes is kept in the
    file's memo, so a `{` inside, read again as the piece it opens, and a `{`
@@ -1782,6 +1804,8 @@ function skipBraces(text: string, start: number, piece: Piece): number {
   const { braceEnds } = piece.file;
   // What is open around the code being read, innermost last: each `{` by its index, or a template literal.
   const open: number[] = [];
+  // Up to where a `/` starts no regular expression, as one before it found nothing that closes it.
+  let dividesTo = 0;
 
   for (let i = start; i < text.length; i++) {
     const char = text[i];
@@ -1801,6 +1825,14 @@ function skipBraces(text: string, start: number, piece: Piece): number {
       i = endOf(text, "\n", i) - 1;
     } else if (char === "/" && text[i + 1] === "*") {
       i = endOf(text, "*/", i + 2) - 1;
+    } else if (char === "/" && i >= dividesTo && startsRegex(text, i)) {
+      const end = endOfRegex(text, i);
+
+      if (text[end - 1] === "/" && end > i + 1) {
+        i = end - 1;
+      } else {
+        dividesTo = end;
+      }
     } else if (char === "`") {
       open.push(TEMPLATE_LITERAL);
     } else if (char === "{") {
@@ -1856,6 +1888,12 @@ function knownEnd(text: string, start: number, piece: Piece): number | undefined
   }
 
   return ~end >= textEnd ? text.length : undefined;
+}
+
+/* Whether the `/` at `at` starts a regular expression, told by the code before
+   it: a JSX tag's `>` does not say so, as text may follow it. */
+function startsRegex(text: string, at: number): boolean {
+  return REGEX_AFTER.test(text.slice(Math.max(0, at - 64), at));
 }
 
 // The index past the regular expression at `start`, whose `/` inside a `[…]` class ends nothing.
