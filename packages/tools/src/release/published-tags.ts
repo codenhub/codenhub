@@ -34,22 +34,14 @@ export const runGit: GitRunner = async (args, cwd, timeoutMs) => {
 const FETCH_TIMEOUT_MS = 120_000;
 
 /**
- * An address after its `https://`. One git quotes runs to the last quote that can close it, since it
- * may hold a quote or a space itself; any other ends at a space.
+ * An address with no room for a secret: a URL with no password or query, an SSH address, or a path.
+ * Only what is known to be safe matches, since git prints an address in ways no pattern can bound.
  */
-const ADDRESS = /(?<='[a-z][a-z\d+.-]*:\/\/).*(?='(?:[:\s]|$))|(?<=\b[a-z][a-z\d+.-]*:\/\/)\S*/gim;
+const PLAIN_ADDRESS =
+  /^(?:(?:(?:https?|git|file):\/\/|ssh:\/\/(?:[\w.-]+@)?)[\w.-]*(?::\d+)?\/|(?:[\w.-]+@)?[\w.-]+:)?[\w.~%+/\\ -]*$/i;
 
-/**
- * Hides the parts of an address that may be secret, its login and its query. Git removes a plain
- * login itself, but prints one that holds an unescaped `/` or `@`, so all up to the last `@` goes.
- */
-function hideSecrets(address: string): string {
-  // An `@` after a `?` may end a login or be part of a query, so neither side is safe to show.
-  if (/\?.*@/.test(address)) {
-    return "***";
-  }
-  return address.replace(/^.*@/, "***@").replace(/\?.*$/, "?***");
-}
+/** The query of a URL, such as one the server redirects to. */
+const URL_QUERY = /(:\/\/[^\s?]*)\?\S*/g;
 
 /**
  * Fetches every release tag from `origin` into the local repository.
@@ -72,7 +64,12 @@ export async function fetchReleaseTags(cwd: string, git: GitRunner = runGit): Pr
   if (outcome.didTimeOut === true) {
     return `it did not finish within ${FETCH_TIMEOUT_MS / 60_000} minutes`;
   }
-  const reason = (outcome.output ?? "").replaceAll(ADDRESS, hideSecrets).replaceAll(/\s+/g, " ").trim();
+  // The address git uses, after any rewrite in its configuration.
+  const origin = await git(["remote", "get-url", "origin"], cwd);
+  if (origin.isSuccess && !PLAIN_ADDRESS.test(origin.stdout.replace(/\r?\n$/, ""))) {
+    return "git's reason is left out, since the address of origin may hold a login; `git fetch --tags origin` shows it";
+  }
+  const reason = (outcome.output ?? "").replaceAll(URL_QUERY, "$1?***").replaceAll(/\s+/g, " ").trim();
   return reason === "" ? "git gave no reason" : reason;
 }
 

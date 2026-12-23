@@ -45,55 +45,66 @@ describe("fetchReleaseTags", () => {
     await expect(fetchReleaseTags("/repo", git)).resolves.toBe("git gave no reason");
   });
 
-  // Git takes a plain login out of the addresses it prints, but not one holding an unescaped `/` or `@`, nor a query.
+  // Run by a real git, which prints each of these addresses in its own way. Port `bad` fails before any network.
   it.each([
-    ["a login", "https://user:placeholder@example.com/x.git/", "https://***@example.com/x.git/"],
-    ["a login holding a slash", "https://user:place/holder@example.com/x.git/", "https://***@example.com/x.git/"],
-    ["a login holding an at sign", "https://user:place@holder@example.com/x.git/", "https://***@example.com/x.git/"],
-    ["a query", "https://example.com/x.git?token=placeholder/", "https://example.com/x.git?***"],
-    [
-      "a login holding a slash and a space",
-      "https://u:pl/ace holder@example.com/x.git/",
-      "https://***@example.com/x.git/",
-    ],
-    ["a query holding an apostrophe", "https://example.com/x.git?token=place'holder/", "https://example.com/x.git?***"],
-    ["a query holding a space", "https://example.com/x.git?token=place holder/", "https://example.com/x.git?***"],
-    ["a query holding an at sign", "https://example.com/x.git?token=place@holder/", "https://***"],
-    ["neither", "https://example.com/x.git/", "https://example.com/x.git/"],
-  ])("hides what may be secret in an address with %s", async (_name, printed, shown) => {
-    const git = vi.fn<GitRunner>().mockResolvedValue({
-      isSuccess: false,
-      output: `fatal: unable to access '${printed}': refused by a@b?`,
-      stdout: "",
-    });
-    await expect(fetchReleaseTags("/repo", git)).resolves.toBe(`fatal: unable to access '${shown}': refused by a@b?`);
-  });
-
-  it("hides them in an address git does not quote", async () => {
-    const git = vi.fn<GitRunner>().mockResolvedValue({
-      isSuccess: false,
-      output: "warning: redirecting to https://u:place@example.com/x.git?token=holder\nfatal: refused",
-      stdout: "",
-    });
-    await expect(fetchReleaseTags("/repo", git)).resolves.toBe(
-      "warning: redirecting to https://***@example.com/x.git?*** fatal: refused",
+    ["a login", "https://user:PLACEHOLDER@127.0.0.1:bad/x.git"],
+    ["a login with no password", "https://PLACEHOLDER@127.0.0.1:bad/x.git"],
+    ["a login holding a slash", "https://user:1/PLACEHOLDER@127.0.0.1:bad/x.git"],
+    ["a login holding a line break", "https://user:1/PLACE\nHOLDER@127.0.0.1:bad/x.git"],
+    ["a query", "https://127.0.0.1:bad/x.git?token=PLACEHOLDER"],
+    ["a query holding an apostrophe", "https://127.0.0.1:bad/x.git?token=PLACE'HOLDER"],
+    ["a query holding a line break", "https://127.0.0.1:bad/x.git?token=PLACE\nHOLDER"],
+  ])("leaves git's words out when the address of origin has %s", async (_name, address) => {
+    await expect(fetchFrom(address)).resolves.toBe(
+      "git's reason is left out, since the address of origin may hold a login; `git fetch --tags origin` shows it",
     );
   });
 
+  it.each([
+    "https://github.com/codenhub/codenhub.git",
+    "https://example.com:8443/a/b-c_d.git",
+    "ssh://git@example.com:22/x.git",
+    "git@github.com:codenhub/codenhub.git",
+    "C:\\repos\\my repo",
+    "/srv/git/x.git",
+  ])("gives git's words when the address of origin is %s", async (address) => {
+    const git = vi.fn<GitRunner>(async (args) =>
+      args[0] === "remote"
+        ? { isSuccess: true, stdout: `${address}\n` }
+        : { isSuccess: false, output: "fatal: early EOF\n", stdout: "" },
+    );
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBe("fatal: early EOF");
+  });
+
+  it("hides the query of an address the server redirects to", async () => {
+    const git = vi.fn<GitRunner>().mockResolvedValue({
+      isSuccess: false,
+      output: "fatal: redirect: https://example.com/login?state=placeholder\n",
+      stdout: "",
+    });
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBe("fatal: redirect: https://example.com/login?***");
+  });
+
   it("reads the reason from a real git", async () => {
-    const directory = await mkdtemp(path.join(tmpdir(), "tools-tags-"));
-    // Git translates its messages.
-    vi.stubEnv("LC_ALL", "C");
-    try {
-      await runGit(["init", "--quiet"], directory);
-      // A repository with no remote, which git refuses without reaching a network.
-      await expect(fetchReleaseTags(directory)).resolves.toMatch(/^fatal: 'origin' does not appear to be a git/);
-    } finally {
-      vi.unstubAllEnvs();
-      await rm(directory, { force: true, recursive: true });
-    }
+    // A path git refuses without reaching a network.
+    await expect(fetchFrom("./missing")).resolves.toMatch(/^fatal: '.*missing' does not appear to be a git/);
   });
 });
+
+/** Fetches with a real git, in a new repository whose origin is `address`. */
+async function fetchFrom(address: string): Promise<string | undefined> {
+  const directory = await mkdtemp(path.join(tmpdir(), "tools-tags-"));
+  // Git translates its messages.
+  vi.stubEnv("LC_ALL", "C");
+  try {
+    await runGit(["init", "--quiet"], directory);
+    await runGit(["config", "remote.origin.url", address], directory);
+    return await fetchReleaseTags(directory);
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(directory, { force: true, recursive: true });
+  }
+}
 
 describe("runGit", () => {
   it("reports a git that ran past its time as timed out", async () => {
