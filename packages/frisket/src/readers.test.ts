@@ -671,6 +671,45 @@ describe("markdown", () => {
     expect([...shown].filter((name) => ["div", "details", "summary"].includes(name)).toSorted()).toEqual(elements);
   });
 
+  it.each([
+    ["a fence's language", "```js\na();\n```", ["language-js"]],
+    ["one of tildes with a title", "~~~ c++ title=a\na();\n~~~", ["language-c++"]],
+    [
+      "one in a list, a quote, and with lines marked",
+      "- ```ts{1,3}\n  a();\n  ```\n\n> ```vue:line-numbers\n> a\n> ```",
+      ["language-ts", "language-vue"],
+    ],
+    ["GitHub's alert", "> [!NOTE]\n> Hi", ["markdown-alert", "markdown-alert-note", "markdown-alert-title"]],
+    ["an alert in VitePress", "> [!WARNING]\r\n> Hi", ["warning", "custom-block", "custom-block-title"]],
+    ["footnotes in remark and GitHub", "Hi[^1]\n\n[^1]: There", ["footnotes", "data-footnote-backref", "sr-only"]],
+    [
+      "footnotes in markdown-it",
+      "Hi[^a]\n\n[^a]: There",
+      ["footnote-ref", "footnotes-sep", "footnotes-list", "footnote-item", "footnote-backref"],
+    ],
+    ["footnotes in kramdown and Python-Markdown", "Hi[^a]\n\n[^a]: There", ["footnote", "reversefootnote"]],
+  ])("reads the classes a renderer adds for %s", (_case, text, classes) => {
+    for (const file of ["post.md", "post.mdx"]) {
+      const { classText } = readByLanguage(file, text);
+      const found = [...findClasses(classText.join("\n"), new Set(classes))];
+
+      expect(classes.filter((name) => !found.includes(name))).toEqual([]);
+    }
+  });
+
+  it("shows the elements, the id, and the attributes of footnotes and alerts, only where a file writes them", () => {
+    const notes = shown("post.md", "Hi[^1]\n\n[^1]: There");
+
+    expect(["sup", "section", "div"].filter((name) => !notes.elements.has(name))).toEqual([]);
+    expect(notes.ids.has("footnote-label")).toBe(true);
+    expect(["data-footnotes", "data-footnote-ref"].filter((name) => !notes.attributes.has(name))).toEqual([]);
+    expect(["div", "svg", "path"].filter((name) => !shown("a.md", "> [!TIP]\n> Hi").elements.has(name))).toEqual([]);
+
+    const plain = shown("post.md", "Hi [there](#a) in 2^2^.");
+
+    expect(["sup", "section", "div", "svg"].filter((name) => plain.elements.has(name))).toEqual([]);
+  });
+
   it("shows the id and the attributes of an attribute list", () => {
     const read = shown("post.md", "## Setup {#setup data-level=2}");
 
@@ -680,6 +719,8 @@ describe("markdown", () => {
 
   it.each([
     ["a container's title", "::: warning card\nHot\n:::"],
+    ["a bracket at the start of a quote", "> [card] is a word"],
+    ["a word on a fence that closes", "```\na\n```\ncard"],
     ["braces that hold no attribute list", "Write {card} or {card, table} here."],
     ["colons inside a line", "Run it ::: card"],
     ["two colons", ":: card"],
@@ -692,6 +733,11 @@ describe("markdown", () => {
     ["an unclosed brace", (count: number) => `{${" .a".repeat(count)}`],
     ["colons", (count: number) => ":".repeat(count)],
     ["quote marks", (count: number) => "> ".repeat(count)],
+    ["list marks", (count: number) => "- ".repeat(count)],
+    ["fences", (count: number) => "```js\n".repeat(count)],
+    ["backticks", (count: number) => "`".repeat(count)],
+    ["footnote brackets", (count: number) => "[^".repeat(count)],
+    ["alert brackets", (count: number) => "> [!".repeat(count)],
   ])(
     "reads many %s in linear time",
     async (_case, textOf) => {

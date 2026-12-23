@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-21
+last_updated: 2026-12-23
 scope: "The design of `frisket`: how it judges which rules a project needs, how it reads files, `@compose`, the configuration, the command, `build()`, bundling, and the Vite and PostCSS plugins."
 ---
 
@@ -102,7 +102,9 @@ What a reader finds in a file holds whatever the sources define: its runs of cla
 
 A Markdown file shows every element CommonMark and GitHub's tables, task lists, and strikethrough can render, since a fixed list is simpler and safer than reading which syntax each file uses. HTML, and in `.mdx` JSX, is read as markup; front matter as words; prose shows nothing.
 
-An attribute list shows its classes, ids, and attributes, in the forms of Hugo and markdown-it-attrs (`{.lead}`) and of Jekyll's kramdown (`{: .lead}`), and a container (`::: warning`) shows its name, VitePress's `custom-block` and `custom-block-title`, and the element VitePress makes of it, a `<div>` or, for `::: details`, a `<details>` with its `<summary>`. Each generator writes other classes of its own, as MkDocs for `!!! note` and highlighters for fenced code, which `keep` names until a project asks.
+An attribute list shows its classes, ids, and attributes, in the forms of Hugo and markdown-it-attrs (`{.lead}`) and of Jekyll's kramdown (`{: .lead}`), and a container (`::: warning`) shows its name, VitePress's `custom-block` and `custom-block-title`, and the element VitePress makes of it, a `<div>` or, for `::: details`, a `<details>` with its `<summary>`.
+
+What a renderer adds for syntax a file writes shows too, since the maintainer's decision of 2026-12-23: a footnote's classes, elements, and attributes, a `> [!NOTE]` alert's, and `language-js` for a fenced block of `js`. A file never says which renderer reads it, so the names are those of GitHub, remark, markdown-it's plugins, goldmark, kramdown, and Python-Markdown together, and a word no stylesheet defines keeps nothing. Each generator writes other classes of its own, as MkDocs for `!!! note` and Docusaurus for its admonitions, and highlighters write one per token, which `keep` names until a project asks.
 
 ### Words
 

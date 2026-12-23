@@ -77,6 +77,9 @@ Each kind of file has its own reader:
 - **Markdown** covers `.md`, `.markdown`, and `.mdx`. A Markdown file shows every element Markdown can render, `table`, `pre`, `code`, and `blockquote` among them, since `| a | b |` never writes `<table>`. HTML in it is read as markup, and prose shows nothing.
   - An attribute list shows its classes, ids, and attributes: `{.lead}` and `{#intro .lead}`, as Hugo and markdown-it-attrs read them, and `{: .lead}`, as Jekyll does.
   - A container such as `::: warning` shows the class `warning`, with `custom-block` and `custom-block-title`, which VitePress puts around it, and the `<div>`, or for `::: details` the `<details>` and `<summary>`, it writes.
+  - A fenced code block shows its language as renderers write it: ` ```js ` shows `language-js`. The classes a highlighter puts on each word, such as `token` or `hljs-keyword`, need [`keep`](#what-no-file-shows-keep).
+  - GitHub's `> [!NOTE]` shows `markdown-alert`, `markdown-alert-note`, and the classes other renderers give it, with the `<div>` and icon they write.
+  - A footnote, `[^1]`, shows the classes renderers give its link and its list, such as `footnotes` and `footnote-ref`, with the `<sup>` and `<section>` around them.
 - **Words** covers every other file, such as `.json`, `.yaml`, `.pug`, `.haml`, `.py`, and `.rb`. Every word counts in every role, since Pug's `table.data` writes an element and a class without markup. A reader of [your own](#a-language-of-your-own) can read such a language by its roles.
 
 ### HTML templates

@@ -1,5 +1,5 @@
 {
-  "stack": "Markdown with `{.lead}`, `{: .note}`, and `::: warning`",
+  "stack": "Markdown with `{.lead}`, `{: .note}`, `::: warning`, `> [!NOTE]`, footnotes, and fenced code",
   "stylesheet": "./app.css",
   "content": ["src/**/*"]
 }

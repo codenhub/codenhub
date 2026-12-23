@@ -715,6 +715,52 @@ const CONTAINER = /^[ \t>]*:{3,}[ \t]*\{?\.?([\w-]+)/gm;
 // The classes VitePress gives every container, a `<div>` or, for `::: details`, a `<details>`, and its title.
 const CONTAINER_CLASSES = "custom-block custom-block-title";
 
+/* What a Markdown renderer adds for syntax a file writes, each found by a
+   search for the syntax alone, since each renderer names its own classes and
+   the file never says which one reads it: a fenced block's language, GitHub's
+   `> [!NOTE]`, and `[^1]`. */
+const FENCE = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(?:`{3,}|~{3,})[ \t]*([^\s`~{:,]+)/gm;
+const ALERT = /^[ \t]*>[ \t>]*\[!(\w+)\]/gm;
+const FOOTNOTE = /\[\^[^\]\s]/;
+// GitHub's, and remark's and markdown-it's plugins'. VitePress makes a container of an alert.
+const alertClasses = (type: string): string =>
+  `markdown-alert markdown-alert-title octicon markdown-alert-${type} ${type} ${CONTAINER_CLASSES} github-alert`;
+const ALERT_ELEMENTS = ["div", "svg", "path"];
+// Those of remark and GitHub, markdown-it, goldmark, kramdown, and Python-Markdown.
+const FOOTNOTE_CLASSES =
+  "footnotes footnote-ref footnote-backref data-footnote-backref sr-only " +
+  "footnotes-sep footnotes-list footnote-item footnote reversefootnote";
+const FOOTNOTE_ELEMENTS = ["sup", "section", "div"];
+const FOOTNOTE_ATTRIBUTES = [
+  "data-footnotes",
+  "data-footnote-ref",
+  "data-footnote-backref",
+  "aria-describedby",
+  "role",
+];
+
+function readMarkdownExtensions(text: string, reading: Reading): void {
+  for (const [, language] of text.matchAll(FENCE)) {
+    reading.classText.push(`language-${language}`);
+  }
+  for (const [, type] of text.matchAll(ALERT)) {
+    reading.classText.push(alertClasses(type!.toLowerCase()));
+    for (const element of ALERT_ELEMENTS) {
+      reading.elements.add(element);
+    }
+  }
+  if (FOOTNOTE.test(text)) {
+    reading.classText.push(FOOTNOTE_CLASSES);
+    reading.ids.add("footnote-label");
+    for (const element of FOOTNOTE_ELEMENTS) {
+      reading.elements.add(element);
+    }
+    for (const attribute of FOOTNOTE_ATTRIBUTES) {
+      reading.attributes.add(attribute);
+    }
+  }
+}
+
 function readMarkdownClasses(text: string, reading: Reading): void {
   for (const [, list] of text.matchAll(ATTRIBUTE_LIST)) {
     if (LISTED.test(list!)) {
@@ -741,6 +787,7 @@ function readMarkdown(text: string, piece: Piece, reading: Reading, syntax: Mark
     reading.elements.add(element);
   }
   readMarkdownClasses(body, reading);
+  readMarkdownExtensions(body, reading);
   readMarkup(body, within(piece, text.length - body.length), reading, syntax, false);
 }
 
