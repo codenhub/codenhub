@@ -180,7 +180,7 @@ To start both from one npm script on any system, use a runner such as [`concurre
 - A build that fails prints its error and keeps watching, leaving the last stylesheet it wrote in place. Fix the file and it builds again. Only a failure in the first build exits, with `2`.
 - It loads the config once. When the config file changes, it prints `frisket: frisket.config.mjs changed; restart the command to use it.` and keeps building with the config it loaded.
 - It never builds again for its own output, its source map, its report, or the copies the bundle writes to `assets/`, even inside a folder it watches.
-- When a folder it watches is deleted, it builds again, then watches from the nearest folder that still exists, so the folder is seen again when it comes back. A folder it cannot watch stops it, with [an error](#errors) that names the folder, and `2`.
+- When a folder it watches is deleted, it builds again, then watches from the nearest folder that still exists, so the folder is seen again when it comes back. It leaves out a folder inside it that you cannot read, such as a database container's that `.gitignore` lists, until you can. Any other folder it cannot watch stops it, with [an error](#errors) that names the folder, and `2`.
 - With [a list of configs](configuration.md#several-stylesheets), each config watches its own folders, and a change builds again only the configs that read that folder, one at a time.
 - With the stylesheets your pages link, it builds again those the first build found, each into its own file. A link you add while it watches is followed when you start it again.
 - `Ctrl+C` ends it, with `0`.
@@ -291,7 +291,7 @@ Every failure prints one line to standard error, starting with `frisket:`, and e
 - `--content "templates/**/*.htm" matches no file in /home/me/site; check the path, or run from the project root.` — and, when it can tell, a likelier cause instead: the entry is a folder (name the files in it, such as `"templates/**/*"`), a wildcard that would match only inside `node_modules` (name that folder in the entry), or a `[` in a file name, which a glob reads as the start of a set (write `[[]` for it).
 - `--content "static/**/*" matches only --output static/app.css, which is never read for classes; name the files to read.`
 - A file the command cannot read fails with Node.js's reason, such as `EACCES: permission denied, open '…'`. Fix its permissions, or narrow the glob that reaches it.
-- `cannot watch /home/me/site/data/db: permission denied (EACCES); check that you can read it and every folder in it.` — with `--watch` on Linux, a folder inside one it watches cannot be read. Unless `scan` is off, it watches the whole project, the folders `.gitignore` leaves out included, so make the folder readable, or move it out of the project.
+- `cannot watch /home/me/site/data/db: permission denied (EACCES); check that you can read it and every folder in it.` — with `--watch`, a folder it watches cannot be read. On Linux with a Node.js older than 24.14, that includes every folder inside it, even one `.gitignore` leaves out: update Node.js, make the folder readable, or move it out of the project.
 
 **The output**
 
