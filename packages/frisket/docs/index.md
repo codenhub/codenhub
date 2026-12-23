@@ -11,20 +11,23 @@ A stylesheet ships every rule it has, because it cannot know which ones your pag
 
 ## What it breaks: nothing, so far
 
-Thirteen small projects, each written the way one stack writes classes, give the HTML their pages render in each state they reach: a menu while it opens, a modal open, a table as the browser builds it. A rule is lost when a page needs it and the trimmed stylesheet no longer holds it. Both tools run with the setup their documentation gives:
+Seventeen small projects, each written the way one stack writes classes, give the HTML their pages render in each state they reach: a menu while it opens, a modal open, a table as the browser builds it. A rule is lost when a page needs it and the trimmed stylesheet no longer holds it. Both tools run with the setup their documentation gives:
 
-| Stack                                                 | `frisket` loses | PurgeCSS loses |
-| ----------------------------------------------------- | --------------- | -------------- |
-| Vue's `<Transition>`                                  | 0 of 29         | 17 of 29       |
-| React Transition Group's `<CSSTransition classNames>` | 0 of 5          | 4 of 5         |
-| A table written without `<tbody>`                     | 0 of 4          | 3 of 4         |
-| A script that sets attributes and builds a table      | 0 of 6          | 3 of 6         |
-| Markdown with Hugo, Jekyll, and VitePress classes     | 0 of 5          | 3 of 5         |
-| Next.js's `<Link>`, lucide-react, and a Radix trigger | 0 of 8          | 6 of 8         |
-| Vue Router's `<RouterLink>`                           | 0 of 4          | 2 of 4         |
-| Headless UI, Alpine, Livewire, and `clsx`             | 0 of 37         | 0 of 37        |
-| Bootstrap 5.3.9 and its script                        | 0 of 137        | 0 of 137       |
-| Bulma 1.0.4 and its script                            | 0 of 76         | 0 of 76        |
+| Stack                                                    | `frisket` loses | PurgeCSS loses |
+| -------------------------------------------------------- | --------------- | -------------- |
+| Vue's `<Transition>`                                     | 0 of 29         | 17 of 29       |
+| React Transition Group's `<CSSTransition classNames>`    | 0 of 5          | 4 of 5         |
+| A table written without `<tbody>`                        | 0 of 4          | 3 of 4         |
+| A script that sets attributes and builds a table         | 0 of 6          | 3 of 6         |
+| Markdown with Hugo, Jekyll, VitePress, and GitHub syntax | 0 of 9          | 7 of 9         |
+| Django's `{{ form.as_p }}`                               | 0 of 9          | 7 of 9         |
+| Rails's `form_with` and `link_to`                        | 0 of 7          | 5 of 7         |
+| Angular Material's `<mat-slide-toggle>`                  | 0 of 5          | 3 of 5         |
+| Next.js's `<Link>`, lucide-react, and a Radix trigger    | 0 of 8          | 6 of 8         |
+| Vue Router's `<RouterLink>`, or `<router-link>`          | 0 of 8          | 4 of 8         |
+| Headless UI, Alpine, Livewire, and `clsx`                | 0 of 37         | 0 of 37        |
+| Bootstrap 5.3.9 and its script                           | 0 of 137        | 0 of 137       |
+| Bulma 1.0.4 and its script                               | 0 of 76         | 0 of 76        |
 
 Where neither loses anything, `frisket` also drops what no rule that stays reads: Bulma comes out at 21,008 bytes minified, where PurgeCSS's defaults leave 142,871. Every change to `frisket` runs these projects as tests. [Compared with PurgeCSS](comparison.md) has each row, the inputs, and the command that prints the table.
 
