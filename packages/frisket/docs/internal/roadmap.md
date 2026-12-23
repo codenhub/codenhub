@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 scope: Where `frisket` is going, what its next release holds, and what it does not plan to do.
 ---
 
@@ -12,17 +12,17 @@ scope: Where `frisket` is going, what its next release holds, and what it does n
 
 ## Current Focus
 
-**0.8 finishes the foundation: one engine that trims, bundles, and generates, as hard to break as it is today and about as fast as PurgeCSS: faster on 200 pages, 1.12 to 1.20 times as long on 2,000, as [Time](../comparison.md#time) measures.** The maintainer's decisions of 2026-12-20, after a review against PurgeCSS, Tailwind CSS v4, UnoCSS, and Lightning CSS, hold 0.8.0, still untagged, for all of it:
+**0.8 finished the foundation: one engine that trims, bundles, and generates, as hard to break as it is today and about as fast as PurgeCSS: faster on 200 pages, 1.12 to 1.20 times as long on 2,000, as [Time](../comparison.md#time) measures.** The maintainer's decisions of 2026-12-20, after a review against PurgeCSS, Tailwind CSS v4, UnoCSS, and Lightning CSS, held 0.8.0, released 2026-12-22, for all of it:
 
 - **One engine.** The command, `build()`, `frisket/browser`, and both plugins run one pipeline in `src/core/` and only read, write, and deliver; a test matrix holds every route to the same CSS and report. Until now the trim was written out once per route, and the routes drifted.
 - **Reading a file once.** Each reader records every candidate a file shows, cached per file and independent of the sources, so an edit to a stylesheet rereads nothing, `--watch` is incremental, and `why` has its lines without reading again. With 2,000 files, 0.8.0 as first prepared took 1.4 s where PurgeCSS took 0.5 s.
 - **A CSS tree with positions.** A tokenizer that follows CSS Syntax Level 3 feeds a lossless tree whose nodes keep their spans and whose selectors are parsed once, so nested rules are judged without writing their parents in, and one printer writes the text and its source map.
 - **The configuration says what it holds.** `stylesheets` lists the stylesheets to trim and `presets` the generators, in place of `sources`; `content` adds to the project's files on every route, and `scan: false` reads `content` alone; `dropUnreferenced` is on unless set to `false`.
 - **The generator engine.** Rules, variants, theme tokens, sort keys, and layers move into `frisket`; `@codenhub/styles` and `@codenhub/icons` become its presets and write the bytes they wrote. Arbitrary values are parsed and validated by the engine and stay off for a rule that does not opt in. A preset can describe a class, suggest names, and give a sort key, for editor tooling built later. `@compose` takes every class a preset writes.
-- **A playground** on `frisket/browser` shows what a trim keeps and why. It is served by the demo site, linked from the documentation, until 0.8.0 is released, and its build is then copied into the documentation site, which serves each package's newest release, so a playground built there before the release would run 0.8 beside 0.7's pages; decided 2026-12-21.
+- **A playground** on `frisket/browser` shows what a trim keeps and why. It is served by the demo site, linked from the documentation; now that 0.8.0 is released, its build can be copied into the documentation site, which serves each package's newest release and would have run 0.8 beside 0.7's pages before; decided 2026-12-21.
 - **The documentation follows the product**: a front page that says who it is for, getting started per route, one page on how a rule is judged, and a configuration reference that opens with its keys, each section giving its short answer before its details.
 
-The maintainer's decisions of 2026-12-21, after an audit of the package against the same tools, add to 0.8.0:
+The maintainer's decisions of 2026-12-21, after an audit of the package against the same tools, added to 0.8.0:
 
 - **A rule a component library renders the element for stays.** A project with component files, such as `<Link>` rendering `<a>`, keeps the element and attribute rules of its own stylesheets, which are written for what those components render, and a package's stylesheet that loses such a rule says so in a notice. Before it, `a { color: inherit }` in a Next.js project's `globals.css` went with no notice, since `node_modules` is never read.
 - **Stacked variants in presets**, as `md:hover:mt-4`, outermost first as Tailwind CSS reads them, and in `@compose`. The rejection it reverses weighed only this repository's packages, which could not write a stacked variant while the engine refused it, and not a preset written outside it.
@@ -38,11 +38,19 @@ The maintainer's decisions of 2026-12-21, after an audit of the package against 
 - **One file reader** for the command and the plugins, whose reads `why` uses too, and a codebase split by responsibility: configuration checking, `keep` patterns, and the command's parts in modules of their own.
 - **Readers that stay linear** on code nested without end, held by property tests beside a round-trip test of random CSS, and the timing scripts checked in.
 
+**0.8.1 fixes what an audit on 2026-12-22 found it losing**, decided that day: an override of a custom property only a package's stylesheet reads, attributes a script sets as properties and elements it makes by a method, transition names an expression chooses between, and the class syntaxes of Hugo, Jekyll, and VitePress in Markdown. Each but the first, which is no rule, is a case in `fixtures/breakage`.
+
 ## Toward 1.0
 
 1.0 makes the trimmer stable: the configuration, the command and its options, the Vite and PostCSS plugins and how they deliver CSS, and `build()`. A project that only trims stylesheets then upgrades within a major without reading the changelog for breaks.
 
 The `Preset` contract and `frisket/preset` stay experimental after 1.0: the preset's types, exported from the root with `Delivery`, and the helpers can change in a minor release, and a package that writes a preset caps its peer range at the next minor. 1.0 stops reading a source written for 0.7, which 0.8 still reads beside presets. Rejected: holding 1.0 until the preset contract is settled, which ties the trimmer's stability to generator work that no project outside this repository has asked for; and stabilizing both together, which would freeze an interface only two packages, both in this repository, have written against.
+
+1.0 is released once each of these holds, decided 2026-12-22:
+
+- The losses the audit of that day found are fixed in a release: 0.8.1 holds them.
+- One real project outside this repository ships a stylesheet `frisket` trims, since every consumer so far is a site of this repository, written by the people who wrote the trimmer.
+- `--watch` is checked on Linux, where Node.js watches folders another way than on Windows and macOS ([#1141](https://github.com/codenhub/codenhub/issues/1141)).
 
 ## Planned
 
