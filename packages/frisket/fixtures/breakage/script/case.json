@@ -1,0 +1,5 @@
+{
+  "stack": "A script that sets `dir` and `disabled` and builds a table",
+  "stylesheet": "./app.css",
+  "content": ["src/**/*"]
+}

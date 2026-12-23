@@ -52,6 +52,27 @@ describe("markup", () => {
     );
   });
 
+  it.each([
+    ["app.js", `body.innerHTML = "<table><tr><td>1</td></tr></table>";`, ["tbody"]],
+    ["app.js", "body.innerHTML = `<table><th>${name}</th></table>`;", ["tr", "tbody"]],
+    ["page.php", `<?php echo "<table><col><tr></tr></table>"; ?>`, ["colgroup", "tbody"]],
+    ["app.js", "const row = table.insertRow();", ["tr", "tbody"]],
+    ["app.js", "row.insertCell(0).textContent = name;", ["td"]],
+    ["app.js", "table.createTHead(); table.createTBody(); table.createTFoot();", ["thead", "tbody", "tfoot"]],
+    ["app.js", `table.createCaption().textContent = "Orders";`, ["caption"]],
+    ["app.js", "const photo = new Image(40, 40);", ["img"]],
+    ["app.js", "select.add(new Option(name, id));", ["option"]],
+    ["app.js", "const sound = new Audio(url);", ["audio"]],
+  ])("shows in %s the elements the browser makes from %s", (file, text, elements) => {
+    const read = shown(file, text);
+
+    expect(elements.filter((element) => !read.elements.has(element))).toEqual([]);
+  });
+
+  it("shows no element for a name that only looks like one that makes elements", () => {
+    expect(shown("app.js", "const insertRow = 1; Image.name; f(Option);").elements).toEqual(new Set());
+  });
+
   it("shows nothing for the text between tags, a comment, or a stylesheet", () => {
     const read = shown(
       "page.html",
@@ -351,8 +372,31 @@ describe("script", () => {
     expect(shown("app.js", code).attributes.has(attribute)).toBe(true);
   });
 
-  it("shows no attribute for a property a stylesheet matches with a pseudo-class", () => {
-    expect(shown("app.js", "el.disabled = true; box.checked = false;").attributes).toEqual(new Set());
+  it.each([
+    [`document.documentElement.dir = "rtl";`, "dir"],
+    ["button.disabled = true;", "disabled"],
+    ["card.draggable = true;", "draggable"],
+    [`link.target = "_blank";`, "target"],
+    ["cell.colSpan = 2;", "colspan"],
+    ["menu.tabIndex = -1;", "tabindex"],
+    ["panel.variant = kind;", "variant"],
+    ["label.htmlFor = id;", "for"],
+    ["input.defaultValue = name;", "value"],
+    ["box.defaultChecked = true;", "checked"],
+    ["option.defaultSelected = true;", "selected"],
+    ["video.defaultMuted = true;", "muted"],
+    [`link.relList.add("external");`, "rel"],
+    [`form.acceptCharset = "utf-8";`, "accept-charset"],
+    [`meta.httpEquiv = "refresh";`, "http-equiv"],
+    [`Object.assign(document.documentElement, { lang, dir: "rtl" });`, "dir"],
+    [`Object.assign(document.documentElement, { lang, dir: "rtl" });`, "lang"],
+    ["h('button', { disabled: busy }, 'Save')", "disabled"],
+    ["h('label', { htmlFor: id }, 'Name')", "for"],
+    ["h('div', { ariaBusy: busy })", "aria-busy"],
+  ])("shows the attribute the element gets in %s", (code, attribute) => {
+    const names = [...shown("app.js", code).attributes].map((name) => name.toLowerCase());
+
+    expect(names).toContain(attribute);
   });
 
   it("shows no attribute for a variable named as such a property", () => {
@@ -387,7 +431,7 @@ describe("script", () => {
   it("reads a JSX prop as the attribute it renders", () => {
     const read = shown("app.jsx", `const A = () => <label className="x" htmlFor="a"><input readOnly /></label>;`);
 
-    expect(read.attributes).toEqual(new Set(["className", "class", "htmlFor", "for", "readOnly"]));
+    expect(read.attributes).toEqual(new Set(["className", "class", "htmlFor", "for", "readOnly", "readonly"]));
   });
 
   it("reads a comparison and a type argument as no tag", () => {

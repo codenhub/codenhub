@@ -85,36 +85,69 @@ function* findWordClasses(content: string, known: ClassSet): Generator<string, v
   }
 }
 
+/* The DOM properties that set an attribute of another name than theirs in lowercase, as Chromium,
+   Firefox, and WebKit reflect them, without the `aria*` ones. */
+const REFLECTED = new Map([
+  ["acceptCharset", "accept-charset"],
+  ["ch", "char"],
+  ["chOff", "charoff"],
+  ["className", "class"],
+  ["classList", "class"],
+  ["commandForElement", "commandfor"],
+  ["defaultChecked", "checked"],
+  ["defaultMuted", "muted"],
+  ["defaultSelected", "selected"],
+  ["defaultValue", "value"],
+  ["encoding", "enctype"],
+  ["htmlFor", "for"],
+  ["httpEquiv", "http-equiv"],
+  ["interestForElement", "interestfor"],
+  ["popoverTargetElement", "popovertarget"],
+  ["relList", "rel"],
+]);
+
 /**
- * The attribute a script sets through a DOM property of an element, as `el.hidden`, `el.inert`,
- * `el.popover`, `el.readOnly`, which sets `readonly`, `el.className` and `el.classList`, which set
- * `class`, and `el.ariaValueNow`, which sets `aria-valuenow`, or `undefined` for any other property. A property that takes elements names the
- * attribute without its `Element` or `Elements` suffix, as `el.ariaActiveDescendantElement` sets
- * `aria-activedescendant`.
+ * The attribute a DOM property of an element sets: its name in lowercase, as `el.dir` sets `dir`
+ * and `el.readOnly` sets `readonly`, or the name HTML gives it, as `el.htmlFor` sets `for` and
+ * `el.ariaValueNow` sets `aria-valuenow`. A property that takes elements names the attribute without
+ * its `Element` or `Elements` suffix, as `el.ariaActiveDescendantElement` sets
+ * `aria-activedescendant`. A property that sets none names one no stylesheet matches.
  */
-export function reflectedAttribute(property: string): string | undefined {
-  if (property === "hidden" || property === "inert" || property === "popover") {
-    return property;
-  }
-
-  if (property === "readOnly") {
-    return "readonly";
-  }
-
-  if (property === "className" || property === "classList") {
-    return "class";
-  }
-
+export function reflectedAttribute(property: string): string {
   const aria = /^aria([A-Z][A-Za-z]*?)(?:Elements?)?$/.exec(property);
 
-  return aria === null ? undefined : `aria-${aria[1]!.toLowerCase()}`;
+  return aria === null ? (REFLECTED.get(property) ?? property.toLowerCase()) : `aria-${aria[1]!.toLowerCase()}`;
+}
+
+/* The elements a table's method makes: `insertRow()` a `<tr>`, in a `<tbody>` it makes for a table
+   with none, and so on. */
+const MADE_BY_METHOD = new Map([
+  ["insertRow", ["tr", "tbody"]],
+  ["insertCell", ["td"]],
+  ["createTHead", ["thead"]],
+  ["createTBody", ["tbody"]],
+  ["createTFoot", ["tfoot"]],
+  ["createCaption", ["caption"]],
+]);
+// The constructors HTML gives an element under a name of its own.
+const MADE_BY_CONSTRUCTOR = new Map([
+  ["Image", ["img"]],
+  ["Option", ["option"]],
+  ["Audio", ["audio"]],
+]);
+
+/** The elements a script makes with `word`, which follows `previous`, as `row.insertCell` and `new Image` do. */
+export function madeElements(word: string, previous: string): readonly string[] {
+  const made = previous === "." ? MADE_BY_METHOD : previous === "new" ? MADE_BY_CONSTRUCTOR : undefined;
+
+  return made?.get(word) ?? [];
 }
 
 /**
  * Yields each word the content holds, and each part of one around a colon, dot, or slash, as an
  * element, id, or attribute name may be: `table.data` shows `table`, and `#main` shows `main`.
  * `dataset.motionLevel` also shows the attribute it sets, `data-motion-level`, as the DOM names it,
- * and `el.ariaValueNow` shows `aria-valuenow`.
+ * and `el.ariaValueNow` shows `aria-valuenow`, and `table.insertRow` the elements it makes.
  *
  * @yields Each word and part, as often as the content holds it.
  */
@@ -130,11 +163,13 @@ export function* findWords(content: string): Generator<string, void, undefined> 
       for (const [index, part] of parts.entries()) {
         if (part === "dataset" && parts[index + 1]) {
           yield `data-${parts[index + 1]!.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
-        }
-        const reflected = index > 0 ? reflectedAttribute(part) : undefined;
+        } else if (index > 0 && parts[index - 1] !== "dataset") {
+          const reflected = reflectedAttribute(part);
 
-        if (reflected !== undefined && reflected !== part) {
-          yield reflected;
+          if (reflected !== part) {
+            yield reflected;
+          }
+          yield* madeElements(part, ".");
         }
       }
     }

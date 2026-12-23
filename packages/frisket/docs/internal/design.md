@@ -89,10 +89,11 @@ What a reader finds in a file holds whatever the sources define: its runs of cla
 ### Script
 
 - A string, and a template literal's text outside `${…}`, shows every role.
-- An object key, including a shorthand key, shows a class; an identifier passed or listed shows nothing.
+- An object key, including a shorthand key, shows a class, and an attribute as a property does; an identifier passed or listed shows nothing.
 - A property after a dot shows a class, as `styles.card`.
 - `dataset.state` and `dataset["state"]` show `data-state` ([#895](https://github.com/codenhub/codenhub/issues/895)).
-- A property that sets an attribute shows it: `hidden`, `inert`, `className`/`classList` (`class`), `readOnly`, `popover`, and ARIA properties ([#892](https://github.com/codenhub/codenhub/issues/892)). `disabled` and `checked` are left out, since stylesheets match those with pseudo-classes, which need nothing.
+- A property, or an object key, shows the attribute of its name in lowercase, or the one it sets under another, as `className` (`class`), `htmlFor` (`for`), and ARIA properties ([#892](https://github.com/codenhub/codenhub/issues/892)). The names that differ were found by setting every property of every element in Chromium, Firefox, and WebKit. It holds for any property, not only those HTML defines, since a custom element reflects its own. Rejected: a list of properties, as through 0.8.0, which dropped `[dir="rtl"] .card` where a script sets `dir`. Rejected: leaving out `disabled` and `checked` because stylesheets match those with pseudo-classes, since many match `[disabled]`.
+- A call that makes an element shows it, with what a browser adds around it: `insertRow`, `insertCell`, `createTHead`, `createTBody`, `createTFoot`, `createCaption`, and `new Image`, `Option`, and `Audio`. A string that names a row or a cell shows what a browser adds around it too, since it may be written through `innerHTML`.
 - A `<` where an expression starts, and every `</`, is read as a tag in every script file, since JSX appears in `.js`. A comparison read as a tag keeps more. An opening tag's children are JSX text, showing nothing, with each `{…}` read as script; an opening tag never closed is read alone.
 - A `/` where an expression starts opens a regular expression, which shows nothing.
 - Comments and other identifiers show nothing.

@@ -5,7 +5,7 @@
    in every role. [Design](../docs/internal/design.md#reading-files)
    settles what each reads. */
 
-import { findWords, reflectedAttribute } from "./classes.ts";
+import { findWords, madeElements, reflectedAttribute } from "./classes.ts";
 
 /** What a file shows: the text holding its class-role words, and the elements (in lowercase), ids, and attributes it names. */
 export interface Reading {
@@ -66,6 +66,14 @@ const IMPLIED_BY = new Map([
   ["th", ["tr", "tbody"]],
   ["col", ["colgroup"]],
 ]);
+
+// Adds the element `name`, in lowercase, and those the browser adds around it.
+function addElement(name: string, reading: Reading): void {
+  reading.elements.add(name);
+  for (const each of IMPLIED_BY.get(name) ?? []) {
+    reading.elements.add(each);
+  }
+}
 
 /* The components React, Vue, and Astro give that render no element or
    attribute of their own, only their children. Any other capitalised tag
@@ -691,7 +699,7 @@ function readWords(text: string, reading: Reading): void {
   }
   reading.classText.push(text);
   for (const word of findWords(text)) {
-    reading.elements.add(word.toLowerCase());
+    addElement(word.toLowerCase(), reading);
     reading.ids.add(word);
     reading.attributes.add(word);
   }
@@ -903,15 +911,7 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
       reading.components.add(name);
     }
   } else {
-    reading.elements.add(element);
-
-    const implied = IMPLIED_BY.get(element);
-
-    if (implied !== undefined) {
-      for (const each of implied) {
-        reading.elements.add(each);
-      }
-    }
+    addElement(element, reading);
   }
 
   let i = nameStart + name.length;
@@ -1157,12 +1157,6 @@ function endOfParens(text: string, start: number): number {
   return text.length;
 }
 
-// The JSX props whose HTML attribute has another name.
-const JSX_ATTRIBUTES = new Map([
-  ["className", "class"],
-  ["htmlFor", "for"],
-]);
-
 /* Reads an attribute, and returns its value when it holds script, for the tag
    to ask for it to be read: a function rather than a reader, since a tag of
    many attributes made one of each. */
@@ -1181,7 +1175,7 @@ function readAttribute(
   const bound = isBound ? attribute.replace(/^(?::|v-bind:|\[attr\.)|\]$/g, "") : attribute;
 
   reading.attributes.add(attribute);
-  reading.attributes.add(JSX_ATTRIBUTES.get(bound) ?? bound);
+  reading.attributes.add(reflectedAttribute(bound));
 
   // Svelte's `class:name` and Angular's `[class.name]` name a class themselves; most attributes start otherwise.
   const named =
@@ -1281,19 +1275,19 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
         if (property !== undefined) {
           reading.attributes.add(`data-${property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`);
         }
-      } else if (previous === "." && reflectedAttribute(word) !== undefined) {
-        // A property that sets an attribute, as `el.hidden` sets `hidden`.
-        reading.attributes.add(reflectedAttribute(word)!);
-        reading.classText.push(word);
       } else if (
         previous === "." ||
         ((previous === "{" || previous === ",") &&
           (/^\s*:(?!:)/.test(after) || (open.at(-1) === "{" && /^\s*(?:[,}]|$)/.test(after))))
       ) {
-        /* A property, as a CSS module's `styles.card`, or an object key, as
-           `switch` in `clsx({ switch: isOn })` or the shorthand `disabled` in
-           `clsx({ active: on, disabled })`. */
+        /* A property, as a CSS module's `styles.card` or an element's `el.hidden`, or an object
+           key, as `switch` in `clsx({ switch: isOn })`, `disabled` in `h("button", { disabled: on })`,
+           or the shorthand `disabled` in `clsx({ active: on, disabled })`. */
+        reading.attributes.add(reflectedAttribute(word));
         reading.classText.push(word);
+      }
+      for (const element of madeElements(word, previous)) {
+        reading.elements.add(element);
       }
       i += word.length;
       previous = word;
