@@ -33,8 +33,11 @@ export const runGit: GitRunner = async (args, cwd, timeoutMs) => {
  */
 const FETCH_TIMEOUT_MS = 120_000;
 
-/** The `user:password@` part of an address. */
-const URL_LOGIN = /\/\/[^/\s]*@/g;
+/** An address up to its last `@`: a password may hold an unescaped `/` or `@`, which git then prints. */
+const URL_LOGIN = /\/\/\S*@/g;
+
+/** An address and its query, which may hold a token. */
+const URL_QUERY = /(\/\/[^\s?]*)\?[^\s']*/g;
 
 /**
  * Fetches every release tag from `origin` into the local repository.
@@ -57,8 +60,11 @@ export async function fetchReleaseTags(cwd: string, git: GitRunner = runGit): Pr
   if (outcome.didTimeOut === true) {
     return `it did not finish within ${FETCH_TIMEOUT_MS / 60_000} minutes`;
   }
-  // Git leaves a login out of the addresses it prints; this holds for whatever it runs, too.
-  const reason = (outcome.output ?? "").replaceAll(URL_LOGIN, "//").replaceAll(/\s+/g, " ").trim();
+  const reason = (outcome.output ?? "")
+    .replaceAll(URL_LOGIN, "//***@")
+    .replaceAll(URL_QUERY, "$1?***")
+    .replaceAll(/\s+/g, " ")
+    .trim();
   return reason === "" ? "git gave no reason" : reason;
 }
 

@@ -45,24 +45,32 @@ describe("fetchReleaseTags", () => {
     await expect(fetchReleaseTags("/repo", git)).resolves.toBe("git gave no reason");
   });
 
-  it("leaves a login in the remote's address out of the reason", async () => {
+  // Git takes a plain login out of the addresses it prints, but not one holding an unescaped `/` or `@`, nor a query.
+  it.each([
+    ["a login", "https://user:placeholder@example.com/x.git/", "https://***@example.com/x.git/"],
+    ["a login holding a slash", "https://user:place/holder@example.com/x.git/", "https://***@example.com/x.git/"],
+    ["a login holding an at sign", "https://user:place@holder@example.com/x.git/", "https://***@example.com/x.git/"],
+    ["a query", "https://example.com/x.git?token=placeholder/", "https://example.com/x.git?***"],
+    ["neither", "https://example.com/x.git/", "https://example.com/x.git/"],
+  ])("hides what may be secret in an address with %s", async (_name, printed, shown) => {
     const git = vi.fn<GitRunner>().mockResolvedValue({
       isSuccess: false,
-      output: "fatal: unable to access 'https://user:placeholder@example.com/x.git/': refused",
+      output: `fatal: unable to access '${printed}': refused by a@b?`,
       stdout: "",
     });
-    await expect(fetchReleaseTags("/repo", git)).resolves.toBe(
-      "fatal: unable to access 'https://example.com/x.git/': refused",
-    );
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBe(`fatal: unable to access '${shown}': refused by a@b?`);
   });
 
   it("reads the reason from a real git", async () => {
     const directory = await mkdtemp(path.join(tmpdir(), "tools-tags-"));
+    // Git translates its messages.
+    vi.stubEnv("LC_ALL", "C");
     try {
       await runGit(["init", "--quiet"], directory);
       // A repository with no remote, which git refuses without reaching a network.
       await expect(fetchReleaseTags(directory)).resolves.toMatch(/^fatal: 'origin' does not appear to be a git/);
     } finally {
+      vi.unstubAllEnvs();
       await rm(directory, { force: true, recursive: true });
     }
   });
