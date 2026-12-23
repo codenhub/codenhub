@@ -157,6 +157,24 @@ describe("markup", () => {
       `const a = <CSSTransition in={show} classNames="alert" timeout={300}><div /></CSSTransition>;`,
       ["alert-enter", "alert-enter-active", "alert-enter-done", "alert-exit-active", "alert-appear"],
     ],
+    [
+      "Vue's <Transition> whose name code picks",
+      "page.vue",
+      `<Transition :name="back ? 'slide-right' : 'slide-left'"><p /></Transition>`,
+      ["slide-right-enter-from", "slide-left-leave-to"],
+    ],
+    [
+      "Vue's <TransitionGroup> whose name v-bind picks",
+      "page.vue",
+      '<TransitionGroup v-bind:name="sorted ? `list` : none">',
+      ["list-move"],
+    ],
+    [
+      "<CSSTransition> whose classNames code picks",
+      "alert.jsx",
+      `const a = <CSSTransition classNames={back ? "right" : 'left'}><div /></CSSTransition>;`,
+      ["right-enter-active", "left-exit-done"],
+    ],
   ])("reads the classes %s adds", (_case, file, text, classes) => {
     const read = shown(file, text);
 

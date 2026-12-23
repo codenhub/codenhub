@@ -3,6 +3,7 @@ import { ref } from "vue";
 
 const open = ref(false);
 const items = ref([1, 2, 3]);
+const back = ref(false);
 </script>
 
 <template>
@@ -25,5 +26,8 @@ const items = ref([1, 2, 3]);
   </TransitionGroup>
   <Transition>
     <span v-if="open">Saved</span>
+  </Transition>
+  <Transition :name="back ? 'slide-right' : 'slide-left'">
+    <p :key="items.length">{{ items.length }} left</p>
   </Transition>
 </template>

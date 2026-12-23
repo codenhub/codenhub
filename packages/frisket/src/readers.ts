@@ -111,6 +111,8 @@ const DERIVED_CLASSES = new Map<string, { prop: string; fallback?: string; ends:
     },
   ],
 ]);
+// A name code writes as text, as `fade` in `on ? "fade" : none`.
+const QUOTED_NAME = /(["'`])([\w-]+)\1/g;
 // Alpine's `x-transition:enter` and the like, whose value is a list of classes, not code.
 const ALPINE_TRANSITION = /^x-transition:/i;
 /* Attributes whose value HTML, SVG, or JSX defines as something other than
@@ -893,8 +895,8 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
   let i = nameStart + name.length;
   let type = "";
   const derived = isClosing ? undefined : DERIVED_CLASSES.get(name);
-  // The prop's value; `null` when code sets it, so the classes are not known.
-  let base: string | null | undefined = derived?.fallback;
+  // The names the prop holds: its value, or when code sets it, each one the code writes as text.
+  let bases = derived?.fallback === undefined ? [] : [derived.fallback];
 
   while (i < text.length && text[i] !== ">") {
     if (text[i] === "/" || isSpace(text[i]!)) {
@@ -976,12 +978,16 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
       type = value.trim();
     }
     if (derived !== undefined && attribute.replace(/^(?::|v-bind:)/, "") === derived.prop) {
-      base = !isCode && attribute === derived.prop && /^[\w-]+$/.test(value?.trim() ?? "") ? value!.trim() : null;
+      const isText = !isCode && attribute === derived.prop && /^[\w-]+$/.test(value?.trim() ?? "");
+
+      bases = isText ? [value!.trim()] : Array.from((value ?? "").matchAll(QUOTED_NAME), (match) => match[2]!);
     }
   }
   i++;
-  if (derived !== undefined && typeof base === "string") {
-    reading.classText.push(derived.ends.map((end) => `${base}-${end}`).join(" "));
+  if (derived !== undefined) {
+    for (const base of bases) {
+      reading.classText.push(derived.ends.map((end) => `${base}-${end}`).join(" "));
+    }
   }
   if (!isClosing && (element === "script" || element === "style") && text[i - 2] !== "/") {
     const close = closingAfter(element, text, i, piece);
