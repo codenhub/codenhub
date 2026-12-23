@@ -1,4 +1,4 @@
-import { watch as watchFolder } from "node:fs";
+import { accessSync, constants, watch as watchFolder } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,10 +9,15 @@ import { folderOf, watch } from "./watch.ts";
 
 /* Each folder's handler is called by the test, so a change the system reports
    on one platform alone, as a folder's on Windows, is tested on every one. */
-vi.mock(import("node:fs"), async (actual) => ({
-  ...(await actual()),
-  watch: vi.fn(() => ({ close: vi.fn(), on: vi.fn() })) as unknown as typeof watchFolder,
-}));
+vi.mock(import("node:fs"), async (actual) => {
+  const fs = await actual();
+
+  return {
+    ...fs,
+    accessSync: vi.fn(fs.accessSync),
+    watch: vi.fn(() => ({ close: vi.fn(), on: vi.fn() })) as unknown as typeof watchFolder,
+  };
+});
 
 type Listener = (event: string, name: string | null) => void;
 interface Watcher {
@@ -323,22 +328,71 @@ describe("watch", () => {
       stop.abort();
     });
 
-    it("stops, closing every watch, with an error a watch reports", async () => {
+    // The handler of a watch's own errors.
+    const onErrorOf = (watcher: Watcher) =>
+      watcher.on.mock.calls.find(([event]) => event === "error")![1] as (error: Error) => void;
+
+    it("leaves out a folder inside it that the user may not read, and asks again on each change", async () => {
+      const stop = new AbortController();
+      const watching = watch(options([root], stop));
+      const { ignore } = vi.mocked(watchFolder).mock.calls[0]![1] as unknown as { ignore: (name: string) => boolean };
+
+      expect(ignore("index.html")).toBe(false);
+      expect(ignore("deleted.html")).toBe(false);
+      vi.mocked(accessSync).mockImplementationOnce(() => {
+        throw systemError("EACCES", "permission denied", path.join(root, "static"));
+      });
+      expect(ignore("static")).toBe(true);
+      expect(accessSync).toHaveBeenLastCalledWith(path.join(root, "static"), constants.R_OK);
+      expect(ignore("static")).toBe(false);
+      watching.close();
+    });
+
+    it("watches afresh once a folder inside it can no longer be read", async () => {
+      const stop = new AbortController();
+      const rebuild = vi.fn(async (_changed: readonly string[]) => undefined);
+      const watching = watch(options([root], stop, rebuild));
+      const done = watching.run({ written: [path.join(root, "static", "app.css")] });
+      const { watcher } = watchedFolders()[0]!;
+
+      onErrorOf(watcher)(systemError("EACCES", "permission denied", path.join(root, "data")));
+
+      expect(watcher.close).toHaveBeenCalledTimes(1);
+      expect(watchedFolders().map(({ folder }) => folder)).toEqual([root, root]);
+      watchedFolders()[1]!.listener("change", "index.html");
+      await vi.waitFor(() => expect(rebuild).toHaveBeenCalledTimes(1));
+      stop.abort();
+      await done;
+    });
+
+    // As before Node.js 24.14, whose watch cannot leave a folder out.
+    it("stops, naming the folder, when it cannot be watched afresh", async () => {
       const stop = new AbortController();
       const watching = watch(options([root], stop));
       const done = watching.run({ written: [path.join(root, "static", "app.css")] });
-      const { watcher } = watchedFolders()[0]!;
-      const [, onError] = watcher.on.mock.calls.find(([event]) => event === "error") as [
-        string,
-        (error: Error) => void,
-      ];
+      const unreadable = systemError("EACCES", "permission denied", path.join(root, "data"));
 
-      onError(systemError("EACCES", "permission denied", path.join(root, "data")));
+      vi.mocked(watchFolder).mockImplementationOnce(() => {
+        throw unreadable;
+      });
+      onErrorOf(watchedFolders()[0]!.watcher)(unreadable);
 
       await expect(done).rejects.toThrow(
         `cannot watch ${path.join(root, "data").replaceAll("\\", "/")}: permission denied (EACCES); check that you can read it and every folder in it.`,
       );
+    });
+
+    it("stops, closing every watch, with any other error a watch reports", async () => {
+      const stop = new AbortController();
+      const watching = watch(options([root], stop));
+      const done = watching.run({ written: [path.join(root, "static", "app.css")] });
+      const { watcher } = watchedFolders()[0]!;
+
+      onErrorOf(watcher)(systemError("EIO", "i/o error", path.join(root, "data")));
+
+      await expect(done).rejects.toThrow(`cannot watch ${path.join(root, "data").replaceAll("\\", "/")}: `);
       expect(watcher.close).toHaveBeenCalled();
+      expect(watchedFolders()).toHaveLength(1);
     });
   });
 });

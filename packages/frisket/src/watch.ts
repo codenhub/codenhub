@@ -1,4 +1,12 @@
-import { existsSync, type FSWatcher, realpathSync, statSync, watch as watchFolder } from "node:fs";
+import {
+  accessSync,
+  constants,
+  existsSync,
+  type FSWatcher,
+  realpathSync,
+  statSync,
+  watch as watchFolder,
+} from "node:fs";
 import path from "node:path";
 
 import { isCopyName } from "./assets.ts";
@@ -145,13 +153,17 @@ export function watch(options: WatchOptions): Watch {
       if (![...watchers.keys()].some((other) => other === folder || isInside(folder, other))) {
         watchers.set(
           folder,
-          watching(folder, { recursive: true }, (event, name) => {
-            if (event === "rename" && !existsSync(folder)) {
-              deleted(folder);
-            } else {
-              changed(name === null ? undefined : path.join(folder, name));
-            }
-          }),
+          watching(
+            folder,
+            { recursive: true, ignore: (name) => isUnreadable(path.join(folder, name)) },
+            (event, name) => {
+              if (event === "rename" && !existsSync(folder)) {
+                deleted(folder);
+              } else {
+                changed(name === null ? undefined : path.join(folder, name));
+              }
+            },
+          ),
         );
       }
     }
@@ -182,7 +194,7 @@ export function watch(options: WatchOptions): Watch {
   };
   const watching = (
     folder: string,
-    recursive: { recursive: true } | undefined,
+    recursive: { recursive: true; ignore: (name: string) => boolean } | undefined,
     listener: (event: string, name: string | null) => void,
   ): FSWatcher => {
     let watcher: FSWatcher;
@@ -197,8 +209,17 @@ export function watch(options: WatchOptions): Watch {
     } catch (error) {
       throw cannotWatch(folder, error);
     }
-    // Linux reports a folder inside it that it cannot read this way, which would otherwise end the process.
-    watcher.on("error", (error) => stop(cannotWatch(folder, error)));
+    // Linux reports a folder inside it that can no longer be read this way, which would otherwise end the process.
+    watcher.on("error", (error) => {
+      if ((error as NodeJS.ErrnoException).code === "EACCES" && watchers.get(folder) === watcher) {
+        // Watched afresh, which leaves that folder out.
+        watcher.close();
+        watchers.delete(folder);
+        watchOrStop([folder]);
+      } else {
+        stop(cannotWatch(folder, error));
+      }
+    });
 
     return watcher;
   };
@@ -245,6 +266,23 @@ export function watch(options: WatchOptions): Watch {
     },
     close,
   };
+}
+
+/* A file or folder the user may not read, which the watch leaves out: Linux
+   watches each folder inside a watched one, and one it may not read, such as a
+   container's data folder, would stop the whole watch, though `.gitignore`
+   leaves it out. The build itself fails on one it reads. Asked again on each
+   change to it, so one made readable is seen. Node.js before 24.14 does not
+   ask, so there it still stops the watch, with an error naming the folder. */
+function isUnreadable(file: string): boolean {
+  try {
+    accessSync(file, constants.R_OK);
+
+    return false;
+  } catch (error) {
+    // Any other failure, as of a deleted file, is a change to report.
+    return (error as NodeJS.ErrnoException).code === "EACCES";
+  }
 }
 
 /* The folder Node.js names, which on Linux is the one inside the watched

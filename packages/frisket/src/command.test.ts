@@ -2269,6 +2269,79 @@ describe("--watch", () => {
     expect(stderr).toEqual([]);
   });
 
+  it("builds again once for a deleted folder it watches, and sees it when it comes back", async () => {
+    const { stop, done } = await watching("--no-scan", "--content", "app/views/**/*.html", "-o", "app.css");
+    const again = () => stdout.filter((line) => line.includes("built again") || line.includes("failed to build again"));
+
+    await rm(path.join(project, "app", "views"), { recursive: true, maxRetries: 5 });
+    await vi.waitFor(() => expect(again()).toHaveLength(1), WAIT);
+    await settled();
+    expect(again()).toEqual([expect.stringContaining("failed to build again")]);
+
+    await mkdir(path.join(project, "app", "views"));
+    writeNow("app/views/back.html", '<a class="btn">');
+    await vi.waitFor(() => expect(again().at(-1)).toContain(" built again"), WAIT);
+
+    stop.abort();
+    expect(await done).toBe(0);
+  });
+
+  /* Real folders, since only Linux watches each folder inside a watched one. A
+     folder nobody may read stands in for one another user owns, such as a
+     database container's; root may read every one. */
+  describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)("with a folder it cannot read", () => {
+    const data = () => path.join(project, "data", "db");
+
+    beforeEach(async () => {
+      await rm(path.join(project, "frisket.config.mjs"));
+      await mkdir(data(), { recursive: true });
+      writeNow("data/db/rows.html", "");
+      writeNow(".gitignore", "data/\n");
+      writeNow("page.html", '<a class="btn">');
+      writeNow("site.css", ".btn{color:red}.card{color:blue}");
+    });
+    afterEach(async () => {
+      await chmod(data(), 0o700);
+    });
+
+    const savedPageBuildsAgain = async () => {
+      const before = builds();
+
+      writeNow("page.html", '<a class="btn card">');
+      await vi.waitFor(() => expect(builds()).toBeGreaterThan(before), WAIT);
+      expect(await readOutput("app.css")).toContain(".card");
+    };
+
+    it("watches the rest of the project when .gitignore leaves it out", async () => {
+      await chmod(data(), 0o000);
+      const { stop, done } = await watching("site.css", "-o", "app.css");
+
+      await savedPageBuildsAgain();
+      stop.abort();
+      expect(await done).toBe(0);
+      expect(stderr).toEqual([]);
+    });
+
+    it("keeps watching when one it watched can no longer be read", async () => {
+      const { stop, done } = await watching("site.css", "-o", "app.css");
+
+      await chmod(data(), 0o000);
+      await settled();
+      await savedPageBuildsAgain();
+      stop.abort();
+      expect(await done).toBe(0);
+      expect(stderr).toEqual([]);
+    });
+
+    it("fails on one the build reads, saying how to leave it out", async () => {
+      await rm(path.join(project, ".gitignore"));
+      await chmod(data(), 0o000);
+
+      expect(await build("build", "site.css", "-o", "app.css", "--watch")).toBe(2);
+      expect(stderr).toEqual(['frisket: cannot read "data/db" (EACCES); fix its permissions or add it to .gitignore.']);
+    });
+  });
+
   it("watches no folder for a ! entry, which names no file to read", async () => {
     const { stop, done } = await watching(
       "--content",

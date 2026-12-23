@@ -48,7 +48,7 @@ The `Preset` contract and `frisket/preset` stay experimental after 1.0: the pres
 
 - The losses the audit of that day found are fixed in a release: [0.8.1](../changelog/0.8.1.md) holds them.
 - One real project outside this repository ships a stylesheet `frisket` trims, since every consumer so far is a site of this repository, written by the people who wrote the trimmer. A project of the maintainer's own does not count, wherever it is kept, for the same reason, decided 2026-12-23.
-- `--watch` is checked on Linux, where Node.js watches folders another way than on Windows and macOS ([#1141](https://github.com/codenhub/codenhub/issues/1141)).
+- `--watch` is checked on Linux, where Node.js watches folders another way than on Windows and macOS ([#1141](https://github.com/codenhub/codenhub/issues/1141)): tests on real folders, which CI runs there, cover a deleted folder and one the user may not read.
 
 ## Planned
 
