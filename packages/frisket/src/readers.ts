@@ -120,7 +120,7 @@ const DERIVED_CLASSES = new Map<string, { prop: string; fallback?: string; ends:
   ],
 ]);
 // A name code writes as text, as `fade` in `on ? "fade" : none`.
-const QUOTED_NAME = /(["'`])([\w-]+)\1/g;
+const QUOTED_NAME = /(["'`])([^\s"'`{}]+)\1/g;
 // Alpine's `x-transition:enter` and the like, whose value is a list of classes, not code.
 const ALPINE_TRANSITION = /^x-transition:/i;
 /* Attributes whose value HTML, SVG, or JSX defines as something other than
@@ -1000,7 +1000,7 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
       type = value.trim();
     }
     if (derived !== undefined && attribute.replace(/^(?::|v-bind:)/, "") === derived.prop) {
-      const isText = !isCode && attribute === derived.prop && /^[\w-]+$/.test(value?.trim() ?? "");
+      const isText = !isCode && attribute === derived.prop && /^[^\s"'`{}]+$/.test(value?.trim() ?? "");
 
       bases = isText ? [value!.trim()] : Array.from((value ?? "").matchAll(QUOTED_NAME), (match) => match[2]!);
     }

@@ -11,6 +11,7 @@ const DISK: Record<string, string> = {
   "/app/node_modules/swiper/swiper.css": ".swiper{color:var(--swiper)}",
   "/app/node_modules/@acme/ui/ui.css": '@import"parts.css";@import "../../swiper/swiper.css";.ui{color:var(--ui)}',
   "/app/node_modules/@acme/ui/parts.css": '@import "./ui.css";.part{color:var(--part)}',
+  "/app/node_modules/swiper/LOUD.CSS": ".loud{color:var(--swiper)}",
   "/app/node_modules/plain/index.js": "var(--script)",
   "/packages/linked/linked.css": '@import "./more.css";.linked{color:var(--linked)}',
   "/packages/linked/more.css": ".more{color:var(--more)}",
@@ -18,6 +19,7 @@ const DISK: Record<string, string> = {
 const PACKAGES: Record<string, string> = {
   "swiper/css": "/app/node_modules/swiper/swiper.css",
   "swiper/swiper.css": "/app/node_modules/swiper/swiper.css",
+  "swiper/LOUD.CSS": "/app/node_modules/swiper/LOUD.CSS",
   "~swiper/css": "/app/node_modules/swiper/swiper.css",
   "@acme/ui/ui.css": "/app/node_modules/@acme/ui/ui.css",
   plain: "/app/node_modules/plain/index.js",
@@ -83,10 +85,13 @@ describe("what the stylesheets of the packages a project loads read", () => {
     ["a side-effect import", "main.js", 'import "swiper/css";'],
     ["a minified import", "main.js", "import'swiper/css'"],
     ["a dynamic import", "main.js", 'await import("swiper/css")'],
+    ["a dynamic import with a comment", "main.js", 'import(/* webpackChunkName: "a" */ "swiper/css")'],
+    ["a dynamic import with a line comment", "main.js", 'import(\n  // The slider.\n  "swiper/css"\n)'],
     ["a require", "main.cjs", "require('swiper/css')"],
     ["an import of the file's text or address", "main.js", 'import css from "swiper/swiper.css?inline";'],
     ["a style block's import", "App.vue", '<style>@import "swiper/css";</style>'],
     ["an address below node_modules", "index.html", '<link rel="stylesheet" href="/node_modules/swiper/swiper.css">'],
+    ["an address in capitals", "index.html", '<link rel="stylesheet" href="/node_modules/swiper/LOUD.CSS">'],
     ["a configuration's path", "angular.json", '{ "styles": ["node_modules/swiper/swiper.css"] }'],
     ["a relative path through node_modules", "a/main.js", 'import "../node_modules/swiper/swiper.css";'],
   ])("counts for %s", async (_, file, text) => {
@@ -97,6 +102,9 @@ describe("what the stylesheets of the packages a project loads read", () => {
     ["@import", '@import "swiper/css" layer(vendor);'],
     ["@import with url()", "@import url(swiper/css);"],
     ["@import with a quoted url()", "@import url( 'swiper/css' );"],
+    ["@import after comments", '@import/* a */ /* b */"swiper/css";'],
+    ["@import with a comment before url()", "@import /* a */ url(swiper/css);"],
+    ["@import in capitals", "@IMPORT URL(swiper/css);"],
     ["webpack's prefix", '@import "~swiper/css";'],
   ];
 
@@ -167,7 +175,7 @@ describe("what the stylesheets of the packages a project loads read", () => {
 
   it("reads a file's imports in linear time", async () => {
     const { engine } = engineOf();
-    const text = `${'import "'.repeat(20_000)}${"import ".repeat(20_000)}${"@import url(".repeat(20_000)}${" ".repeat(50_000)}`;
+    const text = `${'import "'.repeat(20_000)}${"import ".repeat(20_000)}${"@import url(".repeat(20_000)}${"import/*".repeat(20_000)}${"import/**/".repeat(20_000)}${" ".repeat(50_000)}`;
     const start = performance.now();
 
     engine.claims.mentions("/app/other.scss", text);

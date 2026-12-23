@@ -185,6 +185,12 @@ describe("markup", () => {
       ["slide-right-enter-from", "slide-left-leave-to"],
     ],
     [
+      "Vue's <Transition> whose names hold any character a class may",
+      "page.vue",
+      `<Transition :name="back ? 'slide/right' : 'v1.5'"><p /></Transition><Transition name="slide/in"><p /></Transition>`,
+      ["slide/right-enter-from", "v1.5-leave-to", "slide/in-enter-active"],
+    ],
+    [
       "Vue's <TransitionGroup> whose name v-bind picks",
       "page.vue",
       '<TransitionGroup v-bind:name="sorted ? `list` : none">',

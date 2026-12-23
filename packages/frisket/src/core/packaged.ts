@@ -12,11 +12,18 @@ import { type Source, stylesheetOf } from "./stylesheet.ts";
 /** How a package's stylesheet a file imports is marked among its names, as `@/app/node_modules/swiper/swiper.css`. */
 const PACKAGED = "@";
 
+/* What may stand between an import's words: spaces and up to three comments, as webpack's
+   `import(/* webpackChunkName: "a" *\/ "swiper/css")`. Their number and length are bounded, so a
+   file of comments never closed is still read in linear time. */
+const GAP = String.raw`\s*(?:(?:/\*(?:(?!\*/)[^]){0,500}\*/|//[^\n]{0,500}\n)\s*){0,3}`;
 // What an import, a `require`, or a stylesheet's `@import`, `@use`, or `@forward` names.
-const IMPORT =
-  /(?:\bimport\s*(?:\(\s*|url\(\s*)?|\brequire(?:\.resolve)?\(\s*|@(?:use|forward)\s+)(["'])([^"'\n]+)\1|@import\s+url\(\s*([^"'\s)]+)/g;
+const IMPORT = new RegExp(
+  String.raw`(?:\bimport${GAP}(?:(?:url)?\(${GAP})?|\brequire(?:\.resolve)?\(${GAP}|@(?:use|forward)${GAP})(["'])([^"'\n]+)\1` +
+    String.raw`|@import${GAP}url\(\s*([^"'\s)]+)`,
+  "gi",
+);
 // A quoted path to a stylesheet, as a `<link>`, a configuration, or an import with a binding names one.
-const QUOTED_CSS = /(["'`])([^"'`\s]+\.css)(?=\1|[?#])/g;
+const QUOTED_CSS = /(["'`])([^"'`\s]+\.css)(?=\1|[?#])/gi;
 
 const isPath = (request: string) => /^\.{0,2}[\\/]/.test(request);
 const isInPackage = (file: string) => /[\\/]node_modules[\\/]/.test(file);
@@ -28,10 +35,8 @@ function requestsIn(text: string): Set<string> {
   for (const [, , quoted, bare] of text.matchAll(IMPORT)) {
     requests.add((quoted ?? bare)!.replace(/[?#].*$/s, ""));
   }
-  if (text.includes(".css")) {
-    for (const [, , file] of text.matchAll(QUOTED_CSS)) {
-      requests.add(file!);
-    }
+  for (const [, , file] of text.matchAll(QUOTED_CSS)) {
+    requests.add(file!);
   }
 
   return requests;
