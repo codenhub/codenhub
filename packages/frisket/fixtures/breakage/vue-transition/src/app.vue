@@ -7,7 +7,15 @@ const back = ref(false);
 </script>
 
 <template>
-  <button class="toggle" @click="open = !open">Menu</button>
+  <button
+    class="toggle"
+    @click="
+      open = !open;
+      back = !back;
+    "
+  >
+    Menu
+  </button>
   <Transition
     enter-active-class="transition duration-200 ease-out"
     enter-from-class="opacity-0 scale-95"

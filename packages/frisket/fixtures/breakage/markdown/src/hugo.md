@@ -1,8 +1,13 @@
 # Shipping
 
-We ship on weekdays. {.lead}
+<!-- prettier-ignore-start -->
 
-| Zone    | Days |
-| ------- | ---- |
-| EU      | 2    |
-| {.wide} |
+We ship on weekdays.
+{.lead}
+
+| Zone | Days |
+| ---- | ---- |
+| EU   | 2    |
+{.wide}
+
+<!-- prettier-ignore-end -->
