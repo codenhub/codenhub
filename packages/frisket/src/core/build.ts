@@ -7,7 +7,7 @@ import type { RemovedSelector } from "../check.ts";
 import { languagesOf } from "../readers.ts";
 import type { Kept } from "../savings.ts";
 import { format, parse } from "../trim.ts";
-import { kindsOf, mentionsIn } from "../unreferenced.ts";
+import { kindsOf, mentionsInCss } from "../unreferenced.ts";
 import type { BuildMaps } from "./build-map.ts";
 import { type Candidates, type Claims, HEAD, NO_CANDIDATES, type Shown, type Usage } from "./claims.ts";
 import { Engine, type Host, withFirstStylesheet } from "./engine.ts";
@@ -179,7 +179,7 @@ export async function buildCss(
               )
             : [];
 
-        return bundled.reduce((all, { css }) => mentionsIn(css, all), new Set<string>());
+        return bundled.reduce((all, { css }) => mentionsInCss(css, all), new Set<string>());
       },
     },
   );

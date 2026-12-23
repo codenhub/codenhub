@@ -9,11 +9,13 @@ import type { Shown } from "./claims.ts";
    a selector writes it. A class may hold `:`, `.`, and `/`, as `md:px-1.5` does,
    and its escapes are read as a selector's are: `.md\:flex` keeps `md:flex`. */
 const KEEP_ELEMENT = /^[a-z][\w-]*$/i;
-const KEEP_CLASS_OR_ID = /^([.#])((?:\\[^\s]|[^\s\\#[\]>+~,(){}"'])+)$/;
+// A hex escape consumes one optional whitespace character, including a CRLF pair.
+const ESCAPE = /\\(?:[\da-f]{1,6}(?:\r\n|[ \t\n\r\f])?|[^\s])/gi;
+const KEEP_CLASS_OR_ID = /^[.#][^\s\\#[\]>+~,(){}"']+$/;
 const KEEP_ATTRIBUTE = /^\[\s*([a-z_][\w:.-]*)\s*\]$/i;
 const KEEP_PROPERTY = /^--[\w-]+$/;
 // A name and a `*` after a space, as `.prose *`, which keeps everything inside the name too.
-const KEEP_INSIDE = /^(.*[^\s\\])\s+\*$/;
+const KEEP_INSIDE = /^(.*[^\s\\])\s+\*$/s;
 /** The most names the braces of one `keep` entry may give. */
 const MAX_EXPANDED = 10_000;
 
@@ -257,7 +259,6 @@ export function shownByKeep(
    is not one name, or one and a `*` after it. */
 function markOf(entry: string): string | undefined {
   const named = KEEP_INSIDE.exec(entry)?.[1] ?? entry;
-  const marked = KEEP_CLASS_OR_ID.exec(named);
   const attribute = KEEP_ATTRIBUTE.exec(named)?.[1];
 
   if (KEEP_PROPERTY.test(named)) {
@@ -266,8 +267,8 @@ function markOf(entry: string): string | undefined {
   if (KEEP_ELEMENT.test(named)) {
     return `<${named.toLowerCase()}`;
   }
-  if (marked !== null) {
-    return `${marked[1]}${unescapeIdent(marked[2]!)}`;
+  if (KEEP_CLASS_OR_ID.test(named.replace(ESCAPE, "x"))) {
+    return named[0]! + unescapeIdent(named.slice(1).replaceAll("\r\n", "\n"));
   }
 
   return attribute === undefined ? undefined : `[${attribute.toLowerCase()}`;

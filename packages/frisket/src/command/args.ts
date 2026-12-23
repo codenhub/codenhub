@@ -46,7 +46,8 @@ Options:
                          the config.
   --pages <glob>         Built HTML pages to check, for check only, for each
                          config that names no pages. Repeat for more globs.
-                         Quote each glob.
+                         Quote each glob. Checked pages are left out of
+                         the project scan and --content.
   -o, --output <file>    Stylesheet to write, in place of the config's output,
                          or the folder for the stylesheets the pages link.
                          Parent directories are created. Not with a list of

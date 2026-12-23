@@ -31,6 +31,12 @@ describe("dropUnreferenced", () => {
     ]);
   });
 
+  it("keeps an escaped custom property read only by a container style query", () => {
+    const css = String.raw`:root{--theme\.color:red}@container style(\2d -theme\.color:red){.card{color:red}}`;
+
+    expect(dropUnreferenced([css], none, [])).toEqual({ sheets: [css], dropped: [] });
+  });
+
   it("judges every sheet together, so one sheet's rule keeps another's property", () => {
     const { sheets } = dropUnreferenced([":root{--brand:navy}", ".ic{color:var(--brand)}"], none, []);
 
@@ -65,6 +71,49 @@ describe("dropUnreferenced", () => {
       `@keyframes spin   {to{opacity:0}}@keyframes\t"fade" \t{to{opacity:1}}.s{animation:spin 1s,fade 2s}`,
     ]);
     expect(dropped).toEqual([{ kind: "keyframes", name: "pulse" }]);
+  });
+
+  it.each([
+    ['"fade in"', "'fade in'"],
+    ['"fade.in"', String.raw`fade\.in`],
+    [String.raw`fade\ in`, '"fade in"'],
+    [String.raw`\66 ade`, "fade"],
+    ["fade /* entrance */", "fade"],
+    ['/* name */ "fade/*in*/"', '"fade/*in*/"'],
+  ])("keeps keyframes named %s and the properties they read", (name, reference) => {
+    const live = `:root{--opacity:1}@keyframes ${name}{to{opacity:var(--opacity)}}.a{animation:${reference} 1s}`;
+
+    expect(dropUnreferenced([`${live}@keyframes "fade out" /* unused */{to{opacity:0}}`], none, [])).toEqual({
+      sheets: [live],
+      dropped: [{ kind: "keyframes", name: "fade out" }],
+    });
+  });
+
+  it("reads escaped animation and property references in the stylesheet", () => {
+    const sheet = ':root{--Brand:red}@keyframes "fade in"{to{opacity:1}}';
+    const text = String.raw`.a{animation:\66 ade\ in 1s;color:var(--\42 rand)}`;
+
+    expect(dropUnreferenced([sheet, text], none, [])).toEqual({ sheets: [sheet, text], dropped: [] });
+  });
+
+  it("reads a font family past comments, leaving comments inside strings alone", () => {
+    const live = '@font-face{font-family:"Open Sans" /* body */;src:url(a.woff2)}body{font-family:"Open Sans"}';
+    const unused = '@font-face{font-family/**/:"Open/*display*/" /* note */;src:url(b.woff2)}';
+
+    expect(dropUnreferenced([live + unused], none, [])).toEqual({
+      sheets: [live],
+      dropped: [{ kind: "font-face", name: "Open/*display*/" }],
+    });
+  });
+
+  it("reads through comments on custom properties and their registrations", () => {
+    const registration = '@property --Brand/**/{syntax:"<color>";inherits:true;initial-value:red}';
+    const css = ":root{--Brand/**/:blue;--gone/*:*/:red}.a{color:var(--Brand)}";
+
+    expect(dropUnreferenced([registration + css], none, [])).toEqual({
+      sheets: [registration + ":root{--Brand/**/:blue}.a{color:var(--Brand)}"],
+      dropped: [{ kind: "property", name: "--gone" }],
+    });
   });
 
   it("reads a keyframes name past a long run of whitespace in linear time", async () => {

@@ -4,6 +4,7 @@ import { type LanguageTable, languagesOf, readWith } from "../readers.ts";
 import { type Found, type Inside, NestingError } from "../trim.ts";
 import { MentionIndex, type Mentioned, Mentions } from "../unreferenced.ts";
 import { addBuilt, type Built } from "./built.ts";
+import { STYLESHEET } from "./files.ts";
 import type { PackagedStyles } from "./packaged.ts";
 import type { Paths } from "./paths.ts";
 import { REPORT_HEAD } from "./report.ts";
@@ -188,7 +189,11 @@ export class Claims {
    */
   mentions(file: string, text: string): Candidates {
     return this.isMentioning && !isOwnOutput(text) && !this.isOwnFile(file)
-      ? { tokens: new Set(), names: this.#packaged?.namesIn(file, text) ?? new Set(), mentions: new Mentions(text) }
+      ? {
+          tokens: new Set(),
+          names: this.#packaged?.namesIn(file, text) ?? new Set(),
+          mentions: new Mentions(text, { isStylesheet: true }),
+        }
       : NO_CANDIDATES;
   }
 
@@ -284,7 +289,7 @@ export class Claims {
     return {
       tokens,
       names,
-      ...(this.isMentioning && { mentions: new Mentions(text) }),
+      ...(this.isMentioning && { mentions: new Mentions(text, { isStylesheet: STYLESHEET.test(file) }) }),
       prefixes: reading.prefixes,
       imports: this.#readImports(file, text),
     };

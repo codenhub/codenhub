@@ -75,7 +75,7 @@ Each kind of file has its own reader:
   - A call that makes an element shows it: `table.insertRow()` shows `tr` and the `tbody` a browser adds, `row.insertCell()` shows `td`, `table.createTHead()` shows `thead`, and `new Image()` shows `img`.
   - A transition set in script shows the classes Vue builds from its name, as `<Transition>` does: Nuxt's `pageTransition: { name: "page" }` and `layoutTransition`, a middleware's `to.meta.pageTransition.name = "page"`, and `h(Transition, { name: "fade" })`. With the name in a variable, it shows only `v-enter-active` and the rest of the set Vue uses with no name.
   - A JSX tag is read as markup, in any of these files, and the text between JSX tags shows nothing.
-  - Comments, regular expressions, and other identifiers show nothing.
+  - Comments, regular expressions, and other identifiers show nothing. A `/` after an operator or expression-start keyword is still a regular expression, so a quote inside it does not hide later literal classes on the same line or in a sibling expression.
 - **Markdown** covers `.md`, `.markdown`, and `.mdx`. A Markdown file shows every element Markdown can render, `table`, `pre`, `code`, and `blockquote` among them, since `| a | b |` never writes `<table>`. HTML in it is read as markup, and prose shows nothing.
   - An attribute list shows its classes, ids, and attributes: `{.lead}` and `{#intro .lead}`, as Hugo and markdown-it-attrs read them, and `{: .lead}`, as Jekyll does.
   - A container such as `::: warning` shows the class `warning`, with `custom-block` and `custom-block-title`, which VitePress puts around it, and the `<div>`, or for `::: details` the `<details>` and `<summary>`, it writes.

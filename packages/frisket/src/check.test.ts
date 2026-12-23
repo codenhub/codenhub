@@ -66,6 +66,24 @@ describe("forMatching", () => {
 describe("matchPages", () => {
   const removed = (selector: string) => ({ source: "app.css", selector, missing: [".a"] });
 
+  it.each([
+    [
+      "<table><col><tr><td>one</td></tr></table>",
+      ["table > colgroup > col", "table > tbody > tr", "table > tbody > tr > td"],
+      ["table > tr > col", "table > col > tr"],
+    ],
+    [
+      "<table><td>A</td><td>B</td></table>",
+      ["table > tbody > tr > td", "table > tbody > tr > td + td"],
+      ["table > td", "table > tr > td"],
+    ],
+  ] as const)("matches the browser's implied elements in %s", async (text, yes, no) => {
+    const selectors = [...yes, ...no].map(removed);
+    const { matches } = matchPages(selectors, [{ file: "page.html", text }], await loadPeers());
+
+    expect(matches.map(({ selector }) => selector)).toEqual(yes);
+  });
+
   it("lists the pages each selector matches, and counts one it cannot read as a match", async () => {
     const pages = [
       { file: "one.html", text: '<ul class="a"><li>x</li></ul>' },

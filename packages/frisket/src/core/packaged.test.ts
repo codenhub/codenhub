@@ -81,6 +81,12 @@ async function keptWith(
 }
 
 describe("what the stylesheets of the packages a project loads read", () => {
+  it("counts a property escaped in a package stylesheet", async () => {
+    const disk = { "/app/node_modules/swiper/swiper.css": String.raw`.a{color:var(\2d -swiper)}` };
+
+    expect(await keptWith("/app/main.js", 'import "swiper/css";', { disk })).toEqual(["--swiper"]);
+  });
+
   it.each([
     ["a side-effect import", "main.js", 'import "swiper/css";'],
     ["a minified import", "main.js", "import'swiper/css'"],

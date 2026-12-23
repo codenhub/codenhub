@@ -54,7 +54,7 @@ const { css: trimmed } = await build({ stylesheets: [css("widgets.css", { text: 
 // trimmed holds .card{padding:1rem} after the head comment.
 ```
 
-Leave out `scan: false` and the project under `cwd` is read too, as on every route. A script that names `unused` anywhere in the project, this one included, would then keep `.unused`.
+Set `scan: true` when you also want the project under `cwd` read. Without it, a build given `files` reads only `content` and those in-memory files, so a script that names `unused` elsewhere in the project does not keep `.unused`.
 
 ### What it does not do
 

@@ -80,7 +80,7 @@ export async function configsOf(options: CommandOptions, io: CliIo): Promise<Con
   }
 
   const other = `name it with --config, or name a stylesheet, as in ${BIN} build app.css`;
-  const loaded = await loadConfigs(options.config, io.cwd, other);
+  const loaded = await loadConfigs(options.config, io.cwd, other, options.isMapping);
   const { isList, file, label } = loaded;
   const entries = loaded.entries.map((entry) => ({
     ...entry,
@@ -175,7 +175,12 @@ export function fromFolder(config: CheckedConfig, base: string, cwd: string): Ch
 /* The configs to build. For one whose stylesheets the pages link, reads the
    project once, finds them in what it read, and hands that read to each one's
    build, which reads nothing again. */
-export async function entriesOf(configs: Configs, options: CommandOptions, io: CliIo): Promise<Entries> {
+export async function entriesOf(
+  configs: Configs,
+  options: CommandOptions,
+  io: CliIo,
+  isCheckedPage?: (file: string) => boolean,
+): Promise<Entries> {
   if (configs.linked === undefined) {
     return { entries: configs.entries, read: undefined };
   }
@@ -189,6 +194,7 @@ export async function entriesOf(configs: Configs, options: CommandOptions, io: C
       output: undefined,
       given: undefined,
       walk: walkOf(config, reportOf(options, config, io.cwd)),
+      isCheckedPage,
       nodeVersion: io.nodeVersion,
     }).contents(),
   );

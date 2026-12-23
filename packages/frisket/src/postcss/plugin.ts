@@ -33,7 +33,7 @@ import { fileOf, NODE_PATHS } from "../rebase.ts";
 import { type DroppedSelector, type KeptSelector, type Report, writeReport } from "../report.ts";
 import { assertReadable, type Config, rebaseComposed, type Source, stylesheetOf } from "../source.ts";
 import type { Mapping } from "../trim.ts";
-import { type Dropped, mentionsIn } from "../unreferenced.ts";
+import { type Dropped, mentionsInCss } from "../unreferenced.ts";
 import { resolveImport, withoutPrefix } from "./resolve.ts";
 
 const LABEL = "frisket/postcss";
@@ -343,7 +343,7 @@ export const frisket = (config?: Config): Plugin => {
               const names = mentionsOf(sources.filter((source) => !writers.has(source)));
 
               for (const sheet of before?.sheets ?? []) {
-                mentionsIn(sheet, names);
+                mentionsInCss(sheet, names);
               }
 
               return names;
@@ -758,7 +758,7 @@ function mentionsOf(sources: readonly Source[]): Set<string> {
     const sheet = stylesheetOf(source);
 
     if (sheet !== undefined && !sheet.isCompiled) {
-      mentionsIn(sheet.composes() ? sheet.untrimmed() : sheet.text(), names);
+      mentionsInCss(sheet.composes() ? sheet.untrimmed() : sheet.text(), names);
     }
   }
 

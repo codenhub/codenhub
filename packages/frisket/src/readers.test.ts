@@ -127,6 +127,7 @@ describe("markup", () => {
     ["Astro's class:list", "page.astro", `<div class:list={["card", { active: on }]}>`, ["card", "active"]],
     ["Angular's [ngClass]", "page.html", `<div [ngClass]="{ active: on }">`, ["active"]],
     ["Angular's [class.name]", "page.html", `<div [class.active]="on">`, ["active"]],
+    ["Angular's bind-class.name", "page.html", `<div bind-class.active="on">`, ["active"]],
     ["Svelte's class:name", "page.svelte", `<div class:active={on}>`, ["active"]],
     [
       "a class value holding an expression",
@@ -257,6 +258,32 @@ describe("markup", () => {
 
   it("reads a bound attribute as the attribute it sets", () => {
     expect(shown("page.vue", `<div :data-state="state">`).attributes.has("data-state")).toBe(true);
+  });
+
+  it.each([
+    ["[disabled]", "disabled"],
+    ["[hidden]", "hidden"],
+    ["[id]", "id"],
+    ["[ariaDisabled]", "aria-disabled"],
+    ["[class]", "class"],
+    ["[class.active]", "class"],
+    ["[className]", "class"],
+    ["[ngClass]", "class"],
+    ["[style.color]", "style"],
+    ["[ngStyle]", "style"],
+    ["ngClass", "class"],
+    ["ngStyle", "style"],
+    ["bind-disabled", "disabled"],
+    ["bind-attr.data-state", "data-state"],
+    ["bind-class.active", "class"],
+    [":disabled.prop", "disabled"],
+    ["v-bind:ariaDisabled.prop", "aria-disabled"],
+    ["x-bind:disabled", "disabled"],
+    ["class:active", "class"],
+    ["class:list", "class"],
+    ["style:color", "style"],
+  ])("shows the DOM attribute that %s sets", (binding, attribute) => {
+    expect(shown("page.html", `<button ${binding}="busy">Save</button>`).attributes).toContain(attribute);
   });
 
   it.each([
@@ -627,9 +654,26 @@ describe("script", () => {
     ["a call", `f(x) / 2; const a = "badge"; b = c / d;`],
     ["a method named if", `a.if(x) / 2; const a = "badge"; b = c / d;`],
     ["a property named case", `a.case / 2; const a = "badge"; b = c / d;`],
+    ["a postfix increment", `x++ / 2; const a = "badge"; b = c / d;`],
+    ["a postfix decrement", `x-- / 2; const a = "badge"; b = c / d;`],
   ])("reads a / after %s as a division", (_case, text) => {
     expect(shown("app.js", text).classes).toContain("badge");
   });
+
+  it("distinguishes a TypeScript non-null assertion from logical negation", () => {
+    const read = shown("app.ts", `const a = !/"/.test(s); const b = count! / 2; const cls = "badge";`);
+
+    expect(read.classes).toContain("badge");
+  });
+
+  it.each(["+", "-", "*", "**", "%", "^", "<", "/", "~", "delete"])(
+    "skips a regular expression following %s in a script",
+    (operator) => {
+      const before = operator === "~" || operator === "delete" ? operator : `x ${operator}`;
+
+      expect(shown("app.js", `const a = ${before} /"/.test(s); el.classList.add("badge");`).classes).toContain("badge");
+    },
+  );
 
   it.each([
     ["a template literal", "app.js", 'const a = `card ${x.replace(/"/g, "")} badge`;'],
@@ -637,6 +681,11 @@ describe("script", () => {
     ["a JSX attribute", "app.jsx", `const a = <p title={x.replace(/"/g, "")} className="badge" />;`],
     ["a JSX child", "app.jsx", `const a = <div>{x.split(/'/)[0]}<p className="badge" /></div>;`],
     ["an arrow function in JSX", "app.jsx", `const a = <p title={f(() => /"/)} className="badge" />;`],
+    ["a sum in JSX", "app.jsx", `const a = <p title={"Quoted: " + /"/.test(s)} className="badge" />;`],
+    ["a keyword in a template literal", "app.js", 'const a = `card ${await /"/.test(s)} badge`;'],
+    ["a comparison in JSX", "app.jsx", `const a = <p title={x < /"/.test(s)} className="badge" />;`],
+    ["a comparison in a template literal", "app.js", 'const a = `card ${x > /"/.test(s)} badge`;'],
+    ["an if in a template literal", "app.js", 'const a = `card ${f(() => { if (ok) /"/.test(s) })} badge`;'],
   ])("skips a regular expression in %s, so a quote in it hides no brace", (_case, file, text) => {
     expect(shown(file, text).classes).toContain("badge");
   });
@@ -675,6 +724,20 @@ describe("a transition's name in script", () => {
       `export default defineNuxtConfig({ app: { pageTransition: { name: "page", mode: "out-in" } } });`,
       ["page-enter-active", "page-leave-to"],
     ],
+    [
+      "a quoted pageTransition key",
+      "nuxt.config.ts",
+      `export default defineNuxtConfig({ app: { "pageTransition": { "name": "fade" } } });`,
+      ["fade-enter-active", "fade-leave-to"],
+    ],
+    [
+      "a quoted layoutTransition key",
+      "index.vue",
+      `<script setup>definePageMeta({ 'layoutTransition': { name: 'layout' } });</script>`,
+      ["layout-enter-from"],
+    ],
+    ["a transition set through brackets", "a.ts", `to.meta["pageTransition"].name = "zoom";`, ["zoom-enter-to"]],
+    ["a quoted name a middleware sets", "a.ts", `to.meta['layoutTransition']['name'] = "zoom";`, ["zoom-enter-to"]],
     [
       "Nuxt's layoutTransition on a page",
       "index.vue",
@@ -741,6 +804,8 @@ describe("a transition's name in script", () => {
 
   it.each([
     ["a comparison", `if (to.meta.pageTransition === "fade") f();`],
+    ["a string before a conditional's colon", `const t = x ? "pageTransition" : "fade";`],
+    ["a quoted key read in a comparison", `if (to.meta["pageTransition"] === "fade") f();`],
     ["the component in a list", `const a = [KeepAlive, Transition, "fade"];`],
     ["the component listed", `const a = { components: { Transition } }; g("fade");`],
     ["another transition setting", `animate({ transition: { name: "fade" } });`],
