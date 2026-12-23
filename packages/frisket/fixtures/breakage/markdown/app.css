@@ -1,0 +1,18 @@
+.lead {
+  font-size: 1.25rem;
+}
+.note {
+  border-left: 3px solid #06c;
+}
+.custom-block.warning {
+  background: #fff8e1;
+}
+.custom-block-title {
+  font-weight: 700;
+}
+.wide td {
+  padding: 1rem;
+}
+.unused {
+  color: red;
+}

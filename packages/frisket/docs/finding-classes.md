@@ -74,6 +74,8 @@ Each kind of file has its own reader:
   - A JSX tag is read as markup, in any of these files, and the text between JSX tags shows nothing.
   - Comments, regular expressions, and other identifiers show nothing.
 - **Markdown** covers `.md`, `.markdown`, and `.mdx`. A Markdown file shows every element Markdown can render, `table`, `pre`, `code`, and `blockquote` among them, since `| a | b |` never writes `<table>`. HTML in it is read as markup, and prose shows nothing.
+  - An attribute list shows its classes, ids, and attributes: `{.lead}` and `{#intro .lead}`, as Hugo and markdown-it-attrs read them, and `{: .lead}`, as Jekyll does.
+  - A container such as `::: warning` shows the class `warning`, with `custom-block` and `custom-block-title`, which VitePress puts around it.
 - **Words** covers every other file, such as `.json`, `.yaml`, `.pug`, `.haml`, `.py`, and `.rb`. Every word counts in every role, since Pug's `table.data` writes an element and a class without markup. A reader of [your own](#a-language-of-your-own) can read such a language by its roles.
 
 ### HTML templates

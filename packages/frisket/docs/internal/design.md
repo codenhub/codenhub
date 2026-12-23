@@ -101,6 +101,8 @@ What a reader finds in a file holds whatever the sources define: its runs of cla
 
 A Markdown file shows every element CommonMark and GitHub's tables, task lists, and strikethrough can render, since a fixed list is simpler and safer than reading which syntax each file uses. HTML, and in `.mdx` JSX, is read as markup; front matter as words; prose shows nothing.
 
+An attribute list shows its classes, ids, and attributes, in the forms of Hugo and markdown-it-attrs (`{.lead}`) and of Jekyll's kramdown (`{: .lead}`), and a container (`::: warning`) shows its name and VitePress's `custom-block` and `custom-block-title`. Each generator writes other classes of its own, as MkDocs for `!!! note` and highlighters for fenced code, which `keep` names until a project asks.
+
 ### Words
 
 Any other file: every word, and its parts around `:`, `.`, and `/`, counts in every role, with `dataset.*` and ARIA properties read as in a script, since data files, Pug, Haml, and server views write classes and elements in their own syntax. Rejected: plain text with no roles, which keeps no element they write.

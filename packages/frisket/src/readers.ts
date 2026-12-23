@@ -697,6 +697,27 @@ function readWords(text: string, reading: Reading): void {
   }
 }
 
+/* What a Markdown processor writes classes in: a list in braces, as `{.lead #intro}` or Kramdown's
+   `{: .lead}`, told from other braces by a `.name`, a `#name`, or a `name=`, and the name that opens
+   a container, as in `::: warning`. */
+const ATTRIBUTE_LIST = /\{:?([^{}\n]*)\}/g;
+const LISTED = /(?:^|\s)[.#][\w-]|[\w-]=/;
+const LIST_MARK = /(^|\s)[.#](?=\S)/g;
+const CONTAINER = /^[ \t>]*:{3,}[ \t]*\{?\.?([\w-]+)/gm;
+// The classes VitePress gives every container, and its title.
+const CONTAINER_CLASSES = "custom-block custom-block-title";
+
+function readMarkdownClasses(text: string, reading: Reading): void {
+  for (const [, list] of text.matchAll(ATTRIBUTE_LIST)) {
+    if (LISTED.test(list!)) {
+      readWords(list!.replace(LIST_MARK, "$1"), reading);
+    }
+  }
+  for (const [, name] of text.matchAll(CONTAINER)) {
+    reading.classText.push(`${name} ${CONTAINER_CLASSES}`);
+  }
+}
+
 function readMarkdown(text: string, piece: Piece, reading: Reading, syntax: MarkupSyntax): void {
   let body = text;
   const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
@@ -708,6 +729,7 @@ function readMarkdown(text: string, piece: Piece, reading: Reading, syntax: Mark
   for (const element of MARKDOWN_ELEMENTS) {
     reading.elements.add(element);
   }
+  readMarkdownClasses(body, reading);
   readMarkup(body, within(piece, text.length - body.length), reading, syntax, false);
 }
 

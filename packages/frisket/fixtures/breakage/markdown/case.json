@@ -1,0 +1,5 @@
+{
+  "stack": "Markdown with `{.lead}`, `{: .note}`, and `::: warning`",
+  "stylesheet": "./app.css",
+  "content": ["src/**/*"]
+}

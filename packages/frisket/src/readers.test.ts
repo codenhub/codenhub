@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { findWords } from "./classes.ts";
+import { findClasses, findWords } from "./classes.ts";
 import {
   LANGUAGES,
   type LanguageName,
@@ -586,6 +586,64 @@ describe("markdown", () => {
     expect(read.classes.has("callout")).toBe(true);
     expect(read.classes.has("wide")).toBe(true);
   });
+
+  it.each([
+    ["an attribute list after a heading", "# Title {.lead}", ["lead"]],
+    ["one of several classes", "# Title {.lead .w-1/2 .mt-[10px]}", ["lead", "w-1/2", "mt-[10px]"]],
+    [
+      "one with an id and an attribute",
+      `![Map](map.png){#map .wide width=300 class="tall big"}`,
+      ["wide", "tall", "big"],
+    ],
+    ["Kramdown's list", "Hello\n{: .lead}", ["lead"]],
+    ["Kramdown's list with no space", "## Contents\n{:.no_toc.quiet}", ["no_toc", "quiet"]],
+    ["a list on a fenced block", "```js {.numbered}\na();\n```", ["numbered"]],
+    ["a container", "::: warning\nHot\n:::", ["warning"]],
+    ["a container with no space and a title", ":::tip[Read me]\nHi\n:::", ["tip"]],
+    ["a container in a quote, with four colons", "> :::: details More\n> Hi\n> ::::", ["details"]],
+    ["a container that names its class in braces", "::: {.note}\nHi\n:::", ["note"]],
+    ["the classes VitePress adds to a container", "::: warning\r\nHot\r\n:::", ["custom-block", "custom-block-title"]],
+  ])("reads the classes of %s", (_case, text, classes) => {
+    for (const file of ["post.md", "post.markdown", "post.mdx"]) {
+      const { classText } = readByLanguage(file, text);
+      const found = [...findClasses(classText.join("\n"), new Set(classes))];
+
+      expect(classes.filter((name) => !found.includes(name))).toEqual([]);
+    }
+  });
+
+  it("shows the id and the attributes of an attribute list", () => {
+    const read = shown("post.md", "## Setup {#setup data-level=2}");
+
+    expect(read.ids.has("setup")).toBe(true);
+    expect(read.attributes.has("data-level")).toBe(true);
+  });
+
+  it.each([
+    ["a container's title", "::: warning card\nHot\n:::"],
+    ["braces that hold no attribute list", "Write {card} or {card, table} here."],
+    ["colons inside a line", "Run it ::: card"],
+    ["two colons", ":: card"],
+  ])("shows no class for %s", (_case, text) => {
+    expect(shown("post.md", text).classes.has("card")).toBe(false);
+  });
+
+  it.each([
+    ["braces", (count: number) => "{.a ".repeat(count)],
+    ["an unclosed brace", (count: number) => `{${" .a".repeat(count)}`],
+    ["colons", (count: number) => ":".repeat(count)],
+    ["quote marks", (count: number) => "> ".repeat(count)],
+  ])(
+    "reads many %s in linear time",
+    async (_case, textOf) => {
+      const grown = await growth((scale) =>
+        expect(shown("post.md", textOf(20_000 * scale)).elements.size).toBeGreaterThan(0),
+      );
+
+      expect(grown).toBeLessThan(MAX_GROWTH);
+    },
+    30_000,
+  );
 
   it("reads JSX in MDX", () => {
     expect(shown("post.mdx", `<Note kind={"warning"} />`).classes.has("warning")).toBe(true);
