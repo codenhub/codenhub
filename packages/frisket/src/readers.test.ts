@@ -667,6 +667,88 @@ describe("script", () => {
   });
 });
 
+describe("a transition's name in script", () => {
+  it.each([
+    [
+      "Nuxt's pageTransition",
+      "nuxt.config.ts",
+      `export default defineNuxtConfig({ app: { pageTransition: { name: "page", mode: "out-in" } } });`,
+      ["page-enter-active", "page-leave-to"],
+    ],
+    [
+      "Nuxt's layoutTransition on a page",
+      "index.vue",
+      `<script setup lang="ts">definePageMeta({ layoutTransition: { name: 'layout' } });</script>`,
+      ["layout-enter-from"],
+    ],
+    [
+      "a pageTransition name a middleware sets",
+      "index.vue",
+      `<script setup>definePageMeta({ middleware(to) { to.meta.pageTransition.name = back ? "slide-left" : 'slide-right' } });</script>`,
+      ["slide-left-enter-active", "slide-right-leave-active"],
+    ],
+    ["a pageTransition a middleware sets", "a.ts", "to.meta.pageTransition = { name: `zoom` };", ["zoom-enter-to"]],
+    ["a pageTransition with no name", "nuxt.config.ts", "const app = { pageTransition: true };", ["v-enter-active"]],
+    [
+      "a pageTransition with settings and no name",
+      "nuxt.config.ts",
+      `const app = { pageTransition: { mode: "out-in" } };`,
+      ["v-leave-active"],
+    ],
+    [
+      "Vue's h(Transition)",
+      "fade.ts",
+      `h(Transition, { name: "fade" }, () => slots.default());`,
+      ["fade-enter-active", "fade-leave-to"],
+    ],
+    ["Vue's h(TransitionGroup)", "list.js", `h(TransitionGroup, { name: "list", tag: "ul" }, items);`, ["list-move"]],
+    ["Vue's h(Transition) with no props", "a.js", "h(Transition, () => slots.default());", ["v-enter-active"]],
+    [
+      "a template Vue compiled",
+      "a.js",
+      `_createVNode(_Transition, { name: "fade" }, { default: f }, 8);`,
+      ["fade-enter-active"],
+    ],
+    ["Vue's h(Transition) alone", "a.js", "h(Transition);", ["v-enter-active"]],
+    [
+      "one h(Transition) inside another",
+      "a.js",
+      `h(Transition, { name: "outer" }, () => h(Transition, { name: "inner" }));`,
+      ["outer-enter-active", "inner-enter-active"],
+    ],
+    ["Nuxt's <NuxtPage>", "app.vue", `<NuxtPage :transition="{ name: 'bounce' }" />`, ["bounce-enter-active"]],
+    ["Nuxt's <NuxtPage> with no name", "app.vue", `<NuxtPage :transition="{ mode: 'out-in' }" />`, ["v-enter-active"]],
+    ["Nuxt's <nuxt-page>", "app.vue", `<nuxt-page :transition="{ name: 'bounce' }" />`, ["bounce-leave-to"]],
+  ])("shows the classes of %s", (_case, file, text, classes) => {
+    const read = shown(file, text);
+
+    expect(classes.filter((name) => !read.classes.has(name))).toEqual([]);
+  });
+
+  it.each([
+    ["a string beside the setting", `f({ pageTransition: { name: "page" }, title: "other" });`],
+    ["a string after the statement", `to.meta.pageTransition.name = "page"; f("other");`],
+    ["a string after two settings at once", `a.pageTransition = a.layoutTransition = { name: "page" }; f("other");`],
+    ["a string after the object that holds it", `f({ pageTransition: { name: "page" } }, "other");`],
+    ["a child of h(Transition)", `h(Transition, { name: "page" }, () => h("other", { class: "other" }));`],
+    ["a string of words", `const a = { pageTransition: { name: "page", title: "other word" } };`],
+  ])("shows none for %s", (_case, text) => {
+    const { classes } = shown("a.ts", text);
+
+    expect(classes).toContain("page-enter-active");
+    expect([...classes].filter((name) => /^(?:other|word)-/.test(name))).toEqual([]);
+  });
+
+  it.each([
+    ["a comparison", `if (to.meta.pageTransition === "fade") f();`],
+    ["the component in a list", `const a = [KeepAlive, Transition, "fade"];`],
+    ["the component listed", `const a = { components: { Transition } }; g("fade");`],
+    ["another transition setting", `animate({ transition: { name: "fade" } });`],
+  ])("shows none for %s", (_case, text) => {
+    expect([...shown("a.ts", text).classes].filter((name) => /-(?:enter|leave)/.test(name))).toEqual([]);
+  });
+});
+
 describe("class names built at runtime", () => {
   const prefixes = (file: string, text: string) => readByLanguage(file, text).prefixes;
 
@@ -1526,6 +1608,8 @@ const PIECES = [
   "@code {",
   '<template lang="pug">',
   "if (",
+  "pageTransition: {",
+  "h(Transition, ",
   "@class([",
   "{!!",
   "<!--",

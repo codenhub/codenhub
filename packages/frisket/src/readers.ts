@@ -108,7 +108,14 @@ const CLASS_EXPRESSION = /^(?:class:list|[:@\w-]*:class|\[ngClass\]|\[className\
 const VUE_ENDS = ["enter-from", "enter-active", "enter-to", "leave-from", "leave-active", "leave-to", "enter", "leave"];
 const VUE_TRANSITION = { prop: "name", fallback: "v", ends: VUE_ENDS };
 const VUE_TRANSITION_GROUP = { prop: "name", fallback: "v", ends: [...VUE_ENDS, "move"] };
-const DERIVED_CLASSES = new Map<string, { prop: string; fallback?: string; ends: readonly string[] }>([
+// Nuxt's `<NuxtPage :transition="{ name: 'page' }">`, whose object may leave the name out.
+const NUXT_PAGE = { prop: "transition", fallback: "v", isObject: true, ends: VUE_ENDS };
+const DERIVED_CLASSES = new Map<
+  string,
+  { prop: string; fallback?: string; isObject?: boolean; ends: readonly string[] }
+>([
+  ["NuxtPage", NUXT_PAGE],
+  ["nuxt-page", NUXT_PAGE],
   ["Transition", VUE_TRANSITION],
   ["transition", VUE_TRANSITION],
   ["TransitionGroup", VUE_TRANSITION_GROUP],
@@ -133,6 +140,13 @@ const DERIVED_CLASSES = new Map<string, { prop: string; fallback?: string; ends:
 ]);
 // A name code writes as text, as `fade` in `on ? "fade" : none`.
 const QUOTED_NAME = /(["'`])([^\s"'`{}]+)\1/g;
+const TRANSITION_NAME = /^[^\s"'`{}]+$/;
+/* Where script sets a transition: Nuxt's `pageTransition: { name: "page" }` and
+   `route.meta.pageTransition.name = "page"`, and the component that a call takes
+   first, as Vue's `h(Transition, { name: "fade" })`, `_Transition` when compiled. */
+const TRANSITION_SETTING = /^(?:page|layout)Transition$/;
+const SETS_TRANSITION = /^(?:\s*[?!]?\.\s*name)?\s*(?::|=(?!=))/;
+const TRANSITION_COMPONENT = /^_?Transition(Group)?$/;
 // Alpine's `x-transition:enter` and the like, whose value is a list of classes, not code.
 const ALPINE_TRANSITION = /^x-transition:/i;
 /* Attributes whose value HTML, SVG, or JSX defines as something other than
@@ -1145,6 +1159,11 @@ function closingAfter(element: string, text: string, from: number, piece: Piece)
   return place !== undefined && place + element.length + 2 <= piece.at + text.length ? place - piece.at : -1;
 }
 
+// Adds the classes a component builds from `base`, as `fade-enter-active` from `fade`.
+function addDerived(base: string, ends: readonly string[], reading: Reading): void {
+  reading.classText.push(ends.map((end) => `${base}-${end}`).join(" "));
+}
+
 /* Reads the tag at `start`, and after it the content of a `<script>`, a
    `<style>`, or a `<template>` in another language, whose words count. Returns
    the index past what it read. Template code stands anywhere in a tag and in
@@ -1266,15 +1285,18 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
       lang = value.trim();
     }
     if (derived !== undefined && attribute.replace(/^(?::|v-bind:)/, "") === derived.prop) {
-      const isText = !isCode && attribute === derived.prop && /^[^\s"'`{}]+$/.test(value?.trim() ?? "");
+      const isText = !isCode && attribute === derived.prop && TRANSITION_NAME.test(value?.trim() ?? "");
 
       bases = isText ? [value!.trim()] : Array.from((value ?? "").matchAll(QUOTED_NAME), (match) => match[2]!);
+      if (derived.isObject === true) {
+        bases.push(derived.fallback!);
+      }
     }
   }
   i++;
   if (derived !== undefined) {
     for (const base of bases) {
-      reading.classText.push(derived.ends.map((end) => `${base}-${end}`).join(" "));
+      addDerived(base, derived.ends, reading);
     }
   }
   if (
@@ -1539,6 +1561,15 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
   // The brackets open where `i` stands, so a shorthand key is told from an argument or an array item.
   const open: string[] = [];
   const jsx: JsxPass = { piece, unclosed: new Map() };
+  // The transitions being set where `i` stands, each with the brackets open around it.
+  const transitions: { readonly depth: number; readonly ends: readonly string[] }[] = [];
+  const nameTransition = (name: string) => {
+    const transition = transitions.at(-1);
+
+    if (transition !== undefined && TRANSITION_NAME.test(name)) {
+      addDerived(name, transition.ends, reading);
+    }
+  };
   // The token before `i`: a character, a word, with its `.` when it is a property, or a name for what it ends.
   let previous = "";
   let i = 0;
@@ -1558,6 +1589,7 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
       const end = endOfString(text, i);
 
       readWords(text.slice(i + 1, end - 1), reading);
+      nameTransition(text.slice(i + 1, end - 1));
 
       const plus = afterSpaces(text, end, end + 64);
 
@@ -1568,7 +1600,10 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
       i = end;
       previous = "string";
     } else if (char === "`") {
-      i = yield* readTemplateLiteral(text, i, { reading, piece });
+      const end = yield* readTemplateLiteral(text, i, { reading, piece });
+
+      nameTransition(text.slice(i + 1, end - 1));
+      i = end;
       previous = "string";
     } else if (
       char === "<" &&
@@ -1606,6 +1641,26 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
         reading.elements.add(element);
       }
       i += word.length;
+      if (TRANSITION_SETTING.test(word) && SETS_TRANSITION.test(after)) {
+        addDerived(VUE_TRANSITION.fallback, VUE_ENDS, reading);
+        transitions.push({ depth: open.length, ends: VUE_ENDS });
+      }
+
+      const component = previous === "(" ? TRANSITION_COMPONENT.exec(word) : null;
+      const next = component === null ? undefined : /^\s*([,)])/.exec(after);
+
+      if (component !== null && next) {
+        const { fallback, ends } = component[1] === undefined ? VUE_TRANSITION : VUE_TRANSITION_GROUP;
+
+        addDerived(fallback, ends, reading);
+        if (next[1] === ",") {
+          // Its props, the next argument, name it.
+          transitions.push({ depth: open.length, ends });
+          i += next[0].length;
+          previous = ",";
+          continue;
+        }
+      }
       if (previous === ".") {
         // No keyword, as `case` in `row.case / 2`.
         previous = `.${word}`;
@@ -1621,6 +1676,11 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
         token = HEAD_END;
       }
 
+      const lowest = char === "," || char === ";" ? open.length : open.length + 1;
+
+      while (transitions.length > 0 && transitions.at(-1)!.depth >= lowest) {
+        transitions.pop();
+      }
       if (!isSpace(char)) {
         previous = token;
       }
