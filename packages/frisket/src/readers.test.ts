@@ -308,6 +308,65 @@ describe("markup", () => {
     expect(grown).toBeLessThan(MAX_GROWTH);
   }, 30_000);
 
+  it.each([
+    [
+      "Blade's @php block",
+      "nav.blade.php",
+      `@php\n$c = $on ? 'is-on' : 'is-off';\n@endphp\n<a {{ $c }} class="after">`,
+    ],
+    ["a Blade @php block that opens with a parenthesis", "a.blade.php", `@php ($a = 1); $c = 'is-on is-off'; @endphp`],
+    ["Blade's @php block after an inline @php", "a.blade.php", `@php($a = 1) <p> @php $c = 'is-on is-off'; @endphp`],
+    ["Angular's @let", "a.component.html", `@let c = on ? "is-on" : 'is-off';\n<p [class]="c" class="after">`],
+    ["Angular's @let whose string holds a semicolon", "a.component.html", `@let c = "a;b" + "is-on is-off";`],
+    ["Angular's @let whose template literal holds a semicolon", "a.component.html", "@let c = `a;b` + 'is-on is-off';"],
+    ["Razor's @code block", "a.razor", `<p class="after">@code { string C => On ? "is-on" : "is-off"; }`],
+    ["Razor's @functions block", "a.cshtml", `@functions {\n string C() { return "is-on is-off"; }\n}`],
+  ])("reads the code of %s", (_case, file, text) => {
+    const read = shown(file, text);
+
+    expect(["is-on", "is-off"].filter((name) => !read.classes.has(name))).toEqual([]);
+    expect(read.classes.has("after")).toBe(text.includes("after"));
+  });
+
+  it.each([
+    ["the text after Blade's @endphp", "a.blade.php", "@php $a = 1; @endphp prose-word"],
+    ["the text after an inline @php", "a.blade.php", "@php($a = 1) prose-word"],
+    ["the text after Angular's @let", "a.html", "@let a = 1; prose-word"],
+    ["an address that ends in @php", "a.blade.php", "me@php prose-word"],
+    ["a word that starts with @php", "a.blade.php", "@phpunit prose-word"],
+    ["an address in prose", "a.html", "me@let.example = prose-word;"],
+    ["an at-word in prose", "a.html", "<p>@let prose-word be</p>"],
+  ])("shows nothing for %s", (_case, file, text) => {
+    expect(shown(file, text).classes).not.toContain("prose-word");
+  });
+
+  it.each([
+    ["Vue", "a.vue"],
+    ["Svelte", "a.svelte"],
+  ])("reads a %s <template> in another language as words, and goes on after it", (_name, file) => {
+    const read = shown(
+      file,
+      `<template lang="pug">\nul.list\n  li#first.item(:class="{ active: a < b }") Hi\n</template>\n<script>const a = "after";</script>`,
+    );
+
+    expect(["list", "item", "active", "after"].filter((name) => !read.classes.has(name))).toEqual([]);
+    expect(["ul", "li"].filter((name) => !read.elements.has(name))).toEqual([]);
+    expect(read.ids).toContain("first");
+  });
+
+  it.each([
+    ["no lang", "a.vue", "<template>"],
+    ["another language in a file of its own", "a.vue", `<template lang="pug" src="./a.pug" /><template>`],
+    ["lang html", "a.vue", `<template lang="html">`],
+    ["a human language, in HTML", "a.html", `<template lang="en">`],
+    ["a human language, in Astro", "a.astro", `<template lang="en">`],
+  ])("reads a <template> with %s as markup", (_case, file, open) => {
+    const read = shown(file, `${open}<p class="lead">prose-word</p></template>`);
+
+    expect(read.classes).toContain("lead");
+    expect(read.classes).not.toContain("prose-word");
+  });
+
   it("keeps EJS trim markers out of the words they touch", () => {
     const read = shown("page.ejs", `<%=size_%><%-badge-%>`);
 
@@ -537,11 +596,65 @@ describe("script", () => {
     expect(grown).toBeLessThan(MAX_GROWTH);
   }, 30_000);
 
+  it("reads slashes that no regular expression closes in linear time", async () => {
+    const grown = await growth((scale) =>
+      expect(shown("app.jsx", `<p title={${"(/[".repeat(2000 * scale)}} />`).attributes).toContain("title"),
+    );
+
+    expect(grown).toBeLessThan(MAX_GROWTH);
+  }, 30_000);
+
   it("skips a regular expression, so a quote in it opens no string", () => {
     expect(shown("app.js", `const re = /["'\\/]/g; const cls = "badge"; a = b / c; d("x");`).classes).toEqual(
       new Set(["badge", "x"]),
     );
     expect(shown("app.js", `if (/[/"]/.test(s)) f("badge");`).classes.has("badge")).toBe(true);
+  });
+
+  it.each([
+    ["an if", `if (x) /["]/.test(y); const a = "badge";`],
+    ["a while with parentheses in it", `while (f(x)) /["]/.test(y); const a = "badge";`],
+    ["a for", `for (const x of xs) /["]/.test(x); const a = "badge";`],
+    ["a for await", `for await (const x of xs) /["]/.test(x); const a = "badge";`],
+    ["an else", `if (x) y(); else /["]/.test(y); const a = "badge";`],
+    ["a case", `switch (true) { case /["]/.test(y): f("badge"); }`],
+    ["a typeof", `typeof /["]/; const a = "badge";`],
+  ])("skips a regular expression after %s, so a quote in it opens no string", (_case, text) => {
+    expect(shown("app.js", text).classes).toContain("badge");
+  });
+
+  it.each([
+    ["a call", `f(x) / 2; const a = "badge"; b = c / d;`],
+    ["a method named if", `a.if(x) / 2; const a = "badge"; b = c / d;`],
+    ["a property named case", `a.case / 2; const a = "badge"; b = c / d;`],
+  ])("reads a / after %s as a division", (_case, text) => {
+    expect(shown("app.js", text).classes).toContain("badge");
+  });
+
+  it.each([
+    ["a template literal", "app.js", 'const a = `card ${x.replace(/"/g, "")} badge`;'],
+    ["a template literal whose code returns it", "app.js", 'const a = `card ${f(() => { return /["}]/; })} badge`;'],
+    ["a JSX attribute", "app.jsx", `const a = <p title={x.replace(/"/g, "")} className="badge" />;`],
+    ["a JSX child", "app.jsx", `const a = <div>{x.split(/'/)[0]}<p className="badge" /></div>;`],
+    ["an arrow function in JSX", "app.jsx", `const a = <p title={f(() => /"/)} className="badge" />;`],
+  ])("skips a regular expression in %s, so a quote in it hides no brace", (_case, file, text) => {
+    expect(shown(file, text).classes).toContain("badge");
+  });
+
+  it.each([
+    ["a closing tag", `const a = <div>{on && <b>x</b>}<p className="badge" /></div>;`],
+    ["a slash in text", `const a = <div>{on && <b>a / {b} / c</b>}<p className="badge" /></div>;`],
+    ["a slash that starts a tag's text", `const a = <div>{on && <b>/{\nb}</b>}<p className="badge" /></div>;`],
+    ["a slash after a semicolon", `const a = <div>{on && <b>a; / {\nb}</b>}<p className="badge" /></div>;`],
+  ])("reads %s inside a JSX expression as no regular expression", (_case, text) => {
+    expect(shown("app.jsx", text).classes).toContain("badge");
+  });
+
+  it.each([
+    ["after a colon", "{on && <b>a: / {\nb}</b>}"],
+    ["at its start", "{on && <b>/{a/b}</b>}"],
+  ])("reads a slash in JSX text as text %s", (_case, child) => {
+    expect(shown("app.jsx", `const a = <div>${child} don't prose-word</div>;`).classes).not.toContain("prose-word");
   });
 
   it("skips a comment in an expression, so a brace in it closes nothing", () => {
@@ -551,6 +664,88 @@ describe("script", () => {
     expect(shown("app.jsx", `const A = () => <div className={a // }\n ? 'badge' : ''} />;`).classes).toEqual(
       new Set(["badge"]),
     );
+  });
+});
+
+describe("a transition's name in script", () => {
+  it.each([
+    [
+      "Nuxt's pageTransition",
+      "nuxt.config.ts",
+      `export default defineNuxtConfig({ app: { pageTransition: { name: "page", mode: "out-in" } } });`,
+      ["page-enter-active", "page-leave-to"],
+    ],
+    [
+      "Nuxt's layoutTransition on a page",
+      "index.vue",
+      `<script setup lang="ts">definePageMeta({ layoutTransition: { name: 'layout' } });</script>`,
+      ["layout-enter-from"],
+    ],
+    [
+      "a pageTransition name a middleware sets",
+      "index.vue",
+      `<script setup>definePageMeta({ middleware(to) { to.meta.pageTransition.name = back ? "slide-left" : 'slide-right' } });</script>`,
+      ["slide-left-enter-active", "slide-right-leave-active"],
+    ],
+    ["a pageTransition a middleware sets", "a.ts", "to.meta.pageTransition = { name: `zoom` };", ["zoom-enter-to"]],
+    ["a pageTransition with no name", "nuxt.config.ts", "const app = { pageTransition: true };", ["v-enter-active"]],
+    [
+      "a pageTransition with settings and no name",
+      "nuxt.config.ts",
+      `const app = { pageTransition: { mode: "out-in" } };`,
+      ["v-leave-active"],
+    ],
+    [
+      "Vue's h(Transition)",
+      "fade.ts",
+      `h(Transition, { name: "fade" }, () => slots.default());`,
+      ["fade-enter-active", "fade-leave-to"],
+    ],
+    ["Vue's h(TransitionGroup)", "list.js", `h(TransitionGroup, { name: "list", tag: "ul" }, items);`, ["list-move"]],
+    ["Vue's h(Transition) with no props", "a.js", "h(Transition, () => slots.default());", ["v-enter-active"]],
+    [
+      "a template Vue compiled",
+      "a.js",
+      `_createVNode(_Transition, { name: "fade" }, { default: f }, 8);`,
+      ["fade-enter-active"],
+    ],
+    ["Vue's h(Transition) alone", "a.js", "h(Transition);", ["v-enter-active"]],
+    [
+      "one h(Transition) inside another",
+      "a.js",
+      `h(Transition, { name: "outer" }, () => h(Transition, { name: "inner" }));`,
+      ["outer-enter-active", "inner-enter-active"],
+    ],
+    ["Nuxt's <NuxtPage>", "app.vue", `<NuxtPage :transition="{ name: 'bounce' }" />`, ["bounce-enter-active"]],
+    ["Nuxt's <NuxtPage> with no name", "app.vue", `<NuxtPage :transition="{ mode: 'out-in' }" />`, ["v-enter-active"]],
+    ["Nuxt's <nuxt-page>", "app.vue", `<nuxt-page :transition="{ name: 'bounce' }" />`, ["bounce-leave-to"]],
+  ])("shows the classes of %s", (_case, file, text, classes) => {
+    const read = shown(file, text);
+
+    expect(classes.filter((name) => !read.classes.has(name))).toEqual([]);
+  });
+
+  it.each([
+    ["a string beside the setting", `f({ pageTransition: { name: "page" }, title: "other" });`],
+    ["a string after the statement", `to.meta.pageTransition.name = "page"; f("other");`],
+    ["a string after two settings at once", `a.pageTransition = a.layoutTransition = { name: "page" }; f("other");`],
+    ["a string after the object that holds it", `f({ pageTransition: { name: "page" } }, "other");`],
+    ["a child of h(Transition)", `h(Transition, { name: "page" }, () => h("other", { class: "other" }));`],
+    ["a string of words", `const a = { pageTransition: { name: "page", title: "other word" } };`],
+  ])("shows none for %s", (_case, text) => {
+    const { classes } = shown("a.ts", text);
+
+    expect(classes).toContain("page-enter-active");
+    expect([...classes].filter((name) => /^(?:other|word)-/.test(name))).toEqual([]);
+  });
+
+  it.each([
+    ["a comparison", `if (to.meta.pageTransition === "fade") f();`],
+    ["the component in a list", `const a = [KeepAlive, Transition, "fade"];`],
+    ["the component listed", `const a = { components: { Transition } }; g("fade");`],
+    ["another transition setting", `animate({ transition: { name: "fade" } });`],
+  ])("shows none for %s", (_case, text) => {
+    expect([...shown("a.ts", text).classes].filter((name) => /-(?:enter|leave)/.test(name))).toEqual([]);
   });
 });
 
@@ -693,6 +888,13 @@ describe("components a file renders", () => {
     ["Mustache's raw HTML after an ampersand", "a.mustache", "<main>{{& body}}</main>", "{{& }}"],
     ["PHP's echo", "a.php", "<main><?= $body ?></main>", "<?php ?>"],
     ["a WordPress template tag", "a.php", "<main><?php the_content(); ?></main>", "<?php ?>"],
+    ["an echo in Blade's @php block", "a.blade.php", "@php echo $a; @endphp", "@php"],
+    [
+      "a template in another language",
+      "a.vue",
+      '<template lang="pug">\nrouter-link(to="/")\n</template>',
+      '<template lang="pug">',
+    ],
     ["an echo in a condition", "a.php", "<main><?php if ($a) { echo $a; } ?></main>", "<?php ?>"],
   ])("finds the template code that prints %s", (_, file, text, expected) => {
     expect(components(file, text)).toEqual([expected]);
@@ -718,7 +920,7 @@ describe("components a file renders", () => {
     [
       "Blade's directives and comments",
       "a.blade.php",
-      "@extends('a')@section('b')@if ($a)@include('c')@endif{{-- no --}}",
+      "@extends('a')@section('b')@if ($a)@include('c')@endif{{-- no --}}@php $a = 1; @endphp",
     ],
     [
       "Razor's statements",
@@ -1400,6 +1602,14 @@ const PIECES = [
   "@{",
   "@(",
   "@if (",
+  "@php ",
+  "@endphp",
+  "@let x =",
+  "@code {",
+  '<template lang="pug">',
+  "if (",
+  "pageTransition: {",
+  "h(Transition, ",
   "@class([",
   "{!!",
   "<!--",

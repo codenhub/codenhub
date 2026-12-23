@@ -108,7 +108,14 @@ const CLASS_EXPRESSION = /^(?:class:list|[:@\w-]*:class|\[ngClass\]|\[className\
 const VUE_ENDS = ["enter-from", "enter-active", "enter-to", "leave-from", "leave-active", "leave-to", "enter", "leave"];
 const VUE_TRANSITION = { prop: "name", fallback: "v", ends: VUE_ENDS };
 const VUE_TRANSITION_GROUP = { prop: "name", fallback: "v", ends: [...VUE_ENDS, "move"] };
-const DERIVED_CLASSES = new Map<string, { prop: string; fallback?: string; ends: readonly string[] }>([
+// Nuxt's `<NuxtPage :transition="{ name: 'page' }">`, whose object may leave the name out.
+const NUXT_PAGE = { prop: "transition", fallback: "v", isObject: true, ends: VUE_ENDS };
+const DERIVED_CLASSES = new Map<
+  string,
+  { prop: string; fallback?: string; isObject?: boolean; ends: readonly string[] }
+>([
+  ["NuxtPage", NUXT_PAGE],
+  ["nuxt-page", NUXT_PAGE],
   ["Transition", VUE_TRANSITION],
   ["transition", VUE_TRANSITION],
   ["TransitionGroup", VUE_TRANSITION_GROUP],
@@ -133,6 +140,13 @@ const DERIVED_CLASSES = new Map<string, { prop: string; fallback?: string; ends:
 ]);
 // A name code writes as text, as `fade` in `on ? "fade" : none`.
 const QUOTED_NAME = /(["'`])([^\s"'`{}]+)\1/g;
+const TRANSITION_NAME = /^[^\s"'`{}]+$/;
+/* Where script sets a transition: Nuxt's `pageTransition: { name: "page" }` and
+   `route.meta.pageTransition.name = "page"`, and the component that a call takes
+   first, as Vue's `h(Transition, { name: "fade" })`, `_Transition` when compiled. */
+const TRANSITION_SETTING = /^(?:page|layout)Transition$/;
+const SETS_TRANSITION = /^(?:\s*[?!]?\.\s*name)?\s*(?::|=(?!=))/;
+const TRANSITION_COMPONENT = /^_?Transition(Group)?$/;
 // Alpine's `x-transition:enter` and the like, whose value is a list of classes, not code.
 const ALPINE_TRANSITION = /^x-transition:/i;
 /* Attributes whose value HTML, SVG, or JSX defines as something other than
@@ -172,6 +186,17 @@ const JSX_BEFORE = new Set([
   "yield",
   "default",
 ]);
+// The statements whose parentheses a statement follows, and what `previous` is after their `)`.
+const HEADED = new Set(["if", "while", "for", "with"]);
+const HEAD_END = "if()";
+// Where a `/` starts a regular expression: after these, it cannot divide.
+const REGEX_BEFORE = new Set([
+  ...JSX_BEFORE,
+  HEAD_END,
+  ..."await case do else in instanceof throw typeof void".split(" "),
+]);
+// The same, right before `at`, for a reader that keeps no token before it.
+const REGEX_AFTER = /(?:[(,=:?[!&|{;]|=>|(?<![\w$.])(?:case|return|typeof))\s*$/;
 
 /**
  * What reading a file learns once and reuses for every piece of it, by index in the file. A reader
@@ -328,6 +353,67 @@ const directive: TemplateCode = {
   example: (inner) => `@class([${inner}])`,
 };
 
+/* Blade's `@php … @endphp`. An inline `@php(…)` is the directive's to read, told
+   by the next one opening before any `@endphp`, or by none coming. */
+const phpBlock: TemplateCode = {
+  first: "@",
+  prints: { as: "@php", when: /\b(?:echo|print|printf)\b/ },
+  match(text, at) {
+    if (!/^@php\b/.test(text.slice(at, at + 5)) || /[\w@.-]/.test(text[at - 1] ?? "")) {
+      return undefined;
+    }
+
+    const from = at + "@php".length;
+    const isInline = /^\s*\(/.test(text.slice(from, from + 64));
+    const next = isInline ? /@(?:end)?php\b/g : /@endphp\b/g;
+
+    next.lastIndex = from;
+
+    const close = next.exec(text);
+
+    if (isInline && close?.[0] !== "@endphp") {
+      return undefined;
+    }
+
+    return close === null
+      ? { from, to: text.length, end: text.length }
+      : { from, to: close.index, end: close.index + close[0].length };
+  },
+  example: (inner) => `@php ${inner} @endphp`,
+};
+
+// Angular's `@let name = expression;`, to the `;` outside its strings.
+const angularLet: TemplateCode = {
+  first: "@",
+  match(text, at) {
+    if (!text.startsWith("@let", at)) {
+      return undefined;
+    }
+
+    const head = /^@let\s+[\w$]+\s*=/.exec(text.slice(at));
+
+    if (head === null) {
+      return undefined;
+    }
+
+    const from = at + head[0].length;
+    let i = from;
+
+    while (i < text.length && text[i] !== ";") {
+      const char = text[i]!;
+
+      if (char === "`") {
+        i = endOf(text, char, i + 1);
+      } else {
+        i = char === '"' || char === "'" ? endOfString(text, i) : i + 1;
+      }
+    }
+
+    return { from, to: i, end: Math.min(i + 1, text.length) };
+  },
+  example: (inner) => `@let x = ${inner};`,
+};
+
 // Braces can nest in a Razor block, a JSP expression, or a HEEx attribute.
 function braced(open: string, prints?: Printing): TemplateCode {
   return {
@@ -347,7 +433,7 @@ function braced(open: string, prints?: Printing): TemplateCode {
   };
 }
 
-// Razor's @(expression), @Model.Property, @Html.Raw(…) and @if (…) { … }.
+// Razor's @(expression), @Model.Property, @Html.Raw(…), @if (…) { … }, @code { … }, and @functions { … }.
 const razorExpression: TemplateCode = {
   first: "@",
   prints: RAZOR,
@@ -363,14 +449,17 @@ const razorExpression: TemplateCode = {
     if (name === "if") {
       end += /^\s*/.exec(text.slice(end))![0].length;
     }
-    if (text[end] === "(") {
-      end = endOfParens(text, end);
-      if (name === "if") {
-        const block = /^\s*\{/.exec(text.slice(end));
 
-        if (block !== null) {
-          end = skipBraces(text, end + block[0].length - 1, piece);
-        }
+    const hasParens = text[end] === "(";
+
+    if (hasParens) {
+      end = endOfParens(text, end);
+    }
+    if (name === "if" ? hasParens : name === "code" || name === "functions") {
+      const block = /^\s*\{/.exec(text.slice(end));
+
+      if (block !== null) {
+        end = skipBraces(text, end + block[0].length - 1, piece);
       }
     }
 
@@ -414,6 +503,8 @@ export interface MarkupSyntax {
   readonly units: Uint8Array;
   /** Each character its code starts with, or nothing when it writes none. */
   readonly codeStarts: RegExp | undefined;
+  /** Whether `lang` on a `<template>` names the language its content is written in, as Pug, and not one people speak. */
+  readonly templateLang?: boolean;
 }
 
 const STOP = 1;
@@ -464,6 +555,7 @@ function anyOf(characters: readonly string[]): RegExp {
 
 const TEMPLATE = syntax(TEMPLATE_CODE, false);
 const COMPONENTS = syntax(COMPONENT_CODE, true);
+const SINGLE_FILE = { ...COMPONENTS, templateLang: true };
 // A JSX tag inside a script, where `{{` is an object inside an expression, not template code.
 const JSX = syntax([], true);
 
@@ -516,13 +608,21 @@ export type Language = {
 );
 
 export const LANGUAGES: readonly Language[] = [
-  { name: "HTML", extensions: [".html", ".htm"], reader: "markup", syntax: TEMPLATE },
+  {
+    name: "HTML",
+    extensions: [".html", ".htm"],
+    reader: "markup",
+    syntax: syntax([...TEMPLATE_CODE, angularLet], false),
+  },
   { name: "PHP", extensions: [".php"], reader: "markup", syntax: TEMPLATE },
   {
     name: "Blade",
     extensions: [".blade.php"],
     reader: "markup",
-    syntax: syntax([...TEMPLATE_CODE, delimited("{!!", "!!}", { prints: always("{!! !!}") }), directive], false),
+    syntax: syntax(
+      [...TEMPLATE_CODE, delimited("{!!", "!!}", { prints: always("{!! !!}") }), phpBlock, directive],
+      false,
+    ),
   },
   { name: "ERB", extensions: [".erb"], reader: "markup", syntax: TEMPLATE },
   {
@@ -586,8 +686,8 @@ export const LANGUAGES: readonly Language[] = [
   { name: "Twig", extensions: [".twig"], reader: "markup", syntax: TEMPLATE },
   { name: "Liquid", extensions: [".liquid"], reader: "markup", syntax: TEMPLATE },
   { name: "Handlebars", extensions: [".hbs"], reader: "markup", syntax: TEMPLATE },
-  { name: "Vue", extensions: [".vue"], reader: "markup", syntax: COMPONENTS },
-  { name: "Svelte", extensions: [".svelte"], reader: "markup", syntax: COMPONENTS },
+  { name: "Vue", extensions: [".vue"], reader: "markup", syntax: SINGLE_FILE },
+  { name: "Svelte", extensions: [".svelte"], reader: "markup", syntax: SINGLE_FILE },
   { name: "Astro", extensions: [".astro"], reader: "markup", syntax: COMPONENTS, scriptFrontMatter: true },
   { name: "JavaScript", extensions: [".js", ".mjs", ".cjs", ".jsx"], reader: "script" },
   { name: "TypeScript", extensions: [".ts", ".mts", ".cts", ".tsx"], reader: "script" },
@@ -1059,9 +1159,15 @@ function closingAfter(element: string, text: string, from: number, piece: Piece)
   return place !== undefined && place + element.length + 2 <= piece.at + text.length ? place - piece.at : -1;
 }
 
-/* Reads the tag at `start`, and a `<script>` or `<style>` element's content
-   after it. Returns the index past what it read. Template code stands anywhere
-   in a tag and in its values, and is read as words. A name no attribute syntax
+// Adds the classes a component builds from `base`, as `fade-enter-active` from `fade`.
+function addDerived(base: string, ends: readonly string[], reading: Reading): void {
+  reading.classText.push(ends.map((end) => `${base}-${end}`).join(" "));
+}
+
+/* Reads the tag at `start`, and after it the content of a `<script>`, a
+   `<style>`, or a `<template>` in another language, whose words count. Returns
+   the index past what it read. Template code stands anywhere in a tag and in
+   its values, and is read as words. A name no attribute syntax
    explains, as `@class(['p-4', 'bold' => $on])`, is read as words too, never
    skipped, and the tag goes on after it. `piece` places the text in its file. */
 function* readTag(text: string, start: number, how: TagRead): Reads<number> {
@@ -1087,6 +1193,7 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
 
   let i = nameStart + name.length;
   let type = "";
+  let lang = "";
   const derived = isClosing ? undefined : DERIVED_CLASSES.get(name);
   // The names the prop holds: its value, or when code sets it, each one the code writes as text.
   let bases = derived?.fallback === undefined ? [] : [derived.fallback];
@@ -1174,18 +1281,39 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
     }
     if (value !== undefined && attribute.length === 4 && attribute.toLowerCase() === "type") {
       type = value.trim();
+    } else if (value !== undefined && attribute === "lang") {
+      lang = value.trim();
     }
     if (derived !== undefined && attribute.replace(/^(?::|v-bind:)/, "") === derived.prop) {
-      const isText = !isCode && attribute === derived.prop && /^[^\s"'`{}]+$/.test(value?.trim() ?? "");
+      const isText = !isCode && attribute === derived.prop && TRANSITION_NAME.test(value?.trim() ?? "");
 
       bases = isText ? [value!.trim()] : Array.from((value ?? "").matchAll(QUOTED_NAME), (match) => match[2]!);
+      if (derived.isObject === true) {
+        bases.push(derived.fallback!);
+      }
     }
   }
   i++;
   if (derived !== undefined) {
     for (const base of bases) {
-      reading.classText.push(derived.ends.map((end) => `${base}-${end}`).join(" "));
+      addDerived(base, derived.ends, reading);
     }
+  }
+  if (
+    syntax.templateLang === true &&
+    !isClosing &&
+    element === "template" &&
+    !/^(?:html)?$/i.test(lang) &&
+    text[i - 2] !== "/"
+  ) {
+    const close = closingAfter(element, text, i, piece);
+    const end = close === -1 ? text.length : close;
+
+    // Its words tell no component from an element, so it may render any.
+    reading.components.add(`<template lang="${lang}">`);
+    readWords(text.slice(i, end), reading);
+
+    return end;
   }
   if (!isClosing && (element === "script" || element === "style") && text[i - 2] !== "/") {
     const close = closingAfter(element, text, i, piece);
@@ -1433,6 +1561,16 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
   // The brackets open where `i` stands, so a shorthand key is told from an argument or an array item.
   const open: string[] = [];
   const jsx: JsxPass = { piece, unclosed: new Map() };
+  // The transitions being set where `i` stands, each with the brackets open around it.
+  const transitions: { readonly depth: number; readonly ends: readonly string[] }[] = [];
+  const nameTransition = (name: string) => {
+    const transition = transitions.at(-1);
+
+    if (transition !== undefined && TRANSITION_NAME.test(name)) {
+      addDerived(name, transition.ends, reading);
+    }
+  };
+  // The token before `i`: a character, a word, with its `.` when it is a property, or a name for what it ends.
   let previous = "";
   let i = 0;
 
@@ -1443,7 +1581,7 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
       i = endOf(text, "\n", i);
     } else if (text.startsWith("/*", i)) {
       i = endOf(text, "*/", i + 2);
-    } else if (char === "/" && JSX_BEFORE.has(previous)) {
+    } else if (char === "/" && REGEX_BEFORE.has(previous)) {
       // A regular expression, where an expression starts: `/` there cannot divide.
       i = endOfRegex(text, i);
       previous = "regex";
@@ -1451,6 +1589,7 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
       const end = endOfString(text, i);
 
       readWords(text.slice(i + 1, end - 1), reading);
+      nameTransition(text.slice(i + 1, end - 1));
 
       const plus = afterSpaces(text, end, end + 64);
 
@@ -1461,7 +1600,10 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
       i = end;
       previous = "string";
     } else if (char === "`") {
-      i = yield* readTemplateLiteral(text, i, { reading, piece });
+      const end = yield* readTemplateLiteral(text, i, { reading, piece });
+
+      nameTransition(text.slice(i + 1, end - 1));
+      i = end;
       previous = "string";
     } else if (
       char === "<" &&
@@ -1499,15 +1641,48 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
         reading.elements.add(element);
       }
       i += word.length;
-      previous = word;
+      if (TRANSITION_SETTING.test(word) && SETS_TRANSITION.test(after)) {
+        addDerived(VUE_TRANSITION.fallback, VUE_ENDS, reading);
+        transitions.push({ depth: open.length, ends: VUE_ENDS });
+      }
+
+      const component = previous === "(" ? TRANSITION_COMPONENT.exec(word) : null;
+      const next = component === null ? undefined : /^\s*([,)])/.exec(after);
+
+      if (component !== null && next) {
+        const { fallback, ends } = component[1] === undefined ? VUE_TRANSITION : VUE_TRANSITION_GROUP;
+
+        addDerived(fallback, ends, reading);
+        if (next[1] === ",") {
+          // Its props, the next argument, name it.
+          transitions.push({ depth: open.length, ends });
+          i += next[0].length;
+          previous = ",";
+          continue;
+        }
+      }
+      if (previous === ".") {
+        // No keyword, as `case` in `row.case / 2`.
+        previous = `.${word}`;
+      } else if (previous !== "for" || word !== "await") {
+        previous = word;
+      }
     } else {
+      let token = char;
+
       if ("{([".includes(char)) {
-        open.push(char);
-      } else if ("})]".includes(char)) {
-        open.pop();
+        open.push(char === "(" && HEADED.has(previous) ? HEAD_END : char);
+      } else if ("})]".includes(char) && open.pop() === HEAD_END) {
+        token = HEAD_END;
+      }
+
+      const lowest = char === "," || char === ";" ? open.length : open.length + 1;
+
+      while (transitions.length > 0 && transitions.at(-1)!.depth >= lowest) {
+        transitions.pop();
       }
       if (!isSpace(char)) {
-        previous = char;
+        previous = token;
       }
       i++;
     }
@@ -1672,7 +1847,8 @@ function endOfString(text: string, start: number): number {
 }
 
 /* The index past the `}` that closes the `{` at `start`, past strings, template
-   literals, and comments inside, and the code in each template literal's `${…}`.
+   literals, regular expressions, and comments inside, and the code in each
+   template literal's `${…}`.
    What is open nests on a stack of its own, so code nested deep reads without
    deepening the call stack. Where each `{` read as code closes is kept in the
    file's memo, so a `{` inside, read again as the piece it opens, and a `{`
@@ -1688,6 +1864,8 @@ function skipBraces(text: string, start: number, piece: Piece): number {
   const { braceEnds } = piece.file;
   // What is open around the code being read, innermost last: each `{` by its index, or a template literal.
   const open: number[] = [];
+  // Up to where a `/` starts no regular expression, as one before it found nothing that closes it.
+  let dividesTo = 0;
 
   for (let i = start; i < text.length; i++) {
     const char = text[i];
@@ -1707,6 +1885,14 @@ function skipBraces(text: string, start: number, piece: Piece): number {
       i = endOf(text, "\n", i) - 1;
     } else if (char === "/" && text[i + 1] === "*") {
       i = endOf(text, "*/", i + 2) - 1;
+    } else if (char === "/" && i >= dividesTo && startsRegex(text, i)) {
+      const end = endOfRegex(text, i);
+
+      if (text[end - 1] === "/" && end > i + 1) {
+        i = end - 1;
+      } else {
+        dividesTo = end;
+      }
     } else if (char === "`") {
       open.push(TEMPLATE_LITERAL);
     } else if (char === "{") {
@@ -1762,6 +1948,12 @@ function knownEnd(text: string, start: number, piece: Piece): number | undefined
   }
 
   return ~end >= textEnd ? text.length : undefined;
+}
+
+/* Whether the `/` at `at` starts a regular expression, told by the code before
+   it: a JSX tag's `>` does not say so, as text may follow it. */
+function startsRegex(text: string, at: number): boolean {
+  return REGEX_AFTER.test(text.slice(Math.max(0, at - 64), at));
 }
 
 // The index past the regular expression at `start`, whose `/` inside a `[…]` class ends nothing.

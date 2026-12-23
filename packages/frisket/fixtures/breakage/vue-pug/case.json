@@ -1,0 +1,5 @@
+{
+  "stack": "Vue with its template in Pug",
+  "stylesheet": "./src/app.css",
+  "content": ["src/**/*.vue"]
+}

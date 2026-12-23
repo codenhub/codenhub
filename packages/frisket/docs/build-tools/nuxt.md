@@ -1,6 +1,6 @@
 ---
 title: Nuxt
-description: Add frisket/vite to a Nuxt project through the vite key of nuxt.config.ts, import the stylesheet from a component, and name files outside app/ in content.
+description: Add frisket/vite to a Nuxt project through the vite key of nuxt.config.ts, import the stylesheet from a component, and name files outside app/, such as nuxt.config.ts with its page transitions, in content.
 order: 3
 ---
 
@@ -70,6 +70,17 @@ export default {
   content: ["../shared/**/*.ts"],
 };
 ```
+
+**A page transition named in `nuxt.config.ts` needs that file in `content`.** `app: { pageTransition: { name: "page" } }` makes Vue add `page-enter-active` and the rest of its set. `frisket` reads the name wherever it is written, but `nuxt.config.ts` stands outside `app/`, so its rules are dropped until `content` names the file:
+
+```js
+export default {
+  stylesheets: ["./app/assets/widgets.css"],
+  content: ["../nuxt.config.ts"],
+};
+```
+
+A transition named in `app/`, by `definePageMeta({ pageTransition: { name: "page" } })` or by `<NuxtPage :transition="{ name: 'page' }" />`, needs nothing.
 
 **In dev, a class you start using gets its rule without a restart.** Nuxt runs the client and the server through two Vite servers, each with its own cache, and a change rewrites the stylesheet in both, so the page updates in place and the next page the server renders has the rule too.
 

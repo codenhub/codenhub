@@ -62,17 +62,18 @@ Each kind of file has its own reader:
 - **Markup** covers `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and the [templates below](#html-templates).
   - Vue's `:class`, Svelte's `class:active`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.active]` hold classes.
   - So does every other attribute's value, unless HTML defines it as something else, such as `role`, `aria-*`, `href`, `src`, `alt`, `title`, `type`, or `style`. A component's prop, such as Vue's `enter-active-class` or Headless UI's `enterFrom`, keeps its classes this way. Alpine's `x-transition:enter` holds classes, not script.
-  - Vue's `<Transition name="fade">` and `<TransitionGroup>` show the classes Vue builds from the name, such as `fade-enter-active` and `fade-leave-to`, or `v-enter-active` with no name. React Transition Group's `<CSSTransition classNames="fade">` shows `fade-enter`, `fade-enter-active`, and the rest. A name set by code shows the classes of each name written whole in it, so `:name="back ? 'slide-right' : 'slide-left'"` keeps both transitions and `:name="kind"` keeps none.
+  - Vue's `<Transition name="fade">` and `<TransitionGroup>` show the classes Vue builds from the name, such as `fade-enter-active` and `fade-leave-to`, or `v-enter-active` with no name. React Transition Group's `<CSSTransition classNames="fade">` shows `fade-enter`, `fade-enter-active`, and the rest. A name set by code shows the classes of each name written whole in it, so `:name="back ? 'slide-right' : 'slide-left'"` keeps both transitions and `:name="kind"` keeps none. Nuxt's `<NuxtPage :transition="{ name: 'page' }">` shows the same classes.
   - A tag that starts with a capital letter in a component file, such as `<DataTable>`, is a component and names no element. A project whose files render one keeps the element and attribute rules of its own stylesheets, as [Components and template output](#components-and-template-output) explains.
   - A character written as HTML encodes it is read as the browser reads it, so `class="[&amp;_p]:mt-0"` shows the class `[&_p]:mt-0`.
   - A table's row, cell, or column also shows what the browser adds around it, so `<table><tr>` shows `tbody` and `<col>` shows `colgroup`. A script that writes `"<tr>"` into a table shows it too.
-  - `<script>` is read as script, and `<style>` is skipped.
+  - `<script>` is read as script, and `<style>` is skipped. In Vue and Svelte files, a `<template lang="pug">` is read as words, as a `.pug` file is, and so is one in any language but HTML. A `<Transition name="fade">` written in Pug shows `fade` and not the classes Vue builds from it, so name those in [`keep`](#what-no-file-shows-keep).
 - **Script** covers `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, and `.tsx`.
   - A string counts in every role, since `"table"` may be `createElement("table")` or `classList.add("table")`.
   - An object key holds a class, such as `active` in `clsx({ active: isOn })` or the shorthand `clsx({ disabled })`. So does a property after a dot, such as a CSS module's `styles.card`.
   - `el.dataset.state` and `el.dataset["state"]` show the attribute `data-state`.
   - A property or an object key also shows the attribute of its name, since setting one often sets the other: `document.documentElement.dir = "rtl"` and `Object.assign(el, { dir: "rtl" })` show `dir`, `el.disabled` shows `disabled`, and `el.readOnly` shows `readonly`. Where the two are spelled differently, it shows the attribute: `el.className` and `el.classList` show `class`, `label.htmlFor` shows `for`, and `el.ariaDisabled` shows `aria-disabled`.
   - A call that makes an element shows it: `table.insertRow()` shows `tr` and the `tbody` a browser adds, `row.insertCell()` shows `td`, `table.createTHead()` shows `thead`, and `new Image()` shows `img`.
+  - A transition set in script shows the classes Vue builds from its name, as `<Transition>` does: Nuxt's `pageTransition: { name: "page" }` and `layoutTransition`, a middleware's `to.meta.pageTransition.name = "page"`, and `h(Transition, { name: "fade" })`. With the name in a variable, it shows only `v-enter-active` and the rest of the set Vue uses with no name.
   - A JSX tag is read as markup, in any of these files, and the text between JSX tags shows nothing.
   - Comments, regular expressions, and other identifiers show nothing.
 - **Markdown** covers `.md`, `.markdown`, and `.mdx`. A Markdown file shows every element Markdown can render, `table`, `pre`, `code`, and `blockquote` among them, since `| a | b |` never writes `<table>`. HTML in it is read as markup, and prose shows nothing.
@@ -98,7 +99,7 @@ Each kind of file has its own reader:
 | Go                                           | `.gohtml`, `.tmpl`                              |
 | Phoenix HEEx and EEx                         | `.heex`, `.eex`, `.leex`                        |
 
-Template code can print anything, so its words count in every role, and code that prints between tags, such as `{{ form.as_p }}`, keeps your own stylesheets' element rules, as [Components and template output](#components-and-template-output) explains. That holds whether the code stands between tags, inside a tag, or inside an attribute value. It covers `{{ }}`, `{% %}`, `<% %>`, `<?php ?>`, Blade's `@class([...])`, JSP's `${…}`, and HEEx expressions such as `class={["btn", @active && "active"]}`. Anything unfamiliar inside a tag is read as words too.
+Template code can print anything, so its words count in every role, and code that prints between tags, such as `{{ form.as_p }}`, keeps your own stylesheets' element rules, as [Components and template output](#components-and-template-output) explains. That holds whether the code stands between tags, inside a tag, or inside an attribute value. It covers `{{ }}`, `{% %}`, `<% %>`, `<?php ?>`, Blade's `@class([...])` and `@php … @endphp`, Angular's `@let`, Razor's `@{ … }` and `@code { … }`, JSP's `${…}`, and HEEx expressions such as `class={["btn", @active && "active"]}`. Anything unfamiliar inside a tag is read as words too.
 
 A component still shows its attributes. In HEEx, `<.input class="field" />` shows the class `field`, since only the component knows whether it renders an `<input>`.
 
@@ -201,7 +202,8 @@ These count:
 
 - **A tag that starts with a capital letter** in a component file, such as a `.jsx`, `.tsx`, `.vue`, `.svelte`, or `.astro` file: `<Link>`, or HEEx's `<.input>`.
 - **A tag with a `-` or a `:` in its name**, in any markup: `<router-link>`, Angular's `<mat-slide-toggle>`, Blade's `<x-input>`, a custom element in plain HTML, and Vue's `<component>`. It counts as an element too, so `mat-slide-toggle { … }` stays.
-- **Template code that prints between tags**: `{{ }}` and `<%= %>`, a tag of your own such as Django's `{% crispy form %}`, PHP's `<?=` and `echo`, Blade's `{!! !!}`, Razor's `@Html.Raw(…)`, JSP's `${…}`, and HEEx's `{…}`. Whether `{{ title }}` prints a word or a table is known only when it runs, so it counts either way.
+- **A `<template>` in a language other than HTML**, such as Vue's `<template lang="pug">`, since its words do not tell a component from an element.
+- **Template code that prints between tags**: `{{ }}` and `<%= %>`, a tag of your own such as Django's `{% crispy form %}`, PHP's `<?=` and `echo`, Blade's `{!! !!}` and a `@php` block that echoes, Razor's `@Html.Raw(…)`, JSP's `${…}`, and HEEx's `{…}`. Whether `{{ title }}` prints a word or a table is known only when it runs, so it counts either way.
 - **HTML set from a string**: Vue's `v-html`, Svelte's `{@html}`, React's `dangerouslySetInnerHTML`, Angular's `[innerHTML]`, Astro's `set:html`, Alpine's `x-html`, and `innerHTML` as Solid writes it.
 
 These do not, since what they write is text, or is in files `frisket` reads:

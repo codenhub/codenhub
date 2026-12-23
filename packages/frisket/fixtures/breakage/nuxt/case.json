@@ -1,0 +1,5 @@
+{
+  "stack": "Nuxt's page transitions, and Vue's `h(Transition)`",
+  "stylesheet": "./app/assets.css",
+  "content": ["nuxt.config.ts", "app/**/*.{vue,ts}"]
+}
