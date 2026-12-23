@@ -3183,6 +3183,8 @@ import "./view.js";
     const reading = (name: string) => writeFile(path.join(outside, "ui.css"), `.ui{color:var(${name})}\n`);
 
     try {
+      // Vite 7 and older resolve no package without one.
+      await writeFile(path.join(outside, "package.json"), '{ "name": "ui" }\n');
       await reading("--old");
       await writeFiles({
         "index.html": PAGE(`<p class="ui">Hello</p>`),
