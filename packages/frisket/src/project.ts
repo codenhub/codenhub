@@ -41,6 +41,8 @@ export interface ScanOptions {
   given: string | undefined;
   /** How the project is read besides the entries, or nothing when `scan` is `false`. */
   walk: Walk | undefined;
+  /** Whether the packages the files import are read, as they are unless `false`. */
+  isReadingPackages?: boolean;
   nodeVersion: string;
 }
 
@@ -73,6 +75,7 @@ export function fromDisk(options: ScanOptions): CoreScanOptions {
   return {
     cwd,
     host: { ...NODE_HOST, realPath },
+    isReadingPackages: options.isReadingPackages,
     reads,
     contents: () => {
       if (read !== undefined) {

@@ -2715,6 +2715,33 @@ describe("build()", () => {
     expect(css).toBe("/*! frisket */\n.btn{color:red}");
   });
 
+  it.each([
+    ["files alone", undefined, ":root{}"],
+    ["files with scan: true", true, ":root{--read:0}"],
+  ])(
+    "reads the packages the files import, for what they read, only when it reads the project: %s",
+    async (_, scan, kept) => {
+      const { css: cssOf } = await import("./source.ts");
+      const folder = path.join(project, "node_modules", "swiper");
+
+      await mkdir(folder, { recursive: true });
+      await writeFile(path.join(folder, "swiper.css"), ".swiper{color:var(--read)}");
+
+      const { css } = await buildCss(
+        {
+          stylesheets: [cssOf(path.join(project, "in-memory.css"), { text: ".btn{color:red}:root{--read:0}" })],
+          ...(scan !== undefined && { scan }),
+        },
+        {
+          cwd: project,
+          files: [{ path: "main.js", text: 'import "swiper/swiper.css"; el.className = "btn";' }],
+        },
+      );
+
+      expect(css).toBe(`/*! frisket */\n.btn{color:red}${kept === ":root{}" ? "" : kept}`);
+    },
+  );
+
   it("reads a path in stylesheets as the stylesheet css() names", async () => {
     const file = path.join(project, "widgets.css");
     await writeFile(file, ".btn{color:red}.gone{color:blue}");

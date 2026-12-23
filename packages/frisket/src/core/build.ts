@@ -58,6 +58,8 @@ export interface ScanOptions {
   /** The files to read, asked for once the stylesheets are loaded, so a stylesheet's failure comes first. */
   contents: () => Iterable<Content | FileContent>;
   host: Host;
+  /** Whether the packages the files import are read, as they are unless `false`. */
+  isReadingPackages?: boolean;
   /** What the last scan of the same files found, which this scan reuses and replaces. */
   reads?: Reads;
 }
@@ -376,6 +378,7 @@ export async function scanProject(
     kinds: kindsOf(config.dropUnreferenced ?? true),
     languages: languagesOf(config.languages ?? {}, "the config"),
     host: options.host,
+    isReadingPackages: options.isReadingPackages,
   });
 
   engine.use(await findUsed(engine.claims, { contents, keep, reads: options.reads, onFile }));

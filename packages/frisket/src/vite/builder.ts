@@ -112,6 +112,8 @@ export class Builder {
   readonly #writtenFor = new Map<Source, ReadonlySet<string>>();
   // The elements, ids, and attributes every source was last written for.
   #namesWritten: ReadonlySet<string> | undefined;
+  // What the packages' stylesheets were at the last write.
+  #packagedVersion = 0;
   readonly #moduleCss = new Map<string, string>();
   readonly #annotations = new Map<string, string>();
   // For the report: the selectors each source last dropped, and what `dropUnreferenced` last dropped.
@@ -395,6 +397,16 @@ export class Builder {
       isNoting: report !== undefined || this.#options.guard === true,
       ...(report !== undefined && { explaining: { cwd: scan.root } }),
     });
+    const isPackageChanged = engine.packagedVersion !== this.#packagedVersion;
+
+    this.#packagedVersion = engine.packagedVersion;
+    // A package's stylesheet changed alone, as a linked one does, and may read what each source dropped.
+    if (isPackageChanged && stale.length === 0) {
+      this.#writtenFor.clear();
+
+      return this.#write();
+    }
+
     const written: Delivered[] = targets.map(({ delivery, with: joined = [] }, index) => ({
       ...delivery,
       css: emitted.outputs[index]!.css,

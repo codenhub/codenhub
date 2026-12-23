@@ -5,7 +5,7 @@
    in every role. [Design](../docs/internal/design.md#reading-files)
    settles what each reads. */
 
-import { findWords, reflectedAttribute } from "./classes.ts";
+import { findWords, madeElements, reflectedAttribute } from "./classes.ts";
 
 /** What a file shows: the text holding its class-role words, and the elements (in lowercase), ids, and attributes it names. */
 export interface Reading {
@@ -67,6 +67,14 @@ const IMPLIED_BY = new Map([
   ["col", ["colgroup"]],
 ]);
 
+// Adds the element `name`, in lowercase, and those the browser adds around it.
+function addElement(name: string, reading: Reading): void {
+  reading.elements.add(name);
+  for (const each of IMPLIED_BY.get(name) ?? []) {
+    reading.elements.add(each);
+  }
+}
+
 /* The components React, Vue, and Astro give that render no element or
    attribute of their own, only their children. Any other capitalised tag
    counts as a component, `<Transition>` too, which Headless UI renders as a
@@ -111,6 +119,8 @@ const DERIVED_CLASSES = new Map<string, { prop: string; fallback?: string; ends:
     },
   ],
 ]);
+// A name code writes as text, as `fade` in `on ? "fade" : none`.
+const QUOTED_NAME = /(["'`])([^\s"'`{}]+)\1/g;
 // Alpine's `x-transition:enter` and the like, whose value is a list of classes, not code.
 const ALPINE_TRANSITION = /^x-transition:/i;
 /* Attributes whose value HTML, SVG, or JSX defines as something other than
@@ -689,9 +699,33 @@ function readWords(text: string, reading: Reading): void {
   }
   reading.classText.push(text);
   for (const word of findWords(text)) {
-    reading.elements.add(word.toLowerCase());
+    addElement(word.toLowerCase(), reading);
     reading.ids.add(word);
     reading.attributes.add(word);
+  }
+}
+
+/* What a Markdown processor writes classes in: a list in braces, as `{.lead #intro}` or Kramdown's
+   `{: .lead}`, told from other braces by a `.name`, a `#name`, or a `name=`, and the name that opens
+   a container, as in `::: warning`. */
+const ATTRIBUTE_LIST = /\{:?([^{}\n]*)\}/g;
+const LISTED = /(?:^|\s)[.#][\w-]|[\w-]=/;
+const LIST_MARK = /(^|\s)[.#](?=\S)/g;
+const CONTAINER = /^[ \t>]*:{3,}[ \t]*\{?\.?([\w-]+)/gm;
+// The classes VitePress gives every container, a `<div>` or, for `::: details`, a `<details>`, and its title.
+const CONTAINER_CLASSES = "custom-block custom-block-title";
+
+function readMarkdownClasses(text: string, reading: Reading): void {
+  for (const [, list] of text.matchAll(ATTRIBUTE_LIST)) {
+    if (LISTED.test(list!)) {
+      readWords(list!.replace(LIST_MARK, "$1"), reading);
+    }
+  }
+  for (const [, name] of text.matchAll(CONTAINER)) {
+    reading.classText.push(`${name} ${CONTAINER_CLASSES}`);
+    for (const element of name === "details" ? ["details", "summary"] : ["div"]) {
+      reading.elements.add(element);
+    }
   }
 }
 
@@ -706,6 +740,7 @@ function readMarkdown(text: string, piece: Piece, reading: Reading, syntax: Mark
   for (const element of MARKDOWN_ELEMENTS) {
     reading.elements.add(element);
   }
+  readMarkdownClasses(body, reading);
   readMarkup(body, within(piece, text.length - body.length), reading, syntax, false);
 }
 
@@ -879,22 +914,14 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
       reading.components.add(name);
     }
   } else {
-    reading.elements.add(element);
-
-    const implied = IMPLIED_BY.get(element);
-
-    if (implied !== undefined) {
-      for (const each of implied) {
-        reading.elements.add(each);
-      }
-    }
+    addElement(element, reading);
   }
 
   let i = nameStart + name.length;
   let type = "";
   const derived = isClosing ? undefined : DERIVED_CLASSES.get(name);
-  // The prop's value; `null` when code sets it, so the classes are not known.
-  let base: string | null | undefined = derived?.fallback;
+  // The names the prop holds: its value, or when code sets it, each one the code writes as text.
+  let bases = derived?.fallback === undefined ? [] : [derived.fallback];
 
   while (i < text.length && text[i] !== ">") {
     if (text[i] === "/" || isSpace(text[i]!)) {
@@ -976,12 +1003,16 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
       type = value.trim();
     }
     if (derived !== undefined && attribute.replace(/^(?::|v-bind:)/, "") === derived.prop) {
-      base = !isCode && attribute === derived.prop && /^[\w-]+$/.test(value?.trim() ?? "") ? value!.trim() : null;
+      const isText = !isCode && attribute === derived.prop && /^[^\s"'`{}]+$/.test(value?.trim() ?? "");
+
+      bases = isText ? [value!.trim()] : Array.from((value ?? "").matchAll(QUOTED_NAME), (match) => match[2]!);
     }
   }
   i++;
-  if (derived !== undefined && typeof base === "string") {
-    reading.classText.push(derived.ends.map((end) => `${base}-${end}`).join(" "));
+  if (derived !== undefined) {
+    for (const base of bases) {
+      reading.classText.push(derived.ends.map((end) => `${base}-${end}`).join(" "));
+    }
   }
   if (!isClosing && (element === "script" || element === "style") && text[i - 2] !== "/") {
     const close = closingAfter(element, text, i, piece);
@@ -1129,12 +1160,6 @@ function endOfParens(text: string, start: number): number {
   return text.length;
 }
 
-// The JSX props whose HTML attribute has another name.
-const JSX_ATTRIBUTES = new Map([
-  ["className", "class"],
-  ["htmlFor", "for"],
-]);
-
 /* Reads an attribute, and returns its value when it holds script, for the tag
    to ask for it to be read: a function rather than a reader, since a tag of
    many attributes made one of each. */
@@ -1153,7 +1178,7 @@ function readAttribute(
   const bound = isBound ? attribute.replace(/^(?::|v-bind:|\[attr\.)|\]$/g, "") : attribute;
 
   reading.attributes.add(attribute);
-  reading.attributes.add(JSX_ATTRIBUTES.get(bound) ?? bound);
+  reading.attributes.add(reflectedAttribute(bound));
 
   // Svelte's `class:name` and Angular's `[class.name]` name a class themselves; most attributes start otherwise.
   const named =
@@ -1253,19 +1278,19 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
         if (property !== undefined) {
           reading.attributes.add(`data-${property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`);
         }
-      } else if (previous === "." && reflectedAttribute(word) !== undefined) {
-        // A property that sets an attribute, as `el.hidden` sets `hidden`.
-        reading.attributes.add(reflectedAttribute(word)!);
-        reading.classText.push(word);
       } else if (
         previous === "." ||
         ((previous === "{" || previous === ",") &&
           (/^\s*:(?!:)/.test(after) || (open.at(-1) === "{" && /^\s*(?:[,}]|$)/.test(after))))
       ) {
-        /* A property, as a CSS module's `styles.card`, or an object key, as
-           `switch` in `clsx({ switch: isOn })` or the shorthand `disabled` in
-           `clsx({ active: on, disabled })`. */
+        /* A property, as a CSS module's `styles.card` or an element's `el.hidden`, or an object
+           key, as `switch` in `clsx({ switch: isOn })`, `disabled` in `h("button", { disabled: on })`,
+           or the shorthand `disabled` in `clsx({ active: on, disabled })`. */
+        reading.attributes.add(reflectedAttribute(word));
         reading.classText.push(word);
+      }
+      for (const element of madeElements(word, previous)) {
+        reading.elements.add(element);
       }
       i += word.length;
       previous = word;

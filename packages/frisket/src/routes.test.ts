@@ -150,7 +150,7 @@ interface Fixture {
   readonly notices?: readonly string[];
   // What no route writes, as the command lays it out, as an empty layer.
   readonly absent?: readonly string[];
-  // What a route writes unlike the command, a known defect each check of which is expected to fail until it is fixed.
+  // What a route writes unlike the command, a known defect or limit each check of which is expected to fail until it is fixed.
   readonly diverges?: Readonly<Partial<Record<RouteName, readonly Check[]>>>;
 }
 
@@ -464,6 +464,43 @@ svg { display: block; }
     ),
   },
   {
+    name: "dropUnreferenced beside a package whose stylesheet a component imports",
+    options: "dropUnreferenced: true",
+    // A component no page's script reaches, so every route writes the project's stylesheet alone.
+    files: {
+      "src/Widget.jsx": `import "fixture-widget/css";
+import "not-installed/css";
+export const Widget = () => <div className="widget" />;
+`,
+      "node_modules/fixture-widget/package.json": `{ "name": "fixture-widget", "exports": { "./css": "./dist/widget.css" } }`,
+      "node_modules/fixture-widget/dist/widget.css": `@import "./parts.css";
+.widget { color: var(--widget-color); animation: widget-in 1s; }
+`,
+      "node_modules/fixture-widget/dist/parts.css": `@import url(more.css);
+.widget-part { gap: var(--widget-gap); }
+`,
+      "node_modules/fixture-widget/dist/more.css": ".widget-more { margin: var(--widget-margin); }",
+      // What the kit's import names, which its source replaces, so what it reads is not on the page.
+      "node_modules/fixture-kit/index.css": ".kit { margin: var(--kit-unused); padding: var(--unused); }",
+    },
+    stylesheet: `@import "fixture-kit";
+
+:root { --widget-color: purple; --widget-gap: 1px; --widget-margin: 2px; --unused: 0; }
+@keyframes widget-in { to { opacity: 1; } }
+@keyframes fade { to { opacity: 0; } }
+`,
+    report: reportOf(
+      [dropped("dialog", ["dialog"], "fixture-kit")],
+      [
+        { kind: "property", name: "--kit-unused" },
+        { kind: "property", name: "--unused" },
+        { kind: "keyframes", name: "fade" },
+      ],
+    ),
+    // The browser build reads only the files it is given, so it finds no package.
+    diverges: { "frisket/browser": ["css", "report", "kept"] },
+  },
+  {
     name: "escaped class names",
     options: `dropUnreferenced: false, keep: [".w-\\\\[2rem\\\\]"]`,
     files: {
@@ -652,10 +689,10 @@ const MEASURING_ROUTES: readonly RouteName[] = ["frisket/browser", "frisket/vite
    dropped, or moved does. */
 const normalized = (css: string): string => format(parse(css.replace(/^\/\*! frisket \*\/\n/, "")));
 
-// The files the command and `build()` read: `CONTENT`, and each file of the fixture's own but its stylesheets.
+// The files the command and `build()` read: `CONTENT`, and each file of the fixture's own but its stylesheets and packages.
 const contentOf = (fixture: Fixture): string[] => [
   ...CONTENT,
-  ...Object.keys(fixture.files ?? {}).filter((file) => !file.endsWith(".css")),
+  ...Object.keys(fixture.files ?? {}).filter((file) => !file.endsWith(".css") && !file.startsWith("node_modules/")),
 ];
 
 let root: string;

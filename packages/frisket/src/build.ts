@@ -138,15 +138,17 @@ export async function build(config: Config, options: BuildOptions = {}): Promise
     );
   }
 
+  // Files held in memory are what a calling tool has to read, so the project is read only when asked for,
+  // even when the batch is empty, and so are the packages it imports.
+  const isReadingProject = options.files === undefined || checked.scan === true;
   const { css, report, notices, map } = await buildCss(checked, {
     entries,
     files: files.map((file) => ({ file: path.resolve(cwd, file.path), text: file.text })),
     cwd,
     output: output === undefined ? undefined : resolvedOutput(output),
     given,
-    // Files held in memory are what a calling tool has to read, so the project is read only when asked for,
-    // even when the batch is empty.
-    walk: options.files !== undefined && checked.scan !== true ? undefined : walkOf(checked, reportFile),
+    walk: isReadingProject ? walkOf(checked, reportFile) : undefined,
+    isReadingPackages: isReadingProject,
     shouldMinify: options.minify ?? true,
     isReporting: true,
     nodeVersion: process.versions.node,
