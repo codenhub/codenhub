@@ -1,11 +1,12 @@
-/* The elements and attributes components render. A project's file that
-   renders `<Link>` shows no `<a>`, since the component's markup is a package's
-   or another file's, so a project with component files keeps the element and
-   attribute rules of its own stylesheets, which are written for what those
-   components render, and a package's stylesheet or source that loses such a
-   rule says so in a notice
+/* The elements and attributes components, template code, and HTML set from a string render. A project's
+   file that renders `<Link>` shows no `<a>`, and one that prints
+   `{{ form.as_p }}` no `<input>`, since the markup is a package's or another
+   file's, so a project with such files keeps the element and attribute rules
+   of its own stylesheets, which are written for what is rendered, and a
+   package's stylesheet or source that loses such a rule says so in a notice
    (packages/frisket/docs/internal/design.md#what-a-selector-needs). */
 
+import { HTML_ATTRIBUTES } from "../readers.ts";
 import { type ClassSet, type Found, missingFinder, type OnDrop } from "../trim.ts";
 import type { Paths } from "./paths.ts";
 import { packageOf } from "./place.ts";
@@ -19,10 +20,23 @@ export interface LostRule {
   readonly names: readonly string[];
 }
 
-// The components a notice names, and the selectors and `keep` names it lists, before it counts the rest.
+// The components a message names, and the selectors and `keep` names it lists, before it counts the rest.
 const COMPONENTS_NAMED = 3;
 const SELECTORS_NAMED = 3;
 const NAMES_LISTED = 8;
+
+/** The components the project renders, as a message names them: `<Image>, <Link>, {{ }}`. */
+export function renderedOf(components: readonly string[]): string {
+  // Template code and an attribute are marked as they are written, as `{{ }}` and `v-html`, and a component by its name, as `Link` or HEEx's `.input`.
+  const shown = components
+    .slice(0, COMPONENTS_NAMED)
+    .map((component) =>
+      /^[A-Za-z.]/.test(component) && !HTML_ATTRIBUTES.has(component) ? `<${component}>` : component,
+    );
+  const more = components.length - COMPONENTS_NAMED;
+
+  return more > 0 ? `${shown.join(", ")}, and ${more} more` : shown.join(", ");
+}
 
 const EVERY: ClassSet = { has: () => true };
 
@@ -76,12 +90,9 @@ export function lostNotice(name: string, lost: readonly LostRule[], components: 
   const selectors = lost.slice(0, SELECTORS_NAMED).map(({ selector }) => selector);
   const names = [...new Set(lost.flatMap((rule) => rule.names))];
   const rules = lost.length === 1 ? "1 rule that needs" : `${lost.length} rules that need`;
-  const shown = components.slice(0, COMPONENTS_NAMED).map((component) => `<${component}>`);
-  const more = components.length - COMPONENTS_NAMED;
-  const rendered = more > 0 ? `${shown.join(", ")}, and ${more} more` : shown.join(", ");
   const said =
     `${name} lost ${rules} elements or attributes no file shows, as ${selectors.join(", ")}, ` +
-    `though the project renders components whose markup frisket does not read, as ${rendered}. `;
+    `though the project renders markup frisket does not read, as ${renderedOf(components)}. `;
   const entries = (listed: readonly string[]) => listed.map((each) => JSON.stringify(each)).join(", ");
 
   if (names.length <= NAMES_LISTED) {

@@ -51,6 +51,41 @@ describe("a project whose files render components", () => {
     expect((await trimmed(stylesheet, [NEXT_PAGE])).css).toBe(expected);
   });
 
+  it.each([
+    ["Django's form", "templates/a.html", '<form class="card">{{ form.as_p }}</form>'],
+    ["Rails's form helper", "app/views/a.html.erb", '<div class="card"><%= form_with model: @post %></div>'],
+    [
+      "Vue Router's link in lowercase",
+      "src/a.vue",
+      '<template><nav class="card"><router-link to="/" /></nav></template>',
+    ],
+    ["HTML set from a string", "src/a.vue", '<template><div class="card" v-html="article" /></template>'],
+    ["an Angular component", "src/a.component.html", '<div class="card"><mat-form-field /></div>'],
+  ])("keeps the own stylesheet's element and attribute rules beside %s", async (_, path, text) => {
+    const stylesheet = "input{margin:0}.card [type=email]{margin:0}.nope input{margin:0}";
+    const own = await trimmed(stylesheet, [{ path, text }]);
+
+    expect(own.css).toBe("input{margin:0}.card [type=email]{margin:0}");
+    expect(own.notices).toEqual([]);
+  });
+
+  it("names HTML set from a string in a package's notice as the project writes it", async () => {
+    const page = { path: "src/a.vue", text: '<template><Card class="card" v-html="article" /></template>' };
+    const { notices } = await trimmed("input{margin:0}.card{margin:0}", [page], "node_modules/kit/kit.css");
+
+    expect(notices[0]).toContain("renders markup frisket does not read, as <Card>, v-html.");
+  });
+
+  it("names the template code in a package's notice as the project writes it", async () => {
+    const page = { path: "templates/a.html", text: '<c-field class="card" />{{ form.as_p }}{% crispy form %}' };
+    const { css: kept, notices } = await trimmed("input{margin:0}.card{margin:0}", [page], "node_modules/kit/kit.css");
+
+    expect(kept).toBe(".card{margin:0}");
+    expect(notices).toEqual([
+      'node_modules/kit/kit.css lost 1 rule that needs elements or attributes no file shows, as input, though the project renders markup frisket does not read, as <c-field>, {% %}, {{ }}. If they render it, add it to keep, as "input".',
+    ]);
+  });
+
   it("still drops an own stylesheet's unused element and attribute rules when no file renders a component", async () => {
     const { css: kept, report } = await trimmed("a{color:inherit}[data-theme=dark] .card{color:#fff}.card{margin:0}", [
       PLAIN_PAGE,
@@ -83,7 +118,7 @@ describe("a project whose files render components", () => {
 
     expect(kept).toBe(".card{margin:0}");
     expect(notices).toEqual([
-      'node_modules/kit/kit.css lost 4 rules that need elements or attributes no file shows, as a, a:hover, svg, though the project renders components whose markup frisket does not read, as <ChevronDown>, <Image>, <Link>. If they render any of them, add those to keep, as "a", "svg", "[data-state]".',
+      'node_modules/kit/kit.css lost 4 rules that need elements or attributes no file shows, as a, a:hover, svg, though the project renders markup frisket does not read, as <ChevronDown>, <Image>, <Link>. If they render any of them, add those to keep, as "a", "svg", "[data-state]".',
     ]);
   });
 
@@ -110,7 +145,7 @@ describe("a project whose files render components", () => {
     );
 
     expect(notices).toEqual([
-      'node_modules/kit/kit.css lost 10 rules that need elements or attributes no file shows, as abbr, kbd, dl, though the project renders components whose markup frisket does not read, as <ChevronDown>, <Image>, <Link>. If they render some of the 10 names the rules need, add those to keep, as "abbr", "kbd", "dl".',
+      'node_modules/kit/kit.css lost 10 rules that need elements or attributes no file shows, as abbr, kbd, dl, though the project renders markup frisket does not read, as <ChevronDown>, <Image>, <Link>. If they render some of the 10 names the rules need, add those to keep, as "abbr", "kbd", "dl".',
     ]);
   });
 

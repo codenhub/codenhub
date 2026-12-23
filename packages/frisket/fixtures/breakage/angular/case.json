@@ -1,0 +1,5 @@
+{
+  "stack": "Angular Material's `<mat-slide-toggle>` in Angular",
+  "stylesheet": "./src/styles.css",
+  "content": ["src/**/*.html"]
+}

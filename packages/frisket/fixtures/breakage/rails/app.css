@@ -1,0 +1,22 @@
+a {
+  color: inherit;
+}
+a[href^="http"] {
+  padding-right: 1em;
+}
+.post {
+  display: grid;
+}
+.post label {
+  font-weight: 600;
+}
+input[type="text"],
+textarea {
+  border: 1px solid #999;
+}
+input[type="submit"] {
+  background: #06c;
+}
+.unused {
+  color: red;
+}

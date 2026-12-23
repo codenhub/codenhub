@@ -1,0 +1,15 @@
+a {
+  color: inherit;
+}
+a[aria-current="page"] {
+  text-decoration: underline;
+}
+a[href^="http"] {
+  padding-right: 1em;
+}
+.menu {
+  display: flex;
+}
+.menu li {
+  list-style: none;
+}

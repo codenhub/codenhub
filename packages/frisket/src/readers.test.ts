@@ -591,6 +591,28 @@ describe("components a file renders", () => {
   const components = (file: string, text: string) => [...readByLanguage(file, text).components];
 
   it.each([
+    ["Vue", "a.vue", '<template><div v-html="article" /></template>', "v-html"],
+    ["Svelte", "a.svelte", "<div>{@html article}</div>", "{@html}"],
+    ["React", "a.tsx", "<div dangerouslySetInnerHTML={{ __html: article }} />", "dangerouslySetInnerHTML"],
+    ["Solid", "a.tsx", "<div innerHTML={article} />", "innerHTML"],
+    ["Angular", "a.component.html", '<div [innerHTML]="article"></div>', "[innerHTML]"],
+    ["Angular, in its other spelling", "a.component.html", '<div [innerHtml]="article"></div>', "[innerHtml]"],
+    ["Astro", "a.astro", "<Fragment set:html={article} />", "set:html"],
+    ["Alpine", "a.html", '<div x-html="article"></div>', "x-html"],
+  ])("counts HTML %s sets from a string", (_, file, text, expected) => {
+    expect(components(file, text)).toEqual([expected]);
+  });
+
+  it.each([
+    ["a script", "a.tsx", '<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: data }} />'],
+    ["a style", "a.astro", "<style set:html={css} />"],
+    ["a binding with no value", "a.vue", "<template><div v-html /></template>"],
+    ["Svelte's other tags", "a.svelte", "<div>{@render children()}{@const a = 1}</div>"],
+  ])("does not count HTML set on %s", (_, file, text) => {
+    expect(components(file, text)).toEqual([]);
+  });
+
+  it.each([
     [
       "Next.js's Link in JSX",
       "app.tsx",
@@ -609,6 +631,16 @@ describe("components a file renders", () => {
     ["a Svelte component", "a.svelte", "<Icon name={name} />", ["Icon"]],
     ["an Astro component", "a.astro", "---\nimport Card from './Card.astro';\n---\n<Card />", ["Card"]],
     ["an MDX component", "a.mdx", "# Title\n\n<Chart />\n", ["Chart"]],
+    [
+      "Vue Router's link in lowercase",
+      "a.vue",
+      `<template><router-link to="/">Home</router-link></template>`,
+      ["router-link"],
+    ],
+    ["a component Vue picks by name", "a.vue", `<template><component :is="icon" /></template>`, ["component"]],
+    ["an Angular component", "a.component.html", "<mat-form-field><input /></mat-form-field>", ["mat-form-field"]],
+    ["Blade's components", "a.blade.php", "<x-input /><livewire:list />", ["x-input", "livewire:list"]],
+    ["a custom element in HTML", "page.html", "<theme-toggle></theme-toggle>", ["theme-toggle"]],
     [
       "a component a framework renders nothing for beside one it does",
       "a.tsx",
@@ -635,6 +667,78 @@ describe("components a file renders", () => {
     ["a capitalised tag in HTML, which is an element", "page.html", "<DIV>Hi</DIV>"],
     ["a capitalised word in script outside a tag", "app.ts", `const a = "Link"; type B = Array<Link>;`],
   ])("finds none in %s", (_, file, text) => {
+    expect(components(file, text)).toEqual([]);
+  });
+
+  it("counts a component's tag name as an element when the browser keeps the tag", () => {
+    expect(readByLanguage("a.component.html", "<app-field></app-field>").elements.has("app-field")).toBe(true);
+  });
+
+  it.each([
+    ["Django's form", "a.html", "<form>{{ form.as_p }}</form>", "{{ }}"],
+    ["a Django tag of a package", "a.html", "{% load crispy_forms_tags %}{% crispy form %}", "{% %}"],
+    ["Twig's form row", "a.twig", "{{- form_row(form.email) -}}", "{{ }}"],
+    ["a Hugo page's content", "a.gohtml", "<main>{{ .Content }}</main>", "{{ }}"],
+    ["a Hugo shortcode", "a.md", '{{< figure src="a.png" >}}', "{{ }}"],
+    ["Rails's form helper", "a.html.erb", "<%= form_with model: @post do |f| %><% end %>", "<%= %>"],
+    ["Phoenix's raw HTML", "a.html.heex", "<main>{raw(@body)}</main>", "{ }"],
+    ["EJS's raw HTML", "a.ejs", "<main><%- body %></main>", "<%- %>"],
+    ["JSP's expression language", "a.jsp", "<main>${body}</main>", "${ }"],
+    ["Blade's pagination links", "a.blade.php", "{{ $users->links() }}", "{{ }}"],
+    ["Blade's raw HTML", "a.blade.php", "{!! $post->body !!}", "{!! !!}"],
+    ["a Livewire component", "a.blade.php", "@livewire('counter')", "@"],
+    ["Razor's HTML helper", "a.cshtml", "<main>@Html.TextBoxFor(m => m.Name)</main>", "@"],
+    ["Handlebars's raw HTML", "a.hbs", "<main>{{{body}}}</main>", "{{ }}"],
+    ["Mustache's raw HTML", "a.mustache", "<main>{{{body}}}</main>", "{{{ }}}"],
+    ["Mustache's raw HTML after an ampersand", "a.mustache", "<main>{{& body}}</main>", "{{& }}"],
+    ["PHP's echo", "a.php", "<main><?= $body ?></main>", "<?php ?>"],
+    ["a WordPress template tag", "a.php", "<main><?php the_content(); ?></main>", "<?php ?>"],
+    ["an echo in a condition", "a.php", "<main><?php if ($a) { echo $a; } ?></main>", "<?php ?>"],
+  ])("finds the template code that prints %s", (_, file, text, expected) => {
+    expect(components(file, text)).toEqual([expected]);
+  });
+
+  it.each([
+    [
+      "Django's tags and comments",
+      "a.html",
+      "{% extends 'a.html' %}{% load static %}{% block b %}{% if a %}{% trans 'Hi' %}{% else %}{% include 'b.html' %}{% endif %}{% endblock %}{# form #}",
+    ],
+    ["template code inside a tag", "a.html", '<a href="{{ url }}" class="{% if on %}on{% endif %}" {{ attrs }}>Hi</a>'],
+    [
+      "Go's blocks",
+      "a.gohtml",
+      '{{ define "a" }}{{- if .A -}}{{ $x := .B }}{{ else }}{{ end }}{{/* no */}}{{ template "b" . }}{{end}}',
+    ],
+    ["Handlebars's blocks", "a.hbs", "{{#if a}}{{else}}{{/if}}{{> card}}{{!-- no --}}"],
+    ["Mustache's escaped text", "a.mustache", "<p>{{ name }}</p>"],
+    ["ERB's statements and comments", "a.html.erb", "<% if a %><%# no %><%- b -%><% end %>"],
+    ["EJS's escaped text and includes", "a.ejs", "<%= title %><%- include('header') %><% if (a) { %><% } %>"],
+    ["JSP's statements and comments", "a.jsp", "<%-- no --%><% if (a) { %><% } %>"],
+    [
+      "Blade's directives and comments",
+      "a.blade.php",
+      "@extends('a')@section('b')@if ($a)@include('c')@endif{{-- no --}}",
+    ],
+    [
+      "Razor's statements",
+      "a.cshtml",
+      "@{ var a = 1; }@if (a) { <p>Hi</p> }@foreach (var b in c) { <p>Hi</p> }@* no *@",
+    ],
+    ["PHP's statements", "a.php", '<?xml version="1.0"?><?php if ($a): ?><?php $b = 1; ?><?php endif; ?>'],
+    ["Vue's escaped text", "a.vue", "<template><p>{{ name }}</p></template>"],
+    ["Svelte's escaped text", "a.svelte", "<p>{name}</p>"],
+    [
+      "tags a framework renders nothing for",
+      "a.html",
+      "<ng-container><ng-template><ng-content /></ng-template></ng-container>",
+    ],
+    [
+      "Vue's keep-alive and Svelte's own tags",
+      "a.svelte",
+      "<svelte:head></svelte:head><svelte:window /><keep-alive></keep-alive>",
+    ],
+  ])("finds nothing that prints markup in %s", (_, file, text) => {
     expect(components(file, text)).toEqual([]);
   });
 });

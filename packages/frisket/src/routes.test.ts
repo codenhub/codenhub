@@ -314,7 +314,7 @@ svg { display: block; }
       [],
     ),
     notices: [
-      'fixture-kit lost 1 rule that needs elements or attributes no file shows, as dialog, though the project renders components whose markup frisket does not read, as <ChevronDown>, <Link>. If they render it, add it to keep, as "dialog".',
+      'fixture-kit lost 1 rule that needs elements or attributes no file shows, as dialog, though the project renders markup frisket does not read, as <ChevronDown>, <Link>. If they render it, add it to keep, as "dialog".',
     ],
   },
   {
@@ -339,7 +339,7 @@ svg { display: block; }
 `,
     report: reportOf([dropped("menu", ["menu"], "fixture-ui"), dropped(".cta-ghost", [".cta-ghost"])], []),
     notices: [
-      'fixture-ui lost 1 rule that needs elements or attributes no file shows, as menu, though the project renders components whose markup frisket does not read, as <Menu>. If they render it, add it to keep, as "menu".',
+      'fixture-ui lost 1 rule that needs elements or attributes no file shows, as menu, though the project renders markup frisket does not read, as <Menu>. If they render it, add it to keep, as "menu".',
     ],
     // A composed class under a variant no page names leaves no layer it was written in behind.
     absent: ["@layer utilities {\n}"],

@@ -19,9 +19,10 @@ export interface Reading {
    */
   readonly prefixes: Set<string>;
   /**
-   * Each component the file renders, as `Link` in `<Link href="/">`, whose elements and attributes
-   * no file of the project shows, since its markup is a package's or another file's. A built-in that
-   * renders nothing of its own, as `<Fragment>`, is none.
+   * What the file renders whose elements and attributes no file of the project may show: each
+   * component, as `Link` in `<Link href="/">` or `router-link`, since its markup is a package's or
+   * another file's, each kind of template code that prints markup, as `{{ }}`, and what sets HTML
+   * from a string, as `v-html`. A built-in that renders nothing of its own, as `<Fragment>`, is none.
    */
   readonly components: Set<string>;
 }
@@ -75,14 +76,25 @@ function addElement(name: string, reading: Reading): void {
   }
 }
 
-/* The components React, Vue, and Astro give that render no element or
-   attribute of their own, only their children. Any other capitalised tag
-   counts as a component, `<Transition>` too, which Headless UI renders as a
+/* The components React, Vue, Angular, Svelte, and Astro give that render no
+   element or attribute of their own, only their children. Any other capitalised
+   tag counts as a component, `<Transition>` too, which Headless UI renders as a
    `<div>`, and names a project may give its own components, as `<Show>`. */
 const RENDERS_NOTHING = new Set(
-  "Fragment React.Fragment StrictMode React.StrictMode Suspense React.Suspense Profiler React.Profiler KeepAlive Teleport".split(
-    " ",
-  ),
+  (
+    "Fragment React.Fragment StrictMode React.StrictMode Suspense React.Suspense Profiler React.Profiler " +
+    "KeepAlive Teleport keep-alive ng-container ng-template ng-content svelte:head svelte:window svelte:body " +
+    "svelte:document svelte:options svelte:fragment svelte:boundary"
+  ).split(" "),
+);
+/* A tag HTML does not define, whose name holds a `-` or a `:`, as
+   `<router-link>`, `<mat-form-field>`, `<x-input>`, and `<livewire:list>`, or
+   is Vue's `<component :is>`. The browser keeps some of them on the page, so
+   unlike `<Link>`, each counts as an element too. */
+const LOWERCASE_COMPONENT = /[-:]|^component$/;
+/** The attributes that set an element's HTML from a string, whose markup no file shows, as each framework writes them. */
+export const HTML_ATTRIBUTES: ReadonlySet<string> = new Set(
+  "v-html x-html set:html dangerouslySetInnerHTML innerHTML :innerHTML [innerHTML] [innerHtml] [outerHTML]".split(" "),
 );
 
 // Attributes whose value holds classes, and of those, the ones whose value is an expression.
@@ -208,12 +220,74 @@ export interface TemplateCode {
   ): { readonly from: number; readonly to: number; readonly end: number } | undefined;
   /** The code holding `inner`, as a project writes it, for tests. */
   example(inner: string): string;
+  /** Which of its code prints markup between tags; none when it only runs, or prints text it escapes. */
+  readonly prints?: Printing;
 }
 
+/** Template code that may print markup no file shows, as Django's `{{ form.as_p }}`. */
+interface Printing {
+  /** How a message names it, as `{{ }}`. */
+  readonly as: string;
+  /** Matches the code, its delimiters included, unless it is sure to print no markup of its own. */
+  readonly when: RegExp;
+}
+
+/* What each engine's code prints. Whether a value holds markup is known only
+   when it runs, so all code that can print it counts, apart from comments,
+   control flow, and what prints a file of the project, as an include. */
+const anyWord = (words: string): string => `(?:${words.replaceAll(" ", "|")})`;
+// Django's, Jinja's, Go's, Handlebars's, Liquid's, Twig's, and Blade's, which escape some values and not others.
+const BRACE_STATEMENTS = anyWord("if else end range with define template block partial break continue");
+const DOUBLE_BRACES: Printing = {
+  as: "{{ }}",
+  // Neither Blade's `{{--`, nor a block, a partial, or a comment, nor Go's `$name :=`.
+  when: new RegExp(String.raw`^\{\{(?!--|[~\s-]*(?:[#/>!^*]|${BRACE_STATEMENTS}(?:[~\s-]|\}\})|\$\w+\s*:?=[^=]|\}\}))`),
+};
+const TAG_STATEMENTS = anyWord(
+  "if elif elseif elsif else unless case when for empty block extends include with load set assign capture macro " +
+    "import from call filter autoescape verbatim raw comment cycle ifchanged increment decrement url static " +
+    "csrf_token trans translate blocktrans blocktranslate language spaceless now use embed apply do cache layout " +
+    "render section schema break continue end\\w*",
+);
+const STATEMENT_TAGS: Printing = {
+  as: "{% %}",
+  when: new RegExp(String.raw`^\{%(?![-+~\s]*(?:${TAG_STATEMENTS}\b|%\}))`),
+};
+const PERCENT_EQUALS: Printing = { as: "<%= %>", when: /^<%=/ };
+const PHP_STATEMENTS = anyWord(
+  "if elseif else foreach for while switch case default break continue end\\w+ use namespace declare abstract final " +
+    "class interface trait enum function require include require_once include_once return exit",
+);
+const PHP: Printing = {
+  as: "<?php ?>",
+  // `<?=`, an `echo` anywhere, or a call that starts the code, as WordPress's `the_content()`.
+  when: new RegExp(
+    String.raw`^<\?(?:=|php\b(?:[^]*\b(?:echo|print|printf)\b|\s+(?!${PHP_STATEMENTS}\b|\$\w+\s*=|/[/*]|[#}]|\?>)\S))`,
+    "i",
+  ),
+};
+const BLADE_STATEMENTS = anyWord(
+  "if elseif unless isset empty auth guest env production hasSection sectionMissing hasStack switch case foreach " +
+    "forelse for while break continue class style checked selected disabled readonly required include\\w* each once " +
+    "push\\w* prepend\\w* stack section yield extends parent php use json js vite can cannot canany elsecan\\w* " +
+    "error session context props aware fragment lang choice method inject dd dump component slot",
+);
+const BLADE_DIRECTIVE: Printing = { as: "@", when: new RegExp(String.raw`^@(?!${BLADE_STATEMENTS}\b)`, "i") };
+const RAZOR_STATEMENTS = anyWord(
+  "if for foreach while switch using do try lock model page inject section layout inherits implements namespace " +
+    "functions code attribute rendermode typeparam addTagHelper removeTagHelper tagHelperPrefix RenderBody RenderSection",
+);
+const RAZOR: Printing = { as: "@", when: new RegExp(String.raw`^@(?!${RAZOR_STATEMENTS}\b)`) };
+
 // Code between `open` and `close`, without markers touching the delimiters, as the dashes in EJS's `<%-badge-%>`.
-function delimited(open: string, close: string, markers = ""): TemplateCode {
+function delimited(
+  open: string,
+  close: string,
+  { markers = "", prints }: { markers?: string; prints?: Printing } = {},
+): TemplateCode {
   return {
     first: open[0]!,
+    ...(prints && { prints }),
     match(text, at) {
       if (!text.startsWith(open, at)) {
         return undefined;
@@ -234,6 +308,7 @@ function delimited(open: string, close: string, markers = ""): TemplateCode {
 // Blade's directives with arguments, as `@class([...])` and `@include('x', [...])`, to the parenthesis that closes them.
 const directive: TemplateCode = {
   first: "@",
+  prints: BLADE_DIRECTIVE,
   match(text, at) {
     if (text[at] !== "@" || /[\w@.-]/.test(text[at - 1] ?? "")) {
       return undefined;
@@ -254,9 +329,10 @@ const directive: TemplateCode = {
 };
 
 // Braces can nest in a Razor block, a JSP expression, or a HEEx attribute.
-function braced(open: string): TemplateCode {
+function braced(open: string, prints?: Printing): TemplateCode {
   return {
     first: open[0]!,
+    ...(prints && { prints }),
     match(text, at, piece) {
       if (!text.startsWith(open, at)) {
         return undefined;
@@ -274,6 +350,7 @@ function braced(open: string): TemplateCode {
 // Razor's @(expression), @Model.Property, @Html.Raw(…) and @if (…) { … }.
 const razorExpression: TemplateCode = {
   first: "@",
+  prints: RAZOR,
   match(text, at, piece) {
     if (text[at] !== "@" || (text[at + 1] !== "(" && /[\w@]/.test(text[at - 1] ?? ""))) {
       return undefined;
@@ -302,7 +379,8 @@ const razorExpression: TemplateCode = {
   example: (inner) => `@(${inner})`,
 };
 
-// The template code a component file writes, where `{#if}` opens a Svelte block and `{…}` is code the script reader reads.
+/* The template code a component file writes, where `{#if}` opens a Svelte block
+   and `{…}` is code the script reader reads. It prints text the framework escapes. */
 const COMPONENT_CODE: readonly TemplateCode[] = [
   delimited("<%", "%>"),
   delimited("<?", "?>"),
@@ -311,7 +389,15 @@ const COMPONENT_CODE: readonly TemplateCode[] = [
 ];
 /* An `.html` file is a Django, Jinja, Angular, or Hugo template as often
    as plain HTML, and code read where there is none only keeps more. */
-const TEMPLATE_CODE: readonly TemplateCode[] = [...COMPONENT_CODE, delimited("{#", "#}")];
+const TEMPLATE_CODE: readonly TemplateCode[] = [
+  delimited("<%", "%>", { prints: PERCENT_EQUALS }),
+  delimited("<?", "?>", { prints: PHP }),
+  delimited("{{", "}}", { prints: DOUBLE_BRACES }),
+  delimited("{%", "%}", { prints: STATEMENT_TAGS }),
+  delimited("{#", "#}"),
+];
+// Code that prints markup whatever it holds, named as `as`.
+const always = (as: string): Printing => ({ as, when: /^/ });
 
 /** How a markup reader reads a language's tags. */
 export interface MarkupSyntax {
@@ -436,10 +522,19 @@ export const LANGUAGES: readonly Language[] = [
     name: "Blade",
     extensions: [".blade.php"],
     reader: "markup",
-    syntax: syntax([...TEMPLATE_CODE, delimited("{!!", "!!}"), directive], false),
+    syntax: syntax([...TEMPLATE_CODE, delimited("{!!", "!!}", { prints: always("{!! !!}") }), directive], false),
   },
   { name: "ERB", extensions: [".erb"], reader: "markup", syntax: TEMPLATE },
-  { name: "EJS", extensions: [".ejs"], reader: "markup", syntax: syntax([delimited("<%", "%>", "-_")], false) },
+  {
+    name: "EJS",
+    extensions: [".ejs"],
+    reader: "markup",
+    // `<%=` escapes what it prints.
+    syntax: syntax(
+      [delimited("<%", "%>", { markers: "-_", prints: { as: "<%- %>", when: /^<%-(?!\s*include\b)/ } })],
+      false,
+    ),
+  },
   { name: "Jinja", extensions: [".jinja", ".jinja2", ".j2"], reader: "markup", syntax: TEMPLATE },
   {
     name: "Razor",
@@ -451,21 +546,41 @@ export const LANGUAGES: readonly Language[] = [
     name: "Mustache",
     extensions: [".mustache"],
     reader: "markup",
-    syntax: syntax([delimited("{{{", "}}}"), delimited("{{", "}}")], false),
+    // `{{ }}` escapes what it prints, and `{{& }}` does not.
+    syntax: syntax(
+      [
+        delimited("{{{", "}}}", { prints: always("{{{ }}}") }),
+        delimited("{{", "}}", { prints: { as: "{{& }}", when: /^\{\{\s*&/ } }),
+      ],
+      false,
+    ),
   },
   {
     name: "JSP",
     extensions: [".jsp"],
     reader: "markup",
-    syntax: syntax([delimited("<%--", "--%>"), delimited("<%", "%>"), braced("${")], false),
+    syntax: syntax(
+      [delimited("<%--", "--%>"), delimited("<%", "%>", { prints: PERCENT_EQUALS }), braced("${", always("${ }"))],
+      false,
+    ),
   },
-  { name: "Go", extensions: [".gohtml", ".tmpl"], reader: "markup", syntax: syntax([delimited("{{", "}}")], false) },
-  { name: "EEx", extensions: [".eex", ".leex"], reader: "markup", syntax: syntax([delimited("<%", "%>")], false) },
+  {
+    name: "Go",
+    extensions: [".gohtml", ".tmpl"],
+    reader: "markup",
+    syntax: syntax([delimited("{{", "}}", { prints: DOUBLE_BRACES })], false),
+  },
+  {
+    name: "EEx",
+    extensions: [".eex", ".leex"],
+    reader: "markup",
+    syntax: syntax([delimited("<%", "%>", { prints: PERCENT_EQUALS })], false),
+  },
   {
     name: "HEEx",
     extensions: [".heex"],
     reader: "markup",
-    syntax: syntax([delimited("<%", "%>"), braced("{")], false, /^[A-Z.]/),
+    syntax: syntax([delimited("<%", "%>", { prints: PERCENT_EQUALS }), braced("{", always("{ }"))], false, /^[A-Z.]/),
   },
   { name: "Nunjucks", extensions: [".njk"], reader: "markup", syntax: TEMPLATE },
   { name: "Twig", extensions: [".twig"], reader: "markup", syntax: TEMPLATE },
@@ -800,7 +915,7 @@ function codeAt(text: string, at: number, syntax: MarkupSyntax, piece: Piece) {
     const match = code.match(text, at, piece);
 
     if (match !== undefined) {
-      return match;
+      return { ...match, prints: code.prints };
     }
   }
 
@@ -841,11 +956,18 @@ function readMarkup(
     const code = codeAt(text, i, syntax, piece);
 
     if (code !== undefined) {
+      if (code.prints?.when.test(text.slice(i, code.end)) === true) {
+        reading.components.add(code.prints.as);
+      }
       readWords(text.slice(code.from, code.to), reading);
       i = code.end;
     } else if (syntax.scriptBraces && text[i] === "{") {
       const end = skipBraces(text, i, piece);
 
+      // Svelte's `{@html}`, the one tag of its own that prints markup.
+      if (text.startsWith("{@html", i)) {
+        reading.components.add("{@html}");
+      }
       readWords(text.slice(i + 1, end - 1), reading);
       i = end;
     } else if (text[i] === "<" && /[A-Za-z/.]/.test(text[i + 1] ?? "")) {
@@ -956,12 +1078,11 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
   const name = text.slice(nameStart, nameEnd);
   const element = name.toLowerCase();
 
-  if (component) {
-    if (!isClosing && !RENDERS_NOTHING.has(name)) {
-      reading.components.add(name);
-    }
-  } else {
+  if (!component) {
     addElement(element, reading);
+  }
+  if (!isClosing && (component || LOWERCASE_COMPONENT.test(name)) && !RENDERS_NOTHING.has(name)) {
+    reading.components.add(name);
   }
 
   let i = nameStart + name.length;
@@ -1036,6 +1157,11 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
 
     if (ATTRIBUTE_NAME.test(attribute)) {
       const script = readAttribute(attribute, value, isCode, reading);
+
+      // A script's or a stylesheet's text is no markup, as the JSON-LD a page writes.
+      if (value !== undefined && HTML_ATTRIBUTES.has(attribute) && element !== "script" && element !== "style") {
+        reading.components.add(attribute);
+      }
 
       if (script !== undefined) {
         yield { text: script, piece: within(piece, valueAt), reading };

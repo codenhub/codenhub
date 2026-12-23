@@ -1421,9 +1421,9 @@ describe("why", () => {
       "a not found",
       "src/app.css: .card a kept",
       "  .card from src/Nav.jsx:1",
-      "  a kept, since the project renders components, as <Link>, which may render it",
+      "  a kept, since the project renders markup frisket does not read, as <Link>, which may hold it",
       "node_modules/kit/kit.css: a[aria-current] dropped (missing a, [aria-current])",
-      '  the project renders components, as <Link>, which may render a, [aria-current]; keep "a", "[aria-current]" brings the rule back',
+      '  the project renders markup frisket does not read, as <Link>, which may hold a, [aria-current]; keep "a", "[aria-current]" brings the rule back',
     ]);
   });
 
@@ -1445,7 +1445,10 @@ describe("why", () => {
         keptBy: null,
         names: [
           { name: ".card", reason: "from src/Nav.jsx:1" },
-          { name: "a", reason: "kept, since the project renders components, as <Link>, which may render it" },
+          {
+            name: "a",
+            reason: "kept, since the project renders markup frisket does not read, as <Link>, which may hold it",
+          },
         ],
         missing: [],
         reason: null,
@@ -1458,7 +1461,7 @@ describe("why", () => {
         names: [],
         missing: ["a", "[aria-current]"],
         reason:
-          'the project renders components, as <Link>, which may render a, [aria-current]; keep "a", "[aria-current]" brings the rule back',
+          'the project renders markup frisket does not read, as <Link>, which may hold a, [aria-current]; keep "a", "[aria-current]" brings the rule back',
       },
     ]);
   });
