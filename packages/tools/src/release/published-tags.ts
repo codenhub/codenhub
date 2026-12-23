@@ -40,7 +40,10 @@ const FETCH_TIMEOUT_MS = 120_000;
 const PLAIN_ADDRESS =
   /^(?:(?:(?:https?|git|file):\/\/|ssh:\/\/(?:[\w.-]+@)?)[\w.-]*(?::\d+)?\/|(?:[\w.-]+@)?[\w.-]+:)?[\w.~%+/\\ -]*$/i;
 
-/** The query of a URL, such as one the server redirects to. */
+/** A URL holding an `@`, which may end a login or be part of a query, so no part of it is safe to show. */
+const URL_WITH_AT = /:\/\/\S*@\S*/g;
+
+/** The query of a URL. */
 const URL_QUERY = /(:\/\/[^\s?]*)\?\S*/g;
 
 /**
@@ -69,7 +72,12 @@ export async function fetchReleaseTags(cwd: string, git: GitRunner = runGit): Pr
   if (origin.isSuccess && !PLAIN_ADDRESS.test(origin.stdout.replace(/\r?\n$/, ""))) {
     return "git's reason is left out, since the address of origin may hold a login; `git fetch --tags origin` shows it";
   }
-  const reason = (outcome.output ?? "").replaceAll(URL_QUERY, "$1?***").replaceAll(/\s+/g, " ").trim();
+  // A server can redirect to an address with a secret of its own, which git prints too.
+  const reason = (outcome.output ?? "")
+    .replaceAll(URL_WITH_AT, "://***")
+    .replaceAll(URL_QUERY, "$1?***")
+    .replaceAll(/\s+/g, " ")
+    .trim();
   return reason === "" ? "git gave no reason" : reason;
 }
 

@@ -1,4 +1,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -76,13 +78,30 @@ describe("fetchReleaseTags", () => {
     await expect(fetchReleaseTags("/repo", git)).resolves.toBe("fatal: early EOF");
   });
 
-  it("hides the query of an address the server redirects to", async () => {
-    const git = vi.fn<GitRunner>().mockResolvedValue({
-      isSuccess: false,
-      output: "fatal: redirect: https://example.com/login?state=placeholder\n",
-      stdout: "",
+  it.each([
+    ["a login", "http://user:PLACEHOLDER@127.0.0.1/login", "http://***"],
+    ["a query", "http://127.0.0.1/login?state=PLACEHOLDER", "http://127.0.0.1/login?***"],
+    ["a query holding an at sign", "http://127.0.0.1/login?state=PLACE@HOLDER", "http://***"],
+  ])("hides %s in the address a server redirects to", async (_name, target, shown) => {
+    // Any other path answers with a page, so git reports the redirect it cannot use.
+    const server = createServer((request, response) => {
+      const isRepository = request.url?.startsWith("/x.git") === true;
+      const { port } = server.address() as AddressInfo;
+      response.writeHead(isRepository ? 302 : 200, {
+        location: target.replace("127.0.0.1", `127.0.0.1:${port}`),
+      });
+      response.end();
     });
-    await expect(fetchReleaseTags("/repo", git)).resolves.toBe("fatal: redirect: https://example.com/login?***");
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      await expect(fetchFrom(`http://127.0.0.1:${port}/x.git`)).resolves.toBe(
+        `fatal: unable to update url base from redirection: asked for: http://127.0.0.1:${port}/x.git/info/refs?*** ` +
+          `redirect: ${shown.replace("127.0.0.1", `127.0.0.1:${port}`)}`,
+      );
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   it("reads the reason from a real git", async () => {
