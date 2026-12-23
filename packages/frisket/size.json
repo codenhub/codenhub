@@ -6,10 +6,10 @@
         "build": {
           "files": {
             "dist/reads-67412ff6.js": {
-              "bytes": 91948,
+              "bytes": 92162,
               "declarations": {
                 "expandParts": 4954,
-                "Engine": 4779,
+                "Engine": 4854,
                 "Claims": 4395,
                 "placed": 3892,
                 "CssFile": 3476,
@@ -18,7 +18,7 @@
                 "LANGUAGES": 1779,
                 "checkPreset": 1727,
                 "readTag": 1550,
-                "PackagedStyles": 1247,
+                "PackagedStyles": 1309,
                 "readScript": 1121,
                 "bundle": 1119,
                 "resolveWith": 1119,
@@ -95,6 +95,7 @@
                 "checkContent": 247,
                 "wordSearch": 247,
                 "isPackage": 245,
+                "readMarkdownClasses": 245,
                 "valueFrom": 245,
                 "(top level)": 240,
                 "readAhead": 234,
@@ -126,7 +127,6 @@
                 "ranked": 173,
                 "endOfTagName": 172,
                 "notePrefix": 168,
-                "readMarkdownClasses": 168,
                 "noticingLost": 166,
                 "requestsIn": 162,
                 "lastTopIndex": 160,
@@ -548,10 +548,10 @@
               }
             },
             "dist/build-34203bc1.js": {
-              "bytes": 7156,
+              "bytes": 7194,
               "declarations": {
                 "minify": 845,
-                "fromDisk": 747,
+                "fromDisk": 785,
                 "namedFiles": 642,
                 "contentOf": 456,
                 "walkedContent": 432,
@@ -584,10 +584,10 @@
               }
             },
             "dist/build-86b0ff22.js": {
-              "bytes": 4251,
+              "bytes": 4289,
               "declarations": {
                 "buildCss": 2149,
-                "scanProject": 595,
+                "scanProject": 633,
                 "findUsed": 418,
                 "checkFiles": 407,
                 "bundleOf": 338,
@@ -597,9 +597,9 @@
               }
             },
             "dist/index.js": {
-              "bytes": 1178,
+              "bytes": 1203,
               "declarations": {
-                "build": 1120,
+                "build": 1145,
                 "BUILD_OPTIONS": 52,
                 "(top level)": 6
               }
@@ -608,8 +608,8 @@
               "bytes": 321
             }
           },
-          "gzip": 52433,
-          "minified": 151453
+          "gzip": 52536,
+          "minified": 151768
         },
         "css": {
           "files": {
@@ -917,10 +917,10 @@
       },
       "files": {
         "dist/reads-67412ff6.js": {
-          "bytes": 91948,
+          "bytes": 92162,
           "declarations": {
             "expandParts": 4954,
-            "Engine": 4779,
+            "Engine": 4854,
             "Claims": 4395,
             "placed": 3892,
             "CssFile": 3476,
@@ -929,7 +929,7 @@
             "LANGUAGES": 1779,
             "checkPreset": 1727,
             "readTag": 1550,
-            "PackagedStyles": 1247,
+            "PackagedStyles": 1309,
             "readScript": 1121,
             "bundle": 1119,
             "resolveWith": 1119,
@@ -1006,6 +1006,7 @@
             "checkContent": 247,
             "wordSearch": 247,
             "isPackage": 245,
+            "readMarkdownClasses": 245,
             "valueFrom": 245,
             "(top level)": 240,
             "readAhead": 234,
@@ -1037,7 +1038,6 @@
             "ranked": 173,
             "endOfTagName": 172,
             "notePrefix": 168,
-            "readMarkdownClasses": 168,
             "noticingLost": 166,
             "requestsIn": 162,
             "lastTopIndex": 160,
@@ -1462,10 +1462,10 @@
           }
         },
         "dist/build-34203bc1.js": {
-          "bytes": 7156,
+          "bytes": 7194,
           "declarations": {
             "minify": 845,
-            "fromDisk": 747,
+            "fromDisk": 785,
             "namedFiles": 642,
             "contentOf": 456,
             "walkedContent": 432,
@@ -1498,10 +1498,10 @@
           }
         },
         "dist/build-86b0ff22.js": {
-          "bytes": 4251,
+          "bytes": 4289,
           "declarations": {
             "buildCss": 2149,
-            "scanProject": 595,
+            "scanProject": 633,
             "findUsed": 418,
             "checkFiles": 407,
             "bundleOf": 338,
@@ -1511,9 +1511,9 @@
           }
         },
         "dist/index.js": {
-          "bytes": 1178,
+          "bytes": 1203,
           "declarations": {
-            "build": 1120,
+            "build": 1145,
             "BUILD_OPTIONS": 52,
             "(top level)": 6
           }
@@ -1522,9 +1522,9 @@
           "bytes": 350
         }
       },
-      "gzip": 52481,
-      "minified": 151593,
-      "sha256": "92d894115d6fe7dbdfe03e953b19ef6fdf08f924dc7148fda4d7a340071b0b3b"
+      "gzip": 52583,
+      "minified": 151908,
+      "sha256": "255f4e4b052a073895a09d087d150afee6bdac3403a0444080f63be53b4d9aef"
     },
     "./preset": {
       "exports": {
@@ -2059,10 +2059,10 @@
         "default": {
           "files": {
             "dist/reads-67412ff6.js": {
-              "bytes": 83903,
+              "bytes": 84117,
               "declarations": {
                 "expandParts": 4957,
-                "Engine": 4779,
+                "Engine": 4854,
                 "Claims": 4392,
                 "CssFile": 3479,
                 "checkConfig": 2545,
@@ -2070,7 +2070,7 @@
                 "LANGUAGES": 1779,
                 "checkPreset": 1727,
                 "readTag": 1549,
-                "PackagedStyles": 1247,
+                "PackagedStyles": 1309,
                 "readScript": 1121,
                 "resolveWith": 1119,
                 "compile": 1112,
@@ -2143,6 +2143,7 @@
                 "checkContent": 247,
                 "wordSearch": 247,
                 "isPackage": 245,
+                "readMarkdownClasses": 245,
                 "valueFrom": 245,
                 "readAhead": 234,
                 "(top level)": 232,
@@ -2174,7 +2175,6 @@
                 "ranked": 173,
                 "endOfTagName": 172,
                 "notePrefix": 168,
-                "readMarkdownClasses": 168,
                 "noticingLost": 166,
                 "requestsIn": 162,
                 "lastTopIndex": 160,
@@ -2655,16 +2655,16 @@
               "bytes": 336
             }
           },
-          "gzip": 52779,
-          "minified": 154157
+          "gzip": 52851,
+          "minified": 154371
         },
         "frisket": {
           "files": {
             "dist/reads-67412ff6.js": {
-              "bytes": 83903,
+              "bytes": 84117,
               "declarations": {
                 "expandParts": 4957,
-                "Engine": 4779,
+                "Engine": 4854,
                 "Claims": 4392,
                 "CssFile": 3479,
                 "checkConfig": 2545,
@@ -2672,7 +2672,7 @@
                 "LANGUAGES": 1779,
                 "checkPreset": 1727,
                 "readTag": 1549,
-                "PackagedStyles": 1247,
+                "PackagedStyles": 1309,
                 "readScript": 1121,
                 "resolveWith": 1119,
                 "compile": 1112,
@@ -2745,6 +2745,7 @@
                 "checkContent": 247,
                 "wordSearch": 247,
                 "isPackage": 245,
+                "readMarkdownClasses": 245,
                 "valueFrom": 245,
                 "readAhead": 234,
                 "(top level)": 232,
@@ -2776,7 +2777,6 @@
                 "ranked": 173,
                 "endOfTagName": 172,
                 "notePrefix": 168,
-                "readMarkdownClasses": 168,
                 "noticingLost": 166,
                 "requestsIn": 162,
                 "lastTopIndex": 160,
@@ -3257,16 +3257,16 @@
               "bytes": 336
             }
           },
-          "gzip": 52779,
-          "minified": 154157
+          "gzip": 52850,
+          "minified": 154371
         },
         "module.exports": {
           "files": {
             "dist/reads-67412ff6.js": {
-              "bytes": 83903,
+              "bytes": 84117,
               "declarations": {
                 "expandParts": 4957,
-                "Engine": 4779,
+                "Engine": 4854,
                 "Claims": 4392,
                 "CssFile": 3479,
                 "checkConfig": 2545,
@@ -3274,7 +3274,7 @@
                 "LANGUAGES": 1779,
                 "checkPreset": 1727,
                 "readTag": 1549,
-                "PackagedStyles": 1247,
+                "PackagedStyles": 1309,
                 "readScript": 1121,
                 "resolveWith": 1119,
                 "compile": 1112,
@@ -3347,6 +3347,7 @@
                 "checkContent": 247,
                 "wordSearch": 247,
                 "isPackage": 245,
+                "readMarkdownClasses": 245,
                 "valueFrom": 245,
                 "readAhead": 234,
                 "(top level)": 232,
@@ -3378,7 +3379,6 @@
                 "ranked": 173,
                 "endOfTagName": 172,
                 "notePrefix": 168,
-                "readMarkdownClasses": 168,
                 "noticingLost": 166,
                 "requestsIn": 162,
                 "lastTopIndex": 160,
@@ -3859,16 +3859,16 @@
               "bytes": 344
             }
           },
-          "gzip": 52785,
-          "minified": 154165
+          "gzip": 52856,
+          "minified": 154379
         }
       },
       "files": {
         "dist/reads-67412ff6.js": {
-          "bytes": 83903,
+          "bytes": 84117,
           "declarations": {
             "expandParts": 4957,
-            "Engine": 4779,
+            "Engine": 4854,
             "Claims": 4392,
             "CssFile": 3479,
             "checkConfig": 2545,
@@ -3876,7 +3876,7 @@
             "LANGUAGES": 1779,
             "checkPreset": 1727,
             "readTag": 1549,
-            "PackagedStyles": 1247,
+            "PackagedStyles": 1309,
             "readScript": 1121,
             "resolveWith": 1119,
             "compile": 1112,
@@ -3949,6 +3949,7 @@
             "checkContent": 247,
             "wordSearch": 247,
             "isPackage": 245,
+            "readMarkdownClasses": 245,
             "valueFrom": 245,
             "readAhead": 234,
             "(top level)": 232,
@@ -3980,7 +3981,6 @@
             "ranked": 173,
             "endOfTagName": 172,
             "notePrefix": 168,
-            "readMarkdownClasses": 168,
             "noticingLost": 166,
             "requestsIn": 162,
             "lastTopIndex": 160,
@@ -4461,19 +4461,19 @@
           "bytes": 372
         }
       },
-      "gzip": 52793,
-      "minified": 154193,
-      "sha256": "6fd4a9e970f1c62293ad17174f24a512856e4e3a3db378dbd8732818c2fffc9b"
+      "gzip": 52864,
+      "minified": 154407,
+      "sha256": "792663193b3507bdb030eb016ed1769ed1b4c5e039f1e9131321c02a072f49f4"
     },
     "./vite": {
       "exports": {
         "default": {
           "files": {
             "dist/reads-67412ff6.js": {
-              "bytes": 82671,
+              "bytes": 82885,
               "declarations": {
                 "expandParts": 4953,
-                "Engine": 4783,
+                "Engine": 4858,
                 "Claims": 4400,
                 "CssFile": 3479,
                 "checkConfig": 2545,
@@ -4481,7 +4481,7 @@
                 "LANGUAGES": 1779,
                 "checkPreset": 1727,
                 "readTag": 1556,
-                "PackagedStyles": 1247,
+                "PackagedStyles": 1309,
                 "readScript": 1121,
                 "resolveWith": 1119,
                 "compile": 1112,
@@ -4552,6 +4552,7 @@
                 "checkContent": 247,
                 "wordSearch": 247,
                 "isPackage": 245,
+                "readMarkdownClasses": 245,
                 "valueFrom": 245,
                 "readAhead": 234,
                 "editDistance": 228,
@@ -4582,7 +4583,6 @@
                 "ranked": 173,
                 "endOfTagName": 172,
                 "notePrefix": 168,
-                "readMarkdownClasses": 168,
                 "noticingLost": 166,
                 "requestsIn": 162,
                 "lastTopIndex": 160,
@@ -4899,10 +4899,10 @@
               }
             },
             "dist/vite.js": {
-              "bytes": 28495,
+              "bytes": 28612,
               "declarations": {
                 "frisket": 9883,
-                "Builder": 4860,
+                "Builder": 4977,
                 "Imports": 1926,
                 "runGuard": 1553,
                 "rewriteImports": 943,
@@ -5128,16 +5128,16 @@
               "bytes": 463
             }
           },
-          "gzip": 58454,
-          "minified": 169805
+          "gzip": 58561,
+          "minified": 170136
         },
         "frisket": {
           "files": {
             "dist/reads-67412ff6.js": {
-              "bytes": 82671,
+              "bytes": 82885,
               "declarations": {
                 "expandParts": 4953,
-                "Engine": 4783,
+                "Engine": 4858,
                 "Claims": 4400,
                 "CssFile": 3479,
                 "checkConfig": 2545,
@@ -5145,7 +5145,7 @@
                 "LANGUAGES": 1779,
                 "checkPreset": 1727,
                 "readTag": 1556,
-                "PackagedStyles": 1247,
+                "PackagedStyles": 1309,
                 "readScript": 1121,
                 "resolveWith": 1119,
                 "compile": 1112,
@@ -5216,6 +5216,7 @@
                 "checkContent": 247,
                 "wordSearch": 247,
                 "isPackage": 245,
+                "readMarkdownClasses": 245,
                 "valueFrom": 245,
                 "readAhead": 234,
                 "editDistance": 228,
@@ -5246,7 +5247,6 @@
                 "ranked": 173,
                 "endOfTagName": 172,
                 "notePrefix": 168,
-                "readMarkdownClasses": 168,
                 "noticingLost": 166,
                 "requestsIn": 162,
                 "lastTopIndex": 160,
@@ -5563,10 +5563,10 @@
               }
             },
             "dist/vite.js": {
-              "bytes": 28495,
+              "bytes": 28612,
               "declarations": {
                 "frisket": 9883,
-                "Builder": 4860,
+                "Builder": 4977,
                 "Imports": 1926,
                 "runGuard": 1553,
                 "rewriteImports": 943,
@@ -5792,16 +5792,16 @@
               "bytes": 463
             }
           },
-          "gzip": 58451,
-          "minified": 169805
+          "gzip": 58559,
+          "minified": 170136
         }
       },
       "files": {
         "dist/reads-67412ff6.js": {
-          "bytes": 82671,
+          "bytes": 82885,
           "declarations": {
             "expandParts": 4953,
-            "Engine": 4783,
+            "Engine": 4858,
             "Claims": 4400,
             "CssFile": 3479,
             "checkConfig": 2545,
@@ -5809,7 +5809,7 @@
             "LANGUAGES": 1779,
             "checkPreset": 1727,
             "readTag": 1556,
-            "PackagedStyles": 1247,
+            "PackagedStyles": 1309,
             "readScript": 1121,
             "resolveWith": 1119,
             "compile": 1112,
@@ -5880,6 +5880,7 @@
             "checkContent": 247,
             "wordSearch": 247,
             "isPackage": 245,
+            "readMarkdownClasses": 245,
             "valueFrom": 245,
             "readAhead": 234,
             "editDistance": 228,
@@ -5910,7 +5911,6 @@
             "ranked": 173,
             "endOfTagName": 172,
             "notePrefix": 168,
-            "readMarkdownClasses": 168,
             "noticingLost": 166,
             "requestsIn": 162,
             "lastTopIndex": 160,
@@ -6227,10 +6227,10 @@
           }
         },
         "dist/vite.js": {
-          "bytes": 28495,
+          "bytes": 28612,
           "declarations": {
             "frisket": 9883,
-            "Builder": 4860,
+            "Builder": 4977,
             "Imports": 1926,
             "runGuard": 1553,
             "rewriteImports": 943,
@@ -6456,19 +6456,19 @@
           "bytes": 477
         }
       },
-      "gzip": 58458,
-      "minified": 169819,
-      "sha256": "67d4e020ba29d0caa5f4365747c9c68f9259e4d96246c8b288e9602eca46f9d5"
+      "gzip": 58566,
+      "minified": 170150,
+      "sha256": "007a7cbfb22ab3f746122d60f7e524ac8f64e99d17bb8750c765a82168aba1e9"
     },
     "./browser": {
       "exports": {
         "build": {
           "files": {
             "dist/reads-67412ff6.js": {
-              "bytes": 92666,
+              "bytes": 92880,
               "declarations": {
                 "expandParts": 4957,
-                "Engine": 4779,
+                "Engine": 4854,
                 "Claims": 4395,
                 "placed": 3892,
                 "CssFile": 3475,
@@ -6477,7 +6477,7 @@
                 "LANGUAGES": 1779,
                 "checkPreset": 1727,
                 "readTag": 1549,
-                "PackagedStyles": 1247,
+                "PackagedStyles": 1309,
                 "readScript": 1121,
                 "bundle": 1119,
                 "resolveWith": 1119,
@@ -6555,6 +6555,7 @@
                 "checkContent": 247,
                 "wordSearch": 247,
                 "isPackage": 245,
+                "readMarkdownClasses": 245,
                 "valueFrom": 245,
                 "(top level)": 240,
                 "readAhead": 234,
@@ -6587,7 +6588,6 @@
                 "ranked": 173,
                 "endOfTagName": 172,
                 "notePrefix": 168,
-                "readMarkdownClasses": 168,
                 "noticingLost": 166,
                 "requestsIn": 162,
                 "lastTopIndex": 160,
@@ -6918,10 +6918,10 @@
               }
             },
             "dist/build-86b0ff22.js": {
-              "bytes": 4235,
+              "bytes": 4273,
               "declarations": {
                 "buildCss": 2149,
-                "scanProject": 595,
+                "scanProject": 633,
                 "findUsed": 418,
                 "checkFiles": 407,
                 "bundleOf": 339,
@@ -6943,8 +6943,8 @@
               "bytes": 98
             }
           },
-          "gzip": 44762,
-          "minified": 129723
+          "gzip": 44843,
+          "minified": 129975
         },
         "css": {
           "files": {
@@ -7180,10 +7180,10 @@
       },
       "files": {
         "dist/reads-67412ff6.js": {
-          "bytes": 92667,
+          "bytes": 92881,
           "declarations": {
             "expandParts": 4955,
-            "Engine": 4779,
+            "Engine": 4854,
             "Claims": 4395,
             "placed": 3898,
             "CssFile": 3475,
@@ -7192,7 +7192,7 @@
             "LANGUAGES": 1779,
             "checkPreset": 1727,
             "readTag": 1547,
-            "PackagedStyles": 1247,
+            "PackagedStyles": 1309,
             "readScript": 1120,
             "bundle": 1119,
             "resolveWith": 1119,
@@ -7270,6 +7270,7 @@
             "checkContent": 247,
             "wordSearch": 247,
             "isPackage": 245,
+            "readMarkdownClasses": 245,
             "valueFrom": 245,
             "(top level)": 240,
             "readAhead": 234,
@@ -7302,7 +7303,6 @@
             "ranked": 173,
             "endOfTagName": 172,
             "notePrefix": 168,
-            "readMarkdownClasses": 168,
             "noticingLost": 166,
             "requestsIn": 162,
             "lastTopIndex": 160,
@@ -7633,10 +7633,10 @@
           }
         },
         "dist/build-86b0ff22.js": {
-          "bytes": 4235,
+          "bytes": 4273,
           "declarations": {
             "buildCss": 2149,
-            "scanProject": 595,
+            "scanProject": 633,
             "findUsed": 418,
             "checkFiles": 407,
             "bundleOf": 339,
@@ -7660,9 +7660,9 @@
           "bytes": 108
         }
       },
-      "gzip": 44847,
-      "minified": 129998,
-      "sha256": "7e4e10936ea13400f13c6e4050c501ba59d5b5a47d8b36b687b224d12f32f731"
+      "gzip": 44930,
+      "minified": 130250,
+      "sha256": "2b3061b3dae635d9e509af7b06585287661050e3735caf0a976a982f3d04278b"
     }
   }
 }
