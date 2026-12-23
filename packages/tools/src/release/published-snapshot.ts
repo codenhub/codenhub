@@ -8,7 +8,6 @@ import { selectDocsVersions } from "./docs-versions.ts";
 import { parseReleaseTag } from "./publish.ts";
 import {
   collectReleases,
-  FETCH_TIMEOUT_MS,
   fetchReleaseTags,
   listTagDates,
   resolveLatestPublishedTag,
@@ -399,10 +398,9 @@ export async function buildPublishedSnapshot(
 
   // A failed fetch can leave local tags stale or entirely absent, which would
   // drop released packages from the site or pin them to an older release.
-  if (!(await deps.fetchReleaseTags(repoRoot))) {
-    throw new Error(
-      `Could not fetch release tags from origin within ${FETCH_TIMEOUT_MS / 60_000} minutes in ${repoRoot}.`,
-    );
+  const fetchFailure = await deps.fetchReleaseTags(repoRoot);
+  if (fetchFailure !== undefined) {
+    throw new Error(`Could not fetch release tags from origin in ${repoRoot}: ${fetchFailure}`);
   }
   const [workspace, tagDates] = await Promise.all([deps.discoverWorkspace(repoRoot), deps.listTagDates(repoRoot)]);
   const tags = [...tagDates.keys()];

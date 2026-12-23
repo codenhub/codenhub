@@ -1,3 +1,7 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -6,20 +10,68 @@ import {
   listTagDates,
   listTags,
   resolveLatestPublishedTag,
+  runGit,
   type GitRunner,
 } from "./published-tags.ts";
 
 describe("fetchReleaseTags", () => {
   it("runs a forced tag fetch from origin", async () => {
     const git = vi.fn<GitRunner>().mockResolvedValue({ isSuccess: true, stdout: "" });
-    await expect(fetchReleaseTags("/repo", git)).resolves.toBe(true);
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBeUndefined();
     // Bounded, so a stalled network fails the fetch instead of holding the run for git's own minutes.
-    expect(git).toHaveBeenCalledWith(["fetch", "--tags", "--force", "origin"], "/repo", 120_000);
+    expect(git).toHaveBeenCalledWith(["fetch", "--quiet", "--tags", "--force", "origin"], "/repo", 120_000);
   });
 
-  it("reports failure without throwing", async () => {
-    const git = vi.fn<GitRunner>().mockResolvedValue({ isSuccess: false, stdout: "" });
-    await expect(fetchReleaseTags("/repo", git)).resolves.toBe(false);
+  it("gives git's own words on one line when the fetch fails", async () => {
+    const git = vi.fn<GitRunner>().mockResolvedValue({
+      isSuccess: false,
+      output: "ssh: connection refused\nfatal: Could not read from remote repository.\n\nPlease check\n",
+      stdout: "",
+    });
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBe(
+      "ssh: connection refused fatal: Could not read from remote repository. Please check",
+    );
+  });
+
+  it("names the time limit only when the fetch ran into it", async () => {
+    const git = vi
+      .fn<GitRunner>()
+      .mockResolvedValue({ didTimeOut: true, isSuccess: false, output: "remote: Counting objects\n", stdout: "" });
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBe("it did not finish within 2 minutes");
+  });
+
+  it("says so when git gives no reason", async () => {
+    const git = vi.fn<GitRunner>().mockResolvedValue({ isSuccess: false, output: "\n", stdout: "" });
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBe("git gave no reason");
+  });
+
+  it("leaves a login in the remote's address out of the reason", async () => {
+    const git = vi.fn<GitRunner>().mockResolvedValue({
+      isSuccess: false,
+      output: "fatal: unable to access 'https://user:placeholder@example.com/x.git/': refused",
+      stdout: "",
+    });
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBe(
+      "fatal: unable to access 'https://example.com/x.git/': refused",
+    );
+  });
+
+  it("reads the reason from a real git", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "tools-tags-"));
+    try {
+      await runGit(["init", "--quiet"], directory);
+      // A repository with no remote, which git refuses without reaching a network.
+      await expect(fetchReleaseTags(directory)).resolves.toMatch(/^fatal: 'origin' does not appear to be a git/);
+    } finally {
+      await rm(directory, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("runGit", () => {
+  it("reports a git that ran past its time as timed out", async () => {
+    const outcome = await runGit(["-c", "alias.wait=!sleep 20", "wait"], tmpdir(), 1_000);
+    expect(outcome).toMatchObject({ didTimeOut: true, isSuccess: false });
   });
 });
 

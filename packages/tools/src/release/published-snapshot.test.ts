@@ -61,7 +61,7 @@ function createDeps(packages: WorkspacePackage[], overrides: Partial<PublishedSn
   const workspace: Workspace = { packages, root: "/repo" };
   return {
     discoverWorkspace: vi.fn().mockResolvedValue(workspace),
-    fetchReleaseTags: vi.fn().mockResolvedValue(true),
+    fetchReleaseTags: vi.fn().mockResolvedValue(undefined),
     listTagDates: vi.fn().mockResolvedValue(new Map<string, string>()),
     materializeTreeAtRef: vi.fn().mockResolvedValue(true),
     resolveLatestPublishedTag: vi.fn().mockReturnValue(undefined),
@@ -213,11 +213,11 @@ describe("buildPublishedSnapshot", () => {
     const repoRoot = await createTempDir();
     const snapshotRoot = await createTempDir();
     const deps = createDeps([createPackage(repoRoot, "packages/error", "@codenhub/error")], {
-      fetchReleaseTags: vi.fn().mockResolvedValue(false),
+      fetchReleaseTags: vi.fn().mockResolvedValue("fatal: early EOF"),
     });
 
     await expect(buildPublishedSnapshot({ repoRoot, snapshotRoot }, deps)).rejects.toThrow(
-      "Could not fetch release tags",
+      `Could not fetch release tags from origin in ${repoRoot}: fatal: early EOF`,
     );
   });
 

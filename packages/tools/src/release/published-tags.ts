@@ -7,19 +7,34 @@ export type GitRunner = (
   args: readonly string[],
   cwd: string,
   timeoutMs?: number,
-) => Promise<{ isSuccess: boolean; stdout: string }>;
+) => Promise<{
+  /** Whether git was killed for running past `timeoutMs`. */
+  didTimeOut?: boolean;
+  isSuccess: boolean;
+  /** Everything git printed, its errors included. */
+  output?: string;
+  stdout: string;
+}>;
 
 /** Runs a real `git` child process. */
 export const runGit: GitRunner = async (args, cwd, timeoutMs) => {
   const outcome = await execute({ args, command: "git", cwd }, { stdio: "pipe", timeoutMs });
-  return { isSuccess: outcome.isSuccess, stdout: outcome.stdout ?? "" };
+  return {
+    didTimeOut: outcome.didTimeOut,
+    isSuccess: outcome.isSuccess,
+    output: outcome.output,
+    stdout: outcome.stdout ?? "",
+  };
 };
 
 /**
  * How long fetching release tags may take. Longer than a registry question, since a fetch also
  * brings the commits of branches that moved, but short of git's own wait on a stalled network.
  */
-export const FETCH_TIMEOUT_MS = 120_000;
+const FETCH_TIMEOUT_MS = 120_000;
+
+/** The `user:password@` part of an address. */
+const URL_LOGIN = /\/\/[^/\s]*@/g;
 
 /**
  * Fetches every release tag from `origin` into the local repository.
@@ -31,11 +46,20 @@ export const FETCH_TIMEOUT_MS = 120_000;
  * no-op.
  * @param cwd Repository directory to run `git` in.
  * @param git Git runner, defaulting to a real `git fetch`.
- * @returns Whether the fetch succeeded within {@link FETCH_TIMEOUT_MS}.
+ * @returns Why the fetch failed, on one line, or `undefined` when it succeeded.
  */
-export async function fetchReleaseTags(cwd: string, git: GitRunner = runGit): Promise<boolean> {
-  const outcome = await git(["fetch", "--tags", "--force", "origin"], cwd, FETCH_TIMEOUT_MS);
-  return outcome.isSuccess;
+export async function fetchReleaseTags(cwd: string, git: GitRunner = runGit): Promise<string | undefined> {
+  // Quiet, so what git prints is its errors and not a line for each new tag.
+  const outcome = await git(["fetch", "--quiet", "--tags", "--force", "origin"], cwd, FETCH_TIMEOUT_MS);
+  if (outcome.isSuccess) {
+    return undefined;
+  }
+  if (outcome.didTimeOut === true) {
+    return `it did not finish within ${FETCH_TIMEOUT_MS / 60_000} minutes`;
+  }
+  // Git leaves a login out of the addresses it prints; this holds for whatever it runs, too.
+  const reason = (outcome.output ?? "").replaceAll(URL_LOGIN, "//").replaceAll(/\s+/g, " ").trim();
+  return reason === "" ? "git gave no reason" : reason;
 }
 
 /**
