@@ -712,7 +712,7 @@ const ATTRIBUTE_LIST = /\{:?([^{}\n]*)\}/g;
 const LISTED = /(?:^|\s)[.#][\w-]|[\w-]=/;
 const LIST_MARK = /(^|\s)[.#](?=\S)/g;
 const CONTAINER = /^[ \t>]*:{3,}[ \t]*\{?\.?([\w-]+)/gm;
-// The classes VitePress gives every container, and its title.
+// The classes VitePress gives every container, a `<div>` or, for `::: details`, a `<details>`, and its title.
 const CONTAINER_CLASSES = "custom-block custom-block-title";
 
 function readMarkdownClasses(text: string, reading: Reading): void {
@@ -723,6 +723,9 @@ function readMarkdownClasses(text: string, reading: Reading): void {
   }
   for (const [, name] of text.matchAll(CONTAINER)) {
     reading.classText.push(`${name} ${CONTAINER_CLASSES}`);
+    for (const element of name === "details" ? ["details", "summary"] : ["div"]) {
+      reading.elements.add(element);
+    }
   }
 }
 

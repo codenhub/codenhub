@@ -662,6 +662,15 @@ describe("markdown", () => {
     }
   });
 
+  it.each([
+    ["a container", "::: warning\nHot\n:::", ["div"]],
+    ["a details container", "::: details More\nHi\n:::", ["details", "summary"]],
+  ])("shows the elements VitePress makes of %s", (_case, text, elements) => {
+    const { elements: shown } = readByLanguage("post.md", text);
+
+    expect([...shown].filter((name) => ["div", "details", "summary"].includes(name)).toSorted()).toEqual(elements);
+  });
+
   it("shows the id and the attributes of an attribute list", () => {
     const read = shown("post.md", "## Setup {#setup data-level=2}");
 

@@ -64,6 +64,8 @@ export interface EngineOptions {
   readonly kinds: ReadonlySet<UnreferencedKind>;
   readonly languages?: LanguageTable;
   readonly host: Host;
+  /** Whether the stylesheets of the packages the project imports are read, for `dropUnreferenced`, as they are unless `false`. */
+  readonly isReadingPackages?: boolean;
 }
 
 /** One stylesheet to write: a source's CSS, for one import it replaces when `entry` names it. */
@@ -195,7 +197,10 @@ export class Engine {
     this.keep = options.keep;
     this.kinds = options.kinds;
     this.host = options.host;
-    this.#packaged = options.kinds.size > 0 ? new PackagedStyles(options.sources, options.host) : undefined;
+    this.#packaged =
+      options.kinds.size > 0 && options.isReadingPackages !== false
+        ? new PackagedStyles(options.sources, options.host)
+        : undefined;
     this.claims = new Claims(options.sources, {
       isMentioning: options.kinds.size > 0,
       languages: options.languages ?? languagesOf({}, ""),
@@ -227,6 +232,11 @@ export class Engine {
     this.#classes = this.claims.split(new Set(usage.classes), this.keep.patterns, usage.modules);
     this.#found = foundIn(usage.names, this.keep.patterns, this.keep.inside);
     this.#components = componentsIn(usage.names);
+  }
+
+  /** A number that grows when an emit finds a package's stylesheet changed, which can change what any source keeps. */
+  get packagedVersion(): number {
+    return this.#packaged?.version ?? 0;
   }
 
   /** The components the project's files render, as `Link` for `<Link>`, sorted. */

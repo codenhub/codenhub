@@ -3177,6 +3177,48 @@ import "./view.js";
     );
   });
 
+  it("keeps what a linked package's stylesheet starts to read", async () => {
+    // Linked, as a workspace links its packages: Vite watches a file it loads from outside node_modules.
+    const outside = realpathSync.native(await mkdtemp(path.join(tmpdir(), "frisket-vite-linked-")));
+    const reading = (name: string) => writeFile(path.join(outside, "ui.css"), `.ui{color:var(${name})}\n`);
+
+    try {
+      await reading("--old");
+      await writeFiles({
+        "index.html": PAGE(`<p class="ui">Hello</p>`),
+        "app.css": ":root{--old:red;--new:blue}\n",
+        "main.js": `import "./app.css";\nimport "ui/ui.css";\n`,
+      });
+      await mkdir(path.join(project, "node_modules"), { recursive: true });
+      await symlink(outside, path.join(project, "node_modules", "ui"), "junction");
+      await withDevServer(
+        async (dev) => {
+          await dev.load("/main.js");
+
+          const before = await dev.fetch("/app.css", "text/css");
+
+          expect([before.includes("--old"), before.includes("--new")]).toEqual([true, false]);
+
+          // Written again until it shows: on a loaded machine the watcher can miss a write outside the root.
+          await vi.waitFor(
+            async () => {
+              await reading("--new");
+
+              const css = await dev.fetch("/app.css", "text/css");
+
+              expect([css.includes("--old"), css.includes("--new")]).toEqual([false, true]);
+            },
+            { ...WAIT, interval: 300 },
+          );
+        },
+        { stylesheets: ["./app.css"] },
+        { server: { host: "127.0.0.1", port: 0, fs: { strict: false } } },
+      );
+    } finally {
+      await rm(outside, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
   describe("with content outside the root", () => {
     // A component no module of the page imports, as in a shared library the project names in content.
     const CARD = (markup: string) => `export const Card = () => ${markup};\n`;

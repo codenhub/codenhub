@@ -38,8 +38,6 @@ The maintainer's decisions of 2026-12-21, after an audit of the package against 
 - **One file reader** for the command and the plugins, whose reads `why` uses too, and a codebase split by responsibility: configuration checking, `keep` patterns, and the command's parts in modules of their own.
 - **Readers that stay linear** on code nested without end, held by property tests beside a round-trip test of random CSS, and the timing scripts checked in.
 
-**0.8.1 fixes what an audit on 2026-12-22 found it losing**, decided that day: an override of a custom property only a package's stylesheet reads, attributes a script sets as properties and elements it makes by a method, transition names an expression chooses between, and the class syntaxes of Hugo, Jekyll, and VitePress in Markdown. Each but the first, which is no rule, is a case in `fixtures/breakage`.
-
 ## Toward 1.0
 
 1.0 makes the trimmer stable: the configuration, the command and its options, the Vite and PostCSS plugins and how they deliver CSS, and `build()`. A project that only trims stylesheets then upgrades within a major without reading the changelog for breaks.
@@ -48,7 +46,7 @@ The `Preset` contract and `frisket/preset` stay experimental after 1.0: the pres
 
 1.0 is released once each of these holds, decided 2026-12-22:
 
-- The losses the audit of that day found are fixed in a release: 0.8.1 holds them.
+- The losses the audit of that day found are fixed in a release: [0.8.1](../changelog/0.8.1.md) holds them.
 - One real project outside this repository ships a stylesheet `frisket` trims, since every consumer so far is a site of this repository, written by the people who wrote the trimmer.
 - `--watch` is checked on Linux, where Node.js watches folders another way than on Windows and macOS ([#1141](https://github.com/codenhub/codenhub/issues/1141)).
 

@@ -173,6 +173,37 @@ describe("what the stylesheets of the packages a project loads read", () => {
     expect(await droppedNow()).not.toContain("--ui");
   });
 
+  it("tells that a package's stylesheet changed, and that one deleted came back, but not that nothing did", async () => {
+    const disk = { ...DISK };
+    const { app, engine } = engineOf({ disk });
+
+    await engine.load();
+    engine.use(
+      engine.claims.usage(
+        [["/app/a.js", await engine.claims.read("/app/a.js", 'import "linked/linked.css"')]],
+        NOTHING,
+      ),
+    );
+
+    const versionNow = async () => {
+      await engine.emit([{ source: app }]);
+
+      return engine.packagedVersion;
+    };
+    const first = await versionNow();
+
+    expect(await versionNow()).toBe(first);
+    disk["/packages/linked/more.css"] = ".more{color:var(--ui)}";
+    const changed = await versionNow();
+
+    expect(changed).toBeGreaterThan(first);
+    // A package built again deletes its files first; a copy written meanwhile dropped what they read.
+    delete disk["/packages/linked/more.css"];
+    await versionNow();
+    disk["/packages/linked/more.css"] = ".more{color:var(--ui)}";
+    expect(await versionNow()).toBeGreaterThan(changed);
+  });
+
   it("reads a file's imports in linear time", async () => {
     const { engine } = engineOf();
     const text = `${'import "'.repeat(20_000)}${"import ".repeat(20_000)}${"@import url(".repeat(20_000)}${"import/*".repeat(20_000)}${"import/**/".repeat(20_000)}${" ".repeat(50_000)}`;

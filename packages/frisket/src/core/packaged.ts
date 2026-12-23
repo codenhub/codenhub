@@ -56,6 +56,7 @@ export class PackagedStyles {
   readonly #replaced: ReadonlySet<string>;
   // Each stylesheet read, by its file, kept while its text is the same.
   readonly #reads = new Map<string, Read>();
+  #version = 0;
 
   constructor(sources: readonly Source[], host: Host) {
     this.#sources = sources;
@@ -63,6 +64,11 @@ export class PackagedStyles {
     this.#replaced = new Set(
       sources.flatMap(({ delivery }) => ("replaces" in delivery ? delivery.replaces : [delivery.module])),
     );
+  }
+
+  /** A number that grows each time a stylesheet is read with another text than before. */
+  get version(): number {
+    return this.#version;
   }
 
   /** The names `file`'s `text` shows for the packages' stylesheets it imports, for {@link mentioned}. */
@@ -110,6 +116,8 @@ export class PackagedStyles {
     try {
       text = readText?.(file);
     } catch {
+      this.#reads.delete(file);
+
       return undefined;
     }
 
@@ -118,6 +126,7 @@ export class PackagedStyles {
     if (text !== undefined && read?.text !== text) {
       read = { text, mentions: new Mentions(text), imports: this.#importsOf(file, text, isPackaged) };
       this.#reads.set(file, read);
+      this.#version++;
     }
 
     return read;
