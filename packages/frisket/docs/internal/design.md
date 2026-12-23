@@ -75,6 +75,7 @@ What a reader finds in a file holds whatever the sources define: its runs of cla
 ### Markup
 
 - A tag name is an element; a component such as `<DataTable>` or HEEx's `<.input>` names none, but its attributes count.
+- A character reference in an attribute's value is read as the browser reads it, by number or as `&amp;`, `&lt;`, `&gt;`, `&quot;`, and `&apos;`, since a formatter or an engine writes `class="[&amp;_p]:mt-0"`. Rejected: the full table of named references, 2,231 of them, for characters no class name is written with.
 - A table's cell, row, or column shows the elements the HTML parser inserts around it: `<tr>` shows `tbody`, `<td>` and `<th>` show `tr` and `tbody`, `<col>` shows `colgroup`. A row in `<thead>` shows `tbody` too, which keeps more.
 - An attribute name is an attribute, and `id`'s value an id. An attribute selector that names a namespace, as `[xlink|href]`, or any, as `[*|href]`, is not judged by its name, since markup writes the namespace with a prefix of its own, as `xlink:href`, which the stylesheet's `@namespace` prefix need not equal; `[|href]` names none, as `[href]` does.
 - Class values hold classes: `class`, `className`, Vue's `:class`/`v-bind:class`, Astro's `class:list`, Angular's `[ngClass]` and `[class.name]`, and Svelte's `class:name`. An expression value is read by the script reader.

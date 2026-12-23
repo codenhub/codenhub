@@ -87,6 +87,24 @@ describe("markup", () => {
     expect(shown("page.html", `<DIV CLASS="badge"></DIV>`).classes).toEqual(new Set(["badge"]));
   });
 
+  it.each([
+    ["an ampersand by name", "page.html", `<p class="[&amp;_p]:mt-0 [&amp;:hover]:a">`, "[&_p]:mt-0"],
+    ["an angle bracket by name", "page.vue", `<p class="[&amp;&gt;p]:mt-0">`, "[&>p]:mt-0"],
+    ["a quote by number", "page.html", `<p class="content-[&#39;x&#39;]">`, "content-['x']"],
+    ["an ampersand by hex number in JSX", "page.tsx", `const a = <p className="[&#x26;_p]:mt-0" />;`, "[&_p]:mt-0"],
+    ["one in an attribute that may hold classes", "page.html", `<p data-on="[&amp;_p]:mt-0">`, "[&_p]:mt-0"],
+    ["one in a bound class", "page.vue", `<p :class="{ '[&amp;_p]:mt-0': on }">`, "[&_p]:mt-0"],
+  ])("reads a class with %s as the browser does", (_, file, text, name) => {
+    const { classText } = readByLanguage(file, text);
+
+    expect([...findClasses(classText.join("\n"), new Set([name]))]).toEqual([name]);
+  });
+
+  it("reads an id with a character reference, and leaves one no character has as written", () => {
+    expect(shown("page.html", `<p id="a&amp;b">`).ids).toEqual(new Set(["a&b"]));
+    expect(shown("page.html", `<p id="a&#x110000;">`).ids).toEqual(new Set(["a&#x110000;"]));
+  });
+
   it("names no element for a component", () => {
     expect([...shown("page.vue", `<DataTable :rows="rows" />`).elements]).toEqual([]);
   });

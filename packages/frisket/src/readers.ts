@@ -1207,6 +1207,28 @@ function endOfParens(text: string, start: number): number {
   return text.length;
 }
 
+// The character references a class name may need in HTML, by number, or by the names of the characters HTML reserves.
+const REFERENCE = /&(?:#(\d{1,7})|#x([\da-f]{1,6})|(amp|lt|gt|quot|apos));/gi;
+const RESERVED: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+/* `value` as the browser reads it, with the `&` of `class="[&amp;_p]:mt-0"`. A
+   number no character has stays as written, since a reader never fails. */
+function decoded(value: string): string {
+  if (!value.includes("&")) {
+    return value;
+  }
+
+  return value.replace(REFERENCE, (written, decimal?: string, hex?: string, name?: string) => {
+    if (name !== undefined) {
+      return RESERVED[name.toLowerCase()]!;
+    }
+
+    const code = decimal === undefined ? Number.parseInt(hex!, 16) : Number(decimal);
+
+    return code <= 0x10_ff_ff ? String.fromCodePoint(code) : written;
+  });
+}
+
 /* Reads an attribute, and returns its value when it holds script, for the tag
    to ask for it to be read: a function rather than a reader, since a tag of
    many attributes made one of each. */
@@ -1239,20 +1261,31 @@ function readAttribute(
   if (value === undefined) {
     return undefined;
   }
-  if (named === undefined && CLASS_ATTRIBUTE.test(attribute)) {
-    if (isCode || CLASS_EXPRESSION.test(attribute)) {
-      return value;
-    } else {
-      reading.classText.push(value);
+
+  const isClass = named === undefined && CLASS_ATTRIBUTE.test(attribute);
+  const isScript =
+    isCode ||
+    (isClass
+      ? CLASS_EXPRESSION.test(attribute)
+      : named !== undefined || (CODE_ATTRIBUTE.test(attribute) && !ALPINE_TRANSITION.test(attribute)));
+
+  if (isScript) {
+    // A value in braces writes no character reference.
+    const text = isCode ? value : decoded(value);
+
+    // The script is read as the file places it, so each string it writes encoded counts as classes on its own.
+    if (text !== value) {
+      reading.classText.push(text.replaceAll(/["'`]/g, " "));
     }
-  } else if (!isCode && ALPINE_TRANSITION.test(attribute)) {
-    reading.classText.push(value);
-  } else if (isCode || named !== undefined || CODE_ATTRIBUTE.test(attribute)) {
+
     return value;
+  }
+  if (isClass || ALPINE_TRANSITION.test(attribute)) {
+    reading.classText.push(decoded(value));
   } else if (attribute.toLowerCase() === "id") {
-    readId(value, reading);
+    readId(decoded(value), reading);
   } else if (!NO_CLASSES.has(attribute.toLowerCase()) && !NO_CLASSES_PREFIX.test(attribute)) {
-    reading.classText.push(value);
+    reading.classText.push(decoded(value));
   }
 
   return undefined;
