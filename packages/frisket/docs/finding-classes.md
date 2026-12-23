@@ -251,8 +251,9 @@ A custom property or a keyframes name stays when something still mentions it:
 - **A project file mentions it.** `var(--brand)`, or the name `--brand` anywhere, keeps `--brand`. The word `spin` keeps `@keyframes spin` and a font family named `spin`.
 - **CSS that stays reads it.** A kept `.loader { animation: spin 1s }` keeps `@keyframes spin`. What stays reads in turn, so `--brand: var(--blue-600)` keeps `--blue-600`.
 - **The project's own stylesheets read it.** They count here, though never for classes, and so do `<style>` blocks. All the stylesheets and presets are judged together, so a token one declares and another reads stays.
+- **A package's stylesheet your files import reads it.** With `import "swiper/css"` in a component, `:root { --swiper-theme-color: purple }` in your own stylesheet stays, since Swiper reads it. This holds for an import in a script or a stylesheet, a `<link>` to a path below `node_modules`, and the stylesheets a package's stylesheet imports in turn. `frisket/browser` reads only the files you give it, so there you give it the package's stylesheet too, or name the property in `keep`.
 
-What reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds, such as `` `--${tone}` ``. Name those in `keep`, such as `"--tone-info"` or `/^--tone-/`, or turn the option off for that kind. [`dropUnreferenced`](configuration.md#dropunreferenced) gives the forms.
+What reads a token can be out of sight: a stylesheet a package's own script loads or an alias of your bundler names, a CMS's inline style, or a name a script builds, such as `` `--${tone}` ``. Name those in `keep`, such as `"--tone-info"` or `/^--tone-/`, or turn the option off for that kind. [`dropUnreferenced`](configuration.md#dropunreferenced) gives the forms.
 
 ## Presets and stylesheets
 

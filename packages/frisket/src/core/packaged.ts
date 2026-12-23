@@ -1,0 +1,160 @@
+/* What the stylesheets of the packages a project loads read, for
+   `dropUnreferenced`: `import "swiper/css"` beside a stylesheet's
+   `:root{--swiper-theme-color:purple}` sets a property only the package
+   reads. No scan reads `node_modules`, so each project file's imports are
+   resolved as a build resolves them, and the stylesheets they reach are read,
+   with those they import in turn. */
+import { MentionIndex, Mentions } from "../unreferenced.ts";
+import type { Host } from "./engine.ts";
+import { STYLESHEET } from "./files.ts";
+import { type Source, stylesheetOf } from "./stylesheet.ts";
+
+/** How a package's stylesheet a file imports is marked among its names, as `@/app/node_modules/swiper/swiper.css`. */
+const PACKAGED = "@";
+
+// What an import, a `require`, or a stylesheet's `@import`, `@use`, or `@forward` names.
+const IMPORT =
+  /(?:\bimport\s*(?:\(\s*|url\(\s*)?|\brequire(?:\.resolve)?\(\s*|@(?:use|forward)\s+)(["'])([^"'\n]+)\1|@import\s+url\(\s*([^"'\s)]+)/g;
+// A quoted path to a stylesheet, as a `<link>`, a configuration, or an import with a binding names one.
+const QUOTED_CSS = /(["'`])([^"'`\s]+\.css)(?=\1|[?#])/g;
+
+const isPath = (request: string) => /^\.{0,2}[\\/]/.test(request);
+const isInPackage = (file: string) => /[\\/]node_modules[\\/]/.test(file);
+
+// The stylesheets `text` names, as a build resolves each, without its query.
+function requestsIn(text: string): Set<string> {
+  const requests = new Set<string>();
+
+  for (const [, , quoted, bare] of text.matchAll(IMPORT)) {
+    requests.add((quoted ?? bare)!.replace(/[?#].*$/s, ""));
+  }
+  if (text.includes(".css")) {
+    for (const [, , file] of text.matchAll(QUOTED_CSS)) {
+      requests.add(file!);
+    }
+  }
+
+  return requests;
+}
+
+interface Read {
+  readonly text: string;
+  readonly mentions: Mentions;
+  readonly imports: readonly string[];
+}
+
+/** The stylesheets of packages a project's files import, and what they mention. */
+export class PackagedStyles {
+  readonly #sources: readonly Source[];
+  readonly #host: Host;
+  // The imports the sources replace, whose own files no page loads.
+  readonly #replaced: ReadonlySet<string>;
+  // Each stylesheet read, by its file, kept while its text is the same.
+  readonly #reads = new Map<string, Read>();
+
+  constructor(sources: readonly Source[], host: Host) {
+    this.#sources = sources;
+    this.#host = host;
+    this.#replaced = new Set(
+      sources.flatMap(({ delivery }) => ("replaces" in delivery ? delivery.replaces : [delivery.module])),
+    );
+  }
+
+  /** The names `file`'s `text` shows for the packages' stylesheets it imports, for {@link mentioned}. */
+  namesIn(file: string, text: string): Set<string> {
+    return new Set(this.#importsOf(this.#host.paths.resolve(file), text, false).map((each) => `${PACKAGED}${each}`));
+  }
+
+  /**
+   * What the stylesheets `names` marks mention, and those the listed stylesheets import, with every
+   * one they import in turn, but for each that `isOwnFile` says a source reads.
+   */
+  mentioned(names: Iterable<string>, isOwnFile: (file: string) => boolean): MentionIndex {
+    const pending = [...names].flatMap((name) => (name.startsWith(PACKAGED) ? [name.slice(PACKAGED.length)] : []));
+    const seen = new Set<string>();
+    const mentions: [file: string, mentions: Mentions][] = [];
+
+    for (const source of this.#sources) {
+      const sheet = stylesheetOf(source);
+
+      if (sheet !== undefined) {
+        pending.push(...this.#read(sheet.file, () => sheet.text(), isInPackage(sheet.file))!.imports);
+      }
+    }
+    for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+      if (seen.has(file) || isOwnFile(file)) {
+        continue;
+      }
+      seen.add(file);
+
+      const read = this.#read(file, this.#host.readFile, true);
+
+      if (read !== undefined) {
+        mentions.push([file, read.mentions]);
+        pending.push(...read.imports);
+      }
+    }
+
+    return new MentionIndex(mentions);
+  }
+
+  // A stylesheet's mentions and imports, or nothing when it cannot be read, as one deleted since.
+  #read(file: string, readText: ((file: string) => string) | undefined, isPackaged: boolean): Read | undefined {
+    let text: string | undefined;
+
+    try {
+      text = readText?.(file);
+    } catch {
+      return undefined;
+    }
+
+    let read = this.#reads.get(file);
+
+    if (text !== undefined && read?.text !== text) {
+      read = { text, mentions: new Mentions(text), imports: this.#importsOf(file, text, isPackaged) };
+      this.#reads.set(file, read);
+    }
+
+    return read;
+  }
+
+  /* The packages' stylesheets `text` imports. A project's file names one by
+     its package or by a path through `node_modules`; its other paths name
+     files of the project, which the scan reads. A package's own stylesheet
+     names its neighbors by a path too, with no `./` before some. */
+  #importsOf(file: string, text: string, isPackaged: boolean): string[] {
+    const { resolveImport, paths, realPath } = this.#host;
+
+    if (resolveImport === undefined) {
+      return [];
+    }
+
+    const dir = paths.dirname(file);
+    const found = new Set<string>();
+
+    for (const request of requestsIn(text)) {
+      const inPackage = request.replace(/^.*node_modules\//s, "");
+      const resolved = this.#replaced.has(inPackage)
+        ? undefined
+        : isPackaged && isPath(inPackage)
+          ? resolveImport(inPackage, dir)
+          : isPath(inPackage)
+            ? undefined
+            : ((isPackaged ? resolveImport(`./${inPackage}`, dir) : undefined) ?? resolveImport(inPackage, dir));
+
+      if (resolved !== undefined && STYLESHEET.test(resolved)) {
+        found.add(realPath(resolved));
+      }
+    }
+    // An import a source replaces, named by another path to its file.
+    for (const specifier of found.size === 0 ? [] : this.#replaced) {
+      const replaced = this.#host.fileOf(specifier) ?? (isPath(specifier) ? undefined : resolveImport(specifier, dir));
+
+      if (replaced !== undefined) {
+        found.delete(realPath(replaced));
+      }
+    }
+
+    return [...found];
+  }
+}

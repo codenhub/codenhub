@@ -4,6 +4,7 @@ import { type LanguageTable, languagesOf, readWith } from "../readers.ts";
 import { type Found, type Inside, NestingError } from "../trim.ts";
 import { MentionIndex, type Mentioned, Mentions } from "../unreferenced.ts";
 import { addBuilt, type Built } from "./built.ts";
+import type { PackagedStyles } from "./packaged.ts";
 import type { Paths } from "./paths.ts";
 import { REPORT_HEAD } from "./report.ts";
 import { type Source, stylesheetOf } from "./stylesheet.ts";
@@ -113,6 +114,8 @@ export class Claims {
   readonly #paths: Paths;
   /** A file as the system resolves it, so a stylesheet named by another spelling is still its own. */
   readonly #realPath: (file: string) => string;
+  /** The packages' stylesheets each file imports, whose mentions count too, when `dropUnreferenced` is on. */
+  readonly #packaged: PackagedStyles | undefined;
 
   constructor(
     sources: readonly Source[],
@@ -120,12 +123,14 @@ export class Claims {
       isMentioning = false,
       languages = languagesOf({}, ""),
       kept = new Set(),
+      packaged,
       paths,
       realPath,
     }: {
       isMentioning?: boolean;
       languages?: LanguageTable;
       kept?: ReadonlySet<string>;
+      packaged?: PackagedStyles;
       paths: Paths;
       realPath: (file: string) => string;
     },
@@ -136,6 +141,7 @@ export class Claims {
     this.#kept = kept;
     this.#paths = paths;
     this.#realPath = realPath;
+    this.#packaged = packaged;
   }
 
   /** Forgets which sources claim which words, after a source's classes changed. */
@@ -177,12 +183,12 @@ export class Claims {
 
   /**
    * What a project stylesheet, which no route reads for classes, shows for `dropUnreferenced`: the
-   * custom properties and words it mentions, or nothing when `dropUnreferenced` is off or a `css()`
+   * custom properties and words it mentions and the packages' stylesheets it imports, or nothing when `dropUnreferenced` is off or a `css()`
    * source reads the file.
    */
   mentions(file: string, text: string): Candidates {
     return this.isMentioning && !isOwnOutput(text) && !this.isOwnFile(file)
-      ? { tokens: new Set(), names: new Set(), mentions: new Mentions(text) }
+      ? { tokens: new Set(), names: this.#packaged?.namesIn(file, text) ?? new Set(), mentions: new Mentions(text) }
       : NO_CANDIDATES;
   }
 
@@ -257,7 +263,7 @@ export class Claims {
     }
 
     const reading = await readWith(this.#languages, file, text);
-    const names = new Set<string>();
+    const names = this.#packaged?.namesIn(file, text) ?? new Set<string>();
 
     for (const element of reading.elements) {
       names.add(`<${element}`);
