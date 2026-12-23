@@ -232,6 +232,9 @@ describe("hub release --cut", () => {
     });
 
     expect(cutRelease).not.toHaveBeenCalled();
+    expect(result.errors).toContain(
+      "Could not fetch release tags from origin, so this checks local tags: git gave no reason",
+    );
     expect(result.errors).toContain("Could not list git tags");
     expect(result.exitCode).toBe(EXIT_FAILURE);
   });
@@ -258,7 +261,7 @@ function fakeGit(tags: readonly string[], logs: Record<string, string>, fetched 
       return { isSuccess: true, stdout: `${shallow}\n` };
     }
     if (args[0] === "fetch") {
-      return { isSuccess: fetched, stdout: "" };
+      return { isSuccess: fetched, output: fetched ? "" : "fatal: early EOF\n", stdout: "" };
     }
     if (args[0] === "tag") {
       return { isSuccess: true, stdout: tags.join("\n") };
@@ -305,7 +308,9 @@ describe("hub release --unreleased", () => {
 
     const result = await runRelease([createPackage("@codenhub/error")], ["--unreleased"], EXIT_SUCCESS, git);
 
-    expect(result.errors).toContain("Could not fetch release tags from origin");
+    expect(result.errors).toContain(
+      "Could not fetch release tags from origin, so this reports against local tags: fatal: early EOF",
+    );
     expect(result.output).toContain("nothing since @codenhub/error@0.2.1");
     expect(result.exitCode).toBe(EXIT_SUCCESS);
   });
@@ -455,7 +460,9 @@ describe("hub release --json", () => {
       fakeGit([], {}, false),
     );
 
-    expect(result.errors).toContain("Could not fetch release tags from origin");
+    expect(result.errors).toContain(
+      "Could not fetch release tags from origin, so this uses local tags: fatal: early EOF",
+    );
     expect(parse(result.output).results).toHaveLength(1);
   });
 

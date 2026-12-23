@@ -1,3 +1,9 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -6,20 +12,133 @@ import {
   listTagDates,
   listTags,
   resolveLatestPublishedTag,
+  runGit,
   type GitRunner,
 } from "./published-tags.ts";
 
 describe("fetchReleaseTags", () => {
   it("runs a forced tag fetch from origin", async () => {
     const git = vi.fn<GitRunner>().mockResolvedValue({ isSuccess: true, stdout: "" });
-    await expect(fetchReleaseTags("/repo", git)).resolves.toBe(true);
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBeUndefined();
     // Bounded, so a stalled network fails the fetch instead of holding the run for git's own minutes.
-    expect(git).toHaveBeenCalledWith(["fetch", "--tags", "--force", "origin"], "/repo", 120_000);
+    expect(git).toHaveBeenCalledWith(["fetch", "--quiet", "--tags", "--force", "origin"], "/repo", 120_000);
   });
 
-  it("reports failure without throwing", async () => {
-    const git = vi.fn<GitRunner>().mockResolvedValue({ isSuccess: false, stdout: "" });
-    await expect(fetchReleaseTags("/repo", git)).resolves.toBe(false);
+  it("gives git's own words on one line when the fetch fails", async () => {
+    const git = vi.fn<GitRunner>().mockResolvedValue({
+      isSuccess: false,
+      output: "ssh: connection refused\nfatal: Could not read from remote repository.\n\nPlease check\n",
+      stdout: "",
+    });
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBe(
+      "ssh: connection refused fatal: Could not read from remote repository. Please check",
+    );
+  });
+
+  it("names the time limit only when the fetch ran into it", async () => {
+    const git = vi
+      .fn<GitRunner>()
+      .mockResolvedValue({ didTimeOut: true, isSuccess: false, output: "remote: Counting objects\n", stdout: "" });
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBe("it did not finish within 2 minutes");
+  });
+
+  it("says so when git gives no reason", async () => {
+    const git = vi.fn<GitRunner>().mockResolvedValue({ isSuccess: false, output: "\n", stdout: "" });
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBe("git gave no reason");
+  });
+
+  // Run by a real git, which prints each of these addresses in its own way. Port `bad` fails before any network.
+  it.each([
+    ["a login", "https://user:PLACEHOLDER@127.0.0.1:bad/x.git"],
+    ["a login with no password", "https://PLACEHOLDER@127.0.0.1:bad/x.git"],
+    ["a login holding a slash", "https://user:1/PLACEHOLDER@127.0.0.1:bad/x.git"],
+    ["a login holding a line break", "https://user:1/PLACE\nHOLDER@127.0.0.1:bad/x.git"],
+    ["a query", "https://127.0.0.1:bad/x.git?token=PLACEHOLDER"],
+    ["a query holding an apostrophe", "https://127.0.0.1:bad/x.git?token=PLACE'HOLDER"],
+    ["a query holding a line break", "https://127.0.0.1:bad/x.git?token=PLACE\nHOLDER"],
+  ])("leaves git's words out when the address of origin has %s", async (_name, address) => {
+    await expect(fetchFrom(address)).resolves.toBe(
+      "git's reason is left out, since the address of origin may hold a login; `git fetch --tags origin` shows it",
+    );
+  });
+
+  it.each([
+    "https://github.com/codenhub/codenhub.git",
+    "https://example.com:8443/a/b-c_d.git",
+    "ssh://git@example.com:22/x.git",
+    "git@github.com:codenhub/codenhub.git",
+    "C:\\repos\\my repo",
+    "/srv/git/x.git",
+  ])("gives git's words when the address of origin is %s", async (address) => {
+    const git = vi.fn<GitRunner>(async (args) =>
+      args[0] === "remote"
+        ? { isSuccess: true, stdout: `${address}\n` }
+        : { isSuccess: false, output: "fatal: early EOF\n", stdout: "" },
+    );
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBe("fatal: early EOF");
+  });
+
+  const REDIRECTS = [
+    ["a login", "http://user:PLACEHOLDER@127.0.0.1/login", "http://***"],
+    ["a query", "http://127.0.0.1/login?state=PLACEHOLDER", "http://127.0.0.1/login?***"],
+    ["a query holding an at sign", "http://127.0.0.1/login?state=PLACE@HOLDER", "http://***"],
+  ] as const;
+
+  it.each(REDIRECTS)("hides %s in the address of a redirect git prints", async (_name, target, shown) => {
+    const git = vi.fn<GitRunner>().mockResolvedValue({
+      isSuccess: false,
+      output: `fatal: unable to update url base from redirection:\n  asked for: http://127.0.0.1/x.git\n   redirect: ${target}\n`,
+      stdout: "",
+    });
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBe(
+      `fatal: unable to update url base from redirection: asked for: http://127.0.0.1/x.git redirect: ${shown}`,
+    );
+  });
+
+  // Whether git prints the login of a redirect depends on the curl it was built with, so only its absence is certain.
+  it.each(REDIRECTS)("shows no secret when a server redirects a real git to %s", async (_name, target) => {
+    // Any other path answers with a page, so git reports the redirect it cannot use.
+    const server = createServer((request, response) => {
+      const isRepository = request.url?.startsWith("/x.git") === true;
+      const { port } = server.address() as AddressInfo;
+      response.writeHead(isRepository ? 302 : 200, { location: target.replace("127.0.0.1", `127.0.0.1:${port}`) });
+      response.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const reason = await fetchFrom(`http://127.0.0.1:${(server.address() as AddressInfo).port}/x.git`);
+      expect(reason).toContain("redirect: http://");
+      expect(reason).not.toMatch(/PLACE|HOLDER/);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("reads the reason from a real git", async () => {
+    // A path git refuses without reaching a network.
+    await expect(fetchFrom("./missing")).resolves.toMatch(/^fatal: '.*missing' does not appear to be a git/);
+  });
+});
+
+/** Fetches with a real git, in a new repository whose origin is `address`. */
+async function fetchFrom(address: string): Promise<string | undefined> {
+  const directory = await mkdtemp(path.join(tmpdir(), "tools-tags-"));
+  // Git translates its messages.
+  vi.stubEnv("LC_ALL", "C");
+  try {
+    await runGit(["init", "--quiet"], directory);
+    await runGit(["config", "remote.origin.url", address], directory);
+    return await fetchReleaseTags(directory);
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(directory, { force: true, recursive: true });
+  }
+}
+
+describe("runGit", () => {
+  it("reports a git that ran past its time as timed out", async () => {
+    const outcome = await runGit(["-c", "alias.wait=!sleep 20", "wait"], tmpdir(), 1_000);
+    expect(outcome).toMatchObject({ didTimeOut: true, isSuccess: false });
   });
 });
 
