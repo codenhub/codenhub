@@ -117,6 +117,6 @@ Read these in order the first time, and skip around after that, as everyone does
 11. [Troubleshooting](troubleshooting.md): a rule that is missing, a rule that should be gone, and every error message with its fix.
 12. [Upgrading from 0.7](upgrading.md): each change that can break a 0.7 project, with the config before and after.
 
-[Build tools](build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and Eleventy, with the setup that tool reads, tried with the version it names. [CSS frameworks](frameworks/index.md) lists the names Bootstrap's and Bulma's scripts add, for `keep`.
+[Build tools](build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and Eleventy, with the setup that tool reads, tried with the version it names. [CSS frameworks](frameworks/index.md) lists the names Bootstrap's and Bulma's scripts add, for `keep`. If PurgeCSS trims your project today, [Moving from PurgeCSS](moving-from-purgecss.md) says what each of its options becomes.
 
 When you need the exact signature of an export, the [API reference](reference/index.md) lists every export of `frisket`, `frisket/preset`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.

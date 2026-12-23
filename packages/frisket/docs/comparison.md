@@ -552,4 +552,4 @@ uncss(pages, { raw: readFileSync(sheet, "utf8"), timeout: 0 }, (error, css) => {
 
 ## Next
 
-[CSS frameworks](frameworks/index.md) has the `keep` lists that the Bootstrap row above asks for. [Build tools](build-tools/index.md) shows where `frisket` joins your build.
+[Moving from PurgeCSS](moving-from-purgecss.md) turns a PurgeCSS config into a `frisket` one, option by option. [CSS frameworks](frameworks/index.md) has the `keep` lists that the Bootstrap row above asks for. [Build tools](build-tools/index.md) shows where `frisket` joins your build.

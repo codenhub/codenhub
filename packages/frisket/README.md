@@ -60,6 +60,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - [Build tools](docs/build-tools/index.md): the setup for Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, Angular, `postcss-cli`, Django, and Eleventy.
 - [CSS frameworks](docs/frameworks/index.md): the `keep` list for Bootstrap and Bulma, whose scripts add classes no template names.
 - [Compared with PurgeCSS](docs/comparison.md): what each keeps and drops on the same stylesheets, how long each takes, and where PurgeCSS is the better choice.
+- [Moving from PurgeCSS](docs/moving-from-purgecss.md): what each PurgeCSS option becomes, and what has no equivalent.
 - [Composing classes](docs/composing.md): `@compose`, for a class of your own built from the classes your presets and stylesheets write.
 - [Writing a preset](docs/writing-a-preset.md): the `Preset` type and the helpers, for package authors.
 - [Troubleshooting](docs/troubleshooting.md): a missing rule, a rule that should be gone, and every error message.
