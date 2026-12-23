@@ -1300,16 +1300,10 @@ A minifier configured with `legalComments: "none"` strips `/*! … */` comments.
 
 Return to the [Overview](docs/index.md) for the full reading path, or look up individual exports and options in the [API reference](docs/reference/index.md).
 
-<!-- Source: docs/changelog/0.9.0.md -->
+<!-- Source: docs/changelog/0.9.1.md -->
 
-# 0.9.0
+# 0.9.1
 
-## Added
+## Fixed
 
-- `colorOverride`, on the Vite plugin and `renderSvg`. Set to `false`, it inlines brand marks and multicolor logos without the `style` attributes that let `--ic-color` recolor them, so a site whose Content Security Policy blocks style attributes reports no violations. Those icons then keep their own colors. The default, `true`, renders as before. See Inline SVG, Content Security Policy. [codenhub/codenhub#1111](https://github.com/codenhub/codenhub/issues/1111)
-- Stacked variants, with `frisket` and in `generateIconSetCss`: `md:hover:ic-anim-spin` spins on hover from `48rem` wide, up to eight variants, each named once, nested with the leftmost outermost. Such a class is written after every class under the one of its variants that comes last in `@codenhub/styles`'s order, alone, and before the classes under the next variant. 0.8.0 read such a class by its parts, as `ic-anim-spin` alone. See Concepts, Variants.
-
-## Changed
-
-- **Breaking.** `icons()`, from `@codenhub/icons/frisket`, is a `frisket` 0.8 preset, and the optional `frisket` peer is `^0.8.0`, where 0.8.0 accepted `^0.2.0 || ^0.3.0 || ^0.4.0 || ^0.5.1`. List it in `presets`, as `frisket({ presets: [icons({ families: [lucide] })] })`, where a config named it in `sources`, which `frisket` 0.8 refuses with a message that says so. It writes the same CSS for the words it claimed before, byte for byte, and `@codenhub/styles` 0.17 needs `frisket` 0.8 too, so one `frisket` serves both packages. npm checks an optional peer that is installed, so a project with an older `frisket` fails to install with `ERESOLVE` until it upgrades `frisket` to 0.8; `frisket`'s changelogs for 0.6.0 to 0.8.0 list what that upgrade changes in its own config. A project without `frisket` changes nothing, and the stylesheets in `dist/` are unchanged.
-- **Breaking.** `eyeglasses_2` and `eyeglasses_2_sound` are gone from all six Material Symbols families, removed upstream in `@material-symbols/svg-400` 0.51.0. Material Symbols now has 3,949 icons per family, up from 3,946, Lucide 2,509, up from 2,502 (`lucide-static` 1.91.0), and Simple Icons 3,264, up from 3,262 (`simple-icons` 16.41.0).
+- Importing `@codenhub/icons`, or its Tailwind plugin, works without `frisket` again, where 0.9.0 failed with `ERR_MODULE_NOT_FOUND: Cannot find package 'frisket'`. Only `@codenhub/icons/frisket` needs that optional peer, so a project that installed `frisket` just to get past the error can remove it. [codenhub/codenhub#1169](https://github.com/codenhub/codenhub/issues/1169)
