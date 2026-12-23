@@ -33,11 +33,23 @@ export const runGit: GitRunner = async (args, cwd, timeoutMs) => {
  */
 const FETCH_TIMEOUT_MS = 120_000;
 
-/** An address up to its last `@`: a password may hold an unescaped `/` or `@`, which git then prints. */
-const URL_LOGIN = /\/\/\S*@/g;
+/**
+ * An address after its `https://`. One git quotes runs to the last quote that can close it, since it
+ * may hold a quote or a space itself; any other ends at a space.
+ */
+const ADDRESS = /(?<='[a-z][a-z\d+.-]*:\/\/).*(?='(?:[:\s]|$))|(?<=\b[a-z][a-z\d+.-]*:\/\/)\S*/gim;
 
-/** An address and its query, which may hold a token. */
-const URL_QUERY = /(\/\/[^\s?]*)\?[^\s']*/g;
+/**
+ * Hides the parts of an address that may be secret, its login and its query. Git removes a plain
+ * login itself, but prints one that holds an unescaped `/` or `@`, so all up to the last `@` goes.
+ */
+function hideSecrets(address: string): string {
+  // An `@` after a `?` may end a login or be part of a query, so neither side is safe to show.
+  if (/\?.*@/.test(address)) {
+    return "***";
+  }
+  return address.replace(/^.*@/, "***@").replace(/\?.*$/, "?***");
+}
 
 /**
  * Fetches every release tag from `origin` into the local repository.
@@ -60,11 +72,7 @@ export async function fetchReleaseTags(cwd: string, git: GitRunner = runGit): Pr
   if (outcome.didTimeOut === true) {
     return `it did not finish within ${FETCH_TIMEOUT_MS / 60_000} minutes`;
   }
-  const reason = (outcome.output ?? "")
-    .replaceAll(URL_LOGIN, "//***@")
-    .replaceAll(URL_QUERY, "$1?***")
-    .replaceAll(/\s+/g, " ")
-    .trim();
+  const reason = (outcome.output ?? "").replaceAll(ADDRESS, hideSecrets).replaceAll(/\s+/g, " ").trim();
   return reason === "" ? "git gave no reason" : reason;
 }
 

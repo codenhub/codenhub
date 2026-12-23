@@ -51,6 +51,14 @@ describe("fetchReleaseTags", () => {
     ["a login holding a slash", "https://user:place/holder@example.com/x.git/", "https://***@example.com/x.git/"],
     ["a login holding an at sign", "https://user:place@holder@example.com/x.git/", "https://***@example.com/x.git/"],
     ["a query", "https://example.com/x.git?token=placeholder/", "https://example.com/x.git?***"],
+    [
+      "a login holding a slash and a space",
+      "https://u:pl/ace holder@example.com/x.git/",
+      "https://***@example.com/x.git/",
+    ],
+    ["a query holding an apostrophe", "https://example.com/x.git?token=place'holder/", "https://example.com/x.git?***"],
+    ["a query holding a space", "https://example.com/x.git?token=place holder/", "https://example.com/x.git?***"],
+    ["a query holding an at sign", "https://example.com/x.git?token=place@holder/", "https://***"],
     ["neither", "https://example.com/x.git/", "https://example.com/x.git/"],
   ])("hides what may be secret in an address with %s", async (_name, printed, shown) => {
     const git = vi.fn<GitRunner>().mockResolvedValue({
@@ -59,6 +67,17 @@ describe("fetchReleaseTags", () => {
       stdout: "",
     });
     await expect(fetchReleaseTags("/repo", git)).resolves.toBe(`fatal: unable to access '${shown}': refused by a@b?`);
+  });
+
+  it("hides them in an address git does not quote", async () => {
+    const git = vi.fn<GitRunner>().mockResolvedValue({
+      isSuccess: false,
+      output: "warning: redirecting to https://u:place@example.com/x.git?token=holder\nfatal: refused",
+      stdout: "",
+    });
+    await expect(fetchReleaseTags("/repo", git)).resolves.toBe(
+      "warning: redirecting to https://***@example.com/x.git?*** fatal: refused",
+    );
   });
 
   it("reads the reason from a real git", async () => {
