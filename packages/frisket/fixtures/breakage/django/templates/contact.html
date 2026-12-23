@@ -1,0 +1,6 @@
+{% extends "base.html" %} {% block content %}
+<form class="contact" method="post">
+  {% csrf_token %} {{ form.as_p }}
+  <button type="submit">{% translate "Send" %}</button>
+</form>
+{% endblock %}

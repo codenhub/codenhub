@@ -13,6 +13,18 @@
 .wide td {
   padding: 1rem;
 }
+.language-js {
+  color: #333;
+}
+.markdown-alert-note {
+  border-left: 3px solid #06c;
+}
+.footnotes {
+  font-size: 0.875rem;
+}
+sup a {
+  text-decoration: none;
+}
 .unused {
   color: red;
 }

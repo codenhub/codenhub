@@ -33,11 +33,11 @@ A selector that stayed reads `kept`, followed by each name it needed and where t
 
 - `kept by` and a preset's name, such as `kept by @codenhub/styles`, means the preset kept the class itself, as `@codenhub/styles` keeps the classes a script outside your project sets.
 - A name after one that a `keep` entry such as `".prose *"` names shows that entry, such as `td from keep ".prose *"`.
-- An element or attribute of your own stylesheet's rule that no file shows, in a project whose files render components, reads `kept, since the project renders components, as <Link>, which may render it`, as [Components](finding-classes.md#components) explains.
+- An element or attribute of your own stylesheet's rule that no file shows, in a project whose files render components, print markup from template code, or set HTML from a string, reads `kept, since the project renders markup frisket does not read, as <Link>, which may hold it`, as [Components and template output](finding-classes.md#components-and-template-output) explains.
 - A rule a [keep comment](configuration.md#keeping-a-rule-from-its-stylesheet) kept shows that comment and its line instead, such as `kept by /* frisket keep */ at src/widgets.css:12`.
 - A class of a [CSS module](configuration.md#css-modules) shows the files that import it and read the class, such as `.primary read in src/Button.jsx`. `(the whole object)` follows a file that uses the object in a way that keeps every class. The name's own lines start with `.primary read from src/Button.module.css in src/Button.jsx`.
 
-A selector that went reads `dropped (missing .nav)`, with the names no file showed, as the [report](configuration.md#report) lists them, or `dropped (can never match)`, for a selector such as `.btn:not(.btn)`. A package's rule that lost only elements or attributes a component may render adds a line naming the components and the `keep` entries that bring it back. The shop has no navigation links, so Bootstrap's `.nav` went:
+A selector that went reads `dropped (missing .nav)`, with the names no file showed, as the [report](configuration.md#report) lists them, or `dropped (can never match)`, for a selector such as `.btn:not(.btn)`. A package's rule that lost only elements or attributes a component or template may render adds a line naming what may render them and the `keep` entries that bring it back. The shop has no navigation links, so Bootstrap's `.nav` went:
 
 ```sh
 npx frisket why .nav
@@ -229,7 +229,7 @@ Give `why` or `check` `--json` and it writes its answer as one JSON document on 
 ```
 
 - `name` says where the project shows the name: up to three files in `foundIn`, each as `file:line` when the line is known, and how many `moreFiles`; the `keep` entry that keeps it; for a class, the CSS modules it is `readFrom` with the files that read them, the files that `built` names it starts with, and the sources that `claimedBy` it with their `descriptions`; and `always`, why an element needs no file. It is `null` for a whole selector, such as `why ".nav .item"`.
-- `selectors` lists each selector naming the query, with whether the build `kept` it. A kept selector gives the `frisket keep` comment that kept it in `keptBy`, and why each name is there in `names`; a dropped one lists the names no file shows in `missing`, empty when it can never match. `reason` is the line the text adds for a package's rule that lost only elements or attributes a component may render, naming the components and the `keep` entries that bring it back, and `null` otherwise.
+- `selectors` lists each selector naming the query, with whether the build `kept` it. A kept selector gives the `frisket keep` comment that kept it in `keptBy`, and why each name is there in `names`; a dropped one lists the names no file shows in `missing`, empty when it can never match. `reason` is the line the text adds for a package's rule that lost only elements or attributes a component or template may render, naming what may render them and the `keep` entries that bring it back, and `null` otherwise.
 - `unmatched` is what `why` says when no selector names the query, such as `"No selector matches .nav .item."`, and `null` otherwise.
 
 ## Next

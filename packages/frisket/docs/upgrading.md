@@ -100,10 +100,10 @@ A usage, config, or file error from `frisket build`, `why`, or `check` exits wit
 A component's markup is out of sight: `<Link href="/">` renders an `<a>` from code in `node_modules`, which `frisket` never reads, so 0.7 could drop `a { … }` from your stylesheet in a Next.js or Vue project. In 0.8, when a component file renders a tag that starts with a capital letter, your own stylesheets keep their element and attribute rules, such as `a { … }` and `[data-theme="dark"] .card`, while a file uses the classes they name. Nothing fails, but the output can grow. A package's stylesheet, such as Bootstrap's, is still trimmed by what your files show, and when it loses a rule a component may need, the build names the `keep` entries that bring it back:
 
 ```text
-frisket: node_modules/kit/kit.css lost 2 rules that need elements or attributes no file shows, as img, a[aria-current=page], though the project renders components whose markup frisket does not read, as <ChevronDown>, <Link>. If they render any of them, add those to keep, as "img", "a", "[aria-current]".
+frisket: node_modules/kit/kit.css lost 2 rules that need elements or attributes no file shows, as img, a[aria-current=page], though the project renders markup frisket does not read, as <ChevronDown>, <Link>. If they render any of them, add those to keep, as "img", "a", "[aria-current]".
 ```
 
-A project of plain HTML or templates trims as before. [Components](finding-classes.md#components) describes it.
+From 0.8.1, the same holds for a lowercase component, such as `<router-link>`, for template code that prints, such as Django's `{{ form }}`, and for HTML set from a string, such as `v-html`. A project with none of these, such as one of plain HTML, trims as before. [Components and template output](finding-classes.md#components-and-template-output) describes it.
 
 ## Unused custom properties, keyframes, and fonts go
 

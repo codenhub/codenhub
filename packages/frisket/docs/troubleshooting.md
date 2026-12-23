@@ -26,15 +26,15 @@ Try [`frisket why table`](command.md#why-a-rule-stayed-or-went), `frisket why "#
 
 A rule such as `table { … }`, `#main { … }`, or `[data-state] { … }` ships only when a file `frisket` reads shows the name in its role: a `<table>` tag or a `"table"` string, an `id="main"`, a `data-state` attribute. HTML that only reaches the page at runtime, from a CMS, a database, or a component inside `node_modules`, is never read, and neither is an attribute set through `setAttribute` with a name built at runtime. A comment or prose does not count, as [How frisket decides](finding-classes.md#each-file-by-its-language) explains.
 
-When your files render components, such as `<Link>` or `<Image>`, your own stylesheets keep their element and attribute rules, as [Components](finding-classes.md#components) explains, so a rule missing there lacked a class or id. A package's stylesheet still loses them, and the build names the rules in a notice, as below.
+When your files render components, such as `<Link>` or `<router-link>`, template code that prints, such as `{{ form }}`, or HTML set from a string, such as `v-html`, your own stylesheets keep their element and attribute rules, as [Components and template output](finding-classes.md#components-and-template-output) explains, so a rule missing there lacked a class or id. A package's stylesheet still loses them, and the build names the rules in a notice, as below.
 
-## A package's stylesheet lost rules a component may render
+## A package's stylesheet lost rules a component or template may render
 
 ```text
-frisket: node_modules/kit/kit.css lost 2 rules that need elements or attributes no file shows, as img, a[aria-current=page], though the project renders components whose markup frisket does not read, as <ChevronDown>, <Link>. If they render any of them, add those to keep, as "img", "a", "[aria-current]".
+frisket: node_modules/kit/kit.css lost 2 rules that need elements or attributes no file shows, as img, a[aria-current=page], though the project renders markup frisket does not read, as <ChevronDown>, <Link>. If they render any of them, add those to keep, as "img", "a", "[aria-current]".
 ```
 
-Add the names your components render to [`keep`](configuration.md#keep), such as `keep: ["a", "[aria-current]"]`, and leave out those they never render; `frisket why a` shows each rule that needs one. A component's markup sits inside `node_modules`, which `frisket` does not read, so it cannot tell whether `<Link>` renders the `<a>` the rule needs. The notice is printed on each build until nothing it names is lost.
+Add the names your components and templates render to [`keep`](configuration.md#keep), such as `keep: ["a", "[aria-current]"]`, and leave out those they never render; `frisket why a` shows each rule that needs one. A component's markup sits inside `node_modules`, which `frisket` does not read, so it cannot tell whether `<Link>` renders the `<a>` the rule needs, and what `{{ form }}` prints is known only when the page is served. The notice is printed on each build until nothing it names is lost.
 
 ## A rule is missing only on the built site
 

@@ -1,0 +1,14 @@
+<!doctype html>
+<html>
+  <body>
+    <form class="post" action="/posts" accept-charset="UTF-8" method="post">
+      <label for="post_title">Title</label>
+      <input type="text" name="post[title]" id="post_title" />
+      <label for="post_body">Body</label>
+      <textarea name="post[body]" id="post_body"></textarea>
+      <input type="submit" name="commit" value="Create Post" data-disable-with="Create Post" />
+    </form>
+    <a href="/posts">Back</a>
+    <a href="https://commonmark.org/help/">Formatting help</a>
+  </body>
+</html>

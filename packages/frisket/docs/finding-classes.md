@@ -63,7 +63,8 @@ Each kind of file has its own reader:
   - Vue's `:class`, Svelte's `class:active`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.active]` hold classes.
   - So does every other attribute's value, unless HTML defines it as something else, such as `role`, `aria-*`, `href`, `src`, `alt`, `title`, `type`, or `style`. A component's prop, such as Vue's `enter-active-class` or Headless UI's `enterFrom`, keeps its classes this way. Alpine's `x-transition:enter` holds classes, not script.
   - Vue's `<Transition name="fade">` and `<TransitionGroup>` show the classes Vue builds from the name, such as `fade-enter-active` and `fade-leave-to`, or `v-enter-active` with no name. React Transition Group's `<CSSTransition classNames="fade">` shows `fade-enter`, `fade-enter-active`, and the rest. A name set by code shows the classes of each name written whole in it, so `:name="back ? 'slide-right' : 'slide-left'"` keeps both transitions and `:name="kind"` keeps none.
-  - A tag that starts with a capital letter in a component file, such as `<DataTable>`, is a component and names no element. A project whose files render one keeps the element and attribute rules of its own stylesheets, as [Components](#components) explains.
+  - A tag that starts with a capital letter in a component file, such as `<DataTable>`, is a component and names no element. A project whose files render one keeps the element and attribute rules of its own stylesheets, as [Components and template output](#components-and-template-output) explains.
+  - A character written as HTML encodes it is read as the browser reads it, so `class="[&amp;_p]:mt-0"` shows the class `[&_p]:mt-0`.
   - A table's row, cell, or column also shows what the browser adds around it, so `<table><tr>` shows `tbody` and `<col>` shows `colgroup`. A script that writes `"<tr>"` into a table shows it too.
   - `<script>` is read as script, and `<style>` is skipped.
 - **Script** covers `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, and `.tsx`.
@@ -77,6 +78,9 @@ Each kind of file has its own reader:
 - **Markdown** covers `.md`, `.markdown`, and `.mdx`. A Markdown file shows every element Markdown can render, `table`, `pre`, `code`, and `blockquote` among them, since `| a | b |` never writes `<table>`. HTML in it is read as markup, and prose shows nothing.
   - An attribute list shows its classes, ids, and attributes: `{.lead}` and `{#intro .lead}`, as Hugo and markdown-it-attrs read them, and `{: .lead}`, as Jekyll does.
   - A container such as `::: warning` shows the class `warning`, with `custom-block` and `custom-block-title`, which VitePress puts around it, and the `<div>`, or for `::: details` the `<details>` and `<summary>`, it writes.
+  - A fenced code block shows its language as renderers write it: ` ```js ` shows `language-js`. The classes a highlighter puts on each word, such as `token` or `hljs-keyword`, need [`keep`](#what-no-file-shows-keep).
+  - GitHub's `> [!NOTE]` shows `markdown-alert`, `markdown-alert-note`, and the classes other renderers give it, with the `<div>` and icon they write.
+  - A footnote, `[^1]`, shows the classes renderers give its link and its list, such as `footnotes` and `footnote-ref`, with the `<sup>` and `<section>` around them.
 - **Words** covers every other file, such as `.json`, `.yaml`, `.pug`, `.haml`, `.py`, and `.rb`. Every word counts in every role, since Pug's `table.data` writes an element and a class without markup. A reader of [your own](#a-language-of-your-own) can read such a language by its roles.
 
 ### HTML templates
@@ -94,7 +98,7 @@ Each kind of file has its own reader:
 | Go                                           | `.gohtml`, `.tmpl`                              |
 | Phoenix HEEx and EEx                         | `.heex`, `.eex`, `.leex`                        |
 
-Template code can print anything, so its words count in every role. That holds whether the code stands between tags, inside a tag, or inside an attribute value. It covers `{{ }}`, `{% %}`, `<% %>`, `<?php ?>`, Blade's `@class([...])`, JSP's `${…}`, and HEEx expressions such as `class={["btn", @active && "active"]}`. Anything unfamiliar inside a tag is read as words too.
+Template code can print anything, so its words count in every role, and code that prints between tags, such as `{{ form.as_p }}`, keeps your own stylesheets' element rules, as [Components and template output](#components-and-template-output) explains. That holds whether the code stands between tags, inside a tag, or inside an attribute value. It covers `{{ }}`, `{% %}`, `<% %>`, `<?php ?>`, Blade's `@class([...])`, JSP's `${…}`, and HEEx expressions such as `class={["btn", @active && "active"]}`. Anything unfamiliar inside a tag is read as words too.
 
 A component still shows its attributes. In HEEx, `<.input class="field" />` shows the class `field`, since only the component knows whether it renders an `<input>`.
 
@@ -180,9 +184,9 @@ A stylesheet's rule stays when every name its selector requires was found. Each 
 - **Inside `@media`, `@supports`, `@layer`, or `@container`**, each rule is judged the same way. A `@layer` block left empty stays, because where a layer first appears fixes its place in the cascade.
 - **An at-rule it does not look inside stays whole**, such as `@page`. `@font-face`, `@keyframes`, and `@property` stay too, unless [`dropUnreferenced`](#what-nothing-reads-dropunreferenced) finds nothing reads them.
 
-### Components
+### Components and template output
 
-When a component file, such as a `.jsx`, `.tsx`, `.vue`, `.svelte`, or `.astro` file, renders a tag that starts with a capital letter, `frisket` treats every element and attribute as found for your own stylesheets, those outside `node_modules`. A class or id no file shows still drops a rule:
+Some markup never appears in your files, because something else writes it: a component from a package, a form your framework prints, or an article your page fetches. When your files hold any of these, `frisket` treats every element and attribute as found for your own stylesheets, those outside `node_modules`. A class or id no file shows still drops a rule:
 
 ```css
 a { color: inherit; }                  /* stays */
@@ -191,15 +195,34 @@ a { color: inherit; }                  /* stays */
 .nope a { … }                          /* goes: no file uses .nope */
 ```
 
-A component's markup is out of sight: `<Link href="/">` in a Next.js page renders an `<a>`, lucide's `<ChevronDown />` an `<svg>`, and next-themes sets `data-theme` on `<html>`, all from code inside `node_modules`, which `frisket` never reads. `<Fragment>`, `<StrictMode>`, `<Suspense>`, `<Profiler>`, `<KeepAlive>`, and `<Teleport>` render nothing of their own and do not count. A project of plain HTML or templates trims element rules as before.
+A component's markup is out of sight: `<Link href="/">` in a Next.js page renders an `<a>`, lucide's `<ChevronDown />` an `<svg>`, and next-themes sets `data-theme` on `<html>`, all from code inside `node_modules`, which `frisket` never reads. Django's `{{ form.as_p }}` prints `<p>`, `<label>`, and `<input>`, and Rails's `<%= link_to "Home", root_path %>` an `<a>`, from code outside your templates.
 
-A package's stylesheet, such as `bootstrap.css`, and a preset, are still trimmed by the elements and attributes your files show. When one loses a rule a component may need, the build says so once, naming a few of the rules and the [`keep`](#what-no-file-shows-keep) entries that bring them back:
+These count:
+
+- **A tag that starts with a capital letter** in a component file, such as a `.jsx`, `.tsx`, `.vue`, `.svelte`, or `.astro` file: `<Link>`, or HEEx's `<.input>`.
+- **A tag with a `-` or a `:` in its name**, in any markup: `<router-link>`, Angular's `<mat-slide-toggle>`, Blade's `<x-input>`, a custom element in plain HTML, and Vue's `<component>`. It counts as an element too, so `mat-slide-toggle { … }` stays.
+- **Template code that prints between tags**: `{{ }}` and `<%= %>`, a tag of your own such as Django's `{% crispy form %}`, PHP's `<?=` and `echo`, Blade's `{!! !!}`, Razor's `@Html.Raw(…)`, JSP's `${…}`, and HEEx's `{…}`. Whether `{{ title }}` prints a word or a table is known only when it runs, so it counts either way.
+- **HTML set from a string**: Vue's `v-html`, Svelte's `{@html}`, React's `dangerouslySetInnerHTML`, Angular's `[innerHTML]`, Astro's `set:html`, Alpine's `x-html`, and `innerHTML` as Solid writes it.
+
+These do not, since what they write is text, or is in files `frisket` reads:
+
+- **Tags that render nothing of their own**: `<Fragment>`, `<StrictMode>`, `<Suspense>`, `<Profiler>`, `<KeepAlive>`, `<Teleport>`, Angular's `<ng-container>`, `<ng-template>`, and `<ng-content>`, and Svelte's `<svelte:head>` and its siblings.
+- **Control flow, includes, and links**: `{% if %}`, `{% include %}`, `{% url %}`, `{% csrf_token %}`, `<% if %>`, and `@if`.
+- **Code that prints escaped text**: `{{ }}` in Vue, Svelte, Astro, and Mustache files, and `<%= %>` in EJS.
+- **Code inside a tag**, such as `<a href="{{ url }}">`.
+- **The text of a `<script>` or a `<style>`** set from a string, such as a page's JSON-LD.
+
+A project with none of them, such as one of plain HTML, trims element rules by the tags and attributes its files write.
+
+A class a component or a framework writes is still one no file shows. `.errorlist`, which Django puts on a form's errors, needs [`keep`](#what-no-file-shows-keep). So does an element only a script writes, as `el.innerHTML = html` does with `html` from a server, in a project where nothing above counts.
+
+A package's stylesheet, such as `bootstrap.css`, and a preset, are still trimmed by the elements and attributes your files show. When one loses a rule that markup may need, the build says so once, naming a few of the rules and the [`keep`](#what-no-file-shows-keep) entries that bring them back:
 
 ```text
-frisket: node_modules/kit/kit.css lost 2 rules that need elements or attributes no file shows, as img, a[aria-current=page], though the project renders components whose markup frisket does not read, as <ChevronDown>, <Link>. If they render any of them, add those to keep, as "img", "a", "[aria-current]".
+frisket: node_modules/kit/kit.css lost 2 rules that need elements or attributes no file shows, as img, a[aria-current=page], though the project renders markup frisket does not read, as <ChevronDown>, <Link>. If they render any of them, add those to keep, as "img", "a", "[aria-current]".
 ```
 
-It goes where the [names built at runtime](#names-built-at-runtime) warning goes. Add the names your components render to `keep`; the notice ends once nothing it names is lost.
+It goes where the [names built at runtime](#names-built-at-runtime) warning goes. Add the names your components and templates render to `keep`; the notice ends once nothing it names is lost.
 
 When a name is missing, `frisket why` says which one, as it did for `.nav`:
 

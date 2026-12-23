@@ -16,6 +16,7 @@ import {
   type SelectorName,
   SET_BY_BROWSER,
 } from "../trim.ts";
+import { renderedOf } from "./components.ts";
 import { shownByKeep } from "./keep.ts";
 
 /** A name a kept selector needed, as a selector writes it, and why it is there, as `from index.html`. */
@@ -36,8 +37,6 @@ export interface KeptSelector {
 
 /** How many files a list names before it counts the rest. */
 export const FILES_SHOWN = 3;
-// The components a line names before it counts the rest.
-const COMPONENTS_SHOWN = 3;
 
 /** A name as a selector writes it, as the report lists it. */
 export function markOf({ role, name }: SelectorName): string {
@@ -58,14 +57,6 @@ export function alwaysThere({ role, name }: SelectorName): string | undefined {
   }
 
   return role === "attribute" && SET_BY_BROWSER.has(name) ? "is set by the browser" : undefined;
-}
-
-/** The components the project renders, as a line names them: `<Image>, <Link>`. */
-export function renderedOf(components: readonly string[]): string {
-  const shown = components.slice(0, COMPONENTS_SHOWN).map((component) => `<${component}>`);
-  const more = components.length - COMPONENTS_SHOWN;
-
-  return more > 0 ? `${shown.join(", ")}, and ${more} more` : shown.join(", ");
 }
 
 /** The first `shown` of `files`, then how many more of the `count` there are. */
@@ -200,7 +191,7 @@ export function neededNames(resolved: string | Resolved, of: NeededOf): KeptName
           name: mark,
           reason:
             of.isKeepingRendered && (name.role === "element" || name.role === "attribute")
-              ? `kept, since the project renders components, as ${renderedOf(of.components)}, which may render it`
+              ? `kept, since the project renders markup frisket does not read, as ${renderedOf(of.components)}, which may hold it`
               : `kept by ${of.source}`,
         },
       ];

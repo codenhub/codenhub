@@ -54,6 +54,8 @@ Run `npx ng build`. The stylesheet in `dist/<project>/browser/` holds the `.widg
 
 **A file you create is read on the next rebuild.** Angular watches the files the plugin had read when the stylesheet last ran, not their folders, so `ng serve` rebuilds when you edit one of them, but not when you create a file. Your next edit to a template brings the new file's classes in.
 
+**A component library's elements are not in your templates.** `<mat-slide-toggle>` writes a `<button>` and a `<label>` that only Angular Material's code names. Your own stylesheet keeps its element and attribute rules once a template uses such a tag, as [Components and template output](../finding-classes.md#components-and-template-output) explains. Name the library's classes that you style, such as `.mdc-switch`, in `keep`.
+
 **Only list the stylesheets you want trimmed.** A component's stylesheet, named in `styleUrl`, stays whole. List it with `css("./src/app/app.css")` to trim it too.
 
 **A Sass stylesheet is listed by its own path.** In a project made by `ng new` with Sass, list `"./src/styles.scss"`, and [the PostCSS plugin](../postcss.md#a-sass-less-or-stylus-stylesheet) trims the CSS Angular compiles from it, as long as Angular names the Sass file as the one PostCSS processes. Tried with Angular 22.3.1 and the `sass` 1.108.2 it installs, on a project made by `ng new` with SCSS, with `ng build` and `ng serve`.

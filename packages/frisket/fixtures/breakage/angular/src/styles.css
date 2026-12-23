@@ -1,0 +1,18 @@
+.settings {
+  display: grid;
+}
+.settings label {
+  font-weight: 600;
+}
+mat-slide-toggle {
+  display: block;
+}
+button[aria-checked="true"] {
+  outline: 1px solid #06c;
+}
+button svg {
+  fill: currentColor;
+}
+.unused {
+  color: red;
+}

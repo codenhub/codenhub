@@ -1,0 +1,5 @@
+{
+  "stack": "Rails's `form_with` and `link_to`",
+  "stylesheet": "./app.css",
+  "content": ["app/views/**/*.erb"]
+}

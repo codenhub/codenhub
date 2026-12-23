@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <form class="contact" method="post">
+      <ul class="errorlist" id="id_email_error">
+        <li>Enter a valid email address.</li>
+      </ul>
+      <p>
+        <label for="id_email">Email:</label>
+        <input type="email" name="email" required="" aria-invalid="true" id="id_email" />
+        <span class="helptext" id="id_email_helptext">We only use it to answer.</span>
+      </p>
+      <p>
+        <label for="id_message">Message:</label>
+        <textarea name="message" cols="40" rows="10" required="" id="id_message"></textarea>
+      </p>
+      <button type="submit">Send</button>
+    </form>
+  </body>
+</html>

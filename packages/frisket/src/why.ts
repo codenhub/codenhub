@@ -7,17 +7,8 @@ import path from "node:path";
 import { addBuilt, type Built, keepName } from "./built.ts";
 import { findClasses, findTokenClasses } from "./classes.ts";
 import { type Candidates, NO_CANDIDATES, type Shown } from "./core/claims.ts";
-import type { LostRule } from "./core/components.ts";
-import {
-  alwaysThere,
-  FILES_SHOWN,
-  importersReading,
-  KeepEntries,
-  listed,
-  markOf,
-  neededNames,
-  renderedOf,
-} from "./core/kept.ts";
+import { type LostRule, renderedOf } from "./core/components.ts";
+import { alwaysThere, FILES_SHOWN, importersReading, KeepEntries, listed, markOf, neededNames } from "./core/kept.ts";
 import type { ModuleReads } from "./modules.ts";
 import { type LanguageTable, type Reading, readBuiltIn } from "./readers.ts";
 import type { DroppedSelector } from "./report.ts";
@@ -266,7 +257,7 @@ export function answer(query: Query, evidence: Evidence): WhyAnswer {
           reason:
             lost === undefined
               ? null
-              : `the project renders components, as ${renderedOf(evidence.components ?? [])}, which may render ${lost.names.join(", ")}; keep ${lost.names.map((name) => JSON.stringify(name)).join(", ")} brings the rule back`,
+              : `the project renders markup frisket does not read, as ${renderedOf(evidence.components ?? [])}, which may hold ${lost.names.join(", ")}; keep ${lost.names.map((name) => JSON.stringify(name)).join(", ")} brings the rule back`,
         });
       }
     }

@@ -1,0 +1,28 @@
+.contact {
+  max-width: 40rem;
+}
+.contact p {
+  margin: 0 0 1rem;
+}
+label {
+  font-weight: 600;
+}
+input,
+textarea {
+  border: 1px solid #999;
+}
+input[type="email"] {
+  direction: ltr;
+}
+textarea[required] {
+  border-width: 2px;
+}
+.helptext {
+  color: #666;
+}
+.errorlist li {
+  color: #b00;
+}
+.unused {
+  color: red;
+}

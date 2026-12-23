@@ -1,0 +1,6 @@
+{
+  "stack": "Django's `{{ form.as_p }}`, with the `keep` names of its forms",
+  "stylesheet": "./app.css",
+  "content": ["templates/**/*.html"],
+  "keep": [".helptext", ".errorlist"]
+}

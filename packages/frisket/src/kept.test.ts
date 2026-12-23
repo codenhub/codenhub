@@ -103,7 +103,10 @@ describe("the report's kept selectors", () => {
         keptBy: null,
         names: [
           { name: ".card", reason: "from page.tsx" },
-          { name: "a", reason: "kept, since the project renders components, as <Link>, which may render it" },
+          {
+            name: "a",
+            reason: "kept, since the project renders markup frisket does not read, as <Link>, which may hold it",
+          },
         ],
       },
     ]);
