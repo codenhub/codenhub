@@ -4,7 +4,7 @@
 
 A CSS trimmer for a site that ships a stylesheet it did not write, such as Bootstrap's or Bulma's, or one that has outgrown its own. It reads your project's files the way each language writes them, and drops each rule that needs a class, element, id, or attribute none of them use, keeping any rule it cannot be sure of.
 
-On seventeen small projects, each written the way one stack writes classes, `frisket` loses none of the 340 selectors their pages need, where PurgeCSS loses 59: Vue's transition classes, React Transition Group's, the `<tbody>` a browser adds to a table, the markup a script or a Markdown renderer builds, and the element rules written for what `<Link>`, Django's `{{ form }}`, and other components and templates render. It runs as a command (`frisket build`), which can also bundle a stylesheet's imports and assets, as a Vite plugin (`frisket/vite`), as a PostCSS plugin (`frisket/postcss`), and from code (`build()` and `frisket/browser`). A package can give it a _preset_, from which it generates only the classes a project names. `frisket why` explains each rule it kept or dropped, and `frisket check` tests a trim against the pages your site built.
+On twenty-one small projects, each written the way one stack writes classes, `frisket` loses none of the 379 selectors their pages need, where PurgeCSS loses 69: Vue's and Nuxt's transition classes, React Transition Group's, the `<tbody>` a browser adds to a table, the markup a script or a Markdown renderer builds, and the element rules written for what `<Link>`, Django's `{{ form }}`, and other components and templates render. It runs as a command (`frisket build`), which can also bundle a stylesheet's imports and assets, as a Vite plugin (`frisket/vite`), as a PostCSS plugin (`frisket/postcss`), and from code (`build()` and `frisket/browser`). A package can give it a _preset_, from which it generates only the classes a project names. `frisket why` explains each rule it kept or dropped, and `frisket check` tests a trim against the pages your site built.
 
 It is named after the frisket of a printing press, the sheet cut open only where the page should print: ink reaches only those parts, and only the CSS your classes use reaches your stylesheet. Same idea, with a lot more parsing.
 
@@ -101,11 +101,12 @@ A stylesheet ships every rule it has, because it cannot know which ones your pag
 
 ## What it breaks: nothing, so far
 
-Seventeen small projects, each written the way one stack writes classes, give the HTML their pages render in each state they reach: a menu while it opens, a modal open, a table as the browser builds it. A rule is lost when a page needs it and the trimmed stylesheet no longer holds it. Both tools run with the setup their documentation gives:
+Twenty-one small projects, each written the way one stack writes classes, give the HTML their pages render in each state they reach: a menu while it opens, a modal open, a table as the browser builds it. A rule is lost when a page needs it and the trimmed stylesheet no longer holds it. Both tools run with the setup their documentation gives:
 
 | Stack                                                    | `frisket` loses | PurgeCSS loses |
 | -------------------------------------------------------- | --------------- | -------------- |
 | Vue's `<Transition>`                                     | 0 of 29         | 17 of 29       |
+| Nuxt's page transitions, and Vue's `h(Transition)`       | 0 of 13         | 10 of 13       |
 | React Transition Group's `<CSSTransition classNames>`    | 0 of 5          | 4 of 5         |
 | A table written without `<tbody>`                        | 0 of 4          | 3 of 4         |
 | A script that sets attributes and builds a table         | 0 of 6          | 3 of 6         |
@@ -116,6 +117,7 @@ Seventeen small projects, each written the way one stack writes classes, give th
 | Next.js's `<Link>`, lucide-react, and a Radix trigger    | 0 of 8          | 6 of 8         |
 | Vue Router's `<RouterLink>`, or `<router-link>`          | 0 of 8          | 4 of 8         |
 | Headless UI, Alpine, Livewire, and `clsx`                | 0 of 37         | 0 of 37        |
+| Blade's `@php`, Angular's `@let`, and Vue with Pug       | 0 of 26         | 0 of 26        |
 | Bootstrap 5.3.9 and its script                           | 0 of 137        | 0 of 137       |
 | Bulma 1.0.4 and its script                               | 0 of 76         | 0 of 76        |
 
@@ -435,17 +437,18 @@ Each kind of file has its own reader:
 - **Markup** covers `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and the [templates below](#html-templates).
   - Vue's `:class`, Svelte's `class:active`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.active]` hold classes.
   - So does every other attribute's value, unless HTML defines it as something else, such as `role`, `aria-*`, `href`, `src`, `alt`, `title`, `type`, or `style`. A component's prop, such as Vue's `enter-active-class` or Headless UI's `enterFrom`, keeps its classes this way. Alpine's `x-transition:enter` holds classes, not script.
-  - Vue's `<Transition name="fade">` and `<TransitionGroup>` show the classes Vue builds from the name, such as `fade-enter-active` and `fade-leave-to`, or `v-enter-active` with no name. React Transition Group's `<CSSTransition classNames="fade">` shows `fade-enter`, `fade-enter-active`, and the rest. A name set by code shows the classes of each name written whole in it, so `:name="back ? 'slide-right' : 'slide-left'"` keeps both transitions and `:name="kind"` keeps none.
+  - Vue's `<Transition name="fade">` and `<TransitionGroup>` show the classes Vue builds from the name, such as `fade-enter-active` and `fade-leave-to`, or `v-enter-active` with no name. React Transition Group's `<CSSTransition classNames="fade">` shows `fade-enter`, `fade-enter-active`, and the rest. A name set by code shows the classes of each name written whole in it, so `:name="back ? 'slide-right' : 'slide-left'"` keeps both transitions and `:name="kind"` keeps none. Nuxt's `<NuxtPage :transition="{ name: 'page' }">` shows the same classes.
   - A tag that starts with a capital letter in a component file, such as `<DataTable>`, is a component and names no element. A project whose files render one keeps the element and attribute rules of its own stylesheets, as [Components and template output](#components-and-template-output) explains.
   - A character written as HTML encodes it is read as the browser reads it, so `class="[&amp;_p]:mt-0"` shows the class `[&_p]:mt-0`.
   - A table's row, cell, or column also shows what the browser adds around it, so `<table><tr>` shows `tbody` and `<col>` shows `colgroup`. A script that writes `"<tr>"` into a table shows it too.
-  - `<script>` is read as script, and `<style>` is skipped.
+  - `<script>` is read as script, and `<style>` is skipped. In Vue and Svelte files, a `<template lang="pug">` is read as words, as a `.pug` file is, and so is one in any language but HTML. A `<Transition name="fade">` written in Pug shows `fade` and not the classes Vue builds from it, so name those in [`keep`](#what-no-file-shows-keep).
 - **Script** covers `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, and `.tsx`.
   - A string counts in every role, since `"table"` may be `createElement("table")` or `classList.add("table")`.
   - An object key holds a class, such as `active` in `clsx({ active: isOn })` or the shorthand `clsx({ disabled })`. So does a property after a dot, such as a CSS module's `styles.card`.
   - `el.dataset.state` and `el.dataset["state"]` show the attribute `data-state`.
   - A property or an object key also shows the attribute of its name, since setting one often sets the other: `document.documentElement.dir = "rtl"` and `Object.assign(el, { dir: "rtl" })` show `dir`, `el.disabled` shows `disabled`, and `el.readOnly` shows `readonly`. Where the two are spelled differently, it shows the attribute: `el.className` and `el.classList` show `class`, `label.htmlFor` shows `for`, and `el.ariaDisabled` shows `aria-disabled`.
   - A call that makes an element shows it: `table.insertRow()` shows `tr` and the `tbody` a browser adds, `row.insertCell()` shows `td`, `table.createTHead()` shows `thead`, and `new Image()` shows `img`.
+  - A transition set in script shows the classes Vue builds from its name, as `<Transition>` does: Nuxt's `pageTransition: { name: "page" }` and `layoutTransition`, a middleware's `to.meta.pageTransition.name = "page"`, and `h(Transition, { name: "fade" })`. With the name in a variable, it shows only `v-enter-active` and the rest of the set Vue uses with no name.
   - A JSX tag is read as markup, in any of these files, and the text between JSX tags shows nothing.
   - Comments, regular expressions, and other identifiers show nothing.
 - **Markdown** covers `.md`, `.markdown`, and `.mdx`. A Markdown file shows every element Markdown can render, `table`, `pre`, `code`, and `blockquote` among them, since `| a | b |` never writes `<table>`. HTML in it is read as markup, and prose shows nothing.
@@ -471,7 +474,7 @@ Each kind of file has its own reader:
 | Go                                           | `.gohtml`, `.tmpl`                              |
 | Phoenix HEEx and EEx                         | `.heex`, `.eex`, `.leex`                        |
 
-Template code can print anything, so its words count in every role, and code that prints between tags, such as `{{ form.as_p }}`, keeps your own stylesheets' element rules, as [Components and template output](#components-and-template-output) explains. That holds whether the code stands between tags, inside a tag, or inside an attribute value. It covers `{{ }}`, `{% %}`, `<% %>`, `<?php ?>`, Blade's `@class([...])`, JSP's `${…}`, and HEEx expressions such as `class={["btn", @active && "active"]}`. Anything unfamiliar inside a tag is read as words too.
+Template code can print anything, so its words count in every role, and code that prints between tags, such as `{{ form.as_p }}`, keeps your own stylesheets' element rules, as [Components and template output](#components-and-template-output) explains. That holds whether the code stands between tags, inside a tag, or inside an attribute value. It covers `{{ }}`, `{% %}`, `<% %>`, `<?php ?>`, Blade's `@class([...])` and `@php … @endphp`, Angular's `@let`, Razor's `@{ … }` and `@code { … }`, JSP's `${…}`, and HEEx expressions such as `class={["btn", @active && "active"]}`. Anything unfamiliar inside a tag is read as words too.
 
 A component still shows its attributes. In HEEx, `<.input class="field" />` shows the class `field`, since only the component knows whether it renders an `<input>`.
 
@@ -574,7 +577,8 @@ These count:
 
 - **A tag that starts with a capital letter** in a component file, such as a `.jsx`, `.tsx`, `.vue`, `.svelte`, or `.astro` file: `<Link>`, or HEEx's `<.input>`.
 - **A tag with a `-` or a `:` in its name**, in any markup: `<router-link>`, Angular's `<mat-slide-toggle>`, Blade's `<x-input>`, a custom element in plain HTML, and Vue's `<component>`. It counts as an element too, so `mat-slide-toggle { … }` stays.
-- **Template code that prints between tags**: `{{ }}` and `<%= %>`, a tag of your own such as Django's `{% crispy form %}`, PHP's `<?=` and `echo`, Blade's `{!! !!}`, Razor's `@Html.Raw(…)`, JSP's `${…}`, and HEEx's `{…}`. Whether `{{ title }}` prints a word or a table is known only when it runs, so it counts either way.
+- **A `<template>` in a language other than HTML**, such as Vue's `<template lang="pug">`, since its words do not tell a component from an element.
+- **Template code that prints between tags**: `{{ }}` and `<%= %>`, a tag of your own such as Django's `{% crispy form %}`, PHP's `<?=` and `echo`, Blade's `{!! !!}` and a `@php` block that echoes, Razor's `@Html.Raw(…)`, JSP's `${…}`, and HEEx's `{…}`. Whether `{{ title }}` prints a word or a table is known only when it runs, so it counts either way.
 - **HTML set from a string**: Vue's `v-html`, Svelte's `{@html}`, React's `dangerouslySetInnerHTML`, Angular's `[innerHTML]`, Astro's `set:html`, Alpine's `x-html`, and `innerHTML` as Solid writes it.
 
 These do not, since what they write is text, or is in files `frisket` reads:
@@ -3621,6 +3625,17 @@ export default {
 };
 ```
 
+**A page transition named in `nuxt.config.ts` needs that file in `content`.** `app: { pageTransition: { name: "page" } }` makes Vue add `page-enter-active` and the rest of its set. `frisket` reads the name wherever it is written, but `nuxt.config.ts` stands outside `app/`, so its rules are dropped until `content` names the file:
+
+```js
+export default {
+  stylesheets: ["./app/assets/widgets.css"],
+  content: ["../nuxt.config.ts"],
+};
+```
+
+A transition named in `app/`, by `definePageMeta({ pageTransition: { name: "page" } })` or by `<NuxtPage :transition="{ name: 'page' }" />`, needs nothing.
+
 **In dev, a class you start using gets its rule without a restart.** Nuxt runs the client and the server through two Vite servers, each with its own cache, and a change rewrites the stylesheet in both, so the page updates in place and the next page the server renders has the rule too.
 
 **Name the link classes in `keep` if you style them.** `<NuxtLink>` adds `router-link-active` and `router-link-exact-active` to a link to the current page from Nuxt's own code, which the plugin does not read, so a rule for either is dropped. Add `keep: [".router-link-{active,exact-active}"]`, or give the link `active-class="active"`, which your file then writes; [Classes a framework adds](docs/finding-classes.md#classes-a-framework-adds) lists others.
@@ -4677,7 +4692,7 @@ The [Bootstrap](docs/frameworks/bootstrap.md) page has the list for a framework 
 
 PurgeCSS is the trimmer most projects already run, so it is the one to measure `frisket` against. This page runs both on the same stylesheets and the same files, and lists what each kept, what each dropped, and how long each took. A comparison written by one of the two sides deserves a raised eyebrow, so every input and command is at the [end of the page](#inputs), and you can run it again with the versions you have.
 
-Measured with `frisket` 0.8.1 for [What each breaks](#what-each-breaks) and 0.8.0 for the rest, PurgeCSS 9.1.0 through its own command, Bootstrap 5.3.9, and Bulma 1.0.4, on Node.js 26.13.1 and Windows 11. Outside [What each breaks](#what-each-breaks) and [Time](#time), neither output is minified, so the sizes compare the rules each kept.
+Measured with `frisket` 0.8.2 for [What each breaks](#what-each-breaks) and 0.8.0 for the rest, PurgeCSS 9.1.0 through its own command, Bootstrap 5.3.9, and Bulma 1.0.4, on Node.js 26.13.1 and Windows 11. Outside [What each breaks](#what-each-breaks) and [Time](#time), neither output is minified, so the sizes compare the rules each kept.
 
 ## How each decides
 
@@ -4690,11 +4705,12 @@ So PurgeCSS keeps more where a class shares its name with a tag, an id, or an at
 
 ## What each breaks
 
-Seventeen small projects, each written the way one stack writes classes, with the HTML its pages render in each state they reach: a menu while it opens and while it closes, a modal open, a table as the browser builds it. A rule is needed when one of its selectors matches an element of those pages, and lost when the trimmed stylesheet no longer holds that selector. Each cell gives the needed selectors lost, out of those the pages need, and the size of the output, minified by Lightning CSS for both. Both tools run with the setup their documentation gives, PurgeCSS with its default extractor, and the Bootstrap case gives both the names of the [Bootstrap](docs/frameworks/bootstrap.md) page, as `keep` and as `safelist`.
+Twenty-one small projects, each written the way one stack writes classes, with the HTML its pages render in each state they reach: a menu while it opens and while it closes, a modal open, a table as the browser builds it. A rule is needed when one of its selectors matches an element of those pages, and lost when the trimmed stylesheet no longer holds that selector. Each cell gives the needed selectors lost, out of those the pages need, and the size of the output, minified by Lightning CSS for both. Both tools run with the setup their documentation gives, PurgeCSS with its default extractor, and the Bootstrap case gives both the names of the [Bootstrap](docs/frameworks/bootstrap.md) page, as `keep` and as `safelist`.
 
 | Stack                                                                                        | `frisket`                   | PurgeCSS                    |
 | -------------------------------------------------------------------------------------------- | --------------------------- | --------------------------- |
 | Vue's `<Transition>`, by its classes and by its name                                         | 0 of 29 lost, 964 bytes     | 17 of 29 lost, 434 bytes    |
+| Nuxt's page transitions, and Vue's `h(Transition)`                                           | 0 of 13 lost, 359 bytes     | 10 of 13 lost, 51 bytes     |
 | Next.js's `<Link>` and `<Image>`, lucide-react, a Radix trigger, and next-themes in React    | 0 of 8 lost, 270 bytes      | 6 of 8 lost, 46 bytes       |
 | React Transition Group's `<CSSTransition classNames>`                                        | 0 of 5 lost, 279 bytes      | 4 of 5 lost, 37 bytes       |
 | A table written without `<tbody>`                                                            | 0 of 4 lost, 156 bytes      | 3 of 4 lost, 31 bytes       |
@@ -4708,11 +4724,15 @@ Seventeen small projects, each written the way one stack writes classes, with th
 | Headless UI's `<Transition enterFrom>` in React                                              | 0 of 11 lost, 406 bytes     | 0 of 11 lost, 405 bytes     |
 | Alpine's `x-transition` and `:class`                                                         | 0 of 13 lost, 477 bytes     | 0 of 13 lost, 476 bytes     |
 | Livewire's `wire:loading.class` and Blade's `@class`                                         | 0 of 6 lost, 194 bytes      | 0 of 6 lost, 193 bytes      |
+| Classes a Blade `@php` block sets in Laravel                                                 | 0 of 10 lost, 330 bytes     | 0 of 10 lost, 329 bytes     |
+| Classes an Angular `@let` sets                                                               | 0 of 6 lost, 161 bytes      | 0 of 6 lost, 160 bytes      |
+| Vue with its template in Pug                                                                 | 0 of 10 lost, 269 bytes     | 0 of 10 lost, 268 bytes     |
 | `clsx` with shorthand keys, in React                                                         | 0 of 7 lost, 243 bytes      | 0 of 7 lost, 242 bytes      |
 | Bootstrap 5.3.9 and its script, with the `keep` list of the Bootstrap page                   | 0 of 137 lost, 24,832 bytes | 0 of 137 lost, 31,746 bytes |
 | Bulma 1.0.4 and the script of its documentation                                              | 0 of 76 lost, 21,008 bytes  | 0 of 76 lost, 142,871 bytes |
 
 - **Vue's named transitions.** `<Transition name="fade">` makes Vue add `fade-enter-active`, `fade-leave-to`, and four more while an element enters or leaves, and `v-enter-active` and the rest with no name. No file writes those names, so PurgeCSS drops the rules, and the element appears and vanishes at once. `frisket` reads the name, and each one written in `:name="back ? 'slide-right' : 'slide-left'"`, and keeps them. Both keep the classes written in `enter-active-class` and its siblings.
+- **Nuxt's page transitions.** `pageTransition: { name: "page" }` in `nuxt.config.ts` or `definePageMeta()`, and `h(Transition, { name: "fade" })` in a component written without a template, make Vue add the same classes, so PurgeCSS drops them too.
 - **React Transition Group.** `<CSSTransition classNames="alert">` adds `alert-enter`, `alert-enter-active`, `alert-exit`, and `alert-exit-active`; PurgeCSS keeps only `.alert`.
 - **Components.** Next.js's `<Link>` renders an `<a>`, lucide's `<ChevronDown>` an `<svg>`, a Radix trigger a `<button data-state>`, Vue Router's `<RouterLink>`, or `<router-link>`, an `<a aria-current>`, and Angular Material's `<mat-slide-toggle>` a `<button>` and a `<label>`, but the project's files show only the components. PurgeCSS drops `a`, `svg`, `img`, `button`, and the rules on their attributes. `frisket` keeps the element and attribute rules of a project's own stylesheets when its files render components, as [How frisket decides](docs/finding-classes.md#components-and-template-output) explains.
 - **Template output.** Django's `{{ form.as_p }}` prints the `<p>`, `<label>`, `<input>`, and `<textarea>` of a form, and Rails's `form_with` and `link_to` the `<input>`, `<textarea>`, and `<a>`, while the template names none of them. PurgeCSS drops their rules, and the form loses its styles. `frisket` keeps them, as for components. Both were given the classes Django's forms write, such as `errorlist`, which no template shows.
