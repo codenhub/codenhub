@@ -1,10 +1,10 @@
-<!-- source: d4adb93f6e5a9357d49be11b9449c607cc57f233 -->
+<!-- source: 8de3467dd84b87510dcd692f3acab5b0191075a8 -->
 
 # frisket
 
 Un recortador de CSS para un sitio que publica una hoja de estilos que no escribió, como la de Bootstrap o la de Bulma, o un sitio cuya propia hoja de estilos ha crecido más de la cuenta. Lee los archivos de tu proyecto como los escribe cada lenguaje y elimina cada regla que necesita una clase, un elemento, un id o un atributo que ninguno de ellos usa, y conserva cualquier regla de la que no puede estar seguro.
 
-En trece proyectos pequeños, cada uno escrito como una pila escribe sus clases, `frisket` no pierde ninguno de los 311 selectores que necesitan sus páginas, mientras que PurgeCSS pierde 38: las clases de transición de Vue, las de React Transition Group, el `<tbody>` que un navegador añade a una tabla, el marcado que construye un script o un renderizador de Markdown y las reglas de elemento escritas para lo que renderizan `<Link>` y otros componentes. Se ejecuta como comando (`frisket build`), que también puede empaquetar los imports y los recursos de una hoja de estilos, como plugin de Vite (`frisket/vite`), como plugin de PostCSS (`frisket/postcss`) y desde código (`build()` y `frisket/browser`). Un paquete puede darle un _preset_, a partir del cual genera solo las clases que nombra un proyecto. `frisket why` explica cada regla que conservó o eliminó, y `frisket check` prueba un recorte contra las páginas que generó tu sitio.
+En diecisiete proyectos pequeños, cada uno escrito como una pila escribe sus clases, `frisket` no pierde ninguno de los 340 selectores que necesitan sus páginas, mientras que PurgeCSS pierde 59: las clases de transición de Vue, las de React Transition Group, el `<tbody>` que un navegador añade a una tabla, el marcado que construye un script o un renderizador de Markdown y las reglas de elemento escritas para lo que renderizan `<Link>`, el `{{ form }}` de Django y otros componentes y plantillas. Se ejecuta como comando (`frisket build`), que también puede empaquetar los imports y los recursos de una hoja de estilos, como plugin de Vite (`frisket/vite`), como plugin de PostCSS (`frisket/postcss`) y desde código (`build()` y `frisket/browser`). Un paquete puede darle un _preset_, a partir del cual genera solo las clases que nombra un proyecto. `frisket why` explica cada regla que conservó o eliminó, y `frisket check` prueba un recorte contra las páginas que generó tu sitio.
 
 Se llama así por la frasqueta de las imprentas (_frisket_ en inglés), la hoja que se recorta solo donde la página debe imprimirse: la tinta llega solo a esas partes, y a tu hoja de estilos llega solo el CSS que usan tus clases. La misma idea, con muchísimo más parseo.
 
@@ -64,6 +64,7 @@ La documentación de este paquete está en inglés.
 - [Herramientas de build](docs/build-tools/index.md): la configuración para Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, Angular, `postcss-cli`, Django y Eleventy.
 - [Frameworks de CSS](docs/frameworks/index.md): la lista de `keep` para Bootstrap y Bulma, cuyos scripts añaden clases que ninguna plantilla nombra.
 - [Comparado con PurgeCSS](docs/comparison.md): lo que cada uno conserva y elimina en las mismas hojas de estilos, cuánto tarda cada uno y dónde PurgeCSS es la mejor opción.
+- [Migrar desde PurgeCSS](docs/moving-from-purgecss.md): en qué se convierte cada opción de PurgeCSS y qué no tiene equivalente.
 - [Componer clases](docs/composing.md): `@compose`, para una clase propia construida a partir de las clases que escriben tus presets y tus hojas de estilos.
 - [Escribir un preset](docs/writing-a-preset.md): el tipo `Preset` y los helpers, para autores de paquetes.
 - [Solución de problemas](docs/troubleshooting.md): una regla que falta, una regla que debería haber desaparecido y cada mensaje de error.
