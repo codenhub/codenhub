@@ -1,0 +1,21 @@
+.invoice {
+  padding: 1rem;
+}
+.invoice h2 {
+  margin: 0;
+}
+.tone-danger {
+  color: #b00020;
+}
+.tone-calm {
+  color: #1b5e20;
+}
+.badge {
+  border-radius: 999px;
+}
+.badge.tone-danger {
+  background: #fdecea;
+}
+.unused {
+  color: red;
+}

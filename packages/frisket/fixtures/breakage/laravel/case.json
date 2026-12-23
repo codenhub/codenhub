@@ -1,0 +1,5 @@
+{
+  "stack": "Classes a Blade `@php` block sets in Laravel",
+  "stylesheet": "./app.css",
+  "content": ["resources/views/**/*.blade.php"]
+}

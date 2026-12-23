@@ -1,0 +1,7 @@
+@let tone = invoice().overdue ? "tone-danger" : "tone-calm";
+@let badge = `badge ${tone}`;
+
+<article class="invoice" [class]="tone">
+  <h2>{{ invoice().number }}</h2>
+  <span [class]="badge">{{ invoice().state }}</span>
+</article>

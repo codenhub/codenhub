@@ -1,0 +1,33 @@
+#board {
+  max-width: 40rem;
+}
+.board {
+  padding: 1rem;
+}
+.board h2 {
+  margin: 0;
+}
+.board-title {
+  font-weight: 700;
+}
+.tasks > li {
+  list-style: none;
+}
+.task {
+  display: flex;
+}
+.is-done {
+  text-decoration: line-through;
+}
+.task input[type="checkbox"] {
+  accent-color: #06c;
+}
+.button {
+  border: 0;
+}
+.button-primary {
+  background: #06c;
+}
+.unused {
+  color: red;
+}

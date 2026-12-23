@@ -308,6 +308,65 @@ describe("markup", () => {
     expect(grown).toBeLessThan(MAX_GROWTH);
   }, 30_000);
 
+  it.each([
+    [
+      "Blade's @php block",
+      "nav.blade.php",
+      `@php\n$c = $on ? 'is-on' : 'is-off';\n@endphp\n<a {{ $c }} class="after">`,
+    ],
+    ["a Blade @php block that opens with a parenthesis", "a.blade.php", `@php ($a = 1); $c = 'is-on is-off'; @endphp`],
+    ["Blade's @php block after an inline @php", "a.blade.php", `@php($a = 1) <p> @php $c = 'is-on is-off'; @endphp`],
+    ["Angular's @let", "a.component.html", `@let c = on ? "is-on" : 'is-off';\n<p [class]="c" class="after">`],
+    ["Angular's @let whose string holds a semicolon", "a.component.html", `@let c = "a;b" + "is-on is-off";`],
+    ["Angular's @let whose template literal holds a semicolon", "a.component.html", "@let c = `a;b` + 'is-on is-off';"],
+    ["Razor's @code block", "a.razor", `<p class="after">@code { string C => On ? "is-on" : "is-off"; }`],
+    ["Razor's @functions block", "a.cshtml", `@functions {\n string C() { return "is-on is-off"; }\n}`],
+  ])("reads the code of %s", (_case, file, text) => {
+    const read = shown(file, text);
+
+    expect(["is-on", "is-off"].filter((name) => !read.classes.has(name))).toEqual([]);
+    expect(read.classes.has("after")).toBe(text.includes("after"));
+  });
+
+  it.each([
+    ["the text after Blade's @endphp", "a.blade.php", "@php $a = 1; @endphp prose-word"],
+    ["the text after an inline @php", "a.blade.php", "@php($a = 1) prose-word"],
+    ["the text after Angular's @let", "a.html", "@let a = 1; prose-word"],
+    ["an address that ends in @php", "a.blade.php", "me@php prose-word"],
+    ["a word that starts with @php", "a.blade.php", "@phpunit prose-word"],
+    ["an address in prose", "a.html", "me@let.example = prose-word;"],
+    ["an at-word in prose", "a.html", "<p>@let prose-word be</p>"],
+  ])("shows nothing for %s", (_case, file, text) => {
+    expect(shown(file, text).classes).not.toContain("prose-word");
+  });
+
+  it.each([
+    ["Vue", "a.vue"],
+    ["Svelte", "a.svelte"],
+  ])("reads a %s <template> in another language as words, and goes on after it", (_name, file) => {
+    const read = shown(
+      file,
+      `<template lang="pug">\nul.list\n  li#first.item(:class="{ active: a < b }") Hi\n</template>\n<script>const a = "after";</script>`,
+    );
+
+    expect(["list", "item", "active", "after"].filter((name) => !read.classes.has(name))).toEqual([]);
+    expect(["ul", "li"].filter((name) => !read.elements.has(name))).toEqual([]);
+    expect(read.ids).toContain("first");
+  });
+
+  it.each([
+    ["no lang", "a.vue", "<template>"],
+    ["another language in a file of its own", "a.vue", `<template lang="pug" src="./a.pug" /><template>`],
+    ["lang html", "a.vue", `<template lang="html">`],
+    ["a human language, in HTML", "a.html", `<template lang="en">`],
+    ["a human language, in Astro", "a.astro", `<template lang="en">`],
+  ])("reads a <template> with %s as markup", (_case, file, open) => {
+    const read = shown(file, `${open}<p class="lead">prose-word</p></template>`);
+
+    expect(read.classes).toContain("lead");
+    expect(read.classes).not.toContain("prose-word");
+  });
+
   it("keeps EJS trim markers out of the words they touch", () => {
     const read = shown("page.ejs", `<%=size_%><%-badge-%>`);
 
@@ -693,6 +752,13 @@ describe("components a file renders", () => {
     ["Mustache's raw HTML after an ampersand", "a.mustache", "<main>{{& body}}</main>", "{{& }}"],
     ["PHP's echo", "a.php", "<main><?= $body ?></main>", "<?php ?>"],
     ["a WordPress template tag", "a.php", "<main><?php the_content(); ?></main>", "<?php ?>"],
+    ["an echo in Blade's @php block", "a.blade.php", "@php echo $a; @endphp", "@php"],
+    [
+      "a template in another language",
+      "a.vue",
+      '<template lang="pug">\nrouter-link(to="/")\n</template>',
+      '<template lang="pug">',
+    ],
     ["an echo in a condition", "a.php", "<main><?php if ($a) { echo $a; } ?></main>", "<?php ?>"],
   ])("finds the template code that prints %s", (_, file, text, expected) => {
     expect(components(file, text)).toEqual([expected]);
@@ -718,7 +784,7 @@ describe("components a file renders", () => {
     [
       "Blade's directives and comments",
       "a.blade.php",
-      "@extends('a')@section('b')@if ($a)@include('c')@endif{{-- no --}}",
+      "@extends('a')@section('b')@if ($a)@include('c')@endif{{-- no --}}@php $a = 1; @endphp",
     ],
     [
       "Razor's statements",
@@ -1400,6 +1466,11 @@ const PIECES = [
   "@{",
   "@(",
   "@if (",
+  "@php ",
+  "@endphp",
+  "@let x =",
+  "@code {",
+  '<template lang="pug">',
   "@class([",
   "{!!",
   "<!--",

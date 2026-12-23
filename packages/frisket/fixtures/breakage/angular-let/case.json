@@ -1,0 +1,5 @@
+{
+  "stack": "Classes an Angular `@let` sets",
+  "stylesheet": "./src/styles.css",
+  "content": ["src/**/*.html"]
+}

@@ -172,7 +172,6 @@ const JSX_BEFORE = new Set([
   "yield",
   "default",
 ]);
-
 /**
  * What reading a file learns once and reuses for every piece of it, by index in the file. A reader
  * reads pieces of the file, each a slice of it, as the code in a `{…}` or a `<script>`'s content;
@@ -328,6 +327,67 @@ const directive: TemplateCode = {
   example: (inner) => `@class([${inner}])`,
 };
 
+/* Blade's `@php … @endphp`. An inline `@php(…)` is the directive's to read, told
+   by the next one opening before any `@endphp`, or by none coming. */
+const phpBlock: TemplateCode = {
+  first: "@",
+  prints: { as: "@php", when: /\b(?:echo|print|printf)\b/ },
+  match(text, at) {
+    if (!/^@php\b/.test(text.slice(at, at + 5)) || /[\w@.-]/.test(text[at - 1] ?? "")) {
+      return undefined;
+    }
+
+    const from = at + "@php".length;
+    const isInline = /^\s*\(/.test(text.slice(from, from + 64));
+    const next = isInline ? /@(?:end)?php\b/g : /@endphp\b/g;
+
+    next.lastIndex = from;
+
+    const close = next.exec(text);
+
+    if (isInline && close?.[0] !== "@endphp") {
+      return undefined;
+    }
+
+    return close === null
+      ? { from, to: text.length, end: text.length }
+      : { from, to: close.index, end: close.index + close[0].length };
+  },
+  example: (inner) => `@php ${inner} @endphp`,
+};
+
+// Angular's `@let name = expression;`, to the `;` outside its strings.
+const angularLet: TemplateCode = {
+  first: "@",
+  match(text, at) {
+    if (!text.startsWith("@let", at)) {
+      return undefined;
+    }
+
+    const head = /^@let\s+[\w$]+\s*=/.exec(text.slice(at));
+
+    if (head === null) {
+      return undefined;
+    }
+
+    const from = at + head[0].length;
+    let i = from;
+
+    while (i < text.length && text[i] !== ";") {
+      const char = text[i]!;
+
+      if (char === "`") {
+        i = endOf(text, char, i + 1);
+      } else {
+        i = char === '"' || char === "'" ? endOfString(text, i) : i + 1;
+      }
+    }
+
+    return { from, to: i, end: Math.min(i + 1, text.length) };
+  },
+  example: (inner) => `@let x = ${inner};`,
+};
+
 // Braces can nest in a Razor block, a JSP expression, or a HEEx attribute.
 function braced(open: string, prints?: Printing): TemplateCode {
   return {
@@ -347,7 +407,7 @@ function braced(open: string, prints?: Printing): TemplateCode {
   };
 }
 
-// Razor's @(expression), @Model.Property, @Html.Raw(…) and @if (…) { … }.
+// Razor's @(expression), @Model.Property, @Html.Raw(…), @if (…) { … }, @code { … }, and @functions { … }.
 const razorExpression: TemplateCode = {
   first: "@",
   prints: RAZOR,
@@ -363,14 +423,17 @@ const razorExpression: TemplateCode = {
     if (name === "if") {
       end += /^\s*/.exec(text.slice(end))![0].length;
     }
-    if (text[end] === "(") {
-      end = endOfParens(text, end);
-      if (name === "if") {
-        const block = /^\s*\{/.exec(text.slice(end));
 
-        if (block !== null) {
-          end = skipBraces(text, end + block[0].length - 1, piece);
-        }
+    const hasParens = text[end] === "(";
+
+    if (hasParens) {
+      end = endOfParens(text, end);
+    }
+    if (name === "if" ? hasParens : name === "code" || name === "functions") {
+      const block = /^\s*\{/.exec(text.slice(end));
+
+      if (block !== null) {
+        end = skipBraces(text, end + block[0].length - 1, piece);
       }
     }
 
@@ -414,6 +477,8 @@ export interface MarkupSyntax {
   readonly units: Uint8Array;
   /** Each character its code starts with, or nothing when it writes none. */
   readonly codeStarts: RegExp | undefined;
+  /** Whether `lang` on a `<template>` names the language its content is written in, as Pug, and not one people speak. */
+  readonly templateLang?: boolean;
 }
 
 const STOP = 1;
@@ -464,6 +529,7 @@ function anyOf(characters: readonly string[]): RegExp {
 
 const TEMPLATE = syntax(TEMPLATE_CODE, false);
 const COMPONENTS = syntax(COMPONENT_CODE, true);
+const SINGLE_FILE = { ...COMPONENTS, templateLang: true };
 // A JSX tag inside a script, where `{{` is an object inside an expression, not template code.
 const JSX = syntax([], true);
 
@@ -516,13 +582,21 @@ export type Language = {
 );
 
 export const LANGUAGES: readonly Language[] = [
-  { name: "HTML", extensions: [".html", ".htm"], reader: "markup", syntax: TEMPLATE },
+  {
+    name: "HTML",
+    extensions: [".html", ".htm"],
+    reader: "markup",
+    syntax: syntax([...TEMPLATE_CODE, angularLet], false),
+  },
   { name: "PHP", extensions: [".php"], reader: "markup", syntax: TEMPLATE },
   {
     name: "Blade",
     extensions: [".blade.php"],
     reader: "markup",
-    syntax: syntax([...TEMPLATE_CODE, delimited("{!!", "!!}", { prints: always("{!! !!}") }), directive], false),
+    syntax: syntax(
+      [...TEMPLATE_CODE, delimited("{!!", "!!}", { prints: always("{!! !!}") }), phpBlock, directive],
+      false,
+    ),
   },
   { name: "ERB", extensions: [".erb"], reader: "markup", syntax: TEMPLATE },
   {
@@ -586,8 +660,8 @@ export const LANGUAGES: readonly Language[] = [
   { name: "Twig", extensions: [".twig"], reader: "markup", syntax: TEMPLATE },
   { name: "Liquid", extensions: [".liquid"], reader: "markup", syntax: TEMPLATE },
   { name: "Handlebars", extensions: [".hbs"], reader: "markup", syntax: TEMPLATE },
-  { name: "Vue", extensions: [".vue"], reader: "markup", syntax: COMPONENTS },
-  { name: "Svelte", extensions: [".svelte"], reader: "markup", syntax: COMPONENTS },
+  { name: "Vue", extensions: [".vue"], reader: "markup", syntax: SINGLE_FILE },
+  { name: "Svelte", extensions: [".svelte"], reader: "markup", syntax: SINGLE_FILE },
   { name: "Astro", extensions: [".astro"], reader: "markup", syntax: COMPONENTS, scriptFrontMatter: true },
   { name: "JavaScript", extensions: [".js", ".mjs", ".cjs", ".jsx"], reader: "script" },
   { name: "TypeScript", extensions: [".ts", ".mts", ".cts", ".tsx"], reader: "script" },
@@ -1059,9 +1133,10 @@ function closingAfter(element: string, text: string, from: number, piece: Piece)
   return place !== undefined && place + element.length + 2 <= piece.at + text.length ? place - piece.at : -1;
 }
 
-/* Reads the tag at `start`, and a `<script>` or `<style>` element's content
-   after it. Returns the index past what it read. Template code stands anywhere
-   in a tag and in its values, and is read as words. A name no attribute syntax
+/* Reads the tag at `start`, and after it the content of a `<script>`, a
+   `<style>`, or a `<template>` in another language, whose words count. Returns
+   the index past what it read. Template code stands anywhere in a tag and in
+   its values, and is read as words. A name no attribute syntax
    explains, as `@class(['p-4', 'bold' => $on])`, is read as words too, never
    skipped, and the tag goes on after it. `piece` places the text in its file. */
 function* readTag(text: string, start: number, how: TagRead): Reads<number> {
@@ -1087,6 +1162,7 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
 
   let i = nameStart + name.length;
   let type = "";
+  let lang = "";
   const derived = isClosing ? undefined : DERIVED_CLASSES.get(name);
   // The names the prop holds: its value, or when code sets it, each one the code writes as text.
   let bases = derived?.fallback === undefined ? [] : [derived.fallback];
@@ -1174,6 +1250,8 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
     }
     if (value !== undefined && attribute.length === 4 && attribute.toLowerCase() === "type") {
       type = value.trim();
+    } else if (value !== undefined && attribute === "lang") {
+      lang = value.trim();
     }
     if (derived !== undefined && attribute.replace(/^(?::|v-bind:)/, "") === derived.prop) {
       const isText = !isCode && attribute === derived.prop && /^[^\s"'`{}]+$/.test(value?.trim() ?? "");
@@ -1186,6 +1264,22 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
     for (const base of bases) {
       reading.classText.push(derived.ends.map((end) => `${base}-${end}`).join(" "));
     }
+  }
+  if (
+    syntax.templateLang === true &&
+    !isClosing &&
+    element === "template" &&
+    !/^(?:html)?$/i.test(lang) &&
+    text[i - 2] !== "/"
+  ) {
+    const close = closingAfter(element, text, i, piece);
+    const end = close === -1 ? text.length : close;
+
+    // Its words tell no component from an element, so it may render any.
+    reading.components.add(`<template lang="${lang}">`);
+    readWords(text.slice(i, end), reading);
+
+    return end;
   }
   if (!isClosing && (element === "script" || element === "style") && text[i - 2] !== "/") {
     const close = closingAfter(element, text, i, piece);
