@@ -62,18 +62,21 @@ Each kind of file has its own reader:
 - **Markup** covers `.html`, `.htm`, `.vue`, `.svelte`, `.astro`, and the [templates below](#html-templates).
   - Vue's `:class`, Svelte's `class:active`, Astro's `class:list`, and Angular's `[ngClass]` and `[class.active]` hold classes.
   - So does every other attribute's value, unless HTML defines it as something else, such as `role`, `aria-*`, `href`, `src`, `alt`, `title`, `type`, or `style`. A component's prop, such as Vue's `enter-active-class` or Headless UI's `enterFrom`, keeps its classes this way. Alpine's `x-transition:enter` holds classes, not script.
-  - Vue's `<Transition name="fade">` and `<TransitionGroup>` show the classes Vue builds from the name, such as `fade-enter-active` and `fade-leave-to`, or `v-enter-active` with no name. React Transition Group's `<CSSTransition classNames="fade">` shows `fade-enter`, `fade-enter-active`, and the rest. Both hold only while the name is written as text, not set by code.
+  - Vue's `<Transition name="fade">` and `<TransitionGroup>` show the classes Vue builds from the name, such as `fade-enter-active` and `fade-leave-to`, or `v-enter-active` with no name. React Transition Group's `<CSSTransition classNames="fade">` shows `fade-enter`, `fade-enter-active`, and the rest. A name set by code shows the classes of each name written whole in it, so `:name="back ? 'slide-right' : 'slide-left'"` keeps both transitions and `:name="kind"` keeps none.
   - A tag that starts with a capital letter in a component file, such as `<DataTable>`, is a component and names no element. A project whose files render one keeps the element and attribute rules of its own stylesheets, as [Components](#components) explains.
-  - A table's row, cell, or column also shows what the browser adds around it, so `<table><tr>` shows `tbody` and `<col>` shows `colgroup`.
+  - A table's row, cell, or column also shows what the browser adds around it, so `<table><tr>` shows `tbody` and `<col>` shows `colgroup`. A script that writes `"<tr>"` into a table shows it too.
   - `<script>` is read as script, and `<style>` is skipped.
 - **Script** covers `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, and `.tsx`.
   - A string counts in every role, since `"table"` may be `createElement("table")` or `classList.add("table")`.
   - An object key holds a class, such as `active` in `clsx({ active: isOn })` or the shorthand `clsx({ disabled })`. So does a property after a dot, such as a CSS module's `styles.card`.
   - `el.dataset.state` and `el.dataset["state"]` show the attribute `data-state`.
-  - A few properties show the attribute they set: `el.hidden` shows `hidden`, `el.inert` shows `inert`, `el.className` and `el.classList` show `class`, `el.readOnly` shows `readonly`, `el.popover` shows `popover`, and an ARIA property such as `el.ariaDisabled` shows `aria-disabled`. Other properties, such as `el.disabled` and `el.checked`, show no attribute, since a stylesheet matches those states with `:disabled` and `:checked`.
+  - A property or an object key also shows the attribute of its name, since setting one often sets the other: `document.documentElement.dir = "rtl"` and `Object.assign(el, { dir: "rtl" })` show `dir`, `el.disabled` shows `disabled`, and `el.readOnly` shows `readonly`. Where the two are spelled differently, it shows the attribute: `el.className` and `el.classList` show `class`, `label.htmlFor` shows `for`, and `el.ariaDisabled` shows `aria-disabled`.
+  - A call that makes an element shows it: `table.insertRow()` shows `tr` and the `tbody` a browser adds, `row.insertCell()` shows `td`, `table.createTHead()` shows `thead`, and `new Image()` shows `img`.
   - A JSX tag is read as markup, in any of these files, and the text between JSX tags shows nothing.
   - Comments, regular expressions, and other identifiers show nothing.
 - **Markdown** covers `.md`, `.markdown`, and `.mdx`. A Markdown file shows every element Markdown can render, `table`, `pre`, `code`, and `blockquote` among them, since `| a | b |` never writes `<table>`. HTML in it is read as markup, and prose shows nothing.
+  - An attribute list shows its classes, ids, and attributes: `{.lead}` and `{#intro .lead}`, as Hugo and markdown-it-attrs read them, and `{: .lead}`, as Jekyll does.
+  - A container such as `::: warning` shows the class `warning`, with `custom-block` and `custom-block-title`, which VitePress puts around it, and the `<div>`, or for `::: details` the `<details>` and `<summary>`, it writes.
 - **Words** covers every other file, such as `.json`, `.yaml`, `.pug`, `.haml`, `.py`, and `.rb`. Every word counts in every role, since Pug's `table.data` writes an element and a class without markup. A reader of [your own](#a-language-of-your-own) can read such a language by its roles.
 
 ### HTML templates
@@ -248,8 +251,9 @@ A custom property or a keyframes name stays when something still mentions it:
 - **A project file mentions it.** `var(--brand)`, or the name `--brand` anywhere, keeps `--brand`. The word `spin` keeps `@keyframes spin` and a font family named `spin`.
 - **CSS that stays reads it.** A kept `.loader { animation: spin 1s }` keeps `@keyframes spin`. What stays reads in turn, so `--brand: var(--blue-600)` keeps `--blue-600`.
 - **The project's own stylesheets read it.** They count here, though never for classes, and so do `<style>` blocks. All the stylesheets and presets are judged together, so a token one declares and another reads stays.
+- **A package's stylesheet your files import reads it.** With `import "swiper/css"` in a component, `:root { --swiper-theme-color: purple }` in your own stylesheet stays, since Swiper reads it. This holds for an import in a script or a stylesheet, a `<link>` to a path below `node_modules`, and the stylesheets a package's stylesheet imports in turn. `frisket/browser`, and `build()` given `files` without `scan: true`, read only what you give them, so there you give the package's stylesheet too, as one of the `files`, or name the property in `keep`.
 
-What reads a token can be out of sight: a stylesheet in `node_modules`, a CMS's inline style, or a name a script builds, such as `` `--${tone}` ``. Name those in `keep`, such as `"--tone-info"` or `/^--tone-/`, or turn the option off for that kind. [`dropUnreferenced`](configuration.md#dropunreferenced) gives the forms.
+What reads a token can be out of sight: a stylesheet a package's own script loads or an alias of your bundler names, a CMS's inline style, or a name a script builds, such as `` `--${tone}` ``. Name those in `keep`, such as `"--tone-info"` or `/^--tone-/`, or turn the option off for that kind. [`dropUnreferenced`](configuration.md#dropunreferenced) gives the forms.
 
 ## Presets and stylesheets
 

@@ -3,10 +3,19 @@ import { ref } from "vue";
 
 const open = ref(false);
 const items = ref([1, 2, 3]);
+const back = ref(false);
 </script>
 
 <template>
-  <button class="toggle" @click="open = !open">Menu</button>
+  <button
+    class="toggle"
+    @click="
+      open = !open;
+      back = !back;
+    "
+  >
+    Menu
+  </button>
   <Transition
     enter-active-class="transition duration-200 ease-out"
     enter-from-class="opacity-0 scale-95"
@@ -25,5 +34,8 @@ const items = ref([1, 2, 3]);
   </TransitionGroup>
   <Transition>
     <span v-if="open">Saved</span>
+  </Transition>
+  <Transition :name="back ? 'slide-right' : 'slide-left'">
+    <p :key="items.length">{{ items.length }} left</p>
   </Transition>
 </template>
