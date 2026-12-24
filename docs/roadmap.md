@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-20
+last_updated: 2026-12-24
 scope: repo-wide direction for the workspace's packages and deploy surfaces
 ---
 
