@@ -4,7 +4,7 @@
 
 WebAuthnKit checks WebAuthn and passkey registrations and sign-ins on the server. It builds the options the browser takes, runs every check the WebAuthn specification requires on the response the browser sends back, and returns the credential to store, on Web Crypto alone, so the same code runs on Node.js, Cloudflare Workers, Deno and Bun.
 
-> **Experimental:** Registration and sign-in are complete, and checked against the WebAuthn test vectors and `@simplewebauthn/server`, but no application has built on them yet. The API may change if the first one, [Symbolon](https://github.com/codenhub/symbolon/issues/146), finds something it cannot do; credential records stored now stay readable.
+> **Experimental:** Registration and sign-in are complete, checked against the WebAuthn test vectors and `@simplewebauthn/server`, and [Symbolon](https://github.com/codenhub/symbolon/issues/146) has built on them in a trial, but no application runs them in production yet, and responses from real authenticators are checked only for the ones recorded in the tests. The API may change if production use finds something it cannot do; credential records stored now stay readable.
 
 ## Installation
 
