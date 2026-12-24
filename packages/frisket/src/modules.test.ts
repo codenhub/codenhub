@@ -14,6 +14,16 @@ function reads(text: string): string[] | "all" | undefined {
 }
 
 describe("readImports", () => {
+  it.each([
+    ['import styles from "./Button.module.css"; styles.café;', "café"],
+    ['import estilos from "./Button.module.css"; estilos?.ação;', "ação"],
+    ['import 样式 from "./Button.module.css"; 样式.按钮;', "按钮"],
+    ['import { café as local } from "./Button.module.css";', "café"],
+    ['import styles from "./Button.module.css"; const { café: local } = styles;', "café"],
+  ])("reads the whole identifier in %s", (code, name) => {
+    expect(reads(code)).toEqual([name]);
+  });
+
   it("reads the names read from the imported object, by a dot, a quoted key, or destructuring", () => {
     expect(
       reads(`import styles from "./Button.module.css";
@@ -146,6 +156,17 @@ describe("camelCaseOf", () => {
 });
 
 describe("moduleRulesOf", () => {
+  it("reads local and imported compositions separated by comments", () => {
+    const rules = moduleRulesOf(
+      parse(
+        '.card{/* base */ composes:wide;composes/**/: ink/**/bold;composes:small /* size */ from/**/"./base.module.css";}',
+      ),
+    );
+
+    expect([...rules.composes.get("card")!]).toEqual(["wide", "ink", "bold"]);
+    expect(rules.from).toEqual([{ names: ["small"], specifier: "./base.module.css" }]);
+  });
+
   it("reads what each class composes, from its module or another, and the classes written globally", () => {
     const rules = moduleRulesOf(
       parse(`.a{composes:b c;color:red}.b{composes: d}.e{composes:x y from "./other.module.css"}

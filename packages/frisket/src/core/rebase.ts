@@ -1,28 +1,7 @@
 import { headOf, isBlock, type Node, piecesAfter } from "../syntax/index.ts";
+import { readUrl, stringValue, Token, Tokenizer, unescapeIdent } from "../syntax/tokens.ts";
 import type { Paths } from "./paths.ts";
 
-const STRING = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
-// What a `url()` holds: a string, or a path written bare.
-const URL_PATH = String.raw`${STRING}|[^)'"\s]*`;
-// A comment, closed or left open to the end, as CSS reads one.
-const COMMENT = String.raw`\/\*[^*]*(?:\*+[^*/][^*]*)*(?:\*+\/|\**$)`;
-const IMAGE_SET = String.raw`(?<![\w-])(?:-webkit-)?image-set\(`;
-/* An `@import` string, a `url()`, a CSS module's `composes: x from "…"`, a
-   source map comment, any other comment, the start of an `image-set()`, or
-   any other string. A string or a comment is matched so a `url(` inside it,
-   as in `content:"url(x)"`, is left alone. A `composes` is read up to the
-   next one, so many without a `;` are each read once. */
-const REFERENCE = new RegExp(
-  String.raw`(@import\s*)(${STRING})|url\(\s*(?!\s)(${URL_PATH})\s*\)|(\bcomposes\s*:(?:(?!\bcomposes\s*:)[^;{}"'])*?\bfrom\s*)(${STRING})|(\/\*[#@]\s*sourceMappingURL=[^*]*\*\/)|${COMMENT}|(${IMAGE_SET})|${STRING}`,
-  "g",
-);
-/* Inside an `image-set()`: a string, a `url()`, a comment, another
-   `image-set()`, a parenthesis, or a `;`, `{`, or `}`, which ends a
-   declaration that leaves the `image-set()` open. */
-const IN_IMAGE_SET = new RegExp(
-  String.raw`(${STRING})|url\(\s*(?!\s)(?:${URL_PATH})\s*\)|${COMMENT}|(${IMAGE_SET})|([()])|([;{}])`,
-  "g",
-);
 // A scheme, as `data:` or `https:`, a path from the root, or a fragment, which mean the same from any folder.
 const NOT_RELATIVE = /^(?:[a-z][\d+.a-z-]*:|[/\\#])/i;
 const DOTTED = /^\.{1,2}[/\\]/;
@@ -63,62 +42,22 @@ export function rebase(
     return `${posix.startsWith(".") ? posix : `./${posix}`}${suffix}`;
   };
 
-  return replaceReferences(
-    css,
-    ({ match, offset, importAt, imported, url, composesAt, composed, annotation, image }) => {
-      const rewrite = (text: string) => {
-        onReplace?.(offset, match.length, text.length);
-
-        return text;
-      };
-
-      // The map describes the file as written, which the copy no longer is, and sits beside that file.
-      if (annotation !== undefined) {
-        return rewrite("");
-      }
-
-      if (imported !== undefined || composed !== undefined) {
-        const specifier = unquote(imported ?? composed!);
-
-        if (isPackage(specifier, from, paths)) {
-          return match;
-        }
-
-        const moved = move(specifier, imported !== undefined);
-
-        return moved === undefined
-          ? match
-          : rewrite(`${imported === undefined ? composesAt : importAt}${quote(moved)}`);
-      }
-      if (url !== undefined) {
-        const isQuoted = url.startsWith('"') || url.startsWith("'");
-        const reference = isQuoted ? unquote(url) : url;
-
-        // Workaround for codenhub/codenhub#1053: the example below names no quoted specifier, which `hub check` reads as an import.
-        // An `@import` by `url()` names a package as its quoted form does, as for a path into `bootstrap`.
-        const isImport = /@import\s*$/.test(css.slice(Math.max(0, offset - 16), offset));
-
-        if (isImport && isPackage(reference, from, paths)) {
-          return match;
-        }
-
-        const moved = move(reference, isImport);
-
-        if (moved === undefined) {
-          return match;
-        }
-
-        return rewrite(urlOf(moved, isQuoted));
-      }
-      if (image !== undefined) {
-        const moved = move(unquote(image), false);
-
-        return moved === undefined ? match : rewrite(quote(moved));
-      }
-
+  return replaceReferences(css, ({ match, offset, path, kind, quoted }) => {
+    if ((kind === "import" || kind === "composes") && isPackage(path, from, paths)) {
       return match;
-    },
-  );
+    }
+
+    const moved = kind === "map" ? "" : move(path, kind === "import");
+
+    if (moved === undefined) {
+      return match;
+    }
+    const written = kind === "map" ? "" : quoted === undefined ? quote(moved) : urlOf(moved, quoted);
+
+    onReplace?.(offset, match.length, written.length);
+
+    return written;
+  });
 }
 
 /**
@@ -197,118 +136,97 @@ function withHead(node: Node, head: string, pieces: Node["pieces"]): Node {
  * `move` returns nothing for stays, and so does a path a comment names.
  */
 export function moveUrls(css: string, move: (path: string, written: string) => string | undefined): string {
-  return replaceReferences(css, ({ match, offset, url, image }) => {
-    const named = url ?? image;
-
-    if (named === undefined || (url !== undefined && /@import\s*$/.test(css.slice(Math.max(0, offset - 16), offset)))) {
+  return replaceReferences(css, ({ match, kind, path, quoted }) => {
+    if (kind !== "asset" || path === "" || NOT_RELATIVE.test(path)) {
       return match;
     }
 
-    const isQuoted = named.startsWith('"') || named.startsWith("'");
-    const reference = isQuoted ? unquote(named) : named;
-
-    if (reference === "" || NOT_RELATIVE.test(reference)) {
-      return match;
-    }
-
-    const suffix = /[?#][\s\S]*$/.exec(reference)?.[0] ?? "";
-    const moved = move(reference.slice(0, reference.length - suffix.length), match);
+    const suffix = /[?#][\s\S]*$/.exec(path)?.[0] ?? "";
+    const moved = move(path.slice(0, path.length - suffix.length), match);
 
     if (moved === undefined) {
       return match;
     }
 
-    return image === undefined ? urlOf(`${moved}${suffix}`, isQuoted) : quote(`${moved}${suffix}`);
+    return quoted === undefined ? quote(moved + suffix) : urlOf(moved + suffix, quoted);
   });
 }
 
-/** A match of `REFERENCE`, by its parts, a string an `image-set()` lists as an image as `image`. */
 interface Reference {
   readonly match: string;
   readonly offset: number;
-  readonly importAt: string;
-  readonly imported: string | undefined;
-  readonly url: string | undefined;
-  readonly composesAt: string;
-  readonly composed: string | undefined;
-  readonly annotation: string | undefined;
-  readonly image: string | undefined;
+  readonly kind: "import" | "asset" | "composes" | "map";
+  readonly path: string;
+  // Only url() needs to remember whether the path was quoted.
+  readonly quoted?: boolean;
 }
 
-/* Returns `css` with each match of `REFERENCE` replaced by what `replace`
-   returns for it. An `image-set()` is read to its end when the scan reaches
-   it, so each string it lists is known as an image when the scan reaches that. */
 function replaceReferences(css: string, replace: (reference: Reference) => string): string {
-  const images = new Set<number>();
-  // Where the last `image-set()` read ends; one inside it was read with it.
-  let read = 0;
+  if (!/[("']|\/\*[#@]/.test(css)) {
+    return css;
+  }
+  const tokens = new Tokenizer(css);
+  const images: boolean[] = [];
+  let importing = false;
+  let composition: "property" | "names" | "from" | undefined;
+  let result = "";
+  let from = 0;
 
-  return css.replace(
-    REFERENCE,
-    (
-      match,
-      importAt: string,
-      imported: string | undefined,
-      url: string | undefined,
-      composesAt: string,
-      composed: string | undefined,
-      annotation: string | undefined,
-      imageSet: string | undefined,
-      offset: number,
-    ) => {
-      if (imageSet !== undefined) {
-        if (offset >= read) {
-          read = readImageSet(css, offset + match.length, images);
-        }
+  while (tokens.next() !== Token.eof) {
+    const { type, start, end } = tokens;
+    const text = css.slice(start, end);
+    const rewrite = (kind: Reference["kind"], path: string, quoted?: boolean) => {
+      const match = css.slice(start, tokens.end);
 
-        return match;
-      }
+      result += css.slice(from, start) + replace({ match, offset: start, kind, path, quoted });
+      from = tokens.end;
+    };
 
-      return replace({
-        match,
-        offset,
-        importAt,
-        imported,
-        url,
-        composesAt,
-        composed,
-        annotation,
-        image: images.has(offset) ? match : undefined,
-      });
-    },
-  );
-}
-
-/* Adds to `images` the offset of each string the `image-set()` whose
-   arguments start at `start` lists as an image, as in `image-set("a.png" 1x)`,
-   and of each one an `image-set()` inside it lists, and returns where it ends:
-   past its `)`, or at the `;`, `{`, or `}` that ends a declaration leaving it
-   open. A string inside another function, as `type("image/avif")`, is no image. */
-function readImageSet(css: string, start: number, images: Set<number>): number {
-  // For each function open at this point, the innermost last, whether it is an `image-set()`.
-  const isImageSet = [true];
-
-  IN_IMAGE_SET.lastIndex = start;
-  for (let token = IN_IMAGE_SET.exec(css); token !== null; token = IN_IMAGE_SET.exec(css)) {
-    const [, string, imageSet, parenthesis, end] = token;
-
-    if (end !== undefined) {
-      return token.index;
+    if (type === Token.whitespace) {
+      continue;
     }
-    if (string !== undefined && isImageSet.at(-1) === true) {
-      images.add(token.index);
-    } else if (imageSet !== undefined || parenthesis === "(") {
-      isImageSet.push(imageSet !== undefined);
-    } else if (parenthesis === ")") {
-      isImageSet.pop();
-
-      if (isImageSet.length === 0) {
-        return IN_IMAGE_SET.lastIndex;
+    if (type === Token.comment) {
+      if (/^\/\*[#@]\s*sourceMappingURL=/.test(text)) {
+        rewrite("map", "");
       }
+      continue;
+    }
+
+    if (type === Token.url || type === Token.function) {
+      const url = readUrl(tokens);
+
+      if (url !== undefined) {
+        rewrite(importing ? "import" : "asset", url.path, url.quoted);
+      } else if (type === Token.function) {
+        images.push(/^(?:-webkit-)?image-set\($/i.test(unescapeIdent(text)));
+      }
+    } else if (type === Token.openParen) {
+      images.push(false);
+    } else if (type === Token.closeParen) {
+      images.pop();
+    } else if (type === Token.string && text.length > 1 && text.at(-1) === text[0]) {
+      if (importing || composition === "from" || images.at(-1)) {
+        rewrite(importing ? "import" : composition === "from" ? "composes" : "asset", stringValue(text));
+      }
+    } else if (type === Token.semicolon || type === Token.openCurly || type === Token.closeCurly) {
+      images.length = 0;
+    }
+
+    importing = type === Token.atKeyword && text.toLowerCase() === "@import";
+    if (type === Token.ident && text === "composes") {
+      composition = "property";
+    } else if (type === Token.colon && composition === "property") {
+      composition = "names";
+    } else if (type === Token.ident && composition === "names") {
+      if (text === "from") {
+        composition = "from";
+      }
+    } else {
+      composition = undefined;
     }
   }
 
-  return css.length;
+  return result + css.slice(from);
 }
 
 /* An import not written `./` or `../`, as `tailwindcss` or `bootstrap/dist/css/bootstrap-grid.css`,
@@ -336,10 +254,10 @@ function urlOf(reference: string, isQuoted: boolean): string {
   return `url(${isQuoted || /[\s"'()\\]/.test(reference) ? quote(reference) : reference})`;
 }
 
-function unquote(text: string): string {
-  return text.slice(1, -1).replaceAll(/\\(.)/g, "$1");
-}
-
 function quote(text: string): string {
-  return `"${text.replaceAll(/["\\]/g, String.raw`\$&`)}"`;
+  const escaped = text.replaceAll(/["\\\n\r\f]/g, (char) =>
+    char === '"' || char === "\\" ? `\\${char}` : `\\${char.charCodeAt(0).toString(16)} `,
+  );
+
+  return `"${escaped}"`;
 }

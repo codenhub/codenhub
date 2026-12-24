@@ -1528,6 +1528,37 @@ describe("why", () => {
     ]);
   });
 
+  it("explains each copy of a selector after pruning its declarations", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await writeFile(
+      path.join(project, "vendor.css"),
+      "/* frisket keep */.btn{color:red}.btn{color:blue}.btn{--unused:0}",
+    );
+
+    expect(await build("why", ".btn", "vendor.css", "--content", "app/views/*.html")).toBe(0);
+    expect(stdout).toEqual([
+      ".btn found in app/views/show.html:1",
+      "Claimed by vendor.css",
+      "vendor.css: .btn kept",
+      "  kept by /* frisket keep */ at vendor.css:1",
+      "vendor.css: .btn kept",
+      "  .btn from app/views/show.html:1",
+      "vendor.css: .btn dropped (dropUnreferenced emptied the rule)",
+    ]);
+  });
+
+  it("counts a bundled stylesheet's reads when explaining what kept a rule", async () => {
+    await writeFile(path.join(project, "tokens.css"), '@import "./bundle.css";.btn{--accent:red}');
+    await writeFile(path.join(project, "bundle.css"), ".other{color:var(--accent)}");
+    await writeFile(
+      path.join(project, "frisket.config.mjs"),
+      'export default { stylesheets: ["./tokens.css"], bundle: true, scan: false, content: ["app/views/*.html"] };',
+    );
+
+    expect(await build("why", ".btn")).toBe(0);
+    expect(stdout).toContain("tokens.css: .btn kept");
+  });
+
   it("names the keep comment and its line for a rule it kept", async () => {
     await writeFile(
       path.join(project, "vendor.css"),
@@ -4452,6 +4483,18 @@ describe("bundle", () => {
             String.raw`${inPackage("evil", "evil.css")}: url(..\..\.env) names a file outside its package ${inPackage("evil")}; ${OUTSIDE}`,
           ),
         );
+      },
+    );
+
+    it
+      .runIf(process.platform === "win32")
+      .each([String.raw`URL("..\..\site.svg")`, String.raw`IMAGE-SET("..\..\site.svg" 1x)`])(
+      "checks the Windows path in %s as well as the decoded CSS path",
+      async (value) => {
+        await writeFile(path.join(project, "site.svg"), "<svg/>");
+        await writeFile(path.join(evil(), "evil.css"), `.x{background:${value}}`);
+
+        expect(await outcome()).toMatchObject({ code: 2, stderr: [expect.stringContaining(OUTSIDE)], wrote: false });
       },
     );
 

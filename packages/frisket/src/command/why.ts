@@ -1,12 +1,12 @@
 import path from "node:path";
 
-import { type FileContent, scanProject } from "../core/build.ts";
+import { bundleOf, type FileContent, mentionsInBundle, scanProject } from "../core/build.ts";
 import { ask, type Candidates } from "../core/claims.ts";
 import { assertNodeVersion } from "../node.ts";
 import { walkOf, reportOf, fromDisk } from "../project.ts";
 import { languagesOf } from "../readers.ts";
 import { type CheckedConfig, type Source, stylesheetOf } from "../source.ts";
-import { eachSelector, parse } from "../trim.ts";
+import { eachSelector } from "../trim.ts";
 import {
   answer,
   type FileShown,
@@ -60,20 +60,17 @@ async function explainQuery(
   const given = options.output ?? config.output?.trim();
   const found: [file: string, candidates: Candidates, text: string | undefined][] = [];
   const languages = languagesOf(config.languages ?? {}, "the config");
-  const engine = await scanProject(
-    config,
-    fromDisk({
-      entries: [...(config.content ?? []), ...options.content],
-      files: [],
-      read,
-      cwd: io.cwd,
-      output: given === undefined ? undefined : resolvedOutput(path.resolve(io.cwd, given)),
-      given,
-      walk: walkOf(config, reportOf(options, config, io.cwd)),
-      nodeVersion: io.nodeVersion,
-    }),
-    (file, candidates, text) => found.push([file, candidates, text]),
-  );
+  const scan = fromDisk({
+    entries: [...(config.content ?? []), ...options.content],
+    files: [],
+    read,
+    cwd: io.cwd,
+    output: given === undefined ? undefined : resolvedOutput(path.resolve(io.cwd, given)),
+    given,
+    walk: walkOf(config, reportOf(options, config, io.cwd)),
+    nodeVersion: io.nodeVersion,
+  });
+  const engine = await scanProject(config, scan, (file, candidates, text) => found.push([file, candidates, text]));
   // Whether the query is a class no source claims, which the scan does not look for, so each file's runs of text are read for it again.
   const isUnclaimed =
     query.kind === "name" &&
@@ -92,23 +89,33 @@ async function explainQuery(
     return file === undefined ? source.name : path.relative(io.cwd, file).replaceAll("\\", "/");
   };
 
-  // Trimmed as a build trims them, before `dropUnreferenced`: `why` explains selectors, not what nothing reads.
-  const { outputs, selectors } = await engine.emit(
+  const decisions = new Map<Source, SourceOutcome["kept"]>();
+  const { selectors } = await engine.emit(
     config.sources.map((source) => ({ source })),
-    { isNoting: true, isDropping: false },
+    {
+      isNoting: true,
+      read: (trimmed) =>
+        config.bundle === true ? mentionsInBundle(bundleOf(config, trimmed, { ...scan, output: undefined })) : [],
+      onRules(source, tree, emptied) {
+        const kept: SourceOutcome["kept"][number][] = [];
+        const comments = stylesheetOf(source)?.keptByComment();
+
+        eachSelector(tree, (selector, full, rule) => {
+          const by = comments?.get(rule);
+
+          kept.push({
+            selector,
+            resolved: full.text,
+            isEmpty: emptied.has(rule),
+            ...(by && { comment: `${by.comment} at ${nameOf(source)}:${by.line}` }),
+          });
+        });
+        decisions.set(source, kept);
+      },
+    },
   );
 
-  for (const [index, source] of config.sources.entries()) {
-    const css = outputs[index]!.trimmed;
-    const kept: { selector: string; resolved: string; comment?: string }[] = [];
-    const byComment = stylesheetOf(source)?.keptByComment() ?? [];
-
-    eachSelector(parse(css), (selector, full) => {
-      const resolved = full.text;
-      const by = byComment.find((entry) => entry.selector === selector && entry.resolved === resolved);
-
-      kept.push({ selector, resolved, ...(by && { comment: `${by.comment} at ${nameOf(source)}:${by.line}` }) });
-    });
+  for (const source of config.sources) {
     const importers = shown.flatMap(({ file, shown: { modules } }) => {
       const reads = modules?.get(source);
 
@@ -118,7 +125,7 @@ async function explainQuery(
     sources.push({
       name: nameOf(source),
       isStylesheet: stylesheetOf(source) !== undefined,
-      kept,
+      kept: decisions.get(source)!,
       dropped: [...(selectors.get(source) ?? [])],
       isKeepingRendered: engine.isKeepingRendered(source),
       lost: engine.lost(source),

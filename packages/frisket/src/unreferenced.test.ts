@@ -6,6 +6,35 @@ import { dropUnreferenced, kindsOf, MentionIndex, Mentions, mentionsIn, wordSear
 const none = new Set<string>();
 
 describe("dropUnreferenced", () => {
+  it("keeps the animations and fonts only a live registration's initial value names", () => {
+    const live =
+      '@property --motion{syntax:"<custom-ident>";inherits:false;initial-value:swivel}' +
+      '@property --family{syntax:"*";inherits:true;INITIAL-VALUE/**/:"Example Sans"}' +
+      "@keyframes swivel{to{color:var(--accent)}}:root{--accent:red}" +
+      '@font-face{font-family:"Example Sans";src:url(brand.woff)}';
+    const unused = '@property --idle{syntax:"*";inherits:false;initial-value:fade}@keyframes fade{to{opacity:0}}';
+    const use = ".card{animation:var(--motion) 1s;font-family:var(--family)}";
+
+    expect(dropUnreferenced([live + unused, use], none, [])).toEqual({
+      sheets: [live, use],
+      dropped: [
+        { kind: "property", name: "--idle" },
+        { kind: "keyframes", name: "fade" },
+      ],
+    });
+  });
+
+  it("removes the properties reported dropped in nested groups and animation steps", () => {
+    const css =
+      ".card{@media print{--gone:red;color:blue}@supports (display:grid){--gone:red}animation:move 1s}" +
+      "@keyframes move{to{--gone:blue;opacity:0}}";
+
+    expect(dropUnreferenced([css], none, [])).toEqual({
+      sheets: [".card{@media print{color:blue}animation:move 1s}@keyframes move{to{opacity:0}}"],
+      dropped: [{ kind: "property", name: "--gone" }],
+    });
+  });
+
   it("drops a custom property nothing reads and keeps one a kept rule reads", () => {
     const { sheets, dropped } = dropUnreferenced([":root{--used:1px;--unused:2px}.a{margin:var(--used)}"], none, []);
 

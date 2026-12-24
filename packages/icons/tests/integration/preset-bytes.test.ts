@@ -7,12 +7,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { findClasses } from "frisket/preset";
+import type { Preset } from "frisket";
 import { describe, expect, it, vi } from "vitest";
 
 import type { IconFamilyData } from "../../src/core/types.js";
 import { icons, type IconsOptions } from "../../src/frisket.js";
-import { type Asked, asked } from "../preset-source.js";
+import { claimed } from "../preset-source.js";
 
 const packageRoot = path.resolve(import.meta.dirname, "../..");
 const FIXTURES = path.join(packageRoot, "tests/fixtures/frisket-0.7");
@@ -21,8 +21,8 @@ const family = (prefix: string) =>
   JSON.parse(readFileSync(path.join(packageRoot, "data", prefix, "icons.json"), "utf8")) as IconFamilyData;
 const FAMILIES = [family("lucide"), family("line-md")];
 
-function sourceOf(options: IconsOptions = {}): Asked {
-  return asked(icons({ defaultPrefix: "lucide", families: FAMILIES, ...options }));
+function sourceOf(options: IconsOptions = {}): Preset {
+  return icons({ defaultPrefix: "lucide", families: FAMILIES, ...options });
 }
 
 /* Icons of both families, by the default family and by prefix, with a
@@ -39,21 +39,16 @@ const PAGE = [
   "icon my-ic-heart ic- ic-heart/x ic-[x] -ic-heart",
 ].join(" ");
 
-function claimed(source: Asked, text: string): Set<string> {
-  return new Set(findClasses(text, { has: (word: string) => source.isClass(word) }));
-}
-
 const fixture = (name: string) => path.join(FIXTURES, `${name}.css.snap`);
 
 describe("icons() writes the bytes frisket 0.7 wrote", () => {
   it("claims the words it claimed", async () => {
     const source = sourceOf();
     const words = PAGE.split(" ");
+    const found = await claimed(source, PAGE);
 
-    await expect(`${words.filter((word) => source.isClass(word)).join("\n")}\n`).toMatchFileSnapshot(
-      fixture("claimed"),
-    );
-    await expect(`${[...claimed(source, PAGE)].join("\n")}\n`).toMatchFileSnapshot(fixture("found"));
+    await expect(`${words.filter((word) => found.has(word)).join("\n")}\n`).toMatchFileSnapshot(fixture("claimed"));
+    await expect(`${[...found].join("\n")}\n`).toMatchFileSnapshot(fixture("found"));
   });
 
   it.each<[string, IconsOptions]>([
@@ -65,12 +60,12 @@ describe("icons() writes the bytes frisket 0.7 wrote", () => {
     const source = sourceOf(options);
     const page = options.prefix === undefined ? PAGE : PAGE.replaceAll("ic-", `${options.prefix}-`);
 
-    await expect(await source.css(claimed(source, page))).toMatchFileSnapshot(fixture(name));
+    await expect(await source.css!(await claimed(source, page))).toMatchFileSnapshot(fixture(name));
   });
 
   it("writes the base rules alone with no class found", async () => {
-    await expect(await sourceOf().css(new Set())).toMatchFileSnapshot(fixture("empty"));
-    expect(await sourceOf({ injectBase: false }).css(new Set())).toBe("");
+    await expect(await sourceOf().css!(new Set())).toMatchFileSnapshot(fixture("empty"));
+    expect(await sourceOf({ injectBase: false }).css!(new Set())).toBe("");
   });
 
   it("writes no banner, and warns, with attribution off", async () => {
@@ -79,7 +74,7 @@ describe("icons() writes the bytes frisket 0.7 wrote", () => {
     try {
       const source = sourceOf({ attribution: "off" });
 
-      await expect(await source.css(claimed(source, PAGE))).toMatchFileSnapshot(fixture("attribution-off"));
+      await expect(await source.css!(await claimed(source, PAGE))).toMatchFileSnapshot(fixture("attribution-off"));
       await expect(`${warn.mock.calls.map((call) => String(call[0])).join("\n")}\n`).toMatchFileSnapshot(
         fixture("attribution-off-warning"),
       );

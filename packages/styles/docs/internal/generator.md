@@ -28,9 +28,9 @@ Rejected: Tailwind's names on the package's own scale, because moving between pa
 
 ### Variants
 
-The fixed list the axis classes take in a trimmed stylesheet, one at a time: `group-hover`, `focus-within`, `hover`, `focus`, `focus-visible`, `active`, `disabled`, `motion-reduce`, `sm`, `md`, `lg`, `xl`, `2xl`, and `dark`. `group-hover:` reads the `group` class, a marker that writes no CSS, which a trim keeps on every rule naming it. `md:flex` and `hover:underline` work; `md:hover:underline` does not. The list, its order, and what each variant writes are held for both CSS packages by the private `@codenhub/style-system`, as [CSS packages → Variants](../../../../docs/specs/css-packages.md#variants) records, and the package's build fails when Tailwind writes one otherwise. No arbitrary values, such as `mt-[13px]`.
+The generator uses the same fourteen variants as the precompiled axis classes. They are `group-hover`, `focus-within`, `hover`, `focus`, `focus-visible`, `active`, `disabled`, `motion-reduce`, `sm`, `md`, `lg`, `xl`, `2xl`, and `dark`. `group-hover:` reads the `group` class, a marker that writes no CSS, which a trim keeps on every rule naming it. Generated utilities can stack variants, as in `md:hover:flex`. Precompiled axis classes take one variant at a time. The list, its order, and what each variant writes are held for both CSS packages by the private `@codenhub/style-system`, as [CSS packages → Variants](../../../../docs/specs/css-packages.md#variants) records, and the package's build fails when Tailwind writes one otherwise. No arbitrary values, such as `mt-[13px]`.
 
-Rejected: every Tailwind variant, stacked variants, and arbitrary values, because past those limits the generator would be a second Tailwind, and stacking is where the size grows ([The frisket preset → Tailwind utilities and fourteen variants](./frisket.md#tailwind-utilities-and-fourteen-variants)).
+Supporting every Tailwind variant and arbitrary value would duplicate Tailwind. Precompiling stacked variants for axis classes would multiply the shipped rules. For generated utilities, only combinations the project uses are written ([The frisket preset → Tailwind utilities and fourteen variants](./frisket.md#tailwind-utilities-and-fourteen-variants)).
 
 ### Delivery
 

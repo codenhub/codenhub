@@ -12,6 +12,12 @@ import { type Source, stylesheetOf } from "./stylesheet.ts";
 /** How a package's stylesheet a file imports is marked among its names, as `@/app/node_modules/swiper/swiper.css`. */
 const PACKAGED = "@";
 
+// A preset's import has no file to read. PostCSS needs its generated CSS before
+// a later inliner brings the import into the stylesheet it is trimming.
+export function presetImport(specifier: string): string {
+  return `!import:${specifier}`;
+}
+
 /* What may stand between an import's words: spaces and up to three comments, as webpack's
    `import(/* webpackChunkName: "a" *\/ "swiper/css")`. Their number and length are bounded, so a
    file of comments never closed is still read in linear time. */
@@ -73,7 +79,13 @@ export class PackagedStyles {
 
   /** The names `file`'s `text` shows for the packages' stylesheets it imports, for {@link mentioned}. */
   namesIn(file: string, text: string): Set<string> {
-    return new Set(this.#importsOf(this.#host.paths.resolve(file), text, false).map((each) => `${PACKAGED}${each}`));
+    const names = new Set<string>();
+    const imported = this.#importsOf(this.#host.paths.resolve(file), text, false, names);
+
+    for (const each of imported) {
+      names.add(`${PACKAGED}${each}`);
+    }
+    return names;
   }
 
   /**
@@ -140,7 +152,7 @@ export class PackagedStyles {
      its package or by a path through `node_modules`; its other paths name
      files of the project, which the scan reads. A package's own stylesheet
      names its neighbors by a path too, with no `./` before some. */
-  #importsOf(file: string, text: string, isPackaged: boolean): string[] {
+  #importsOf(file: string, text: string, isPackaged: boolean, names?: Set<string>): string[] {
     const { resolveImport, paths, realPath } = this.#host;
 
     if (resolveImport === undefined) {
@@ -151,10 +163,15 @@ export class PackagedStyles {
     const found = new Set<string>();
 
     for (const request of requestsIn(text)) {
-      const inPackage = request.replace(/^.*node_modules\//s, "");
-      const resolved = this.#replaced.has(inPackage)
-        ? undefined
-        : isPackaged && isPath(inPackage)
+      const inPackage = request.replace(/^.*node_modules\//s, "").replace(/^(?:~(?=[^/\\])|npm:|pkg:)/, "");
+      if (this.#replaced.has(inPackage)) {
+        if (names !== undefined && STYLESHEET.test(file)) {
+          names.add(presetImport(inPackage));
+        }
+        continue;
+      }
+      const resolved =
+        isPackaged && isPath(inPackage)
           ? resolveImport(inPackage, dir)
           : isPath(inPackage)
             ? undefined

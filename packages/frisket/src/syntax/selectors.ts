@@ -64,7 +64,13 @@ function endOfUnquotedUrl(css: string, index: number): number {
 
 /** Returns the index of the first `stop` character at bracket depth zero from `from`, or `end` when there is none. */
 export function findTop(css: string, from: number, end: number, stop: string): number {
+  return scanTop(css, from, end, stop);
+}
+
+// A lazy selector argument shares the bracket pairs its parent already scanned.
+function scanTop(css: string, from: number, end: number, stop: string, pairs?: Map<number, number>): number {
   let depth = 0;
+  const opens: number[] | undefined = pairs === undefined ? undefined : [];
 
   for (let i = from; i < end; i++) {
     const next = skipInert(css, i);
@@ -81,8 +87,20 @@ export function findTop(css: string, from: number, end: number, stop: string): n
     } else if (depth === 0 && stop.includes(char)) {
       return i;
     } else if (char === "(" || char === "[" || char === "{") {
+      const close = pairs?.get(i);
+
+      if (close !== undefined && close < end) {
+        i = close;
+        continue;
+      }
+      opens?.push(i);
       depth++;
     } else if (char === ")" || char === "]" || char === "}") {
+      const open = opens?.pop();
+
+      if (open !== undefined) {
+        pairs!.set(open, i);
+      }
       depth--;
     }
   }
@@ -202,8 +220,16 @@ class LazyPseudo implements Pseudo {
   #selectors: SelectorList | undefined;
 
   readonly #close: number;
+  readonly #pairs: Map<number, number> | undefined;
 
-  constructor(source: string, span: Span, name: string, isElement: boolean, argument?: Span) {
+  constructor(
+    source: string,
+    span: Span,
+    name: string,
+    isElement: boolean,
+    argument?: Span,
+    pairs?: Map<number, number>,
+  ) {
     this.start = span.start;
     this.end = span.end;
     this.name = name;
@@ -211,6 +237,7 @@ class LazyPseudo implements Pseudo {
     this.#source = source;
     this.#open = argument?.start ?? -1;
     this.#close = argument?.end ?? -1;
+    this.#pairs = pairs;
     this.argument = argument === undefined ? undefined : source.slice(argument.start, argument.end);
   }
 
@@ -219,7 +246,7 @@ class LazyPseudo implements Pseudo {
       return undefined;
     }
 
-    return (this.#selectors ??= parseSelectors(this.#source, this.#open, this.#close));
+    return (this.#selectors ??= readList(this.#source, this.#open, this.#close, this.#pairs));
   }
 }
 
@@ -240,13 +267,17 @@ function endOfIdent(text: string, at: number, end: number): number {
  * @returns The list, every part with where it stands in `text`.
  */
 export function parseSelectors(text: string, from = 0, to = text.length): SelectorList {
+  return readList(text, from, to, text.includes("(") ? new Map() : undefined);
+}
+
+function readList(text: string, from: number, to: number, pairs: Map<number, number> | undefined): SelectorList {
   const complexes: Complex[] = [];
   let start = from;
 
   for (;;) {
-    const comma = findTop(text, start, to, ",");
+    const comma = scanTop(text, start, to, ",", pairs);
 
-    complexes.push(parseComplex(text, start, comma));
+    complexes.push(parseComplex(text, start, comma, pairs));
     if (comma >= to) {
       break;
     }
@@ -256,7 +287,7 @@ export function parseSelectors(text: string, from = 0, to = text.length): Select
   return { text: text.slice(from, to), complexes };
 }
 
-function parseComplex(text: string, from: number, to: number): Complex {
+function parseComplex(text: string, from: number, to: number, pairs: Map<number, number> | undefined): Complex {
   const compounds: Compound[] = [];
   let simples: Simple[] | undefined;
   let compoundStart = from;
@@ -339,11 +370,18 @@ function parseComplex(text: string, from: number, to: number): Complex {
         i = end;
       } else {
         const open = Math.min(i + pseudo[0].length, to);
-        const close = findTop(text, open, to, ")");
+        const close = pairs?.get(open - 1) ?? findTop(text, open, to, ")");
         const end = Math.min(close + 1, to);
 
         simples.push(
-          new LazyPseudo(text, { start: i, end }, pseudo[1]!, pseudo[0].startsWith("::"), { start: open, end: close }),
+          new LazyPseudo(
+            text,
+            { start: i, end },
+            pseudo[1]!,
+            pseudo[0].startsWith("::"),
+            { start: open, end: close },
+            pairs,
+          ),
         );
         i = end;
       }

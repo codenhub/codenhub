@@ -1,23 +1,9 @@
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-import type { Preset } from "frisket";
-import { findClasses } from "frisket/preset";
+import { build, css } from "frisket";
 import { describe, expect, it, vi } from "vitest";
 
+import { claimed } from "../tests/preset-source.js";
 import type { IconAttribution, IconFamilyData } from "./core/types.js";
 import { icons, type IconsOptions } from "./frisket.js";
-
-/* What `frisket` claims for a preset, from the compiler of the workspace's
-   frisket, which exports no way to run one preset alone. */
-const { presetSource } = (await import(
-  path.resolve(path.dirname(fileURLToPath(import.meta.resolve("frisket"))), "../src/core/preset.ts")
-)) as {
-  presetSource(preset: Preset): {
-    isClass(word: string): boolean;
-    compose(name: string): Promise<string | undefined>;
-  };
-};
 
 function createFamily(attribution: IconAttribution = "notice"): IconFamilyData {
   return {
@@ -43,59 +29,58 @@ function createFamily(attribution: IconAttribution = "notice"): IconFamilyData {
 const PAGE = '<i class="ic ic-search md:ic-lg ic-test-search/1.5 ic-anim-spin"></i> <i class="md:hover:ic-xs"></i>';
 
 // What the preset writes for the classes of `text`, the words `frisket` claims for it.
-function cssOf(options: Omit<IconsOptions, "families">, text: string): string {
+async function cssOf(options: Omit<IconsOptions, "families">, text: string): Promise<string> {
   const preset = icons({
     defaultPrefix: "test",
     families: [createFamily()],
     ...options,
   });
-  const source = presetSource(preset);
 
-  return preset.css!(new Set(findClasses(text, { has: (word: string) => source.isClass(word) }))) as string;
+  return preset.css!(await claimed(preset, text));
 }
 
 describe("icons()", () => {
-  it("claims the words shaped like an icon class, under stacked variants and with a stroke width", () => {
-    const source = presetSource(icons());
+  it("claims the words shaped like an icon class, under stacked variants and with a stroke width", async () => {
+    const words = [
+      "ic-heart",
+      "md:ic-lg",
+      "ic-heart/1.5",
+      "md:hover:ic-x",
+      "dark:md:ic-lg",
+      "md:md:ic-lg",
+      "my-ic-heart",
+      "icon",
+      "ic-",
+    ];
+    const found = await claimed(icons(), words.join(" "));
 
-    expect(
-      [
-        "ic-heart",
-        "md:ic-lg",
-        "ic-heart/1.5",
-        "md:hover:ic-x",
-        "dark:md:ic-lg",
-        "md:md:ic-lg",
-        "my-ic-heart",
-        "icon",
-        "ic-",
-      ].filter((word) => source.isClass(word)),
-    ).toEqual(["ic-heart", "md:ic-lg", "ic-heart/1.5", "md:hover:ic-x", "dark:md:ic-lg"]);
+    expect(words.filter((word) => found.has(word))).toEqual([
+      "ic-heart",
+      "md:ic-lg",
+      "ic-heart/1.5",
+      "md:hover:ic-x",
+      "dark:md:ic-lg",
+    ]);
   });
 
-  it("follows the class prefix", () => {
-    const source = presetSource(icons({ prefix: "i" }));
-
-    expect(source.isClass("i-heart")).toBe(true);
-    expect(source.isClass("ic-heart")).toBe(false);
+  it("follows the class prefix", async () => {
+    expect(await claimed(icons({ prefix: "i" }), "i-heart ic-heart")).toEqual(new Set(["i-heart"]));
   });
 
-  it("follows a class prefix that starts with a hyphen, which frisket reads as a sign", () => {
-    const source = presetSource(icons({ prefix: "-ic" }));
-
-    expect(source.isClass("-ic-heart")).toBe(true);
-    expect(source.isClass("ic-heart")).toBe(false);
-    expect(presetSource(icons()).isClass("-ic-heart")).toBe(false);
+  it("follows a class prefix that starts with a hyphen, which frisket reads as a sign", async () => {
+    expect(await claimed(icons({ prefix: "-ic" }), "-ic-heart ic-heart")).toEqual(new Set(["-ic-heart"]));
+    expect(await claimed(icons(), "-ic-heart")).not.toContain("-ic-heart");
   });
 
-  /* `css` writes every icon class, so no rule holds one's CSS to compose, as
-     with frisket 0.7, where the package gave no `compose`: `@compose ic-heart`
-     fails, naming the class. */
-  it("offers no class to @compose", async () => {
-    const source = presetSource(icons({ defaultPrefix: "test", families: [createFamily()] }));
+  it.each(["ic-search", "ic-lg"])("refuses to compose %s from a whole-sheet writer", async (name) => {
+    const preset = icons({ defaultPrefix: "test", families: [createFamily()] });
 
-    expect(await source.compose("ic-search")).toBeUndefined();
-    expect(await source.compose("ic-lg")).toBeUndefined();
+    await expect(
+      build(
+        { presets: [preset], stylesheets: [css("app.css", { text: `.card{@compose ${name};}` })] },
+        { files: [{ path: "page.html", text: '<div class="card"></div>' }] },
+      ),
+    ).rejects.toThrow(`writes "${name}" from its own stylesheet and cannot compose it`);
   });
 
   it("is delivered beside the @codenhub/icons import", () => {
@@ -105,22 +90,22 @@ describe("icons()", () => {
     });
   });
 
-  it("writes the base rules and a rule for each class it found", () => {
-    const css = cssOf({}, PAGE);
+  it("writes the base rules and a rule for each class it found", async () => {
+    const css = await cssOf({}, PAGE);
 
     expect(css).toContain(".ic {");
     expect(css).toContain(".ic-search {");
     expect(css).toContain("--ic-uri: url(");
   });
 
-  it("writes a class under stacked variants, the leftmost outermost", () => {
-    expect(cssOf({}, PAGE)).toContain(
+  it("writes a class under stacked variants, the leftmost outermost", async () => {
+    expect(await cssOf({}, PAGE)).toContain(
       "@media (min-width:48rem) {\n  @media (hover:hover) {\n    .md\\:hover\\:ic-xs:hover {\n      --ic-size: 0.75rem;",
     );
   });
 
-  it("leaves out the size, motion, and hover rules of a project that names none", () => {
-    const css = cssOf({}, '<i class="ic-search"></i>');
+  it("leaves out the size, motion, and hover rules of a project that names none", async () => {
+    const css = await cssOf({}, '<i class="ic-search"></i>');
 
     expect(css).toContain('i[class^="ic-"]');
     expect(css).toContain(".ic-search {");
@@ -129,8 +114,8 @@ describe("icons()", () => {
     expect(css).not.toContain(".ic-on-hover");
   });
 
-  it("keeps the base rules of the classes a project names, and only those", () => {
-    const css = cssOf({}, '<i class="ic-search ic-anim-spin ic-lg"></i>');
+  it("keeps the base rules of the classes a project names, and only those", async () => {
+    const css = await cssOf({}, '<i class="ic-search ic-anim-spin ic-lg"></i>');
 
     expect(css).toContain(".ic-anim-spin {");
     expect(css).toMatch(
@@ -142,15 +127,15 @@ describe("icons()", () => {
     expect(css).not.toContain(".ic-on-hover");
   });
 
-  it("keeps every motion keyframe, which a project's own stylesheet may name", () => {
-    const css = cssOf({}, '<i class="ic-search"></i>');
+  it("keeps every motion keyframe, which a project's own stylesheet may name", async () => {
+    const css = await cssOf({}, '<i class="ic-search"></i>');
 
     expect(css).toContain("@keyframes ic-anim-spin");
     expect(css).toContain("@keyframes ic-anim-wiggle");
   });
 
-  it("writes motion utilities without treating them as artwork or attributing a family", () => {
-    const css = cssOf({}, "ic-xs ic-anim-spin ic-on-hover ic-trigger");
+  it("writes motion utilities without treating them as artwork or attributing a family", async () => {
+    const css = await cssOf({}, "ic-xs ic-anim-spin ic-on-hover ic-trigger");
 
     expect(css).toContain("@keyframes ic-anim-spin");
     expect(css).toContain(".ic-on-hover:not(:hover)");
@@ -167,16 +152,16 @@ describe("icons()", () => {
     expect(css).toContain("d=%22static%22");
   });
 
-  it("writes the rules under a custom class prefix", () => {
-    expect(cssOf({ prefix: "ux" }, "<div class='ux-search'></div>")).toContain(".ux-search {");
+  it("writes the rules under a custom class prefix", async () => {
+    expect(await cssOf({ prefix: "ux" }, "<div class='ux-search'></div>")).toContain(".ux-search {");
   });
 
-  it("writes the base rules alone when it found no class", () => {
-    expect(cssOf({}, "")).toContain(".ic {");
+  it("writes the base rules alone when it found no class", async () => {
+    expect(await cssOf({}, "")).toContain(".ic {");
   });
 
-  it("prepends a preserved license banner by default", () => {
-    expect(cssOf({}, "ic-search").startsWith("/*!")).toBe(true);
+  it("prepends a preserved license banner by default", async () => {
+    expect((await cssOf({}, "ic-search")).startsWith("/*!")).toBe(true);
   });
 
   it("omits the banner for a family that owes nothing", () => {
@@ -188,15 +173,15 @@ describe("icons()", () => {
     expect((css as string).startsWith("/*!")).toBe(false);
   });
 
-  it("writes nothing without classes when the base rules are left out", () => {
-    expect(cssOf({ injectBase: false }, "")).toBe("");
+  it("writes nothing without classes when the base rules are left out", async () => {
+    expect(await cssOf({ injectBase: false }, "")).toBe("");
   });
 
-  it("warns instead of writing a banner when attribution is turned off", () => {
+  it("warns instead of writing a banner when attribution is turned off", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     try {
-      const css = cssOf({ attribution: "off" }, "ic-search");
+      const css = await cssOf({ attribution: "off" }, "ic-search");
 
       expect(css.startsWith("/*!")).toBe(false);
       expect(warn.mock.calls[0]?.[0]).toMatch(/^\[@codenhub\/icons\] .*Test Family/);

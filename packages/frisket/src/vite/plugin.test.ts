@@ -1539,6 +1539,24 @@ describe("frisket/vite: content", () => {
 });
 
 describe("frisket/vite: @compose", () => {
+  it.each(["image-set", "-webkit-image-set"])("emits the images a composed %s lists as strings", async (fn) => {
+    await writeFiles({
+      "index.html": PAGE('<div class="panel"></div>'),
+      "main.js": 'import "./kit/kit.css";import "./app.css";',
+      "kit/kit.css": `.card{background:${fn}("./a.png" 1x,'./b.png?mode=dark#top' 2x)}`,
+      "kit/a.png": "small",
+      "kit/b.png": "large",
+      "app.css": ".panel{@compose card}",
+    });
+
+    const { css } = await build([cssFile("kit/kit.css")], { build: { cssMinify: false, assetsInlineLimit: 0 } });
+    const assets = (await readdir(path.join(project, "dist", "assets"))).filter((name) => name.endsWith(".png"));
+
+    expect(assets).toHaveLength(2);
+    expect(css).toContain(`/assets/${assets.find((name) => name.startsWith("a-"))}`);
+    expect(css).toContain(`/assets/${assets.find((name) => name.startsWith("b-"))}?mode=dark#top`);
+  });
+
   const composing = (): Source => ({
     ...kit(),
     compose: (name) => ({ btn: "@layer components{&{padding:1rem}}", card: "&:hover{color:blue}" })[name],
@@ -1769,6 +1787,32 @@ describe("frisket/vite: @compose", () => {
 });
 
 describe("frisket/vite: the written files", () => {
+  it("keeps the CSS of overlapping builds of one project separate", async () => {
+    await writeFiles({
+      "index.html": PAGE(""),
+      "main.js": 'import "./app.css";',
+      "app.css": ".desktop{display:flex}.mobile{display:block}",
+    });
+    const variant = (name: string) => frisket({ stylesheets: ["app.css"], keep: [`.${name}`] });
+    // Between writing the first build's copy and loading it, run a second build with its own keep list.
+    const first = await build([], {
+      plugins: [
+        variant("desktop"),
+        {
+          name: "other-build",
+          async buildStart() {
+            const other = await build([], { plugins: [variant("mobile")], build: { outDir: "dist/mobile" } });
+
+            expect(other.css).toContain(".mobile{display:block}");
+          },
+        },
+      ],
+    });
+
+    expect(first.css).toContain(".desktop{display:flex}");
+    expect(first.css).not.toContain(".mobile");
+  });
+
   const folder = () => path.join(project, "node_modules", ".vite", "frisket");
 
   async function writtenFiles(): Promise<string[]> {
@@ -1776,6 +1820,40 @@ describe("frisket/vite: the written files", () => {
 
     return names.filter((name) => name.endsWith(".css")).map((name) => path.join(folder(), name));
   }
+
+  it("keeps a watching build's copies at their alias paths after a build error", async () => {
+    await writeFiles(BUTTON_PAGE);
+    let copies: string[] = [];
+    const watcher = (await vite.build({
+      root: project,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [
+        frisket({ presets: [kit()] }),
+        {
+          name: "failed-build",
+          async buildStart() {
+            copies = await writtenFiles();
+            throw new Error("failed build");
+          },
+        },
+      ],
+      build: { watch: {} },
+    })) as unknown as BuildWatcher;
+
+    try {
+      let failed = false;
+
+      watcher.on("event", ({ code }) => {
+        failed ||= code === "ERROR";
+      });
+      await vi.waitFor(() => expect(failed).toBe(true), WAIT);
+      expect(copies.length).toBeGreaterThan(0);
+      expect(await writtenFiles()).toEqual(copies);
+    } finally {
+      await watcher.close();
+    }
+  });
 
   it("writes each one again only when its bytes change", async () => {
     await writeFiles(BUTTON_PAGE);

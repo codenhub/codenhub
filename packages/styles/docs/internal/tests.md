@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-21
+last_updated: 2026-12-24
 scope: `@codenhub/styles` package test strategy.
 ---
 
@@ -59,6 +59,7 @@ Vitest in Node. Every compiled export contains representative public output, eve
 - `purge.test.ts`: the stylesheets the preset reads, with variants put in, parse and write back unchanged; purging each to its own classes gives the compiled stylesheet; every droppable class is in the preset; each variant is offered on the axis classes. The tree-shaker itself is held by `src/trim.test.ts` in `frisket`.
 - `own.test.ts`: the variants `dist/classes.json` puts into `dist/index.css`, `dist/components.css`, and `dist/native.css` match the utilities layer Tailwind compiles from each `/tw` entry with every droppable class. It compiles with the release `src/base/` was copied from, through the package's own `@tailwindcss/node`, because it holds bytes the build wrote and another release can minify the same rules differently.
 - `classes.test.ts`: how words are read from content, such as the half step `px-1.5`.
+- `tests/preset-source.ts` uses the published `frisket` build API to collect the classes a preset claims. Its PostCSS plugin writes the preset's CSS and expands `@compose` without formatting the result. Keeping all selectors through the second trim lets `preset-bytes.test.ts` compare the preset's output with the original 0.7 fixtures byte for byte.
 - `frisket.test.ts` runs the [frisket preset](./frisket.md) as frisket calls it, and `frisket build` from the built package over a temporary project through `tests/frisket-build.ts`, which browser suites needing a trimmed stylesheet share: the words `styles()` claims, the imports it replaces and the one it refuses, trimming and purging back to `dist/index.css`, the aesthetics it adds, the package files it claims, every failure, and that the bundle imports only Node.js built-ins and `frisket`. `frisket/vite` is tested in `frisket`, and the `.gitignore` matcher in `@codenhub/file-scanner`.
 - `utilities.test.ts` holds `dist/utilities.json`, the [generator](./generator.md)'s table, to the installed Tailwind: each utility, plain and under each of the fourteen variants, declares what Tailwind declares; its theme values are those of the release `src/base/` was copied from, because a project without Tailwind has no release of its own; utilities sort in Tailwind's order; and the keyed rules of the complete stylesheet's utilities layer carry their keys in order.
 - `generate.test.ts` holds the [generator](./generator.md#where-a-utility-sits-in-the-cascade) to Tailwind: a page of package classes and utilities with variants, written by the generator into each of `dist/index.css`, `dist/components.css`, and `dist/native.css` and compiled from that one's `/tw` entry, puts each utility on the same side of every keyed package rule in both. It also checks that theme values are added once, that a stylesheet gets a theme value it lacks, and that a page with no utility leaves the source unchanged.

@@ -2,7 +2,8 @@
    module's own rules keep. [Design](../docs/internal/design.md#css-modules)
    settles both. */
 
-import { canMatch, isBlock, type Node, serialize, splitTop } from "./trim.ts";
+import { Token, Tokenizer } from "./syntax/tokens.ts";
+import { canMatch, isBlock, type Node, splitTop } from "./trim.ts";
 
 /** What an importer reads from a module: the names it reads, or `"all"` when it uses the object in a way not followed. */
 export type ModuleReads = ReadonlySet<string> | "all";
@@ -39,8 +40,10 @@ const SIDE_EFFECT = /(?<![\w$.@])import\s*$/;
 // Before a specifier: a dynamic `import()` or a `require()`, whose object is used in ways not followed.
 const DYNAMIC = /(?<![\w$.@])(?:import|require)\s*\(\s*$/;
 // Before a specifier: `import … from` or `export … from`, with what it binds.
-const FROM = /(?<![\w$.@])(import|export)(\s+type(?![\w$]))?([\w$\s{},*]*)\bfrom$/;
-const NAMED = /^(?:type\s+)?(?:(["'])(.*)\1|([\w$]+))(?:\s+as\s+([\w$]+))?$/;
+const FROM =
+  /(?<![.@\p{ID_Continue}$\u200c\u200d])(import|export)(\s+type(?![\p{ID_Continue}$\u200c\u200d]))?([\s{},*\p{ID_Continue}$\u200c\u200d]*)\bfrom$/u;
+const NAMED =
+  /^(?:type\s+)?(?:(["'])(.*)\1|([\p{ID_Continue}$\u200c\u200d]+))(?:\s+as\s+([\p{ID_Continue}$\u200c\u200d]+))?$/u;
 
 /**
  * What `code` reads from each module it imports statically, by the modules `modulesOf` gives for
@@ -105,7 +108,7 @@ function bindingsOf(clause: string, bind: (name: string) => void): Set<string> |
     .trim();
 
   if (rest !== "") {
-    if (!/^[\w$]+$/.test(rest)) {
+    if (!/^[\p{ID_Continue}$\u200c\u200d]+$/u.test(rest)) {
       return "all";
     }
     bind(rest);
@@ -144,7 +147,10 @@ function readsOf(
   statements: readonly { start: number; end: number }[],
 ): Set<string> | "all" {
   const names = new Set<string>();
-  const binding = new RegExp(String.raw`(?<![\w$])${name.replaceAll("$", String.raw`\$`)}(?![\w$])`, "g");
+  const binding = new RegExp(
+    String.raw`(?<![\p{ID_Continue}$\u200c\u200d])${name.replaceAll("$", String.raw`\$`)}(?![\p{ID_Continue}$\u200c\u200d])`,
+    "gu",
+  );
 
   for (const { index } of code.matchAll(binding)) {
     if (statements.some(({ start, end }) => index >= start && index < end)) {
@@ -160,7 +166,7 @@ function readsOf(
     }
 
     const read =
-      /^\s*(?!\s)!?\s*\??\.\s*([\w$]+)/.exec(after)?.[1] ??
+      /^\s*(?!\s)!?\s*\??\.\s*([\p{ID_Continue}$\u200c\u200d]+)/u.exec(after)?.[1] ??
       /^\s*(?!\s)!?\s*(?!\s)(?:\?\.)?\s*\[\s*(?:(["'])([^"'\\\n]*)\1|`([^`$\\]*)`)\s*\]/
         .exec(after)
         ?.slice(2)
@@ -190,7 +196,7 @@ function keysOf(pattern: string): string[] | undefined {
   const keys: string[] = [];
 
   for (const entry of pattern.split(",")) {
-    const key = /^\s*(?:(["'])([^"']*)\1|([\w$]+))\s*(?::|=|$)/.exec(entry);
+    const key = /^\s*(?:(["'])([^"']*)\1|([\p{ID_Continue}$\u200c\u200d]+))\s*(?::|=|$)/u.exec(entry);
 
     if (entry.trim() === "") {
       continue;
@@ -214,7 +220,22 @@ export interface ModuleRules {
   readonly globals: ReadonlySet<string>;
 }
 
-const COMPOSES = /(?:^|[;{}])\s*composes\s*:\s*([^;{}]+)/g;
+// A comment separates tokens, except inside a string such as a module specifier.
+function compositionOf(declaration: string): string | undefined {
+  if (!declaration.includes("composes")) {
+    return undefined;
+  }
+  const tokens = new Tokenizer(declaration);
+  let text = "";
+
+  while (tokens.next() !== Token.eof && tokens.type !== Token.semicolon) {
+    text += tokens.type === Token.comment ? " " : declaration.slice(tokens.start, tokens.end);
+  }
+
+  // An unfinished string can leave the rule's closing brace in this declaration.
+  return /^\s*composes\s*:\s*([^;{}]+)/.exec(text)?.[1]?.trim();
+}
+
 /* What a `composes` names from another module, by the value's last character: the quote that
    closes its module's name, or the `l` of `global`. Each value is read by one form, so a value
    that repeats `from "` and never closes the quote is not read to its end from each `from`. */
@@ -238,10 +259,14 @@ export function moduleRulesOf(nodes: readonly Node[]): ModuleRules {
         const classes = new Set<string>();
 
         canMatch(node.prelude, classes, (name) => classes.add(name));
-        for (const [, value] of serialize(node.children).matchAll(COMPOSES)) {
-          const composed = value!.trim();
+        for (const child of node.children) {
+          const composed = child.kind === "declaration" ? compositionOf(child.text) : undefined;
+
+          if (!composed) {
+            continue;
+          }
           const other = COMPOSES_FROM.get(composed.at(-1) ?? "")?.exec(composed) ?? null;
-          const names = (other?.[1] ?? value!).split(/[\s,]+/).filter(Boolean);
+          const names = (other?.[1] ?? composed).split(/[\s,]+/).filter(Boolean);
 
           if (other?.[2] !== undefined) {
             from.push({ names, specifier: other[2] });

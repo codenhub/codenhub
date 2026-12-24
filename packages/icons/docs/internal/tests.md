@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-21
+last_updated: 2026-12-24
 scope: `@codenhub/icons` package test strategy.
 ---
 
@@ -36,7 +36,7 @@ Each `src/**/*.test.ts` file sits beside the module it covers: the registry and 
 
 - Core resolution, aliasing, tiering, and loader behavior are tested with small hand-written fixtures, never against a real family.
 - Source adapters are tested against a few checked-in SVG fixtures per family, so a layout change upstream fails loudly.
-- The `frisket` preset's tests hand it the classes `findClasses` from `frisket` finds in a page and hold what it writes: the base rules, a rule per class, motion utilities, static masks, and the license banner. The CSS generator's tests hold the icon rules to the `utilities.icons` layer, a variant class such as `md:ic-lg` and a stacked one such as `md:hover:ic-xl` to the rule it writes, and the variants to their order. The Tailwind plugin's tests compile with Tailwind and hold its output to the same layer.
+- The `frisket` preset's tests use `build()` from the published `frisket` to collect the classes it passes to the preset's `css` writer and hold what it writes: the base rules, a rule per class, motion utilities, static masks, and the license banner. The CSS generator's tests hold the icon rules to the `utilities.icons` layer, a variant class such as `md:ic-lg` and a stacked one such as `md:hover:ic-xl` to the rule it writes, and the variants to their order. The Tailwind plugin's tests compile with Tailwind and hold its output to the same layer.
 
 ## `tests/integration/`
 
@@ -45,7 +45,7 @@ These run against the built package, as a consumer installs it.
 - `family-css.test.ts` and `tw-entry.test.ts` read the stylesheets and the `/tw` entry the build writes. They are skipped rather than failed when the build output is absent, since `pnpm verify` builds before it tests and a bare `pnpm test` need not.
 - `family-data.test.ts` checks the generated family data as a whole.
 - `vite-plugin-order.test.ts` builds with the Vite plugin behind a compiler listed ahead of it, as Astro registers its own.
-- `stacked-variants.test.ts` is the exception: it runs against the source, not the build. It holds the generator's stacked classes to the nesting and order frisket writes for a rule-written preset under the same variants, through the workspace's frisket.
+- `stacked-variants.test.ts` is the exception: it runs against the source, not the build. It holds the generator's stacked classes to the nesting and order frisket writes for a rule-written preset under the same variants, through the published `frisket` build API.
 
 Generated data is validated by the generator itself, not by tests asserting the presence of individual icons: a test naming `lucide:heart` fails on an upstream rename that is not this package's bug. The CI drift gate (`hub generate --dry-run`) is what proves committed data matches the pinned upstream.
 

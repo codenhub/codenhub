@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import path from "node:path";
@@ -12,14 +13,52 @@ import { pluginError } from "./errors.ts";
 
 const ADVICE = "fix that, or set cacheDir to a folder you can write to";
 
-// The folder created, as the system resolves it, so the alias names the file Vite loads.
-export function createOutputFolder(folder: string): string {
+// Take an idle cache by rename. Another build can use a different keep list, reader, or
+// preset callback even when root and source names agree. A live folder is never taken.
+export function takeOutputFolder(folder: string): { output: string; release: () => void } {
   try {
-    fs.mkdirSync(folder, { recursive: true });
+    const parent = path.dirname(folder);
+    const key = path.basename(folder);
+    const active = `${folder}-writing-${randomBytes(8).toString("hex")}`;
 
-    return fs.realpathSync.native(folder);
+    fs.mkdirSync(parent, { recursive: true });
+    for (const name of fs.readdirSync(parent)) {
+      if (name === key || (name.startsWith(`${key}-`) && /^\d+$/.test(name.slice(key.length + 1)))) {
+        try {
+          fs.renameSync(path.join(parent, name), active);
+          break;
+        } catch (error) {
+          // Another writer took it first.
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+            throw error;
+          }
+        }
+      }
+    }
+    fs.mkdirSync(active, { recursive: true });
+
+    return { output: fs.realpathSync.native(active), release: () => returnOutputFolder(active, folder) };
   } catch (error) {
     throw cannotWrite(folder, error);
+  }
+}
+
+function returnOutputFolder(active: string, folder: string): void {
+  for (let index = 0; ; index++) {
+    const idle = index === 0 ? folder : `${folder}-${index}`;
+
+    try {
+      fs.renameSync(active, idle);
+      return;
+    } catch (error) {
+      // The cache may have been deleted, or another build finished first.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return;
+      }
+      if (!fs.existsSync(idle)) {
+        throw cannotWrite(idle, error);
+      }
+    }
   }
 }
 

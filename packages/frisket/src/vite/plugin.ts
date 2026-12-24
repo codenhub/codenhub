@@ -12,6 +12,7 @@ import { Engine, withFirstStylesheet } from "../core/engine.ts";
 import { CSS_REQUEST } from "../core/files.ts";
 import { slashed } from "../core/paths.ts";
 import { packageOf } from "../core/place.ts";
+import { moveUrls } from "../core/rebase.ts";
 import { NODE_HOST, realPathOf } from "../host.ts";
 import { readOptions } from "../plugins/options.ts";
 import { type FileEvent, globBase, ProjectScan, projectStylesheets, type Walked } from "../plugins/scan.ts";
@@ -24,7 +25,7 @@ import { LABEL, pluginError } from "./errors.ts";
 import { GUARD_EVENT, GUARD_MODULE, GuardLog, guardModuleOf } from "./guard.ts";
 import { importRequestsIn, Imports, rewriteImports } from "./imports.ts";
 import { sourceMap } from "./map.ts";
-import { createOutputFolder } from "./output.ts";
+import { takeOutputFolder } from "./output.ts";
 
 /* Vite 6 and newer call `hotUpdate` once per environment for one change, so
    the first call's result is kept until every environment has had it. A call
@@ -159,6 +160,13 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
   // Vite's own default, replaced once the configuration is resolved; a tag a plugin adds is not rewritten for it.
   let base = "/";
   let cacheDir = "";
+  const caches = new Map<string, ReturnType<typeof takeOutputFolder>>();
+  const releaseCaches = (): void => {
+    for (const cache of caches.values()) {
+      cache.release();
+    }
+    caches.clear();
+  };
   // Vite's root, as Vite names it and as the system resolves it.
   let root = { vite: "", real: "" };
   let isServe = false;
@@ -378,7 +386,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         maps = env.command === "serve" && cssMaps === true;
         const key = keyOf(configuredRoot, content, sources);
         const folder = path.join(cacheDir, "frisket", maps ? `${key}-maps` : key);
-        const output = createOutputFolder(folder);
+        const cache = caches.get(folder) ?? takeOutputFolder(folder);
+        caches.set(folder, cache);
+        const { output } = cache;
         // A stylesheet compiled from Sass, Less, or Stylus is trimmed where Vite compiles it, rather than replaced.
         every = sources.flatMap((source, index) =>
           "replaces" in source.delivery && !compiled.has(realPathOf(stylesheetOf(source)?.file ?? ""))
@@ -472,6 +482,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
           claims: engine.claims,
           walked,
         }),
+      }).catch((error: unknown) => {
+        releaseCaches();
+        throw error;
       });
       walked = undefined;
     },
@@ -734,6 +747,9 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
     /* After a build, how much of each plain stylesheet it kept, as the command
        prints it; the dev server, which writes again on every change, logs nothing. */
     closeBundle() {
+      if (!this.meta.watchMode || isServe) {
+        releaseCaches();
+      }
       if (!isServe && !hasLogged) {
         hasLogged = true;
 
@@ -781,6 +797,13 @@ export function frisket(config?: Config, options: ViteOptions = {}): Plugin[] {
         warnBuilt();
       }
     },
+    buildEnd(error) {
+      // A watcher reuses the same aliases on the next build, even after an error.
+      if (error !== undefined && !this.meta.watchMode) {
+        releaseCaches();
+      }
+    },
+    closeWatcher: releaseCaches,
     // The dev server calls this too, before `hotUpdate`, which handles the change there.
     async watchChange(id, { event }) {
       if (!isServe) {
@@ -1136,7 +1159,7 @@ function isAtLeast(version: string | undefined, major: number, minor: number): b
   return actualMajor > major || (actualMajor === major && actualMinor >= minor);
 }
 
-// Two configurations that read different files, or write different sources, never share a stylesheet.
+// Which idle copies can seed a build. Each active writer has a folder of its own.
 function keyOf(root: string, content: readonly string[], sources: readonly Source[]): string {
   return createHash("sha256")
     .update(JSON.stringify([root, content, sources.map(({ name, delivery }) => [name, delivery])]))
@@ -1167,27 +1190,15 @@ function realPathOrSelf(folder: string): string {
   }
 }
 
-// A `url()` whose path is relative: neither a scheme's, as `data:`, a path from the root, nor a fragment.
-const NOT_RELATIVE_URL = String.raw`[a-z][a-z\d+.-]*:|\/|#|__VITE_ASSET__`;
-// A quoted one may hold a space or a parenthesis, as `url("bg image.png")`.
-const RELATIVE_URL = new RegExp(
-  String.raw`\burl\(\s*(?:"(?!${NOT_RELATIVE_URL})([^"]+)"|'(?!${NOT_RELATIVE_URL})([^']+)'|(?!${NOT_RELATIVE_URL})([^"'()\s]+))\s*\)`,
-  "gi",
-);
-
-/* `css` with each relative `url()` that reaches a file from `folder` naming it
-   as `urlOf` gives, its query and fragment kept; one that reaches none stays. */
+// Vite has already processed the stylesheet's own assets when @compose adds these.
 function resolveUrls(css: string, folder: string, urlOf: (file: string) => string): string {
-  return css.replaceAll(RELATIVE_URL, (match, double?: string, single?: string, bare?: string) => {
-    const quote = double === undefined ? (single === undefined ? "" : "'") : '"';
-    const url = double ?? single ?? bare!;
-    const at = url.search(/[?#]/);
-    const [file, rest] = at === -1 ? [url, ""] : [url.slice(0, at), url.slice(at)];
+  return moveUrls(css, (file) => {
+    if (file.startsWith("__VITE_ASSET__")) {
+      return undefined;
+    }
     const target = path.resolve(folder, file);
 
-    return fs.statSync(target, { throwIfNoEntry: false })?.isFile() === true
-      ? `url(${quote}${urlOf(target)}${rest}${quote})`
-      : match;
+    return fs.statSync(target, { throwIfNoEntry: false })?.isFile() === true ? urlOf(target) : undefined;
   });
 }
 

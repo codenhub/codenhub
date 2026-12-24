@@ -555,6 +555,8 @@ function anyOf(characters: readonly string[]): RegExp {
 const TEMPLATE = syntax(TEMPLATE_CODE, false);
 const COMPONENTS = syntax(COMPONENT_CODE, true);
 const SINGLE_FILE = { ...COMPONENTS, templateLang: true };
+const SVELTE = { ...SINGLE_FILE };
+const ASTRO = { ...COMPONENTS };
 // A JSX tag inside a script, where `{{` is an object inside an expression, not template code.
 const JSX = syntax([], true);
 
@@ -686,8 +688,8 @@ export const LANGUAGES: readonly Language[] = [
   { name: "Liquid", extensions: [".liquid"], reader: "markup", syntax: TEMPLATE },
   { name: "Handlebars", extensions: [".hbs"], reader: "markup", syntax: TEMPLATE },
   { name: "Vue", extensions: [".vue"], reader: "markup", syntax: SINGLE_FILE },
-  { name: "Svelte", extensions: [".svelte"], reader: "markup", syntax: SINGLE_FILE },
-  { name: "Astro", extensions: [".astro"], reader: "markup", syntax: COMPONENTS, scriptFrontMatter: true },
+  { name: "Svelte", extensions: [".svelte"], reader: "markup", syntax: SVELTE },
+  { name: "Astro", extensions: [".astro"], reader: "markup", syntax: ASTRO, scriptFrontMatter: true },
   { name: "JavaScript", extensions: [".js", ".mjs", ".cjs", ".jsx"], reader: "script" },
   { name: "TypeScript", extensions: [".ts", ".mts", ".cts", ".tsx"], reader: "script" },
   { name: "Markdown", extensions: [".md", ".markdown"], reader: "markdown", syntax: TEMPLATE },
@@ -1249,7 +1251,16 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
       const end = skipBraces(text, i, piece);
 
       if (syntax.scriptBraces) {
-        yield { text: text.slice(i + 1, end - 1), piece: within(piece, i + 1), reading };
+        const expression = text.slice(i + 1, end - 1);
+
+        if (
+          (syntax === SVELTE || syntax === ASTRO) &&
+          /^\s*[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*\s*$/u.test(expression)
+        ) {
+          readAttribute(expression.trim(), undefined, false, reading, syntax);
+        } else {
+          yield { text: expression, piece: within(piece, i + 1), reading };
+        }
       } else {
         readWords(text.slice(i + 1, end - 1), reading);
       }
@@ -1296,7 +1307,7 @@ function* readTag(text: string, start: number, how: TagRead): Reads<number> {
     }
 
     if (ATTRIBUTE_NAME.test(attribute)) {
-      const script = readAttribute(attribute, value, isCode, reading);
+      const script = readAttribute(attribute, value, isCode, reading, syntax);
 
       // A script's or a stylesheet's text is no markup, as the JSON-LD a page writes.
       if (value !== undefined && HTML_ATTRIBUTES.has(attribute) && element !== "script" && element !== "style") {
@@ -1527,14 +1538,17 @@ function readAttribute(
   value: string | undefined,
   isCode: boolean,
   reading: Reading,
+  syntax: MarkupSyntax,
 ): string | undefined {
   reading.attributes.add(attribute);
   reading.attributes.add(boundAttribute(attribute));
 
   // Svelte's `class:name` and Angular's `[class.name]` name a class themselves; most attributes start otherwise.
   const named =
-    attribute.startsWith("class:") || attribute.startsWith("[class.") || attribute.startsWith("bind-class.")
-      ? /^(?:class:(?!list$)|(?:\[|bind-)class\.)([^\]]+)\]?$/.exec(attribute)?.[1]
+    (attribute.startsWith("class:") && (attribute !== "class:list" || syntax === SVELTE)) ||
+    attribute.startsWith("[class.") ||
+    attribute.startsWith("bind-class.")
+      ? /^(?:class:|(?:\[|bind-)class\.)([^\]]+)\]?$/.exec(attribute)?.[1]
       : undefined;
 
   if (named !== undefined) {
@@ -1610,7 +1624,13 @@ function readId(value: string, reading: Reading): void {
 }
 
 // An identifier, or a keyword, matched where it starts.
-const SCRIPT_WORD = /[\w$]+/y;
+const SCRIPT_WORD = /[\p{ID_Continue}$\u200c\u200d]+/uy;
+const SCRIPT_START = /[\p{ID_Start}$_]/uy;
+
+function startsWord(text: string, at: number): boolean {
+  SCRIPT_START.lastIndex = at;
+  return SCRIPT_START.test(text);
+}
 
 function startsJsx(next: string | undefined, previous: string): boolean {
   return next === "/" || (JSX_BEFORE.has(previous) && /[A-Za-z>]/.test(next ?? ""));
@@ -1709,7 +1729,7 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
     } else if (char === "<" && startsJsx(text[i + 1], previous)) {
       i = yield* readJsx(text, i, reading, jsx);
       previous = ">";
-    } else if ((char >= "a" && char <= "z") || (char >= "A" && char <= "Z") || char === "_" || char === "$") {
+    } else if (startsWord(text, i)) {
       SCRIPT_WORD.lastIndex = i;
 
       const word = SCRIPT_WORD.exec(text)![0];
@@ -1717,7 +1737,10 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
 
       if (word === "dataset") {
         // `dataset.state`, or `dataset["state"]` with the name quoted in brackets.
-        const match = /^\s*(?:\.\s*([\w$]+)|\[\s*(["'`])([\w$]+)\2\s*\])/.exec(after);
+        const match =
+          /^\s*(?:\.\s*([\p{ID_Continue}$\u200c\u200d]+)|\[\s*(["'`])([\p{ID_Continue}$\u200c\u200d]+)\2\s*\])/u.exec(
+            after,
+          );
         const property = match?.[1] ?? match?.[3];
 
         if (property !== undefined) {
@@ -2005,7 +2028,7 @@ function skipBraces(text: string, start: number, piece: Piece): number {
     } else if (isUpdate(char, text[i + 1])) {
       previous = char + char;
       i++;
-    } else if (/[\w$]/.test(char)) {
+    } else if (startsWord(text, i) || (char >= "0" && char <= "9")) {
       SCRIPT_WORD.lastIndex = i;
       const word = SCRIPT_WORD.exec(text)![0];
 

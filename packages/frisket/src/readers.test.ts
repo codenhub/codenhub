@@ -29,6 +29,23 @@ function rolesOf(read: Reading) {
 }
 
 describe("markup", () => {
+  it.each(["svelte", "astro"])("reads shorthand attributes in .%s", (extension) => {
+    const { attributes } = shown("page." + extension, "<button {disabled} { hidden } {readOnly}>Save</button>");
+
+    expect(attributes).toEqual(new Set(["disabled", "hidden", "readOnly", "readonly"]));
+  });
+
+  it("reads class:list as a class in Svelte and as a list of classes in Astro", () => {
+    expect(shown("page.svelte", "<p class:list={visible}>").classes).toEqual(new Set(["list"]));
+    expect(shown("page.astro", '<p class:list={["card"]}>').classes).toEqual(new Set(["card"]));
+  });
+
+  it("reads non-ASCII properties and object keys as whole classes", () => {
+    const read = readByLanguage("page.ts", "styles.café; clsx({ ação: active, 按钮 });");
+
+    expect(read.classText).toEqual(["café", "ação", "按钮"]);
+  });
+
   it.each(["html", "vue", "blade.php", "cshtml", "jsp", "svelte", "astro", "heex"])(
     "reads literal classes in .%s the same way with spaces around the equals sign",
     (extension) => {

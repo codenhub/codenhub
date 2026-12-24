@@ -7,13 +7,22 @@ import { describe, expect, it } from "vitest";
 
 import { styles } from "../../src/frisket";
 import { findClasses, readOwnClasses } from "../../src/trim/index";
-import { asked } from "../preset-source";
 
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
 const { droppable } = await readOwnClasses();
-const preset = asked(styles());
-// The words the preset claims: its own classes and the utilities, under the variants.
-const known = { has: (word: string) => preset.isClass(word) };
+const preset = styles();
+const utilities = new Set(preset.rules!.flatMap((rule) => ("name" in rule ? [rule.name] : [])));
+// The scanner asks whether a word names a component or a utility, possibly under a variant.
+const known = {
+  has(word: string) {
+    if (droppable.has(word)) {
+      return true;
+    }
+    const parts = word.split(":");
+    const name = parts.pop()!;
+    return utilities.has(name) && parts.every((variant) => Object.hasOwn(preset.variants!, variant));
+  },
+};
 const found = (content: string) => new Set(findClasses(content, known));
 
 // The scan before 0.12.0, whose words held no dot or slash.

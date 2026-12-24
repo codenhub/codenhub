@@ -66,7 +66,31 @@ describe("forMatching", () => {
 describe("matchPages", () => {
   const removed = (selector: string) => ({ source: "app.css", selector, missing: [".a"] });
 
+  it("checks deeply nested descendant rules without reporting an uncheckable match", async () => {
+    const selector = ":is(".repeat(999) + ".a" + ") .a".repeat(999);
+    const pages = [{ file: "page.html", text: '<p class="a"></p>' }];
+
+    expect(matchPages([removed(selector)], pages, await loadPeers()).matches).toHaveLength(0);
+  });
+
   it.each([
+    [
+      '<table class="grid"><col><col> <tr><td class="price">10</td></tr> <!-- row --> <tr></tr></table>',
+      [
+        "tbody > tr > .price",
+        ".grid > tbody > tr:first-child",
+        "tbody tr + tr",
+        "colgroup > col + col",
+        "table.grid > colgroup + tbody",
+        "table:has(tbody)",
+      ],
+      ["table > tr", ".grid > col", "tbody + tbody", "table:not(:has(tbody))"],
+    ],
+    [
+      "<table><tbody><td>A</td><td>B</td></tbody></table><table><tr></tr></table>",
+      ["tbody > tr > td + td", "table + table > tbody:only-child"],
+      ["tbody > td", "table > tr", "table > tbody > tbody"],
+    ],
     [
       "<table><col><tr><td>one</td></tr></table>",
       ["table > colgroup > col", "table > tbody > tr", "table > tbody > tr > td"],

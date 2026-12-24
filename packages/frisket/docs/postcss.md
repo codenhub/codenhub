@@ -126,7 +126,7 @@ A replaced import becomes rules, and CSS ignores an `@import` that comes after a
 frisket/postcss: @import "./theme.css" follows @import "@codenhub/styles", which frisket replaces with rules, and an @import after a rule is ignored; move it above @import "@codenhub/styles".
 ```
 
-Move the other import above the replaced one. For `@codenhub/styles` and `@codenhub/icons` that changes nothing: their rules sit in cascade layers, so their place in the file does not change which rule wins. Two replaced imports may follow each other, and any import may come before them.
+Move the other import above the replaced one. For `@codenhub/styles` and `@codenhub/icons` that changes nothing: their rules sit in cascade layers, so their place in the file does not change which rule wins. Any import may come before the ones the plugin replaces. Two replaced imports may follow each other unless the second still contains an `@import` after the first has produced rules. For example, if `base.css` writes rules and `theme.css` imports `reset.css`, inline the reset into the theme first or move its import above both sheets if it belongs there.
 
 This catches the import a preset follows too, since it stays an `@import`. A project with both packages imports `@codenhub/icons` first:
 
@@ -179,7 +179,9 @@ If a `css(file)` stylesheet ends with [an unclosed block](troubleshooting.md#a-b
 
 ## Errors
 
-The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, a key the configuration does not hold, such as `frisket/postcss: the configuration: unknown key "keeps"; did you mean "keep"?`, an entry in `presets` that is not a preset, a preset with no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.
+The configuration is checked when `frisket(config)` is called, with the same messages as the [Vite plugin](vite.md#errors), starting with `frisket/postcss:`: a Node.js older than 24, a key the configuration does not hold, such as `frisket/postcss: the configuration: unknown key "keeps"; did you mean "keep"?`, an entry in `presets` that is not a preset, a 0.7 source with `isClass` but no `delivery`, a `content` that is not an array of non-empty strings, or a `keep` entry that is not one name.
+
+A preset with `rules` may omit [`delivery`](writing-a-preset.md#delivery). The plugin then writes its CSS with the first listed stylesheet and reports an error if you list none.
 
 The rest stop the processing of the stylesheet. Each names a file or folder with `/` between its folders, on Windows too, such as `src/app.css`:
 
