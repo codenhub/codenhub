@@ -5378,6 +5378,7 @@ Nothing in your config changes. The output can grow a little, since it holds wha
 
 ## Changed
 
+- **`frisket build -o dist --watch` reuses unchanged pages.** When pages link the stylesheets to build, the command keeps the links it found and what each file showed for each output. It still checks that the linked stylesheets exist on every rebuild.
 - **Scanning a project with many small files takes less work.** The scanner skips looking up a nested `.gitignore` when the folder listing rules it out and checks for binary files without creating a Node.js `FileHandle` for each one.
 - **Pages with many simple tags build faster.** For tags such as `<nav>` and `<div class="card">`, the reader can record the element and classes without looking for template code.
 

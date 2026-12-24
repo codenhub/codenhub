@@ -45,7 +45,7 @@ export interface Content {
 export interface FileContent {
   readonly file: string;
   /** What the file's metadata says of its content, or nothing when a write may yet change it unseen. */
-  readonly stamp: string | undefined;
+  readonly stamp: () => string | undefined | Promise<string | undefined>;
   /** The file's text, or nothing when it is gone. */
   readonly read: () => Promise<string | undefined>;
   /** Whether the file is a stylesheet the project's walk found, read only for what `dropUnreferenced` keeps. */
@@ -386,6 +386,13 @@ export async function scanProject(
   return engine;
 }
 
+// A scan of links and a scan of classes read the same files in the same order.
+export const readContent: ReadOf<Content | FileContent> = {
+  file: (content) => content.file,
+  stamp: (content) => ("stamp" in content ? content.stamp() : undefined),
+  text: (content) => ("text" in content ? content.text : content.read()),
+};
+
 /* The classes each source claimed in the files, and the elements, ids, and
    attributes they name, each run of class-role text claimed once however many
    files hold it. A file that starts with this command's head, which an earlier
@@ -397,14 +404,12 @@ async function findUsed(
 ): Promise<Usage> {
   const { reads, onFile } = options;
   const found: [file: string, stamp: string | undefined, candidates: Candidates][] = [];
-  // How a file held in memory or one on disk is read: the first has its text and no stamp.
-  const how: ReadOf<Content | FileContent> = {
-    file: (content) => content.file,
-    stamp: (content) => ("stamp" in content ? content.stamp : undefined),
-    text: (content) => ("text" in content ? content.text : content.read()),
-  };
 
-  for await (const [{ file, isMentionOnly }, { stamp, reused, text }] of readEach(options.contents, reads, how)) {
+  for await (const [{ file, isMentionOnly }, { stamp, reused, text }] of readEach(
+    options.contents,
+    reads,
+    readContent,
+  )) {
     if (reused === undefined && text === undefined) {
       continue;
     }

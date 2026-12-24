@@ -12,15 +12,6 @@ const SETTLED_MS = 2000;
    `startedAt` takes it before reading the file: any write changes its change
    time, or its size. Nothing when it changed too close to the scan for a
    later write to show, or when it cannot be read, which reading it says. */
-export function stampOf(file: string, startedAt: number): string | undefined {
-  try {
-    return stampFrom(fs.statSync(file, { bigint: true, throwIfNoEntry: false }), startedAt);
-  } catch {
-    return undefined;
-  }
-}
-
-// `stampOf` without waiting on the disk, for a scan that reads ahead.
 export async function stampOfAsync(file: string, startedAt: number): Promise<string | undefined> {
   try {
     return stampFrom(await fs.promises.stat(file, { bigint: true }), startedAt);
@@ -29,11 +20,7 @@ export async function stampOfAsync(file: string, startedAt: number): Promise<str
   }
 }
 
-function stampFrom(stats: fs.BigIntStats | undefined, startedAt: number): string | undefined {
-  if (stats === undefined) {
-    return undefined;
-  }
-
+function stampFrom(stats: fs.BigIntStats, startedAt: number): string | undefined {
   const changedAt = Number((stats.mtimeNs > stats.ctimeNs ? stats.mtimeNs : stats.ctimeNs) / 1_000_000n);
 
   return changedAt < startedAt - SETTLED_MS

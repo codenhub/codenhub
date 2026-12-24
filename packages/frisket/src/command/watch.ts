@@ -45,6 +45,7 @@ export async function watchAndBuild(options: CommandOptions, io: CliIo): Promise
   const tell = (error: unknown): void => io.stderr(`${BIN}: ${error instanceof Error ? error.message : String(error)}`);
   // What each config's last build read, by the config and its output, so a build again reads only the files changed since.
   const reads = new Map<string, Reads>();
+  const links = new Reads<readonly string[]>();
   const readsOf = (entry: Entry): Reads => {
     const key = JSON.stringify([entry.label, entry.output ?? options.output ?? entry.config.output]);
     let kept = reads.get(key);
@@ -63,7 +64,7 @@ export async function watchAndBuild(options: CommandOptions, io: CliIo): Promise
     let isBuilt = true;
 
     try {
-      again = await entriesOf(await configsOf(options, io), options, io);
+      again = await entriesOf(await configsOf(options, io), options, io, { links });
     } catch (error) {
       tell(error);
 
@@ -138,7 +139,7 @@ export async function watchAndBuild(options: CommandOptions, io: CliIo): Promise
   }
 
   try {
-    const first = await entriesOf(configs, options, io);
+    const first = await entriesOf(configs, options, io, { links });
 
     entries = first.entries;
     // Each stylesheet's folder, before the build reads the stylesheet, though only the read of the project found it.

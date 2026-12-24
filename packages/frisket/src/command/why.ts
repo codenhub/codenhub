@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { type Content, scanProject } from "../core/build.ts";
+import { type FileContent, scanProject } from "../core/build.ts";
 import { ask, type Candidates } from "../core/claims.ts";
 import { assertNodeVersion } from "../node.ts";
 import { walkOf, reportOf, fromDisk } from "../project.ts";
@@ -53,7 +53,7 @@ async function explainQuery(
   config: CheckedConfig,
   query: Query,
   io: CliIo,
-  read: readonly Content[] | undefined,
+  read: readonly FileContent[] | undefined,
 ): Promise<WhyAnswer> {
   assertNodeVersion(io.nodeVersion);
 

@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -2210,6 +2210,70 @@ describe("--watch", () => {
     expect(stderr).toEqual([]);
   });
 
+  it("reuses settled pages for linked stylesheets and drops what a deleted file showed", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    writeNow("a.css", ".btn{color:red}.later{color:blue}.layout{color:green}");
+    writeNow("b.css", ".btn{color:gray}.later{color:yellow}.layout{color:pink}");
+    writeNow(
+      "layout.html",
+      '<link rel="stylesheet" href="/a.css"><link rel="stylesheet" href="/b.css"><div class="layout">',
+    );
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 60_000);
+    try {
+      const { stop, done } = await watching("-o", "static");
+
+      await settled();
+      vi.mocked(readText).mockClear();
+      writeNow("added.html", '<p class="later">');
+      await vi.waitFor(() => expect(builds()).toBe(4), WAIT);
+      expect(readsOf("layout.html")).toBe(0);
+      expect(readsOf("show.html")).toBe(0);
+      expect(readsOf("added.html")).toBe(1);
+      expect(await readOutput("static/a.css")).toContain(".later{color:blue}");
+      expect(await readOutput("static/b.css")).toContain(".later{color:yellow}");
+
+      await rm(path.join(project, "added.html"));
+      await vi.waitFor(() => expect(builds()).toBe(6), WAIT);
+      const outputs = await Promise.all([readOutput("static/a.css"), readOutput("static/b.css")]);
+      for (const css of outputs) {
+        expect(css).toContain(".layout");
+        expect(css).toContain(".btn");
+        expect(css).not.toContain(".later");
+      }
+      expect(readsOf("layout.html")).toBe(0);
+      stop.abort();
+      expect(await done).toBe(0);
+      expect(stderr).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("checks a settled page's link again when the stylesheet disappears and comes back", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    writeNow("theme.css", ".btn{color:red}");
+    writeNow("layout.html", '<link rel="stylesheet" href="/theme.css">');
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 60_000);
+    try {
+      const { stop, done } = await watching("-o", "static");
+
+      await settled();
+      vi.mocked(readText).mockClear();
+      await rm(path.join(project, "theme.css"));
+      await vi.waitFor(() => expect(stderr[0]).toContain("no page of the project links"), WAIT);
+      expect(await readOutput("static/theme.css")).toContain(".btn{color:red}");
+      writeNow("theme.css", ".btn{color:green}");
+      await vi.waitFor(async () => expect(await readOutput("static/theme.css")).toContain(".btn{color:green}"), WAIT);
+      expect(readsOf("layout.html")).toBe(0);
+      stop.abort();
+      expect(await done).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("builds each stylesheet a page links again, into its own file, when a page changes", async () => {
     await rm(path.join(project, "frisket.config.mjs"));
     writeNow("a.css", ".btn{color:red}.later{color:blue}");
@@ -3673,6 +3737,26 @@ describe("no stylesheets or presets", () => {
       expect(await readOutput("dist/src/app.css")).toBe(
         "/*! frisket */\n.btn{margin:0}.primary{color:blue}.widget{color:red}.unused-widget{color:gray}.btn{padding:0}.unused-app{margin:0}",
       );
+    });
+
+    it("resolves a stylesheet on disk no more often when several pages link it", async () => {
+      const file = realpathSync.native(path.join(project, "src/app.css"));
+      const resolve = vi.spyOn(realpathSync, "native");
+      const count = () => resolve.mock.calls.filter(([name]) => name === file).length;
+
+      try {
+        await page("layout.html", '<link rel="stylesheet" href="/src/app.css">');
+        expect(await build("build", "-o", "dist")).toBe(0);
+        const once = count();
+
+        expect(once).toBeGreaterThan(0);
+        resolve.mockClear();
+        await page("more.html", '<link rel="stylesheet" href="../../src/app.css?v=2">');
+        expect(await build("build", "-o", "dist")).toBe(0);
+        expect(count()).toBe(once);
+      } finally {
+        resolve.mockRestore();
+      }
     });
 
     it("follows only a written-out path to a .css file of the project, and builds each one once", async () => {
