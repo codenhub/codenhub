@@ -4,7 +4,7 @@
 
 A CSS trimmer for a site that ships a stylesheet it did not write, such as Bootstrap's or Bulma's, or one that has outgrown its own. It reads your project's files the way each language writes them, and drops each rule that needs a class, element, id, or attribute none of them use, keeping any rule it cannot be sure of.
 
-On [twenty-one small projects](docs/comparison.md#what-each-breaks), each written the way one stack writes classes, `frisket` 0.8.1 keeps all 379 selectors their pages need. PurgeCSS 9.1.0 loses 69, including Vue's and Nuxt's transition classes, React Transition Group's, the `<tbody>` a browser adds to a table, the markup a script or a Markdown renderer builds, and the element rules written for what `<Link>`, Django's `{{ form }}`, and other components and templates render. It runs as a command (`frisket build`), which can also bundle a stylesheet's imports and assets, as a Vite plugin (`frisket/vite`), as a PostCSS plugin (`frisket/postcss`), and from code (`build()` and `frisket/browser`). A package can give it a _preset_, from which it generates only the classes a project names. `frisket why` explains each rule it kept or dropped, and `frisket check` tests a trim against the pages your site built.
+On [twenty-five small projects](docs/comparison.md#what-each-breaks), each written the way one stack writes classes, `frisket` 0.8.1 keeps all 399 selectors their pages need. PurgeCSS 9.1.0 loses 86, including Vue's and Nuxt's transition classes, React Transition Group's, the class a router puts on the current link and a framework on a form's errors, the `<tbody>` a browser adds to a table, the markup a script or a Markdown renderer builds, and the element rules written for what `<Link>`, Django's `{{ form }}`, and other components and templates render. It runs as a command (`frisket build`), which can also bundle a stylesheet's imports and assets, as a Vite plugin (`frisket/vite`), as a PostCSS plugin (`frisket/postcss`), and from code (`build()` and `frisket/browser`). A package can give it a _preset_, from which it generates only the classes a project names. `frisket why` explains each rule it kept or dropped, and `frisket check` tests a trim against the pages your site built.
 
 It is named after the frisket of a printing press, the sheet cut open only where the page should print: ink reaches only those parts, and only the CSS your classes use reaches your stylesheet. Same idea, with a lot more parsing.
 
@@ -59,7 +59,7 @@ The command refuses to overwrite a file it did not write, and every route fails 
 - [Why and check](docs/why-and-check.md): why a rule stayed or went, and a trim tested against the built pages.
 - [Vite plugin](docs/vite.md) and [PostCSS plugin](docs/postcss.md): setup, import rules, and live update.
 - [`build()` and `frisket/browser`](docs/api.md): the same build from a script, or in a web page.
-- [Build tools](docs/build-tools/index.md): the setup for Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, Angular, `postcss-cli`, Django, and Eleventy.
+- [Build tools](docs/build-tools/index.md): the setup for Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, Angular, `postcss-cli`, Django, Eleventy, and WordPress.
 - [CSS frameworks](docs/frameworks/index.md): the `keep` list for Bootstrap and Bulma, whose scripts add classes no template names.
 - [Compared with PurgeCSS](docs/comparison.md): what each keeps and drops on the same stylesheets, how long each takes, and where PurgeCSS is the better choice.
 - [Moving from PurgeCSS](docs/moving-from-purgecss.md): what each PurgeCSS option becomes, and what has no equivalent.
@@ -101,7 +101,7 @@ A stylesheet ships every rule it has, because it cannot know which ones your pag
 
 ## What it breaks: nothing, so far
 
-Twenty-one small projects, each written the way one stack writes classes, give the HTML their pages render in each state they reach: a menu while it opens, a modal open, a table as the browser builds it. A rule is lost when a page needs it and the trimmed stylesheet no longer holds it. Both tools run with the setup their documentation gives:
+Twenty-five small projects, each written the way one stack writes classes, give the HTML their pages render in each state they reach: a menu while it opens, a modal open, a table as the browser builds it. A rule is lost when a page needs it and the trimmed stylesheet no longer holds it. Both tools run with the setup their documentation gives:
 
 | Stack                                                    | `frisket` loses | PurgeCSS loses |
 | -------------------------------------------------------- | --------------- | -------------- |
@@ -111,11 +111,14 @@ Twenty-one small projects, each written the way one stack writes classes, give t
 | A table written without `<tbody>`                        | 0 of 4          | 3 of 4         |
 | A script that sets attributes and builds a table         | 0 of 6          | 3 of 6         |
 | Markdown with Hugo, Jekyll, VitePress, and GitHub syntax | 0 of 9          | 7 of 9         |
-| Django's `{{ form.as_p }}`                               | 0 of 9          | 7 of 9         |
-| Rails's `form_with` and `link_to`                        | 0 of 7          | 5 of 7         |
+| Django's `{{ form.as_p }}`                               | 0 of 9          | 8 of 9         |
+| Rails's `form_with` and `link_to`                        | 0 of 8          | 6 of 8         |
 | Angular Material's `<mat-slide-toggle>`                  | 0 of 5          | 3 of 5         |
 | Next.js's `<Link>`, lucide-react, and a Radix trigger    | 0 of 8          | 6 of 8         |
-| Vue Router's `<RouterLink>`, or `<router-link>`          | 0 of 8          | 4 of 8         |
+| Vue Router's `<RouterLink>`, or `<router-link>`          | 0 of 12         | 8 of 12        |
+| React Router's `<NavLink>`                               | 0 of 4          | 3 of 4         |
+| Angular's reactive forms                                 | 0 of 3          | 2 of 3         |
+| htmx and Phoenix LiveView                                | 0 of 8          | 6 of 8         |
 | Headless UI, Alpine, Livewire, and `clsx`                | 0 of 37         | 0 of 37        |
 | Blade's `@php`, Angular's `@let`, and Vue with Pug       | 0 of 26         | 0 of 26        |
 | Bootstrap 5.3.9 and its script                           | 0 of 137        | 0 of 137       |
@@ -209,7 +212,7 @@ Read these in order the first time, and skip around after that, as everyone does
 11. [Troubleshooting](docs/troubleshooting.md): a rule that is missing, a rule that should be gone, and every error message with its fix.
 12. [Upgrading from 0.7](docs/upgrading.md): each change that can break a 0.7 project, with the config before and after.
 
-[Build tools](docs/build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and Eleventy, with the setup that tool reads, tried with the version it names. [CSS frameworks](docs/frameworks/index.md) lists the names Bootstrap's and Bulma's scripts add, for `keep`. If PurgeCSS trims your project today, [Moving from PurgeCSS](docs/moving-from-purgecss.md) says what each of its options becomes.
+[Build tools](docs/build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and WordPress, with the setup that tool reads, tried with the version it names. [CSS frameworks](docs/frameworks/index.md) lists the names Bootstrap's and Bulma's scripts add, for `keep`. If PurgeCSS trims your project today, [Moving from PurgeCSS](docs/moving-from-purgecss.md) says what each of its options becomes.
 
 When you need the exact signature of an export, the [API reference](docs/reference/index.md) lists every export of `frisket`, `frisket/preset`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.
 
@@ -591,7 +594,7 @@ These do not, since what they write is text, or is in files `frisket` reads:
 
 A project with none of them, such as one of plain HTML, trims element rules by the tags and attributes its files write.
 
-A class a component or a framework writes is still one no file shows. `.errorlist`, which Django puts on a form's errors, needs [`keep`](#what-no-file-shows-keep). So does an element only a script writes, as `el.innerHTML = html` does with `html` from a server, in a project where nothing above counts.
+A class a component writes is still one no file shows, but for [those `frisket` knows](#classes-a-framework-adds), such as Django's `.errorlist`: `.mdc-switch`, which Angular Material puts inside `<mat-slide-toggle>`, needs [`keep`](#what-no-file-shows-keep). So does an element only a script writes, as `el.innerHTML = html` does with `html` from a server, in a project where nothing above counts.
 
 A package's stylesheet, such as `bootstrap.css`, and a preset, are still trimmed by the elements and attributes your files show. When one loses a rule that markup may need, the build says so once, naming a few of the rules and the [`keep`](#what-no-file-shows-keep) entries that bring them back:
 
@@ -704,13 +707,26 @@ A component library that builds its names inside `node_modules` gets no warning,
 
 ## Classes a framework adds
 
-Name in [`keep`](docs/configuration.md#keep) the classes a framework adds from its own code, when your stylesheet styles them. That code sits in `node_modules`, an installed Python package, a gem, or a `vendor` folder, so `frisket` never sees those names, and no warning says so:
+Some classes reach the page only from a framework's own code, in `node_modules`, an installed Python package, a gem, or a `vendor` folder, which `frisket` never reads. For the frameworks here it knows the names, and keeps their rules when a file it reads shows what adds them:
 
-- **Angular forms** add `ng-valid`, `ng-invalid`, `ng-pending`, `ng-pristine`, `ng-dirty`, `ng-touched`, and `ng-untouched` to each control and its form, and `ng-submitted` to a submitted form: `".ng-{valid,invalid,pending,pristine,dirty,touched,untouched,submitted}"`.
-- **Vue Router's `<RouterLink>`**, and Nuxt's `<NuxtLink>`, add `router-link-active` to a link whose route is the current one or holds it, and `router-link-exact-active` to a link to the current route itself: `".router-link-{active,exact-active}"`. A link that sets `active-class` or `exact-active-class` writes its own names, which are found.
-- **Django forms** put `errorlist` on a list of errors, with `nonfield` beside it for the errors of the whole form and `nonform` for those of a formset, and `helptext` on a field's help text: `".errorlist"`, `".nonfield"`, `".nonform"`, `".helptext"`.
-- **Rails** wraps a form field that has errors in `<div class="field_with_errors">`: `".field_with_errors"`.
-- **htmx** adds `htmx-request` while a request runs, and `htmx-swapping`, `htmx-settling`, and `htmx-added` while it swaps new content in: `".htmx-{request,swapping,settling,added}"`. You write `htmx-indicator` yourself, so it is found.
+| Framework                                 | What a file shows                                                                          | Classes kept                                                                                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Vue Router and Nuxt                       | `RouterLink` or `NuxtLink`, as a tag in either spelling or a name in script                | `router-link-active`, `router-link-exact-active`                                                                                    |
+| React Router                              | `NavLink`, as a tag or a name in script                                                    | `active`, `pending`, `transitioning`                                                                                                |
+| TanStack Router for React, Solid, and Vue | `@tanstack/react-router`, `@tanstack/solid-router`, or `@tanstack/vue-router` in an import | `active`                                                                                                                            |
+| Solid Router                              | `@solidjs/router` in an import                                                             | `active`, `inactive`                                                                                                                |
+| Angular forms                             | A form directive, such as `[(ngModel)]`, `[formGroup]`, or `formControlName`               | `ng-valid`, `ng-invalid`, `ng-pending`, `ng-pristine`, `ng-dirty`, `ng-touched`, `ng-untouched`, `ng-submitted`                     |
+| Django forms                              | The name `django` in code, as `manage.py` has it                                           | `errorlist`, `nonfield`, `nonform`, `helptext`                                                                                      |
+| Rails                                     | `form_with` or `form_for`                                                                  | `field_with_errors`                                                                                                                 |
+| htmx                                      | An attribute that starts with `hx-` or `data-hx-`                                          | `htmx-request`, `htmx-swapping`, `htmx-settling`, `htmx-added`                                                                      |
+| Phoenix LiveView                          | An attribute that starts with `phx-`                                                       | `phx-connected`, `phx-loading`, `phx-error`, `phx-client-error`, `phx-server-error`, and `phx-click-loading` and its seven siblings |
+
+One file that shows it is enough for the project, as with any class, so a React Router project with one `<NavLink>` keeps every rule that needs only `.active`. A name you give yourself, such as `active-class="current"` on a `<RouterLink>`, is found where you write it. `npx frisket why .router-link-active` names the file that showed it.
+
+Name these in [`keep`](docs/configuration.md#keep) yourself, when your stylesheet styles them:
+
+- **The classes above, when no file read shows the framework.** That is the case with [`scan: false`](docs/configuration.md#scan) and a `content` that lists only a Django project's templates, or in an app whose every form comes from a package: `".router-link-{active,exact-active}"`, `".errorlist"`.
+- **The classes any other library adds**, such as `.swiper-slide-active`, and what your own packages in `node_modules` write. Nothing warns about these, since nothing `frisket` reads names them.
 
 Laravel's `$users->links()` renders its pagination from views in `vendor/laravel/framework`, which a Laravel project's `.gitignore` leaves out, so their classes are not read. Name the view your pages use in `content`. The default is `"vendor/laravel/framework/src/Illuminate/Pagination/resources/views/tailwind.blade.php"`, and after `Paginator::useBootstrapFive()` it is `bootstrap-5.blade.php` in the same folder. Or run `php artisan vendor:publish --tag=laravel-pagination`, which copies the views into `resources/views/vendor/pagination`, where they are read like your own.
 
@@ -3379,9 +3395,9 @@ An override written beside `@compose` to make up for 0.7's output can go. To kee
 
 # Build tools
 
-Your build tool already runs Vite, runs PostCSS, or runs neither. That decides how `frisket` joins it, and the pages here show the setup for each tool, down to the file names it reads. Each one was tried on a fresh project made with the tool's own starter: a production build kept the rule of a class a page uses and dropped one no file names, and a build without `frisket` shipped both, so the test meant something.
+Your build tool already runs Vite, runs PostCSS, or runs neither. That decides how `frisket` joins it, and the pages here show the setup for each tool, down to the file names it reads. Each one was tried on a fresh project, made with the tool's own starter where it has one: a production build kept the rule of a class a page uses and dropped one no file names, and a build without `frisket` shipped both, so the test meant something.
 
-Every page uses the same example: a stylesheet of your own holding `.widget` and `.gadget`, and a page that shows only `widget`. The stylesheet is `widgets.css` in most examples, `app/globals.css` in Next.js, and `src/styles.css` in Angular.
+Every page uses the same example: a stylesheet of your own holding `.widget` and `.gadget`, and a page that shows only `widget`. The stylesheet is `widgets.css` in most examples, `app/globals.css` in Next.js, `src/styles.css` in Angular, and `css/theme.css` in WordPress.
 
 | Tool                         | Route             | Tried with           | Page                            |
 | ---------------------------- | ----------------- | -------------------- | ------------------------------- |
@@ -3400,6 +3416,7 @@ Every page uses the same example: a stylesheet of your own holding `.widget` and
 | `postcss-cli`                | `frisket/postcss` | `postcss-cli` 12.0.0 | [postcss-cli](docs/build-tools/postcss-cli.md)   |
 | Django                       | `frisket build`   | Django 6.1.4         | [Django](docs/build-tools/django.md)             |
 | Eleventy                     | `frisket build`   | Eleventy 3.1.8       | [Eleventy](docs/build-tools/eleventy.md)         |
+| WordPress                    | `frisket build`   | WordPress 7.2        | [WordPress](docs/build-tools/wordpress.md)       |
 
 JavaScript gains build tools faster than any table can list them. A tool missing from the table still takes one of the three routes. One built on Vite takes [the Vite plugin](docs/vite.md), as Laravel does through `laravel-vite-plugin`, one whose build runs PostCSS takes [the PostCSS plugin](docs/postcss.md), and a server framework or static site generator with no bundler, such as Rails or Hugo, takes [the command](docs/command.md), whose [Linking the stylesheet](docs/command.md#linking-the-stylesheet) shows the link tag for Rails. In Laravel, `@import` the stylesheet you list with `css(file)` from `resources/css/app.css`: one that `laravel({ input })` names itself is not trimmed, and the build warns that no import reached it.
 
@@ -3640,7 +3657,7 @@ A transition named in `app/`, by `definePageMeta({ pageTransition: { name: "page
 
 **In dev, a class you start using gets its rule without a restart.** Nuxt runs the client and the server through two Vite servers, each with its own cache, and a change rewrites the stylesheet in both, so the page updates in place and the next page the server renders has the rule too.
 
-**Name the link classes in `keep` if you style them.** `<NuxtLink>` adds `router-link-active` and `router-link-exact-active` to a link to the current page from Nuxt's own code, which the plugin does not read, so a rule for either is dropped. Add `keep: [".router-link-{active,exact-active}"]`, or give the link `active-class="active"`, which your file then writes; [Classes a framework adds](docs/finding-classes.md#classes-a-framework-adds) lists others.
+**The link classes need nothing.** `<NuxtLink>` adds `router-link-active` and `router-link-exact-active` to a link to the current page, and a file that uses `<NuxtLink>` keeps your rules for both. [Classes a framework adds](docs/finding-classes.md#classes-a-framework-adds) lists what else is known this way.
 
 ## Next
 
@@ -3705,6 +3722,10 @@ Run `npm run build`. The client stylesheet under `build/client/assets/` holds th
 `npm run dev` trims too. A class you add to a route gets its rule a moment later, with no restart.
 
 Tailwind CSS keeps doing its own work beside `frisket`: it writes the utilities the project uses into `app.css`, and `frisket` trims `widgets.css`.
+
+## What to know
+
+**`<NavLink>`'s classes need nothing.** It adds `active`, `pending`, and `transitioning` to a link by where the user is or is going, and a file that uses `<NavLink>` keeps your rules for all three. With a function as `className`, React Router adds only what the function returns, which `frisket` finds in your file. [Classes a framework adds](docs/finding-classes.md#classes-a-framework-adds) lists others.
 
 ## Next
 
@@ -4187,7 +4208,7 @@ Run `npx ng build`. The stylesheet in `dist/<project>/browser/` holds the `.widg
 
 **Keep `dist` and `.angular/cache` in `.gitignore`.** The plugin reads every file under the project that `.gitignore` does not exclude. The `.gitignore` of `ng new` already lists `/dist` and `/.angular/cache`; keep them there.
 
-**Name the form classes in `keep` if you style them.** Angular's forms add `ng-valid`, `ng-invalid`, `ng-touched`, and the rest to each control from Angular's own code, which the plugin does not read, so a rule such as `input.ng-invalid.ng-touched` is dropped. Add `keep: [".ng-{valid,invalid,pending,pristine,dirty,touched,untouched,submitted}"]`; [Classes a framework adds](docs/finding-classes.md#classes-a-framework-adds) says which element gets each.
+**The form classes need nothing.** Angular's forms add `ng-valid`, `ng-invalid`, `ng-touched`, and the rest to each control, and a template that uses a form directive, such as `[(ngModel)]` or `formControlName`, keeps a rule such as `input.ng-invalid.ng-touched`. [Classes a framework adds](docs/finding-classes.md#classes-a-framework-adds) lists them.
 
 ## Next
 
@@ -4279,7 +4300,7 @@ export default {
 };
 ```
 
-The `.html` glob picks up Django templates. If you use Jinja and name them `base.html.j2` and `home.html.j2`, include `"templates/**/*.j2"` in `content` too. Both kinds of template are [read as markup](docs/finding-classes.md#each-file-by-its-language).
+`frisket` reads every file of the project, so Jinja templates such as `base.html.j2` need no entry in `content`. Both kinds of template are [read as markup](docs/finding-classes.md#each-file-by-its-language).
 
 Tell Django about both folders in `settings.py`:
 
@@ -4316,9 +4337,9 @@ A page that extends it uses the class:
 {% endblock %}
 ```
 
-Templates inside an app, such as `blog/templates/`, are read only when `content` names them too, such as `"blog/templates/**/*.html"`.
+Templates inside an app, such as `blog/templates/`, are read too.
 
-A form Django renders, such as `{{ form }}`, holds elements no template of yours writes, so your own stylesheet keeps its rules for `input`, `label`, and the rest, as [Components and template output](docs/finding-classes.md#components-and-template-output) explains. Its classes need naming: they come from Django's own templates and code, which `content` does not name: `errorlist` on a list of errors, with `nonfield` for the errors of the whole form, and `helptext` on a field's help text. If your stylesheet styles them, add `keep: [".errorlist", ".nonfield", ".helptext"]`. [Classes a framework adds](docs/finding-classes.md#classes-a-framework-adds) lists others, htmx's among them.
+A form Django renders, such as `{{ form }}`, holds elements no template of yours writes, so your own stylesheet keeps its rules for `input`, `label`, and the rest, as [Components and template output](docs/finding-classes.md#components-and-template-output) explains. The classes Django writes on it, such as `errorlist` on a list of errors and `helptext` on a field's help text, keep their rules too, since `manage.py` shows that the project is Django's. With [`scan: false`](docs/configuration.md#scan) and only templates in `content`, no file shows that, so name them: `keep: [".errorlist", ".nonfield", ".helptext"]`. [Classes a framework adds](docs/finding-classes.md#classes-a-framework-adds) lists others, htmx's among them.
 
 ## Check it
 
@@ -4441,6 +4462,121 @@ npm install -D concurrently
 A class you add to a template gets its rule as soon as you save. Eleventy builds twice for that save, once for the template and once for the stylesheet. [Watching](docs/command.md#watching) explains what the command follows.
 
 Avoid `frisket build --watch & eleventy --serve` in a script: npm runs scripts through `cmd.exe` on Windows, where `&` runs the two one after the other, and the watch never ends.
+
+## Next
+
+[The command](docs/command.md) lists every option and error. [Troubleshooting](docs/troubleshooting.md) starts from a rule that is missing or one that should be gone.
+
+<!-- Source: docs/build-tools/wordpress.md -->
+
+# WordPress
+
+A WordPress theme needs no bundler, so `frisket` joins it as [the command](docs/command.md): `frisket build` reads the theme's templates and writes one stylesheet, which the theme loads. Half of a WordPress page is written by WordPress rather than by the theme, so the `keep` list below matters more here than in most projects. Tried with WordPress 7.2, on a classic theme that styles about 120 classes, most of them WordPress's own: on 18 pages it served, from the home page to a post with comments, 44 of the theme's selectors matched an element and were dropped without that list, and none with it.
+
+## Setup
+
+Run everything in the theme's folder, such as `wp-content/themes/shop/`. Install `frisket`, and `lightningcss` to minify what it writes:
+
+```sh
+npm init -y
+npm install -D frisket lightningcss
+```
+
+Keep `style.css` for the header WordPress reads the theme's name from, and move the rules to a file of their own, such as `css/theme.css`. A minified stylesheet has no comments, so a trimmed `style.css` would lose the header, and WordPress the theme:
+
+```css
+/*
+Theme Name: Shop
+Version: 1.0
+*/
+```
+
+List the stylesheet and the classes WordPress writes in `frisket.config.mjs`:
+
+```js
+// frisket.config.mjs
+export default {
+  stylesheets: ["./css/theme.css"],
+  output: "assets/theme.css",
+  keep: [
+    // body_class(): the kind of page
+    ".{home,blog,archive,date,single,page,attachment,search,error404,paged,category,tag,author}",
+    ".{logged-in,admin-bar,custom-background,wp-custom-logo,rtl}",
+    // body_class() and post_class(): what the page or post is
+    /^(archive|author|category|format|page|paged|post|postid|single|status|tag|tax|term|type)-/,
+    ".{post,sticky,hentry,has-post-thumbnail,post-password-required}",
+    // wp_nav_menu() and wp_list_pages()
+    /^(menu-item|page_item|current[-_])/,
+    ".sub-menu",
+    // Comments and their form
+    /^comment-/,
+    ".{comment,children,parent,depth-{1..5},bypostauthor,avatar,says,fn,reply,required,submit,form-submit}",
+    // get_search_form()
+    /^search-/,
+    // Pagination
+    ".{navigation,pagination,nav-links,page-numbers,current,dots,next,prev}",
+    // Widget areas
+    /^widget/,
+    // Blocks, and what the editor writes in a post
+    /^(wp-(block|element|caption)|has-|is-|align|gallery)/,
+    ".{custom-logo,custom-logo-link,screen-reader-text}",
+  ],
+};
+```
+
+Leave out the lines of what your theme does not style or does not have, such as comments. Each entry only keeps rules your stylesheet holds, so one too many costs a few bytes and one too few a broken menu. A pattern can also keep a name of your own, as `/^page-/` keeps an unused `.page-header`.
+
+Load the stylesheet from `functions.php`:
+
+```php
+<?php
+// functions.php
+add_action( 'wp_enqueue_scripts', function () {
+	wp_enqueue_style(
+		'shop',
+		get_theme_file_uri( 'assets/theme.css' ),
+		array(),
+		filemtime( get_theme_file_path( 'assets/theme.css' ) )
+	);
+} );
+```
+
+A template uses the class:
+
+```php
+<?php get_header(); ?>
+<main class="widget"><?php the_content(); ?></main>
+<?php get_footer(); ?>
+```
+
+## Check it
+
+Run `npx frisket build`. It prints the path and size of `assets/theme.css`, which holds the `.widget` rule and no `.gadget`.
+
+## What to know
+
+**Classes in your own PHP are found.** A class in a template's HTML, in `post_class( 'card' )`, or in an option such as `'menu_class' => 'nav-list'` needs no entry. Element rules such as `.entry-content blockquote` stay as well, since a template that prints with PHP can print any element, as [Components and template output](docs/finding-classes.md#components-and-template-output) explains.
+
+**A block template's settings are not read.** In `<!-- wp:post-title {"className":"big-title"} /-->`, the class stands in an HTML comment, which `frisket` skips, so name `.big-title` in `keep`. A block that also writes its HTML in the template, as `<div class="wp-block-group big-title">`, shows it.
+
+**Posts, plugins, and settings live elsewhere.** A class typed into a block's "Additional CSS class(es)" field is in the database, and a plugin's are in its own folder. Name the first in `keep`. For a plugin whose markup you style, name its templates in `content`, such as `"../../plugins/shop-reviews/templates/**/*.php"`, or its classes in `keep`.
+
+**Test the pages WordPress serves.** The [check](docs/command.md#checking-the-built-pages) compares what the trim removed with real pages, which shows a class missing from `keep`. Save one page of each kind the theme has, from a local copy of the site, and check them:
+
+```sh
+npm install -D htmlparser2 css-select
+mkdir -p /tmp/pages
+curl -s "http://localhost:8080/" -o /tmp/pages/home.html
+curl -s "http://localhost:8080/?s=shoes" -o /tmp/pages/search.html
+curl -s "http://localhost:8080/no-such-page" -o /tmp/pages/404.html
+npx frisket check --pages "/tmp/pages/*.html"
+```
+
+**Ship the theme without `node_modules`.** The site needs `assets/theme.css` and none of the build, so leave `node_modules`, `package.json`, and `css/` out of the theme you upload.
+
+## While you work
+
+Run `npx frisket build --watch` beside your local site. A class you add to a template gets its rule as soon as you save, and the next page load picks it up, since `filemtime()` changes the stylesheet's address. [Watching](docs/command.md#watching) explains what it follows.
 
 ## Next
 
@@ -4694,7 +4830,7 @@ The [Bootstrap](docs/frameworks/bootstrap.md) page has the list for a framework 
 
 PurgeCSS is the trimmer most projects already run, so it is the one to measure `frisket` against. This page runs both on the same stylesheets and the same files, and lists what each kept, what each dropped, and how long each took. A comparison written by one of the two sides deserves a raised eyebrow, so every input and command is at the [end of the page](#inputs), and you can run it again with the versions you have.
 
-Measured with `frisket` 0.8.1 for [What each breaks](#what-each-breaks) and 0.8.0 for the rest, PurgeCSS 9.1.0 through its own command, Bootstrap 5.3.9, and Bulma 1.0.4, on Node.js 26.13.1 and Windows 11. Outside [What each breaks](#what-each-breaks) and [Time](#time), neither output is minified, so the sizes compare the rules each kept.
+Measured with `frisket` 0.8.1 for [What each breaks](#what-each-breaks) and [on Linux](#on-linux), and 0.8.0 for the rest, PurgeCSS 9.1.0 through its own command, Bootstrap 5.3.9, and Bulma 1.0.4, on Node.js 26.13.1 and Windows 11 where a section does not say otherwise. Outside [What each breaks](#what-each-breaks) and [Time](#time), neither output is minified, so the sizes compare the rules each kept.
 
 ## How each decides
 
@@ -4707,7 +4843,7 @@ So PurgeCSS keeps more where a class shares its name with a tag, an id, or an at
 
 ## What each breaks
 
-Twenty-one small projects, each written the way one stack writes classes, with the HTML its pages render in each state they reach: a menu while it opens and while it closes, a modal open, a table as the browser builds it. A rule is needed when one of its selectors matches an element of those pages, and lost when the trimmed stylesheet no longer holds that selector. Each cell gives the needed selectors lost, out of those the pages need, and the size of the output, minified by Lightning CSS for both. Both tools run with the setup their documentation gives, PurgeCSS with its default extractor, and the Bootstrap case gives both the names of the [Bootstrap](docs/frameworks/bootstrap.md) page, as `keep` and as `safelist`.
+Twenty-five small projects, each written the way one stack writes classes, with the HTML its pages render in each state they reach: a menu while it opens and while it closes, a modal open, a table as the browser builds it. A rule is needed when one of its selectors matches an element of those pages, and lost when the trimmed stylesheet no longer holds that selector. Each cell gives the needed selectors lost, out of those the pages need, and the size of the output, minified by Lightning CSS for both. Both tools run with the setup their documentation gives, PurgeCSS with its default extractor, and the Bootstrap case gives both the names of the [Bootstrap](docs/frameworks/bootstrap.md) page, as `keep` and as `safelist`.
 
 | Stack                                                                                        | `frisket`                   | PurgeCSS                    |
 | -------------------------------------------------------------------------------------------- | --------------------------- | --------------------------- |
@@ -4716,13 +4852,17 @@ Twenty-one small projects, each written the way one stack writes classes, with t
 | Next.js's `<Link>` and `<Image>`, lucide-react, a Radix trigger, and next-themes in React    | 0 of 8 lost, 270 bytes      | 6 of 8 lost, 46 bytes       |
 | React Transition Group's `<CSSTransition classNames>`                                        | 0 of 5 lost, 279 bytes      | 4 of 5 lost, 37 bytes       |
 | A table written without `<tbody>`                                                            | 0 of 4 lost, 156 bytes      | 3 of 4 lost, 31 bytes       |
-| Django's `{{ form.as_p }}`, with the `keep` names of its forms                               | 0 of 9 lost, 226 bytes      | 7 of 9 lost, 46 bytes       |
-| Rails's `form_with` and `link_to`                                                            | 0 of 7 lost, 179 bytes      | 5 of 7 lost, 47 bytes       |
+| Django's `{{ form.as_p }}`                                                                   | 0 of 9 lost, 226 bytes      | 8 of 9 lost, 25 bytes       |
+| Rails's `form_with` and `link_to`                                                            | 0 of 8 lost, 225 bytes      | 6 of 8 lost, 47 bytes       |
 | Angular Material's `<mat-slide-toggle>` in Angular                                           | 0 of 5 lost, 165 bytes      | 3 of 5 lost, 54 bytes       |
 | Markdown with `{.lead}`, `{: .note}`, `::: warning`, `> [!NOTE]`, footnotes, and fenced code | 0 of 9 lost, 285 bytes      | 7 of 9 lost, 57 bytes       |
 | A script that sets `dir` and `disabled` and builds a table                                   | 0 of 6 lost, 196 bytes      | 3 of 6 lost, 89 bytes       |
-| Vue Router's `<RouterLink>` and `<RouterView>` in Vue                                        | 0 of 4 lost, 140 bytes      | 2 of 4 lost, 44 bytes       |
-| Vue Router's `<router-link>` and `<router-view>` in Vue, in lowercase                        | 0 of 4 lost, 140 bytes      | 2 of 4 lost, 44 bytes       |
+| Vue Router's `<RouterLink>` and `<RouterView>` in Vue                                        | 0 of 6 lost, 213 bytes      | 4 of 6 lost, 44 bytes       |
+| Vue Router's `<router-link>` and `<router-view>` in Vue, in lowercase                        | 0 of 6 lost, 213 bytes      | 4 of 6 lost, 44 bytes       |
+| React Router's `<NavLink>` in React                                                          | 0 of 4 lost, 95 bytes       | 3 of 4 lost, 20 bytes       |
+| Angular's reactive forms, by `[formGroup]` and `formControlName`                             | 0 of 3 lost, 113 bytes      | 2 of 3 lost, 24 bytes       |
+| htmx's `hx-post` and `hx-swap` in HTML                                                       | 0 of 5 lost, 141 bytes      | 4 of 5 lost, 15 bytes       |
+| Phoenix LiveView's `phx-submit` and `phx-click` in HEEx                                      | 0 of 3 lost, 81 bytes       | 2 of 3 lost, 17 bytes       |
 | Headless UI's `<Transition enterFrom>` in React                                              | 0 of 11 lost, 406 bytes     | 0 of 11 lost, 405 bytes     |
 | Alpine's `x-transition` and `:class`                                                         | 0 of 13 lost, 477 bytes     | 0 of 13 lost, 476 bytes     |
 | Livewire's `wire:loading.class` and Blade's `@class`                                         | 0 of 6 lost, 194 bytes      | 0 of 6 lost, 193 bytes      |
@@ -4737,7 +4877,8 @@ Twenty-one small projects, each written the way one stack writes classes, with t
 - **Nuxt's page transitions.** `pageTransition: { name: "page" }` in `nuxt.config.ts` or `definePageMeta()`, and `h(Transition, { name: "fade" })` in a component written without a template, make Vue add the same classes, so PurgeCSS drops them too.
 - **React Transition Group.** `<CSSTransition classNames="alert">` adds `alert-enter`, `alert-enter-active`, `alert-exit`, and `alert-exit-active`; PurgeCSS keeps only `.alert`.
 - **Components.** Next.js's `<Link>` renders an `<a>`, lucide's `<ChevronDown>` an `<svg>`, a Radix trigger a `<button data-state>`, Vue Router's `<RouterLink>`, or `<router-link>`, an `<a aria-current>`, and Angular Material's `<mat-slide-toggle>` a `<button>` and a `<label>`, but the project's files show only the components. PurgeCSS drops `a`, `svg`, `img`, `button`, and the rules on their attributes. `frisket` keeps the element and attribute rules of a project's own stylesheets when its files render components, as [How frisket decides](docs/finding-classes.md#components-and-template-output) explains.
-- **Template output.** Django's `{{ form.as_p }}` prints the `<p>`, `<label>`, `<input>`, and `<textarea>` of a form, and Rails's `form_with` and `link_to` the `<input>`, `<textarea>`, and `<a>`, while the template names none of them. PurgeCSS drops their rules, and the form loses its styles. `frisket` keeps them, as for components. Both were given the classes Django's forms write, such as `errorlist`, which no template shows.
+- **Template output.** Django's `{{ form.as_p }}` prints the `<p>`, `<label>`, `<input>`, and `<textarea>` of a form, and Rails's `form_with` and `link_to` the `<input>`, `<textarea>`, and `<a>`, while the template names none of them. PurgeCSS drops their rules, and the form loses its styles. `frisket` keeps them, as for components.
+- **Classes a framework adds.** Vue Router puts `router-link-active` on a link to the current page, React Router's `<NavLink>` puts `active`, Angular's forms `ng-invalid`, Django's `errorlist`, Rails `field_with_errors`, htmx `htmx-request`, and LiveView `phx-submit-loading`, all from code the project's files do not hold. PurgeCSS drops the rules, and a menu stops marking the current page or a form its errors. `frisket` knows the names, and keeps them when a file shows what adds them, as [Classes a framework adds](docs/finding-classes.md#classes-a-framework-adds) lists.
 - **A table without `<tbody>`.** The browser adds `<tbody>` around rows written straight in a `<table>`, and `<colgroup>` around a `<col>`, so `tbody tr:nth-child(odd)` stripes them. PurgeCSS finds no `tbody` in the file and drops the rule. A script's `table.insertRow()` adds the same `<tbody>`, and names neither it nor the `<tr>`.
 - **Markdown.** VitePress turns `::: warning` into `<div class="warning custom-block">` with a title of its own, and any Markdown table gets its cells from the renderer, so PurgeCSS drops `.custom-block`'s rules and `.wide td`. It drops the classes renderers write for GitHub's `> [!NOTE]`, for footnotes, and for the language of a fenced code block too. `frisket` keeps them all, and both tools keep the classes written in Hugo's `{.lead}` and Jekyll's `{: .note}`.
 
@@ -4815,6 +4956,21 @@ Both versions of `frisket` minified their output with Lightning CSS 1.33.0, and 
 
 Measured on an AMD 4700S 8-Core Processor Desktop Kit with 16 GB of memory, Windows 11 Home, and Node.js 26.13.1. The figures are one machine's, and the ratios are what carries over. The scripts are under [Timing scripts](#timing-scripts).
 
+### On Linux
+
+`frisket` 0.8.1 waits for each small file outside Windows instead of handing it to Node.js's thread pool, which costs less there. The same projects on Linux, `frisket` with its defaults and PurgeCSS with its own, 9 runs of each, alternating and with the first left out, in milliseconds:
+
+| Project                | `frisket` 0.8.1       | `frisket` 0.8.0       | PurgeCSS 9.1.0        |
+| ---------------------- | --------------------- | --------------------- | --------------------- |
+| Bootstrap, 200 pages   | 650, 579 to 842       | 890, 653 to 1,374     | 811, 670 to 1,024     |
+| Bootstrap, 2,000 pages | 1,294, 1,102 to 1,452 | 2,776, 2,425 to 3,277 | 1,613, 1,451 to 1,993 |
+| Bulma, 200 pages       | 1,078, 821 to 1,171   | 1,028, 892 to 1,348   | 1,101, 844 to 1,481   |
+| Bulma, 2,000 pages     | 1,972, 1,746 to 2,264 | 3,173, 2,700 to 3,692 | 1,790, 1,478 to 2,170 |
+
+On 2,000 pages, 0.8.1 took 0.47 of 0.8.0's time for Bootstrap and 0.62 for Bulma. Against PurgeCSS on those pages, it took 0.80 of the time for Bootstrap and 1.10 times for Bulma. The ranges on Bulma and on 200 pages overlap, so read those rows as about even. 0.8.0 and 0.8.1 wrote the same number of bytes.
+
+Measured on a virtual server whose hardware other servers share, with 8 cores of an AMD EPYC processor and 23 GB of memory, Ubuntu 24.04, and Node.js 26.15.1. It is slower and less steady than the Windows machine, so its times do not compare with the table above. The script is [`time.mjs`](#timing-scripts) with these three commands, and without its rule that repeats a run on a busy machine.
+
 ## Where PurgeCSS is the better choice
 
 A fair comparison owes the other side a section. This is PurgeCSS's:
@@ -4824,7 +4980,7 @@ A fair comparison owes the other side a section. This is PurgeCSS's:
 - **It publishes extractors.** An extractor is a function you give PurgeCSS for a file type, and it publishes extractors for HTML, Pug, JSX, and TSX. `frisket` reads the languages [How frisket decides](docs/finding-classes.md) lists, and takes a reader of your own for any other through [`languages`](docs/configuration.md#languages), but publishes none, so a Pug project writes its own, as [A language of your own](docs/finding-classes.md#a-language-of-your-own) shows.
 - **Its safelist does more.** PurgeCSS's `safelist` keeps any selector a pattern matches anywhere in it (`greedy`), and `blocklist` removes selectors even when they are used. `frisket`'s `keep` takes names, patterns of names, braces that expand to names, such as `.col-{1..12}`, and a name with ` *` after it, such as `.prose *`, which keeps everything inside it much as PurgeCSS's `deep` does, as [Configuration](docs/configuration.md#keep) describes. It leaves out the other two on purpose: a pattern over the whole selector keeps rules whose other names no file shows, and a blocklist removes rules a page uses.
 - **It checks attribute values.** PurgeCSS drops `[type=submit]` when no file writes `submit`; `frisket` keeps it whenever a `type` attribute appears, on purpose, since a script can change the value.
-- **It is faster on large projects.** On the 2,000 pages of [Time](#time), PurgeCSS took 0.89 of `frisket`'s time, since each file costs it less to read; on 200, `frisket` was the faster.
+- **It is faster on large projects on Windows.** On the 2,000 pages of [Time](#time), PurgeCSS took 0.84 to 0.87 of `frisket`'s time, since each file costs it less to read; on 200, `frisket` was the faster. [On Linux](#on-linux), 0.8.1 beat it on Bootstrap and about matched it on Bulma.
 - **It runs on older Node.js.** PurgeCSS 9.1.0 runs on Node.js 22 from 22.12 on, while `frisket` needs Node.js 24 or newer.
 - **It is established.** PurgeCSS has been published since 2017 and is at its ninth major version; `frisket` is below 1.0, and its options can still change between minor versions.
 
@@ -5309,6 +5465,8 @@ export default {
 
 Start with an empty `keep`, rather than a copy of the safelist. Many safelists name classes `frisket` finds on its own: Vue's `fade-enter-active`, `custom-block` in Markdown, or the `a` that `<Link>` renders. Build, then ask `npx frisket why .fade-enter-active` about each entry you had, and add only those it reports as dropped.
 
+If your safelist comes from `purgecss-with-wordpress`, take the `keep` list of [WordPress](docs/build-tools/wordpress.md) in its place. It names the classes WordPress adds, and leaves out patterns such as `/^(.*)?-?single(-.*)?$/`, which also match a theme's own names.
+
 An entry of `keep` is written as a selector writes it, so a class needs its dot:
 
 | `safelist`                              | `keep`            | What it keeps                                                         |
@@ -5382,10 +5540,12 @@ Nothing in your config changes. The output can grow a little, since it holds wha
 
 - **`frisket build -o dist --watch` reuses unchanged pages.** When pages link the stylesheets to build, the command keeps the links it found and what each file showed for each output. It still checks that the linked stylesheets exist on every rebuild.
 - **Scanning a project with many small files takes less work.** The scanner skips looking up a nested `.gitignore` when the folder listing rules it out and checks for binary files without creating a Node.js `FileHandle` for each one.
+- **Large projects build faster on Linux.** `frisket build` on 2,000 pages took 1.3 s where 0.8.0 took 2.8 s with Bootstrap, and 2.0 s where it took 3.2 s with Bulma, as [Time](docs/comparison.md#on-linux) shows. Outside Windows, small files are now read one after another rather than through Node.js's thread pool, until the disk proves slow, as a network folder is. On Windows nothing changes.
 - **Pages with many simple tags build faster.** For tags such as `<nav>` and `<div class="card">`, the reader can record the element and classes without looking for template code.
 
 ## Fixed
 
+- **The classes a framework adds from its own code stay.** Vue Router puts `router-link-active` on a link to the current page, React Router's `<NavLink>` puts `active`, Angular puts `ng-invalid` on a form's control, Django `errorlist` on a form's errors, Rails `field_with_errors`, htmx `htmx-request`, and Phoenix LiveView `phx-submit-loading`. No file of a project writes those names, so their rules were dropped with no warning unless `keep` named them. A file that shows what adds them, such as a `<RouterLink>` or an `hx-post`, now keeps them, for Nuxt, TanStack Router, and Solid Router too, so you can delete those entries of `keep`. [Classes a framework adds](docs/finding-classes.md#classes-a-framework-adds) lists each class and what shows it.
 - **Your own rules for markup your files do not show stay.** Django's `{{ form.as_p }}`, Rails's `<%= link_to … %>`, `<router-link>`, Angular's `<mat-slide-toggle>`, and HTML set from a string, as Vue's `v-html` and React's `dangerouslySetInnerHTML` do, write elements no file of yours names, so `input { … }` or `a { … }` in your own stylesheet was dropped. Your files showing one now keeps the element and attribute rules of your own stylesheets, as `<Link>` did already. A package's stylesheet, such as Bootstrap's, is trimmed as before, and the build prints a notice naming the rules it lost. The notice, and the reason `frisket why` and the report give, now say "renders markup frisket does not read" where they said "renders components". [Components and template output](docs/finding-classes.md#components-and-template-output) lists what counts.
 - **An override of a package's custom property stays.** With `import "swiper/css"` in a component, `:root { --swiper-theme-color: purple }` in your own stylesheet was dropped, so Swiper kept its own color. The package stylesheets your files import now count as reading a property, except in `frisket/browser`, and in `build()` given `files` without `scan: true`, which read only the files you give them. [What nothing reads](docs/finding-classes.md#what-nothing-reads-dropunreferenced) describes it.
 - **On Linux, `frisket build --watch` keeps watching past a folder it cannot read.** A database container's data folder inside the project stopped it with `cannot watch data/db: permission denied (EACCES)`, even when `.gitignore` listed the folder, as the build's own error advises. It needs Node.js 24.14 or later; on an older one the folder still stops it. [Watching](docs/command.md#watching)

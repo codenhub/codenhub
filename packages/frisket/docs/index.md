@@ -11,7 +11,7 @@ A stylesheet ships every rule it has, because it cannot know which ones your pag
 
 ## What it breaks: nothing, so far
 
-Twenty-one small projects, each written the way one stack writes classes, give the HTML their pages render in each state they reach: a menu while it opens, a modal open, a table as the browser builds it. A rule is lost when a page needs it and the trimmed stylesheet no longer holds it. Both tools run with the setup their documentation gives:
+Twenty-five small projects, each written the way one stack writes classes, give the HTML their pages render in each state they reach: a menu while it opens, a modal open, a table as the browser builds it. A rule is lost when a page needs it and the trimmed stylesheet no longer holds it. Both tools run with the setup their documentation gives:
 
 | Stack                                                    | `frisket` loses | PurgeCSS loses |
 | -------------------------------------------------------- | --------------- | -------------- |
@@ -21,11 +21,14 @@ Twenty-one small projects, each written the way one stack writes classes, give t
 | A table written without `<tbody>`                        | 0 of 4          | 3 of 4         |
 | A script that sets attributes and builds a table         | 0 of 6          | 3 of 6         |
 | Markdown with Hugo, Jekyll, VitePress, and GitHub syntax | 0 of 9          | 7 of 9         |
-| Django's `{{ form.as_p }}`                               | 0 of 9          | 7 of 9         |
-| Rails's `form_with` and `link_to`                        | 0 of 7          | 5 of 7         |
+| Django's `{{ form.as_p }}`                               | 0 of 9          | 8 of 9         |
+| Rails's `form_with` and `link_to`                        | 0 of 8          | 6 of 8         |
 | Angular Material's `<mat-slide-toggle>`                  | 0 of 5          | 3 of 5         |
 | Next.js's `<Link>`, lucide-react, and a Radix trigger    | 0 of 8          | 6 of 8         |
-| Vue Router's `<RouterLink>`, or `<router-link>`          | 0 of 8          | 4 of 8         |
+| Vue Router's `<RouterLink>`, or `<router-link>`          | 0 of 12         | 8 of 12        |
+| React Router's `<NavLink>`                               | 0 of 4          | 3 of 4         |
+| Angular's reactive forms                                 | 0 of 3          | 2 of 3         |
+| htmx and Phoenix LiveView                                | 0 of 8          | 6 of 8         |
 | Headless UI, Alpine, Livewire, and `clsx`                | 0 of 37         | 0 of 37        |
 | Blade's `@php`, Angular's `@let`, and Vue with Pug       | 0 of 26         | 0 of 26        |
 | Bootstrap 5.3.9 and its script                           | 0 of 137        | 0 of 137       |
@@ -119,6 +122,6 @@ Read these in order the first time, and skip around after that, as everyone does
 11. [Troubleshooting](troubleshooting.md): a rule that is missing, a rule that should be gone, and every error message with its fix.
 12. [Upgrading from 0.7](upgrading.md): each change that can break a 0.7 project, with the config before and after.
 
-[Build tools](build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and Eleventy, with the setup that tool reads, tried with the version it names. [CSS frameworks](frameworks/index.md) lists the names Bootstrap's and Bulma's scripts add, for `keep`. If PurgeCSS trims your project today, [Moving from PurgeCSS](moving-from-purgecss.md) says what each of its options becomes.
+[Build tools](build-tools/index.md) has a page for each common build tool, from Astro and Next.js to Django and WordPress, with the setup that tool reads, tried with the version it names. [CSS frameworks](frameworks/index.md) lists the names Bootstrap's and Bulma's scripts add, for `keep`. If PurgeCSS trims your project today, [Moving from PurgeCSS](moving-from-purgecss.md) says what each of its options becomes.
 
 When you need the exact signature of an export, the [API reference](reference/index.md) lists every export of `frisket`, `frisket/preset`, `frisket/vite`, `frisket/postcss`, and `frisket/browser`.
