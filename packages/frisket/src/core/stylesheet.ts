@@ -1,10 +1,10 @@
 import { type ModuleRules, moduleRulesOf } from "../modules.ts";
 import type { LanguageName, Reader } from "../readers.ts";
+import { positionsIn } from "../syntax/index.ts";
 import {
   classesOf,
   eachKeepComment,
   type Inside,
-  lineAt,
   type Node,
   type OnDrop,
   parseFile,
@@ -268,6 +268,7 @@ export class CssFile implements Source {
   #text = "";
   #classes = new Set<string>();
   #rules: ModuleRules | undefined;
+  readonly #kept = new Map<Node, { comment: string; line: number }>();
   /* Each composed class under a variant that cannot be written, as `md:btn-save` under a variant
      two sources give different CSS, with the error it fails with once a page names it. */
   #refused = new Map<string, Error>();
@@ -381,22 +382,9 @@ export class CssFile implements Source {
     return this.#composed;
   }
 
-  /** Each selector a `frisket keep` comment keeps, as written and as it matches, nothing for one too long to write out, with the comment and its line. */
-  keptByComment(): { selector: string; resolved: string | undefined; comment: string; line: number }[] {
-    const kept: ReturnType<CssFile["keptByComment"]> = [];
-    eachKeepComment(this.#read(), {
-      // Nothing for a nested selector too long to write out with its parents written in.
-      kept: (selector, resolved, comment, at) =>
-        kept.push({
-          selector,
-          resolved: resolved.isWritable ? resolved.text : undefined,
-          comment,
-          line: lineAt(this.#text, at),
-        }),
-      unmatched() {},
-    });
-
-    return kept;
+  // Identical selectors can have different reasons for staying, even in the same block.
+  keptByComment(): ReadonlyMap<Node, { comment: string; line: number }> {
+    return this.#kept;
   }
 
   /**
@@ -461,10 +449,14 @@ export class CssFile implements Source {
     this.#stacks = stacks;
 
     const unmatched: { comment: string; line: number }[] = [];
+    // A range can keep thousands of rules. Index lines once, counting all CSS line endings.
+    let position: ReturnType<typeof positionsIn> | undefined;
+    const lineOf = (at: number) => (position ??= positionsIn(read.replace(/\r(?!\n)|\f/g, "\n")))(at).line + 1;
 
+    this.#kept.clear();
     eachKeepComment(this.#tree!, {
-      kept() {},
-      unmatched: (comment, at) => unmatched.push({ comment, line: lineAt(read, at) }),
+      block: (node, comment, at) => this.#kept.set(node, { comment, line: lineOf(at) }),
+      unmatched: (comment, at) => unmatched.push({ comment, line: lineOf(at) }),
     });
     for (const { comment, line } of unmatched.toSorted((a, b) => a.line - b.line)) {
       onNotice?.(

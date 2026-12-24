@@ -141,8 +141,13 @@ export interface SourceOutcome {
   readonly name: string;
   /** Whether it is a `css()` stylesheet, whose classes a `keep` pattern keeps; a package source's it does not. */
   readonly isStylesheet: boolean;
-  /** Each selector it kept, as written and as it matches, and the `frisket keep` comment that kept it, with its line. */
-  readonly kept: readonly { readonly selector: string; readonly resolved: string; readonly comment?: string }[];
+  /** Each selector that passed the trim, including those left without declarations. */
+  readonly kept: readonly {
+    readonly selector: string;
+    readonly resolved: string;
+    readonly isEmpty: boolean;
+    readonly comment?: string;
+  }[];
   readonly dropped: readonly DroppedSelector[];
   /** Whether it keeps the rules whose elements and attributes alone no file shows, as the project's own stylesheet does when its files render components. */
   readonly isKeepingRendered?: boolean;
@@ -201,15 +206,17 @@ export interface SelectorAnswer {
   readonly keptBy: string | null;
   /** For a selector kept, why each name it needs is there, as `from app/views/index.html:3`. */
   readonly names: readonly { readonly name: string; readonly reason: string }[];
-  /** For a selector dropped, the names no file shows; empty when it can never match. */
+  /** For a selector dropped, the names no file shows; empty when it can never match or its rule was emptied. */
   readonly missing: readonly string[];
   /**
-   * For a package's selector dropped only for elements or attributes no file shows, while the
+   * Why a rule was emptied, or for a package's selector dropped only for elements or attributes no file shows, while the
    * project renders components, which may render them: the components, and the `keep` entries
    * that bring it back.
    */
   readonly reason: string | null;
 }
+
+const EMPTIED = "dropUnreferenced emptied the rule";
 
 /** What `frisket why` answers for `query`, from which its lines are written. */
 export interface WhyAnswer {
@@ -230,16 +237,16 @@ export function answer(query: Query, evidence: Evidence): WhyAnswer {
   const selectors: SelectorAnswer[] = [];
 
   for (const source of evidence.sources) {
-    for (const { selector, resolved, comment } of source.kept) {
+    for (const { selector, resolved, comment, isEmpty } of source.kept) {
       if (isAsked(selector, resolved)) {
         selectors.push({
           source: source.name,
           selector,
-          kept: true,
+          kept: !isEmpty,
           keptBy: comment ?? null,
-          names: comment === undefined ? where.needed(resolved, source) : [],
+          names: !isEmpty && comment === undefined ? where.needed(resolved, source) : [],
           missing: [],
-          reason: null,
+          reason: isEmpty ? EMPTIED : null,
         });
       }
     }
@@ -290,6 +297,8 @@ export function linesOf({ name, selectors, unmatched }: WhyAnswer): string[] {
         `${source}: ${selector} kept`,
         ...(keptBy === null ? names.map(({ name, reason }) => `  ${name} ${reason}`) : [`  kept by ${keptBy}`]),
       );
+    } else if (reason === EMPTIED) {
+      lines.push(`${source}: ${selector} dropped (${reason})`);
     } else {
       lines.push(
         `${source}: ${selector} dropped (${missing.length === 0 ? "can never match" : `missing ${missing.join(", ")}`})`,

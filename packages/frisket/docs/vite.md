@@ -211,7 +211,7 @@ A watching build follows every file the plugin read, so changing or deleting one
 
 ## The cache folder
 
-The trimmed copies live in `frisket/` inside Vite's cache folder, `node_modules/.vite` by default, in a subfolder per configuration, so two configurations of one project never share a file. Each file is rewritten only when its bytes change, so two servers on one project do not rewrite each other's. A cache deleted while the server runs is written again on the next change.
+The trimmed copies live in `frisket/` inside Vite's cache folder, `node_modules/.vite` by default, in a separate folder for each running server or build. When it closes, another run can reuse its copies. Each file is rewritten only when its bytes change. A cache deleted while the server runs is written again on the next change.
 
 You never import from it, commit it, or clean it by hand; most days you can forget it exists. If Vite's cache folder is read-only, as on some CI runners, set Vite's `cacheDir` to a folder the build can write to.
 
@@ -225,8 +225,8 @@ Every error starts with `frisket/vite:`, so you can tell which plugin stopped th
 - `frisket/vite: cannot load frisket.config.mjs: …` — the config file failed to load, with the reason in Node.js's words.
 - `frisket/vite: frisket.config.mjs exports a list of configs, which only the frisket command builds, each as its own output; a plugin takes one config, so export one object, or pass frisket({ stylesheets: [...] }).` — a [list of configs](configuration.md#several-stylesheets) is for the command. Pass the plugin one of them, such as `frisket(configs[0])`, or one config that lists every stylesheet the build imports.
 - `frisket/vite: the configuration: unknown key "keeps"; did you mean "keep"?` — a key the configuration does not hold, usually misspelled; when none is close, the message lists the keys it holds. `guard` is not one of them: pass it in the second argument, such as `frisket(config, { guard: false })`.
-- `frisket/vite: the configuration: preset 1 is not a preset; it needs a name, a delivery, and rules.` — usually a package's preset function listed without calling it, such as `presets: [styles]` for `presets: [styles()]`.
-- `frisket/vite: the configuration: preset 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a preset written without a [`delivery`](writing-a-preset.md#delivery).
+- `frisket/vite: the configuration: preset 1 is not a preset; it needs a name and rules.` — usually a package's preset function listed without calling it, such as `presets: [styles]` for `presets: [styles()]`.
+- `frisket/vite: the configuration: preset 1, @acme/badges, has no delivery; give it { replaces: ["…"] } or { module: "…", after: "…" }.` — a 0.7 source with `isClass` needs a [`delivery`](writing-a-preset.md#delivery). A preset with `rules` can omit it. In that case, list a stylesheet for the plugin to write its CSS into.
 - `frisket/vite: the configuration: keep holds "table td", which is not one element, class, id, attribute, or custom property name; …` — a `keep` entry that is a whole selector, or an attribute with a value. Write each name on its own.
 - `frisket/vite: content must be an array of paths or globs, as in content: ["../shared/**/*.html"].` and `frisket/vite: content holds an empty entry; remove it or name a path or glob.`
 - `frisket/vite: content "../shared/**/*.htm" matches no file in /home/me/app; check the path, which is read from the Vite root.` — or a likelier cause when it can tell: a folder, a wildcard into `node_modules`, or a `[` in a name. [Troubleshooting](troubleshooting.md#a-content-entry-matches-no-file) has the fixes.

@@ -91,6 +91,19 @@ async function run(css: string, config: Config, from = path.join(project, "src",
 }
 
 describe("frisket/postcss: an import a source replaces", () => {
+  it("stops a later replacement from putting a nested import after rules", async () => {
+    await writeFiles({
+      "index.html": '<div class="page"></div>',
+      "src/base.css": ".page{display:flex}",
+      "src/theme.css": '@import "./reset.css";.page{color:blue}',
+      "src/reset.css": "body{margin:0}",
+    });
+
+    await expect(
+      run('@import "./base.css";@import "./theme.css";', { stylesheets: ["src/base.css", "src/theme.css"] }),
+    ).rejects.toThrow(/theme\.css.*reset\.css.*base\.css.*ignored/);
+  });
+
   it("becomes the CSS the source writes for the classes the project's files name", async () => {
     await writeFiles({ "index.html": `<button class="btn">Save</button>` });
 
@@ -1045,6 +1058,44 @@ describe("frisket/postcss: an import inliner after it", () => {
   async function inlined(css: string, config: Config, plugins?: AcceptedPlugin[]) {
     return postcss(plugins ?? [frisket(config), inliner()]).process(css, { from: path.join(project, main) });
   }
+
+  it.each([
+    [" screen", " print", "@media screen{.widget{color:red}}.o{color:red}@media print{.widget{color:red}}"],
+    [" layer(base)", " layer(theme)", "@layer base{.widget{color:red}}.o{color:red}@layer theme{.widget{color:red}}"],
+    ["", " print", ".widget{color:red}.o{color:red}@media print{.widget{color:red}}"],
+    [" screen", "", "@media screen{.widget{color:red}}.o{color:red}.widget{color:red}"],
+    [" screen", " screen", ".o{color:red}@media screen{.widget{color:red}}"],
+  ])(
+    "judges an indirect import under '%s' and a direct one under '%s' by their conditions",
+    async (inner, direct, expected) => {
+      await writeFiles({
+        ...PARTIALS,
+        "src/partials.css": `@import "./vendor/widgets.css"${inner};.o{color:red}`,
+      });
+
+      const { css } = await inlined(`@import "./partials.css";@import "./vendor/widgets.css"${direct};`, {
+        stylesheets: ["src/vendor/widgets.css"],
+      });
+
+      expect(css).toBe(expected);
+    },
+  );
+
+  it("keeps a property read only by a preset an inlined stylesheet imports", async () => {
+    const sheet = '@import "./partials.css";:root{--accent:red;--unused:gray}';
+    await writeFiles({
+      ...PARTIALS,
+      "src/main.css": sheet,
+      "src/partials.css": '@import "fixture-kit";',
+    });
+
+    const { css } = await inlined(sheet, {
+      stylesheets: ["src/main.css"],
+      presets: [{ ...kit(), css: () => ".btn{color:var(--accent)}" }],
+    });
+
+    expect(css).toBe(".btn{color:var(--accent)}:root{--accent:red}");
+  });
 
   it("trims a listed stylesheet and a package an inlined stylesheet imports", async () => {
     await writeFiles(PARTIALS);

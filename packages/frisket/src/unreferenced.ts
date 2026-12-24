@@ -7,7 +7,7 @@
    keyframes rule of that name: a kept rule costs bytes, a dropped one breaks a
    page with no error. */
 import { type AtRule, findTop, isBlock, type Leaf, type Node, parse, serialize, splitTop } from "./syntax/index.ts";
-import { Token, Tokenizer, type TokenType, unescapeIdent } from "./syntax/tokens.ts";
+import { nextSignificant, Token, Tokenizer, unescapeIdent } from "./syntax/tokens.ts";
 
 /**
  * A kind of CSS `dropUnreferenced` can drop: `"property"` for custom properties and `@property`
@@ -291,6 +291,12 @@ interface Found {
   readonly properties: Set<string>;
 }
 
+interface Protection {
+  readonly marked: ReadonlySet<Node>;
+  readonly pinned: Found;
+  readonly emptied: Set<Node> | undefined;
+}
+
 /**
  * `sheets` without what nothing reads, and what was dropped. `names` holds what the project's
  * files and the `keep` option mention, marked as {@link mentionsIn} marks them, `patterns`
@@ -319,18 +325,23 @@ export function dropUnreferencedIn(
   names: Mentioned,
   patterns: readonly RegExp[],
   kinds: ReadonlySet<UnreferencedKind> = new Set(UNREFERENCED_KINDS),
+  { marked = new Set(), emptied }: { marked?: ReadonlySet<Node>; emptied?: Set<Node> } = {},
 ): { trees: (readonly Node[])[]; dropped: Dropped[] } {
-  const found: Found = { declarations: [], keyframes: new Set(), fonts: new Set(), properties: new Set() };
+  // Marked rules keep their own names and read other rules in the same pass as the rest of the CSS.
+  const declarations: Declaration[] = [];
+  const pinned: Found = { declarations, keyframes: new Set(), fonts: new Set(), properties: new Set() };
+  const found: Found = { declarations, keyframes: new Set(), fonts: new Set(), properties: new Set() };
+  const protection = { marked, pinned, emptied };
 
   for (const tree of trees) {
-    collect(tree, found);
+    collect(tree, found, protection);
   }
   names.ask?.([
     ...(kinds.has("keyframes") ? [...found.keyframes].flatMap((name) => name.toLowerCase().match(WORD) ?? []) : []),
     ...(kinds.has("font-face") ? [...found.fonts].flatMap((family) => family.toLowerCase().match(WORD) ?? []) : []),
   ]);
 
-  const kept = keptOf(found, names, patterns, kinds);
+  const kept = keptOf(found, names, patterns, kinds, protection);
   const dropped: Dropped[] = [
     ...[...found.properties]
       .filter((name) => !kept.isProperty(name))
@@ -345,6 +356,8 @@ export function dropUnreferencedIn(
 }
 
 interface Kept {
+  readonly marked: ReadonlySet<Node>;
+  readonly emptied: Set<Node> | undefined;
   isProperty(name: string): boolean;
   isKeyframes(name: string): boolean;
   isFont(family: string): boolean;
@@ -356,6 +369,7 @@ function keptOf(
   names: Mentioned,
   patterns: readonly RegExp[],
   kinds: ReadonlySet<UnreferencedKind>,
+  { marked, pinned, emptied }: Protection,
 ): Kept {
   // What kept CSS reads, beside `names`, which holds a word of every file a project has and is asked rather than copied.
   const properties = new Set<string>();
@@ -365,9 +379,16 @@ function keptOf(
   // A quoted keyframes name, like a font family, can take several words.
   const isNamed = (name: string): boolean => isMatched(name) || (name.toLowerCase().match(WORD) ?? []).every(isWord);
   const kept: Kept = {
-    isProperty: (name) => !kinds.has("property") || properties.has(name) || names.has(name) || isMatched(name),
-    isKeyframes: (name) => !kinds.has("keyframes") || isNamed(name),
-    isFont: (family) => !kinds.has("font-face") || isNamed(family),
+    marked,
+    emptied,
+    isProperty: (name) =>
+      !kinds.has("property") ||
+      pinned.properties.has(name) ||
+      properties.has(name) ||
+      names.has(name) ||
+      isMatched(name),
+    isKeyframes: (name) => !kinds.has("keyframes") || pinned.keyframes.has(name) || isNamed(name),
+    isFont: (family) => !kinds.has("font-face") || pinned.fonts.has(family) || isNamed(family),
   };
   const read = new Set<Declaration>();
   let isGrowing = true;
@@ -393,8 +414,10 @@ function keptOf(
   return kept;
 }
 
-function collect(nodes: readonly Node[], found: Found, keyframes?: string): void {
+function collect(nodes: readonly Node[], entries: Found, protection: Protection, keyframes?: string): void {
   for (const node of nodes) {
+    const found = protection.marked.has(node) ? protection.pinned : entries;
+
     if (node.kind === "group") {
       // A condition can read a custom property, as `@container style(--theme: dark)` does.
       const read = cssProperties(node.prelude);
@@ -402,7 +425,7 @@ function collect(nodes: readonly Node[], found: Found, keyframes?: string): void
       if (read.length > 0) {
         found.declarations.push({ property: undefined, value: read.join(" "), keyframes });
       }
-      collect(node.children, found, keyframes);
+      collect(node.children, found, protection, keyframes);
     } else if (!isBlock(node)) {
       if (keyframes !== undefined || /:/.test(node.text)) {
         declarationsIn(node.text, found, keyframes);
@@ -411,7 +434,7 @@ function collect(nodes: readonly Node[], found: Found, keyframes?: string): void
       const name = atName(node);
 
       found.keyframes.add(name);
-      collect(node.children, found, name);
+      collect(node.children, found, protection, name);
     } else if (node.kind === "at-rule" && node.name.toLowerCase() === "@font-face") {
       const family = familyOf(serialize(node.children));
 
@@ -419,9 +442,15 @@ function collect(nodes: readonly Node[], found: Found, keyframes?: string): void
         found.fonts.add(family);
       }
     } else if (node.kind === "at-rule" && node.name.toLowerCase() === "@property") {
-      found.properties.add(atName(node));
+      const property = atName(node);
+      const initial = descriptor(serialize(node.children), "initial-value");
+
+      found.properties.add(property);
+      if (initial !== undefined) {
+        found.declarations.push({ property, value: initial.css.slice(initial.end), keyframes });
+      }
     } else if (node.children.some(isBlock)) {
-      collect(node.children, found, keyframes);
+      collect(node.children, found, protection, keyframes);
     } else {
       declarationsIn(serialize(node.children), found, keyframes);
     }
@@ -443,21 +472,11 @@ function declarationsIn(body: string, found: Found, keyframes: string | undefine
   }
 }
 
-function nextToken(tokens: Tokenizer): TokenType {
-  let type = tokens.next();
-
-  while (type === Token.whitespace || type === Token.comment) {
-    type = tokens.next();
-  }
-
-  return type;
-}
-
 // Comments separate names, but inside a quoted string their text is part of the name.
 function nameOf(tokens: Tokenizer): string {
   const parts: string[] = [];
 
-  for (let type = nextToken(tokens); type !== Token.eof; type = nextToken(tokens)) {
+  for (let type = nextSignificant(tokens); type !== Token.eof; type = nextSignificant(tokens)) {
     const text = tokens.css.slice(tokens.start, tokens.end);
 
     parts.push(unescapeIdent(type === Token.string ? text.slice(1, -1) : text));
@@ -469,50 +488,56 @@ function nameOf(tokens: Tokenizer): string {
 function atName(node: AtRule): string {
   const tokens = new Tokenizer(node.prelude);
 
-  nextToken(tokens);
+  nextSignificant(tokens);
 
   return nameOf(tokens);
 }
 
-function propertyOf(declaration: string): string | undefined {
+export function propertyOf(declaration: string): string | undefined {
   if (!declaration.includes("--") && !declaration.includes("\\")) {
     return undefined;
   }
   const tokens = new Tokenizer(declaration);
 
-  if (nextToken(tokens) !== Token.ident) {
+  if (nextSignificant(tokens) !== Token.ident) {
     return undefined;
   }
   const name = unescapeIdent(declaration.slice(tokens.start, tokens.end));
 
-  return name.startsWith("--") && nextToken(tokens) === Token.colon ? name : undefined;
+  return name.startsWith("--") && nextSignificant(tokens) === Token.colon ? name : undefined;
 }
 
-function familyOf(body: string): string | undefined {
+function descriptor(body: string, name: string): Tokenizer | undefined {
   for (const part of splitTop(body, ";")) {
     const tokens = new Tokenizer(part);
 
     if (
-      nextToken(tokens) === Token.ident &&
-      unescapeIdent(part.slice(tokens.start, tokens.end)).toLowerCase() === "font-family" &&
-      nextToken(tokens) === Token.colon
+      nextSignificant(tokens) === Token.ident &&
+      unescapeIdent(part.slice(tokens.start, tokens.end)).toLowerCase() === name &&
+      nextSignificant(tokens) === Token.colon
     ) {
-      return nameOf(tokens);
+      return tokens;
     }
   }
 
   return undefined;
 }
 
-/* `nodes` without what `kept` leaves out. In a rule's body, `inBody`, a
-   declaration of a custom property left out goes; one directly in an at-rule
-   nested in a rule stays, as does one outside any rule. */
+function familyOf(body: string): string | undefined {
+  const tokens = descriptor(body, "font-family");
+
+  return tokens === undefined ? undefined : nameOf(tokens);
+}
+
+// A conditional group nested in a style rule is still in its declaration body.
 function without(nodes: readonly Node[], kept: Kept, inBody = false): Node[] {
   const left: Node[] = [];
 
   for (const node of nodes) {
-    if (node.kind === "group") {
-      const children = without(node.children, kept);
+    if (kept.marked.has(node)) {
+      left.push(node);
+    } else if (node.kind === "group") {
+      const children = without(node.children, kept, inBody);
       const isLayer = /^\s*@layer\b/i.test(node.prelude);
 
       // An emptied `@layer` stays, since where it first stands fixes the layer's place.
@@ -529,7 +554,7 @@ function without(nodes: readonly Node[], kept: Kept, inBody = false): Node[] {
       }
     } else if (node.kind === "at-rule" && KEYFRAMES.test(node.name)) {
       if (kept.isKeyframes(atName(node))) {
-        left.push(node);
+        left.push({ ...node, children: without(node.children, kept) });
       }
     } else if (node.kind === "at-rule" && node.name.toLowerCase() === "@font-face") {
       const family = familyOf(serialize(node.children));
@@ -551,6 +576,8 @@ function without(nodes: readonly Node[], kept: Kept, inBody = false): Node[] {
       // A rule left with nothing but whitespace goes, as an empty one does.
       if (children.some((child) => isBlock(child) || child.text.trim() !== "")) {
         left.push({ ...node, children });
+      } else {
+        kept.emptied?.add(node);
       }
     }
   }

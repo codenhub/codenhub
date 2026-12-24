@@ -179,7 +179,7 @@ export async function buildCss(
               )
             : [];
 
-        return bundled.reduce((all, { css }) => mentionsInCss(css, all), new Set<string>());
+        return mentionsInBundle(bundled);
       },
     },
   );
@@ -282,9 +282,13 @@ function composedOf(source: Source): Composed[] {
     });
 }
 
+export function mentionsInBundle(bundled: readonly Bundled[]): Set<string> {
+  return bundled.reduce((all, { css }) => mentionsInCss(css, all), new Set<string>());
+}
+
 /* The files the bundle writes that no source lists, each named from the
    working folder, its paths rewritten to reach the same files from the output. */
-function bundleOf(
+export function bundleOf(
   config: CheckedConfig,
   trimmed: readonly string[],
   options: ScanOptions & { output: string | undefined },

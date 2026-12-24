@@ -329,6 +329,20 @@ describe("a listed stylesheet another listed stylesheet imports", () => {
   const vendor = css("src/vendor.css", { text: ".btn{color:red}.unused{color:blue}" });
   const files = [page('<b class="btn card">')];
 
+  it.each([
+    ['/* base */ "./vendor.css"', '"./vendor.css"'],
+    [
+      '"./vendor.css" /* base */ layer(theme) /* rule */ supports(display:grid) /* medium */ screen',
+      '"./vendor.css" layer(theme) supports(display:grid) screen',
+    ],
+    [String.raw`URL("./v\65 ndor.css")`, '"./vendor.css"'],
+  ])("places the import %s with the same order and conditions", async (request, plain) => {
+    const sheet = (value: string) => css("src/app.css", { text: `@import ${value};.btn{color:blue}` });
+    const render = async (value: string) => (await build({ stylesheets: [sheet(value), vendor] }, { files })).css;
+
+    expect(await render(request)).toBe(await render(plain));
+  });
+
   it("is written once, trimmed, where the import was", async () => {
     const app = css("src/app.css", { text: '@import "./vendor.css";.card{padding:0}' });
 

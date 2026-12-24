@@ -77,7 +77,7 @@
         },
         "generateBaseCss": {
           "files": {
-            "dist/style-system/src/index.js": {
+            "dist/packages/style-system/src/index.js": {
               "bytes": 1701,
               "declarations": {
                 "VARIANTS": 948,
@@ -129,7 +129,7 @@
                 "(top level)": 10
               }
             },
-            "dist/style-system/src/index.js": {
+            "dist/packages/style-system/src/index.js": {
               "bytes": 1701,
               "declarations": {
                 "VARIANTS": 948,
@@ -203,55 +203,8 @@
         },
         "generateIconSetCss": {
           "files": {
-            "dist/frisket/dist/classes-c4734eaa.js": {
-              "bytes": 11403,
-              "declarations": {
-                "Tokenizer": 2634,
-                "Reader": 2057,
-                "writeUnder": 628,
-                "format": 374,
-                "endOfNumber": 328,
-                "formatDeclaration": 319,
-                "renameClass": 318,
-                "Token": 282,
-                "writeCandidate": 277,
-                "formatBody": 253,
-                "skipInert": 235,
-                "findTop": 230,
-                "scanSelector": 225,
-                "endOfEscape": 222,
-                "serialize": 221,
-                "unescapeIdent": 221,
-                "endOfUnquotedUrl": 219,
-                "classSelector": 204,
-                "NestingError": 197,
-                "closerOf": 172,
-                "startsNumber": 160,
-                "withSuffix": 145,
-                "isBlank": 140,
-                "startsIdent": 123,
-                "endOfName": 115,
-                "splitTop": 108,
-                "GROUPS": 99,
-                "isSpace": 90,
-                "isBlock": 75,
-                "endOfComment": 69,
-                "isEscape": 67,
-                "isNameStart": 65,
-                "isWhitespace": 59,
-                "isNonPrintable": 58,
-                "isHexDigit": 55,
-                "lineAt": 53,
-                "CUSTOM_PROPERTY": 45,
-                "parse": 45,
-                "isNewline": 44,
-                "isName": 40,
-                "isDigit": 34,
-                "IDENT_CHAR": 32,
-                "(top level)": 30,
-                "AT_NAME": 19,
-                "LINE_BREAK": 17
-              }
+            "node_modules/frisket": {
+              "bytes": 11403
             },
             "dist/generator/css-generator.js": {
               "bytes": 4150,
@@ -279,7 +232,7 @@
                 "(top level)": 12
               }
             },
-            "dist/style-system/src/index.js": {
+            "dist/packages/style-system/src/index.js": {
               "bytes": 1701,
               "declarations": {
                 "VARIANTS": 948,
@@ -342,7 +295,7 @@
         },
         "getIconCssProps": {
           "files": {
-            "dist/style-system/src/index.js": {
+            "dist/packages/style-system/src/index.js": {
               "bytes": 1701,
               "declarations": {
                 "VARIANTS": 948,
@@ -405,7 +358,7 @@
         },
         "getIconMaskUrl": {
           "files": {
-            "dist/style-system/src/index.js": {
+            "dist/packages/style-system/src/index.js": {
               "bytes": 1701,
               "declarations": {
                 "VARIANTS": 948,
@@ -589,55 +542,8 @@
         }
       },
       "files": {
-        "dist/frisket/dist/classes-c4734eaa.js": {
-          "bytes": 11406,
-          "declarations": {
-            "Tokenizer": 2634,
-            "Reader": 2055,
-            "writeUnder": 630,
-            "format": 374,
-            "endOfNumber": 328,
-            "formatDeclaration": 319,
-            "renameClass": 319,
-            "Token": 282,
-            "writeCandidate": 278,
-            "formatBody": 253,
-            "skipInert": 235,
-            "findTop": 230,
-            "scanSelector": 226,
-            "endOfEscape": 222,
-            "serialize": 221,
-            "unescapeIdent": 221,
-            "endOfUnquotedUrl": 219,
-            "classSelector": 204,
-            "NestingError": 196,
-            "closerOf": 172,
-            "startsNumber": 160,
-            "withSuffix": 146,
-            "isBlank": 140,
-            "startsIdent": 123,
-            "endOfName": 115,
-            "splitTop": 108,
-            "GROUPS": 99,
-            "isSpace": 90,
-            "isBlock": 75,
-            "endOfComment": 69,
-            "isEscape": 67,
-            "isNameStart": 65,
-            "isWhitespace": 59,
-            "isNonPrintable": 58,
-            "isHexDigit": 55,
-            "lineAt": 53,
-            "CUSTOM_PROPERTY": 45,
-            "parse": 45,
-            "isNewline": 44,
-            "isName": 40,
-            "isDigit": 34,
-            "IDENT_CHAR": 32,
-            "(top level)": 30,
-            "AT_NAME": 19,
-            "LINE_BREAK": 17
-          }
+        "node_modules/frisket": {
+          "bytes": 11406
         },
         "dist/generator/css-generator.js": {
           "bytes": 5284,
@@ -679,7 +585,7 @@
             "(top level)": 10
           }
         },
-        "dist/style-system/src/index.js": {
+        "dist/packages/style-system/src/index.js": {
           "bytes": 1701,
           "declarations": {
             "VARIANTS": 948,
@@ -890,7 +796,7 @@
                 "(top level)": 10
               }
             },
-            "dist/style-system/src/index.js": {
+            "dist/packages/style-system/src/index.js": {
               "bytes": 1701,
               "declarations": {
                 "VARIANTS": 948,
@@ -1101,7 +1007,7 @@
             "(top level)": 10
           }
         },
-        "dist/style-system/src/index.js": {
+        "dist/packages/style-system/src/index.js": {
           "bytes": 1701,
           "declarations": {
             "VARIANTS": 948,
@@ -1530,7 +1436,7 @@
                 "(top level)": 10
               }
             },
-            "dist/style-system/src/index.js": {
+            "dist/packages/style-system/src/index.js": {
               "bytes": 1691,
               "declarations": {
                 "VARIANTS": 948,
@@ -1650,7 +1556,7 @@
                 "(top level)": 10
               }
             },
-            "dist/style-system/src/index.js": {
+            "dist/packages/style-system/src/index.js": {
               "bytes": 1691,
               "declarations": {
                 "VARIANTS": 948,
@@ -1771,7 +1677,7 @@
                 "(top level)": 10
               }
             },
-            "dist/style-system/src/index.js": {
+            "dist/packages/style-system/src/index.js": {
               "bytes": 1691,
               "declarations": {
                 "VARIANTS": 948,
@@ -1892,7 +1798,7 @@
             "(top level)": 10
           }
         },
-        "dist/style-system/src/index.js": {
+        "dist/packages/style-system/src/index.js": {
           "bytes": 1691,
           "declarations": {
             "VARIANTS": 948,

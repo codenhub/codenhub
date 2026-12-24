@@ -125,6 +125,20 @@ describe("what the stylesheets of the packages a project loads read", () => {
     expect(await keptWith("/app/main.js", "", { app: text })).toEqual(["--swiper"]);
   });
 
+  it("counts a package source import with a tool prefix", async () => {
+    const source: Source = {
+      name: "swiper",
+      delivery: { replaces: ["swiper/css"] },
+      isClass: () => false,
+      css: () => ".swiper{color:var(--swiper)}",
+    };
+
+    const { engine } = engineOf({ sources: [source] });
+    const candidates = engine.claims.mentions("/app/main.css", '@import "~swiper/css";');
+
+    expect(candidates.names).toContain("!import:swiper/css");
+  });
+
   it("follows the package's own imports, once each", async () => {
     expect(await keptWith("/app/main.js", 'import "@acme/ui/ui.css";')).toEqual(["--swiper", "--ui", "--part"]);
   });

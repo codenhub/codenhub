@@ -18,6 +18,51 @@ async function keptOf(
 }
 
 describe("the report's kept selectors", () => {
+  it("keeps marked at-rules, variables and their dependencies through dropUnreferenced", async () => {
+    const text =
+      ":root{--base:red;--gone:0}" +
+      "/* frisket keep */ @keyframes swivel{to{color:var(--base)}}" +
+      "/* frisket keep start */" +
+      '@property --tone{syntax:"<color>";inherits:false;initial-value:red}' +
+      "@media print{.print{--brand:var(--base)}@font-face{font-family:Brand;src:url(font.woff)}}" +
+      "/* frisket keep end */ @keyframes gone{to{opacity:0}}";
+    const result = await build(
+      { stylesheets: [css("app.css", { text })] },
+      { files: [{ path: "page.html", text: "<p/>" }] },
+    );
+
+    expect(result.report.unreferenced).toEqual([
+      { kind: "property", name: "--gone" },
+      { kind: "keyframes", name: "gone" },
+    ]);
+    expect(result.css).toContain("@keyframes swivel");
+    expect(result.css).toContain("--base:red");
+    expect(result.css).toContain("@property --tone");
+    expect(result.css).toContain("--brand:var(--base)");
+    expect(result.css).toContain("@font-face");
+  });
+
+  it("keeps only selectors left after a custom property empties a nested rule", async () => {
+    const kept = await keptOf(".card{& .title{--unused:red}}.card{color:blue}", [
+      { path: "page.html", text: '<div class="card title"></div>' },
+    ]);
+
+    expect(kept.map(({ selector }) => selector)).toEqual([".card"]);
+  });
+
+  it("attributes each repeated selector to its own keep comment or file", async () => {
+    const kept = await keptOf(
+      "/* frisket keep */.card{color:red}.card{color:blue}\n/* frisket keep */.card{color:green}",
+      [{ path: "page.html", text: '<div class="card"></div>' }],
+    );
+
+    expect(kept.map(({ keptBy }) => keptBy)).toEqual([
+      "/* frisket keep */ at app.css:1",
+      null,
+      "/* frisket keep */ at app.css:2",
+    ]);
+  });
+
   it.each([
     [classSelector("2xl:flex"), classSelector("2xl:flex")],
     [String.raw`#\32 xl`, "#\\000032\txl"],

@@ -129,10 +129,12 @@ function assertInPackage(
 
   if (owner !== undefined) {
     moveUrls(css, (reference, written) => {
-      const copied = copiedFile(file, reference, folder);
+      for (const candidate of packagePaths(reference, written)) {
+        const copied = copiedFile(file, candidate, folder);
 
-      if (isFile(copied) && !isInside(owner, realPathOf(copied), NODE_PATHS)) {
-        throw new Error(`${name}: ${written} names a file outside its package ${nameOf(owner)}; ${OUTSIDE}`);
+        if (isFile(copied) && !isInside(owner, realPathOf(copied), NODE_PATHS)) {
+          throw new Error(`${name}: ${written} names a file outside its package ${nameOf(owner)}; ${OUTSIDE}`);
+        }
       }
 
       return undefined;
@@ -159,6 +161,18 @@ function assertInPackage(
       return undefined;
     });
   }
+}
+
+// Windows tools may read a CSS escape as a path separator. Apply the package
+// boundary to both interpretations, but copy only the decoded CSS path.
+function packagePaths(reference: string, written: string): string[] {
+  if (path.sep !== "\\" || !written.includes("\\")) {
+    return [reference];
+  }
+  const argument = written.endsWith(")") ? written.slice(written.indexOf("(") + 1, -1).trim() : written;
+  const raw = argument.startsWith('"') || argument.startsWith("'") ? argument.slice(1, -1) : argument;
+
+  return [reference, raw.replace(/[?#][\s\S]*$/, "")];
 }
 
 const OUTSIDE = "a package's stylesheet reaches only its own files.";

@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-21
+last_updated: 2026-12-24
 scope: How `frisket` is built, the invariants its code keeps, the decisions of its Vite plugin, and how a change to it is validated.
 ---
 
@@ -85,7 +85,7 @@ For a file found by the walk, the scanner reads the first 8,000 bytes through a 
 
 `Engine` (`src/core/engine.ts`) is the one trim every route runs: the command, `build()`, `frisket/browser`, `frisket why`, and both plugins. It holds the sources, the `Claims` the scan reads the project with, and a `Host`. A route loads the plain stylesheets (`load`, or `update` for one, with the text a bundler hands over), gives it what its scan found (`use`), and calls `emit` with its targets: a source, the import it replaces, how to rebase its paths, and whether to map it for a source map. `emit` trims the targets in the order of `sources`, whatever order the route found them in, judges them together for `dropUnreferenced`, and returns each target's CSS in the order given, with the selectors each source dropped and the report. A source two imports reach lists each dropped rule once. `report` joins what several emits dropped, for a route that writes in more than one pass: Vite's copies written on different changes, and PostCSS's `Once` and the rules an inliner writes in after it.
 
-Each route is an adapter that reads, scans, and delivers. `buildCss` (`src/core/build.ts`) places the CSS where imports reach it and bundles; `why` reads one emit that drops nothing unreferenced; the Vite `Builder` (`src/vite/builder.ts`) tracks which copies are stale and writes them; the PostCSS plugin matches imports and puts the trimmed nodes in place. `src/routes.test.ts` holds every route to the command's CSS and report on the same fixtures.
+Each route is an adapter that reads, scans, and delivers. `buildCss` (`src/core/build.ts`) places the CSS where imports reach it and bundles; `why` tracks which rules the final trim emptied and which names each selector needed; the Vite `Builder` (`src/vite/builder.ts`) tracks which copies are stale and writes them; the PostCSS plugin matches imports and puts the trimmed nodes in place. `src/routes.test.ts` holds every route to the command's CSS and report on the same fixtures.
 
 - **One failure policy.** The first target that fails fails the emit, naming its source, and nothing is returned to write, so no route writes part of a pass. [Design](design.md) names no other, and the command already stopped at the first failure; the Vite plugin, which wrote the copies that succeeded beside one that failed, now writes none of that pass.
 - **A plain stylesheet is its own kind of input.** `CssFile` (`src/core/stylesheet.ts`) implements `Source`, so the checked configuration's `sources`, the presets then the stylesheets, stays one list for every route, and `stylesheetOf` tells it from a preset by its class. `css()` returns it typed as the public `Stylesheet`, which shows only its `name`. It reads its file through the `readText` it is given, so `frisket/browser`'s `css()` makes one from text.
@@ -109,7 +109,7 @@ The code is in three layers, each importing only from the layers below it:
 
 ### Delivery
 
-- Each import a `{ replaces }` source names is written under `<cacheDir>/frisket/<key>/<source>-<import>/`, under the import's last path part, so the emitted file is named as the original's. The key hashes the root, `content`, and each source's name and delivery, so two configurations never share a file; source maps get their own key, so original text stays out of ordinary builds.
+- Each import a `{ replaces }` source names is written under `<cacheDir>/frisket/<key>-writing-<id>/<source>-<import>/`, under the import's last path part, so the emitted file is named as the original's. The key hashes the root, `content`, and each source's name and delivery, so two configurations never share a file; source maps get their own key, so original text stays out of ordinary builds.
 - A package's name reaches its file through `resolve.alias`, by exact name with its query kept, since every route Vite resolves an import by reads aliases first. Rejected: one alias per file name with a `customResolver`, which missed an import through a package and which Vite 8 deprecates and Vite 9 removes ([#949](https://github.com/codenhub/codenhub/issues/949)).
 - Vite's CSS resolver reads aliases and nothing else, so `frisket:imports` (`enforce: "pre"`) rewrites each `@import`, and Sass `@use` and `@forward`, that reaches a listed file to name its copy, blanking comments first and changing only the specifier, so lines stay. A Sass `pkg:` URL never asks Vite, so `findSassPackage` resolves it as Sass's importer would.
 - A copy importing another listed file points at that file's copy, since `vite:css` inlines imports from disk, past every plugin's hooks; importing the original would ship it whole.
@@ -148,7 +148,7 @@ Everything under the Vite root, as Tailwind's source detection reads it, less:
 
 ### The cache folder
 
-A copy must be a real file, since Vite's CSS and Sass resolvers do not ask plugins, so a virtual module would not reach them. The `config` hook runs before Vite resolves its configuration, so the folder is found as Vite finds it: `cacheDir` against the root, else `node_modules/.vite` beside the nearest `package.json`, else, from Vite 8.1.0 (read from `this.meta.viteVersion`), `node_modules/.vite` under the root when it exists, else `.vite` under the root. It is created on every write and taken as the system resolves it. A `$` in the path is escaped, since Vite applies an alias's replacement as a `String.prototype.replace` pattern. Each copy is written through a temporary file and renamed, and rewritten only when its bytes change.
+A copy must be a real file, since Vite's CSS and Sass resolvers do not ask plugins, so a virtual module would not reach them. The `config` hook runs before Vite resolves its configuration, so the folder is found as Vite finds it: `cacheDir` against the root, else `node_modules/.vite` beside the nearest `package.json`, else, from Vite 8.1.0 (read from `this.meta.viteVersion`), `node_modules/.vite` under the root when it exists, else `.vite` under the root. It is created on every write and taken as the system resolves it. A `$` in the path is escaped, since Vite applies an alias's replacement as a `String.prototype.replace` pattern. Each run takes an idle folder for its key by renaming it, or creates a new one. The key alone cannot separate concurrent builds with different keep lists or callbacks. Closing a server, build or watcher returns the folder for reuse. Each copy is written through a temporary file and renamed, and rewritten only when its bytes change.
 
 ### A project's own alias
 
@@ -163,6 +163,7 @@ Runs none of the plugin: it adds no alias and reads and writes nothing, so a bad
 ## The PostCSS plugin
 
 - It takes `root.toString()` in `Once`; reading the file from disk would undo earlier plugins' edits. Each trimmed node takes the PostCSS source of the node it came from, and `OnceExit` restores the original inputs and positions after other plugins resolved paths, so the map points at the original lines.
+- Before pruning, `Once` includes reads from the generated CSS of presets imported through other stylesheets. Waiting until the inliner runs can lose the only definition of a property that CSS reads.
 - `OnceExit` finds what an inliner after it wrote by each run's PostCSS input (`inlinedRuns`, `listedByInput`), and keeps the inputs of the rules it wrote in `trimmedInputs`, so no instance trims them twice.
 - One `ProjectScan` per instance and working directory lasts across runs. It reports each `content` folder and each top-level folder holding a file it read as `dir-dependency`, and never the working directory, which holds the output and `node_modules` ([#950](https://github.com/codenhub/codenhub/issues/950)).
 - It trims one stylesheet at a time per instance, since webpack can run two through one instance at once and one would be trimmed with the other's text.

@@ -531,3 +531,56 @@ export function unescapeIdent(raw: string): string {
     return code === 0 || (code >= 0xd800 && code <= 0xdfff) || code > 0x10ffff ? "\uFFFD" : String.fromCodePoint(code);
   });
 }
+
+export function nextSignificant(tokens: Tokenizer): TokenType {
+  let type = tokens.next();
+
+  while (type === Token.whitespace || type === Token.comment) {
+    type = tokens.next();
+  }
+
+  return type;
+}
+
+export function stringValue(raw: string): string {
+  return unescapeIdent(raw.slice(1, -1).replaceAll(/\\(?:\r\n|[\n\r\f])/g, ""));
+}
+
+// A bare URL is one token. A quoted URL is a function, a string and a closing parenthesis.
+export function readUrl(tokens: Tokenizer): { path: string; quoted: boolean } | undefined {
+  const { css, start, end } = tokens;
+  const text = css.slice(start, end);
+
+  if (tokens.type === Token.url && text.endsWith(")")) {
+    let from = text.indexOf("(") + 1;
+
+    while (isWhitespace(text.charCodeAt(from))) {
+      from++;
+    }
+    // A space escaped by the name belongs to the file, even before the closing parenthesis.
+    let to = from;
+
+    while (to < text.length - 1 && !isWhitespace(text.charCodeAt(to))) {
+      to = text[to] === "\\" ? endOfEscape(text, to + 1) : to + 1;
+    }
+
+    return { path: unescapeIdent(text.slice(from, to)), quoted: false };
+  }
+  if (tokens.type !== Token.function || unescapeIdent(text.trimEnd().slice(0, -1)).toLowerCase() !== "url") {
+    return undefined;
+  }
+
+  const argument = new Tokenizer(css, end);
+
+  if (nextSignificant(argument) !== Token.string) {
+    return undefined;
+  }
+  const path = stringValue(css.slice(argument.start, argument.end));
+
+  if (nextSignificant(argument) !== Token.closeParen) {
+    return undefined;
+  }
+  tokens.end = argument.end;
+
+  return { path, quoted: true };
+}

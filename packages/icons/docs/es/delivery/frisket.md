@@ -2,12 +2,12 @@
 title: frisket
 description: El preset de iconos para frisket, que escribe solo los iconos que usan tus archivos, desde Vite, PostCSS o un comando.
 order: 3
-source: f7718a04620f511f591a7bc46d7cc45673358910
+source: 01fd8491dea9d5d36d65a079cfdc2a01bcf55b16
 ---
 
 # frisket
 
-Sin Tailwind CSS, los iconos que usa tu marcado llegan a un build mediante [`frisket`](https://docs.codenhub.dev/frisket/), un paquete aparte que lee los archivos de tu proyecto, encuentra las clases que nombran y le pide a cada paquete que enumera, llamado _preset_, las reglas que necesitan esas clases. `@codenhub/icons/frisket` es el preset de este paquete: a partir de las clases de icono encontradas, escribe las reglas base `.ic` y una regla de máscara por icono, así que una página con tres iconos recibe unos 10 KB de CSS en lugar de una familia entera. De las clases de tamaño, movimiento y hover de las reglas base, como `ic-lg`, `ic-anim-spin` e `ic-on-hover`, escribe solo las que nombran tus archivos, así que escribe cada una entera, como escribes una clase de icono, en lugar de armarla por partes en un script. Los keyframes de movimiento siempre se incluyen, ya que una hoja de estilos tuya puede nombrar uno.
+Sin Tailwind CSS, los iconos que usa tu marcado llegan a un build mediante [`frisket`](https://docs.codenhub.dev/frisket/), un paquete aparte que lee los archivos de tu proyecto, encuentra las clases que nombran y le pide a cada paquete que enumera, llamado _preset_, las reglas que necesitan esas clases. `@codenhub/icons/frisket` es el preset de este paquete: a partir de las clases de icono encontradas, escribe las reglas base `.ic` y una regla de máscara por icono, así que una página con tres iconos recibe unos 10 KB de CSS en lugar de una familia entera. De las clases de tamaño, movimiento y hover de las reglas base, como `ic-lg`, `ic-anim-spin` e `ic-on-hover`, escribe solo las que nombran tus archivos, así que escribe cada una entera, como escribes una clase de icono, en lugar de armarla por partes en un script. El preset aporta los cinco keyframes de movimiento. Por defecto, `frisket` elimina los que no se usan. Por ejemplo, `ic-lg` por sí sola no conserva ninguno e `ic-anim-spin` conserva la animación de giro.
 
 `frisket` se ejecuta de tres formas, todas a partir de la misma configuración:
 

@@ -126,7 +126,7 @@ Each key holds only its own kind, and the message for a mix-up names the right k
 
 A source written for `frisket` 0.7, an object with `isClass` and `css` methods, is still read in `presets` until 1.0, so a package that has not moved to a preset keeps working. [A source from frisket 0.7](writing-a-preset.md#a-source-from-frisket-07) describes it.
 
-A preset of your own goes in `presets` too, written in the config without a `delivery`, such as `presets: [{ name: "app", rules: [{ name: "stack", css: "display:flex;flex-direction:column" }] }]`, as [Writing a preset](writing-a-preset.md#delivery) describes. Its CSS is written with the first stylesheet `stylesheets` lists, so list one: every route writes it at the top of that stylesheet, after its `@charset`, `@import`, and `@layer` statements.
+A preset of your own goes in `presets` too, written in the config without a `delivery`, such as `presets: [{ name: "app", rules: [{ name: "stack", css: "display:flex;flex-direction:column" }] }]`, as [Writing a preset](writing-a-preset.md#delivery) describes. Its CSS is written with the first stylesheet `stylesheets` lists, after its `@charset`, `@import`, and `@layer` statements. Both plugins need that stylesheet. The command and `build()` can also write a preset on its own.
 
 `presets` holds what the packages export, never a name `frisket` looks up. No preset is found from a stylesheet's `@import`, since finding one would run a package's code at build time from a CSS file.
 
@@ -382,7 +382,7 @@ To keep one token instead of a whole kind, name it in [`keep`](#keep), such as `
   - `source` names a stylesheet with `/` between its folders on every system.
   - In `missing`, a class is written `.name`, an element `name`, an id `#name`, and an attribute `[name]`. A selector that can never match, such as `.btn:not(.btn)`, lacks none.
   - A selector list loses only the selectors that cannot match, so a rule can show here and still stand with the rest of its list.
-- **`unreferenced`** lists what [`dropUnreferenced`](#dropunreferenced) removed, each `kind` one of `property`, `keyframes`, or `font-face`.
+- **`unreferenced`** lists what [`dropUnreferenced`](#dropunreferenced) removed, each `kind` one of `property`, `keyframes`, or `font-face`. If a rule loses its last declaration, the removed property appears here and the rule no longer appears in `kept`.
 - **`kept`** lists each selector the build kept, under its `source`, in the order the stylesheet writes it, and what kept it, as [`frisket why`](why-and-check.md#frisket-why) tells it for one selector.
   - The selector is written as its rule writes it: a nested one without its parents, since nesting lists of selectors in one another can make it longer than any file holds. So `.title` inside `.card { … }` is `& .title`, or `.title`.
   - `keptBy` names the [`/* frisket keep */` comment](#keeping-a-rule-from-its-stylesheet) that kept it, with its file and line, as `/* frisket keep */ at src/app.css:12`, and `names` is then empty. It is `null` for any other rule.

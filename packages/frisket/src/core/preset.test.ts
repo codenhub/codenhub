@@ -53,6 +53,26 @@ const cssOf = (preset: Preset, classes: readonly string[], entry?: string) =>
   presetSource(preset).css(new Set(classes), entry);
 
 describe("presetSource", () => {
+  it.each(["var(/**/--kit-brand)", "var(--kit-br\\61 nd)", "v\\61 r(--kit-brand)"])(
+    "follows %s in both a rule and its theme values",
+    async (reference) => {
+      const preset = kit({
+        theme: { "--kit-brand": "var(/**/--kit-ink)", "--kit-ink": "#111" },
+        rules: [{ name: "brand", css: "color:" + reference }],
+      });
+      const theme = "@layer theme{:root{--kit-brand:var(/**/--kit-ink);--kit-ink:#111}}";
+
+      expect(await cssOf(preset, ["brand"])).toContain(theme);
+      expect(await presetSource(preset).themeOf?.(["brand"])).toBe(theme);
+    },
+  );
+
+  it("ignores references in strings and comments when writing the theme", async () => {
+    const preset = kit({ rules: [{ name: "sample", css: 'content:"var(--kit-brand)"/*var(--kit-ink)*/' }] });
+
+    expect(await cssOf(preset, ["sample"])).not.toContain(":root");
+  });
+
   it("claims each class a rule writes, and nothing else", () => {
     const source = presetSource(kit());
     const claimed = [
@@ -316,6 +336,13 @@ describe("presetSource", () => {
     );
   });
 
+  it.each(["--kit-br\\61 nd", "--kit-brand/**/"])("keeps %s already declared by the theme layer", async (name) => {
+    const preset = kit({ stylesheets: () => [{ css: "@layer theme{:root{" + name + ":red}}", keys: {} }] });
+
+    expect(await cssOf(preset, ["brand"])).not.toContain("#0af");
+    expect(await presetSource(preset).themeOf?.(["brand"])).toBe("");
+  });
+
   it("writes no theme value another of its stylesheets declares in a :root of the first layer", async () => {
     const preset = kit({
       classes: ["card"],
@@ -559,6 +586,24 @@ describe("arbitraryValue", () => {
 });
 
 describe("a preset in a build", () => {
+  it.each(["flex", "mt-4", "brand", "card"])(
+    "refuses to compose %s when the preset writes its own CSS",
+    async (name) => {
+      const preset = kit({
+        classes: ["card"],
+        css: () => ".flex,.mt-4,.brand,.card{color:blue}",
+        compose: (one) => (one === "brand" ? "&{color:red}" : undefined),
+      });
+
+      await expect(
+        build(
+          { presets: [preset], stylesheets: [stylesheet("app.css", { text: ".btn{@compose " + name + "}" })] },
+          { files: [{ path: "page.html", text: '<b class="btn">' }] },
+        ),
+      ).rejects.toThrow('kit writes "' + name + '" from its own stylesheet and cannot compose it');
+    },
+  );
+
   it("writes the classes the files name, where its delivery says", async () => {
     const { css } = await build(
       { presets: [kit()] },

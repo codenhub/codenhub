@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
 
 import { styles } from "../../src/frisket";
 import { readOwnClasses, readSource, readUtilities } from "../../src/trim/index";
-import { asked } from "../preset-source";
+import { claimed, written as presetCss } from "../preset-source";
 import { compile, optimize, POLYFILLS_NONE } from "./tailwind";
 
 /* `frisket` writes a utility where Tailwind sorts it among the package's
@@ -20,7 +20,7 @@ import { compile, optimize, POLYFILLS_NONE } from "./tailwind";
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
 const own = await readOwnClasses();
 const utilities = await readUtilities();
-const preset = asked(styles());
+const preset = styles();
 // Each complete stylesheet, the import that names it, and the `/tw` entry Tailwind compiles it from.
 const SOURCES = [
   ["dist/index.css", "@codenhub/styles", "index.css"],
@@ -169,9 +169,10 @@ describe("the utilities", () => {
     async (_, source, entry, tw, page) => {
       const tree = await readSource(source, own);
       const keyed = keyedIn(tree, source);
-      const ours = selectorsIn(utilitiesLayer(await preset.css(new Set(page), entry)));
+      const ours = selectorsIn(utilitiesLayer(await presetCss(preset, new Set(page), entry)));
       const theirs = selectorsIn(utilitiesLayer(await tailwindBuild(tw, page)));
-      const written = page.filter((name) => preset.isClass(name) && !droppable.has(name));
+      const found = await claimed(preset, page.join(" "));
+      const written = page.filter((name) => found.has(name) && !droppable.has(name));
       // The utility a rule the generator wrote starts with, as `.md\:flex` or `.hover\:underline:hover`.
       const names = (entry: string) => {
         const selector = entry.replace(/^@.*? (?=\.)/, "");
@@ -204,7 +205,7 @@ describe("the utilities", () => {
   );
 
   test("adds the theme values the utilities read and the stylesheet lacks, once", async () => {
-    const css = await preset.css(new Set(["max-w-md", "md:max-w-md", "text-2xl"]), "@codenhub/styles");
+    const css = await presetCss(preset, new Set(["max-w-md", "md:max-w-md", "text-2xl"]), "@codenhub/styles");
 
     expect(css.match(/--container-md:28rem/g)).toHaveLength(1);
     expect(css).toContain("--text-2xl:1.5rem;--text-2xl--line-height:calc(2 / 1.5)");
@@ -213,9 +214,9 @@ describe("the utilities", () => {
 
   test("writes the stylesheet as it ships for a page that names no utility", async () => {
     const found = new Set(["btn", "md:primary", "mt-13"]);
-    const bare = asked({ ...styles(), rules: [] });
+    const bare = { ...styles(), rules: [] };
 
-    expect(await preset.css(found, "@codenhub/styles")).toBe(await bare.css(found, "@codenhub/styles"));
+    expect(await presetCss(preset, found, "@codenhub/styles")).toBe(await presetCss(bare, found, "@codenhub/styles"));
   });
 
   test("adds a theme value a stylesheet lacks even where the complete one declares it", async () => {
@@ -223,8 +224,8 @@ describe("the utilities", () => {
     const tree = await readSource("dist/components.css", own);
     const found = new Set(["font-sans"]);
 
-    expect((await preset.css(found, "@codenhub/styles")).match(/--font-sans:/g)).toHaveLength(1);
+    expect((await presetCss(preset, found, "@codenhub/styles")).match(/--font-sans:/g)).toHaveLength(1);
     expect(serialize(tree)).not.toContain("--font-sans:");
-    expect(await preset.css(found, "@codenhub/styles/components")).toContain("--font-sans:");
+    expect(await presetCss(preset, found, "@codenhub/styles/components")).toContain("--font-sans:");
   });
 });

@@ -8,5 +8,5 @@
     "noEmit": true
   },
   "extends": "../../tsconfig.json",
-  "include": ["src/**/*", "scripts/**/*"]
+  "include": ["src/**/*", "scripts/**/*", "tests/preset-source.ts"]
 }

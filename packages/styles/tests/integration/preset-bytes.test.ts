@@ -6,17 +6,12 @@
    changelog. */
 import path from "node:path";
 
-import { findClasses } from "frisket/preset";
 import { describe, expect, it } from "vitest";
 
-import { styles, type StylesOptions } from "../../src/frisket";
-import { type Asked, asked } from "../preset-source";
+import { styles } from "../../src/frisket";
+import { claimed, composed, written } from "../preset-source";
 
 const FIXTURES = path.resolve(import.meta.dirname, "../fixtures/frisket-0.7");
-
-function sourceOf(options?: StylesOptions): Asked {
-  return asked(styles(options));
-}
 
 /* A page that names the package's classes, plain and under variants, and
    utilities: plain, negative, under each kind of variant, reading a theme
@@ -40,52 +35,48 @@ const ENTRIES = [
   "@codenhub/styles/aesthetics/glass",
 ];
 
-function claimed(source: Asked, text: string): Set<string> {
-  return new Set(findClasses(text, { has: (word: string) => source.isClass(word) }));
-}
-
 const fixture = (name: string) => path.join(FIXTURES, `${name}.css.snap`);
 
 describe("styles() writes the bytes frisket 0.7 wrote", () => {
   it("claims the words it claimed", async () => {
-    const source = sourceOf();
+    const source = styles();
     const words = PAGE.split(" ");
+    const found = await claimed(source, PAGE);
 
-    await expect(`${words.filter((word) => source.isClass(word)).join("\n")}\n`).toMatchFileSnapshot(
-      fixture("claimed"),
-    );
+    await expect(`${words.filter((word) => found.has(word)).join("\n")}\n`).toMatchFileSnapshot(fixture("claimed"));
   });
 
   it("writes the complete stylesheet for frisket build", async () => {
-    const source = sourceOf();
+    const source = styles();
 
-    await expect(await source.css(claimed(source, PAGE))).toMatchFileSnapshot(fixture("complete"));
+    await expect(await written(source, await claimed(source, PAGE))).toMatchFileSnapshot(fixture("complete"));
   });
 
   it("writes the complete stylesheet with no class found", async () => {
-    await expect(await sourceOf().css(new Set())).toMatchFileSnapshot(fixture("complete-empty"));
+    await expect(await written(styles(), [])).toMatchFileSnapshot(fixture("complete-empty"));
   });
 
   it("writes the aesthetics after the complete stylesheet", async () => {
-    const source = sourceOf({ aesthetics: ["glass", "pixel"] });
+    const source = styles({ aesthetics: ["glass", "pixel"] });
 
-    await expect(await source.css(claimed(source, PAGE))).toMatchFileSnapshot(fixture("complete-aesthetics"));
+    await expect(await written(source, await claimed(source, PAGE))).toMatchFileSnapshot(
+      fixture("complete-aesthetics"),
+    );
   });
 
   it.each(ENTRIES)("writes the stylesheet that replaces %s", async (entry) => {
-    const source = sourceOf();
+    const source = styles();
     const name = entry.replace("@codenhub/styles", "entry").replaceAll("/", "-");
 
-    await expect(await source.css(claimed(source, PAGE), entry)).toMatchFileSnapshot(fixture(name));
+    await expect(await written(source, await claimed(source, PAGE), entry)).toMatchFileSnapshot(fixture(name));
   });
 
   it("composes the classes it composed", async () => {
-    const source = sourceOf();
-    const names = ["btn", "card", "alert-icon", "primary", "auto-grid", "flex", "mt-4", "save"];
-    const composed = await Promise.all(
-      names.map(async (name) => `${name}: ${(await source.compose?.(name)) ?? "(none)"}`),
-    );
+    const source = styles();
+    const names = ["btn", "card", "alert-icon", "primary", "auto-grid", "flex", "mt-4"];
+    const rules = await Promise.all(names.map(async (name) => `${name}: ${await composed(source, name)}`));
 
-    await expect(`${composed.join("\n")}\n`).toMatchFileSnapshot(fixture("composed"));
+    await expect(composed(source, "save")).rejects.toThrow('no preset or stylesheet composes "save"');
+    await expect(`${rules.join("\n")}\nsave: (none)\n`).toMatchFileSnapshot(fixture("composed"));
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { seeded } from "../test-utils.ts";
+import { growth, MAX_GROWTH, seeded } from "../test-utils.ts";
 import {
   type Block,
   format,
@@ -225,6 +225,17 @@ describe("format", () => {
 });
 
 describe("parseSelectors", () => {
+  it("reads nested selector arguments in linear time for diagnostics", async () => {
+    const grown = await growth((scale) => {
+      const levels = 90 * scale;
+      const selector = ":is(".repeat(levels) + "&" + ") .a".repeat(levels);
+
+      expect(parseSelectors(selector).complexes[0]!.hasNesting).toBe(true);
+    });
+
+    expect(grown).toBeLessThan(MAX_GROWTH);
+  }, 30_000);
+
   it("reads a list into complex selectors, compounds, and simple selectors", () => {
     const list = parseSelectors('svg|a.b#c[data-x="y"]:not(.d) > .e, &:hover');
     const [first, second] = list.complexes;

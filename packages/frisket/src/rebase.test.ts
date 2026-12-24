@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { moveUrls } from "./core/rebase.ts";
 import { rebase } from "./rebase.ts";
 import { growth, MAX_GROWTH } from "./test-utils.ts";
 
@@ -11,6 +12,35 @@ const from = path.resolve("project/src/vendor/widgets.css");
 const to = path.resolve("project/cache/frisket/0-0-widgets.css");
 
 describe("rebase", () => {
+  it.each([
+    ["URL(logo.svg)", "url(../../src/vendor/logo.svg)"],
+    [String.raw`url(small\ photo.png)`, 'url("../../src/vendor/small photo.png")'],
+    [String.raw`u\72l("lo\67 o.svg")`, 'url("../../src/vendor/logo.svg")'],
+    [String.raw`url(a\)b.png)`, 'url("../../src/vendor/a)b.png")'],
+    [String.raw`url("a\a b.png")`, String.raw`url("../../src/vendor/a\a b.png")`],
+    [String.raw`url(a.png\ )`, 'url("../../src/vendor/a.png ")'],
+    ['IMAGE-SET("banner.png" 1x)', 'IMAGE-SET("../../src/vendor/banner.png" 1x)'],
+    ['@IMPORT /* note */ "./base.css";', '@IMPORT /* note */ "../../src/vendor/base.css";'],
+    [
+      '.a{composes/**/:small from/**/"./base.module.css"}',
+      '.a{composes/**/:small from/**/"../../src/vendor/base.module.css"}',
+    ],
+  ])("moves the CSS reference %s", (source, expected) => {
+    expect(rebase(source, from, to)).toBe(expected);
+  });
+
+  it("copies decoded paths, excluding commented imports and image types", () => {
+    const moved: string[] = [];
+    const css = String.raw`@IMPORT /* note */ URL(./a.css);.a{background:IMAGE-SET("a\20 b.png" type("image/png"),URL(icon\).svg?v=1))}`;
+
+    moveUrls(css, (file) => {
+      moved.push(file);
+
+      return undefined;
+    });
+    expect(moved).toEqual(["a b.png", "icon).svg"]);
+  });
+
   it("rewrites a relative @import and url() to reach the same file", () => {
     expect(rebase(`@import "./reset.css";.a{background:url(badge.svg)}`, from, to)).toBe(
       `@import "../../src/vendor/reset.css";.a{background:url(../../src/vendor/badge.svg)}`,

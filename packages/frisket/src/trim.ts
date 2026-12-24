@@ -892,7 +892,7 @@ function recording(judgeIt: (run: Run) => boolean, judge: Judge): string[] {
  */
 export function eachSelector(
   nodes: readonly Node[],
-  visit: (selector: string, resolved: Resolved) => void,
+  visit: (selector: string, resolved: Resolved, rule: Rule) => void,
   context?: Context,
 ): void {
   for (const node of nodes) {
@@ -902,7 +902,7 @@ export function eachSelector(
       const { complexes } = selectorsOf(node);
 
       for (const complex of complexes) {
-        visit(complex.text.trim(), new Resolved(complex, context));
+        visit(complex.text.trim(), new Resolved(complex, context), node);
       }
       if (node.children.some(isBlock)) {
         eachSelector(node.children, visit, new Context(complexes, context));
@@ -963,11 +963,12 @@ function keptByComment(nodes: readonly Node[]): { keptBy: (number | undefined)[]
 
 /** What a `frisket keep` comment in a `css()` stylesheet keeps, or a start or end it lacks. */
 export interface KeepVisitor {
+  block?(node: Node, comment: string, at: number): void;
   /**
    * Told each selector a comment keeps, as written and as it matches, and the comment and where
    * it starts in the text the tree was read from.
    */
-  kept(selector: string, resolved: Resolved, comment: string, at: number): void;
+  kept?(selector: string, resolved: Resolved, comment: string, at: number): void;
   /** Told each start with no end and each end with no start, and where it starts. */
   unmatched(comment: string, at: number): void;
 }
@@ -980,7 +981,7 @@ export function eachKeepComment(
   nodes: readonly Node[],
   visit: KeepVisitor,
   context?: Context,
-  isInsideKept = false,
+  outer?: [string, number],
 ): void {
   const { keptBy, unmatched } = keptByComment(nodes);
   // The comment, written as the docs write it, and where it starts.
@@ -999,17 +1000,18 @@ export function eachKeepComment(
   }
   for (const [index, node] of nodes.entries()) {
     const by = keptBy[index];
-    const isKept = isInsideKept || by !== undefined;
+    const kept = outer ?? (by === undefined ? undefined : commentAt(by));
 
-    if (by !== undefined && !isInsideKept) {
-      const [comment, at] = commentAt(by);
-
-      eachSelector([node], (selector, resolved) => visit.kept(selector, resolved, comment, at), context);
+    if (kept !== undefined && isBlock(node)) {
+      visit.block?.(node, ...kept);
+      if (outer === undefined && visit.kept !== undefined) {
+        eachSelector([node], (selector, resolved) => visit.kept!(selector, resolved, ...kept), context);
+      }
     }
     if (node.kind === "group") {
-      eachKeepComment(node.children, visit, context, isKept);
+      eachKeepComment(node.children, visit, context, kept);
     } else if (node.kind === "rule" && node.children.some(isBlock)) {
-      eachKeepComment(node.children, visit, new Context(selectorsOf(node).complexes, context), isKept);
+      eachKeepComment(node.children, visit, new Context(selectorsOf(node).complexes, context), kept);
     }
   }
 }

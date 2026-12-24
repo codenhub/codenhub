@@ -1,7 +1,9 @@
 /* The generator engine: a preset, a package's classes as rules, compiled to
    the source every route reads (docs/internal/design.md, "Presets"). It reads
    no file, so `frisket/browser` takes presets too. */
+import { nextSignificant, Token, Tokenizer, unescapeIdent } from "../syntax/tokens.ts";
 import { classSelector, isBlock, type Node, parse, purge, serialize } from "../trim.ts";
+import { propertyOf } from "../unreferenced.ts";
 import { insertByKey, wrapEach, writeClass } from "../write.ts";
 import type { Delivery, Source } from "./stylesheet.ts";
 import { keyOf, variantsOf } from "./variants.ts";
@@ -143,9 +145,6 @@ interface Compiled {
   readonly classes: ReadonlySet<string>;
 }
 
-// CSS reads `var( --a )` and `VAR(--a)` as `var(--a)`.
-const VAR = /var\(\s*(--[\w-]+)/gi;
-
 /**
  * The source `preset` compiles to. Its fields are read and checked the first time they are needed,
  * so a package can read its tables lazily.
@@ -247,6 +246,11 @@ export function presetSource(preset: Preset): Source {
       return withLayerOrder(preset.stylesheets === undefined ? laidOut(written, preset) : css, preset.layers);
     },
     async compose(one) {
+      // With a custom writer, the rules only claim classes.
+      if (preset.css !== undefined) {
+        return undefined;
+      }
+
       // The preset's own compose answers first; a class it does not give composes from its rule.
       const own: unknown = await preset.compose?.(one);
 
@@ -292,7 +296,7 @@ export function presetSource(preset: Preset): Source {
       return theme === "" ? "" : first === undefined ? `:root{${theme}}` : `@layer ${first}{:root{${theme}}}`;
     },
     writesWhole(one) {
-      return preset.css !== undefined && resolve(one) !== undefined;
+      return preset.css !== undefined && source.isClass(one);
     },
     describe(one) {
       const said = preset.describe?.(one);
@@ -729,7 +733,11 @@ function declaredIn(tree: readonly Node[], layer: string): Set<string> {
         if (isRoot(rule)) {
           for (const node of rule.children) {
             if (node.kind === "declaration") {
-              declared.add(node.text.slice(0, node.text.indexOf(":")).trim());
+              const property = propertyOf(node.text);
+
+              if (property !== undefined) {
+                declared.add(property);
+              }
             }
           }
         }
@@ -740,18 +748,33 @@ function declaredIn(tree: readonly Node[], layer: string): Set<string> {
   return declared;
 }
 
+function addReferences(css: string, read: Set<string>): void {
+  const tokens = new Tokenizer(css);
+  let afterVar = false;
+
+  while (nextSignificant(tokens) !== Token.eof) {
+    if (afterVar && tokens.type === Token.ident) {
+      read.add(unescapeIdent(css.slice(tokens.start, tokens.end)));
+    }
+    afterVar =
+      tokens.type === Token.function && unescapeIdent(css.slice(tokens.start, tokens.end - 1)).toLowerCase() === "var";
+  }
+}
+
 /* The theme values `written` reads that are not in `declared`, and those the values written read
    in turn, as `--brand:var(--blue)` reads `--blue`, as declarations, in the theme's order. */
 function themeOf(written: readonly Written[], preset: Preset, declared: ReadonlySet<string>): string {
   const theme = preset.theme ?? {};
-  const read = new Set(written.flatMap(({ raw }) => [...raw.matchAll(VAR)].map((match) => match[1]!)));
+  const read = new Set<string>();
+
+  for (const { raw } of written) {
+    addReferences(raw, read);
+  }
 
   // A set visits what is added while it is iterated, and adds each name once, so a cycle ends.
   for (const property of read) {
     if (!declared.has(property) && Object.hasOwn(theme, property)) {
-      for (const match of theme[property]!.matchAll(VAR)) {
-        read.add(match[1]!);
-      }
+      addReferences(theme[property]!, read);
     }
   }
 

@@ -31,7 +31,9 @@ function startHolder(name: string, log: string): Promise<{ stderr: string; code:
     "const findProcess = async (pid) => ({ command: 'node', pid, ppid: 1, startedAt: 0 });",
     `await withBuildLock(${JSON.stringify(directory)}, async () => {`,
     `  appendFileSync(${JSON.stringify(log)}, "start ${name}\\n");`,
-    "  await new Promise((resolve) => setTimeout(resolve, 400));",
+    // Give the waiting process time to start even when the workspace test pool
+    // is busy, so this test always exercises contention.
+    "  await new Promise((resolve) => setTimeout(resolve, 5_000));",
     `  appendFileSync(${JSON.stringify(log)}, "end ${name}\\n");`,
     `}, { command: "hub build ${name}", file: ${JSON.stringify(file)}, findProcess, pollMs: 50 });`,
   ].join("\n");

@@ -23,6 +23,7 @@ import { blocksOf } from "../core/conditions.ts";
 import { Engine, withFirstStylesheet } from "../core/engine.ts";
 import { COMPILED_NAME } from "../core/files.ts";
 import { layerOrder, type Scope, TOP, within } from "../core/layers.ts";
+import { presetImport } from "../core/packaged.ts";
 import { slashed } from "../core/paths.ts";
 import { variantTable } from "../core/variants.ts";
 import { NODE_HOST } from "../host.ts";
@@ -204,7 +205,7 @@ export const frisket = (config?: Config): Plugin => {
   const wroteIn = new WeakMap<
     Root,
     {
-      entries: ReadonlySet<Replaced>;
+      entries: ReadonlyMap<Replaced, readonly Scope[]>;
       sheets: readonly string[];
       selectors: ReadonlyMap<Source, readonly DroppedSelector[]>;
       kept: ReadonlyMap<Source, readonly KeptSelector[]>;
@@ -216,7 +217,8 @@ export const frisket = (config?: Config): Plugin => {
      of each under each set of the blocks the inliner wrote around it, as a bundle keeps it and a
      browser lets the later copy win, in the runs the rules of the files it imports split it
      into, becomes its trimmed rules, each inside whatever blocks hold the run it came from,
-     judged with what `Once` wrote; an earlier copy, or one of a stylesheet `Once` wrote, is
+     judged with what `Once` wrote; an earlier copy under the same conditions, including one
+     duplicated by a direct import `Once` wrote, is
      removed, and an `@layer` statement where it stood names the layers it named first. A listed
      stylesheet's rules are trimmed as they stand, with what plugins after the inliner changed,
      as those of a stylesheet PostCSS processes are. */
@@ -242,7 +244,7 @@ export const frisket = (config?: Config): Plugin => {
 
       if (entry.source === self) {
         skipped.push(nodes);
-      } else if (before?.entries.has(entry)) {
+      } else if (alsoWritten(before?.entries.get(entry), nodes[0]!)) {
         removed.push(nodes);
       } else if (last !== undefined && continues(last.runs.at(-1)!, nodes)) {
         last.runs.push(nodes);
@@ -323,7 +325,11 @@ export const frisket = (config?: Config): Plugin => {
         engine.use(scan.usage());
 
         // Judged with what `Once` wrote and what each listed stylesheet neither writes mentions.
-        const writers = new Set([self, ...[...(before?.entries ?? [])].map(({ source }) => source), ...trimmedHere]);
+        const writers = new Set([
+          self,
+          ...[...(before?.entries.keys() ?? [])].map(({ source }) => source),
+          ...trimmedHere,
+        ]);
         const {
           outputs,
           selectors,
@@ -473,7 +479,9 @@ export const frisket = (config?: Config): Plugin => {
         const cwd = process.cwd();
         const scan = await scanned(setup);
 
-        engine.use(scan.usage());
+        const usage = scan.usage();
+
+        engine.use(usage);
 
         /* Judged together, so a custom property one source declares and another reads stays,
            with what each listed stylesheet this run does not write mentions. */
@@ -489,6 +497,26 @@ export const frisket = (config?: Config): Plugin => {
           }
         }
 
+        // An inliner runs only after Once, too late to save a declaration that
+        // only a nested preset reads. Include the CSS the preset will generate.
+        const indirect = replaced.filter(
+          (entry) =>
+            stylesheetOf(entry.source) === undefined &&
+            usage.names.has(presetImport(entry.specifier)) &&
+            !matched.some(({ match }) => match === entry),
+        );
+        const mentions = mentionsOf(sources.filter((source) => !writtenHere.has(source)));
+
+        if (indirect.length > 0) {
+          const preview = await engine.emit(
+            indirect.map(({ source, specifier }) => ({ source, entry: specifier })),
+            { isDropping: false },
+          );
+
+          for (const sheet of preview.outputs) {
+            mentionsInCss(sheet.css, mentions);
+          }
+        }
         const {
           outputs,
           selectors,
@@ -514,7 +542,7 @@ export const frisket = (config?: Config): Plugin => {
           {
             isNoting: report !== undefined,
             ...(report !== undefined && { explaining: { cwd } }),
-            read: () => mentionsOf(sources.filter((source) => !writtenHere.has(source))),
+            read: () => mentions,
           },
         );
 
@@ -525,14 +553,6 @@ export const frisket = (config?: Config): Plugin => {
         if (report !== undefined) {
           await writeReportOrFail(path.resolve(cwd, report), written);
         }
-        wroteIn.set(root, {
-          entries: new Set(matched.map(({ match }) => match)),
-          sheets: outputs.map(({ css }) => css),
-          selectors,
-          kept,
-          dropped: unreferenced,
-        });
-
         let rest = outputs;
 
         if (self !== undefined) {
@@ -548,6 +568,9 @@ export const frisket = (config?: Config): Plugin => {
           root.append(sheet.nodes);
           rest = rest.slice(1);
         }
+
+        let firstRule: Import | undefined;
+        const entries = new Map<Replaced, Scope[]>();
 
         // Trimming the stylesheet keeps its imports, in order, so they are the ones matched before.
         for (const [index, { imported, match }] of (self === undefined
@@ -575,6 +598,15 @@ export const frisket = (config?: Config): Plugin => {
           );
           const kept = sheet.nodes.find((node) => node.type === "atrule" && node.name.toLowerCase() === "import");
 
+          if (firstRule !== undefined && kept !== undefined) {
+            throw imported.rule.error(
+              pluginError(
+                LABEL,
+                `@import "${imported.request}" contains ${kept.toString()} after rules from @import "${firstRule.request}", where it is ignored; inline the nested import first.`,
+              ).message,
+              { plugin: "frisket" },
+            );
+          }
           if (blocks.length > 0 && kept !== undefined) {
             throw imported.rule.error(
               pluginError(
@@ -584,6 +616,13 @@ export const frisket = (config?: Config): Plugin => {
               { plugin: "frisket" },
             );
           }
+          if (blocks.length > 0 || sheet.nodes.some(endsImports)) {
+            firstRule ??= imported;
+          }
+          const scopes = entries.get(match) ?? [];
+
+          scopes.push(within(TOP, blocksOf(imported.conditions)));
+          entries.set(match, scopes);
           blocks
             .slice(1)
             .reduce((outer, block) => outer.append(block) && block, blocks[0])
@@ -596,6 +635,13 @@ export const frisket = (config?: Config): Plugin => {
           trimmedInputs.add(sheet.source!.input);
           root.append(sheet.nodes);
         }
+        wroteIn.set(root, {
+          entries,
+          sheets: outputs.map(({ css }) => css),
+          selectors,
+          kept,
+          dropped: unreferenced,
+        });
         /* Each listed stylesheet inlined, and each one whose rules a `@compose` in what this run
            wrote copied, which a bundler reads no other way, so editing it runs this one again. */
         const givers = [self, ...matched.map(({ match }) => match.source)].flatMap((source) => [
@@ -952,6 +998,26 @@ function scopeOf(node: ChildNode): Scope {
   return around.reduce((scope, block) => layersAt(block, scope).inner ?? scope, TOP);
 }
 
+// postcss-import 16 creates the condition blocks with the imported root's source and no
+// parsed space before their opening brace. A block in the file itself has raws.between.
+function alsoWritten(direct: readonly Scope[] | undefined, first: ChildNode): boolean {
+  if (direct === undefined) {
+    return false;
+  }
+  let scope = scopeOf(first);
+  let node: ChildNode | undefined = first;
+
+  while (node?.type === "atrule" && node.raws.between === undefined && node.nodes !== undefined) {
+    scope = layersAt(node, scope).inner ?? scope;
+    node = node.nodes[0];
+  }
+
+  return (
+    !scope.path.includes("") &&
+    direct.some((each) => each.conditions === scope.conditions && each.path.join(".") === scope.path.join("."))
+  );
+}
+
 /* The runs of each copy of one file, inside the blocks an inliner wrote around them, as
    postcss-import writes `@media`, `@supports`, and `@layer` for an import's conditions: copies
    under different conditions differ by those blocks alone, so the longest run is taken out of
@@ -1183,6 +1249,13 @@ function assertReplaceable(
       { plugin: "frisket" },
     );
   }
+}
+
+function endsImports(node: ChildNode): boolean {
+  return (
+    node.type !== "comment" &&
+    !(node.type === "atrule" && node.nodes === undefined && /^(?:charset|layer|import)$/i.test(node.name))
+  );
 }
 
 export default frisket;

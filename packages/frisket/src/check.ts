@@ -231,7 +231,12 @@ export async function loadPeers(): Promise<Peers> {
   }
 
   return {
-    parse: (html) => htmlparser2.parseDocument(html),
+    parse(html) {
+      const page = htmlparser2.parseDocument(html);
+
+      addTableParents(page, htmlparser2);
+      return page;
+    },
     compile(selector) {
       try {
         const query = cssSelect.compile<Node, Node>(selector);
@@ -268,24 +273,12 @@ export function matchPages(
   peers: Peers,
 ): { matches: (Match & { reason?: string })[]; pageCount: number } {
   const tests = removed.flatMap((selector) => {
-    const testable = forMatching(selector.selector);
-    const implicit = testable === undefined ? [] : implicitTableSelectors(testable);
+    const testable = forMatching(flattenParents(selector.selector));
 
     return testable === undefined
       ? []
-      : [
-          {
-            selector,
-            tests: [testable, ...implicit].map((candidate, index) => ({
-              test: peers.compile(candidate),
-              implicit: index === 0 && isDirectTableSelector(testable),
-            })),
-            needs: needsOf(testable),
-            pages: [] as string[],
-          },
-        ];
+      : [{ selector, test: peers.compile(testable), needs: needsOf(testable), pages: [] as string[] }];
   });
-  const directTable = peers.compile("table > tr, table > td, table > th, table > col");
   let pageCount = 0;
 
   for (const { file, text } of pages) {
@@ -295,13 +288,9 @@ export function matchPages(
     pageCount += 1;
     for (const entry of tests) {
       if (
-        entry.tests.some(
-          ({ test, implicit }) =>
-            typeof test === "function" &&
-            (!implicit || !(typeof directTable === "function" && directTable(page))) &&
-            entry.needs.some((names) => names.every((name) => held.has(name))) &&
-            test(page),
-        )
+        typeof entry.test === "function" &&
+        entry.needs.some((names) => names.every((name) => held.has(name))) &&
+        entry.test(page)
       ) {
         entry.pages.push(file);
       }
@@ -309,11 +298,9 @@ export function matchPages(
   }
 
   return {
-    matches: tests.flatMap(({ selector, tests: compiled, pages: matched }) => {
-      const error = compiled.find(({ test }) => test instanceof Error)?.test;
-
-      if (error instanceof Error && compiled.every(({ test }) => test instanceof Error)) {
-        return [{ ...selector, pages: [], reason: error.message }];
+    matches: tests.flatMap(({ selector, test, pages: matched }) => {
+      if (test instanceof Error) {
+        return [{ ...selector, pages: [], reason: test.message }];
       }
 
       return matched.length === 0 ? [] : [{ ...selector, pages: matched }];
@@ -322,18 +309,98 @@ export function matchPages(
   };
 }
 
-// Browsers insert these table parents when markup omits them. htmlparser2 keeps
-// the source tree, so test the equivalent selector with those parents removed.
-function implicitTableSelectors(selector: string): string[] {
-  return [
-    selector.replaceAll(/\btable\s*>\s*tbody\s*>\s*tr\s*>\s*/gi, "table > "),
-    selector.replaceAll(/(\btable\s*>\s*)(?:tbody|colgroup)\s*>\s*/gi, "$1"),
-    selector.replaceAll(/(\btable\s+)(?:tbody|colgroup)\s+/gi, "$1"),
-  ].filter((candidate) => candidate !== selector);
+// A single parent wrapped in :is() for specificity can match as written. Feeding
+// every wrapper to css-select instead can overflow its stack on deep descendants.
+function flattenParents(selector: string): string {
+  if (!selector.startsWith(":is(")) {
+    return selector;
+  }
+  let list = parseSelectors(selector);
+  const tails: string[] = [];
+
+  while (list.complexes.length === 1) {
+    const complex = list.complexes[0]!;
+    const first = complex.compounds[0];
+    const parent = first?.simples[0];
+
+    if (
+      first?.simples.length !== 1 ||
+      parent?.kind !== "pseudo" ||
+      parent.name !== "is" ||
+      parent.start !== complex.start ||
+      parent.end !== first.end ||
+      parent.selectors?.complexes.length !== 1 ||
+      parent.selectors.complexes[0]!.leading !== ""
+    ) {
+      break;
+    }
+    tails.push(selector.slice(parent.end, complex.end));
+    list = parent.selectors;
+  }
+
+  return list.text + tails.reverse().join("");
 }
 
-function isDirectTableSelector(selector: string): boolean {
-  return /\btable\s*>\s*(?:tbody\s*>\s*tr\s*>\s*)?(?:tr|td|th|col)\b/i.test(selector);
+type Element = Extract<Node, { attribs: unknown }>;
+
+// htmlparser2 keeps the source tree. Insert the missing groups before any
+// selector runs so combinators, negations and child indices see the same tree.
+function addTableParents(page: Document, html: typeof Htmlparser2): void {
+  const pending: Node[] = [page];
+
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    if (!("children" in node)) {
+      continue;
+    }
+    if ("attribs" in node && ["table", "thead", "tbody", "tfoot"].includes(node.name)) {
+      groupChildren(node, html);
+    }
+    for (const child of node.children) {
+      pending.push(child);
+    }
+  }
+}
+
+function groupChildren(parent: Element, html: typeof Htmlparser2): void {
+  const children = parent.children;
+  let group: Element | undefined;
+
+  parent.children = [];
+  for (const child of children) {
+    const name = "attribs" in child ? child.name : undefined;
+    const cell = name === "td" || name === "th";
+    const wrapper =
+      parent.name === "table"
+        ? name === "col"
+          ? "colgroup"
+          : name === "tr" || cell
+            ? "tbody"
+            : undefined
+        : cell
+          ? "tr"
+          : undefined;
+
+    if (name !== undefined && group?.name !== wrapper) {
+      const element = wrapper === undefined ? undefined : html.parseDocument(`<${wrapper}></${wrapper}>`).children[0];
+
+      group = element !== undefined && "attribs" in element ? element : undefined;
+      if (group !== undefined) {
+        append(parent, group);
+      }
+    }
+    append(group ?? parent, child);
+  }
+}
+
+// Rebuild sibling links in one pass, avoiding a splice per row on large tables.
+function append(parent: Element, child: Document["children"][number]): void {
+  child.parent = parent;
+  child.prev = parent.children.at(-1) ?? null;
+  child.next = null;
+  if (child.prev !== null) {
+    child.prev.next = child;
+  }
+  parent.children.push(child);
 }
 
 /* For each selector of the list `selector`, the classes, as `.card`, and ids,

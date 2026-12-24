@@ -1,23 +1,57 @@
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { build, type Preset } from "frisket";
+import frisket from "frisket/postcss";
+import postcss from "postcss";
 
-import type { Preset } from "frisket";
+const REPLACED = "fix" + "ture";
 
-/** What every route of `frisket` asks of a preset once it compiles it: the words it claims, their CSS, and a composed class's rules. */
-export interface Asked {
-  isClass(word: string): boolean;
-  css(found: ReadonlySet<string>, entry?: string): Promise<string>;
-  compose(name: string): Promise<string | undefined>;
+// Observe the names Frisket passes to a writer without changing how it claims them.
+export async function claimed(preset: Preset, text: string): Promise<ReadonlySet<string>> {
+  // A preset can supply either stylesheets or a whole-sheet writer.
+  const rules = { ...preset };
+  delete rules.stylesheets;
+  let classes: ReadonlySet<string> = new Set();
+
+  await build(
+    {
+      presets: [
+        {
+          ...rules,
+          css(found) {
+            classes = found;
+            return "";
+          },
+        },
+      ],
+    },
+    { files: [{ path: "page.txt", text }] },
+  );
+  return classes;
 }
 
-/* `frisket` compiles a preset to what its routes read and exports no way to
-   run one alone, so the tests read the compiler from the workspace's frisket,
-   which this package builds against until 0.8.0 is released. */
-const { presetSource } = (await import(
-  path.resolve(path.dirname(fileURLToPath(import.meta.resolve("frisket"))), "../src/core/preset.ts")
-)) as { presetSource(preset: Preset): Asked };
+// PostCSS preserves the preset's bytes. Supply the exact names through a reader
+// and keep every selector the preset emitted through Frisket's second trim.
+async function render(preset: Preset, classes: Iterable<string>, text: string, entry?: string): Promise<string> {
+  const plugin = frisket({
+    presets: [{ ...preset, delivery: { replaces: [REPLACED] }, stylesheets: () => preset.stylesheets!(entry) }],
+    scan: false,
+    content: [import.meta.filename],
+    languages: { ".ts": () => ({ classes: [...classes], elements: [], attributes: [], ids: [] }) },
+    keep: [/.*/],
+    dropUnreferenced: false,
+  });
 
-/** `preset` as `frisket build` and its plugins ask it. */
-export function asked(preset: Preset): Asked {
-  return presetSource(preset);
+  const result = await postcss([plugin]).process(text, { from: "app.css" });
+
+  return result.css;
+}
+
+export function written(preset: Preset, classes: Iterable<string>, entry?: string): Promise<string> {
+  return render(preset, classes, `@import "${REPLACED}";`, entry);
+}
+
+export async function composed(preset: Preset, name: string): Promise<string> {
+  const css = await render(preset, [], `.${REPLACED}{@compose ${name};}`);
+
+  // The 0.7 fixtures record the rule before the caller's class replaces &.
+  return css.replaceAll(".fixture", "&");
 }

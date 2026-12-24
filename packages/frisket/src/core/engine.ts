@@ -163,6 +163,7 @@ export interface EmitOptions {
   readonly explaining?: { readonly cwd: string };
   /** Whether `dropUnreferenced` drops what nothing reads, as the configuration says unless `false`. */
   readonly isDropping?: boolean;
+  readonly onRules?: (source: Source, tree: readonly Node[], emptied: ReadonlySet<Node>) => void;
   /**
    * The names read besides what the project's files show, which `dropUnreferenced` keeps. Called
    * once every target is trimmed, with each one's CSS in the order the targets were given.
@@ -330,7 +331,7 @@ export class Engine {
       noted.set(source, [...(noted.get(source) ?? []), selectors]);
       lost.set(source, [...(lost.get(source) ?? []), lostHere]);
       removed.set(source, removedHere);
-      if (options.explaining !== undefined) {
+      if (options.explaining !== undefined || options.onRules !== undefined) {
         written.set(source, [...(written.get(source) ?? []), tree]);
       }
 
@@ -357,6 +358,16 @@ export class Engine {
     const packaged = isDropping ? this.#packaged?.mentioned(names, (file) => this.claims.isOwnFile(file)) : undefined;
     // Each target's tree, then the trees written with each, in order.
     const trees = [...outputs.map(({ tree }) => tree), ...outputs.flatMap(({ joined }) => joined)];
+    const marked = new Set<Node>();
+    const emptied = new Set<Node>();
+
+    if (isDropping) {
+      for (const { target } of outputs) {
+        for (const node of stylesheetOf(target.source)?.keptByComment().keys() ?? []) {
+          marked.add(node);
+        }
+      }
+    }
     const unreferenced = isDropping
       ? dropUnreferencedIn(
           trees,
@@ -372,6 +383,7 @@ export class Engine {
           },
           this.keep.patterns,
           this.kinds,
+          { marked, emptied },
         )
       : { trees, dropped: [] };
     const joinedAt: number[] = [];
@@ -382,7 +394,15 @@ export class Engine {
       return next + joined.length;
     }, outputs.length);
     const selectors = new Map([...noted].map(([source, lists]) => [source, mergeNoted(lists)]));
-    const kept = options.explaining === undefined ? new Map() : this.#keptIn(written, options.explaining.cwd);
+    const kept = options.explaining === undefined ? new Map() : this.#keptIn(written, options.explaining.cwd, emptied);
+
+    if (options.onRules !== undefined) {
+      for (const [source, rules] of written) {
+        for (const tree of rules) {
+          options.onRules(source, tree, emptied);
+        }
+      }
+    }
 
     for (const [source, lists] of lost) {
       this.#lost.set(source, mergeLost(lists));
@@ -436,7 +456,11 @@ export class Engine {
   /* What kept each selector in each tree `written` holds: the names it needed
      and the files that show each, named from `cwd`, the `keep` entry, or the
      `frisket keep` comment, as `frisket why` tells it. */
-  #keptIn(written: ReadonlyMap<Source, readonly (readonly Node[])[]>, cwd: string): Map<Source, KeptSelector[]> {
+  #keptIn(
+    written: ReadonlyMap<Source, readonly (readonly Node[])[]>,
+    cwd: string,
+    emptied: ReadonlySet<Node>,
+  ): Map<Source, KeptSelector[]> {
     const { usage, found } = this.#used();
     const { paths } = this.host;
     const keep = new KeepEntries(this.keep.entries ?? []);
@@ -470,7 +494,7 @@ export class Engine {
     const kept = new Map<Source, KeptSelector[]>();
 
     for (const [source, trees] of written) {
-      const comments = stylesheetOf(source)?.keptByComment() ?? [];
+      const comments = stylesheetOf(source)?.keptByComment();
       const importers = files.flatMap(({ file, shown }) => {
         const reads = shown.modules?.get(source);
 
@@ -497,11 +521,11 @@ export class Engine {
       const lists = trees.map((tree) => {
         const list: KeptSelector[] = [];
 
-        eachSelector(tree, (selector, resolved) => {
-          // Matched by the selector as written first, so a nested one is written out only for a rule a comment kept.
-          const by = comments.find(
-            (entry) => entry.selector === selector && resolved.isWritable && entry.resolved === resolved.text,
-          );
+        eachSelector(tree, (selector, resolved, node) => {
+          if (emptied.has(node)) {
+            return;
+          }
+          const by = comments?.get(node);
 
           list.push({
             source: source.name,

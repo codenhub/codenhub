@@ -14,16 +14,13 @@
    place the same way, the file whole. */
 
 import { isBlock, MAX_DEPTH, type Node, parseFile, serialize } from "../trim.ts";
-import { blocksOf } from "./conditions.ts";
+import { blocksOf, importOf } from "./conditions.ts";
 import type { Host } from "./engine.ts";
 import { layerOrder, type Scope, TOP, within } from "./layers.ts";
 import type { Paths } from "./paths.ts";
 import type { Span } from "./sourcemap.ts";
 import { type Source, stylesheetOf } from "./stylesheet.ts";
 
-/* An `@import` statement, trimmed and without its `;`: what it names, by a
-   string or a `url()`, and what follows that, such as `layer(base)`. */
-const IMPORT = /^@import\s*(?:url\((?:\s*(["'])(.*?)\1\s*\)|([^)]*)\))|(["'])(.*?)\4)\s*(.*)$/is;
 // A statement that may come before an `@import`, or is one.
 const BEFORE_RULES = /^\s*(?:\/\*|@(?:charset|layer|namespace|import)\b|$)/i;
 const SCHEME = /^[a-z][\d+.a-z-]*:/i;
@@ -715,12 +712,8 @@ function importsIn(css: string, name: string): { request: string; conditions: st
     .filter((node) => node.kind === "statement" && /^\s*@import\b/i.test(node.text))
     .map((node) => {
       const text = (node as { text: string }).text.trim();
-      const match = IMPORT.exec(text.endsWith(";") ? text.slice(0, -1).trimEnd() : text);
 
-      return {
-        request: match === null ? "" : (match[2] ?? match[3]?.trim() ?? match[5] ?? ""),
-        conditions: match?.[6] ?? "",
-      };
+      return importOf(text) ?? { request: "", conditions: "" };
     });
 }
 
@@ -742,7 +735,7 @@ function layersIn(nodes: readonly Node[], scope: Scope, found: Scope[] = []): Sc
           found.push(within(scope, [{ name: "layer", params: name }]));
         }
       } else if (/^@import\b/i.test(text)) {
-        const blocks = blocksOf(IMPORT.exec(text)?.[6] ?? "");
+        const blocks = blocksOf(importOf(text)?.conditions ?? "");
 
         if (blocks.some((block) => block.name === "layer")) {
           found.push(within(scope, blocks));
