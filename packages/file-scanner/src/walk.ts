@@ -115,7 +115,11 @@ function* walkFolder(
       if (!SKIPPED_FOLDERS.has(entry.name) && !options.skip.has(file) && !rules.isIgnored(file, true)) {
         const inner = readFolder(file);
 
-        yield* walkFolder(options, file, inner, rules.within(file));
+        // Most folders have no ignore file. Let the file system settle case
+        // and Unicode aliases, and still check for links before reading one.
+        const mayHaveRules = inner.some(({ name }) => name.toLowerCase() === IGNORE_FILE || !ASCII.test(name));
+
+        yield* walkFolder(options, file, inner, mayHaveRules ? rules.within(file) : rules);
       }
     } else if ((entry.isFile() || (entry.isSymbolicLink() && isFile(file))) && !rules.isIgnored(file, false)) {
       yield file;

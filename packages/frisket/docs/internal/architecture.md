@@ -42,6 +42,10 @@ A scan of files on disk keeps each file's `Candidates` by its stamp (`src/stamp.
 
 For `dropUnreferenced`, a file's `Candidates` hold its `Mentions` (`src/unreferenced.ts`): the custom properties it names, and its text in lower case. The trim asks every file at once for the keyframes names and font families its stylesheets define, with one regular expression over all of them, and each word is answered by the first file that names it, rather than splitting each file into words that most builds never ask about. A file is asked whether it is a stylesheet's own only when it names one of those words or a custom property. What a file holds depends on its text alone, so the stamped record holds whatever the stylesheets come to define.
 
+The walk uses the directory listing to skip a separate lookup for a missing `.gitignore` in a subfolder. A name that differs only in case, or any non-ASCII name, leaves the lookup to the file system. The root and its ancestors up to the repository are checked directly.
+
+For a file found by the walk, the scanner reads the first 8,000 bytes through a file descriptor. This saves creating a Node.js `FileHandle` per file. A short read on a network file system can leave bytes unread, so the scanner continues until the probe fills or a read returns zero. For text it reads any remaining bytes from the same descriptor, then closes it even if reading failed.
+
 ## Writing rules
 
 `writeRule` writes a rule plain or in a variant's template, and `writeClass` a declaration list or `&` rules for one class; `insertByKey` merges rules into a layer by sort key, as styles' [generator](../../../styles/docs/internal/generator.md#where-a-utility-sits-in-the-cascade) records. `writeCandidate` writes a candidate such as `md:ic-lg` from its class's plain rules and a variant table its caller passes. The data (classes, bodies, ranks, layers, variants) stays with each package, as [CSS packages](../../../../docs/specs/css-packages.md#what-a-package-gives-frisket) settles.
