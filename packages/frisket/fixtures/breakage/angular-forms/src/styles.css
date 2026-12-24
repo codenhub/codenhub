@@ -1,0 +1,9 @@
+.field {
+  border: 1px solid;
+}
+.field.ng-invalid.ng-touched {
+  border-color: crimson;
+}
+.login.ng-submitted {
+  outline: 1px solid;
+}

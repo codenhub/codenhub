@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 scope: Where `frisket` is going, what its next release holds, and what it does not plan to do.
 ---
 
@@ -12,7 +12,7 @@ scope: Where `frisket` is going, what its next release holds, and what it does n
 
 ## Current Focus
 
-**0.8 finished the foundation: one engine that trims, bundles, and generates, as hard to break as it is today and about as fast as PurgeCSS: faster on 200 pages, 1.12 to 1.20 times as long on 2,000, as [Time](../comparison.md#time) measures.** The maintainer's decisions of 2026-12-20, after a review against PurgeCSS, Tailwind CSS v4, UnoCSS, and Lightning CSS, held 0.8.0, released 2026-12-22, for all of it:
+**0.8 finished the foundation: one engine that trims, bundles, and generates, as hard to break as it is today and about as fast as PurgeCSS: faster on 200 pages and 1.12 to 1.20 times as long on 2,000 on Windows, and 0.80 to 1.10 times on Linux since 0.8.1, as [Time](../comparison.md#time) measures.** The maintainer's decisions of 2026-12-20, after a review against PurgeCSS, Tailwind CSS v4, UnoCSS, and Lightning CSS, held 0.8.0, released 2026-12-22, for all of it:
 
 - **One engine.** The command, `build()`, `frisket/browser`, and both plugins run one pipeline in `src/core/` and only read, write, and deliver; a test matrix holds every route to the same CSS and report. Until now the trim was written out once per route, and the routes drifted.
 - **Reading a file once.** Each reader records every candidate a file shows, cached per file and independent of the sources, so an edit to a stylesheet rereads nothing, `--watch` is incremental, and `why` has its lines without reading again. With 2,000 files, 0.8.0 as first prepared took 1.4 s where PurgeCSS took 0.5 s.
@@ -59,7 +59,7 @@ Nothing beyond 0.8 is planned yet; [Current Focus](#current-focus) holds the gen
 - **A Node.js floor below the `.node-floor` line.** [Node.js support](../../../../docs/specs/packages-lifecycle.md#nodejs-support) rejects the oldest maintained LTS as a floor, for a second CI runtime in every run, and Node.js 22 reaches its end of life in April 2027.
 - **Lightning CSS as a dependency**, which [Design](design.md#minifying) rejects for a native binary in every install.
 - **A plugin of its own for webpack, Rollup, or another build tool.** The Vite and PostCSS plugins reach every tool [Design → Build tools](design.md#build-tools) lists, and `build()` lets a tool's own plugin call `frisket`; each plugin of its own is one more surface to test against every release of its tool, for no project it serves that those two do not.
-- **A framework's `keep` list as an export**, as `keep: frameworks.bootstrap`. Such a list is an export to keep in step with every release of the framework it names, and the framework pages, with brace expansion and `.prose *`, already give a project the entries in a few lines it can read and change.
+- **A framework's `keep` list as an export**, as `keep: frameworks.bootstrap`. Such a list is an export to keep in step with every release of the framework it names, and the framework pages, with brace expansion and `.prose *`, already give a project the entries in a few lines it can read and change. The few classes `frisket` keeps by itself, as [Design](design.md#classes-a-framework-adds) lists, need no entry in a configuration, since each list there is a few names, and a stale one costs a few bytes at worst.
 - **Finding a preset through a stylesheet's `@import`**, as `@import "@codenhub/styles"` alone setting up its generator. A preset is JavaScript, so the import of a stylesheet would run a package's code at build time, which no CSS dependency can do today; the configuration lists a preset in one line, as `presets: [styles()]`. Decided 2026-12-20; the plan of 2026-12-16 did not weigh running code from an import.
 - **Reporting a class no stylesheet defines**, as a typo check. A class a script reads as a hook, never styled, would flood it, and a lint rule in an editor answers the typo where it is written.
 - **Nesting the command's keys**, as `build: { output, bundle }`. One config file serves every route, and the plugins leave `output`, `bundle`, and `pages` to the command, as they do today.

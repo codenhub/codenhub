@@ -1,0 +1,5 @@
+{
+  "stack": "Angular's reactive forms, `[formGroup]` and `formControlName`",
+  "stylesheet": "./src/styles.css",
+  "content": ["src/**/*.html"]
+}

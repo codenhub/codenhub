@@ -1,0 +1,5 @@
+{
+  "stack": "htmx's `hx-post` and `hx-swap` in HTML",
+  "stylesheet": "./app.css",
+  "content": ["templates/**/*.html"]
+}

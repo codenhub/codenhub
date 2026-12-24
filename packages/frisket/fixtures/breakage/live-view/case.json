@@ -1,0 +1,5 @@
+{
+  "stack": "Phoenix LiveView's `phx-submit` and `phx-click` in HEEx",
+  "stylesheet": "./app.css",
+  "content": ["lib/**/*.heex"]
+}

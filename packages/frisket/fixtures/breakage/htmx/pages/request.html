@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <button class="like htmx-request" hx-post="/like" hx-swap="outerHTML">Like</button>
+    <ul class="comments htmx-settling" hx-get="/comments" hx-trigger="load" hx-swap="beforeend settle:1s">
+      <li class="comment htmx-swapping" hx-delete="/comments/1" hx-swap="outerHTML swap:1s">First</li>
+      <li class="comment htmx-added" hx-delete="/comments/2" hx-swap="outerHTML swap:1s">Second</li>
+    </ul>
+  </body>
+</html>

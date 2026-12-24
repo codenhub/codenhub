@@ -1,0 +1,5 @@
+{
+  "stack": "React Router's `<NavLink>` in React",
+  "stylesheet": "./app.css",
+  "content": ["src/**/*"]
+}

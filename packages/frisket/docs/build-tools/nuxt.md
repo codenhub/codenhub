@@ -84,7 +84,7 @@ A transition named in `app/`, by `definePageMeta({ pageTransition: { name: "page
 
 **In dev, a class you start using gets its rule without a restart.** Nuxt runs the client and the server through two Vite servers, each with its own cache, and a change rewrites the stylesheet in both, so the page updates in place and the next page the server renders has the rule too.
 
-**Name the link classes in `keep` if you style them.** `<NuxtLink>` adds `router-link-active` and `router-link-exact-active` to a link to the current page from Nuxt's own code, which the plugin does not read, so a rule for either is dropped. Add `keep: [".router-link-{active,exact-active}"]`, or give the link `active-class="active"`, which your file then writes; [Classes a framework adds](../finding-classes.md#classes-a-framework-adds) lists others.
+**The link classes need nothing.** `<NuxtLink>` adds `router-link-active` and `router-link-exact-active` to a link to the current page, and a file that uses `<NuxtLink>` keeps your rules for both. [Classes a framework adds](../finding-classes.md#classes-a-framework-adds) lists what else is known this way.
 
 ## Next
 

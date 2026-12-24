@@ -1,10 +1,10 @@
-<!-- source: a9346f075afe1fb4c1b7289cfa5efc86a8389be0 -->
+<!-- source: 11bd8e07e0cb440e8aea40b8045b7ae52c549052 -->
 
 # frisket
 
 Um redutor de CSS para um site que entrega uma folha de estilos que ele não escreveu, como a do Bootstrap ou a do Bulma, ou cuja própria folha de estilos cresceu demais. Ele lê os arquivos do seu projeto do jeito que cada linguagem os escreve e descarta cada regra que precise de uma classe, um elemento, um id ou um atributo que nenhum deles usa, mantendo qualquer regra da qual não tenha certeza.
 
-Em [vinte e um projetos pequenos](docs/comparison.md#what-each-breaks), cada um escrito do jeito que uma stack escreve classes, o `frisket` 0.8.1 mantém todos os 379 seletores de que as páginas precisam. O PurgeCSS 9.1.0 perde 69, entre eles as classes de transição do Vue e do Nuxt, as do React Transition Group, o `<tbody>` que um navegador adiciona a uma tabela, a marcação que um script ou um renderizador de Markdown constrói e as regras de elemento escritas para o que `<Link>`, o `{{ form }}` do Django e outros componentes e templates renderizam. Ele roda como comando (`frisket build`), que também pode empacotar os imports e os recursos de uma folha de estilos, como plugin de Vite (`frisket/vite`), como plugin de PostCSS (`frisket/postcss`) e a partir de código (`build()` e `frisket/browser`). Um pacote pode dar a ele um _preset_, a partir do qual ele gera só as classes que um projeto nomeia. O `frisket why` explica cada regra que ele manteve ou descartou, e o `frisket check` testa uma redução contra as páginas que o seu site gerou.
+Em [vinte e cinco projetos pequenos](docs/comparison.md#what-each-breaks), cada um escrito do jeito que uma stack escreve classes, o `frisket` 0.8.1 mantém todos os 399 seletores de que as páginas precisam. O PurgeCSS 9.1.0 perde 86, entre eles as classes de transição do Vue e do Nuxt, as do React Transition Group, a classe que um router põe no link atual e a que um framework põe nos erros de um formulário, o `<tbody>` que um navegador adiciona a uma tabela, a marcação que um script ou um renderizador de Markdown constrói e as regras de elemento escritas para o que `<Link>`, o `{{ form }}` do Django e outros componentes e templates renderizam. Ele roda como comando (`frisket build`), que também pode empacotar os imports e os recursos de uma folha de estilos, como plugin de Vite (`frisket/vite`), como plugin de PostCSS (`frisket/postcss`) e a partir de código (`build()` e `frisket/browser`). Um pacote pode dar a ele um _preset_, a partir do qual ele gera só as classes que um projeto nomeia. O `frisket why` explica cada regra que ele manteve ou descartou, e o `frisket check` testa uma redução contra as páginas que o seu site gerou.
 
 O nome vem da frasqueta (_frisket_, em inglês) de uma prensa tipográfica, a folha recortada só onde a página deve ser impressa: a tinta chega só a essas partes, e só o CSS que as suas classes usam chega à sua folha de estilos. Mesma ideia, com bem mais parsing.
 
@@ -61,7 +61,7 @@ A documentação deste pacote está em inglês.
 - [Why e check](docs/why-and-check.md): por que uma regra ficou ou saiu, e uma redução testada contra as páginas geradas.
 - [Plugin de Vite](docs/vite.md) e [plugin de PostCSS](docs/postcss.md): configuração, regras de import e atualização ao vivo.
 - [`build()` e `frisket/browser`](docs/api.md): o mesmo build a partir de um script ou numa página web.
-- [Ferramentas de build](docs/build-tools/index.md): a configuração para Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, Angular, `postcss-cli`, Django e Eleventy.
+- [Ferramentas de build](docs/build-tools/index.md): a configuração para Astro, SvelteKit, Nuxt, React Router, Qwik City, Next.js, webpack, Rspack, Rsbuild, Parcel, Angular, `postcss-cli`, Django, Eleventy e WordPress.
 - [Frameworks CSS](docs/frameworks/index.md): a lista de `keep` para o Bootstrap e o Bulma, cujos scripts adicionam classes que nenhum template nomeia.
 - [Comparado ao PurgeCSS](docs/comparison.md): o que cada um mantém e descarta nas mesmas folhas de estilos, quanto tempo cada um leva e onde o PurgeCSS é a melhor escolha.
 - [Migrando do PurgeCSS](docs/moving-from-purgecss.md): o que cada opção do PurgeCSS vira e o que não tem equivalente.

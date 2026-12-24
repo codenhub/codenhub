@@ -66,6 +66,8 @@ export default {
 
 Start with an empty `keep`, rather than a copy of the safelist. Many safelists name classes `frisket` finds on its own: Vue's `fade-enter-active`, `custom-block` in Markdown, or the `a` that `<Link>` renders. Build, then ask `npx frisket why .fade-enter-active` about each entry you had, and add only those it reports as dropped.
 
+If your safelist comes from `purgecss-with-wordpress`, take the `keep` list of [WordPress](build-tools/wordpress.md) in its place. It names the classes WordPress adds, and leaves out patterns such as `/^(.*)?-?single(-.*)?$/`, which also match a theme's own names.
+
 An entry of `keep` is written as a selector writes it, so a class needs its dot:
 
 | `safelist`                              | `keep`            | What it keeps                                                         |

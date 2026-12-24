@@ -120,6 +120,18 @@ What a renderer adds for syntax a file writes shows too, since the maintainer's 
 
 Any other file: every word, and its parts around `:`, `.`, and `/`, counts in every role, with `dataset.*` and ARIA properties read as in a script, since data files, Pug, Haml, and server views write classes and elements in their own syntax. Rejected: plain text with no roles, which keeps no element they write.
 
+### Classes a framework adds
+
+A framework's own code adds classes no file writes, as Vue Router's `router-link-active`, and nothing a build prints says their rules went. `ADDED_CLASSES` and `ADDED_BY_PREFIX` (`src/readers.ts`) hold those names by what shows the framework at work: a component's name, an import's path, an Angular directive, a Rails helper, `django`, or how an attribute starts. A file that shows one shows its classes, whichever reader read it, a reader of the project's own included, and [`docs/finding-classes.md`](../finding-classes.md#classes-a-framework-adds) lists each. The maintainer's decision of 2026-12-24 for 0.8.1, which until then left them to `keep`: a rule dropped here breaks a page with no warning, while a name a later major stops adding keeps a few bytes at worst.
+
+A framework is listed when its published code adds the class by itself and a file names something only its users write. Its names are read from that code, and a case in `fixtures/breakage` or a row in `src/readers.test.ts` holds each.
+
+- Rejected: always keeping these names. `active` and `pending` are names of a project's own too, and a project without the framework would keep their rules.
+- Rejected: telling from each call which classes it can add, as a `className` function on React Router's `<NavLink>`, which replaces them. A mistake drops a rule, and the gain is three names.
+- Rejected: `{{ form }}` in a template as Django's sign. A template prints a form under any name, and a formset's or a package's form under none, while every project has `manage.py`.
+- Rejected: Rails's older `f.text_field` and the like as its sign, since `form_with` or `form_for` opens every such form.
+- Left to `keep`: a component library's classes, as Swiper's and Angular Material's, hundreds per library that change with its releases; and WordPress's, most of which carry an id or a slug from the database, for which its [guide](../build-tools/wordpress.md) gives patterns.
+
 ### `languages`
 
 Maps a file ending to a built-in language by name, `"words"`, or a project reader that returns, or resolves to, `{ classes, elements, ids, attributes }` (class-role text, then names), so a project's reader is judged exactly as the built-in ones are. Rejected: a list of words with no roles, as PurgeCSS's extractors return.
@@ -555,7 +567,7 @@ Parcel's `npm:` and a Sass `pkg:` URL name a package as a bare import does, so a
 
 ## Build tools
 
-Each tool named as supported has a public page with a working configuration, tested and naming the version it was tried with: through Vite, Astro, SvelteKit, Nuxt, Remix and React Router, Qwik, and Vite; through PostCSS, Next.js (Turbopack or webpack), webpack and Rspack through `postcss-loader`, Rsbuild, Angular, Parcel, and `postcss-cli`; through the command, Django and Eleventy. A tool without a page takes the route its build gives it.
+Each tool named as supported has a public page with a working configuration, tested and naming the version it was tried with: through Vite, Astro, SvelteKit, Nuxt, Remix and React Router, Qwik, and Vite; through PostCSS, Next.js (Turbopack or webpack), webpack and Rspack through `postcss-loader`, Rsbuild, Angular, Parcel, and `postcss-cli`; through the command, Django, Eleventy, and WordPress. A tool without a page takes the route its build gives it.
 
 - Rejected: a webpack and Rspack plugin of its own, since `postcss-loader` already runs the PostCSS plugin and rebuilds on `dir-dependency` messages.
 - Rejected: `unplugin`, a first runtime dependency for bundlers the two plugins reach.

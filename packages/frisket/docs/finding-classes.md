@@ -216,7 +216,7 @@ These do not, since what they write is text, or is in files `frisket` reads:
 
 A project with none of them, such as one of plain HTML, trims element rules by the tags and attributes its files write.
 
-A class a component or a framework writes is still one no file shows. `.errorlist`, which Django puts on a form's errors, needs [`keep`](#what-no-file-shows-keep). So does an element only a script writes, as `el.innerHTML = html` does with `html` from a server, in a project where nothing above counts.
+A class a component writes is still one no file shows, but for [those `frisket` knows](#classes-a-framework-adds), such as Django's `.errorlist`: `.mdc-switch`, which Angular Material puts inside `<mat-slide-toggle>`, needs [`keep`](#what-no-file-shows-keep). So does an element only a script writes, as `el.innerHTML = html` does with `html` from a server, in a project where nothing above counts.
 
 A package's stylesheet, such as `bootstrap.css`, and a preset, are still trimmed by the elements and attributes your files show. When one loses a rule that markup may need, the build says so once, naming a few of the rules and the [`keep`](#what-no-file-shows-keep) entries that bring them back:
 
@@ -329,13 +329,26 @@ A component library that builds its names inside `node_modules` gets no warning,
 
 ## Classes a framework adds
 
-Name in [`keep`](configuration.md#keep) the classes a framework adds from its own code, when your stylesheet styles them. That code sits in `node_modules`, an installed Python package, a gem, or a `vendor` folder, so `frisket` never sees those names, and no warning says so:
+Some classes reach the page only from a framework's own code, in `node_modules`, an installed Python package, a gem, or a `vendor` folder, which `frisket` never reads. For the frameworks here it knows the names, and keeps their rules when a file it reads shows what adds them:
 
-- **Angular forms** add `ng-valid`, `ng-invalid`, `ng-pending`, `ng-pristine`, `ng-dirty`, `ng-touched`, and `ng-untouched` to each control and its form, and `ng-submitted` to a submitted form: `".ng-{valid,invalid,pending,pristine,dirty,touched,untouched,submitted}"`.
-- **Vue Router's `<RouterLink>`**, and Nuxt's `<NuxtLink>`, add `router-link-active` to a link whose route is the current one or holds it, and `router-link-exact-active` to a link to the current route itself: `".router-link-{active,exact-active}"`. A link that sets `active-class` or `exact-active-class` writes its own names, which are found.
-- **Django forms** put `errorlist` on a list of errors, with `nonfield` beside it for the errors of the whole form and `nonform` for those of a formset, and `helptext` on a field's help text: `".errorlist"`, `".nonfield"`, `".nonform"`, `".helptext"`.
-- **Rails** wraps a form field that has errors in `<div class="field_with_errors">`: `".field_with_errors"`.
-- **htmx** adds `htmx-request` while a request runs, and `htmx-swapping`, `htmx-settling`, and `htmx-added` while it swaps new content in: `".htmx-{request,swapping,settling,added}"`. You write `htmx-indicator` yourself, so it is found.
+| Framework                                 | What a file shows                                                                          | Classes kept                                                                                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Vue Router and Nuxt                       | `RouterLink` or `NuxtLink`, as a tag in either spelling or a name in script                | `router-link-active`, `router-link-exact-active`                                                                                    |
+| React Router                              | `NavLink`, as a tag or a name in script                                                    | `active`, `pending`, `transitioning`                                                                                                |
+| TanStack Router for React, Solid, and Vue | `@tanstack/react-router`, `@tanstack/solid-router`, or `@tanstack/vue-router` in an import | `active`                                                                                                                            |
+| Solid Router                              | `@solidjs/router` in an import                                                             | `active`, `inactive`                                                                                                                |
+| Angular forms                             | A form directive, such as `[(ngModel)]`, `[formGroup]`, or `formControlName`               | `ng-valid`, `ng-invalid`, `ng-pending`, `ng-pristine`, `ng-dirty`, `ng-touched`, `ng-untouched`, `ng-submitted`                     |
+| Django forms                              | The name `django` in code, as `manage.py` has it                                           | `errorlist`, `nonfield`, `nonform`, `helptext`                                                                                      |
+| Rails                                     | `form_with` or `form_for`                                                                  | `field_with_errors`                                                                                                                 |
+| htmx                                      | An attribute that starts with `hx-` or `data-hx-`                                          | `htmx-request`, `htmx-swapping`, `htmx-settling`, `htmx-added`                                                                      |
+| Phoenix LiveView                          | An attribute that starts with `phx-`                                                       | `phx-connected`, `phx-loading`, `phx-error`, `phx-client-error`, `phx-server-error`, and `phx-click-loading` and its seven siblings |
+
+One file that shows it is enough for the project, as with any class, so a React Router project with one `<NavLink>` keeps every rule that needs only `.active`. A name you give yourself, such as `active-class="current"` on a `<RouterLink>`, is found where you write it. `npx frisket why .router-link-active` names the file that showed it.
+
+Name these in [`keep`](configuration.md#keep) yourself, when your stylesheet styles them:
+
+- **The classes above, when no file read shows the framework.** That is the case with [`scan: false`](configuration.md#scan) and a `content` that lists only a Django project's templates, or in an app whose every form comes from a package: `".router-link-{active,exact-active}"`, `".errorlist"`.
+- **The classes any other library adds**, such as `.swiper-slide-active`, and what your own packages in `node_modules` write. Nothing warns about these, since nothing `frisket` reads names them.
 
 Laravel's `$users->links()` renders its pagination from views in `vendor/laravel/framework`, which a Laravel project's `.gitignore` leaves out, so their classes are not read. Name the view your pages use in `content`. The default is `"vendor/laravel/framework/src/Illuminate/Pagination/resources/views/tailwind.blade.php"`, and after `Paginator::useBootstrapFive()` it is `bootstrap-5.blade.php` in the same folder. Or run `php artisan vendor:publish --tag=laravel-pagination`, which copies the views into `resources/views/vendor/pagination`, where they are read like your own.
 
