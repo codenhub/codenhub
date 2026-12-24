@@ -2,9 +2,10 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { isBinary, readText, readTextSync } from "./read.ts";
+import type { readText as ReadText } from "./read.ts";
+import { isBinary, readTextSync } from "./read.ts";
 
 const folder = fs.mkdtempSync(path.join(tmpdir(), "file-scanner-read-"));
 const text = (length: number) => Buffer.from("card ".repeat(length).slice(0, length));
@@ -28,9 +29,105 @@ const disk: {
     position: number | null,
     done: (error: NodeJS.ErrnoException | null, bytes: number, buffer: Buffer) => void,
   ): void;
+  readSync(fd: number, buffer: Buffer, offset: number, length: number, position: number | null): number;
 } = fs;
 
-describe("readText", () => {
+// The clock reads are timed by, which only `readSlowly` moves, so a busy machine changes no test.
+let clock = 0;
+
+beforeAll(() => {
+  vi.spyOn(performance, "now").mockImplementation(() => clock);
+});
+
+afterAll(() => vi.restoreAllMocks());
+
+// Makes each of the next `count` reads take 2 ms to open its file, as a virus scanner or a network folder does.
+async function readSlowly(read: typeof ReadText, count: number): Promise<void> {
+  const file = written("slow.txt", text(10));
+  const open = fs.openSync;
+  const slow = vi.spyOn(fs, "openSync").mockImplementation((...args) => {
+    clock += 2;
+
+    return open(...args);
+  });
+
+  try {
+    for (let i = 0; i < count; i++) {
+      // oxlint-disable-next-line no-await-in-loop -- one read after another, as each counts
+      await read(file, { skipBinary: true });
+    }
+  } finally {
+    slow.mockRestore();
+  }
+}
+
+// Whether `read` waits on the disk for a file, rather than leaving other reads to run beside it.
+async function waitsOnDisk(read: typeof ReadText): Promise<boolean> {
+  const file = written("probe.txt", text(10));
+  const opened = vi.spyOn(fs, "openSync");
+
+  try {
+    await read(file, { skipBinary: true });
+
+    return opened.mock.calls.length > 0;
+  } finally {
+    opened.mockRestore();
+  }
+}
+
+// The disk's pace starts by the platform the module loads on.
+async function freshReadText(platform = "linux"): Promise<typeof ReadText> {
+  const { platform: actual } = process;
+
+  vi.resetModules();
+  Object.defineProperty(process, "platform", { value: platform });
+
+  try {
+    return (await import("./read.ts")).readText;
+  } finally {
+    Object.defineProperty(process, "platform", { value: actual });
+  }
+}
+
+describe("how readText waits on the disk", () => {
+  it("reads files side by side from the first one on Windows", async () => {
+    expect(await waitsOnDisk(await freshReadText("win32"))).toBe(false);
+  });
+
+  it("reads one file at a time while reads are fast, and side by side once 8 were slow", async () => {
+    const read = await freshReadText();
+
+    expect(await waitsOnDisk(read)).toBe(true);
+    await readSlowly(read, 7);
+    expect(await waitsOnDisk(read)).toBe(true);
+    // The fast read between took one back.
+    await readSlowly(read, 2);
+    expect(await waitsOnDisk(read)).toBe(false);
+  });
+
+  it("does not take a few slow reads among fast ones for a slow disk", async () => {
+    const read = await freshReadText();
+
+    for (let i = 0; i < 12; i++) {
+      // oxlint-disable-next-line no-await-in-loop -- one read after another, as each counts
+      await readSlowly(read, 1);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      expect(await waitsOnDisk(read)).toBe(true);
+    }
+  });
+});
+
+describe.each([
+  ["a fast disk", 0],
+  ["a slow disk", 8],
+])("readText on %s", (_disk, slowReads) => {
+  let readText: typeof ReadText;
+
+  beforeAll(async () => {
+    readText = await freshReadText();
+    await readSlowly(readText, slowReads);
+  });
+
   it.each([
     ["UTF-8", Buffer.from("café ✓"), "café ✓"],
     ["UTF-8 after its mark", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("café")]), "café"],
@@ -89,12 +186,19 @@ describe("readText", () => {
       .mockImplementation((fd, buffer, offset, length, position, done) =>
         read(fd, buffer, offset, Math.min(length, 100), position, done),
       );
+    const readSync = disk.readSync;
+    const piecesSync = vi
+      .spyOn(disk, "readSync")
+      .mockImplementation((fd, buffer, offset, length, position) =>
+        readSync(fd, buffer, offset, Math.min(length, 100), position),
+      );
 
     try {
       expect(await readText(file, { skipBinary: true })).toBe(bytes.toString("utf8"));
-      expect(pieces.mock.calls.length).toBeGreaterThan(1);
+      expect(pieces.mock.calls.length + piecesSync.mock.calls.length).toBeGreaterThanOrEqual(80);
     } finally {
       pieces.mockRestore();
+      piecesSync.mockRestore();
     }
   });
 
@@ -104,6 +208,9 @@ describe("readText", () => {
     const failed = vi.spyOn(disk, "read").mockImplementationOnce((_fd, buffer, _offset, _length, _position, done) => {
       done(cause, 0, buffer);
     });
+    const failedSync = vi.spyOn(disk, "readSync").mockImplementationOnce(() => {
+      throw cause;
+    });
 
     try {
       await expect(readText(file, { skipBinary: true, skipMissing: true })).rejects.toMatchObject({
@@ -111,9 +218,10 @@ describe("readText", () => {
         code: "EIO",
         cause,
       });
-      expect(() => fs.fstatSync(failed.mock.calls[0]![0])).toThrow(/EBADF/);
+      expect(() => fs.fstatSync([...failed.mock.calls, ...failedSync.mock.calls][0]![0])).toThrow(/EBADF/);
     } finally {
       failed.mockRestore();
+      failedSync.mockRestore();
     }
   });
 
@@ -141,6 +249,9 @@ describe("readText", () => {
     const file = written("long.html", text(10));
     const cause = new RangeError("Cannot create a string longer than 0x1fffffe8 characters");
     const read = vi.spyOn(fs.promises, "readFile").mockRejectedValue(cause);
+    const readSync = vi.spyOn(fs, "readFileSync").mockImplementation(() => {
+      throw cause;
+    });
 
     try {
       await expect(readText(file)).rejects.toThrow(
@@ -148,6 +259,7 @@ describe("readText", () => {
       );
     } finally {
       read.mockRestore();
+      readSync.mockRestore();
     }
   });
 
@@ -158,6 +270,9 @@ describe("readText", () => {
       code: "ERR_FS_FILE_TOO_LARGE",
     });
     const read = vi.spyOn(fs.promises, "readFile").mockRejectedValue(cause);
+    const readSync = vi.spyOn(fs, "readFileSync").mockImplementation(() => {
+      throw cause;
+    });
 
     try {
       await expect(readText(file)).rejects.toThrow(
@@ -165,6 +280,7 @@ describe("readText", () => {
       );
     } finally {
       read.mockRestore();
+      readSync.mockRestore();
     }
   });
 });

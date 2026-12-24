@@ -32,6 +32,95 @@ function isBinaryHead(head: Buffer): boolean {
   return !isUtf16 && head.includes(0);
 }
 
+/* Reading a small file takes about 50 µs when the read waits on the disk, and
+   1.3 ms in Node.js's thread pool, for its trips to a thread and back; reading
+   eight at a time in the pool still took a third of a build of 2,000 pages
+   (Linux, 8 cores, Node.js 26, December 2026). The pool wins where a file is
+   slow to open, as on a network folder, since it opens several at once. So
+   calls wait until enough of them were slow, and go to the pool from then on.
+   Windows starts there: opening costs more than reading on any disk, and
+   eight at once took a third of the time of one after another. Each fast call takes one slow one back, so a few
+   large files, or a pause, do not count as a slow disk. */
+const SLOW_MS = 0.5;
+const SLOW_CALLS = 8;
+
+/**
+ * Runs one kind of call to the disk, such as reading or checking a file, the way that is faster on
+ * this disk. Keep one for the process for each kind, since a disk may be quick to check a file and
+ * slow to open it.
+ */
+export class DiskPace {
+  #slowCalls = process.platform === "win32" ? SLOW_CALLS : 0;
+
+  /** What `wait` gives, waiting on the disk, or once the disk proved slow, what `pool` gives, which other calls may run beside. */
+  async run<Result>(wait: () => Result, pool: () => Promise<Result>): Promise<Result> {
+    if (this.#slowCalls >= SLOW_CALLS) {
+      return await pool();
+    }
+
+    const startedAt = performance.now();
+    const result = wait();
+
+    this.#slowCalls = performance.now() - startedAt > SLOW_MS ? this.#slowCalls + 1 : Math.max(0, this.#slowCalls - 1);
+
+    return result;
+  }
+}
+
+const reads = /* @__PURE__ */ new DiskPace();
+
+// The bytes of one file, or nothing for a binary one with `skipBinary`, waiting on the disk.
+function readBytesSync(file: string, skipBinary: boolean): Buffer | undefined {
+  if (!skipBinary) {
+    return fs.readFileSync(file);
+  }
+
+  const fd = fs.openSync(file, "r");
+
+  try {
+    const buffer = Buffer.alloc(BINARY_PROBE);
+    let length = 0;
+    let read: number;
+
+    // Through short reads, as `readHead` reads.
+    do {
+      read = fs.readSync(fd, buffer, length, BINARY_PROBE - length, null);
+      length += read;
+    } while (read > 0 && length < BINARY_PROBE);
+
+    const head = buffer.subarray(0, length);
+
+    if (isBinaryHead(head)) {
+      return undefined;
+    }
+
+    return length < BINARY_PROBE ? head : Buffer.concat([head, fs.readFileSync(fd)]);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+// `readBytesSync` in Node.js's thread pool, so other reads run beside it.
+async function readBytes(file: string, skipBinary: boolean): Promise<Buffer | undefined> {
+  if (!skipBinary) {
+    return await fs.promises.readFile(file);
+  }
+
+  const fd = await open(file, "r");
+
+  try {
+    const head = await readHead(fd);
+
+    if (isBinaryHead(head)) {
+      return undefined;
+    }
+
+    return head.length < BINARY_PROBE ? head : Buffer.concat([head, await readRest(fd)]);
+  } finally {
+    await close(fd);
+  }
+}
+
 // A walk opens thousands of small files. Use a descriptor directly to avoid
 // creating a FileHandle and its promise machinery for every probe and close.
 const open = /* @__PURE__ */ promisify(fs.open);
@@ -81,23 +170,13 @@ export interface ReadTextOptions {
  */
 export async function readText(file: string, options: ReadTextOptions = {}): Promise<string | undefined> {
   try {
-    if (options.skipBinary !== true) {
-      return decode(await fs.promises.readFile(file));
-    }
+    const skipBinary = options.skipBinary === true;
+    const bytes = await reads.run(
+      () => readBytesSync(file, skipBinary),
+      () => readBytes(file, skipBinary),
+    );
 
-    const fd = await open(file, "r");
-
-    try {
-      const head = await readHead(fd);
-
-      if (isBinaryHead(head)) {
-        return undefined;
-      }
-
-      return decode(head.length < BINARY_PROBE ? head : Buffer.concat([head, await readRest(fd)]));
-    } finally {
-      await close(fd);
-    }
+    return bytes === undefined ? undefined : decode(bytes);
   } catch (error) {
     const { code } = error as { code?: unknown };
 

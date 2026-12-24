@@ -349,7 +349,7 @@ function isFileOrUnknown(file: string): boolean {
   }
 }
 
-export { isBinary, readText, readTextSync, waitUntilWritten } from "./read.ts";
+export { DiskPace, isBinary, readText, readTextSync, waitUntilWritten } from "./read.ts";
 export type { ReadTextOptions } from "./read.ts";
 export { splitWords } from "./words.ts";
 export { ignoreFilesAbove, isInside, isWalked, UnreadablePathError, walkProject } from "./walk.ts";
