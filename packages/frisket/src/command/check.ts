@@ -55,7 +55,7 @@ export async function checkAndTell(options: CommandOptions, io: CliIo): Promise<
   const resolve = realPathsOf();
   const checked = new Set(pages.flatMap((files) => Array.from(files, resolve)));
   const isCheckedPage = (file: string) => checked.has(resolve(file));
-  const { entries, read } = await entriesOf(configs, options, io, isCheckedPage);
+  const { entries, read } = await entriesOf(configs, options, io, { isCheckedPage });
   const peers = await loadPeers();
   const answers: CheckAnswer[] = [];
 

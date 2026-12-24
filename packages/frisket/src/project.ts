@@ -14,15 +14,15 @@ import {
 import { type CommandOptions } from "./command/args.ts";
 import { type CliIo } from "./command/io.ts";
 import { assertNoFolder, type ContentEntries, isExcluded, splitContent } from "./content.ts";
-import { type Content, type FileContent, type ScanOptions as CoreScanOptions } from "./core/build.ts";
+import { type Content, type FileContent, type ScanOptions as CoreScanOptions, readContent } from "./core/build.ts";
 import { STYLESHEET } from "./core/files.ts";
 import { slashed } from "./core/paths.ts";
-import type { Reads } from "./core/reads.ts";
+import { readEach, type Reads } from "./core/reads.ts";
 import { NODE_HOST, realPathOf, realPathsOf } from "./host.ts";
 import { fileOfHref, stylesheetHrefs } from "./links.ts";
 import { isMarkup, languagesOf } from "./readers.ts";
 import { type CheckedConfig, unmatchedMessage } from "./source.ts";
-import { stampOf } from "./stamp.ts";
+import { stampOfAsync } from "./stamp.ts";
 import { kindsOf } from "./unreferenced.ts";
 import { isSame } from "./watch.ts";
 
@@ -32,7 +32,7 @@ export interface ScanOptions {
   /** Files held in memory, read beside the entries'. */
   files: readonly { file: string; text: string }[];
   /** The project as one read found it, read in place of the entries and the walk, but for the output. */
-  read?: readonly Content[];
+  read?: readonly FileContent[];
   /** What the last build of the same config read, for a watch, which this build reuses and replaces. */
   reads?: Reads;
   cwd: string;
@@ -99,13 +99,10 @@ export function fromDisk(options: ScanOptions): CoreScanOptions {
       }
       assertNoFolder(exclude, cwd);
 
-      // Stamped only for a watch, which reuses what a file showed while its stamp holds.
-      const startedAt = reads === undefined ? undefined : Date.now();
-
       return contentOf(
         { include, exclude },
         files,
-        { cwd, output, given, startedAt, isCheckedPage: options.isCheckedPage },
+        { cwd, output, given, startedAt: Date.now(), isCheckedPage: options.isCheckedPage },
         walk,
         realPath,
       );
@@ -119,26 +116,39 @@ export function fromDisk(options: ScanOptions): CoreScanOptions {
    .css file inside the working directory, outside node_modules and the output
    folder. With them, the first one passed over for lying inside the output
    folder, with `/` between its folders. */
-export function stylesheetsLinked(
+export async function stylesheetsLinked(
   config: CheckedConfig,
-  contents: Iterable<Content>,
+  contents: Iterable<Content | FileContent>,
   io: CliIo,
   folder: string | undefined,
-): { found: string[]; inside: string | undefined } {
+  links?: Reads<readonly string[]>,
+): Promise<{ found: string[]; inside: string | undefined; read: FileContent[] }> {
   const languages = languagesOf(config.languages ?? {}, "the config");
   const root = NODE_HOST.realPath(io.cwd);
   const written = folder === undefined ? undefined : NODE_HOST.realPath(path.resolve(io.cwd, folder));
   const found = new Set<string>();
+  const checked = new Set<string>();
+  const read: FileContent[] = [];
+  const next: [string, string | undefined, readonly string[]][] = [];
   let inside: string | undefined;
 
-  for (const { file: page, text } of contents) {
-    if (!isMarkup(languages, page)) {
+  for await (const [content, { stamp, reused, text }] of readEach(contents, links, readContent)) {
+    if (reused === undefined && text === undefined) {
       continue;
     }
-    for (const href of stylesheetHrefs(text)) {
+    const page = content.file;
+    const hrefs = reused ?? (isMarkup(languages, page) ? stylesheetHrefs(text!) : []);
+
+    if (stamp !== undefined) {
+      next.push([page, stamp, hrefs]);
+    }
+    read.push(sharedContent(content, stamp, text));
+    // A linked stylesheet can appear or disappear without any page changing.
+    for (const href of hrefs) {
       const named = fileOfHref(href, path.resolve(io.cwd, page), root);
 
-      if (named !== undefined && /\.css$/i.test(named) && isFile(named)) {
+      if (named !== undefined && /\.css$/i.test(named) && !checked.has(named) && isFile(named)) {
+        checked.add(named);
         const file = NODE_HOST.realPath(named);
         const relative = path.relative(root, file);
 
@@ -154,7 +164,26 @@ export function stylesheetsLinked(
     }
   }
 
-  return { found: [...found].toSorted(), inside };
+  links?.replace(next);
+
+  return { found: [...found].toSorted(), inside, read };
+}
+
+// Each output keeps its own candidates. If only the links were reusable,
+// read the file once on demand and share that read for this build alone.
+function sharedContent(
+  content: Content | FileContent,
+  stamp: string | undefined,
+  text: string | undefined,
+): FileContent {
+  let pending: Promise<string | undefined> | undefined;
+
+  return {
+    file: content.file,
+    isMentionOnly: content.isMentionOnly,
+    stamp: () => stamp,
+    read: () => (pending ??= text === undefined && "read" in content ? content.read() : Promise.resolve(text)),
+  };
 }
 
 // Whether `file` is a file, and not a folder or a path that reaches nothing.
@@ -182,7 +211,7 @@ function* walkedContent({
   exclude: readonly string[];
   written: readonly (string | undefined)[];
   isMentioning: boolean;
-  startedAt: number | undefined;
+  startedAt: number;
 }): Generator<FileContent, void, undefined> {
   const root = NODE_HOST.realPath(cwd);
   const skipped = new Set(written.flatMap((file) => (file === undefined ? [] : [NODE_HOST.realPath(file)])));
@@ -225,28 +254,8 @@ function unreadableIn(root: string, file: string, error: unknown): Error {
 }
 
 // A file on disk, stamped when a watch's scan started at `startedAt`, read when the scan asks for it.
-function onDisk(file: string, startedAt: number | undefined, read: FileContent["read"]): FileContent {
-  return { file, stamp: startedAt === undefined ? undefined : stampOf(file, startedAt), read };
-}
-
-// The files with their text, each on disk read now, one at a time.
-export async function textsOf(contents: Iterable<Content | FileContent>): Promise<Content[]> {
-  const read: Content[] = [];
-
-  for (const content of contents) {
-    // oxlint-disable-next-line no-await-in-loop -- one file at a time, in order
-    const text = "text" in content ? content.text : await content.read();
-
-    if (text !== undefined) {
-      read.push(
-        content.isMentionOnly === true
-          ? { file: content.file, text, isMentionOnly: true }
-          : { file: content.file, text },
-      );
-    }
-  }
-
-  return read;
+function onDisk(file: string, startedAt: number, read: FileContent["read"]): FileContent {
+  return { file, stamp: () => stampOfAsync(file, startedAt), read };
 }
 
 /* Whether a change to `file` starts no build when the command reads the
@@ -326,7 +335,7 @@ interface ContentRead {
   readonly cwd: string;
   readonly output: string | undefined;
   readonly given: string | undefined;
-  readonly startedAt: number | undefined;
+  readonly startedAt: number;
 }
 
 function namedFiles(

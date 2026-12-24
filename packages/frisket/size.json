@@ -6,7 +6,7 @@
         "build": {
           "files": {
             "dist/reads-67412ff6.js": {
-              "bytes": 100614,
+              "bytes": 100632,
               "declarations": {
                 "expandParts": 4956,
                 "Engine": 4854,
@@ -137,6 +137,7 @@
                 "closestKey": 179,
                 "keysOf": 179,
                 "countOf": 176,
+                "readEach": 176,
                 "foundIn": 173,
                 "ranked": 173,
                 "endOfTagName": 172,
@@ -146,7 +147,6 @@
                 "lastTopIndex": 160,
                 "depthOf": 159,
                 "familyOf": 158,
-                "readEach": 158,
                 "topIndex": 158,
                 "MATH": 157,
                 "renderedOf": 156,
@@ -508,7 +508,7 @@
               }
             },
             "dist/built-99e07486.js": {
-              "bytes": 15983,
+              "bytes": 15968,
               "declarations": {
                 "matchFrom": 911,
                 "stylesheet": 874,
@@ -544,10 +544,10 @@
                 "parsePattern": 175,
                 "namingFile": 174,
                 "UnreadablePathError": 164,
-                "stampFrom": 157,
                 "listingOf$1": 154,
                 "realPathOf": 153,
                 "UnmatchedEntryError": 148,
+                "stampFrom": 143,
                 "matchPathName": 136,
                 "manifestOf": 135,
                 "isExcluded": 133,
@@ -562,8 +562,8 @@
                 "trimSeparators": 95,
                 "trimSeparators$1": 95,
                 "readFolder": 93,
-                "stampOf": 92,
                 "isFileOrUnknown": 91,
+                "stampOfAsync": 91,
                 "(top level)": 90,
                 "CONFIG_FILES": 87,
                 "isBinaryHead": 86,
@@ -603,11 +603,11 @@
               }
             },
             "dist/build-34203bc1.js": {
-              "bytes": 7420,
+              "bytes": 7388,
               "declarations": {
                 "minify": 845,
-                "fromDisk": 815,
                 "namedFiles": 809,
+                "fromDisk": 797,
                 "contentOf": 485,
                 "walkedContent": 432,
                 "buildMaps": 411,
@@ -626,29 +626,31 @@
                 "isOutput": 108,
                 "lineOrigins": 107,
                 "walkOf": 101,
-                "onDisk": 73,
                 "startOf": 72,
                 "BASE64": 70,
                 "givenName": 66,
                 "shifted": 64,
                 "messageOf": 61,
                 "resolvedOutput": 61,
+                "onDisk": 59,
                 "nodeOrigins": 47,
                 "USAGE": 19,
                 "(top level)": 12
               }
             },
             "dist/build-86b0ff22.js": {
-              "bytes": 4289,
+              "bytes": 4299,
               "declarations": {
                 "buildCss": 2149,
                 "scanProject": 633,
-                "findUsed": 418,
                 "checkFiles": 407,
                 "bundleOf": 338,
+                "findUsed": 329,
                 "checkOutput": 165,
                 "composedOf": 162,
-                "MINIFIED_NAME": 17
+                "readContent": 93,
+                "MINIFIED_NAME": 17,
+                "(top level)": 6
               }
             },
             "dist/index.js": {
@@ -664,7 +666,7 @@
             }
           },
           "gzip": 56035,
-          "minified": 160744
+          "minified": 160725
         },
         "css": {
           "files": {
@@ -1034,7 +1036,7 @@
       },
       "files": {
         "dist/reads-67412ff6.js": {
-          "bytes": 100614,
+          "bytes": 100632,
           "declarations": {
             "expandParts": 4956,
             "Engine": 4854,
@@ -1165,6 +1167,7 @@
             "closestKey": 179,
             "keysOf": 179,
             "countOf": 176,
+            "readEach": 176,
             "foundIn": 173,
             "ranked": 173,
             "endOfTagName": 172,
@@ -1174,7 +1177,6 @@
             "lastTopIndex": 160,
             "depthOf": 159,
             "familyOf": 158,
-            "readEach": 158,
             "topIndex": 158,
             "MATH": 157,
             "renderedOf": 156,
@@ -1536,7 +1538,7 @@
           }
         },
         "dist/built-99e07486.js": {
-          "bytes": 16094,
+          "bytes": 16079,
           "declarations": {
             "matchFrom": 911,
             "stylesheet": 874,
@@ -1572,10 +1574,10 @@
             "parsePattern": 175,
             "namingFile": 174,
             "UnreadablePathError": 164,
-            "stampFrom": 157,
             "listingOf$1": 154,
             "realPathOf": 153,
             "UnmatchedEntryError": 148,
+            "stampFrom": 143,
             "matchPathName": 136,
             "manifestOf": 135,
             "isExcluded": 133,
@@ -1590,8 +1592,8 @@
             "trimSeparators": 95,
             "trimSeparators$1": 95,
             "readFolder": 93,
-            "stampOf": 92,
             "isFileOrUnknown": 91,
+            "stampOfAsync": 91,
             "(top level)": 90,
             "CONFIG_FILES": 87,
             "isBinaryHead": 86,
@@ -1634,11 +1636,11 @@
           }
         },
         "dist/build-34203bc1.js": {
-          "bytes": 7420,
+          "bytes": 7388,
           "declarations": {
             "minify": 845,
-            "fromDisk": 815,
             "namedFiles": 809,
+            "fromDisk": 797,
             "contentOf": 485,
             "walkedContent": 432,
             "buildMaps": 411,
@@ -1657,29 +1659,31 @@
             "isOutput": 108,
             "lineOrigins": 107,
             "walkOf": 101,
-            "onDisk": 73,
             "startOf": 72,
             "BASE64": 70,
             "givenName": 66,
             "shifted": 64,
             "messageOf": 61,
             "resolvedOutput": 61,
+            "onDisk": 59,
             "nodeOrigins": 47,
             "USAGE": 19,
             "(top level)": 12
           }
         },
         "dist/build-86b0ff22.js": {
-          "bytes": 4289,
+          "bytes": 4299,
           "declarations": {
             "buildCss": 2149,
             "scanProject": 633,
-            "findUsed": 418,
             "checkFiles": 407,
             "bundleOf": 338,
+            "findUsed": 329,
             "checkOutput": 165,
             "composedOf": 162,
-            "MINIFIED_NAME": 17
+            "readContent": 93,
+            "MINIFIED_NAME": 17,
+            "(top level)": 6
           }
         },
         "dist/index.js": {
@@ -1694,9 +1698,9 @@
           "bytes": 375
         }
       },
-      "gzip": 56081,
-      "minified": 160884,
-      "sha256": "71ad3f729a85e317b25f325ff28bdd4b8f2ca2919dcd20ac806f0bf878a97a5c"
+      "gzip": 56080,
+      "minified": 160865,
+      "sha256": "e84ca552bf3839d006ae43761e20bf6f953b910ef646cbe338de4c74cfcdfd5d"
     },
     "./preset": {
       "exports": {
@@ -2231,7 +2235,7 @@
         "default": {
           "files": {
             "dist/reads-67412ff6.js": {
-              "bytes": 92562,
+              "bytes": 92572,
               "declarations": {
                 "expandParts": 4964,
                 "Engine": 4854,
@@ -2313,9 +2317,9 @@
                 "variantTable": 275,
                 "directive": 273,
                 "expandBraces": 267,
-                "Reads": 264,
                 "readAs": 264,
                 "declaredIn": 257,
+                "Reads": 256,
                 "fromSources": 256,
                 "(top level)": 250,
                 "withSubject": 250,
@@ -2357,6 +2361,7 @@
                 "closestKey": 179,
                 "keysOf": 179,
                 "countOf": 176,
+                "readEach": 176,
                 "foundIn": 173,
                 "ranked": 173,
                 "endOfTagName": 172,
@@ -2366,7 +2371,6 @@
                 "lastTopIndex": 160,
                 "composedNames": 158,
                 "familyOf": 158,
-                "readEach": 158,
                 "topIndex": 158,
                 "MATH": 157,
                 "renderedOf": 156,
@@ -2713,7 +2717,7 @@
               }
             },
             "dist/built-99e07486.js": {
-              "bytes": 17833,
+              "bytes": 17819,
               "declarations": {
                 "matchFrom": 911,
                 "stylesheet": 874,
@@ -2753,9 +2757,9 @@
                 "parsePattern": 175,
                 "namingFile": 174,
                 "UnreadablePathError": 164,
-                "stampFrom": 157,
                 "realPathOf": 153,
                 "UnmatchedEntryError": 148,
+                "stampFrom": 143,
                 "matchPathName": 136,
                 "manifestOf": 135,
                 "isExcluded": 133,
@@ -2881,13 +2885,13 @@
               "bytes": 379
             }
           },
-          "gzip": 56267,
-          "minified": 163132
+          "gzip": 56276,
+          "minified": 163128
         },
         "frisket": {
           "files": {
             "dist/reads-67412ff6.js": {
-              "bytes": 92562,
+              "bytes": 92572,
               "declarations": {
                 "expandParts": 4964,
                 "Engine": 4854,
@@ -2969,9 +2973,9 @@
                 "variantTable": 275,
                 "directive": 273,
                 "expandBraces": 267,
-                "Reads": 264,
                 "readAs": 264,
                 "declaredIn": 257,
+                "Reads": 256,
                 "fromSources": 256,
                 "(top level)": 250,
                 "withSubject": 250,
@@ -3013,6 +3017,7 @@
                 "closestKey": 179,
                 "keysOf": 179,
                 "countOf": 176,
+                "readEach": 176,
                 "foundIn": 173,
                 "ranked": 173,
                 "endOfTagName": 172,
@@ -3022,7 +3027,6 @@
                 "lastTopIndex": 160,
                 "composedNames": 158,
                 "familyOf": 158,
-                "readEach": 158,
                 "topIndex": 158,
                 "MATH": 157,
                 "renderedOf": 156,
@@ -3369,7 +3373,7 @@
               }
             },
             "dist/built-99e07486.js": {
-              "bytes": 17833,
+              "bytes": 17819,
               "declarations": {
                 "matchFrom": 911,
                 "stylesheet": 874,
@@ -3409,9 +3413,9 @@
                 "parsePattern": 175,
                 "namingFile": 174,
                 "UnreadablePathError": 164,
-                "stampFrom": 157,
                 "realPathOf": 153,
                 "UnmatchedEntryError": 148,
+                "stampFrom": 143,
                 "matchPathName": 136,
                 "manifestOf": 135,
                 "isExcluded": 133,
@@ -3537,13 +3541,13 @@
               "bytes": 379
             }
           },
-          "gzip": 56266,
-          "minified": 163132
+          "gzip": 56275,
+          "minified": 163128
         },
         "module.exports": {
           "files": {
             "dist/reads-67412ff6.js": {
-              "bytes": 92562,
+              "bytes": 92572,
               "declarations": {
                 "expandParts": 4964,
                 "Engine": 4854,
@@ -3625,9 +3629,9 @@
                 "variantTable": 275,
                 "directive": 273,
                 "expandBraces": 267,
-                "Reads": 264,
                 "readAs": 264,
                 "declaredIn": 257,
+                "Reads": 256,
                 "fromSources": 256,
                 "(top level)": 250,
                 "withSubject": 250,
@@ -3669,6 +3673,7 @@
                 "closestKey": 179,
                 "keysOf": 179,
                 "countOf": 176,
+                "readEach": 176,
                 "foundIn": 173,
                 "ranked": 173,
                 "endOfTagName": 172,
@@ -3678,7 +3683,6 @@
                 "lastTopIndex": 160,
                 "composedNames": 158,
                 "familyOf": 158,
-                "readEach": 158,
                 "topIndex": 158,
                 "MATH": 157,
                 "renderedOf": 156,
@@ -4025,7 +4029,7 @@
               }
             },
             "dist/built-99e07486.js": {
-              "bytes": 17833,
+              "bytes": 17819,
               "declarations": {
                 "matchFrom": 911,
                 "stylesheet": 874,
@@ -4065,9 +4069,9 @@
                 "parsePattern": 175,
                 "namingFile": 174,
                 "UnreadablePathError": 164,
-                "stampFrom": 157,
                 "realPathOf": 153,
                 "UnmatchedEntryError": 148,
+                "stampFrom": 143,
                 "matchPathName": 136,
                 "manifestOf": 135,
                 "isExcluded": 133,
@@ -4193,13 +4197,13 @@
               "bytes": 387
             }
           },
-          "gzip": 56272,
-          "minified": 163140
+          "gzip": 56281,
+          "minified": 163136
         }
       },
       "files": {
         "dist/reads-67412ff6.js": {
-          "bytes": 92562,
+          "bytes": 92572,
           "declarations": {
             "expandParts": 4964,
             "Engine": 4854,
@@ -4281,9 +4285,9 @@
             "variantTable": 275,
             "directive": 273,
             "expandBraces": 267,
-            "Reads": 264,
             "readAs": 264,
             "declaredIn": 257,
+            "Reads": 256,
             "fromSources": 256,
             "(top level)": 250,
             "withSubject": 250,
@@ -4325,6 +4329,7 @@
             "closestKey": 179,
             "keysOf": 179,
             "countOf": 176,
+            "readEach": 176,
             "foundIn": 173,
             "ranked": 173,
             "endOfTagName": 172,
@@ -4334,7 +4339,6 @@
             "lastTopIndex": 160,
             "composedNames": 158,
             "familyOf": 158,
-            "readEach": 158,
             "topIndex": 158,
             "MATH": 157,
             "renderedOf": 156,
@@ -4681,7 +4685,7 @@
           }
         },
         "dist/built-99e07486.js": {
-          "bytes": 17833,
+          "bytes": 17819,
           "declarations": {
             "matchFrom": 911,
             "stylesheet": 874,
@@ -4721,9 +4725,9 @@
             "parsePattern": 175,
             "namingFile": 174,
             "UnreadablePathError": 164,
-            "stampFrom": 157,
             "realPathOf": 153,
             "UnmatchedEntryError": 148,
+            "stampFrom": 143,
             "matchPathName": 136,
             "manifestOf": 135,
             "isExcluded": 133,
@@ -4849,16 +4853,16 @@
           "bytes": 415
         }
       },
-      "gzip": 56280,
-      "minified": 163168,
-      "sha256": "aa5325f08c40706c6527fe3900de172b69f0e57c21f335afc409705a8cda7e03"
+      "gzip": 56289,
+      "minified": 163164,
+      "sha256": "e3c82511a832a4fdfb8dd58e1987611cf4034b3fc05228c5272049ffc1f6e173"
     },
     "./vite": {
       "exports": {
         "default": {
           "files": {
             "dist/reads-67412ff6.js": {
-              "bytes": 91344,
+              "bytes": 91354,
               "declarations": {
                 "expandParts": 4949,
                 "Engine": 4858,
@@ -4938,9 +4942,9 @@
                 "variantTable": 275,
                 "directive": 273,
                 "expandBraces": 267,
-                "Reads": 264,
                 "readAs": 264,
                 "declaredIn": 257,
+                "Reads": 256,
                 "fromSources": 256,
                 "withSubject": 250,
                 "replaceReferences": 248,
@@ -4981,6 +4985,7 @@
                 "closestKey": 179,
                 "keysOf": 179,
                 "countOf": 176,
+                "readEach": 176,
                 "foundIn": 173,
                 "ranked": 173,
                 "endOfTagName": 172,
@@ -4990,7 +4995,6 @@
                 "familyOf": 160,
                 "lastTopIndex": 160,
                 "composedNames": 158,
-                "readEach": 158,
                 "topIndex": 158,
                 "MATH": 157,
                 "renderedOf": 156,
@@ -5412,7 +5416,7 @@
               }
             },
             "dist/built-99e07486.js": {
-              "bytes": 17781,
+              "bytes": 17767,
               "declarations": {
                 "matchFrom": 911,
                 "stylesheet": 871,
@@ -5452,9 +5456,9 @@
                 "parsePattern": 175,
                 "namingFile": 174,
                 "UnreadablePathError": 164,
-                "stampFrom": 157,
                 "realPathOf": 151,
                 "UnmatchedEntryError": 148,
+                "stampFrom": 143,
                 "matchPathName": 136,
                 "manifestOf": 135,
                 "isExcluded": 133,
@@ -5570,13 +5574,13 @@
               "bytes": 506
             }
           },
-          "gzip": 62049,
-          "minified": 178897
+          "gzip": 62060,
+          "minified": 178893
         },
         "frisket": {
           "files": {
             "dist/reads-67412ff6.js": {
-              "bytes": 91344,
+              "bytes": 91354,
               "declarations": {
                 "expandParts": 4949,
                 "Engine": 4858,
@@ -5656,9 +5660,9 @@
                 "variantTable": 275,
                 "directive": 273,
                 "expandBraces": 267,
-                "Reads": 264,
                 "readAs": 264,
                 "declaredIn": 257,
+                "Reads": 256,
                 "fromSources": 256,
                 "withSubject": 250,
                 "replaceReferences": 248,
@@ -5699,6 +5703,7 @@
                 "closestKey": 179,
                 "keysOf": 179,
                 "countOf": 176,
+                "readEach": 176,
                 "foundIn": 173,
                 "ranked": 173,
                 "endOfTagName": 172,
@@ -5708,7 +5713,6 @@
                 "familyOf": 160,
                 "lastTopIndex": 160,
                 "composedNames": 158,
-                "readEach": 158,
                 "topIndex": 158,
                 "MATH": 157,
                 "renderedOf": 156,
@@ -6130,7 +6134,7 @@
               }
             },
             "dist/built-99e07486.js": {
-              "bytes": 17781,
+              "bytes": 17767,
               "declarations": {
                 "matchFrom": 911,
                 "stylesheet": 871,
@@ -6170,9 +6174,9 @@
                 "parsePattern": 175,
                 "namingFile": 174,
                 "UnreadablePathError": 164,
-                "stampFrom": 157,
                 "realPathOf": 151,
                 "UnmatchedEntryError": 148,
+                "stampFrom": 143,
                 "matchPathName": 136,
                 "manifestOf": 135,
                 "isExcluded": 133,
@@ -6288,13 +6292,13 @@
               "bytes": 506
             }
           },
-          "gzip": 62045,
-          "minified": 178897
+          "gzip": 62057,
+          "minified": 178893
         }
       },
       "files": {
         "dist/reads-67412ff6.js": {
-          "bytes": 91344,
+          "bytes": 91354,
           "declarations": {
             "expandParts": 4949,
             "Engine": 4858,
@@ -6374,9 +6378,9 @@
             "variantTable": 275,
             "directive": 273,
             "expandBraces": 267,
-            "Reads": 264,
             "readAs": 264,
             "declaredIn": 257,
+            "Reads": 256,
             "fromSources": 256,
             "withSubject": 250,
             "replaceReferences": 248,
@@ -6417,6 +6421,7 @@
             "closestKey": 179,
             "keysOf": 179,
             "countOf": 176,
+            "readEach": 176,
             "foundIn": 173,
             "ranked": 173,
             "endOfTagName": 172,
@@ -6426,7 +6431,6 @@
             "familyOf": 160,
             "lastTopIndex": 160,
             "composedNames": 158,
-            "readEach": 158,
             "topIndex": 158,
             "MATH": 157,
             "renderedOf": 156,
@@ -6848,7 +6852,7 @@
           }
         },
         "dist/built-99e07486.js": {
-          "bytes": 17781,
+          "bytes": 17767,
           "declarations": {
             "matchFrom": 911,
             "stylesheet": 871,
@@ -6888,9 +6892,9 @@
             "parsePattern": 175,
             "namingFile": 174,
             "UnreadablePathError": 164,
-            "stampFrom": 157,
             "realPathOf": 151,
             "UnmatchedEntryError": 148,
+            "stampFrom": 143,
             "matchPathName": 136,
             "manifestOf": 135,
             "isExcluded": 133,
@@ -7006,16 +7010,16 @@
           "bytes": 520
         }
       },
-      "gzip": 62053,
-      "minified": 178911,
-      "sha256": "a07f73af0867580e71e6e4325cec930731063536212102435c6f26cb3b435d0e"
+      "gzip": 62064,
+      "minified": 178907,
+      "sha256": "32190317333f0573078651298072e14bb03dd9e7d779ca37937b6ac9c6c76d1b"
     },
     "./browser": {
       "exports": {
         "build": {
           "files": {
             "dist/reads-67412ff6.js": {
-              "bytes": 101329,
+              "bytes": 101347,
               "declarations": {
                 "expandParts": 4952,
                 "Engine": 4854,
@@ -7148,6 +7152,7 @@
                 "closestKey": 179,
                 "keysOf": 179,
                 "countOf": 176,
+                "readEach": 176,
                 "foundIn": 173,
                 "ranked": 173,
                 "endOfTagName": 172,
@@ -7157,7 +7162,6 @@
                 "lastTopIndex": 160,
                 "depthOf": 159,
                 "familyOf": 158,
-                "readEach": 158,
                 "topIndex": 158,
                 "MATH": 157,
                 "renderedOf": 156,
@@ -7518,15 +7522,17 @@
               }
             },
             "dist/build-86b0ff22.js": {
-              "bytes": 4273,
+              "bytes": 4283,
               "declarations": {
                 "buildCss": 2149,
                 "scanProject": 633,
-                "findUsed": 418,
                 "checkFiles": 407,
                 "bundleOf": 339,
+                "findUsed": 329,
                 "checkOutput": 165,
-                "composedOf": 162
+                "composedOf": 162,
+                "readContent": 93,
+                "(top level)": 6
               }
             },
             "dist/browser.js": {
@@ -7543,8 +7549,8 @@
               "bytes": 103
             }
           },
-          "gzip": 48170,
-          "minified": 138432
+          "gzip": 48178,
+          "minified": 138460
         },
         "css": {
           "files": {
@@ -7808,7 +7814,7 @@
       },
       "files": {
         "dist/reads-67412ff6.js": {
-          "bytes": 101334,
+          "bytes": 101352,
           "declarations": {
             "expandParts": 4955,
             "Engine": 4854,
@@ -7941,6 +7947,7 @@
             "closestKey": 179,
             "keysOf": 179,
             "countOf": 176,
+            "readEach": 176,
             "foundIn": 173,
             "ranked": 173,
             "endOfTagName": 172,
@@ -7950,7 +7957,6 @@
             "lastTopIndex": 160,
             "depthOf": 159,
             "familyOf": 158,
-            "readEach": 158,
             "topIndex": 158,
             "MATH": 157,
             "renderedOf": 156,
@@ -8311,15 +8317,17 @@
           }
         },
         "dist/build-86b0ff22.js": {
-          "bytes": 4273,
+          "bytes": 4283,
           "declarations": {
             "buildCss": 2149,
             "scanProject": 633,
-            "findUsed": 418,
             "checkFiles": 407,
             "bundleOf": 339,
+            "findUsed": 329,
             "checkOutput": 165,
-            "composedOf": 162
+            "composedOf": 162,
+            "readContent": 93,
+            "(top level)": 6
           }
         },
         "dist/browser.js": {
@@ -8338,9 +8346,9 @@
           "bytes": 113
         }
       },
-      "gzip": 48258,
-      "minified": 138708,
-      "sha256": "d4ec8fd0d3f7f063785f97ea8fd3ac07967ab23eff83850658bdd6860009acd6"
+      "gzip": 48266,
+      "minified": 138736,
+      "sha256": "6b73e1abebe72e1692453009d257ea7f303e5876f7ebac39a57230dcdfb6dd6f"
     }
   }
 }

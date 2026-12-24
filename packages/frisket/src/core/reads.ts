@@ -8,25 +8,25 @@
 
 import type { Candidates } from "./claims.ts";
 
-export class Reads {
-  #files = new Map<string, { readonly stamp: string; readonly candidates: Candidates }>();
+export class Reads<Result = Candidates> {
+  #files = new Map<string, { readonly stamp: string; readonly result: Result }>();
 
   // What the last scan found in `file`, when its stamp then was `stamp`.
-  reuse(file: string, stamp: string | undefined): Candidates | undefined {
+  reuse(file: string, stamp: string | undefined): Result | undefined {
     const recorded = this.#files.get(file);
 
-    return stamp !== undefined && recorded?.stamp === stamp ? recorded.candidates : undefined;
+    return stamp !== undefined && recorded?.stamp === stamp ? recorded.result : undefined;
   }
 
   /* Takes what a scan found in each file, in place of what the last found. A
      file with no stamp is read again: one a write may yet change unseen, or
      one whose read depends on the sources, which the caller gives no stamp. */
-  replace(files: Iterable<readonly [file: string, stamp: string | undefined, candidates: Candidates]>): void {
-    const next = new Map<string, { readonly stamp: string; readonly candidates: Candidates }>();
+  replace(files: Iterable<readonly [file: string, stamp: string | undefined, result: Result]>): void {
+    const next = new Map<string, { readonly stamp: string; readonly result: Result }>();
 
-    for (const [file, stamp, candidates] of files) {
+    for (const [file, stamp, result] of files) {
       if (stamp !== undefined) {
-        next.set(file, { stamp, candidates });
+        next.set(file, { stamp, result });
       }
     }
     this.#files = next;
@@ -39,8 +39,8 @@ export class Reads {
 }
 
 /** What reading one file gave: what the last scan found in it, or its text, with its stamp. */
-export type Read = { readonly stamp: string | undefined } & (
-  | { readonly reused: Candidates; readonly text?: undefined }
+type Read<Result> = { readonly stamp: string | undefined } & (
+  | { readonly reused: Result; readonly text?: undefined }
   | { readonly reused?: undefined; readonly text: string | undefined }
 );
 
@@ -54,13 +54,13 @@ export interface ReadOf<Item> {
 /* Each item, in order, with what `reads` kept for its file while its stamp
    holds, or else its text, read ahead. The stamp is taken before the text, so
    a write while the file is read changes the stamp the next scan compares. */
-export function readEach<Item>(
+export function readEach<Item, Result>(
   items: Iterable<Item>,
-  reads: Reads | undefined,
+  reads: Reads<Result> | undefined,
   how: ReadOf<Item>,
-): AsyncGenerator<[Item, Read]> {
-  return readAhead(items, async (item): Promise<Read> => {
-    const stamp = await how.stamp(item);
+): AsyncGenerator<[Item, Read<Result>]> {
+  return readAhead(items, async (item): Promise<Read<Result>> => {
+    const stamp = reads === undefined ? undefined : await how.stamp(item);
     const reused = reads?.reuse(how.file(item), stamp);
 
     return reused === undefined ? { stamp, text: await how.text(item) } : { stamp, reused };

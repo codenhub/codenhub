@@ -2,12 +2,13 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { CONFIG_FILES, loadConfigs } from "../config.ts";
-import { type Content } from "../core/build.ts";
+import type { FileContent } from "../core/build.ts";
 import { slashed } from "../core/paths.ts";
 import { stylesheetsReached } from "../core/place.ts";
+import type { Reads } from "../core/reads.ts";
 import { NODE_HOST, realPathOf } from "../host.ts";
 import { describeWriteError } from "../output.ts";
-import { walkOf, reportOf, fromDisk, stylesheetsLinked, textsOf } from "../project.ts";
+import { walkOf, reportOf, fromDisk, stylesheetsLinked } from "../project.ts";
 import { type CheckedConfig, cssFile as stylesheet, type Source, stylesheetOf } from "../source.ts";
 import { type CommandOptions } from "./args.ts";
 import { type CliIo, BIN } from "./io.ts";
@@ -50,7 +51,7 @@ interface Configs {
 /** Each config to build, and the read of the project that found the stylesheets the pages link, which their builds share. */
 export interface Entries {
   readonly entries: readonly Entry[];
-  readonly read: readonly Content[] | undefined;
+  readonly read: readonly FileContent[] | undefined;
 }
 
 /* The configs, and their file, which a stylesheet named makes optional. A
@@ -179,27 +180,25 @@ export async function entriesOf(
   configs: Configs,
   options: CommandOptions,
   io: CliIo,
-  isCheckedPage?: (file: string) => boolean,
+  { isCheckedPage, links }: { isCheckedPage?: (file: string) => boolean; links?: Reads<readonly string[]> } = {},
 ): Promise<Entries> {
   if (configs.linked === undefined) {
     return { entries: configs.entries, read: undefined };
   }
 
   const { config, label } = configs.linked;
-  const read = await textsOf(
-    fromDisk({
-      entries: [...(config.content ?? []), ...options.content],
-      files: [],
-      cwd: io.cwd,
-      output: undefined,
-      given: undefined,
-      walk: walkOf(config, reportOf(options, config, io.cwd)),
-      isCheckedPage,
-      nodeVersion: io.nodeVersion,
-    }).contents(),
-  );
+  const contents = fromDisk({
+    entries: [...(config.content ?? []), ...options.content],
+    files: [],
+    cwd: io.cwd,
+    output: undefined,
+    given: undefined,
+    walk: walkOf(config, reportOf(options, config, io.cwd)),
+    isCheckedPage,
+    nodeVersion: io.nodeVersion,
+  }).contents();
   const folder = options.output ?? config.output?.trim();
-  const { found, inside } = stylesheetsLinked(config, read, io, folder);
+  const { found, inside, read } = await stylesheetsLinked(config, contents, io, folder, links);
 
   if (found.length === 0 && inside !== undefined) {
     throw new Error(
