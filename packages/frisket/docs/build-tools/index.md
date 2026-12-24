@@ -7,9 +7,9 @@ order: 13
 
 # Build tools
 
-Your build tool already runs Vite, runs PostCSS, or runs neither. That decides how `frisket` joins it, and the pages here show the setup for each tool, down to the file names it reads. Each one was tried on a fresh project made with the tool's own starter: a production build kept the rule of a class a page uses and dropped one no file names, and a build without `frisket` shipped both, so the test meant something.
+Your build tool already runs Vite, runs PostCSS, or runs neither. That decides how `frisket` joins it, and the pages here show the setup for each tool, down to the file names it reads. Each one was tried on a fresh project, made with the tool's own starter where it has one: a production build kept the rule of a class a page uses and dropped one no file names, and a build without `frisket` shipped both, so the test meant something.
 
-Every page uses the same example: a stylesheet of your own holding `.widget` and `.gadget`, and a page that shows only `widget`. The stylesheet is `widgets.css` in most examples, `app/globals.css` in Next.js, and `src/styles.css` in Angular.
+Every page uses the same example: a stylesheet of your own holding `.widget` and `.gadget`, and a page that shows only `widget`. The stylesheet is `widgets.css` in most examples, `app/globals.css` in Next.js, `src/styles.css` in Angular, and `css/theme.css` in WordPress.
 
 | Tool                         | Route             | Tried with           | Page                            |
 | ---------------------------- | ----------------- | -------------------- | ------------------------------- |
@@ -28,6 +28,7 @@ Every page uses the same example: a stylesheet of your own holding `.widget` and
 | `postcss-cli`                | `frisket/postcss` | `postcss-cli` 12.0.0 | [postcss-cli](postcss-cli.md)   |
 | Django                       | `frisket build`   | Django 6.1.4         | [Django](django.md)             |
 | Eleventy                     | `frisket build`   | Eleventy 3.1.8       | [Eleventy](eleventy.md)         |
+| WordPress                    | `frisket build`   | WordPress 7.2        | [WordPress](wordpress.md)       |
 
 JavaScript gains build tools faster than any table can list them. A tool missing from the table still takes one of the three routes. One built on Vite takes [the Vite plugin](../vite.md), as Laravel does through `laravel-vite-plugin`, one whose build runs PostCSS takes [the PostCSS plugin](../postcss.md), and a server framework or static site generator with no bundler, such as Rails or Hugo, takes [the command](../command.md), whose [Linking the stylesheet](../command.md#linking-the-stylesheet) shows the link tag for Rails. In Laravel, `@import` the stylesheet you list with `css(file)` from `resources/css/app.css`: one that `laravel({ input })` names itself is not trimmed, and the build warns that no import reached it.
 
