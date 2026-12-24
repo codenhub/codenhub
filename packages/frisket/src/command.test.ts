@@ -1806,6 +1806,36 @@ describe("check", () => {
     expect(minify).not.toHaveBeenCalled();
   });
 
+  it.each([[[]], [["--no-scan", "--content", "**/*.html"]]])(
+    "keeps the checked pages out of the trim with %j",
+    async (options) => {
+      await rm(path.join(project, "frisket.config.mjs"));
+
+      expect(await build("check", "site.css", ...options, "--pages", "dist/*.html", "--json")).toBe(1);
+      expect(JSON.parse(stdout[0]!).configs[0].keep).toEqual([".note"]);
+    },
+  );
+
+  it("leaves the checked pages out before discovering linked stylesheets", async () => {
+    await rm(path.join(project, "frisket.config.mjs"));
+    await writeFile(path.join(project, "layout.html"), '<link rel="stylesheet" href="site.css">');
+    await writeFile(
+      path.join(project, "dist/index.html"),
+      '<link rel="stylesheet" href="missing.css"><b class="note"></b>',
+    );
+
+    expect(await build("check", "--pages", "dist/*.html", "--json")).toBe(1);
+    expect(JSON.parse(stdout[0]!).configs[0].keep).toEqual([".note"]);
+  });
+
+  it("refuses a content entry left with only checked pages, even beside a source", async () => {
+    expect(await build(...args, "--content", "dist/*.html", "--pages", "dist/index.html", "--json")).toBe(2);
+    expect(stdout).toEqual([]);
+    expect(stderr).toEqual([
+      'frisket: --content "dist/*.html" matches only pages being checked; name the source files instead.',
+    ]);
+  });
+
   it("trims as the config's languages and keep say before it checks", async () => {
     await writeFile(
       path.join(project, "frisket.config.mjs"),
@@ -2979,7 +3009,7 @@ export default { stylesheets: ["./src/app.css", css("src/more.css")], content: [
     it("reads its pages from its folder, for check", async () => {
       await writeFile(
         path.join(project, "web", "check.config.mjs"),
-        `export default { stylesheets: ["./src/app.css"], content: ["pages/*.html"], scan: false, pages: ["pages/*.html"] };\n`,
+        `export default { stylesheets: ["./src/app.css"], content: ["../app/views/*.html"], scan: false, pages: ["pages/*.html"] };\n`,
       );
 
       expect(await build("check", "--config", "web/check.config.mjs")).toBe(0);
@@ -5041,6 +5071,23 @@ describe("failures", () => {
     );
   });
 
+  it("refuses a report at the source map path before writing either file", async () => {
+    expect(
+      await failureOf(
+        "build",
+        "--content",
+        "app/views/**/*.html",
+        "-o",
+        "app.css",
+        "--source-map",
+        "--report",
+        "./app.css.map",
+      ),
+    ).toBe("frisket: the report and the source map are both app.css.map; name another file for the report.");
+    await expect(readOutput()).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readOutput("app.css.map")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("refuses to write the report over a file that is not a report, and replaces an earlier report", async () => {
     const page = path.join(project, "app", "views", "show.html");
 
@@ -5378,13 +5425,14 @@ export default {
 
   // Both write each selector out with its parents written in, which no string holds past a few dozen levels.
   it.each([
-    ["check", "lists.css", "--pages", "app/views/*.html"],
+    ["check", "lists.css", "--pages", "built.html"],
     ["why", ".a", "lists.css"],
   ])(
     "fails %s on a stylesheet whose nested selector passes a million characters with its parents written in",
     async (...argv) => {
       const file = path.join(project, "lists.css");
 
+      await writeFile(path.join(project, "built.html"), "<p></p>");
       await writeFile(file, `${".a,.b{\n".repeat(30)}color:red${"}".repeat(30)}`);
 
       expect(await failureOf(...argv, "--content", "app/views/**/*.html")).toBe(
@@ -5545,6 +5593,40 @@ describe("a list of configs", () => {
     expect(await build("build", "--config", name, "--keep", ".unused", "--no-minify")).toBe(0);
     expect(await readOutput("dist/admin.css")).toMatch(/\.unused/);
   });
+
+  it.each([
+    ["sourceMap: true", 'output: "dist/site.css.map"', []],
+    ["", 'output: "dist/admin.css", report: "dist/site.css.map"', ["--source-map"]],
+  ] as const)("refuses a second config's %s %s at a source map path before writing", async (mapping, second, flags) => {
+    const name = await listOf("overlap.mjs", [
+      `{ stylesheets: [${sheet("site.css")}], output: "dist/site.css", ${mapping} }`,
+      `{ stylesheets: [${sheet("admin.css")}], ${second} }`,
+    ]);
+
+    expect(await build("build", "--config", name, ...flags)).toBe(2);
+    expect(stderr[0]).toContain("config 1 and config 2 both write dist/site.css.map, as source map and");
+    await expect(readOutput("dist/site.css")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("excludes every config's checked pages from the shared project", async () => {
+    const name = await siteAndAdmin("separate.mjs", [', pages: ["first.html"]', ', pages: ["second.html"]']);
+    await writeFile(path.join(project, "first.html"), '<div class="unused"></div>');
+    await writeFile(path.join(project, "second.html"), '<div class="unused"></div>');
+
+    expect(await build("check", "--config", name, "--json")).toBe(1);
+    expect(JSON.parse(stdout[0]!).configs[1].keep).toEqual([".unused"]);
+  });
+
+  it.each([["dist/site.css.map"], ["dist/site.css"]])(
+    "refuses a report at %s in a later config before writing the first output",
+    async (report) => {
+      const name = await siteAndAdmin("collision.mjs", [", sourceMap: true", `, report: "${report}"`]);
+
+      expect(await build("build", "--config", name)).toBe(2);
+      expect(stderr[0]).toContain(`config 1 and config 2 both write ${report}`);
+      await expect(readOutput("dist/site.css")).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
 
   it("builds each config as its own stylesheet, with its own content, keep, and report", async () => {
     const name = await siteAndAdmin("each.mjs", ["", ', keep: [".unused"], report: "dist/admin.json"']);

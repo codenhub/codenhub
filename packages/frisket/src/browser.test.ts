@@ -13,6 +13,18 @@ import { growth, MAX_GROWTH } from "./test-utils.ts";
 const page = (text: string) => ({ path: "views/page.html", text });
 
 describe("frisket/browser", () => {
+  it("keeps keyframes and properties another stylesheet reads through CSS escapes", async () => {
+    const result = await build(
+      { stylesheets: [css("tokens.css", { text: ':root{--Brand:red}@keyframes "fade in"{to{opacity:1}}' })] },
+      { files: [{ path: "theme.css", text: String.raw`.a{animation:\66 ade\ in 1s;color:var(\2d -Brand)}` }] },
+    );
+
+    expect(result.report.unreferenced).toEqual([]);
+    expect(result.css).toBe(
+      '/*! frisket */\n:root {\n  --Brand:red;\n}\n@keyframes "fade in" {\n  to {\n    opacity: 1;\n  }\n}\n',
+    );
+  });
+
   it("trims a stylesheet from text, laid out as minify: false lays it out", async () => {
     const stylesheet = ".btn{color:red}.gone{color:blue}table td{margin:0}";
     const result = await build(

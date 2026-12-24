@@ -105,8 +105,16 @@ async function buildFile(
   const reportGiven = options.report ?? config.report?.trim();
   const reportFile = reportGiven === undefined ? undefined : path.resolve(io.cwd, reportGiven);
 
-  if (reportFile === output) {
-    throw new Error(`the report and the output are both ${given}; name another file for the report.`);
+  const resolved = resolvedOutput(output);
+  if (reportFile !== undefined) {
+    const target = resolvedOutput(reportFile);
+
+    if (path.relative(resolved, target) === "") {
+      throw new Error(`the report and the output are both ${given}; name another file for the report.`);
+    }
+    if (config.sourceMap === true && path.relative(`${resolved}.map`, target) === "") {
+      throw new Error(`the report and the source map are both ${given}.map; name another file for the report.`);
+    }
   }
   await assertReplaceable(entries, given, io.cwd, output);
   if (config.sourceMap === true) {
@@ -116,7 +124,6 @@ async function buildFile(
     await reportOrFail(reportGiven!, () => assertReportReplaceable(reportFile));
   }
 
-  const resolved = resolvedOutput(output);
   const built = await buildCss(config, {
     entries,
     files: [],

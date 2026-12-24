@@ -6,7 +6,8 @@
    stays. A file's mention is any occurrence, so a word in prose keeps a
    keyframes rule of that name: a kept rule costs bytes, a dropped one breaks a
    page with no error. */
-import { isBlock, type Leaf, type Node, parse, serialize, splitTop } from "./syntax/index.ts";
+import { type AtRule, findTop, isBlock, type Leaf, type Node, parse, serialize, splitTop } from "./syntax/index.ts";
+import { Token, Tokenizer, type TokenType, unescapeIdent } from "./syntax/tokens.ts";
 
 /**
  * A kind of CSS `dropUnreferenced` can drop: `"property"` for custom properties and `@property`
@@ -31,9 +32,7 @@ export function kindsOf(option: boolean | readonly UnreferencedKind[] | undefine
 // A custom property's name, as `--brand-500`, and a word, as `spin` or `sans`.
 const PROPERTY = /--(?:[\w-]|\\.|\P{ASCII})+/gu;
 const WORD = /(?:[\w-]|\\.|\P{ASCII})+/gu;
-const KEYFRAMES = /^\s*@(?:-[a-z]+-)?keyframes(?=\s+.)\s*(?!\s)(.*\S)?\s*$/i;
-const FONT_FACE = /^\s*@font-face\s*$/i;
-const AT_PROPERTY = /^\s*@property\s+(--\S+)\s*$/i;
+const KEYFRAMES = /^@(?:-[a-z]+-)?keyframes$/i;
 
 /**
  * The names `text` mentions, marked as {@link Shown} marks them: each custom property as
@@ -49,6 +48,43 @@ export function mentionsIn(text: string, names = new Set<string>()): Set<string>
   }
 
   return names;
+}
+
+// A stylesheet can escape even the leading dashes of a custom property. Decode
+// before matching words, but keep each escaped identifier whole for var().
+function cssProperties(text: string): string[] {
+  if (!text.includes("\\")) {
+    return text.match(PROPERTY) ?? [];
+  }
+  const properties: string[] = [];
+  const tokens = new Tokenizer(text);
+
+  while (tokens.next() !== Token.eof) {
+    if (tokens.type === Token.ident) {
+      const name = text.slice(tokens.start, tokens.end);
+
+      if (unescapeIdent(name).startsWith("--")) {
+        properties.push(name);
+      }
+    }
+  }
+
+  return properties;
+}
+
+function decodedCss(text: string, properties: Set<string>): string {
+  if (!text.includes("\\")) {
+    return text;
+  }
+  for (const property of cssProperties(text)) {
+    properties.add(unescapeIdent(property));
+  }
+
+  return unescapeIdent(text);
+}
+
+export function mentionsInCss(text: string, names = new Set<string>()): Set<string> {
+  return mentionsIn(decodedCss(text, names), names);
 }
 
 /** What `dropUnreferenced` asks a project's names: whether something mentions a custom property, or a word. */
@@ -113,13 +149,21 @@ export class Mentions {
   readonly #isPlain: boolean;
   #names: ReadonlySet<string> | undefined;
 
-  constructor(text: string) {
-    this.properties = new Set(text.includes("--") ? text.match(PROPERTY) : []);
+  constructor(text: string, options: { isStylesheet?: boolean } = {}) {
+    const properties = new Set<string>();
+    const words = options.isStylesheet === true ? decodedCss(text, properties) : text;
+
+    if (words.includes("--")) {
+      for (const property of words.match(PROPERTY) ?? []) {
+        properties.add(property);
+      }
+    }
+    this.properties = properties;
     /* Lowering the whole text lowers each word as lowering it alone does, but
        for a capital sigma, which lowers by what stands after the word. */
-    this.#isLowered = !text.includes("\u03a3");
-    this.#text = this.#isLowered ? text.toLowerCase() : text;
-    this.#isPlain = this.#isLowered && !text.includes("\\");
+    this.#isLowered = !words.includes("\u03a3");
+    this.#text = this.#isLowered ? words.toLowerCase() : words;
+    this.#isPlain = this.#isLowered && !words.includes("\\");
   }
 
   /** Every name the text mentions, as {@link mentionsIn} gives them. */
@@ -133,7 +177,7 @@ export class Mentions {
         }
         this.#names = names;
       } else {
-        this.#names = mentionsIn(this.#text);
+        this.#names = mentionsIn(this.#text, new Set(this.properties));
       }
     }
 
@@ -282,7 +326,7 @@ export function dropUnreferencedIn(
     collect(tree, found);
   }
   names.ask?.([
-    ...(kinds.has("keyframes") ? [...found.keyframes].map((name) => name.toLowerCase()) : []),
+    ...(kinds.has("keyframes") ? [...found.keyframes].flatMap((name) => name.toLowerCase().match(WORD) ?? []) : []),
     ...(kinds.has("font-face") ? [...found.fonts].flatMap((family) => family.toLowerCase().match(WORD) ?? []) : []),
   ]);
 
@@ -318,14 +362,12 @@ function keptOf(
   const words = new Set<string>();
   const isWord = (word: string): boolean => words.has(word) || names.has(`~${word}`);
   const isMatched = (name: string): boolean => patterns.some((pattern) => pattern.test(name));
+  // A quoted keyframes name, like a font family, can take several words.
+  const isNamed = (name: string): boolean => isMatched(name) || (name.toLowerCase().match(WORD) ?? []).every(isWord);
   const kept: Kept = {
     isProperty: (name) => !kinds.has("property") || properties.has(name) || names.has(name) || isMatched(name),
-    isKeyframes: (name) => !kinds.has("keyframes") || isWord(name.toLowerCase()) || isMatched(name),
-    // A family of several words, as "Open Sans", stays when every word of it is read.
-    isFont: (family) =>
-      !kinds.has("font-face") ||
-      isMatched(family) ||
-      [...family.toLowerCase().matchAll(WORD)].every(([word]) => isWord(word)),
+    isKeyframes: (name) => !kinds.has("keyframes") || isNamed(name),
+    isFont: (family) => !kinds.has("font-face") || isNamed(family),
   };
   const read = new Set<Declaration>();
   let isGrowing = true;
@@ -341,7 +383,7 @@ function keptOf(
       if (isLive) {
         read.add(declaration);
         isGrowing = true;
-        mentionsIn(declaration.value, new Set()).forEach((name) =>
+        mentionsInCss(declaration.value).forEach((name) =>
           name.startsWith("--") ? properties.add(name) : words.add(name.slice(1)),
         );
       }
@@ -355,9 +397,9 @@ function collect(nodes: readonly Node[], found: Found, keyframes?: string): void
   for (const node of nodes) {
     if (node.kind === "group") {
       // A condition can read a custom property, as `@container style(--theme: dark)` does.
-      const read = node.prelude.match(PROPERTY);
+      const read = cssProperties(node.prelude);
 
-      if (read !== null) {
+      if (read.length > 0) {
         found.declarations.push({ property: undefined, value: read.join(" "), keyframes });
       }
       collect(node.children, found, keyframes);
@@ -365,19 +407,19 @@ function collect(nodes: readonly Node[], found: Found, keyframes?: string): void
       if (keyframes !== undefined || /:/.test(node.text)) {
         declarationsIn(node.text, found, keyframes);
       }
-    } else if (KEYFRAMES.test(node.prelude)) {
-      const name = unquote(KEYFRAMES.exec(node.prelude)![1] ?? "");
+    } else if (node.kind === "at-rule" && KEYFRAMES.test(node.name)) {
+      const name = atName(node);
 
       found.keyframes.add(name);
       collect(node.children, found, name);
-    } else if (FONT_FACE.test(node.prelude)) {
+    } else if (node.kind === "at-rule" && node.name.toLowerCase() === "@font-face") {
       const family = familyOf(serialize(node.children));
 
       if (family !== undefined) {
         found.fonts.add(family);
       }
-    } else if (AT_PROPERTY.test(node.prelude)) {
-      found.properties.add(AT_PROPERTY.exec(node.prelude)![1]!);
+    } else if (node.kind === "at-rule" && node.name.toLowerCase() === "@property") {
+      found.properties.add(atName(node));
     } else if (node.children.some(isBlock)) {
       collect(node.children, found, keyframes);
     } else {
@@ -389,9 +431,9 @@ function collect(nodes: readonly Node[], found: Found, keyframes?: string): void
 function declarationsIn(body: string, found: Found, keyframes: string | undefined): void {
   for (const part of splitTop(body, ";")) {
     const property = propertyOf(part);
-    const colon = part.indexOf(":");
+    const colon = findTop(part, 0, part.length, ":");
 
-    if (colon === -1) {
+    if (colon === part.length) {
       continue;
     }
     if (property !== undefined) {
@@ -401,27 +443,65 @@ function declarationsIn(body: string, found: Found, keyframes: string | undefine
   }
 }
 
-// The custom property a declaration sets, as `--x` in `--x:1px`, past any comment before it.
-function propertyOf(declaration: string): string | undefined {
-  const name = /^(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*(--[^:\s]+)\s*:/u.exec(declaration);
+function nextToken(tokens: Tokenizer): TokenType {
+  let type = tokens.next();
 
-  return name?.[1];
+  while (type === Token.whitespace || type === Token.comment) {
+    type = tokens.next();
+  }
+
+  return type;
+}
+
+// Comments separate names, but inside a quoted string their text is part of the name.
+function nameOf(tokens: Tokenizer): string {
+  const parts: string[] = [];
+
+  for (let type = nextToken(tokens); type !== Token.eof; type = nextToken(tokens)) {
+    const text = tokens.css.slice(tokens.start, tokens.end);
+
+    parts.push(unescapeIdent(type === Token.string ? text.slice(1, -1) : text));
+  }
+
+  return parts.join(" ");
+}
+
+function atName(node: AtRule): string {
+  const tokens = new Tokenizer(node.prelude);
+
+  nextToken(tokens);
+
+  return nameOf(tokens);
+}
+
+function propertyOf(declaration: string): string | undefined {
+  if (!declaration.includes("--") && !declaration.includes("\\")) {
+    return undefined;
+  }
+  const tokens = new Tokenizer(declaration);
+
+  if (nextToken(tokens) !== Token.ident) {
+    return undefined;
+  }
+  const name = unescapeIdent(declaration.slice(tokens.start, tokens.end));
+
+  return name.startsWith("--") && nextToken(tokens) === Token.colon ? name : undefined;
 }
 
 function familyOf(body: string): string | undefined {
   for (const part of splitTop(body, ";")) {
-    const match = /^\s*font-family\s*:(.+)$/is.exec(part);
+    const tokens = new Tokenizer(part);
 
-    if (match !== null) {
-      return unquote(match[1]!);
+    if (
+      nextToken(tokens) === Token.ident &&
+      unescapeIdent(part.slice(tokens.start, tokens.end)).toLowerCase() === "font-family" &&
+      nextToken(tokens) === Token.colon
+    ) {
+      return nameOf(tokens);
     }
   }
 
   return undefined;
-}
-
-function unquote(name: string): string {
-  return name.trim().replace(/^(["'])(.*)\1$/s, "$2");
 }
 
 /* `nodes` without what `kept` leaves out. In a rule's body, `inBody`, a
@@ -447,18 +527,18 @@ function without(nodes: readonly Node[], kept: Kept, inBody = false): Node[] {
       } else if (text !== "") {
         left.push({ ...node, text });
       }
-    } else if (KEYFRAMES.test(node.prelude)) {
-      if (kept.isKeyframes(unquote(KEYFRAMES.exec(node.prelude)![1] ?? ""))) {
+    } else if (node.kind === "at-rule" && KEYFRAMES.test(node.name)) {
+      if (kept.isKeyframes(atName(node))) {
         left.push(node);
       }
-    } else if (FONT_FACE.test(node.prelude)) {
+    } else if (node.kind === "at-rule" && node.name.toLowerCase() === "@font-face") {
       const family = familyOf(serialize(node.children));
 
       if (family === undefined || kept.isFont(family)) {
         left.push(node);
       }
-    } else if (AT_PROPERTY.test(node.prelude)) {
-      if (kept.isProperty(AT_PROPERTY.exec(node.prelude)![1]!)) {
+    } else if (node.kind === "at-rule" && node.name.toLowerCase() === "@property") {
+      if (kept.isProperty(atName(node))) {
         left.push(node);
       }
     } else if (node.kind !== "rule") {

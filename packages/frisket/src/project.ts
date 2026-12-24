@@ -27,6 +27,7 @@ import { kindsOf } from "./unreferenced.ts";
 import { isSame } from "./watch.ts";
 
 export interface ScanOptions {
+  isCheckedPage?: (file: string) => boolean;
   entries: readonly string[];
   /** Files held in memory, read beside the entries'. */
   files: readonly { file: string; text: string }[];
@@ -101,7 +102,13 @@ export function fromDisk(options: ScanOptions): CoreScanOptions {
       // Stamped only for a watch, which reuses what a file showed while its stamp holds.
       const startedAt = reads === undefined ? undefined : Date.now();
 
-      return contentOf({ include, exclude }, files, { cwd, output, given, startedAt }, walk, realPath);
+      return contentOf(
+        { include, exclude },
+        files,
+        { cwd, output, given, startedAt, isCheckedPage: options.isCheckedPage },
+        walk,
+        realPath,
+      );
     },
   };
 }
@@ -305,7 +312,7 @@ function* contentOf(
     });
 
     for (const content of walked) {
-      if (!given.has(content.file)) {
+      if (!given.has(content.file) && !read.isCheckedPage?.(content.file)) {
         yield content;
       }
     }
@@ -315,13 +322,17 @@ function* contentOf(
 
 // How the content is read: from where, never the output, which messages name as given, and stamped for a watch from when.
 interface ContentRead {
+  readonly isCheckedPage?: (file: string) => boolean;
   readonly cwd: string;
   readonly output: string | undefined;
   readonly given: string | undefined;
   readonly startedAt: number | undefined;
 }
 
-function namedFiles({ include, exclude }: ContentEntries, { cwd, output, given }: ContentRead): string[] {
+function namedFiles(
+  { include, exclude }: ContentEntries,
+  { cwd, output, given, isCheckedPage }: ContentRead,
+): string[] {
   const files = new Set<string>();
 
   for (const entry of include) {
@@ -355,7 +366,12 @@ function namedFiles({ include, exclude }: ContentEntries, { cwd, output, given }
     if (kept.length === 0) {
       throw new Error(`--content "${entry}" matches only files a ! entry leaves out; name the files to read.`);
     }
-    for (const file of kept) {
+    const sources = isCheckedPage === undefined ? kept : kept.filter((file) => !isCheckedPage(file));
+
+    if (sources.length === 0) {
+      throw new Error(`--content "${entry}" matches only pages being checked; name the source files instead.`);
+    }
+    for (const file of sources) {
       files.add(file);
     }
   }

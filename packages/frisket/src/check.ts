@@ -269,11 +269,23 @@ export function matchPages(
 ): { matches: (Match & { reason?: string })[]; pageCount: number } {
   const tests = removed.flatMap((selector) => {
     const testable = forMatching(selector.selector);
+    const implicit = testable === undefined ? [] : implicitTableSelectors(testable);
 
     return testable === undefined
       ? []
-      : [{ selector, test: peers.compile(testable), needs: needsOf(testable), pages: [] as string[] }];
+      : [
+          {
+            selector,
+            tests: [testable, ...implicit].map((candidate, index) => ({
+              test: peers.compile(candidate),
+              implicit: index === 0 && isDirectTableSelector(testable),
+            })),
+            needs: needsOf(testable),
+            pages: [] as string[],
+          },
+        ];
   });
+  const directTable = peers.compile("table > tr, table > td, table > th, table > col");
   let pageCount = 0;
 
   for (const { file, text } of pages) {
@@ -283,9 +295,13 @@ export function matchPages(
     pageCount += 1;
     for (const entry of tests) {
       if (
-        typeof entry.test === "function" &&
-        entry.needs.some((names) => names.every((name) => held.has(name))) &&
-        entry.test(page)
+        entry.tests.some(
+          ({ test, implicit }) =>
+            typeof test === "function" &&
+            (!implicit || !(typeof directTable === "function" && directTable(page))) &&
+            entry.needs.some((names) => names.every((name) => held.has(name))) &&
+            test(page),
+        )
       ) {
         entry.pages.push(file);
       }
@@ -293,15 +309,31 @@ export function matchPages(
   }
 
   return {
-    matches: tests.flatMap(({ selector, test, pages: matched }) => {
-      if (test instanceof Error) {
-        return [{ ...selector, pages: [], reason: test.message }];
+    matches: tests.flatMap(({ selector, tests: compiled, pages: matched }) => {
+      const error = compiled.find(({ test }) => test instanceof Error)?.test;
+
+      if (error instanceof Error && compiled.every(({ test }) => test instanceof Error)) {
+        return [{ ...selector, pages: [], reason: error.message }];
       }
 
       return matched.length === 0 ? [] : [{ ...selector, pages: matched }];
     }),
     pageCount,
   };
+}
+
+// Browsers insert these table parents when markup omits them. htmlparser2 keeps
+// the source tree, so test the equivalent selector with those parents removed.
+function implicitTableSelectors(selector: string): string[] {
+  return [
+    selector.replaceAll(/\btable\s*>\s*tbody\s*>\s*tr\s*>\s*/gi, "table > "),
+    selector.replaceAll(/(\btable\s*>\s*)(?:tbody|colgroup)\s*>\s*/gi, "$1"),
+    selector.replaceAll(/(\btable\s+)(?:tbody|colgroup)\s+/gi, "$1"),
+  ].filter((candidate) => candidate !== selector);
+}
+
+function isDirectTableSelector(selector: string): boolean {
+  return /\btable\s*>\s*(?:tbody\s*>\s*tr\s*>\s*)?(?:tr|td|th|col)\b/i.test(selector);
 }
 
 /* For each selector of the list `selector`, the classes, as `.card`, and ids,

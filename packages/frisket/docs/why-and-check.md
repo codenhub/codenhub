@@ -151,7 +151,7 @@ Checked 1 page: 0 removed selectors match an element.
 - **Each line names the first page and counts every page** that matches. A selector a stylesheet repeats, such as in each of its media queries, is listed once.
 - **The last line gathers every name** the matches need into one `keep` list, to copy into the configuration when each match is one you want to keep.
 - **Repeat `--pages`** for another folder, or name them in the config's [`pages`](configuration.md#pages), which take the place of `--pages` for it. Each glob must match a file.
-- **Leave the built pages out of `content`**, or their markup will keep the very rules you want to check.
+- **Checked pages are excluded from the project scan and `content` automatically**, so generated markup cannot keep the rules `check` is meant to test. If a `content` entry matches only checked pages, `check` fails and names that entry.
 - **It writes nothing.** `check` trims in memory, even with `output` and `report` in the config, and refuses `--output`, `--report`, `--watch`, and `--no-minify`.
 - **With [a list of configs](configuration.md#several-stylesheets)**, `check` tests each config's removed selectors against its own `pages`, or against `--pages` when it names none. It prints each config's lines under its label, as `why` does, and exits with `1` if any config has a match.
 

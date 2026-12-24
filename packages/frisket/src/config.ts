@@ -55,7 +55,12 @@ export interface LoadedConfigs {
  * `loadConfig` finds the file. Each config of a list writes its own stylesheet, so each needs an
  * `output`, and no two write the same file.
  */
-export async function loadConfigs(given: string | undefined, cwd: string, other: string): Promise<LoadedConfigs> {
+export async function loadConfigs(
+  given: string | undefined,
+  cwd: string,
+  other: string,
+  isMapping = false,
+): Promise<LoadedConfigs> {
   const { file, label } = configFileOf(given, cwd, other);
   const base = path.dirname(file);
   const config = await importConfig(file, label, `${SHAPE}, or a list of them`);
@@ -95,6 +100,7 @@ export async function loadConfigs(given: string | undefined, cwd: string, other:
     }
     for (const [key, name] of [
       ["output", output],
+      ["source map", isMapping || entry.sourceMap ? `${output}.map` : undefined],
       ["report", entry.report?.trim()],
     ] as const) {
       if (name === undefined) {

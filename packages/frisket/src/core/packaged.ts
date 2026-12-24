@@ -124,7 +124,11 @@ export class PackagedStyles {
     let read = this.#reads.get(file);
 
     if (text !== undefined && read?.text !== text) {
-      read = { text, mentions: new Mentions(text), imports: this.#importsOf(file, text, isPackaged) };
+      read = {
+        text,
+        mentions: new Mentions(text, { isStylesheet: true }),
+        imports: this.#importsOf(file, text, isPackaged),
+      };
       this.#reads.set(file, read);
       this.#version++;
     }

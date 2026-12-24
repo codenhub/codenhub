@@ -145,7 +145,7 @@ const TRANSITION_NAME = /^[^\s"'`{}]+$/;
    `route.meta.pageTransition.name = "page"`, and the component that a call takes
    first, as Vue's `h(Transition, { name: "fade" })`, `_Transition` when compiled. */
 const TRANSITION_SETTING = /^(?:page|layout)Transition$/;
-const SETS_TRANSITION = /^(?:\s*[?!]?\.\s*name)?\s*(?::|=(?!=))/;
+const SETS_TRANSITION = /^(?:\s*(?:[?!]?\.\s*name|\[\s*(["'`])name\1\s*\]))?\s*(?::|=(?!=))/;
 const TRANSITION_COMPONENT = /^_?Transition(Group)?$/;
 // Alpine's `x-transition:enter` and the like, whose value is a list of classes, not code.
 const ALPINE_TRANSITION = /^x-transition:/i;
@@ -164,7 +164,7 @@ const NO_CLASSES = new Set(
 );
 const NO_CLASSES_PREFIX = /^(?:aria-|xmlns:|xlink:|asp-)/i;
 // Attributes whose value is code: event handlers, and Vue's, Alpine's, and Angular's bindings and directives.
-const CODE_ATTRIBUTE = /^(?:on\w|[:@[(*#]|v-|x-)/;
+const CODE_ATTRIBUTE = /^(?:on\w|[:@[(*#]|v-|x-|bind-)/;
 // A `<script>` type that holds JavaScript.
 const JS_TYPE = /^(?:module|(?:text|application)\/(?:java|ecma)script|text\/(?:babel|typescript)|)$/i;
 // Where JSX may start a tag: after these, `<` cannot be a comparison.
@@ -193,10 +193,9 @@ const HEAD_END = "if()";
 const REGEX_BEFORE = new Set([
   ...JSX_BEFORE,
   HEAD_END,
-  ..."await case do else in instanceof throw typeof void".split(" "),
+  ..."+-*/%^~<",
+  ..."await case delete do else in instanceof throw typeof void".split(" "),
 ]);
-// The same, right before `at`, for a reader that keeps no token before it.
-const REGEX_AFTER = /(?:[(,=:?[!&|{;]|=>|(?<![\w$.])(?:case|return|typeof))\s*$/;
 
 /**
  * What reading a file learns once and reuses for every piece of it, by index in the file. A reader
@@ -1492,21 +1491,13 @@ function readAttribute(
   isCode: boolean,
   reading: Reading,
 ): string | undefined {
-  // The attribute a binding sets, as `data-state` for Vue's `:data-state` or Angular's `[attr.data-state]`.
-  const isBound =
-    attribute.startsWith(":") ||
-    attribute.startsWith("v-bind:") ||
-    attribute.startsWith("[attr.") ||
-    attribute.endsWith("]");
-  const bound = isBound ? attribute.replace(/^(?::|v-bind:|\[attr\.)|\]$/g, "") : attribute;
-
   reading.attributes.add(attribute);
-  reading.attributes.add(reflectedAttribute(bound));
+  reading.attributes.add(boundAttribute(attribute));
 
   // Svelte's `class:name` and Angular's `[class.name]` name a class themselves; most attributes start otherwise.
   const named =
-    attribute.startsWith("class:") || attribute.startsWith("[class.")
-      ? /^(?:class:(?!list$)|\[class\.)([^\]]+)\]?$/.exec(attribute)?.[1]
+    attribute.startsWith("class:") || attribute.startsWith("[class.") || attribute.startsWith("bind-class.")
+      ? /^(?:class:(?!list$)|(?:\[|bind-)class\.)([^\]]+)\]?$/.exec(attribute)?.[1]
       : undefined;
 
   if (named !== undefined) {
@@ -1545,6 +1536,33 @@ function readAttribute(
   return undefined;
 }
 
+// A binding may set an attribute directly, a DOM property, or just one class or style.
+function boundAttribute(attribute: string): string {
+  if (attribute.startsWith(":") || attribute.startsWith("v-bind:") || attribute.startsWith("x-bind:")) {
+    const name = attribute.slice(attribute.indexOf(":") + 1);
+
+    return reflectedAttribute(name.split(".", 1)[0]!);
+  }
+  const name =
+    attribute.startsWith("[") && attribute.endsWith("]")
+      ? attribute.slice(1, -1)
+      : attribute.startsWith("bind-")
+        ? attribute.slice(5)
+        : attribute;
+
+  if (name !== attribute && name.startsWith("attr.")) {
+    return name.slice(5).toLowerCase();
+  }
+  if (name === "ngClass" || name.startsWith("class:") || (name !== attribute && name.startsWith("class."))) {
+    return "class";
+  }
+  if (name === "ngStyle" || name.startsWith("style:") || (name !== attribute && name.startsWith("style."))) {
+    return "style";
+  }
+
+  return reflectedAttribute(name);
+}
+
 function readId(value: string, reading: Reading): void {
   if (/[{<]/.test(value)) {
     // An id printed by template code, as `{{ id }}`: its words may be anything.
@@ -1557,12 +1575,47 @@ function readId(value: string, reading: Reading): void {
 // An identifier, or a keyword, matched where it starts.
 const SCRIPT_WORD = /[\w$]+/y;
 
+function startsJsx(next: string | undefined, previous: string): boolean {
+  return next === "/" || (JSX_BEFORE.has(previous) && /[A-Za-z>]/.test(next ?? ""));
+}
+
+function isUpdate(char: string, next: string | undefined): boolean {
+  return (char === "+" || char === "-") && next === char;
+}
+
+// A property such as `row.case` is no keyword. The parentheses of `for await` still head a statement.
+function wordToken(word: string, previous: string): string {
+  if (previous === ".") {
+    return `.${word}`;
+  }
+
+  return previous === "for" && word === "await" ? previous : word;
+}
+
+// The same tokens decide whether a slash divides in a script and when looking for its closing brace.
+function symbolToken(char: string, previous: string, open: string[]): string {
+  if ("{([".includes(char)) {
+    open.push(char === "(" && HEADED.has(previous) ? HEAD_END : char);
+  } else if ("})]".includes(char) && open.pop() === HEAD_END) {
+    return HEAD_END;
+  } else if (char === "!" && !REGEX_BEFORE.has(previous)) {
+    // TypeScript's postfix non-null assertion, as in `count! / 2`.
+    return "postfix";
+  }
+
+  return isSpace(char) ? previous : char;
+}
+
 function* readScript(text: string, piece: Piece, reading: Reading): Reads {
   // The brackets open where `i` stands, so a shorthand key is told from an argument or an array item.
   const open: string[] = [];
   const jsx: JsxPass = { piece, unclosed: new Map() };
   // The transitions being set where `i` stands, each with the brackets open around it.
   const transitions: { readonly depth: number; readonly ends: readonly string[] }[] = [];
+  const startTransition = (depth: number) => {
+    addDerived(VUE_TRANSITION.fallback, VUE_ENDS, reading);
+    transitions.push({ depth, ends: VUE_ENDS });
+  };
   const nameTransition = (name: string) => {
     const transition = transitions.at(-1);
 
@@ -1585,31 +1638,38 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
       // A regular expression, where an expression starts: `/` there cannot divide.
       i = endOfRegex(text, i);
       previous = "regex";
-    } else if (char === '"' || char === "'") {
-      const end = endOfString(text, i);
+    } else if (char === '"' || char === "'" || char === "`") {
+      const end = char === "`" ? yield* readTemplateLiteral(text, i, { reading, piece }) : endOfString(text, i);
+      const value = text.slice(i + 1, end - 1);
 
-      readWords(text.slice(i + 1, end - 1), reading);
-      nameTransition(text.slice(i + 1, end - 1));
+      if (char !== "`") {
+        readWords(value, reading);
 
-      const plus = afterSpaces(text, end, end + 64);
+        const plus = afterSpaces(text, end, end + 64);
 
-      if (plus < end + 64 && text[plus] === "+") {
-        // A string the code adds to, as `"btn-" + kind`.
-        notePrefix(text.slice(i + 1, end - 1), reading);
+        if (plus < end + 64 && text[plus] === "+") {
+          // A string the code adds to, as `"btn-" + kind`.
+          notePrefix(value, reading);
+        }
+      }
+      nameTransition(value);
+      if (TRANSITION_SETTING.test(value)) {
+        const after = text.slice(end);
+
+        if ((previous === "{" || previous === ",") && /^\s*:/.test(after)) {
+          startTransition(open.length);
+        } else if (previous === "[") {
+          // `to.meta["pageTransition"].name = "page"` belongs to the scope outside the brackets.
+          const close = /^\s*\]/.exec(after);
+
+          if (close !== null && SETS_TRANSITION.test(after.slice(close[0].length))) {
+            startTransition(open.length - 1);
+          }
+        }
       }
       i = end;
       previous = "string";
-    } else if (char === "`") {
-      const end = yield* readTemplateLiteral(text, i, { reading, piece });
-
-      nameTransition(text.slice(i + 1, end - 1));
-      i = end;
-      previous = "string";
-    } else if (
-      char === "<" &&
-      /[A-Za-z/>]/.test(text[i + 1] ?? "") &&
-      (text[i + 1] === "/" || JSX_BEFORE.has(previous))
-    ) {
+    } else if (char === "<" && startsJsx(text[i + 1], previous)) {
       i = yield* readJsx(text, i, reading, jsx);
       previous = ">";
     } else if ((char >= "a" && char <= "z") || (char >= "A" && char <= "Z") || char === "_" || char === "$") {
@@ -1642,8 +1702,7 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
       }
       i += word.length;
       if (TRANSITION_SETTING.test(word) && SETS_TRANSITION.test(after)) {
-        addDerived(VUE_TRANSITION.fallback, VUE_ENDS, reading);
-        transitions.push({ depth: open.length, ends: VUE_ENDS });
+        startTransition(open.length);
       }
 
       const component = previous === "(" ? TRANSITION_COMPONENT.exec(word) : null;
@@ -1661,28 +1720,16 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
           continue;
         }
       }
-      if (previous === ".") {
-        // No keyword, as `case` in `row.case / 2`.
-        previous = `.${word}`;
-      } else if (previous !== "for" || word !== "await") {
-        previous = word;
-      }
+      previous = wordToken(word, previous);
+    } else if (isUpdate(char, text[i + 1])) {
+      previous = char + char;
+      i += 2;
     } else {
-      let token = char;
-
-      if ("{([".includes(char)) {
-        open.push(char === "(" && HEADED.has(previous) ? HEAD_END : char);
-      } else if ("})]".includes(char) && open.pop() === HEAD_END) {
-        token = HEAD_END;
-      }
-
+      previous = symbolToken(char, previous, open);
       const lowest = char === "," || char === ";" ? open.length : open.length + 1;
 
       while (transitions.length > 0 && transitions.at(-1)!.depth >= lowest) {
         transitions.pop();
-      }
-      if (!isSpace(char)) {
-        previous = token;
       }
       i++;
     }
@@ -1866,9 +1913,12 @@ function skipBraces(text: string, start: number, piece: Piece): number {
   const open: number[] = [];
   // Up to where a `/` starts no regular expression, as one before it found nothing that closes it.
   let dividesTo = 0;
+  let previous = "";
+  const groups: string[] = [];
+  let inTag = false;
 
   for (let i = start; i < text.length; i++) {
-    const char = text[i];
+    const char = text[i]!;
 
     if (open.at(-1) === TEMPLATE_LITERAL) {
       if (char === "\\") {
@@ -1876,20 +1926,24 @@ function skipBraces(text: string, start: number, piece: Piece): number {
       } else if (char === "$" && text[i + 1] === "{") {
         // Braces, whose `{` comes next and is read as code.
         i = openBrace(text, i + 1, { piece, open });
+        previous = "{";
       } else if (char === "`") {
         open.pop();
+        previous = "string";
       }
     } else if (char === '"' || char === "'") {
       i = endOfString(text, i) - 1;
+      previous = "string";
     } else if (char === "/" && text[i + 1] === "/") {
       i = endOf(text, "\n", i) - 1;
     } else if (char === "/" && text[i + 1] === "*") {
       i = endOf(text, "*/", i + 2) - 1;
-    } else if (char === "/" && i >= dividesTo && startsRegex(text, i)) {
+    } else if (char === "/" && i >= dividesTo && REGEX_BEFORE.has(previous)) {
       const end = endOfRegex(text, i);
 
       if (text[end - 1] === "/" && end > i + 1) {
         i = end - 1;
+        previous = "regex";
       } else {
         dividesTo = end;
       }
@@ -1897,11 +1951,31 @@ function skipBraces(text: string, start: number, piece: Piece): number {
       open.push(TEMPLATE_LITERAL);
     } else if (char === "{") {
       i = openBrace(text, i, { piece, open });
+      previous = text[i]!;
     } else if (char === "}" && open.length > 0) {
       braceEnds.set(piece.at + open.pop()!, piece.at + i + 1);
       if (open.length === 0) {
         return i + 1;
       }
+      previous = "}";
+    } else if (char === "<" && startsJsx(text[i + 1], previous)) {
+      // A slash in `</b>` or text after `<b>` belongs to the markup.
+      inTag = true;
+      previous = "tag";
+    } else if (char === ">" && inTag) {
+      inTag = false;
+      previous = "tag";
+    } else if (isUpdate(char, text[i + 1])) {
+      previous = char + char;
+      i++;
+    } else if (/[\w$]/.test(char)) {
+      SCRIPT_WORD.lastIndex = i;
+      const word = SCRIPT_WORD.exec(text)![0];
+
+      previous = wordToken(word, previous);
+      i += word.length - 1;
+    } else {
+      previous = symbolToken(char, previous, groups);
     }
   }
 
@@ -1948,12 +2022,6 @@ function knownEnd(text: string, start: number, piece: Piece): number | undefined
   }
 
   return ~end >= textEnd ? text.length : undefined;
-}
-
-/* Whether the `/` at `at` starts a regular expression, told by the code before
-   it: a JSX tag's `>` does not say so, as text may follow it. */
-function startsRegex(text: string, at: number): boolean {
-  return REGEX_AFTER.test(text.slice(Math.max(0, at - 64), at));
 }
 
 // The index past the regular expression at `start`, whose `/` inside a `[…]` class ends nothing.

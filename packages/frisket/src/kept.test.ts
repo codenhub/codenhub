@@ -5,6 +5,7 @@ import { NOTHING } from "./core/claims.ts";
 import { Engine } from "./core/engine.ts";
 import { posix } from "./core/paths.ts";
 import { CssFile } from "./core/stylesheet.ts";
+import { classSelector } from "./preset/index.ts";
 
 async function keptOf(
   stylesheet: string,
@@ -17,6 +18,30 @@ async function keptOf(
 }
 
 describe("the report's kept selectors", () => {
+  it.each([
+    [classSelector("2xl:flex"), classSelector("2xl:flex")],
+    [String.raw`#\32 xl`, "#\\000032\txl"],
+    [".abc", ".\\61\r\nbc"],
+    [".abc", ".\\61\fbc"],
+    [".abc", ".\\61\nbc"],
+    [".abc", ".\\61 bc"],
+    ["#abc", "#\\61 {bc,de}"],
+    [".abc .child", ".\\61 bc *"],
+  ])("keeps %s when a hex escape in %j ends in whitespace", async (selector, entry) => {
+    const kept = await keptOf(selector + "{color:red}", [{ path: "page.html", text: "<p>Hi</p>" }], [entry]);
+
+    expect(kept.map((rule) => rule.selector)).toEqual([selector]);
+  });
+
+  it.each([".\\32  xl", ".\\32 xl .other", ".\\\\32 xl"])(
+    "rejects a second name after an escape in %j",
+    async (entry) => {
+      await expect(keptOf(".a{color:red}", [{ path: "page.html", text: "<p>Hi</p>" }], [entry])).rejects.toThrow(
+        "is not one element",
+      );
+    },
+  );
+
   it("name each name a selector needed, with the first file that shows it and how many more", async () => {
     const kept = await keptOf(".card { margin: 0 }\n.btn.primary { color: blue }\n.gone { color: red }", [
       { path: "a.html", text: '<b class="btn">' },
