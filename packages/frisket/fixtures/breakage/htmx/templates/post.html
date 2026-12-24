@@ -1,0 +1,4 @@
+<button class="like" hx-post="/like" hx-swap="outerHTML">Like</button>
+<ul class="comments" hx-get="/comments" hx-trigger="load" hx-swap="beforeend settle:1s">
+  <li class="comment" hx-delete="/comments/1" hx-swap="outerHTML swap:1s">First</li>
+</ul>

@@ -1,0 +1,15 @@
+.like {
+  border: 0;
+}
+.like.htmx-request {
+  opacity: 0.5;
+}
+.comment.htmx-added {
+  opacity: 0;
+}
+.comment.htmx-swapping {
+  opacity: 0;
+}
+.comments.htmx-settling {
+  outline: 1px solid;
+}

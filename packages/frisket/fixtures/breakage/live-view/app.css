@@ -1,0 +1,9 @@
+.save {
+  color: white;
+}
+.phx-submit-loading .save {
+  opacity: 0.5;
+}
+.remove.phx-click-loading {
+  opacity: 0.5;
+}

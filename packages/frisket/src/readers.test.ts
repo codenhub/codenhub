@@ -746,6 +746,87 @@ describe("script", () => {
   });
 });
 
+describe("the classes a framework adds from its own code", () => {
+  const VUE_LINK = ["router-link-active", "router-link-exact-active"];
+  const REACT_LINK = ["active", "pending", "transitioning"];
+  const HTMX = ["htmx-request", "htmx-swapping", "htmx-settling", "htmx-added"];
+  const LIVE_VIEW = ["phx-submit-loading", "phx-click-loading", "phx-change-loading", "phx-connected", "phx-error"];
+  const NG = ["pristine", "dirty", "touched", "untouched", "valid", "invalid", "pending", "submitted"].map(
+    (state) => `ng-${state}`,
+  );
+  const DJANGO = ["errorlist", "nonfield", "nonform", "helptext"];
+
+  it.each([
+    ["Vue Router's <RouterLink>", "App.vue", `<template><RouterLink to="/">Home</RouterLink></template>`, VUE_LINK],
+    ["Vue Router's <router-link>", "page.html", `<router-link to="/">Home</router-link>`, VUE_LINK],
+    ["Vue Router's h(RouterLink)", "nav.ts", `h(RouterLink, { to: "/" }, () => "Home");`, VUE_LINK],
+    ["a <component> given RouterLink", "App.vue", `<component :is="to ? RouterLink : 'a'" :to="to" />`, VUE_LINK],
+    ["a link resolved by name", "nav.ts", `const Link = resolveComponent("RouterLink");`, VUE_LINK],
+    ["a link in Pug", "App.vue", `<template lang="pug">\nrouter-link(to="/") Home\n</template>`, VUE_LINK],
+    ["Nuxt's <NuxtLink>", "app.vue", `<template><NuxtLink to="/">Home</NuxtLink></template>`, VUE_LINK],
+    ["Nuxt's <nuxt-link>", "app.vue", `<template><nuxt-link to="/">Home</nuxt-link></template>`, VUE_LINK],
+    ["React Router's <NavLink>", "nav.jsx", `const a = <NavLink to="/" className="link">Home</NavLink>;`, REACT_LINK],
+    [
+      "a <NavLink> inside another element",
+      "nav.jsx",
+      `const a = <nav><NavLink to="/">Home</NavLink></nav>;`,
+      REACT_LINK,
+    ],
+    [
+      "a NavLink imported under another name",
+      "nav.jsx",
+      `import { Link, NavLink as Item } from "react-router"; const a = <Item to="/">Home</Item>;`,
+      REACT_LINK,
+    ],
+    ["TanStack Router's <Link>", "nav.tsx", `import { Link } from "@tanstack/react-router";`, ["active"]],
+    ["TanStack Router for Solid", "nav.tsx", `import { Link } from "@tanstack/solid-router";`, ["active"]],
+    ["TanStack Router for Vue", "nav.ts", `import { Link } from "@tanstack/vue-router";`, ["active"]],
+    ["Solid Router's <A>", "nav.tsx", `import { A } from "@solidjs/router";`, ["active", "inactive"]],
+    ["htmx in a page", "page.html", `<button hx-post="/like">Like</button>`, HTMX],
+    ["htmx with its data- names", "page.html", `<button data-hx-post="/like">Like</button>`, HTMX],
+    ["htmx in JSX", "like.tsx", `const a = <button hx-post="/like">Like</button>;`, HTMX],
+    ["htmx in a Django widget", "forms.py", `widget = TextInput(attrs={"hx-get": "/check"})`, HTMX],
+    ["Phoenix LiveView in HEEx", "form.heex", `<.form for={@form} phx-submit="save">`, LIVE_VIEW],
+    ["Phoenix LiveView in Elixir", "live.ex", `~H"<button phx-click='go'>Go</button>"`, LIVE_VIEW],
+    ["Angular's ngModel", "form.html", `<input name="email" [(ngModel)]="email" />`, NG],
+    ["Angular's formControlName", "form.html", `<input formControlName="email" />`, NG],
+    ["Angular's [formControl]", "form.html", `<input [formControl]="email" />`, NG],
+    ["Angular's [formGroup]", "form.html", `<form [formGroup]="login"></form>`, NG],
+    ["Angular's inline template", "form.ts", '@Component({ template: `<input [formControl]="email" />` })', NG],
+    ["a Django project", "manage.py", "from django.core.management import execute_from_command_line", DJANGO],
+    ["Rails's form_with", "new.html.erb", `<%= form_with model: @post do |form| %>`, ["field_with_errors"]],
+    ["Rails's form_for in Haml", "new.html.haml", `= form_for @post do |f|`, ["field_with_errors"]],
+  ])("shows those of %s", (_case, file, text, classes) => {
+    const read = shown(file, text);
+
+    expect(classes.filter((name) => !read.classes.has(name))).toEqual([]);
+  });
+
+  it("shows those of what a project's own reader finds", async () => {
+    const read = await readWith(
+      languagesOf({ ".tpl": () => ({ classes: [], elements: [], ids: [], attributes: ["hx-get"] }) }, "test"),
+      "page.tpl",
+      "",
+    );
+
+    expect(rolesOf(read).classes).toEqual(new Set(HTMX));
+  });
+
+  it.each([
+    ["another router's <Link>", "nav.jsx", `import { Link } from "react-router"; const a = <Link to="/">Home</Link>;`],
+    ["a link that only starts with a known name", "nav.jsx", `const a = <NavLinks to="/">Home</NavLinks>;`],
+    ["TanStack's other packages", "nav.tsx", `import { useQuery } from "@tanstack/react-query";`],
+    ["Rails's form_tag, which has no model", "new.html.erb", `<%= form_tag "/search" do %>`],
+    ["an attribute that holds hx- inside", "page.html", `<p data-ahx-get="a">`],
+  ])("shows none for %s", (_case, file, text) => {
+    const { classes } = shown(file, text);
+
+    expect(
+      [...REACT_LINK, ...VUE_LINK, ...HTMX, ...NG, "inactive", "field_with_errors"].filter((name) => classes.has(name)),
+    ).toEqual([]);
+  });
+});
+
 describe("a transition's name in script", () => {
   it.each([
     [

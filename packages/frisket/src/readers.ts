@@ -138,6 +138,38 @@ const DERIVED_CLASSES = new Map<
     },
   ],
 ]);
+/* The classes a framework's own code adds, which no file of the project writes,
+   by a name that shows the project uses it: a component, a module's path as
+   `findWords` gives it, an Angular directive, a Rails helper, or `django`,
+   which every project's `manage.py` imports. Taken from the
+   published code of vue-router 5.7, nuxt 4.7, react-router 8.5, TanStack's
+   routers 1.171, @solidjs/router 0.16 (2.0 adds none), and @angular/forms 22,
+   and from the main branches of Django and Rails, in December 2026. */
+const VUE_LINK = "router-link-active router-link-exact-active";
+const NG_STATES = "ng-valid ng-invalid ng-pending ng-pristine ng-dirty ng-touched ng-untouched ng-submitted";
+const ADDED_CLASSES: ReadonlyMap<string, string> = new Map([
+  ...["RouterLink", "router-link", "NuxtLink", "nuxt-link"].map((name) => [name, VUE_LINK] as const),
+  ["NavLink", "active pending transitioning"],
+  ...["react", "solid", "vue"].map((library) => [`tanstack/${library}-router`, "active"] as const),
+  ["solidjs/router", "active inactive"],
+  ..."ngModel ngModelGroup ngForm formControl formControlName formGroup formGroupName formArray formArrayName"
+    .split(" ")
+    .map((directive) => [directive, NG_STATES] as const),
+  ...["form_with", "form_for"].map((helper) => [helper, "field_with_errors"] as const),
+  ["django", "errorlist nonfield nonform helptext"],
+]);
+// The same by how an attribute starts: htmx 2.0's, and Phoenix LiveView 1.2's.
+const HTMX = "htmx-request htmx-swapping htmx-settling htmx-added";
+const ADDED_BY_PREFIX = [
+  ["hx-", HTMX],
+  ["data-hx-", HTMX],
+  [
+    "phx-",
+    "phx-click-loading phx-change-loading phx-submit-loading phx-keydown-loading phx-keyup-loading " +
+      "phx-blur-loading phx-focus-loading phx-hook-loading phx-connected phx-loading phx-error phx-client-error " +
+      "phx-server-error",
+  ],
+] as const;
 // A name code writes as text, as `fade` in `on ? "fade" : none`.
 const QUOTED_NAME = /(["'`])([^\s"'`{}]+)\1/g;
 const TRANSITION_NAME = /^[^\s"'`{}]+$/;
@@ -832,14 +864,14 @@ export async function readWith(languages: LanguageTable, file: string, text: str
 
   const { classes, elements, ids, attributes } = result as ReaderResult;
 
-  return {
+  return withAdded({
     classText: [...classes],
     elements: new Set(elements.map((element) => element.toLowerCase())),
     ids: new Set(ids),
     attributes: new Set(attributes),
     prefixes: new Set(),
     components: new Set(),
-  };
+  });
 }
 
 function describe(value: unknown): string {
@@ -863,6 +895,29 @@ function readAs(language: Language | undefined, text: string): Reading {
     readMarkdown(text, piece, reading, language.syntax);
   } else {
     readMarkup(text, piece, reading, language.syntax, language.scriptFrontMatter === true);
+  }
+
+  return withAdded(reading);
+}
+
+/* `reading` with the classes a framework adds for what it shows: once a file is
+   read, so each way of writing a component or an attribute counts, as a word
+   in template code or a string too. A name in script counts where it is read. */
+function withAdded(reading: Reading): Reading {
+  const added = new Set<string | undefined>();
+
+  for (const component of reading.components) {
+    added.add(ADDED_CLASSES.get(component));
+  }
+  for (const attribute of reading.attributes) {
+    // Angular binds a directive as `[formControl]` and `[(ngModel)]`.
+    added.add(ADDED_CLASSES.get(attribute.startsWith("[") ? attribute.replaceAll(/[[\]()]/g, "") : attribute));
+    added.add(ADDED_BY_PREFIX.find(([prefix]) => attribute.startsWith(prefix))?.[1]);
+  }
+  for (const classes of added) {
+    if (classes !== undefined) {
+      reading.classText.push(classes);
+    }
   }
 
   return reading;
@@ -1734,6 +1789,12 @@ function* readScript(text: string, piece: Piece, reading: Reading): Reads {
 
       const word = SCRIPT_WORD.exec(text)![0];
       const after = text.slice(i + word.length);
+      const added = ADDED_CLASSES.get(word);
+
+      if (added !== undefined) {
+        // As `NavLink` in an import that renames it, or in `styled(NavLink)`.
+        reading.classText.push(added);
+      }
 
       if (word === "dataset") {
         // `dataset.state`, or `dataset["state"]` with the name quoted in brackets.

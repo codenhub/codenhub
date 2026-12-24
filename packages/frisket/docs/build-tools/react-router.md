@@ -62,6 +62,10 @@ Run `npm run build`. The client stylesheet under `build/client/assets/` holds th
 
 Tailwind CSS keeps doing its own work beside `frisket`: it writes the utilities the project uses into `app.css`, and `frisket` trims `widgets.css`.
 
+## What to know
+
+**`<NavLink>`'s classes need nothing.** It adds `active`, `pending`, and `transitioning` to a link by where the user is or is going, and a file that uses `<NavLink>` keeps your rules for all three. With a function as `className`, React Router adds only what the function returns, which `frisket` finds in your file. [Classes a framework adds](../finding-classes.md#classes-a-framework-adds) lists others.
+
 ## Next
 
 [Troubleshooting](../troubleshooting.md) starts from a rule that is missing or one that should be gone.

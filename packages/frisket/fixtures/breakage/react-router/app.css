@@ -1,0 +1,12 @@
+nav a {
+  color: inherit;
+}
+.link {
+  padding: 0.5rem;
+}
+.link.active {
+  font-weight: 700;
+}
+.link.pending {
+  opacity: 0.5;
+}

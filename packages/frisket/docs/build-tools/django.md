@@ -28,7 +28,7 @@ export default {
 };
 ```
 
-The `.html` glob picks up Django templates. If you use Jinja and name them `base.html.j2` and `home.html.j2`, include `"templates/**/*.j2"` in `content` too. Both kinds of template are [read as markup](../finding-classes.md#each-file-by-its-language).
+`frisket` reads every file of the project, so Jinja templates such as `base.html.j2` need no entry in `content`. Both kinds of template are [read as markup](../finding-classes.md#each-file-by-its-language).
 
 Tell Django about both folders in `settings.py`:
 
@@ -65,9 +65,9 @@ A page that extends it uses the class:
 {% endblock %}
 ```
 
-Templates inside an app, such as `blog/templates/`, are read only when `content` names them too, such as `"blog/templates/**/*.html"`.
+Templates inside an app, such as `blog/templates/`, are read too.
 
-A form Django renders, such as `{{ form }}`, holds elements no template of yours writes, so your own stylesheet keeps its rules for `input`, `label`, and the rest, as [Components and template output](../finding-classes.md#components-and-template-output) explains. Its classes need naming: they come from Django's own templates and code, which `content` does not name: `errorlist` on a list of errors, with `nonfield` for the errors of the whole form, and `helptext` on a field's help text. If your stylesheet styles them, add `keep: [".errorlist", ".nonfield", ".helptext"]`. [Classes a framework adds](../finding-classes.md#classes-a-framework-adds) lists others, htmx's among them.
+A form Django renders, such as `{{ form }}`, holds elements no template of yours writes, so your own stylesheet keeps its rules for `input`, `label`, and the rest, as [Components and template output](../finding-classes.md#components-and-template-output) explains. The classes Django writes on it, such as `errorlist` on a list of errors and `helptext` on a field's help text, keep their rules too, since `manage.py` shows that the project is Django's. With [`scan: false`](../configuration.md#scan) and only templates in `content`, no file shows that, so name them: `keep: [".errorlist", ".nonfield", ".helptext"]`. [Classes a framework adds](../finding-classes.md#classes-a-framework-adds) lists others, htmx's among them.
 
 ## Check it
 
