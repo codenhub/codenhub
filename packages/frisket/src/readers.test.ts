@@ -29,6 +29,19 @@ function rolesOf(read: Reading) {
 }
 
 describe("markup", () => {
+  it.each(["html", "vue", "blade.php", "cshtml", "jsp", "svelte", "astro", "heex"])(
+    "reads literal classes in .%s the same way with spaces around the equals sign",
+    (extension) => {
+      const page = "<section><h2 class='lead md:mt-2'>Title</h2><input class=\"w-1/2\" /></section>";
+      const file = `page.${extension}`;
+      const plain = readByLanguage(file, page);
+      const spaced = readByLanguage(file, page.replaceAll(" class=", " class = "));
+
+      expect(plain).toEqual(spaced);
+      expect(plain.classText).toEqual(["lead md:mt-2", "w-1/2"]);
+    },
+  );
+
   it("shows a tag as an element, its attributes, its id, and its classes", () => {
     const read = shown("page.html", `<TABLE id="main" class="data striped" data-state="open"></TABLE>`);
 
@@ -1623,6 +1636,16 @@ describe("code nested deep", () => {
     expect(
       await growth((scale) => readByLanguage(file, `${open.repeat(depth * scale)}${close.repeat(depth * scale)}`)),
     ).toBeLessThan(MAX_GROWTH);
+  });
+
+  it("reads unclosed JSX tags with parentheses in linear time (#1109)", async () => {
+    const ratio = await growth((scale) => {
+      const text = "(<b>x<a (".repeat(32 * scale);
+
+      expect(shown("page.tsx", text + '; const c = "after";').classes).toContain("after");
+    });
+
+    expect(ratio).toBeLessThan(MAX_GROWTH);
   });
 });
 

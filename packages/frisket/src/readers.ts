@@ -1021,6 +1021,32 @@ function codeAt(text: string, at: number, syntax: MarkupSyntax, piece: Piece) {
   return undefined;
 }
 
+// Match only whole, ordinary tags. A binding, entity, or template expression
+// in a class value needs the full attribute reader.
+const PLAIN_TAG = /<\/?([a-z][a-z0-9]*)(?:\s+class=(["'])([\w .:/-]*)\2)?\s*\/?>/y;
+
+// Skip the script generator and template search for a tag with at most a literal class.
+function readPlainTag(text: string, start: number, reading: Reading): number | undefined {
+  PLAIN_TAG.lastIndex = start;
+  const tag = PLAIN_TAG.exec(text);
+
+  if (tag === null) {
+    return undefined;
+  }
+  const name = tag[1]!;
+
+  if (name === "script" || name === "style" || name === "component" || DERIVED_CLASSES.has(name)) {
+    return undefined;
+  }
+  addElement(name, reading);
+  if (tag[3] !== undefined) {
+    reading.attributes.add("class");
+    reading.classText.push(tag[3]);
+  }
+
+  return PLAIN_TAG.lastIndex;
+}
+
 function readMarkup(
   text: string,
   piece: Piece,
@@ -1050,6 +1076,14 @@ function readMarkup(
     if (text.startsWith("<!--", i)) {
       i = endOf(text, "-->", i + 4);
       continue;
+    }
+    if (text[i] === "<") {
+      const end = readPlainTag(text, i, reading);
+
+      if (end !== undefined) {
+        i = end;
+        continue;
+      }
     }
 
     const code = codeAt(text, i, syntax, piece);
@@ -1347,7 +1381,10 @@ function endOfAttributeName(text: string, start: number, syntax: MarkupSyntax, p
     if (i > start && codeAt(text, i, syntax, piece) !== undefined) {
       break;
     }
-    if (char === "(") {
+    // Template directives can contain comparisons such as @if($a > 1).
+    // JSX expressions have braces. Looking for a closing parenthesis in a
+    // malformed JSX attribute scans the rest of the file for each tag (#1109).
+    if (char === "(" && syntax !== JSX) {
       i = endOfParens(text, i);
     } else if (char === '"' || char === "'") {
       i = endOfQuoted(text, i, syntax, piece);
