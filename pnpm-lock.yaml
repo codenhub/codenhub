@@ -253,8 +253,8 @@ catalogs:
       specifier: ^0.28.1
       version: 0.28.2
     frisket:
-      specifier: ^0.8.0
-      version: 0.8.0
+      specifier: ^0.8.1
+      version: 0.8.1
     htmlparser2:
       specifier: ^12.0.0
       version: 12.0.0
@@ -884,7 +884,7 @@ importers:
         version: 4.1.12(vitest@4.1.12)
       frisket:
         specifier: 'catalog:'
-        version: 0.8.0(css-select@7.0.0)(htmlparser2@12.0.0)(lightningcss@1.33.0)(postcss@8.5.35)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(yaml@2.9.1))
+        version: 0.8.1(css-select@7.0.0)(htmlparser2@12.0.0)(lightningcss@1.33.0)(postcss@8.5.35)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(yaml@2.9.1))
       gilbarbara-logos:
         specifier: github:gilbarbara/logos#dafdf2df1334b2327497bfff40111aff0713c992
         version: https://codeload.github.com/gilbarbara/logos/tar.gz/dafdf2df1334b2327497bfff40111aff0713c992
@@ -1285,7 +1285,7 @@ importers:
         version: 4.1.12(vitest@4.1.12)
       frisket:
         specifier: 'catalog:'
-        version: 0.8.0(css-select@7.0.0)(htmlparser2@12.0.0)(lightningcss@1.33.0)(postcss@8.5.35)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(yaml@2.9.1))
+        version: 0.8.1(css-select@7.0.0)(htmlparser2@12.0.0)(lightningcss@1.33.0)(postcss@8.5.35)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(yaml@2.9.1))
       lightningcss:
         specifier: 'catalog:'
         version: 1.33.0
@@ -4031,8 +4031,8 @@ packages:
       vite:
         optional: true
 
-  frisket@0.8.0:
-    resolution: {integrity: sha512-qn1duN+S3V3GulyLw2vN+bMaaDMSYpUBTGTMe/td6I4gN5k5qOQHkJ6uMbCh5A5ZuqmbpSpzZfu5bw2NeKk6HA==}
+  frisket@0.8.1:
+    resolution: {integrity: sha512-Zo2AvTTON25ebdMgZrTnDkPDpFfWMIoYZLdj1Gs3xUzwcRQ5VRBBCr33JCrD/RCoueQScB4L4UFfZ0LgCkhS9A==}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -7885,7 +7885,7 @@ snapshots:
       vite: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(yaml@2.9.1)
     optional: true
 
-  frisket@0.8.0(css-select@7.0.0)(htmlparser2@12.0.0)(lightningcss@1.33.0)(postcss@8.5.35)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(yaml@2.9.1)):
+  frisket@0.8.1(css-select@7.0.0)(htmlparser2@12.0.0)(lightningcss@1.33.0)(postcss@8.5.35)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.109.0)(yaml@2.9.1)):
     optionalDependencies:
       css-select: 7.0.0
       htmlparser2: 12.0.0
