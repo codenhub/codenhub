@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import fs, { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { walkProject } from "./walk.ts";
 
@@ -330,6 +330,25 @@ describe("walkProject: the files git lists", () => {
 });
 
 describe("walkProject: beyond what git lists", () => {
+  it("uses the directory listing to skip lookups for absent nested ignore files", async () => {
+    await writeTree(folder, { ".gitignore": "*.tmp\n", "src/app/index.html": "", "src/app/build.tmp": "" });
+    const lookup = vi.spyOn(fs, "lstatSync");
+
+    try {
+      expect(walked(folder)).toEqual([".gitignore", "src/app/index.html"]);
+      expect(lookup.mock.calls.map(([file]) => file)).not.toContain(path.join(folder, "src/app/.gitignore"));
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+
+  it("checks a differently cased ignore file as the file system resolves it", async () => {
+    await writeTree(folder, { "src/.GITIGNORE": "*.tmp\n", "src/build.tmp": "" });
+    const matches = fs.existsSync(path.join(folder, "src/.gitignore"));
+
+    expect(walked(folder)).toEqual(matches ? ["src/.GITIGNORE"] : ["src/.GITIGNORE", "src/build.tmp"]);
+  });
+
   it("reads a root its repository leaves out", async () => {
     await writeTree(folder, { ".git/HEAD": "ref: refs/heads/main\n", ".gitignore": "/app/\n", "app/a.txt": "x" });
 

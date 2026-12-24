@@ -18,6 +18,18 @@ const written = (name: string, bytes: Buffer) => {
 
 afterAll(() => fs.rmSync(folder, { recursive: true, force: true }));
 
+// Only the buffer overload, so a test can simulate a short read or a disk error.
+const disk: {
+  read(
+    fd: number,
+    buffer: Buffer,
+    offset: number,
+    length: number,
+    position: number | null,
+    done: (error: NodeJS.ErrnoException | null, bytes: number, buffer: Buffer) => void,
+  ): void;
+} = fs;
+
 describe("readText", () => {
   it.each([
     ["UTF-8", Buffer.from("café ✓"), "café ✓"],
@@ -71,21 +83,37 @@ describe("readText", () => {
   it("reads a file whole with skipBinary when the file system reads it in short pieces", async () => {
     const bytes = Buffer.concat([text(8000), Buffer.from("é"), text(9000)]);
     const file = written("short-reads.txt", bytes);
-    const open = fs.promises.open;
-    const opened = vi.spyOn(fs.promises, "open").mockImplementation(async (...args) => {
-      const handle = await open(...args);
-      const read = handle.read.bind(handle) as (...args: unknown[]) => ReturnType<typeof handle.read>;
-
-      handle.read = (async (buffer: Buffer, offset: number, length: number, position: number | null) =>
-        read(buffer, offset, Math.min(length, 100), position)) as typeof handle.read;
-
-      return handle;
-    });
+    const read = disk.read;
+    const pieces = vi
+      .spyOn(disk, "read")
+      .mockImplementation((fd, buffer, offset, length, position, done) =>
+        read(fd, buffer, offset, Math.min(length, 100), position, done),
+      );
 
     try {
       expect(await readText(file, { skipBinary: true })).toBe(bytes.toString("utf8"));
+      expect(pieces.mock.calls.length).toBeGreaterThan(1);
     } finally {
-      opened.mockRestore();
+      pieces.mockRestore();
+    }
+  });
+
+  it("closes the descriptor when a binary probe fails and names the file", async () => {
+    const file = written("failed.txt", text(32));
+    const cause = Object.assign(new Error("read failed"), { code: "EIO" });
+    const failed = vi.spyOn(disk, "read").mockImplementationOnce((_fd, buffer, _offset, _length, _position, done) => {
+      done(cause, 0, buffer);
+    });
+
+    try {
+      await expect(readText(file, { skipBinary: true, skipMissing: true })).rejects.toMatchObject({
+        message: `${file}: read failed`,
+        code: "EIO",
+        cause,
+      });
+      expect(() => fs.fstatSync(failed.mock.calls[0]![0])).toThrow(/EBADF/);
+    } finally {
+      failed.mockRestore();
     }
   });
 

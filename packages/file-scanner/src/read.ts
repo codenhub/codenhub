@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
 
 // How much of a file git reads to call it binary.
 const BINARY_PROBE = 8000;
@@ -31,6 +32,37 @@ function isBinaryHead(head: Buffer): boolean {
   return !isUtf16 && head.includes(0);
 }
 
+// A walk opens thousands of small files. Use a descriptor directly to avoid
+// creating a FileHandle and its promise machinery for every probe and close.
+const open = /* @__PURE__ */ promisify(fs.open);
+const close = /* @__PURE__ */ promisify(fs.close);
+const readRest = /* @__PURE__ */ promisify(fs.readFile);
+
+// Read through short reads on network file systems, leaving the descriptor
+// at the first byte after the probe so a text file continues from there.
+function readHead(fd: number): Promise<Buffer> {
+  const buffer = Buffer.alloc(BINARY_PROBE);
+
+  return new Promise((resolve, reject) => {
+    let offset = 0;
+
+    function received(error: NodeJS.ErrnoException | null, length: number): void {
+      if (error !== null) {
+        reject(error);
+        return;
+      }
+      offset += length;
+      if (length === 0 || offset === buffer.length) {
+        resolve(buffer.subarray(0, offset));
+        return;
+      }
+      fs.read(fd, buffer, offset, buffer.length - offset, null, received);
+    }
+
+    fs.read(fd, buffer, 0, buffer.length, null, received);
+  });
+}
+
 /** How {@link readText} reads a file. */
 export interface ReadTextOptions {
   /**
@@ -53,33 +85,18 @@ export async function readText(file: string, options: ReadTextOptions = {}): Pro
       return decode(await fs.promises.readFile(file));
     }
 
-    const handle = await fs.promises.open(file, "r");
+    const fd = await open(file, "r");
 
     try {
-      const buffer = Buffer.alloc(BINARY_PROBE);
-      let bytesRead = 0;
-
-      /* Read from where the file is, so `readFile` goes on from there, until the probe
-         is full or the file ends: a network file system may read less before its end. */
-      while (bytesRead < BINARY_PROBE) {
-        // oxlint-disable-next-line no-await-in-loop -- each read goes on from the one before
-        const { bytesRead: read } = await handle.read(buffer, bytesRead, BINARY_PROBE - bytesRead, null);
-
-        if (read === 0) {
-          break;
-        }
-        bytesRead += read;
-      }
-
-      const head = buffer.subarray(0, bytesRead);
+      const head = await readHead(fd);
 
       if (isBinaryHead(head)) {
         return undefined;
       }
 
-      return decode(bytesRead < BINARY_PROBE ? head : Buffer.concat([head, await handle.readFile()]));
+      return decode(head.length < BINARY_PROBE ? head : Buffer.concat([head, await readRest(fd)]));
     } finally {
-      await handle.close();
+      await close(fd);
     }
   } catch (error) {
     const { code } = error as { code?: unknown };
