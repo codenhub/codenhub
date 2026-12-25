@@ -162,13 +162,17 @@ it("specializes zero-argument optional-options factories in any package from the
         "export { createWidget };",
       ].join("\n"),
     );
+    // Rolldown inlines a factory called once and drops the checks itself, so the saving takes two calls.
     const appFile = join(root, "app.mjs");
-    await writeFile(appFile, 'import { createWidget } from "demo-lib";\nexport const w = createWidget();\n');
+    await writeFile(
+      appFile,
+      'import { createWidget } from "demo-lib";\nexport const w = createWidget(), v = createWidget();\n',
+    );
     const project = { name: "demo-lib", entries: { ".": { root, file: lib, sideEffectFree: true } } };
     const analysis = await analyzeApplication({ id: "demo", file: appFile }, project, project);
     const spec = analysis.candidates.find((c) => c.kind === "specialize");
     expect(spec).toBeDefined();
-    expect(spec!.calls).toEqual(["createWidget"]);
+    expect(spec!.calls).toEqual(["createWidget", "createWidget"]);
     expect(spec!.delta.initial.minified).toBeLessThan(0);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -244,12 +248,15 @@ it("specializes zero-argument factories defined behind multi-file barrel entries
       'import { createWidget } from "./widget.js";\nexport { createWidget };\nexport * from "./widget.js";\n',
     );
     const appFile = join(root, "app.mjs");
-    await writeFile(appFile, 'import { createWidget } from "demo-multi";\nexport const w = createWidget();\n');
+    await writeFile(
+      appFile,
+      'import { createWidget } from "demo-multi";\nexport const w = createWidget(), v = createWidget();\n',
+    );
     const project = { name: "demo-multi", entries: { ".": { root, file: entry, sideEffectFree: true } } };
     const analysis = await analyzeApplication({ id: "multi", file: appFile }, project, project);
     const spec = analysis.candidates.find((c) => c.kind === "specialize");
     expect(spec).toBeDefined();
-    expect(spec!.calls).toEqual(["createWidget"]);
+    expect(spec!.calls).toEqual(["createWidget", "createWidget"]);
     expect(spec!.delta.initial.minified).toBeLessThan(0);
 
     // A namespace import keeps the original export beside the derived helper, with the same keys.
