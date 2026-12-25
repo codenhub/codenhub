@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseArguments } from "../cli/parse-arguments.ts";
 import { createReporter } from "../reporting/reporter.ts";
@@ -168,5 +169,131 @@ describe("listCommands", () => {
 
     expect(loaded).toBeDefined();
     expect(describe(listed)).toEqual(describe(loaded!));
+  });
+});
+
+describe("the machine lock", () => {
+  let root: string;
+  let lock: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "hub-machine-lock-"));
+    lock = join(root, "codenhub", "machine-lock.json");
+    await mkdir(join(root, "codenhub"));
+    // The lock is in the system's temporary folder, and this suite may itself run under a held one.
+    for (const variable of ["TMPDIR", "TEMP", "TMP"]) {
+      vi.stubEnv(variable, root);
+    }
+    vi.stubEnv("CODENHUB_MACHINE_LOCK", undefined);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    await rm(root, { force: true, recursive: true });
+  });
+
+  // A package whose scripts each write down the lock and the holder `hub` names to them.
+  async function probePackage(scripts: readonly string[]): Promise<WorkspacePackage> {
+    const probe = join(root, "probe.mjs");
+    await writeFile(
+      probe,
+      [
+        'import { existsSync, readFileSync, writeFileSync } from "node:fs";',
+        `const lock = ${JSON.stringify(lock)};`,
+        "const seen = {",
+        "  env: process.env.CODENHUB_MACHINE_LOCK ?? null,",
+        '  lock: existsSync(lock) ? JSON.parse(readFileSync(lock, "utf8")) : null,',
+        "};",
+        `writeFileSync(${JSON.stringify(root)} + "/seen-" + process.argv[2], JSON.stringify(seen));`,
+      ].join("\n"),
+    );
+    return {
+      ...fixturePackage(
+        "example",
+        Object.fromEntries(
+          scripts.map((script) => [script, `"${process.execPath}" "${probe}" ${script.replaceAll(":", "-")}`]),
+        ),
+      ),
+      directory: root,
+    };
+  }
+
+  async function readSeen(
+    script: string,
+  ): Promise<{ env: string | null; lock: { command: string; pid: number; startedAt: string } }> {
+    return JSON.parse(await readFile(join(root, `seen-${script.replaceAll(":", "-")}`), "utf8"));
+  }
+
+  function rootedContext(workspacePackage: WorkspacePackage): CommandContext {
+    const { context } = fixtureContext([workspacePackage], [workspacePackage]);
+    context.workspace = { packages: [workspacePackage], root };
+    return context;
+  }
+
+  it.each(["test", "test:coverage", "typecheck", "check"])(
+    "makes %s wait for a run in another checkout, saying which",
+    async (name) => {
+      const holder = {
+        command: "hub test in /other",
+        pid: process.pid,
+        startedAt: new Date().toISOString(),
+        version: 1,
+      };
+      await writeFile(lock, JSON.stringify(holder));
+      const notices: string[] = [];
+      vi.spyOn(process.stderr, "write").mockImplementation((chunk) => notices.push(String(chunk)) > 0);
+      let hasEnded = false;
+      const context = rootedContext(await probePackage([name]));
+      const run = (async () => {
+        const exitCode = await resolveCommand(name).run(context);
+        hasEnded = true;
+        return exitCode;
+      })();
+
+      await vi.waitFor(() => expect(notices).not.toEqual([]), { timeout: 10_000 });
+      expect(notices).toEqual([
+        `Waiting for tests, type checking, or compliance checks another run started on this machine to finish: pid ${process.pid}, \`hub test in /other\`.\n`,
+      ]);
+      expect(hasEnded).toBe(false);
+      expect(existsSync(join(root, `seen-${name.replaceAll(":", "-")}`))).toBe(false);
+
+      await rm(lock);
+      await expect(run).resolves.toBe(0);
+      expect(existsSync(lock)).toBe(false);
+    },
+  );
+
+  it.each(["test", "test:coverage", "typecheck"])(
+    "names the holder to what %s starts, so a hub it runs does not wait on its own parent",
+    async (name) => {
+      await expect(resolveCommand(name).run(rootedContext(await probePackage([name])))).resolves.toBe(0);
+
+      const { env, lock: held } = await readSeen(name);
+      expect(held.pid).toBe(process.pid);
+      expect(env).toBe(`${held.pid}@${held.startedAt}`);
+      expect(existsSync(lock)).toBe(false);
+    },
+  );
+
+  it.each(["test", "typecheck"])("builds before %s without holding the lock", async (name) => {
+    await expect(resolveCommand(name).run(rootedContext(await probePackage(["build", name])))).resolves.toBe(0);
+
+    await expect(readSeen("build")).resolves.toEqual({ env: null, lock: null });
+  });
+
+  it.each(["build", "test:browser", "test:watch"])("lets %s run beside the run that holds it", async (name) => {
+    const holder = { command: "hub test in /other", pid: process.pid, startedAt: new Date().toISOString(), version: 1 };
+    await writeFile(lock, JSON.stringify(holder));
+
+    await expect(resolveCommand(name).run(rootedContext(await probePackage([name])))).resolves.toBe(0);
+    expect(JSON.parse(await readFile(lock, "utf8"))).toEqual(holder);
+  });
+
+  it("names the checkout that holds it", async () => {
+    await expect(resolveCommand("test").run(rootedContext(await probePackage(["test"])))).resolves.toBe(0);
+
+    expect((await readSeen("test")).lock.command).toMatch(/^hub /);
+    expect((await readSeen("test")).lock.command.endsWith(` in ${root}`)).toBe(true);
   });
 });

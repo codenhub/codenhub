@@ -1,6 +1,7 @@
 import { withBuildLock, withHeldBuildLock } from "../process/build-lock.ts";
 import { mapConcurrent, mapSeries } from "../process/concurrency.ts";
 import { formatCommand, type CommandSpec, execute, stopProcessTreeAndWait } from "../process/execute.ts";
+import { withHeldMachineLock } from "../process/machine-lock.ts";
 import { buildScriptSpec } from "../process/script-runner.ts";
 import { shareWorkers, type WorkerPool } from "../process/worker-budget.ts";
 import { prepareCapturedOutput } from "../reporting/captured-output.ts";
@@ -217,7 +218,7 @@ export async function runPackageBatch(
     let wasStopped = false;
     let outcome: Awaited<ReturnType<typeof execute>>;
     try {
-      outcome = await execute(withHeldBuildLock(spec), {
+      outcome = await execute(withHeldMachineLock(withHeldBuildLock(spec)), {
         onSpawn:
           serversDirectory === undefined
             ? undefined

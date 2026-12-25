@@ -6,6 +6,7 @@ import { writeMachineResult } from "../reporting/machine-output.ts";
 import type { SummaryRow } from "../reporting/reporter.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
+import type { ScriptCommandOptions } from "./script-command.ts";
 
 interface PackageReport {
   workspacePackage: WorkspacePackage;
@@ -209,13 +210,15 @@ function reportRun(context: CommandContext, report: CheckReport): void {
  * non-compliant package cannot hide the rest. Only errors fail the run;
  * SHOULD-level rules report as warnings, and the exception register waives
  * individual check codes.
+ * @param options Lock the inspection runs under.
  * @returns Command definition ready for registration.
  */
-export function createCheckCommand(): CommandDefinition {
+export function createCheckCommand({ exclusive }: Pick<ScriptCommandOptions, "exclusive"> = {}): CommandDefinition {
   return {
     name: "check",
     run: async (context) => {
-      const checkReport = await inspectPackages(context);
+      const inspect = async (): Promise<CheckReport> => inspectPackages(context);
+      const checkReport = exclusive === undefined ? await inspect() : await exclusive(context.workspace.root, inspect);
       const hasError = checkReport.packages.some(({ findings }) =>
         findings.some(({ severity }) => severity === "error"),
       );
