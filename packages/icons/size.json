@@ -1,5 +1,5 @@
 {
-  "bundler": "rolldown@1.5.0",
+  "bundler": "rolldown@1.5.1",
   "entrypoints": {
     ".": {
       "exports": {
@@ -25,11 +25,11 @@
         "adoptIconifySet": {
           "files": {
             "dist/adapters/iconify.js": {
-              "bytes": 1007,
+              "bytes": 1004,
               "declarations": {
-                "adoptIconifySet": 648,
+                "adoptIconifySet": 646,
                 "adoptIcons": 241,
-                "adoptAliases": 100,
+                "adoptAliases": 99,
                 "UNKNOWN": 12,
                 "(top level)": 6
               }
@@ -38,18 +38,18 @@
               "bytes": 29
             }
           },
-          "gzip": 452,
-          "minified": 1036
+          "gzip": 453,
+          "minified": 1033
         },
         "collectAttributedFamilies": {
           "files": {
             "dist/catalog/attribution.js": {
-              "bytes": 265,
+              "bytes": 239,
               "declarations": {
                 "collectAttributedFamilies": 132,
-                "carriesNotice": 49,
-                "hasObligation": 49,
+                "carriesNotice": 45,
                 "OBLIGATION_ORDER": 29,
+                "hasObligation": 27,
                 "(top level)": 6
               }
             },
@@ -57,8 +57,8 @@
               "bytes": 39
             }
           },
-          "gzip": 206,
-          "minified": 304
+          "gzip": 200,
+          "minified": 278
         },
         "describeFamilyNotice": {
           "files": {
@@ -86,16 +86,16 @@
               }
             },
             "dist/generator/css-generator.js": {
-              "bytes": 1547,
+              "bytes": 1533,
               "declarations": {
-                "baseRules": 652,
-                "onHoverRules": 216,
+                "baseRules": 646,
+                "onHoverRules": 210,
                 "keyframes": 208,
-                "motionRule": 156,
+                "motionRule": 155,
                 "inIconsLayer": 69,
                 "SIZES": 66,
                 "generateBaseCss": 56,
-                "sizeRule": 53,
+                "sizeRule": 52,
                 "LAYER_STATEMENTS": 30,
                 "ICONS_LAYER": 20,
                 "VARIANT_ORDER": 15,
@@ -106,16 +106,16 @@
               "bytes": 912
             },
             "dist/generator/motion.js": {
-              "bytes": 843,
+              "bytes": 823,
               "declarations": {
                 "ICON_MOTIONS": 680,
-                "motionRestSelector": 157,
+                "motionRestSelector": 137,
                 "(top level)": 6
               }
             }
           },
-          "gzip": 1726,
-          "minified": 5003
+          "gzip": 1714,
+          "minified": 4969
         },
         "generateFamilyCss": {
           "files": {
@@ -138,34 +138,34 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1648,
+              "bytes": 1616,
               "declarations": {
-                "renderSvg": 490,
+                "renderSvg": 486,
                 "overridePaintAttributes": 343,
                 "overridePaint": 228,
                 "escapeAttributeValue": 110,
-                "renderAttributes": 100,
-                "setStrokeWidth": 77,
+                "renderAttributes": 95,
+                "setStrokeWidth": 76,
                 "UNPAINTED_CONTAINERS": 66,
-                "isSafeAttributeName": 48,
                 "OPENING_OR_CLOSING_TAG": 43,
                 "PAINT_ATTRIBUTE": 36,
                 "VALID_ATTRIBUTE_NAME": 33,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_WIDTH_ATTRIBUTE": 26,
+                "isSafeAttributeName": 26,
                 "(top level)": 12,
                 "DEFAULT_FILL": 9
               }
             },
             "dist/generator/css-generator.js": {
-              "bytes": 1401,
+              "bytes": 1392,
               "declarations": {
-                "generateFamilyCss": 531,
-                "generateIconCss": 316,
+                "generateFamilyCss": 525,
+                "generateIconCss": 314,
                 "escapeSelectorClass": 255,
                 "renderMaskSvg": 92,
                 "inIconsLayer": 69,
-                "renderBrandPaint": 67,
+                "renderBrandPaint": 66,
                 "LAYER_STATEMENTS": 30,
                 "ICONS_LAYER": 20,
                 "VARIANT_ORDER": 15,
@@ -173,11 +173,11 @@
               }
             },
             "dist/catalog/attribution.js": {
-              "bytes": 391,
+              "bytes": 344,
               "declarations": {
-                "describeFamilyNotice": 293,
-                "carriesNotice": 49,
-                "hasObligation": 49
+                "describeFamilyNotice": 292,
+                "hasObligation": 27,
+                "carriesNotice": 25
               }
             },
             "dist/generator/svg-encoder.js": {
@@ -198,32 +198,32 @@
               }
             }
           },
-          "gzip": 3315,
-          "minified": 7887
+          "gzip": 3279,
+          "minified": 7799
         },
         "generateIconSetCss": {
           "files": {
             "node_modules/frisket": {
-              "bytes": 11577
+              "bytes": 11574
             },
             "dist/generator/css-generator.js": {
-              "bytes": 4150,
+              "bytes": 4133,
               "declarations": {
-                "iconSetCss": 1197,
+                "iconSetCss": 1194,
                 "baseRules": 653,
-                "generateIconCss": 317,
+                "generateIconCss": 314,
                 "escapeSelectorClass": 256,
                 "variantSource": 240,
-                "onHoverRules": 217,
+                "onHoverRules": 211,
                 "keyframes": 209,
                 "paintOf": 168,
                 "writeUnderVariants": 160,
                 "motionRule": 156,
-                "variantKey": 106,
-                "renderMaskSvg": 93,
+                "variantKey": 104,
+                "renderMaskSvg": 92,
                 "inIconsLayer": 71,
-                "renderBrandPaint": 68,
                 "SIZES": 66,
+                "renderBrandPaint": 66,
                 "sizeRule": 53,
                 "generateIconSetCss": 39,
                 "LAYER_STATEMENTS": 31,
@@ -241,21 +241,21 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1653,
+              "bytes": 1616,
               "declarations": {
-                "renderSvg": 492,
-                "overridePaintAttributes": 344,
-                "overridePaint": 230,
+                "renderSvg": 486,
+                "overridePaintAttributes": 343,
+                "overridePaint": 228,
                 "escapeAttributeValue": 110,
-                "renderAttributes": 100,
-                "setStrokeWidth": 77,
+                "renderAttributes": 95,
+                "setStrokeWidth": 76,
                 "UNPAINTED_CONTAINERS": 66,
-                "isSafeAttributeName": 48,
                 "OPENING_OR_CLOSING_TAG": 43,
                 "PAINT_ATTRIBUTE": 36,
                 "VALID_ATTRIBUTE_NAME": 33,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_WIDTH_ATTRIBUTE": 26,
+                "isSafeAttributeName": 26,
                 "(top level)": 12,
                 "DEFAULT_FILL": 9
               }
@@ -264,20 +264,20 @@
               "bytes": 1091
             },
             "dist/generator/motion.js": {
-              "bytes": 844,
+              "bytes": 823,
               "declarations": {
                 "ICON_MOTIONS": 680,
-                "motionRestSelector": 158,
+                "motionRestSelector": 137,
                 "(top level)": 6
               }
             },
             "dist/core/class-names.js": {
-              "bytes": 623,
+              "bytes": 598,
               "declarations": {
-                "resolveIconClassName": 233,
+                "resolveIconClassName": 228,
                 "parseIconClass": 143,
                 "splitIconCandidate": 129,
-                "isMotionName": 61,
+                "isMotionName": 41,
                 "STROKE_MODIFIER": 26,
                 "RESERVED_MOTION_NAMES": 25,
                 "(top level)": 6
@@ -290,8 +290,8 @@
               }
             }
           },
-          "gzip": 8060,
-          "minified": 21921
+          "gzip": 8007,
+          "minified": 21818
         },
         "getIconCssProps": {
           "files": {
@@ -304,41 +304,41 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1648,
+              "bytes": 1616,
               "declarations": {
-                "renderSvg": 490,
+                "renderSvg": 486,
                 "overridePaintAttributes": 343,
                 "overridePaint": 228,
                 "escapeAttributeValue": 110,
-                "renderAttributes": 100,
-                "setStrokeWidth": 77,
+                "renderAttributes": 95,
+                "setStrokeWidth": 76,
                 "UNPAINTED_CONTAINERS": 66,
-                "isSafeAttributeName": 48,
                 "OPENING_OR_CLOSING_TAG": 43,
                 "PAINT_ATTRIBUTE": 36,
                 "VALID_ATTRIBUTE_NAME": 33,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_WIDTH_ATTRIBUTE": 26,
+                "isSafeAttributeName": 26,
                 "(top level)": 12,
                 "DEFAULT_FILL": 9
               }
             },
             "dist/generator/css-generator.js": {
-              "bytes": 715,
+              "bytes": 712,
               "declarations": {
-                "getIconCssProps": 387,
+                "getIconCssProps": 385,
                 "getIconMaskUrl": 137,
                 "renderMaskSvg": 92,
-                "renderBrandPaint": 67,
+                "renderBrandPaint": 66,
                 "LAYER_STATEMENTS": 17,
                 "VARIANT_ORDER": 15
               }
             },
             "dist/core/class-names.js": {
-              "bytes": 325,
+              "bytes": 300,
               "declarations": {
-                "resolveIconClassName": 233,
-                "isMotionName": 61,
+                "resolveIconClassName": 228,
+                "isMotionName": 41,
                 "RESERVED_MOTION_NAMES": 25,
                 "(top level)": 6
               }
@@ -353,8 +353,8 @@
               "bytes": 29
             }
           },
-          "gzip": 2050,
-          "minified": 4700
+          "gzip": 2028,
+          "minified": 4640
         },
         "getIconMaskUrl": {
           "files": {
@@ -367,30 +367,30 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1648,
+              "bytes": 1616,
               "declarations": {
-                "renderSvg": 490,
+                "renderSvg": 486,
                 "overridePaintAttributes": 343,
                 "overridePaint": 228,
                 "escapeAttributeValue": 110,
-                "renderAttributes": 100,
-                "setStrokeWidth": 77,
+                "renderAttributes": 95,
+                "setStrokeWidth": 76,
                 "UNPAINTED_CONTAINERS": 66,
-                "isSafeAttributeName": 48,
                 "OPENING_OR_CLOSING_TAG": 43,
                 "PAINT_ATTRIBUTE": 36,
                 "VALID_ATTRIBUTE_NAME": 33,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_WIDTH_ATTRIBUTE": 26,
+                "isSafeAttributeName": 26,
                 "(top level)": 12,
                 "DEFAULT_FILL": 9
               }
             },
             "dist/core/class-names.js": {
-              "bytes": 325,
+              "bytes": 300,
               "declarations": {
-                "resolveIconClassName": 233,
-                "isMotionName": 61,
+                "resolveIconClassName": 228,
+                "isMotionName": 41,
                 "RESERVED_MOTION_NAMES": 25,
                 "(top level)": 6
               }
@@ -402,10 +402,10 @@
               }
             },
             "dist/generator/css-generator.js": {
-              "bytes": 261,
+              "bytes": 258,
               "declarations": {
-                "getIconMaskUrl": 137,
-                "renderMaskSvg": 92,
+                "getIconMaskUrl": 135,
+                "renderMaskSvg": 91,
                 "LAYER_STATEMENTS": 17,
                 "VARIANT_ORDER": 15
               }
@@ -414,21 +414,21 @@
               "bytes": 28
             }
           },
-          "gzip": 1891,
-          "minified": 4245
+          "gzip": 1869,
+          "minified": 4185
         },
         "renderAttributionBanner": {
           "files": {
             "dist/catalog/attribution.js": {
-              "bytes": 727,
+              "bytes": 695,
               "declarations": {
-                "describeFamilyNotice": 293,
-                "collectAttributedFamilies": 132,
-                "renderAttributionNotice": 112,
+                "describeFamilyNotice": 292,
+                "collectAttributedFamilies": 131,
+                "renderAttributionNotice": 108,
                 "renderAttributionBanner": 57,
-                "carriesNotice": 49,
-                "hasObligation": 49,
+                "carriesNotice": 45,
                 "OBLIGATION_ORDER": 29,
+                "hasObligation": 27,
                 "(top level)": 6
               }
             },
@@ -436,20 +436,20 @@
               "bytes": 46
             }
           },
-          "gzip": 468,
-          "minified": 773
+          "gzip": 466,
+          "minified": 741
         },
         "renderAttributionNotice": {
           "files": {
             "dist/catalog/attribution.js": {
-              "bytes": 670,
+              "bytes": 638,
               "declarations": {
-                "describeFamilyNotice": 293,
-                "collectAttributedFamilies": 132,
-                "renderAttributionNotice": 112,
-                "carriesNotice": 49,
-                "hasObligation": 49,
+                "describeFamilyNotice": 292,
+                "collectAttributedFamilies": 131,
+                "renderAttributionNotice": 108,
+                "carriesNotice": 45,
                 "OBLIGATION_ORDER": 29,
+                "hasObligation": 27,
                 "(top level)": 6
               }
             },
@@ -457,27 +457,27 @@
               "bytes": 39
             }
           },
-          "gzip": 440,
-          "minified": 709
+          "gzip": 435,
+          "minified": 677
         },
         "renderSvg": {
           "files": {
             "dist/core/render.js": {
-              "bytes": 1648,
+              "bytes": 1616,
               "declarations": {
-                "renderSvg": 490,
+                "renderSvg": 486,
                 "overridePaintAttributes": 343,
                 "overridePaint": 228,
                 "escapeAttributeValue": 110,
-                "renderAttributes": 100,
-                "setStrokeWidth": 77,
+                "renderAttributes": 95,
+                "setStrokeWidth": 76,
                 "UNPAINTED_CONTAINERS": 66,
-                "isSafeAttributeName": 48,
                 "OPENING_OR_CLOSING_TAG": 43,
                 "PAINT_ATTRIBUTE": 36,
                 "VALID_ATTRIBUTE_NAME": 33,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_WIDTH_ATTRIBUTE": 26,
+                "isSafeAttributeName": 26,
                 "(top level)": 12,
                 "DEFAULT_FILL": 9
               }
@@ -486,16 +486,16 @@
               "bytes": 23
             }
           },
-          "gzip": 911,
-          "minified": 1671
+          "gzip": 908,
+          "minified": 1639
         },
         "resolveIconClassName": {
           "files": {
             "dist/core/class-names.js": {
-              "bytes": 325,
+              "bytes": 300,
               "declarations": {
-                "resolveIconClassName": 233,
-                "isMotionName": 61,
+                "resolveIconClassName": 228,
+                "isMotionName": 41,
                 "RESERVED_MOTION_NAMES": 25,
                 "(top level)": 6
               }
@@ -504,16 +504,16 @@
               "bytes": 34
             }
           },
-          "gzip": 260,
-          "minified": 359
+          "gzip": 248,
+          "minified": 334
         },
         "setStrokeWidth": {
           "files": {
             "dist/core/render.js": {
-              "bytes": 219,
+              "bytes": 193,
               "declarations": {
-                "escapeAttributeValue": 110,
-                "setStrokeWidth": 77,
+                "escapeAttributeValue": 87,
+                "setStrokeWidth": 74,
                 "STROKE_WIDTH_ATTRIBUTE": 26,
                 "(top level)": 6
               }
@@ -522,8 +522,8 @@
               "bytes": 28
             }
           },
-          "gzip": 173,
-          "minified": 247
+          "gzip": 162,
+          "minified": 221
         },
         "svgToDataUri": {
           "files": {
@@ -546,27 +546,27 @@
           "bytes": 11583
         },
         "dist/generator/css-generator.js": {
-          "bytes": 5278,
+          "bytes": 5269,
           "declarations": {
-            "iconSetCss": 1199,
-            "baseRules": 655,
+            "iconSetCss": 1197,
+            "baseRules": 656,
             "generateFamilyCss": 532,
             "getIconCssProps": 390,
             "generateIconCss": 317,
             "escapeSelectorClass": 255,
-            "variantSource": 242,
-            "onHoverRules": 218,
-            "keyframes": 209,
+            "variantSource": 243,
+            "onHoverRules": 212,
+            "keyframes": 208,
             "paintOf": 169,
             "writeUnderVariants": 160,
-            "motionRule": 156,
+            "motionRule": 157,
             "getIconMaskUrl": 138,
-            "variantKey": 106,
+            "variantKey": 104,
             "renderMaskSvg": 92,
             "inIconsLayer": 71,
             "renderBrandPaint": 68,
             "SIZES": 66,
-            "generateBaseCss": 59,
+            "generateBaseCss": 58,
             "sizeRule": 54,
             "generateIconSetCss": 39,
             "LAYER_STATEMENTS": 32,
@@ -594,56 +594,56 @@
           }
         },
         "dist/core/render.js": {
-          "bytes": 1658,
+          "bytes": 1630,
           "declarations": {
-            "renderSvg": 491,
-            "overridePaintAttributes": 345,
-            "overridePaint": 232,
+            "renderSvg": 489,
+            "overridePaintAttributes": 346,
+            "overridePaint": 231,
             "escapeAttributeValue": 110,
-            "renderAttributes": 100,
-            "setStrokeWidth": 77,
+            "renderAttributes": 95,
+            "setStrokeWidth": 78,
             "UNPAINTED_CONTAINERS": 67,
-            "isSafeAttributeName": 48,
-            "OPENING_OR_CLOSING_TAG": 44,
-            "PAINT_ATTRIBUTE": 37,
+            "OPENING_OR_CLOSING_TAG": 43,
+            "PAINT_ATTRIBUTE": 36,
             "VALID_ATTRIBUTE_NAME": 33,
-            "STYLE_ATTRIBUTE": 27,
-            "STROKE_WIDTH_ATTRIBUTE": 26,
+            "STYLE_ATTRIBUTE": 28,
+            "STROKE_WIDTH_ATTRIBUTE": 27,
+            "isSafeAttributeName": 26,
             "(top level)": 12,
             "DEFAULT_FILL": 9
           }
         },
         "(unattributed)": {
-          "bytes": 1480
+          "bytes": 1478
         },
         "dist/adapters/iconify.js": {
-          "bytes": 1012,
+          "bytes": 1007,
           "declarations": {
-            "adoptIconifySet": 651,
+            "adoptIconifySet": 648,
             "adoptIcons": 242,
-            "adoptAliases": 101,
+            "adoptAliases": 99,
             "UNKNOWN": 12,
             "(top level)": 6
           }
         },
         "dist/generator/motion.js": {
-          "bytes": 844,
+          "bytes": 823,
           "declarations": {
             "ICON_MOTIONS": 680,
-            "motionRestSelector": 158,
+            "motionRestSelector": 137,
             "(top level)": 6
           }
         },
         "dist/catalog/attribution.js": {
-          "bytes": 734,
+          "bytes": 702,
           "declarations": {
             "describeFamilyNotice": 293,
-            "collectAttributedFamilies": 133,
-            "renderAttributionNotice": 114,
-            "renderAttributionBanner": 59,
-            "carriesNotice": 50,
-            "hasObligation": 50,
+            "collectAttributedFamilies": 132,
+            "renderAttributionNotice": 112,
+            "renderAttributionBanner": 58,
+            "carriesNotice": 45,
             "OBLIGATION_ORDER": 29,
+            "hasObligation": 27,
             "(top level)": 6
           }
         },
@@ -666,9 +666,9 @@
           }
         }
       },
-      "gzip": 9843,
-      "minified": 27401,
-      "sha256": "4327364d6d039d2a7f7754f4062ddb382667e0b590e5da6a17c6c74f660193fd"
+      "gzip": 9789,
+      "minified": 27304,
+      "sha256": "a683c7d74c89abd0f2bdf597b2ae2015822dfc6a797e20be18facad8ad9a3309"
     },
     "./tailwind": {
       "exports": {
@@ -729,9 +729,9 @@
               }
             },
             "dist/data/lucide.js": {
-              "bytes": 1147136,
+              "bytes": 1159448,
               "declarations": {
-                "default": 1147136
+                "default": 1159448
               }
             },
             "dist/data/phosphor-duotone.js": {
@@ -777,12 +777,12 @@
               }
             },
             "dist/tailwind/plugin.js": {
-              "bytes": 2650,
+              "bytes": 2639,
               "declarations": {
-                "createIconsTailwindPlugin": 1817,
+                "createIconsTailwindPlugin": 1809,
                 "buildValues": 414,
-                "selectFamilies": 322,
-                "toArray": 58,
+                "selectFamilies": 320,
+                "toArray": 57,
                 "inIconsLayer": 39
               }
             },
@@ -805,21 +805,21 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1648,
+              "bytes": 1616,
               "declarations": {
-                "renderSvg": 490,
+                "renderSvg": 486,
                 "overridePaintAttributes": 343,
                 "overridePaint": 228,
                 "escapeAttributeValue": 110,
-                "renderAttributes": 100,
-                "setStrokeWidth": 77,
+                "renderAttributes": 95,
+                "setStrokeWidth": 76,
                 "UNPAINTED_CONTAINERS": 66,
-                "isSafeAttributeName": 48,
                 "OPENING_OR_CLOSING_TAG": 43,
                 "PAINT_ATTRIBUTE": 36,
                 "VALID_ATTRIBUTE_NAME": 33,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_WIDTH_ATTRIBUTE": 26,
+                "isSafeAttributeName": 26,
                 "(top level)": 12,
                 "DEFAULT_FILL": 9
               }
@@ -833,13 +833,13 @@
               }
             },
             "dist/generator/css-generator.js": {
-              "bytes": 787,
+              "bytes": 784,
               "declarations": {
-                "getIconCssProps": 387,
+                "getIconCssProps": 385,
                 "getIconMaskUrl": 137,
                 "renderMaskSvg": 92,
-                "renderBrandPaint": 67,
                 "SIZES": 66,
+                "renderBrandPaint": 66,
                 "LAYER_STATEMENTS": 17,
                 "VARIANT_ORDER": 15,
                 "(top level)": 6
@@ -857,11 +857,11 @@
               }
             },
             "dist/catalog/attribution.js": {
-              "bytes": 391,
+              "bytes": 345,
               "declarations": {
-                "describeFamilyNotice": 293,
-                "carriesNotice": 49,
-                "hasObligation": 49
+                "describeFamilyNotice": 292,
+                "hasObligation": 27,
+                "carriesNotice": 26
               }
             },
             "dist/generator/svg-encoder.js": {
@@ -871,17 +871,17 @@
               }
             },
             "dist/tw/plugin.js": {
-              "bytes": 62,
+              "bytes": 60,
               "declarations": {
-                "default": 62
+                "default": 60
               }
             },
             "(unattributed)": {
               "bytes": 55
             }
           },
-          "gzip": 8768889,
-          "minified": 29096247
+          "gzip": 8771412,
+          "minified": 29108465
         }
       },
       "files": {
@@ -940,9 +940,9 @@
           }
         },
         "dist/data/lucide.js": {
-          "bytes": 1147136,
+          "bytes": 1159448,
           "declarations": {
-            "default": 1147136
+            "default": 1159448
           }
         },
         "dist/data/phosphor-duotone.js": {
@@ -988,12 +988,12 @@
           }
         },
         "dist/tailwind/plugin.js": {
-          "bytes": 2650,
+          "bytes": 2639,
           "declarations": {
-            "createIconsTailwindPlugin": 1817,
+            "createIconsTailwindPlugin": 1809,
             "buildValues": 414,
-            "selectFamilies": 322,
-            "toArray": 58,
+            "selectFamilies": 320,
+            "toArray": 57,
             "inIconsLayer": 39
           }
         },
@@ -1016,21 +1016,21 @@
           }
         },
         "dist/core/render.js": {
-          "bytes": 1648,
+          "bytes": 1616,
           "declarations": {
-            "renderSvg": 490,
+            "renderSvg": 486,
             "overridePaintAttributes": 343,
             "overridePaint": 228,
             "escapeAttributeValue": 110,
-            "renderAttributes": 100,
-            "setStrokeWidth": 77,
+            "renderAttributes": 95,
+            "setStrokeWidth": 76,
             "UNPAINTED_CONTAINERS": 66,
-            "isSafeAttributeName": 48,
             "OPENING_OR_CLOSING_TAG": 43,
             "PAINT_ATTRIBUTE": 36,
             "VALID_ATTRIBUTE_NAME": 33,
             "STYLE_ATTRIBUTE": 27,
             "STROKE_WIDTH_ATTRIBUTE": 26,
+            "isSafeAttributeName": 26,
             "(top level)": 12,
             "DEFAULT_FILL": 9
           }
@@ -1044,13 +1044,13 @@
           }
         },
         "dist/generator/css-generator.js": {
-          "bytes": 787,
+          "bytes": 784,
           "declarations": {
-            "getIconCssProps": 387,
+            "getIconCssProps": 385,
             "getIconMaskUrl": 137,
             "renderMaskSvg": 92,
-            "renderBrandPaint": 67,
             "SIZES": 66,
+            "renderBrandPaint": 66,
             "LAYER_STATEMENTS": 17,
             "VARIANT_ORDER": 15,
             "(top level)": 6
@@ -1068,11 +1068,11 @@
           }
         },
         "dist/catalog/attribution.js": {
-          "bytes": 391,
+          "bytes": 345,
           "declarations": {
-            "describeFamilyNotice": 293,
-            "carriesNotice": 49,
-            "hasObligation": 49
+            "describeFamilyNotice": 292,
+            "hasObligation": 27,
+            "carriesNotice": 26
           }
         },
         "dist/generator/svg-encoder.js": {
@@ -1082,239 +1082,239 @@
           }
         },
         "dist/tw/plugin.js": {
-          "bytes": 62,
+          "bytes": 60,
           "declarations": {
-            "default": 62
+            "default": 60
           }
         },
         "(unattributed)": {
           "bytes": 55
         }
       },
-      "gzip": 8768889,
-      "minified": 29096247,
-      "sha256": "f37e5f457425012da5ba4a1c66af881eb6fa1095ba55cc2da5af08b7b26de9e7"
+      "gzip": 8771412,
+      "minified": 29108465,
+      "sha256": "76cf3fc9b10e99ba175bb8cb2f64097eab748f63bea68bae84b516446d3ea33c"
     },
     "./frisket": {
       "exports": {
         "default": {
           "files": {
             "dist/frisket.js": {
-              "bytes": 13225,
+              "bytes": 13104,
               "declarations": {
                 "IconRegistry": 1992,
-                "iconSetCss": 1192,
+                "iconSetCss": 1187,
                 "VARIANTS": 948,
                 "(top level)": 752,
-                "icons": 691,
+                "icons": 681,
                 "ICON_MOTIONS": 680,
                 "baseRules": 652,
-                "renderSvg": 491,
-                "overridePaintAttributes": 344,
-                "generateIconCss": 316,
-                "describeFamilyNotice": 293,
-                "renderSuppressedAttributionWarning": 292,
+                "renderSvg": 486,
+                "overridePaintAttributes": 343,
+                "generateIconCss": 314,
+                "describeFamilyNotice": 292,
+                "renderSuppressedAttributionWarning": 291,
                 "svgToDataUri": 282,
                 "escapeSelectorClass": 255,
                 "variantSource": 239,
-                "resolveIconClassName": 233,
-                "overridePaint": 229,
-                "onHoverRules": 216,
-                "keyframes": 209,
+                "overridePaint": 228,
+                "resolveIconClassName": 228,
+                "onHoverRules": 211,
+                "keyframes": 208,
                 "paintOf": 168,
-                "writeUnderVariants": 159,
-                "motionRestSelector": 157,
+                "writeUnderVariants": 158,
                 "motionRule": 156,
                 "parseIconClass": 143,
+                "motionRestSelector": 137,
                 "collectAttributedFamilies": 132,
                 "splitIconCandidate": 129,
-                "renderAttributionNotice": 112,
                 "escapeAttributeValue": 110,
+                "renderAttributionNotice": 110,
                 "parseName": 106,
-                "variantKey": 106,
-                "renderAttributes": 100,
+                "variantKey": 103,
+                "renderAttributes": 95,
                 "renderMaskSvg": 92,
-                "setStrokeWidth": 78,
+                "setStrokeWidth": 76,
                 "inIconsLayer": 69,
-                "renderBrandPaint": 67,
                 "SIZES": 66,
                 "UNPAINTED_CONTAINERS": 66,
-                "isMotionName": 61,
+                "renderBrandPaint": 66,
                 "LAYERS": 59,
-                "renderAttributionBanner": 57,
+                "renderAttributionBanner": 56,
                 "sizeRule": 53,
                 "HEX_COLOR": 50,
                 "carriesNotice": 49,
                 "hasObligation": 49,
-                "isSafeAttributeName": 48,
                 "unwrapLoaded": 46,
-                "OPENING_OR_CLOSING_TAG": 44,
-                "generateUsedIconSetCss": 38,
-                "PAINT_ATTRIBUTE": 37,
+                "OPENING_OR_CLOSING_TAG": 43,
+                "isMotionName": 41,
+                "PAINT_ATTRIBUTE": 36,
+                "generateUsedIconSetCss": 36,
                 "VALID_ATTRIBUTE_NAME": 33,
                 "LAYER_STATEMENTS": 30,
                 "OBLIGATION_ORDER": 29,
-                "STROKE_WIDTH": 27,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_MODIFIER": 26,
+                "STROKE_WIDTH": 26,
                 "STROKE_WIDTH_ATTRIBUTE": 26,
+                "isSafeAttributeName": 26,
                 "RESERVED_MOTION_NAMES": 25,
-                "NAME": 22,
+                "NAME": 21,
                 "ICONS_LAYER": 20,
                 "PACKAGE": 20,
-                "VARIANT_ORDER": 18,
+                "VARIANT_ORDER": 17,
                 "DEFAULT_FILL": 9
               }
             },
             "(unattributed)": {
-              "bytes": 1140
+              "bytes": 1139
             }
           },
-          "gzip": 5496,
-          "minified": 14365
+          "gzip": 5461,
+          "minified": 14243
         },
         "icons": {
           "files": {
             "dist/frisket.js": {
-              "bytes": 13225,
+              "bytes": 13104,
               "declarations": {
                 "IconRegistry": 1992,
-                "iconSetCss": 1192,
+                "iconSetCss": 1187,
                 "VARIANTS": 948,
                 "(top level)": 752,
-                "icons": 691,
+                "icons": 681,
                 "ICON_MOTIONS": 680,
                 "baseRules": 652,
-                "renderSvg": 491,
-                "overridePaintAttributes": 344,
-                "generateIconCss": 316,
-                "describeFamilyNotice": 293,
-                "renderSuppressedAttributionWarning": 292,
+                "renderSvg": 486,
+                "overridePaintAttributes": 343,
+                "generateIconCss": 314,
+                "describeFamilyNotice": 292,
+                "renderSuppressedAttributionWarning": 291,
                 "svgToDataUri": 282,
                 "escapeSelectorClass": 255,
                 "variantSource": 239,
-                "resolveIconClassName": 233,
-                "overridePaint": 229,
-                "onHoverRules": 216,
-                "keyframes": 209,
+                "overridePaint": 228,
+                "resolveIconClassName": 228,
+                "onHoverRules": 211,
+                "keyframes": 208,
                 "paintOf": 168,
-                "writeUnderVariants": 159,
-                "motionRestSelector": 157,
+                "writeUnderVariants": 158,
                 "motionRule": 156,
                 "parseIconClass": 143,
+                "motionRestSelector": 137,
                 "collectAttributedFamilies": 132,
                 "splitIconCandidate": 129,
-                "renderAttributionNotice": 112,
                 "escapeAttributeValue": 110,
+                "renderAttributionNotice": 110,
                 "parseName": 106,
-                "variantKey": 106,
-                "renderAttributes": 100,
+                "variantKey": 103,
+                "renderAttributes": 95,
                 "renderMaskSvg": 92,
-                "setStrokeWidth": 78,
+                "setStrokeWidth": 76,
                 "inIconsLayer": 69,
-                "renderBrandPaint": 67,
                 "SIZES": 66,
                 "UNPAINTED_CONTAINERS": 66,
-                "isMotionName": 61,
+                "renderBrandPaint": 66,
                 "LAYERS": 59,
-                "renderAttributionBanner": 57,
+                "renderAttributionBanner": 56,
                 "sizeRule": 53,
                 "HEX_COLOR": 50,
                 "carriesNotice": 49,
                 "hasObligation": 49,
-                "isSafeAttributeName": 48,
                 "unwrapLoaded": 46,
-                "OPENING_OR_CLOSING_TAG": 44,
-                "generateUsedIconSetCss": 38,
-                "PAINT_ATTRIBUTE": 37,
+                "OPENING_OR_CLOSING_TAG": 43,
+                "isMotionName": 41,
+                "PAINT_ATTRIBUTE": 36,
+                "generateUsedIconSetCss": 36,
                 "VALID_ATTRIBUTE_NAME": 33,
                 "LAYER_STATEMENTS": 30,
                 "OBLIGATION_ORDER": 29,
-                "STROKE_WIDTH": 27,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_MODIFIER": 26,
+                "STROKE_WIDTH": 26,
                 "STROKE_WIDTH_ATTRIBUTE": 26,
+                "isSafeAttributeName": 26,
                 "RESERVED_MOTION_NAMES": 25,
-                "NAME": 22,
+                "NAME": 21,
                 "ICONS_LAYER": 20,
                 "PACKAGE": 20,
-                "VARIANT_ORDER": 18,
+                "VARIANT_ORDER": 17,
                 "DEFAULT_FILL": 9
               }
             },
             "(unattributed)": {
-              "bytes": 1138
+              "bytes": 1137
             }
           },
-          "gzip": 5495,
-          "minified": 14363
+          "gzip": 5462,
+          "minified": 14241
         }
       },
       "files": {
         "dist/frisket.js": {
-          "bytes": 13226,
+          "bytes": 13104,
           "declarations": {
             "IconRegistry": 1992,
-            "iconSetCss": 1191,
+            "iconSetCss": 1187,
             "VARIANTS": 948,
             "(top level)": 752,
-            "icons": 690,
+            "icons": 681,
             "ICON_MOTIONS": 680,
             "baseRules": 652,
-            "renderSvg": 492,
-            "overridePaintAttributes": 344,
-            "generateIconCss": 316,
-            "describeFamilyNotice": 293,
-            "renderSuppressedAttributionWarning": 292,
+            "renderSvg": 486,
+            "overridePaintAttributes": 343,
+            "generateIconCss": 314,
+            "describeFamilyNotice": 292,
+            "renderSuppressedAttributionWarning": 291,
             "svgToDataUri": 282,
             "escapeSelectorClass": 255,
             "variantSource": 239,
-            "resolveIconClassName": 233,
-            "overridePaint": 229,
-            "onHoverRules": 216,
+            "overridePaint": 228,
+            "resolveIconClassName": 228,
+            "onHoverRules": 211,
             "keyframes": 208,
             "paintOf": 168,
-            "writeUnderVariants": 159,
-            "motionRestSelector": 157,
+            "writeUnderVariants": 158,
             "motionRule": 156,
-            "parseIconClass": 144,
+            "parseIconClass": 143,
+            "motionRestSelector": 137,
             "collectAttributedFamilies": 132,
             "splitIconCandidate": 129,
-            "renderAttributionNotice": 112,
             "escapeAttributeValue": 110,
+            "renderAttributionNotice": 110,
             "parseName": 106,
-            "variantKey": 106,
-            "renderAttributes": 101,
+            "variantKey": 103,
+            "renderAttributes": 95,
             "renderMaskSvg": 92,
-            "setStrokeWidth": 78,
+            "setStrokeWidth": 76,
             "inIconsLayer": 69,
-            "renderBrandPaint": 67,
             "SIZES": 66,
             "UNPAINTED_CONTAINERS": 66,
-            "isMotionName": 61,
+            "renderBrandPaint": 66,
             "LAYERS": 59,
-            "renderAttributionBanner": 57,
+            "renderAttributionBanner": 56,
             "sizeRule": 53,
             "HEX_COLOR": 50,
             "carriesNotice": 49,
             "hasObligation": 49,
-            "isSafeAttributeName": 48,
             "unwrapLoaded": 46,
-            "OPENING_OR_CLOSING_TAG": 44,
-            "generateUsedIconSetCss": 38,
-            "PAINT_ATTRIBUTE": 37,
+            "OPENING_OR_CLOSING_TAG": 43,
+            "isMotionName": 41,
+            "PAINT_ATTRIBUTE": 36,
+            "generateUsedIconSetCss": 36,
             "VALID_ATTRIBUTE_NAME": 33,
             "LAYER_STATEMENTS": 30,
             "OBLIGATION_ORDER": 29,
-            "STROKE_MODIFIER": 27,
-            "STROKE_WIDTH": 27,
             "STYLE_ATTRIBUTE": 27,
+            "STROKE_MODIFIER": 26,
+            "STROKE_WIDTH": 26,
             "STROKE_WIDTH_ATTRIBUTE": 26,
+            "isSafeAttributeName": 26,
             "RESERVED_MOTION_NAMES": 25,
-            "NAME": 22,
+            "NAME": 21,
             "ICONS_LAYER": 20,
             "PACKAGE": 20,
-            "VARIANT_ORDER": 18,
+            "VARIANT_ORDER": 17,
             "DEFAULT_FILL": 9
           }
         },
@@ -1322,9 +1322,9 @@
           "bytes": 1150
         }
       },
-      "gzip": 5498,
-      "minified": 14376,
-      "sha256": "37f96f4fe3336f31270cc1d93c1ade089c5205359de5a811569da1bd4f13e925"
+      "gzip": 5465,
+      "minified": 14254,
+      "sha256": "f85d5455c454e2a6176b4eb864191d4d0c5acf4108c5938faaaaec87a7352dfe"
     },
     "./play": {
       "exports": {
@@ -1390,10 +1390,10 @@
         "default": {
           "files": {
             "dist/vite/plugin.js": {
-              "bytes": 7591,
+              "bytes": 7530,
               "declarations": {
-                "viteIcons": 2777,
-                "replaceIconTagsWithSvg": 844,
+                "viteIcons": 2763,
+                "replaceIconTagsWithSvg": 839,
                 "createStringScanner": 737,
                 "replaceIconTagsInTemplate": 264,
                 "toJsxStyle": 264,
@@ -1402,26 +1402,26 @@
                 "canStartExpression": 235,
                 "stringQuoteAt": 185,
                 "findRegexEnd": 173,
-                "resolveIconModule": 172,
+                "resolveIconModule": 171,
                 "EXPRESSION_KEYWORDS": 170,
-                "renderIconModule": 161,
+                "renderIconModule": 160,
                 "createRegistry": 148,
                 "ICON_TAG": 124,
-                "replaceIconTagsInAstro": 124,
-                "toJsxAttributeNames": 117,
-                "SVG_ATTRIBUTE_NAME": 88,
+                "replaceIconTagsInAstro": 122,
+                "toJsxAttributeNames": 92,
+                "SVG_ATTRIBUTE_NAME": 87,
                 "ATTRIBUTE_VALUE": 79,
-                "removeIconTags": 70,
+                "removeIconTags": 68,
                 "ATTRIBUTE": 64,
                 "BRACED": 55,
-                "MARKUP_FILE": 43,
-                "START_TAG": 42,
-                "(top level)": 36,
+                "MARKUP_FILE": 42,
+                "START_TAG": 41,
+                "(top level)": 30,
                 "ICON_MODULE_PREFIX": 29,
                 "STYLE_STRING": 28,
-                "TEMPLATE_FILE": 22,
-                "ASTRO_FILE": 15,
+                "TEMPLATE_FILE": 21,
                 "JSX_FILE": 15,
+                "ASTRO_FILE": 14,
                 "IDENTIFIER_CHAR": 10,
                 "WHITESPACE": 7
               }
@@ -1445,32 +1445,32 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1650,
+              "bytes": 1616,
               "declarations": {
-                "renderSvg": 490,
-                "overridePaintAttributes": 344,
-                "overridePaint": 229,
+                "renderSvg": 486,
+                "overridePaintAttributes": 343,
+                "overridePaint": 228,
                 "escapeAttributeValue": 110,
-                "renderAttributes": 100,
-                "setStrokeWidth": 77,
+                "renderAttributes": 95,
+                "setStrokeWidth": 76,
                 "UNPAINTED_CONTAINERS": 66,
-                "isSafeAttributeName": 48,
                 "OPENING_OR_CLOSING_TAG": 43,
                 "PAINT_ATTRIBUTE": 36,
                 "VALID_ATTRIBUTE_NAME": 33,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_WIDTH_ATTRIBUTE": 26,
+                "isSafeAttributeName": 26,
                 "(top level)": 12,
                 "DEFAULT_FILL": 9
               }
             },
             "dist/catalog/attribution.js": {
-              "bytes": 962,
+              "bytes": 958,
               "declarations": {
-                "describeFamilyNotice": 293,
-                "renderSuppressedAttributionWarning": 292,
+                "describeFamilyNotice": 292,
+                "renderSuppressedAttributionWarning": 291,
                 "collectAttributedFamilies": 132,
-                "renderAttributionNotice": 112,
+                "renderAttributionNotice": 110,
                 "carriesNotice": 49,
                 "hasObligation": 49,
                 "OBLIGATION_ORDER": 29,
@@ -1478,23 +1478,23 @@
               }
             },
             "dist/core/class-names.js": {
-              "bytes": 623,
+              "bytes": 598,
               "declarations": {
-                "resolveIconClassName": 233,
+                "resolveIconClassName": 228,
                 "parseIconClass": 143,
                 "splitIconCandidate": 129,
-                "isMotionName": 61,
+                "isMotionName": 41,
                 "STROKE_MODIFIER": 26,
                 "RESERVED_MOTION_NAMES": 25,
                 "(top level)": 6
               }
             },
             "dist/scanner/class-scanner.js": {
-              "bytes": 416,
+              "bytes": 394,
               "declarations": {
-                "getPatternForPrefix": 149,
-                "scanIconClasses": 98,
-                "VARIANT_PATTERN": 70,
+                "getPatternForPrefix": 130,
+                "scanIconClasses": 96,
+                "VARIANT_PATTERN": 69,
                 "escapeRegExp": 61,
                 "regexCache": 26,
                 "(top level)": 12
@@ -1505,15 +1505,15 @@
             }
           },
           "gzip": 6159,
-          "minified": 15236
+          "minified": 15090
         },
         "viteIcons": {
           "files": {
             "dist/vite/plugin.js": {
-              "bytes": 7591,
+              "bytes": 7530,
               "declarations": {
-                "viteIcons": 2777,
-                "replaceIconTagsWithSvg": 844,
+                "viteIcons": 2763,
+                "replaceIconTagsWithSvg": 839,
                 "createStringScanner": 737,
                 "replaceIconTagsInTemplate": 264,
                 "toJsxStyle": 264,
@@ -1522,26 +1522,26 @@
                 "canStartExpression": 235,
                 "stringQuoteAt": 185,
                 "findRegexEnd": 173,
-                "resolveIconModule": 172,
+                "resolveIconModule": 171,
                 "EXPRESSION_KEYWORDS": 170,
-                "renderIconModule": 161,
+                "renderIconModule": 160,
                 "createRegistry": 148,
                 "ICON_TAG": 124,
-                "replaceIconTagsInAstro": 124,
-                "toJsxAttributeNames": 117,
-                "SVG_ATTRIBUTE_NAME": 88,
+                "replaceIconTagsInAstro": 122,
+                "toJsxAttributeNames": 92,
+                "SVG_ATTRIBUTE_NAME": 87,
                 "ATTRIBUTE_VALUE": 79,
-                "removeIconTags": 70,
+                "removeIconTags": 68,
                 "ATTRIBUTE": 64,
                 "BRACED": 55,
-                "MARKUP_FILE": 43,
-                "START_TAG": 42,
-                "(top level)": 36,
+                "MARKUP_FILE": 42,
+                "START_TAG": 41,
+                "(top level)": 30,
                 "ICON_MODULE_PREFIX": 29,
                 "STYLE_STRING": 28,
-                "TEMPLATE_FILE": 22,
-                "ASTRO_FILE": 15,
+                "TEMPLATE_FILE": 21,
                 "JSX_FILE": 15,
+                "ASTRO_FILE": 14,
                 "IDENTIFIER_CHAR": 10,
                 "WHITESPACE": 7
               }
@@ -1565,32 +1565,32 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1650,
+              "bytes": 1616,
               "declarations": {
-                "renderSvg": 490,
-                "overridePaintAttributes": 344,
-                "overridePaint": 229,
+                "renderSvg": 486,
+                "overridePaintAttributes": 343,
+                "overridePaint": 228,
                 "escapeAttributeValue": 110,
-                "renderAttributes": 100,
-                "setStrokeWidth": 77,
+                "renderAttributes": 95,
+                "setStrokeWidth": 76,
                 "UNPAINTED_CONTAINERS": 66,
-                "isSafeAttributeName": 48,
                 "OPENING_OR_CLOSING_TAG": 43,
                 "PAINT_ATTRIBUTE": 36,
                 "VALID_ATTRIBUTE_NAME": 33,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_WIDTH_ATTRIBUTE": 26,
+                "isSafeAttributeName": 26,
                 "(top level)": 12,
                 "DEFAULT_FILL": 9
               }
             },
             "dist/catalog/attribution.js": {
-              "bytes": 962,
+              "bytes": 958,
               "declarations": {
-                "describeFamilyNotice": 293,
-                "renderSuppressedAttributionWarning": 292,
+                "describeFamilyNotice": 292,
+                "renderSuppressedAttributionWarning": 291,
                 "collectAttributedFamilies": 132,
-                "renderAttributionNotice": 112,
+                "renderAttributionNotice": 110,
                 "carriesNotice": 49,
                 "hasObligation": 49,
                 "OBLIGATION_ORDER": 29,
@@ -1598,23 +1598,23 @@
               }
             },
             "dist/core/class-names.js": {
-              "bytes": 623,
+              "bytes": 598,
               "declarations": {
-                "resolveIconClassName": 233,
+                "resolveIconClassName": 228,
                 "parseIconClass": 143,
                 "splitIconCandidate": 129,
-                "isMotionName": 61,
+                "isMotionName": 41,
                 "STROKE_MODIFIER": 26,
                 "RESERVED_MOTION_NAMES": 25,
                 "(top level)": 6
               }
             },
             "dist/scanner/class-scanner.js": {
-              "bytes": 416,
+              "bytes": 394,
               "declarations": {
-                "getPatternForPrefix": 149,
-                "scanIconClasses": 98,
-                "VARIANT_PATTERN": 70,
+                "getPatternForPrefix": 130,
+                "scanIconClasses": 96,
+                "VARIANT_PATTERN": 69,
                 "escapeRegExp": 61,
                 "regexCache": 26,
                 "(top level)": 12
@@ -1624,16 +1624,16 @@
               "bytes": 101
             }
           },
-          "gzip": 6158,
-          "minified": 15238
+          "gzip": 6159,
+          "minified": 15092
         },
         "viteIconsPlugin": {
           "files": {
             "dist/vite/plugin.js": {
-              "bytes": 7603,
+              "bytes": 7537,
               "declarations": {
-                "viteIcons": 2777,
-                "replaceIconTagsWithSvg": 844,
+                "viteIcons": 2761,
+                "replaceIconTagsWithSvg": 839,
                 "createStringScanner": 737,
                 "replaceIconTagsInTemplate": 264,
                 "toJsxStyle": 264,
@@ -1642,29 +1642,29 @@
                 "canStartExpression": 235,
                 "stringQuoteAt": 185,
                 "findRegexEnd": 173,
-                "resolveIconModule": 172,
+                "resolveIconModule": 171,
                 "EXPRESSION_KEYWORDS": 170,
-                "renderIconModule": 161,
+                "renderIconModule": 160,
                 "createRegistry": 148,
                 "ICON_TAG": 124,
-                "replaceIconTagsInAstro": 124,
-                "toJsxAttributeNames": 117,
-                "SVG_ATTRIBUTE_NAME": 88,
+                "replaceIconTagsInAstro": 122,
+                "toJsxAttributeNames": 92,
+                "SVG_ATTRIBUTE_NAME": 87,
                 "ATTRIBUTE_VALUE": 79,
-                "removeIconTags": 70,
+                "removeIconTags": 68,
                 "ATTRIBUTE": 64,
                 "BRACED": 55,
-                "MARKUP_FILE": 43,
-                "(top level)": 42,
-                "START_TAG": 42,
+                "MARKUP_FILE": 42,
+                "START_TAG": 41,
+                "(top level)": 36,
                 "ICON_MODULE_PREFIX": 29,
                 "STYLE_STRING": 28,
-                "TEMPLATE_FILE": 22,
-                "ASTRO_FILE": 15,
+                "TEMPLATE_FILE": 21,
                 "JSX_FILE": 15,
+                "ASTRO_FILE": 14,
                 "IDENTIFIER_CHAR": 10,
                 "WHITESPACE": 7,
-                "viteIconsPlugin": 6
+                "viteIconsPlugin": 3
               }
             },
             "dist/core/registry.js": {
@@ -1686,32 +1686,32 @@
               }
             },
             "dist/core/render.js": {
-              "bytes": 1650,
+              "bytes": 1616,
               "declarations": {
-                "renderSvg": 490,
-                "overridePaintAttributes": 344,
-                "overridePaint": 229,
+                "renderSvg": 486,
+                "overridePaintAttributes": 343,
+                "overridePaint": 228,
                 "escapeAttributeValue": 110,
-                "renderAttributes": 100,
-                "setStrokeWidth": 77,
+                "renderAttributes": 95,
+                "setStrokeWidth": 76,
                 "UNPAINTED_CONTAINERS": 66,
-                "isSafeAttributeName": 48,
                 "OPENING_OR_CLOSING_TAG": 43,
                 "PAINT_ATTRIBUTE": 36,
                 "VALID_ATTRIBUTE_NAME": 33,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_WIDTH_ATTRIBUTE": 26,
+                "isSafeAttributeName": 26,
                 "(top level)": 12,
                 "DEFAULT_FILL": 9
               }
             },
             "dist/catalog/attribution.js": {
-              "bytes": 962,
+              "bytes": 958,
               "declarations": {
-                "describeFamilyNotice": 293,
-                "renderSuppressedAttributionWarning": 292,
+                "describeFamilyNotice": 292,
+                "renderSuppressedAttributionWarning": 291,
                 "collectAttributedFamilies": 132,
-                "renderAttributionNotice": 112,
+                "renderAttributionNotice": 110,
                 "carriesNotice": 49,
                 "hasObligation": 49,
                 "OBLIGATION_ORDER": 29,
@@ -1719,23 +1719,23 @@
               }
             },
             "dist/core/class-names.js": {
-              "bytes": 623,
+              "bytes": 598,
               "declarations": {
-                "resolveIconClassName": 233,
+                "resolveIconClassName": 228,
                 "parseIconClass": 143,
                 "splitIconCandidate": 129,
-                "isMotionName": 61,
+                "isMotionName": 41,
                 "STROKE_MODIFIER": 26,
                 "RESERVED_MOTION_NAMES": 25,
                 "(top level)": 6
               }
             },
             "dist/scanner/class-scanner.js": {
-              "bytes": 416,
+              "bytes": 394,
               "declarations": {
-                "getPatternForPrefix": 149,
-                "scanIconClasses": 98,
-                "VARIANT_PATTERN": 70,
+                "getPatternForPrefix": 130,
+                "scanIconClasses": 96,
+                "VARIANT_PATTERN": 69,
                 "escapeRegExp": 61,
                 "regexCache": 26,
                 "(top level)": 12
@@ -1745,16 +1745,16 @@
               "bytes": 107
             }
           },
-          "gzip": 6167,
-          "minified": 15256
+          "gzip": 6165,
+          "minified": 15105
         }
       },
       "files": {
         "dist/vite/plugin.js": {
-          "bytes": 7601,
+          "bytes": 7541,
           "declarations": {
-            "viteIcons": 2776,
-            "replaceIconTagsWithSvg": 844,
+            "viteIcons": 2764,
+            "replaceIconTagsWithSvg": 839,
             "createStringScanner": 737,
             "replaceIconTagsInTemplate": 264,
             "toJsxStyle": 264,
@@ -1763,26 +1763,26 @@
             "canStartExpression": 235,
             "stringQuoteAt": 185,
             "findRegexEnd": 173,
-            "resolveIconModule": 172,
+            "resolveIconModule": 171,
             "EXPRESSION_KEYWORDS": 170,
-            "renderIconModule": 161,
+            "renderIconModule": 160,
             "createRegistry": 148,
             "ICON_TAG": 124,
-            "replaceIconTagsInAstro": 124,
-            "toJsxAttributeNames": 117,
-            "SVG_ATTRIBUTE_NAME": 88,
-            "ATTRIBUTE_VALUE": 79,
-            "removeIconTags": 70,
-            "ATTRIBUTE": 64,
+            "replaceIconTagsInAstro": 122,
+            "toJsxAttributeNames": 92,
+            "SVG_ATTRIBUTE_NAME": 87,
+            "ATTRIBUTE_VALUE": 78,
+            "removeIconTags": 68,
+            "ATTRIBUTE": 63,
             "BRACED": 55,
             "MARKUP_FILE": 43,
-            "(top level)": 42,
-            "START_TAG": 42,
+            "START_TAG": 41,
+            "(top level)": 36,
             "ICON_MODULE_PREFIX": 29,
             "STYLE_STRING": 28,
-            "TEMPLATE_FILE": 22,
-            "ASTRO_FILE": 15,
+            "TEMPLATE_FILE": 21,
             "JSX_FILE": 15,
+            "ASTRO_FILE": 14,
             "IDENTIFIER_CHAR": 10,
             "WHITESPACE": 7,
             "viteIconsPlugin": 5
@@ -1807,32 +1807,32 @@
           }
         },
         "dist/core/render.js": {
-          "bytes": 1652,
+          "bytes": 1616,
           "declarations": {
-            "renderSvg": 491,
-            "overridePaintAttributes": 344,
-            "overridePaint": 230,
+            "renderSvg": 486,
+            "overridePaintAttributes": 343,
+            "overridePaint": 228,
             "escapeAttributeValue": 110,
-            "renderAttributes": 100,
-            "setStrokeWidth": 77,
+            "renderAttributes": 95,
+            "setStrokeWidth": 76,
             "UNPAINTED_CONTAINERS": 66,
-            "isSafeAttributeName": 48,
             "OPENING_OR_CLOSING_TAG": 43,
             "PAINT_ATTRIBUTE": 36,
             "VALID_ATTRIBUTE_NAME": 33,
             "STYLE_ATTRIBUTE": 27,
             "STROKE_WIDTH_ATTRIBUTE": 26,
+            "isSafeAttributeName": 26,
             "(top level)": 12,
             "DEFAULT_FILL": 9
           }
         },
         "dist/catalog/attribution.js": {
-          "bytes": 962,
+          "bytes": 958,
           "declarations": {
-            "describeFamilyNotice": 293,
-            "renderSuppressedAttributionWarning": 292,
+            "describeFamilyNotice": 292,
+            "renderSuppressedAttributionWarning": 291,
             "collectAttributedFamilies": 132,
-            "renderAttributionNotice": 112,
+            "renderAttributionNotice": 110,
             "carriesNotice": 49,
             "hasObligation": 49,
             "OBLIGATION_ORDER": 29,
@@ -1840,23 +1840,23 @@
           }
         },
         "dist/core/class-names.js": {
-          "bytes": 623,
+          "bytes": 598,
           "declarations": {
-            "resolveIconClassName": 233,
+            "resolveIconClassName": 228,
             "parseIconClass": 143,
             "splitIconCandidate": 129,
-            "isMotionName": 61,
+            "isMotionName": 41,
             "STROKE_MODIFIER": 26,
             "RESERVED_MOTION_NAMES": 25,
             "(top level)": 6
           }
         },
         "dist/scanner/class-scanner.js": {
-          "bytes": 416,
+          "bytes": 395,
           "declarations": {
-            "getPatternForPrefix": 149,
-            "scanIconClasses": 98,
-            "VARIANT_PATTERN": 70,
+            "getPatternForPrefix": 130,
+            "scanIconClasses": 97,
+            "VARIANT_PATTERN": 69,
             "escapeRegExp": 61,
             "regexCache": 26,
             "(top level)": 12
@@ -1866,9 +1866,9 @@
           "bytes": 135
         }
       },
-      "gzip": 6177,
-      "minified": 15284,
-      "sha256": "4f508140f485b2f4fd2cec847a1612fc0629e6a1555ab4fa16ec09a8b3ad2812"
+      "gzip": 6175,
+      "minified": 15138,
+      "sha256": "d544f0ea72676adf1cdb559d11b69b2710f3249c9e240686945708b0233330c5"
     }
   }
 }

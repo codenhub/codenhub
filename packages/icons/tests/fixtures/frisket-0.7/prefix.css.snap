@@ -1,7 +1,7 @@
 /*!
 Icon artwork in this build:
 - Line MD (line-md) 3.0.5 — MIT License (MIT) — Vjacheslav Trushkin https://github.com/cyberalien/line-md
-- Lucide (lucide) 1.91.0 — ISC License (ISC) — Lucide Contributors https://lucide.dev
+- Lucide (lucide) 1.95.0 — ISC License (ISC) — Lucide Contributors https://lucide.dev
 */
 @layer theme,base,components,utilities;
 @layer utilities.families,utilities.icons;

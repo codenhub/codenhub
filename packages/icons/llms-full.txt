@@ -1304,6 +1304,10 @@ Return to the [Overview](docs/index.md) for the full reading path, or look up in
 
 # 0.9.1
 
+## Changed
+
+- Lucide now has 2,529 icons, up from 2,509, and `pointer` and `pointer-off` are redrawn (`lucide-static` 1.95.0). No icon is removed.
+
 ## Fixed
 
 - Importing `@codenhub/icons`, or its Tailwind plugin, works without `frisket` again, where 0.9.0 failed with `ERR_MODULE_NOT_FOUND: Cannot find package 'frisket'`. Only `@codenhub/icons/frisket` needs that optional peer, so a project that installed `frisket` just to get past the error can remove it. [codenhub/codenhub#1169](https://github.com/codenhub/codenhub/issues/1169)
