@@ -28,89 +28,79 @@ const toSpecifier = (subpath: string): string => (subpath === "." ? packageName 
 ---
 
 <div class="bundle">
-  {
-    hasSizes && (
-      <div aria-hidden="true" class="bundle-line bundle-columns">
-        <span>{t("package.entrypoints.import")}</span>
-        <span />
-        <span class="bundle-figure">{t("package.entrypoints.minified")}</span>
-        <span class="bundle-figure">{t("package.entrypoints.gzipped")}</span>
-      </div>
-    )
-  }
+  {hasSizes && (
+    <div aria-hidden="true" class="bundle-line bundle-columns">
+      <span>{t("package.entrypoints.import")}</span>
+      <span />
+      <span class="bundle-figure">{t("package.entrypoints.minified")}</span>
+      <span class="bundle-figure">{t("package.entrypoints.gzipped")}</span>
+    </div>
+  )}
 
-  {
-    rows.map(({ exports, size, subpath }) => {
-      const specifier = toSpecifier(subpath);
-      return (
-        <section aria-label={specifier} class="bundle-entry">
-          <div class="bundle-line bundle-entry-line">
-            <span class="bundle-name">
-              <code>{specifier}</code>
-              <CopyButton label={t("package.entrypoints.copyImport")} locale={locale} text={specifier} />
+  {rows.map(({ exports, size, subpath }) => {
+    const specifier = toSpecifier(subpath);
+    return (
+      <section aria-label={specifier} class="bundle-entry">
+        <div class="bundle-line bundle-entry-line">
+          <span class="bundle-name">
+            <code>{specifier}</code>
+            <CopyButton label={t("package.entrypoints.copyImport")} locale={locale} text={specifier} />
+          </span>
+          {hasSizes && <span />}
+          {hasSizes && (
+            <span class="bundle-figure">
+              {size === undefined ? "—" : formatBytes(size.minified, locale)}
+              <span class="visually-hidden"> {minified}</span>
             </span>
-            {hasSizes && <span />}
-            {hasSizes && (
-              <span class="bundle-figure">
-                {size === undefined ? "—" : formatBytes(size.minified, locale)}
-                <span class="visually-hidden"> {minified}</span>
-              </span>
-            )}
-            {hasSizes && (
-              <span class="bundle-figure">
-                {size === undefined ? "—" : formatBytes(size.gzip, locale)}
-                <span class="visually-hidden"> {gzipped}</span>
-              </span>
-            )}
-          </div>
-
-          {exports !== undefined && exports.length > 0 && (
-            <ul aria-label={t("package.entrypoints.exportsOf", { specifier })} class="bundle-list">
-              {exports.map((row) => (
-                <li class="bundle-line">
-                  <span class="bundle-name">
-                    <code>{row.name}</code>
-                  </span>
-                  <svg
-                    aria-label={t("package.entrypoints.share", { share: row.share })}
-                    class="bundle-bar"
-                    preserveAspectRatio="none"
-                    role="img"
-                    viewBox="0 0 1 1"
-                  >
-                    <rect height="1" width={row.share} />
-                  </svg>
-                  <span class="bundle-figure">
-                    {formatBytes(row.minified, locale)}
-                    <span class="visually-hidden"> {minified}</span>
-                  </span>
-                  <span class="bundle-figure">
-                    {formatBytes(row.gzip, locale)}
-                    <span class="visually-hidden"> {gzipped}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
           )}
-          {exports !== undefined && exports.length === 0 && (
-            <p class="bundle-line bundle-muted">{t("package.entrypoints.noRuntime")}</p>
+          {hasSizes && (
+            <span class="bundle-figure">
+              {size === undefined ? "—" : formatBytes(size.gzip, locale)}
+              <span class="visually-hidden"> {gzipped}</span>
+            </span>
           )}
-        </section>
-      );
-    })
-  }
+        </div>
 
-  {
-    hasSizes && (
-      <p class="package-note">
-        {
-          bundler === undefined
-            ? t("package.entrypoints.measured")
-            : t("package.entrypoints.measuredWith", { bundler })
-        }
-        {hasExports && ` ${t("package.entrypoints.exportCost")}`}
-        {isMissingExports && ` ${t("package.entrypoints.missingExports")}`}
-      </p>
-    )
-  }
+        {exports !== undefined && exports.length > 0 && (
+          <ul aria-label={t("package.entrypoints.exportsOf", { specifier })} class="bundle-list">
+            {exports.map((row) => (
+              <li class="bundle-line">
+                <span class="bundle-name">
+                  <code>{row.name}</code>
+                </span>
+                <svg
+                  aria-label={t("package.entrypoints.share", { share: row.share })}
+                  class="bundle-bar"
+                  preserveAspectRatio="none"
+                  role="img"
+                  viewBox="0 0 1 1"
+                >
+                  <rect height="1" width={row.share} />
+                </svg>
+                <span class="bundle-figure">
+                  {formatBytes(row.minified, locale)}
+                  <span class="visually-hidden"> {minified}</span>
+                </span>
+                <span class="bundle-figure">
+                  {formatBytes(row.gzip, locale)}
+                  <span class="visually-hidden"> {gzipped}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {exports !== undefined && exports.length === 0 && (
+          <p class="bundle-line bundle-muted">{t("package.entrypoints.noRuntime")}</p>
+        )}
+      </section>
+    );
+  })}
+
+  {hasSizes && (
+    <p class="package-note">
+      {bundler === undefined ? t("package.entrypoints.measured") : t("package.entrypoints.measuredWith", { bundler })}
+      {hasExports && ` ${t("package.entrypoints.exportCost")}`}
+      {isMissingExports && ` ${t("package.entrypoints.missingExports")}`}
+    </p>
+  )}
 </div>

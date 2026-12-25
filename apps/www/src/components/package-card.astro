@@ -12,8 +12,8 @@
 import StatusBadge from "@codenhub/site/components/status-badge.astro";
 
 import { getTranslator, routing, shellMessages, type Locale } from "../i18n";
-import { formatDate } from "../lib/format";
 import type { CatalogPackage } from "../lib/catalog";
+import { formatDate } from "../lib/format";
 
 interface Props {
   entry: CatalogPackage;
@@ -42,19 +42,17 @@ const haystack = `${entry.label} ${entry.name} ${entry.description ?? ""}`.toLow
     <p>{entry.description ?? entry.name}</p>
   </a>
   <div class="package-card-links">
-    {
-      entry.links.github !== undefined && (
-        <a
-          aria-label={t("packages.card.github", { name: entry.label })}
-          class="package-card-link"
-          href={entry.links.github}
-          rel="noopener noreferrer"
-          target="_blank"
-        >
-          <i aria-hidden="true" class="ic-simple-icons-github package-card-brand"></i>
-        </a>
-      )
-    }
+    {entry.links.github !== undefined && (
+      <a
+        aria-label={t("packages.card.github", { name: entry.label })}
+        class="package-card-link"
+        href={entry.links.github}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        <i aria-hidden="true" class="ic-simple-icons-github package-card-brand"></i>
+      </a>
+    )}
     <a
       aria-label={t("packages.card.npm", { name: entry.label })}
       class="package-card-link"
@@ -64,12 +62,10 @@ const haystack = `${entry.label} ${entry.name} ${entry.description ?? ""}`.toLow
     >
       <i aria-hidden="true" class="ic-simple-icons-npm package-card-brand"></i>
     </a>
-    {
-      lastRelease !== undefined && (
-        <time class="package-card-updated" datetime={lastRelease.date} title={t("packages.card.lastPublished")}>
-          {formatDate(lastRelease.date, locale)}
-        </time>
-      )
-    }
+    {lastRelease !== undefined && (
+      <time class="package-card-updated" datetime={lastRelease.date} title={t("packages.card.lastPublished")}>
+        {formatDate(lastRelease.date, locale)}
+      </time>
+    )}
   </div>
 </div>

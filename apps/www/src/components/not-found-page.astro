@@ -6,6 +6,7 @@
 import { getTranslator, routing, type Locale } from "../i18n";
 import BaseLayout from "../layouts/base-layout.astro";
 import { headerConfig } from "../site-config";
+
 import "../styles/global.css";
 
 interface Props {
@@ -27,7 +28,9 @@ const { t } = await getTranslator(locale);
     <div class="shell-content www-hero">
       <h1>{t("notFound.title")}</h1>
       <p>{t("notFound.body")}</p>
-      <p><a href={routing.localize("/packages/", locale)}>{t("notFound.back")}</a></p>
+      <p>
+        <a href={routing.localize("/packages/", locale)}>{t("notFound.back")}</a>
+      </p>
     </div>
   </main>
 </BaseLayout>

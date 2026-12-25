@@ -8,6 +8,13 @@
     // Committed paths to leave unformatted. oxfmt already skips what .gitignore and .prettierignore list.
     "**/*.md"
   ],
+  "overrides": [
+    {
+      // "ignore" drops spaces Astro renders, such as the one between "©" and the year in a footer.
+      "files": ["**/*.astro"],
+      "options": { "htmlWhitespaceSensitivity": "css" }
+    }
+  ],
   "printWidth": 120,
   "semi": true,
   "singleQuote": false,

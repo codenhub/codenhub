@@ -1,12 +1,11 @@
 ---
 import "virtual:icons.css";
-
-import { defaultShellMessages, type ShellMessages } from "../messages.ts";
-import type { SiteConfig } from "../site-config.ts";
 import SiteFooter from "../components/site-footer.astro";
 import SiteHeader, { type ShellLocalLink } from "../components/site-header.astro";
-import themeScript from "../inline/theme.js?raw";
 import { scriptHash } from "../csp.ts";
+import themeScript from "../inline/theme.js?raw";
+import { defaultShellMessages, type ShellMessages } from "../messages.ts";
+import type { SiteConfig } from "../site-config.ts";
 import { THEME_STORAGE_KEY } from "../theme.ts";
 
 interface Props {
@@ -105,7 +104,9 @@ Astro.csp?.insertScriptHash(scriptHash(themeScript));
     <title>{pageTitle}</title>
   </head>
   <body class="shell-body">
-    <a class="shell-skip-link" href="#main-content">{messages.skipToContent}</a>
+    <a class="shell-skip-link" href="#main-content">
+      {messages.skipToContent}
+    </a>
     <SiteHeader
       githubLabel={githubLabel}
       homeHref={homeHref}

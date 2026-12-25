@@ -26,7 +26,9 @@ const { indexUrl, messages = defaultShellMessages.search } = Astro.props;
 >
   <i aria-hidden="true" class="ic-lucide-search shell-search-icon"></i>
   <span class="shell-search-trigger-label">{messages.trigger}</span>
-  <kbd class="kbd shell-search-trigger-shortcut" data-search-shortcut>Ctrl + K</kbd>
+  <kbd class="kbd shell-search-trigger-shortcut" data-search-shortcut>
+    Ctrl + K
+  </kbd>
 </button>
 
 <dialog
@@ -60,7 +62,9 @@ const { indexUrl, messages = defaultShellMessages.search } = Astro.props;
     role="listbox"
   ></ul>
 
-  <p class="shell-search-status" data-search-status role="status">{messages.idle}</p>
+  <p class="shell-search-status" data-search-status role="status">
+    {messages.idle}
+  </p>
 </dialog>
 
 <script>

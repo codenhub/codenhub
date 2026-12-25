@@ -38,7 +38,13 @@ const downloadName = `${route.split("/").filter(Boolean).join("-")}.md`;
     <span class="page-actions-label-copied">{messages.copied}</span>
     <span class="page-actions-label-failed">{messages.copyFailed}</span>
   </button>
-  <button aria-label={messages.more} class="page-actions-toggle" popovertarget="page-actions-menu" title={messages.more} type="button">
+  <button
+    aria-label={messages.more}
+    class="page-actions-toggle"
+    popovertarget="page-actions-menu"
+    title={messages.more}
+    type="button"
+  >
     <i aria-hidden="true" class="ic-lucide-chevron-down"></i>
   </button>
   <span aria-live="polite" class="sr-only" id="page-copy-status"></span>
@@ -110,8 +116,7 @@ const downloadName = `${route.split("/").filter(Boolean).join("-")}.md`;
       },
     };
 
-    const copyPage = () =>
-      copyController.copy({ button: copyButton, clipboard: pageClipboard, status, text: "" });
+    const copyPage = () => copyController.copy({ button: copyButton, clipboard: pageClipboard, status, text: "" });
 
     copyButton.addEventListener("click", () => void copyPage());
 
@@ -137,11 +142,15 @@ const downloadName = `${route.split("/").filter(Boolean).join("-")}.md`;
     });
 
     // An open menu would drift from its button as the page scrolls.
-    window.addEventListener("scroll", () => {
-      if (menu.matches(":popover-open")) {
-        menu.hidePopover();
-      }
-    }, { passive: true });
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (menu.matches(":popover-open")) {
+          menu.hidePopover();
+        }
+      },
+      { passive: true },
+    );
 
     menu.addEventListener("click", (event) => {
       if (event.target instanceof Element && event.target.closest("a") !== null) {

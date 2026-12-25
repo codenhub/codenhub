@@ -6,6 +6,7 @@ import { getTranslator, localeStaticPaths, type Locale } from "../../../i18n";
 import BaseLayout from "../../../layouts/base-layout.astro";
 import { catalogPackages } from "../../../lib/catalog";
 import { headerConfig } from "../../../site-config";
+
 import "../../../styles/global.css";
 
 export const getStaticPaths = (() => localeStaticPaths()) satisfies GetStaticPaths;
@@ -60,9 +61,13 @@ const { t } = await getTranslator(locale);
         </div>
 
         <div class="package-grid" id="package-grid" role="list">
-          {catalogPackages.map((entry) => <PackageCard entry={entry} locale={locale} />)}
+          {catalogPackages.map((entry) => (
+            <PackageCard entry={entry} locale={locale} />
+          ))}
         </div>
-        <p class="packages-empty" data-empty-filtered hidden>{t("packages.empty")}</p>
+        <p class="packages-empty" data-empty-filtered hidden>
+          {t("packages.empty")}
+        </p>
       </section>
     </div>
   </main>

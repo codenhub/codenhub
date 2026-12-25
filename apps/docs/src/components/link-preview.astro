@@ -128,8 +128,7 @@ const clientMessages = JSON.stringify({ card: messages.linkPreviewCard, copy: me
     let closeTimer: ReturnType<typeof setTimeout> | undefined;
 
     const renderAction = (action: LinkPreviewAction): HTMLElement => {
-      const control =
-        action.kind === "copy" ? document.createElement("button") : document.createElement("a");
+      const control = action.kind === "copy" ? document.createElement("button") : document.createElement("a");
       control.className = "link-preview-action";
       if (control instanceof HTMLButtonElement) {
         control.type = "button";

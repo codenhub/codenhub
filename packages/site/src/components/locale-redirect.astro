@@ -1,4 +1,5 @@
 ---
+import { scriptHash } from "../csp.ts";
 /**
  * Sends a visitor arriving at an English page to the same page in their
  * language: the one they chose in any CodenHub site's language menu (the
@@ -18,7 +19,6 @@
  * @param targets - This page in every other locale, by locale.
  */
 import code from "../inline/locale-redirect.js?raw";
-import { scriptHash } from "../csp.ts";
 import { LOCALE_COOKIE, LOCALE_COOKIE_DOMAIN, SITE_LOCALES } from "../locales.ts";
 
 interface Props {
@@ -26,7 +26,12 @@ interface Props {
 }
 
 const { targets } = Astro.props;
-const config = JSON.stringify({ cookieName: LOCALE_COOKIE, domain: LOCALE_COOKIE_DOMAIN, locales: SITE_LOCALES, targets });
+const config = JSON.stringify({
+  cookieName: LOCALE_COOKIE,
+  domain: LOCALE_COOKIE_DOMAIN,
+  locales: SITE_LOCALES,
+  targets,
+});
 
 Astro.csp?.insertScriptHash(scriptHash(code));
 ---
