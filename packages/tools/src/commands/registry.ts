@@ -50,6 +50,11 @@ const browserLock = async (): Promise<Pick<ScriptSettings, "exclusive">> => {
   return { exclusive: async (root, work) => withBrowserLock(root, work) };
 };
 
+const machineLock = async (): Promise<Pick<ScriptSettings, "exclusive">> => {
+  const { withMachineLock } = await import("../process/machine-lock.ts");
+  return { exclusive: withMachineLock };
+};
+
 const workerPool = async (pool: "test" | "browser"): Promise<Pick<ScriptSettings, "workerPool">> => {
   const { BROWSER_WORKER_POOL, TEST_WORKER_POOL } = await import("../process/worker-budget.ts");
   return { workerPool: pool === "test" ? TEST_WORKER_POOL : BROWSER_WORKER_POOL };
@@ -69,6 +74,7 @@ const COMMANDS: readonly LazyCommand[] = [
     forwardsPaths: true,
     prerequisite: "build",
     ...(await workerPool("test")),
+    ...(await machineLock()),
   })),
   scriptCommand("test:browser", "Run browser tests, installing their browsers first.", async () => ({
     forwardsPaths: true,
@@ -87,6 +93,7 @@ const COMMANDS: readonly LazyCommand[] = [
     forwardsPaths: true,
     prerequisite: "build",
     ...(await workerPool("test")),
+    ...(await machineLock()),
   })),
   scriptCommand("test:watch", "Run tests in watch mode for one package.", async () => ({
     forwardsPaths: true,
@@ -94,7 +101,7 @@ const COMMANDS: readonly LazyCommand[] = [
     prerequisite: "build",
   })),
   {
-    load: async () => (await import("./typecheck-command.ts")).createTypecheckCommand(),
+    load: async () => (await import("./typecheck-command.ts")).createTypecheckCommand(await machineLock()),
     name: "typecheck",
     summary: "Type-check the selected packages.",
     supportsEvents: true,
@@ -168,7 +175,7 @@ const COMMANDS: readonly LazyCommand[] = [
     usage: "hub publish [targets...] [--from-tag=<tag>] [--dry-run] [--skip-verify]",
   },
   {
-    load: async () => (await import("./check-command.ts")).createCheckCommand(),
+    load: async () => (await import("./check-command.ts")).createCheckCommand(await machineLock()),
     name: "check",
     summary: "Check packages against the lifecycle and documentation specs.",
     supportsEvents: true,

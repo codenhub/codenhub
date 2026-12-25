@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-20
+last_updated: 2026-12-25
 scope: Repository-wide developer tooling and root workspace scripts.
 ---
 
@@ -119,6 +119,8 @@ Unrecognized flags and everything after a bare `--` are forwarded to the underly
 Unit runs share the pool among the packages they start, and start no more packages than the pool has workers. Browser runs give the whole pool to one package at a time, because Playwright cannot take on a browser another package's run has freed, so a shared pool leaves the largest suite, `styles`, on one browser after the others finish. A single selected package gets the whole pool. Rejected: weighting the share by package, which needs a weight declared and kept current in every manifest. Rejected: raising `styles`' limit, which lengthens the wait on a hung run without making the run shorter. Builds are not pooled; they run at the `--parallel` width.
 
 A variable already set in the environment takes the run out of the budget: each package gets that worker count, and `--parallel` applies as given. CI's browser job does this, since it runs one engine on a machine of its own. Every Playwright config reads `PLAYWRIGHT_WORKERS` except `hadar`'s, which always runs one; without the variable, `styles` runs up to four workers and the others two, so a suite run outside `hub` stays close to the same limit. The budget cannot reach a test that starts heavy work of its own, such as `apps/docs`, whose unit tests build the whole documentation site.
+
+The budget is sized for one run on the machine, so only one `hub test`, `test:coverage`, `typecheck`, or `check` does its work on a machine at a time, from whichever worktree or clone, and `hub verify` takes its turn at each of those steps. A second run builds what it needs, then waits, naming the run it waits for on standard error, and starts once that one ends; a holder that exited is taken over. Without it, runs from several worktrees, such as those of several agents, each size themselves from the whole machine and starve each other: on a machine with eight virtual cores, eight type checks at once finished 12% more work than four, with processes waiting for a core over half the time. The cost is that a type check can wait behind another run's whole test suite, and its reported duration includes the wait. The lock is `codenhub/machine-lock.json` in the system's temporary folder; a `hub` that one of these runs starts works under its parent's lock, named in `CODENHUB_MACHINE_LOCK`. `hub test:watch` does not take it, since it runs until a person stops it. Rejected: sharing the lock of the [browser suites](#browser-tests), which can hold it for an hour. Rejected: holding it through builds too, which already take turns within a worktree and are mostly short.
 
 ## Reporting
 

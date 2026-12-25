@@ -1,12 +1,18 @@
 import { mapConcurrent } from "../process/concurrency.ts";
 import { execute, formatCommand, type CommandSpec } from "../process/execute.ts";
+import { withHeldMachineLock } from "../process/machine-lock.ts";
 import { buildScriptSpec, resolveBinDirectories, withBinPath } from "../process/script-runner.ts";
 import { prepareCapturedOutput } from "../reporting/captured-output.ts";
 import { childOutput } from "../reporting/events.ts";
 import { formatDuration, type SummaryRow, type SummaryStatus } from "../reporting/reporter.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
-import { buildPrerequisiteRuns, runPrerequisiteRuns, type RunSettings } from "./script-command.ts";
+import {
+  buildPrerequisiteRuns,
+  runPrerequisiteRuns,
+  type RunSettings,
+  type ScriptCommandOptions,
+} from "./script-command.ts";
 
 const SCRIPT = "typecheck";
 const PREREQUISITE = "build";
@@ -162,7 +168,7 @@ async function runUnits(
     for (const workspacePackage of unit.packages) {
       context.events?.packageStart({ package: workspacePackage.name, script: SCRIPT });
     }
-    const outcome = await execute(unit.spec, {
+    const outcome = await execute(withHeldMachineLock(unit.spec), {
       // A batch's output belongs to several packages, and each diagnostic names its own file.
       ...childOutput(context, settings.streams, unit.packages.length === 1 ? unit.packages[0]?.name : undefined),
       timeoutMs: settings.timeoutMs,
@@ -201,7 +207,10 @@ async function runUnits(
   return units.flatMap(({ packages }) => packages.map(({ name }) => rows.get(name) as SummaryRow));
 }
 
-async function runTypecheckCommand(context: CommandContext): Promise<number> {
+async function runTypecheckCommand(
+  context: CommandContext,
+  { exclusive }: Pick<ScriptCommandOptions, "exclusive">,
+): Promise<number> {
   const { reporter, selection } = context;
   const root = context.workspace.root;
   const runnable = selection.targets.filter(
@@ -251,7 +260,8 @@ async function runTypecheckCommand(context: CommandContext): Promise<number> {
     reporter.step(`${SCRIPT} › ${packages.length} package(s)`);
   }
   const startedAt = performance.now();
-  const rows = await runUnits(context, units, settings);
+  const runAll = async (): Promise<SummaryRow[]> => runUnits(context, units, settings);
+  const rows = exclusive === undefined ? await runAll() : await exclusive(root, runAll);
   const hasFailure = rows.some(({ status }) => status === "failed" || status === "timed-out");
 
   reporter.blank();
@@ -274,12 +284,13 @@ async function runTypecheckCommand(context: CommandContext): Promise<number> {
  * package reloads the compiler, and none of them remembers the run before it. A
  * package whose `typecheck` script is not a bare build-mode invocation still runs
  * as its own script, so a package that needs a step of its own keeps it.
+ * @param options Lock the compiler runs under, but not the builds before it.
  * @returns Command definition ready for registration.
  */
-export function createTypecheckCommand(): CommandDefinition {
+export function createTypecheckCommand(options: Pick<ScriptCommandOptions, "exclusive"> = {}): CommandDefinition {
   return {
     name: SCRIPT,
-    run: runTypecheckCommand,
+    run: async (context) => runTypecheckCommand(context, options),
     summary: "Type-check the selected packages.",
     supportsEvents: true,
     usage: `hub ${SCRIPT} [targets...] [options] [-- compiler arguments]`,
