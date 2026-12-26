@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, request as sendRequest, type Server as HttpServer } from "node:http";
+import { createServer, request as sendRequest, type Server as HttpServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -334,35 +334,36 @@ describe("the app's HTTP interface", () => {
     const other = createOutputLog();
     other.append("kept\n");
     options.tracker.output.mockImplementation((id: string) => ({ "1": live, "2": other })[id]);
+    const responses: ServerResponse[] = [];
+    server.on("request", (_request, response) => responses.push(response));
     const stream = await listen({ paused: true });
+    const [response] = responses as [ServerResponse];
     await wait(50);
     await follow(stream.id(), [{ id: "1", kind: "runs" }]);
     const line = "x".repeat(64 * 1024);
-    const appendLines = async (count: number): Promise<void> => {
-      for (let index = 0; index < count; index += 1) {
+    // Reads what the app holds instead of counting what was written: how much the system's socket buffers
+    // take off its hands differs between machines, by more than the limit.
+    const appendUntilUnsent = async (bytes: number): Promise<void> => {
+      for (let sent = 0; !response.destroyed && response.writableLength < bytes; sent += line.length) {
+        expect(sent).toBeLessThan(MAX_BUFFERED_BYTES * 8);
         live.append(`${line}\n`);
         // oxlint-disable-next-line no-await-in-loop -- lets the socket fill
         await new Promise((resolve) => setImmediate(resolve));
       }
     };
-    let isClosed = false;
-    void (async () => {
-      await stream.closed;
-      isClosed = true;
-    })();
 
-    // Unsent before the burst, then as much again after it: more than the limit, the burst aside.
-    const half = Math.ceil((MAX_BUFFERED_BYTES * 7) / 8 / line.length);
-    await appendLines(half);
+    // Half the limit unsent before the burst, then past the limit after it, the burst aside.
+    await appendUntilUnsent(MAX_BUFFERED_BYTES / 2);
+    expect(response.destroyed).toBe(false);
     await follow(stream.id(), [
       { id: "1", kind: "runs" },
       { id: "2", kind: "runs" },
     ]);
-    await appendLines(half + 1);
+    await appendUntilUnsent(MAX_BUFFERED_BYTES + line.length * 2);
 
+    expect(response.destroyed).toBe(true);
     stream.resume();
-    await Promise.race([stream.closed, wait(2_000)]);
-    expect(isClosed).toBe(true);
+    await stream.closed;
   });
 
   it("ends a stream whose reader stops reading, rather than keep what it cannot send", async () => {
@@ -376,7 +377,8 @@ describe("the app's HTTP interface", () => {
       await stream.closed;
       isClosed = true;
     })();
-    for (let sent = 0; !isClosed && sent < MAX_BUFFERED_BYTES * 8; sent += line.length) {
+    let appended = 0;
+    for (; !isClosed && appended < (MAX_BUFFERED_BYTES * 8) / line.length; appended += 1) {
       options.tracker.log.append(`${line}\n`);
       // oxlint-disable-next-line no-await-in-loop -- lets the socket fill and the app notice
       await new Promise((resolve) => setImmediate(resolve));
@@ -385,7 +387,7 @@ describe("the app's HTTP interface", () => {
     stream.resume();
     await stream.closed;
     const received = stream.events.filter(({ type }) => type === "lines").length;
-    expect(received).toBeLessThan(MAX_BUFFERED_BYTES / line.length + 32);
+    expect(received).toBeLessThan(appended);
     options.tracker.change({ updatedAt: "after" });
     await wait(STATE_INTERVAL_MS * 3);
     expect(healthy.state().updatedAt).toBe("after");
