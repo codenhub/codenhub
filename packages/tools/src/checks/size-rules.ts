@@ -1,12 +1,16 @@
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 
+import type { Reuse } from "../cache/reuse.ts";
 import { releaseTagFor } from "../release/publish.ts";
 import { listTags } from "../release/published-tags.ts";
 import { checkSize, type SizeChecker } from "../release/readiness.ts";
 import { SIZE_FILE } from "../release/size-report.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import type { CheckRule, Finding } from "./rule.ts";
+
+/** Names the comparison among the results of earlier runs, where package scripts have their own names. */
+const REMEMBERED_AS = "check:size";
 
 /** What the `size` rule reads outside the package, injectable for tests. */
 export interface SizeRuleSources {
@@ -19,13 +23,35 @@ export interface SizeRuleSources {
 /**
  * Real sources for a workspace: `git tag --list` once per run, and the publish
  * precondition loaded on first use, since it pulls in the bundler.
+ *
+ * A package that matched is not built and measured again until its sources or its
+ * `size.json` change. Only the comparison is remembered: whether a version awaits its
+ * release depends on tags, which no fingerprint covers.
  * @param root Repository root to list tags in.
+ * @param options Results of earlier runs, and the precondition, replaced in tests.
  * @returns Sources for {@link createSizeRules}.
  */
-export function createSizeRuleSources(root: string): SizeRuleSources {
+export function createSizeRuleSources(
+  root: string,
+  { measure = checkSize, reuse }: { measure?: SizeChecker; reuse?: Reuse } = {},
+): SizeRuleSources {
   let tags: Promise<readonly string[]> | undefined;
   return {
-    checkSize,
+    checkSize: async (workspacePackage, timeoutMs) => {
+      if ((await reuse?.find(workspacePackage, REMEMBERED_AS)) === true) {
+        return { detail: `${SIZE_FILE} matched a build of the same sources`, name: "size", status: "ready" };
+      }
+      const recordBuild = await reuse?.begin(workspacePackage, "build");
+      const record = await reuse?.begin(workspacePackage, REMEMBERED_AS);
+      const check = await measure(workspacePackage, timeoutMs);
+      if (check.measured !== undefined) {
+        await recordBuild?.();
+      }
+      if (check.status === "ready") {
+        await record?.();
+      }
+      return check;
+    },
     listTags: async () => {
       tags ??= listTags(root);
       return tags;

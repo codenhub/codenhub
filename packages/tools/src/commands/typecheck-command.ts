@@ -1,6 +1,6 @@
 import { mapConcurrent } from "../process/concurrency.ts";
 import { execute, formatCommand, type CommandSpec } from "../process/execute.ts";
-import { withHeldMachineLock } from "../process/machine-lock.ts";
+import { CHECKER_SLOTS, type SlotHolder, withSlotHolder } from "../process/machine-slots.ts";
 import { buildScriptSpec, resolveBinDirectories, withBinPath } from "../process/script-runner.ts";
 import { prepareCapturedOutput } from "../reporting/captured-output.ts";
 import { childOutput } from "../reporting/events.ts";
@@ -9,7 +9,10 @@ import type { WorkspacePackage } from "../workspace/discover.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
 import {
   buildPrerequisiteRuns,
+  openCommandReuse,
+  reportUnchanged,
   runPrerequisiteRuns,
+  splitPassed,
   type RunSettings,
   type ScriptCommandOptions,
 } from "./script-command.ts";
@@ -143,6 +146,7 @@ async function runUnits(
   context: CommandContext,
   units: readonly TypecheckUnit[],
   settings: RunSettings,
+  withSlots: SlotHolder | undefined,
 ): Promise<SummaryRow[]> {
   const { reporter } = context;
   const rows = new Map<string, SummaryRow>();
@@ -168,12 +172,23 @@ async function runUnits(
     for (const workspacePackage of unit.packages) {
       context.events?.packageStart({ package: workspacePackage.name, script: SCRIPT });
     }
-    const outcome = await execute(withHeldMachineLock(unit.spec), {
-      // A batch's output belongs to several packages, and each diagnostic names its own file.
-      ...childOutput(context, settings.streams, unit.packages.length === 1 ? unit.packages[0]?.name : undefined),
-      timeoutMs: settings.timeoutMs,
-    });
-    if (!outcome.isSuccess) {
+    const recordPasses =
+      settings.reuse === undefined
+        ? []
+        : await Promise.all(unit.packages.map(async (covered) => settings.reuse!.begin(covered, SCRIPT)));
+    const start = async (): ReturnType<typeof execute> =>
+      execute(withSlots === undefined ? unit.spec : withSlotHolder(unit.spec), {
+        // A batch's output belongs to several packages, and each diagnostic names its own file.
+        ...childOutput(context, settings.streams, unit.packages.length === 1 ? unit.packages[0]?.name : undefined),
+        timeoutMs: settings.timeoutMs,
+      });
+    const outcome =
+      withSlots === undefined
+        ? await start()
+        : await withSlots({ root: context.workspace.root, wanted: CHECKER_SLOTS }, start);
+    if (outcome.isSuccess) {
+      await Promise.all(recordPasses.map(async (record) => record()));
+    } else {
       hasFailure = true;
     }
     const output = outcome.output?.trimEnd() ?? "";
@@ -209,7 +224,7 @@ async function runUnits(
 
 async function runTypecheckCommand(
   context: CommandContext,
-  { exclusive }: Pick<ScriptCommandOptions, "exclusive">,
+  { withSlots }: Pick<ScriptCommandOptions, "withSlots">,
 ): Promise<number> {
   const { reporter, selection } = context;
   const root = context.workspace.root;
@@ -228,9 +243,13 @@ async function runTypecheckCommand(
     return EXIT_SUCCESS;
   }
 
-  const packages = runnable.map(({ package: workspacePackage }) => workspacePackage);
+  const reuse = context.options.isDryRun ? undefined : openCommandReuse(context);
+  // Type checking always covers whole projects, whatever path named the package.
+  const targets = runnable.map(({ package: workspacePackage }) => ({ package: workspacePackage, paths: [] }));
+  const { passed, pending } = await splitPassed(context, SCRIPT, targets, reuse);
+  const packages = pending.map(({ package: workspacePackage }) => workspacePackage);
   const units = buildUnits(context, packages, root);
-  const prerequisiteRuns = buildPrerequisiteRuns(context, PREREQUISITE, runnable, root);
+  const prerequisiteRuns = buildPrerequisiteRuns(context, PREREQUISITE, pending);
 
   if (context.options.isDryRun) {
     reporter.step(`Would run \`${SCRIPT}\` in ${packages.length} package(s)`);
@@ -251,17 +270,18 @@ async function runTypecheckCommand(
     timeoutMs: context.options.timeoutMs,
   };
 
-  if (!(await runPrerequisiteRuns(context, PREREQUISITE, SCRIPT, prerequisiteRuns, settings))) {
+  if (!(await runPrerequisiteRuns(context, PREREQUISITE, SCRIPT, prerequisiteRuns, { ...settings, reuse }))) {
     return EXIT_FAILURE;
   }
 
   if (!settings.streams) {
     reporter.blank();
-    reporter.step(`${SCRIPT} › ${packages.length} package(s)`);
+    reporter.step(`${SCRIPT} › ${runnable.length} package(s)`);
   }
   const startedAt = performance.now();
-  const runAll = async (): Promise<SummaryRow[]> => runUnits(context, units, settings);
-  const rows = exclusive === undefined ? await runAll() : await exclusive(root, runAll);
+  const runSettings = { ...settings, reuse: context.passthrough.length > 0 ? undefined : reuse };
+  const checked = units.length === 0 ? [] : await runUnits(context, units, runSettings, withSlots);
+  const rows = [...passed.values(), ...checked];
   const hasFailure = rows.some(({ status }) => status === "failed" || status === "timed-out");
 
   reporter.blank();
@@ -269,6 +289,7 @@ async function runTypecheckCommand(
     reporter.summarize(isVerbose ? rows : rows.filter(({ status }) => status !== "passed"));
   }
   reporter.tally(rows, performance.now() - startedAt);
+  reportUnchanged(context, rows);
   if (skipped > 0) {
     reporter.detail(`  ${skipped} package(s) without a "${SCRIPT}" script were skipped.`);
   }
@@ -284,10 +305,10 @@ async function runTypecheckCommand(
  * package reloads the compiler, and none of them remembers the run before it. A
  * package whose `typecheck` script is not a bare build-mode invocation still runs
  * as its own script, so a package that needs a step of its own keeps it.
- * @param options Lock the compiler runs under, but not the builds before it.
+ * @param options How each compiler process, but not the builds before it, shares the machine with other runs.
  * @returns Command definition ready for registration.
  */
-export function createTypecheckCommand(options: Pick<ScriptCommandOptions, "exclusive"> = {}): CommandDefinition {
+export function createTypecheckCommand(options: Pick<ScriptCommandOptions, "withSlots"> = {}): CommandDefinition {
   return {
     name: SCRIPT,
     run: async (context) => runTypecheckCommand(context, options),

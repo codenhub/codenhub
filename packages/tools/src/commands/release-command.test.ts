@@ -64,6 +64,8 @@ interface RunResult {
   output: string;
   errors: string;
   verified: string[];
+  /** Whether the verification was told to ignore remembered results. */
+  isVerifiedFresh?: boolean;
 }
 
 async function runRelease(
@@ -76,10 +78,12 @@ async function runRelease(
   const lines: string[] = [];
   const errors: string[] = [];
   const verified: string[] = [];
+  let isVerifiedFresh: boolean | undefined;
   const resolver = (name: string): CommandDefinition => ({
     name,
-    run: async () => {
+    run: async ({ options }) => {
       verified.push(name);
+      isVerifiedFresh = options.isFresh;
       return verifyExitCode;
     },
     summary: name,
@@ -107,7 +111,7 @@ async function runRelease(
   // literal evaluates its properties in source order.
   const sizeChecker = overrides.sizeChecker ?? (async () => sizeReady);
   const exitCode = await createReleaseCommand(resolver, readiness, git ?? fakeGit([], {}), sizeChecker).run(context);
-  return { errors: errors.join("\n"), exitCode, output: lines.join("\n"), verified };
+  return { errors: errors.join("\n"), exitCode, isVerifiedFresh, output: lines.join("\n"), verified };
 }
 
 describe("hub release", () => {
@@ -123,6 +127,12 @@ describe("hub release", () => {
 
     expect(result.verified).toEqual(["verify"]);
     expect(result.exitCode).toBe(EXIT_SUCCESS);
+  });
+
+  it("verifies without trusting a remembered result", async () => {
+    const result = await runRelease([createPackage("@codenhub/error")], []);
+
+    expect(result.isVerifiedFresh).toBe(true);
   });
 
   it("stops at a failing verification rather than reporting a package ready", async () => {

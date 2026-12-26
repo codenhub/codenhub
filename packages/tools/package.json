@@ -39,5 +39,13 @@
   },
   "engines": {
     "node": ">=24"
+  },
+  "codenhub": {
+    "tools": {
+      "inputs": [
+        "apps",
+        "packages"
+      ]
+    }
   }
 }

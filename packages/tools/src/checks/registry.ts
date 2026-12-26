@@ -1,4 +1,5 @@
 import { createBrandSource } from "../assets/brand-source.ts";
+import type { Reuse } from "../cache/reuse.ts";
 import type { Workspace } from "../workspace/discover.ts";
 import { createChangelogRules } from "./changelog-rules.ts";
 import { createDependencyRules, createReleaseSources } from "./dependency-rules.ts";
@@ -21,9 +22,10 @@ import { createUndocumentedExportRules } from "./undocumented-export-rules.ts";
  * them compare a package against the rest of the workspace, such as which
  * package names are internal and which documentation slugs are already taken.
  * @param workspace Discovered workspace.
+ * @param reuse Results of earlier runs, which spare the slowest rules what they already found clean.
  * @returns Rules in reporting order.
  */
-export function createCheckRules(workspace: Workspace): CheckRule[] {
+export function createCheckRules(workspace: Workspace, reuse?: Reuse): CheckRule[] {
   const listTagsOnce = createDocsVersionTagSource(workspace.root);
   return [
     ...createManifestRules(createBrandSource()),
@@ -34,9 +36,9 @@ export function createCheckRules(workspace: Workspace): CheckRule[] {
     ...createDocsVersionRules(listTagsOnce),
     ...createUndocumentedExportRules(),
     ...createReadmeRules(),
-    ...createReferenceRules(),
+    ...createReferenceRules(reuse),
     ...createChangelogRules(listTagsOnce),
     ...createTranslationRules(),
-    ...createSizeRules(createSizeRuleSources(workspace.root)),
+    ...createSizeRules(createSizeRuleSources(workspace.root, { reuse })),
   ];
 }

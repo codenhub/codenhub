@@ -365,7 +365,12 @@ export function createReleaseCommand(
       }
       if (!context.passthrough.includes(SKIP_VERIFY_FLAG)) {
         const resolveCommand = resolver ?? (await import("./registry.ts")).resolveCommand;
-        const exitCode = await resolveCommand("verify").run({ ...context, passthrough: [] });
+        const exitCode = await resolveCommand("verify").run({
+          ...context,
+          // A published version cannot be replaced, so a release never rests on a remembered pass.
+          options: { ...context.options, isFresh: true },
+          passthrough: [],
+        });
         if (exitCode !== EXIT_SUCCESS) {
           context.reporter.blank();
           context.reporter.error("Verification failed; nothing is ready to publish.");

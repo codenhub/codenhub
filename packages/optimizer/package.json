@@ -28,5 +28,12 @@
   },
   "engines": {
     "node": ">=24"
+  },
+  "codenhub": {
+    "tools": {
+      "inputs": [
+        "packages/jwt"
+      ]
+    }
   }
 }

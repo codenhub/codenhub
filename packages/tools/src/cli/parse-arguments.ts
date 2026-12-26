@@ -46,6 +46,8 @@ export interface CliOptions {
   isDefaultTimeout: boolean;
   /** Whether commands print what they would run instead of running it. */
   isDryRun: boolean;
+  /** Whether builds, tests, and type checks run again even when nothing they read has changed since they passed. */
+  isFresh: boolean;
   /** Whether the command applies fixes rather than only reporting. */
   shouldFix: boolean;
   /** Whether checks may run `npm pack --dry-run` to inspect publishable contents. */
@@ -94,6 +96,7 @@ function createDefaultOptions(): CliOptions {
     includePack: false,
     isDefaultTimeout: true,
     isDryRun: false,
+    isFresh: false,
     isVerbose: false,
     shouldBail: false,
     shouldBuild: true,
@@ -156,6 +159,10 @@ function applyFlag(options: CliOptions, name: string, value: string | undefined)
     }
     case "parallel": {
       options.concurrency = readPositiveInteger(name, value, availableParallelism());
+      return true;
+    }
+    case "fresh": {
+      options.isFresh = true;
       return true;
     }
     case "bail": {

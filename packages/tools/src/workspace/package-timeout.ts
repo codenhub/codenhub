@@ -1,11 +1,8 @@
 import type { WorkspacePackage } from "./discover.ts";
+import { readToolSettings } from "./tool-settings.ts";
 
 /** The longest delay `setTimeout` honours; a longer one fires after 1 millisecond. */
 const MAX_TIMER_MS = 2_147_483_647;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /**
  * Reads the time limit a package declares for its own script runs.
@@ -19,15 +16,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * @throws When `codenhub.tools` is not an object, or `timeout` is not a positive number of seconds that fits a timer, about 24 days.
  */
 export function readPackageTimeoutMs(workspacePackage: WorkspacePackage): number | undefined {
-  const codenhub = workspacePackage.manifest.codenhub;
-  const tools = isRecord(codenhub) ? codenhub.tools : undefined;
-  if (tools === undefined) {
-    return undefined;
-  }
-  if (!isRecord(tools)) {
-    throw new Error(`Invalid codenhub.tools in ${workspacePackage.name}: expected an object.`);
-  }
-  const seconds = tools.timeout;
+  const seconds = readToolSettings(workspacePackage)?.timeout;
   if (seconds === undefined) {
     return undefined;
   }

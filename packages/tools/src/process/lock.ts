@@ -94,7 +94,8 @@ function tryCreate(file: string, record: LockRecord): boolean {
   }
 }
 
-function isAlive(pid: number): boolean {
+/** Whether a process with this ID runs, of any user. */
+export function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
@@ -103,7 +104,8 @@ function isAlive(pid: number): boolean {
   }
 }
 
-async function findListedProcess(pid: number): Promise<ProcessInfo | undefined> {
+/** Reads one running process from the system listing. */
+export async function findListedProcess(pid: number): Promise<ProcessInfo | undefined> {
   return (await readSystem()).processes.find((info) => info.pid === pid);
 }
 

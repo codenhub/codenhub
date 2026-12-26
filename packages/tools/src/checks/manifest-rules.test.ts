@@ -254,6 +254,27 @@ describe("manifest rules", () => {
     expect(await withTimeout("1800")).toEqual(["scripts/timeout"]);
   });
 
+  it.each([
+    ["inputs", ["packages/styles/src"], "packages/styles/src"],
+    ["outputs", ["tw"], ["../tw"]],
+  ])("shouldAcceptDeclared%sAndRejectMalformedOnes", async (field, valid, malformed) => {
+    const withTools = async (value: unknown) =>
+      (
+        await runRules(
+          createPackage({
+            directory: await createPackageDirectory(),
+            manifest: {
+              ...COMPLIANT_MANIFEST,
+              codenhub: { ...COMPLIANT_MANIFEST.codenhub, tools: { [field]: value } },
+            },
+          }),
+        )
+      ).map(({ code }) => code);
+
+    expect(await withTools(valid)).toEqual([]);
+    expect(await withTools(malformed)).toEqual([`scripts/${field}`]);
+  });
+
   it("shouldRejectAScriptThatChainsABuild", async () => {
     const scripts = { ...COMPLIANT_SCRIPTS, test: "pnpm build && vitest run" };
     const workspacePackage = createPackage({

@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ReadinessCheck } from "../release/readiness.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
-import { createSizeRules, type SizeRuleSources } from "./size-rules.ts";
+import { createRememberedResults } from "./remembered-results.test-support.ts";
+import { createSizeRules, createSizeRuleSources, type SizeRuleSources } from "./size-rules.ts";
 
 async function createPackage(version: string, options: { sizeFile?: boolean } = {}): Promise<WorkspacePackage> {
   const directory = await mkdtemp(join(tmpdir(), "codenhub-size-"));
@@ -124,5 +125,41 @@ describe("size rule", () => {
     const { rule } = createRule([]);
 
     expect(rule.appliesTo({ ...(await createPackage("0.1.0")), isPrivate: true })).toBe(false);
+  });
+});
+
+describe("remembered size comparisons", () => {
+  const ready = { detail: "ok", measured: {} as never, name: "size", status: "ready" } as const;
+
+  it("does not build again what already matched on the same sources", async () => {
+    const { reuse } = createRememberedResults();
+    const measure = vi.fn<SizeRuleSources["checkSize"]>(async () => ready);
+    const example = await createPackage("1.0.0");
+
+    expect((await createSizeRuleSources("/repo", { measure, reuse }).checkSize(example)).status).toBe("ready");
+    expect((await createSizeRuleSources("/repo", { measure, reuse }).checkSize(example)).status).toBe("ready");
+    expect(measure).toHaveBeenCalledTimes(1);
+  });
+
+  it("records the build it made, so the output it replaced is still known to be current", async () => {
+    const { recorded, reuse } = createRememberedResults();
+    await createSizeRuleSources("/repo", { measure: async () => ready, reuse }).checkSize(await createPackage("1.0.0"));
+
+    expect(recorded).toEqual(["@codenhub/example build", "@codenhub/example check:size"]);
+  });
+
+  it("compares again after a mismatch, and records no build that failed", async () => {
+    const { recorded, reuse } = createRememberedResults();
+    const measure = vi.fn<SizeRuleSources["checkSize"]>(async () => ({
+      detail: "did not build",
+      name: "size",
+      status: "blocked",
+    }));
+    const example = await createPackage("1.0.0");
+    await createSizeRuleSources("/repo", { measure, reuse }).checkSize(example);
+    await createSizeRuleSources("/repo", { measure, reuse }).checkSize(example);
+
+    expect(measure).toHaveBeenCalledTimes(2);
+    expect(recorded).toEqual([]);
   });
 });

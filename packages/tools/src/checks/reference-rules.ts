@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
+import type { Reuse } from "../cache/reuse.ts";
 import { parseReferenceConfig } from "../documentation/reference-config.ts";
 import { findEmptySections } from "../documentation/reference-model.ts";
 import { hasContentDrift } from "../generators/generator.ts";
@@ -10,6 +11,8 @@ import type { CheckRule, Finding } from "./rule.ts";
 
 const REFERENCE_DIR = "docs/reference";
 const MANIFEST = "package.json";
+/** Names the rule among the results of earlier runs, where package scripts have their own names. */
+const REMEMBERED_AS = "check:reference";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -161,14 +164,26 @@ async function run(workspacePackage: WorkspacePackage): Promise<Finding[]> {
  * reference documents nowhere, and a section that renders empty, as errors; an
  * entrypoint page with no `@packageDocumentation` summary, as a warning. Source documentation coverage is
  * owned by the `undocumented-export` rule.
+ * @param reuse Results of earlier runs. A package without findings is not analyzed again until what
+ * its reference is generated from changes, since the analysis takes seconds.
  * @returns The `reference` rule, ready for registration.
  */
-export function createReferenceRules(): CheckRule[] {
+export function createReferenceRules(reuse?: Reuse): CheckRule[] {
   return [
     {
       appliesTo: hasReferenceConfig,
       name: "reference",
-      run: ({ package: workspacePackage }) => run(workspacePackage),
+      run: async ({ package: workspacePackage }) => {
+        if ((await reuse?.find(workspacePackage, REMEMBERED_AS)) === true) {
+          return [];
+        }
+        const record = await reuse?.begin(workspacePackage, REMEMBERED_AS);
+        const findings = await run(workspacePackage);
+        if (findings.length === 0) {
+          await record?.();
+        }
+        return findings;
+      },
       summary: "Generated docs/reference/ is present, current, and complete for opted-in packages.",
     },
   ];

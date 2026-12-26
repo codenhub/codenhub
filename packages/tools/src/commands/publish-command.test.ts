@@ -43,6 +43,8 @@ interface RunResult {
   published: string[];
   /** The timeout each size check was handed. */
   sizeTimeouts: (number | undefined)[];
+  /** Whether the verification was told to ignore remembered results. */
+  isVerifiedFresh?: boolean;
 }
 
 async function runPublish(
@@ -66,9 +68,13 @@ async function runPublish(
     published.push(workspacePackage.name);
     return { isSuccess: overrides.publishSucceeds ?? true, output: "npm said so" };
   };
+  let isVerifiedFresh: boolean | undefined;
   const resolver = (name: string): CommandDefinition => ({
     name,
-    run: async () => overrides.verifyExitCode ?? EXIT_SUCCESS,
+    run: async ({ options }) => {
+      isVerifiedFresh = options.isFresh;
+      return overrides.verifyExitCode ?? EXIT_SUCCESS;
+    },
     summary: name,
     usage: name,
   });
@@ -109,7 +115,7 @@ async function runPublish(
     readPublished: async () => overrides.servedVersion,
   });
   const exitCode = await command.run(context);
-  return { errors: errors.join("\n"), exitCode, output: lines.join("\n"), published, sizeTimeouts };
+  return { errors: errors.join("\n"), exitCode, isVerifiedFresh, output: lines.join("\n"), published, sizeTimeouts };
 }
 
 describe("hub publish", () => {
@@ -174,6 +180,12 @@ describe("hub publish", () => {
 
     expect(result.published).toEqual(["@codenhub/error"]);
     expect(result.exitCode).toBe(EXIT_SUCCESS);
+  });
+
+  it("verifies without trusting a remembered result", async () => {
+    const result = await runPublish([createPackage("@codenhub/error", "1.0.0")], ["--from-tag=@codenhub/error@1.0.0"]);
+
+    expect(result.isVerifiedFresh).toBe(true);
   });
 
   it("stops at a failing verification rather than publishing", async () => {
