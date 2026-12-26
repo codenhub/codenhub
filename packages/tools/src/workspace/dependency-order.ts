@@ -45,7 +45,8 @@ export function orderByDependencies(packages: readonly WorkspacePackage[]): Work
  * depend on. A `dev` or `debug` environment is its own workspace package under the
  * package it serves, as `docs/specs/packages-development.md` defines it, and a
  * browser test run starts those servers — so their dependencies have to be built
- * even though the package under test never imports them.
+ * even though the package under test never imports them. Those nested in a dependency are left
+ * out, since nothing the run starts or imports reaches them.
  * @param packages Packages to expand.
  * @param workspace Every known workspace package.
  * @returns Selected packages plus everything they need built, in dependency-first order.
@@ -68,15 +69,11 @@ export function withWorkspaceDependencies(
         collect(dependency);
       }
     }
-    for (const nested of workspace.filter((candidate) =>
-      candidate.location.startsWith(`${workspacePackage.location}/`),
-    )) {
-      collect(nested);
-    }
   }
 
   for (const workspacePackage of packages) {
     collect(workspacePackage);
+    workspace.filter(({ location }) => location.startsWith(`${workspacePackage.location}/`)).forEach(collect);
   }
   return orderByDependencies([...collected.values()]);
 }
