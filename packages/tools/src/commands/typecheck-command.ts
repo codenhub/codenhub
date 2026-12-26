@@ -19,7 +19,13 @@ import {
 
 const SCRIPT = "typecheck";
 const PREREQUISITE = "build";
-const COMPILER = "tsc";
+/**
+ * TypeScript 7, the native compiler. It is named by path because `tsc` is TypeScript 6, whose
+ * JavaScript API the reference generator, the Astro checks, and several tests still call.
+ */
+const COMPILER = "packages/tools/node_modules/typescript-7/bin/tsc";
+/** Limits the threads of the native compiler, which otherwise takes every core. */
+const COMPILER_THREADS = "GOMAXPROCS";
 const PROJECT_CONFIG = "tsconfig.json";
 
 /**
@@ -133,10 +139,10 @@ function buildUnits(context: CommandContext, packages: readonly WorkspacePackage
     ...shards.map<TypecheckUnit>((shard) => ({
       packages: shard,
       spec: {
-        args: ["-b", ...shard.map(({ location }) => `${location}/${PROJECT_CONFIG}`), ...context.passthrough],
-        command: COMPILER,
+        args: [COMPILER, "-b", ...shard.map(({ location }) => `${location}/${PROJECT_CONFIG}`), ...context.passthrough],
+        command: "node",
         cwd: root,
-        env: withBinPath(resolveBinDirectories(root, root)),
+        env: { [COMPILER_THREADS]: String(CHECKER_SLOTS), ...withBinPath(resolveBinDirectories(root, root)) },
       },
     })),
   ];
