@@ -9,11 +9,18 @@ const ENTRY_FILE = "entry.json";
 const FILES_FOLDER = "files";
 const DRAFT_PREFIX = ".draft-";
 const DRAFT_LIFETIME_MS = 24 * 60 * 60 * 1000;
+const BYTES_PER_MIB = 1024 ** 2;
 const BYTES_PER_GIB = 1024 ** 3;
 const USER_ONLY = 0o700;
 
 /** Stored builds are dropped, the longest unused first, once they take more than this. */
 export const MAX_STORE_BYTES = 2 * BYTES_PER_GIB;
+
+/**
+ * A build that takes more than this is not copied: the documentation site's would push the builds of
+ * every package out, for content that hardly two worktrees share.
+ */
+export const MAX_BUILD_BYTES = 64 * BYTES_PER_MIB;
 
 /** What {@link ENTRY_FILE} records of a stored build. */
 interface StoredBuild {
@@ -36,7 +43,10 @@ export interface BuildStore {
    * @returns Whether the build was stored and is now in place. The folders may be missing when not.
    */
   restore(key: string, output: BuildOutput): Promise<boolean>;
-  /** Stores a build's output, described by `files`, then drops the builds unused for longest. */
+  /**
+   * Stores a build's output, described by `files`, then drops the builds unused for longest. One
+   * over {@link MAX_BUILD_BYTES} is left out.
+   */
   save(key: string, output: BuildOutput, files: readonly OutputFile[]): Promise<void>;
 }
 
@@ -108,10 +118,14 @@ async function prune(directory: string, maxBytes: number): Promise<void> {
 /**
  * Opens the store of built output.
  * @param directory Absolute folder of the store, created when a build is first saved.
- * @param maxBytes Size the store is kept under, replaced in tests.
+ * @param limits Size the store is kept under, and that of its largest build, replaced in tests.
  * @returns The store.
  */
-export function openBuildStore(directory: string, maxBytes: number = MAX_STORE_BYTES): BuildStore {
+export function openBuildStore(
+  directory: string,
+  limits: { storeBytes?: number; buildBytes?: number } = {},
+): BuildStore {
+  const { buildBytes = MAX_BUILD_BYTES, storeBytes = MAX_STORE_BYTES } = limits;
   return {
     restore: async (key, output) => {
       const stored = join(directory, key);
@@ -144,10 +158,14 @@ export function openBuildStore(directory: string, maxBytes: number = MAX_STORE_B
       );
     },
     save: async (key, output, files) => {
+      const bytes = files.reduce((total, [, size]) => total + size, 0);
+      if (bytes > buildBytes) {
+        return;
+      }
       const draft = join(directory, `${DRAFT_PREFIX}${randomUUID()}`);
       const folders = output.folders.filter((folder) => files.some(([path]) => path.startsWith(`${folder}/`)));
       const entry: StoredBuild = {
-        bytes: files.reduce((total, [, size]) => total + size, 0),
+        bytes,
         files: files.map(([path, size]) => [path, size]),
       };
       await mkdir(join(draft, FILES_FOLDER), { mode: USER_ONLY, recursive: true });
@@ -167,7 +185,7 @@ export function openBuildStore(directory: string, maxBytes: number = MAX_STORE_B
       } finally {
         await rm(draft, { force: true, recursive: true });
       }
-      await prune(directory, maxBytes);
+      await prune(directory, storeBytes);
     },
   };
 }

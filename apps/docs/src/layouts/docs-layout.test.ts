@@ -6,10 +6,12 @@ import { build } from "astro";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const docsRoot = fileURLToPath(new URL("../../", import.meta.url));
-const distRoot = new URL("../../dist/", import.meta.url);
+/* Not `dist`: this build shows the working tree, where `astro build` shows the
+   released packages, so it would leave the wrong site in place of that one. */
+const outputRoot = new URL("../../test-results/site/", import.meta.url);
 
 async function readOutput(path: string): Promise<string> {
-  return readFile(new URL(path, distRoot), "utf8");
+  return readFile(new URL(path, outputRoot), "utf8");
 }
 
 describe("documentation chrome", () => {
@@ -19,7 +21,7 @@ describe("documentation chrome", () => {
      alone, and the build passed 300 s beside other suites, so the limit leaves
      room for that. A hang still ends well before the package's 900 s limit. */
   beforeAll(async () => {
-    await build({ logLevel: "silent", root: docsRoot });
+    await build({ logLevel: "silent", outDir: fileURLToPath(outputRoot), root: docsRoot });
   }, 600_000);
 
   it("includes the package label in package document browser titles", async () => {

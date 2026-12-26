@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -17,6 +18,8 @@ async function createRepository(files: Record<string, number>): Promise<string> 
       await writeFile(join(root, path), "a".repeat(size), "utf8");
     }),
   );
+  execFileSync("git", ["init", "--quiet"], { cwd: root });
+  await writeFile(join(root, ".gitignore"), "node_modules\n");
   return root;
 }
 
@@ -50,6 +53,14 @@ describe("findOverBudgetAgentDocuments", () => {
 
     await expect(findOverBudgetAgentDocuments(root)).resolves.toEqual([
       { budget: SCOPED_BUDGET, path: "packages/error/AGENTS.md", size: SCOPED_BUDGET + 1 },
+    ]);
+  });
+
+  it("measures one in a hidden folder", async () => {
+    const root = await createRepository({ ".githooks/AGENTS.md": SCOPED_BUDGET + 1 });
+
+    await expect(findOverBudgetAgentDocuments(root)).resolves.toEqual([
+      { budget: SCOPED_BUDGET, path: ".githooks/AGENTS.md", size: SCOPED_BUDGET + 1 },
     ]);
   });
 

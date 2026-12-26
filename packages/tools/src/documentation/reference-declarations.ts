@@ -7,6 +7,8 @@ import type { ReferenceConfig } from "./reference-config.ts";
 
 const ENTRY_EXTENSION = /\.(?:d\.[cm]?ts|[cm]?js|[cm]?ts)$/;
 
+const TEST_FILE = /\.(?:test|spec)\.[cm]?tsx?$/;
+
 /** One documented entrypoint, resolved from an `exports` subpath to its source and module. */
 export interface EntrypointPlan {
   /** `exports` subpath key, such as `"."` or `"./registries/browser"`. */
@@ -203,7 +205,7 @@ export function readAmbientDeclarations(pkgDir: string, plans: readonly Entrypoi
  * Emits entrypoint declarations in memory, retaining documentation comments.
  * @param pkgDir Absolute package directory, using POSIX separators.
  * @param plans Entrypoints to emit from the package's src directory.
- * @returns Declaration contents keyed relative to src; nothing is written to disk.
+ * @returns Declaration contents, tests left out, keyed relative to src; nothing is written to disk.
  */
 export function emitDeclarations(pkgDir: string, plans: readonly EntrypointPlan[]): Map<string, string> {
   const byProject = entrypointProjects(pkgDir, plans);
@@ -235,17 +237,19 @@ export function emitDeclarations(pkgDir: string, plans: readonly EntrypointPlan[
       projectReferences: parsed.projectReferences,
     });
 
-    program.emit(
-      undefined,
-      (fileName, text) => {
-        const posixName = fileName.split("\\").join("/");
-        if (posixName.startsWith(sourceRoot)) {
-          declarations.set(posixName.slice(sourceRoot.length), text);
-        }
-      },
-      undefined,
-      true,
-    );
+    const write: ts.WriteFileCallback = (fileName, text) => {
+      const posixName = fileName.split("\\").join("/");
+      if (posixName.startsWith(sourceRoot)) {
+        declarations.set(posixName.slice(sourceRoot.length), text);
+      }
+    };
+    // Emitting a file type-checks it first, so the package's tests, which no entrypoint reaches, are
+    // left out rather than checked for nothing.
+    for (const file of program.getSourceFiles()) {
+      if (!file.isDeclarationFile && file.fileName.startsWith(sourceRoot) && !TEST_FILE.test(file.fileName)) {
+        program.emit(file, write, undefined, true);
+      }
+    }
   }
   return declarations;
 }

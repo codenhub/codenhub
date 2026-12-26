@@ -19,7 +19,7 @@ afterEach(() => rmSync(directory, { force: true, recursive: true }));
 
 describe("openBuildStore", () => {
   it("drops the builds unused for longest once they outgrow the limit, and abandoned drafts", async () => {
-    const store = openBuildStore(join(directory, "builds"), 25);
+    const store = openBuildStore(join(directory, "builds"), { storeBytes: 25 });
     const output = { directory: join(directory, "package"), folders: ["dist"] };
     mkdirSync(join(output.directory, "dist"), { recursive: true });
     writeFileSync(join(output.directory, "dist", "index.js"), "0123456789");
@@ -36,6 +36,17 @@ describe("openBuildStore", () => {
     await store.save("third", output, files);
 
     expect(readdirSync(join(directory, "builds")).sort()).toEqual(["first", "third"]);
+  });
+
+  it("leaves out a build over the size limit", async () => {
+    const store = openBuildStore(join(directory, "builds"), { buildBytes: 9 });
+    const output = { directory: join(directory, "package"), folders: ["dist"] };
+    mkdirSync(join(output.directory, "dist"), { recursive: true });
+    writeFileSync(join(output.directory, "dist", "index.js"), "0123456789");
+    await store.save("large", output, await describeOutput(output.directory, output.folders));
+
+    expect(await store.restore("large", output)).toBe(false);
+    expect(existsSync(join(output.directory, "dist", "index.js"))).toBe(true);
   });
 });
 

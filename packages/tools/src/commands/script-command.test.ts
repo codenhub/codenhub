@@ -454,6 +454,7 @@ describe("createScriptCommand", () => {
         vi.stubEnv(variable, join(root, ".cache-home"));
       }
       write(".gitignore", "node_modules\ndist\n.cache-home\nran.log\n");
+      write("pnpm-workspace.yaml", "packages:\n  - packages/*\n");
       write("node_modules/.pnpm/lock.yaml", "installed");
       // Writes what ran where, and the output of a build.
       write(

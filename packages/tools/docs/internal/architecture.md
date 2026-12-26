@@ -52,7 +52,7 @@ A selection that matches no package prints empty `results` and `passed`. A comma
 
 ## Reused results
 
-`src/cache/` holds what [Reusing results](../../../../docs/tooling.md#reusing-results) describes. `fingerprint` turns everything a package script reads into one key, from the blob IDs `readSourceState` takes from git's index, hashing only the files that differ from it. `openReuse` looks a key up and records it:
+`src/cache/` holds what [Reusing results](../../../../docs/tooling.md#reusing-results) describes. `fingerprint` turns everything a package script reads into one key, from the blob IDs `readSourceState` takes from git's index, hashing only the files that differ from it. `readInstalledDependencies` follows a package's own dependencies through the lockfile pnpm keeps of what it installed, and falls back to the whole file when it cannot follow one. `listRunnerModules` follows the imports of the module that runs the script; a slow check rule added to the remembered ones needs an entry there, and throws without it. `listImportedModules` does the same for the modules a package imports from `@codenhub/tools`. `openReuse` looks a key up and records it:
 
 - A build is stored under its key as a copy of its output folders. Each worktree also keeps a stamp per package, in its own Git directory under `codenhub/outputs/`, naming the key and the size and date of every output file, so an output folder that was edited, cleaned, or built outside `hub` is noticed and restored.
 - A pass is an empty file named by its key. A clean result of a slow `hub check` rule is one too, under `check:<rule>` in place of a script name.

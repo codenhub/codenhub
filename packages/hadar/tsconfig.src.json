@@ -12,5 +12,5 @@
   },
   "extends": "../../tsconfig.json",
   "include": ["src/**/*"],
-  "exclude": ["src/**/*.test.ts", "src/test-support.ts"]
+  "exclude": ["src/**/*.test.ts", "src/types.cost.test-support.ts"]
 }

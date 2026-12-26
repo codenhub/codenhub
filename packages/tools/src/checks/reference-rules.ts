@@ -5,7 +5,6 @@ import type { Reuse } from "../cache/reuse.ts";
 import { parseReferenceConfig } from "../documentation/reference-config.ts";
 import { findEmptySections } from "../documentation/reference-model.ts";
 import { hasContentDrift } from "../generators/generator.ts";
-import { analyzeReference, referencePagePath } from "../generators/reference-generator.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import type { CheckRule, Finding } from "./rule.ts";
 
@@ -52,6 +51,8 @@ async function run(workspacePackage: WorkspacePackage): Promise<Finding[]> {
     return [];
   }
 
+  // TypeDoc takes most of a second to load, which a reference already found clean does not need.
+  const { analyzeReference, referencePagePath } = await import("../generators/reference-generator.ts");
   let analysis;
   try {
     analysis = await analyzeReference(workspacePackage, config);

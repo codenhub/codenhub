@@ -1,5 +1,7 @@
-import { glob, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
+
+import { readGit } from "../cache/source-state.ts";
 
 const KIB = 1024;
 const ROOT_AGENTS = "AGENTS.md";
@@ -39,20 +41,24 @@ async function sizeOf(path: string): Promise<number | undefined> {
  * Lists the agent documents larger than their budget.
  *
  * Growth past a budget is for review to notice, not a reason to fail a run, so a
- * missing document is skipped rather than reported.
+ * missing document is skipped rather than reported, and so are the scoped ones of a
+ * workspace outside git.
  * @param root Absolute repository root.
  * @returns Documents over budget, ordered by path.
  */
 export async function findOverBudgetAgentDocuments(root: string): Promise<OverBudgetDocument[]> {
-  const scoped = await Array.fromAsync(
-    glob("**/AGENTS.md", {
-      cwd: root,
-      exclude: (path) => path.split(/[\\/]/u).some((segment) => segment === "node_modules" || segment === ".git"),
-    }),
-  );
-  const budgets = new Map<string, number>(
-    scoped.map((path) => [path.replaceAll("\\", "/"), SCOPED_AGENTS_BUDGET] as const),
-  );
+  // Git lists them without a walk through the built sites and installed packages of the worktree.
+  const scoped = await readGit(root, [
+    "ls-files",
+    "-z",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "--",
+    "**/AGENTS.md",
+    // A workspace git does not track, such as an unpacked archive, still has the named ones measured.
+  ]).catch(() => []);
+  const budgets = new Map<string, number>(scoped.map((path) => [path, SCOPED_AGENTS_BUDGET] as const));
   for (const [path, budget] of Object.entries(AGENT_DOCUMENT_BUDGETS)) {
     budgets.set(path, budget);
   }

@@ -45,7 +45,8 @@
     "tools": {
       "inputs": [
         "apps",
-        "packages"
+        "packages",
+        "pnpm-workspace.yaml"
       ]
     }
   }

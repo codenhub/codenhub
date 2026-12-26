@@ -62,7 +62,7 @@ Every command narrows to one package, including `check` and `generate`; a narrow
 
 `hub` owns build ordering. `test`, `test:browser`, `test:browser:watch`, `test:coverage`, `test:watch`, `typecheck`, `status:pack`, and `preview:deploy` first build the selected packages and their workspace dependencies, so package manifests MUST NOT chain `pnpm build &&` into those scripts, which would double every build. Dependencies are included because a dependent type-checks against their built declarations: a run that skipped them would pass on stale output and fail on a fresh clone, as CI does. `--no-deps` builds only the selected packages, and `--no-build` skips the step.
 
-The browser commands and `preview:deploy` also build the applications (`apps/*`) and the `dev`, `debug`, and `demo` environments among those packages, because they start or upload them. The others do not, unless another package they build imports one: a unit test or a type check reads what is imported, and nothing imports an application, so building one would only delay the answer. Building `apps/docs` alone takes over four minutes on eight virtual cores. An environment nested in a dependency is built for no command, since nothing the run starts or imports reaches it.
+The browser commands and `preview:deploy` also build the applications (`apps/*`) and the `dev`, `debug`, and `demo` environments among those packages, because they start or upload them. The others do not, unless another package they build imports one: a unit test or a type check reads what is imported, and nothing imports an application, so building one would only delay the answer. Building `apps/docs` alone takes over three minutes on eight virtual cores. An environment nested in a dependency is built for no command, since nothing the run starts or imports reaches it.
 
 `hub dev`, `hub debug`, `hub demo`, `hub preview`, and `hub dev:ui` first build what the selected package imports and what the environments nested in it import, but not those environments, nor a dependency's own nested environments. `hub debug` and `hub demo` then build the package itself, since they run against its built output (`docs/specs/packages-development.md`); the other servers serve it from source. Without that step a server fails on a fresh clone, or after a pull changes a dependency. These builds take the build lock below, so those scripts MUST NOT chain a build either. They run at the `--parallel` width and report as `hub build` does, shown only when one fails; `--verbose` streams them one at a time. `--no-deps` keeps the package's own build and drops its dependencies; `--no-build` skips them all.
 
@@ -97,26 +97,34 @@ A failed batch is reported against the packages its diagnostics name, by file. T
 - **Slow checks.** `hub check` does not repeat, for a package it found clean, the two rules that take seconds each: `reference`, which generates the API reference, and the comparison of `size`, which builds and measures the package. Every other rule always runs, and a finding, a warning included, is never remembered.
 - **Markdown.** `hub format` skips Prettier for the Markdown files it already found formatted with the same content and configuration.
 
-The input is identified by content, never by date: the package's files as git sees them, uncommitted and untracked ones included, the files its workspace dependencies are built from, the [workspace-wide files](#targets) and `.gitignore`, the source of `hub`, the installed dependencies, the Node.js version and platform, and the environment variables compilers and test runners read. A result is recorded only when none of it changed during the run, and a pass only when the packages it ran against held the output of their current sources. Anything else a script reads has to be declared, or a change to it goes unnoticed:
+The input is identified by content, never by date:
+
+- the package's files as git sees them, uncommitted and untracked ones included, and the files its workspace dependencies are built from;
+- the [workspace-wide files](#targets) and `.gitignore`;
+- the modules of `hub` that run the script and those the package imports, so a change to one check rule leaves the test results standing;
+- what pnpm installed for the package and its workspace dependencies, down to every indirect dependency, with the settings of the install. A version raised for one package leaves the results of the others standing;
+- the Node.js version and platform, and the environment variables compilers and test runners read;
+- for an application, the brand files placed in it and the release tags, and for an environment, the folder of its package.
+
+A result is recorded only when none of it changed during the run, and a pass only when the packages it ran against held the output of their current sources. Anything else a script reads has to be declared, or a change to it goes unnoticed:
 
 | Field in `package.json`  | Declares                                                                                                                               |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `codenhub.tools.inputs`  | Files or folders, as paths from the repository root, that the package's build or tests read outside its folder and its dependencies.   |
 | `codenhub.tools.outputs` | Folders in the package, besides `dist`, that its build writes. A build that changes files anywhere else is not reused, with a warning. |
 
-`packages/style-system` declares inputs, for example, since its tests read the sources of `icons` and `styles` without depending on them. `hub check` reports a malformed value as `scripts/inputs` or `scripts/outputs`.
+`packages/style-system` declares inputs, for example, since its tests read the sources of `icons` and `styles` without depending on them, and so do `apps/docs` and `apps/www`, which read every package. `hub check` reports a malformed value as `scripts/inputs` or `scripts/outputs`.
 
 Nothing is reused in these cases:
 
 - `--fresh` was passed. The results of that run are still recorded.
 - `CI` is set, so CI always runs what it reports and catches an undeclared input before a merge.
 - `hub release` or `hub publish` runs the verification, since a published version cannot be replaced.
-- The package is an application or an environment. Their builds place brand files fetched from coden.agency, and the documentation site reads every package and the release tags.
 - The package, one of its dependencies, or the repository root has a local `.env` file, which git ignores and which may hold secrets.
 
-Results are kept per user, so worktrees share them, in `codenhub` under `~/.cache` (or `XDG_CACHE_HOME`) on Linux, `~/Library/Caches` on macOS, and `%LOCALAPPDATA%` on Windows. Stored builds take up to 2 GiB, after which the longest unused go first; passes and Markdown files are empty entries dropped after one to two months. The folder can be deleted at any time.
+Results are kept per user, so worktrees share them, in `codenhub` under `~/.cache` (or `XDG_CACHE_HOME`) on Linux, `~/Library/Caches` on macOS, and `%LOCALAPPDATA%` on Windows. Stored builds take up to 2 GiB, after which the longest unused go first, and a build over 64 MiB, such as the documentation site's, is not stored: the worktree that built it skips it while its sources stay the same, and another worktree builds its own; passes and Markdown files are empty entries dropped after one to two months. The folder can be deleted at any time.
 
-Rejected: a task runner such as Turborepo or Nx, a dependency that would own the build order and the reports `hub` already does, and that needs the same declarations. Rejected: comparing modification dates, which every checkout and branch switch resets.
+Rejected: a task runner such as Turborepo or Nx, a dependency that would own the build order and the reports `hub` already does, and that needs the same declarations. Rejected: identifying the installed dependencies by the whole lockfile, and `hub` by all of its source: over 28 days, 90 of 384 merges then discarded every result. Rejected: comparing modification dates, which every checkout and branch switch resets.
 
 ## Options
 
