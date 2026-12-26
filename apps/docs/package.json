@@ -52,7 +52,10 @@
       }
     ],
     "tools": {
-      "timeout": 900
+      "timeout": 900,
+      "inputs": [
+        "packages"
+      ]
     }
   }
 }

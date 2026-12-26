@@ -3,9 +3,10 @@ import { dirname, join } from "node:path";
 
 import { findGitDirectory } from "../process/git-directory.ts";
 import type { Workspace, WorkspacePackage } from "../workspace/discover.ts";
+import { isApplication } from "../workspace/package-role.ts";
 import { openBuildStore } from "./build-store.ts";
 import { findCacheDirectory } from "./cache-directory.ts";
-import { collectDependencies, fingerprint } from "./fingerprint.ts";
+import { fingerprint, listFoundations } from "./fingerprint.ts";
 import { describeOutput, findStrayOutput, readOutputFolders, type OutputFile } from "./output-files.ts";
 import { openPassStore } from "./pass-store.ts";
 import { readSourceState, type SourceState } from "./source-state.ts";
@@ -74,7 +75,6 @@ export function openReuse(workspace: Workspace, options: ReuseOptions): Reuse | 
   const cacheDirectory = findCacheDirectory(env);
   const builds = openBuildStore(join(cacheDirectory, "builds"));
   const passes = openPassStore(join(cacheDirectory, "passes"));
-  const byName = new Map(workspace.packages.map((candidate) => [candidate.name, candidate]));
 
   const identify = (workspacePackage: WorkspacePackage, script: string, state: SourceState): string | undefined =>
     fingerprint(workspacePackage, script, { env, state, workspace });
@@ -117,7 +117,8 @@ export function openReuse(workspace: Workspace, options: ReuseOptions): Reuse | 
     const folders = readOutputFolders(workspacePackage);
     const [files, stray] = await Promise.all([
       describeOutput(directory, folders),
-      findStrayOutput(directory, folders, startedMs),
+      // What a site's build writes beside its output, such as a snapshot, that build alone reads.
+      isApplication(workspacePackage) ? [] : findStrayOutput(directory, folders, startedMs),
     ]);
     if (stray.length > 0) {
       options.warn(
@@ -132,9 +133,13 @@ export function openReuse(workspace: Workspace, options: ReuseOptions): Reuse | 
     }
   };
 
-  /** Whether a package and its dependencies hold the output of the sources as they are, not of older ones. */
-  const runsAgainstCurrentBuilds = async (workspacePackage: WorkspacePackage, state: SourceState): Promise<boolean> => {
-    const buildable = [workspacePackage, ...collectDependencies(workspacePackage, byName)].filter(
+  /** Whether everything a script ran against holds the output of the sources as they are, not of older ones. */
+  const runsAgainstCurrentBuilds = async (
+    workspacePackage: WorkspacePackage,
+    script: string,
+    state: SourceState,
+  ): Promise<boolean> => {
+    const buildable = [workspacePackage, ...listFoundations(workspacePackage, script, workspace)].filter(
       ({ scripts }) => scripts[BUILD_SCRIPT] !== undefined,
     );
     const current = await Promise.all(
@@ -200,7 +205,7 @@ export function openReuse(workspace: Workspace, options: ReuseOptions): Reuse | 
           }
           if (script === BUILD_SCRIPT) {
             await saveBuild(workspacePackage, key, startedMs);
-          } else if (await runsAgainstCurrentBuilds(workspacePackage, state)) {
+          } else if (await runsAgainstCurrentBuilds(workspacePackage, script, state)) {
             await passes.add(key);
           }
         });

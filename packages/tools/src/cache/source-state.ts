@@ -10,10 +10,46 @@ const EXECUTABLE_BIT = 0o100;
 const SYMLINK_MODE = "120000";
 const SUBMODULE_MODE = "160000";
 
-/** Every file git tracks or would track, by repository-relative POSIX path, with its mode and blob ID. */
+/** Prefix of the release tags in a {@link SourceState}. The space keeps it apart from any file's path. */
+export const RELEASE_TAGS = "tag ";
+
+/**
+ * Every file git tracks or would track, by repository-relative POSIX path, with its mode and blob ID,
+ * and every tag, by {@link RELEASE_TAGS} and its name, with the ID it points at.
+ */
 export type SourceState = ReadonlyMap<string, string>;
 
-async function readGit(root: string, args: readonly string[]): Promise<string[]> {
+const listsByState = new WeakMap<SourceState, Map<string, readonly string[]>>();
+
+/**
+ * Remembers a list of paths taken from a state, since the keys of a run's packages repeat most of them.
+ * @param state State the list is taken from.
+ * @param name What the list holds, unique among the lists of a state.
+ * @param list Takes the list, called once per state.
+ * @returns The list.
+ */
+export function rememberList(state: SourceState, name: string, list: () => readonly string[]): readonly string[] {
+  let lists = listsByState.get(state);
+  if (lists === undefined) {
+    lists = new Map();
+    listsByState.set(state, lists);
+  }
+  let known = lists.get(name);
+  if (known === undefined) {
+    known = list();
+    lists.set(name, known);
+  }
+  return known;
+}
+
+/**
+ * Runs a git command that prints entries ended by a null character, as `-z` asks for.
+ * @param root Absolute repository root.
+ * @param args Arguments, `-z` included.
+ * @returns The entries.
+ * @throws When git fails.
+ */
+export async function readGit(root: string, args: readonly string[]): Promise<string[]> {
   const outcome = await execute({ args, command: "git", cwd: root }, { stdio: "pipe" });
   if (!outcome.isSuccess) {
     throw new Error(`\`git ${args[0]}\` failed in ${root}: ${(outcome.output ?? "").trim()}`);
@@ -58,9 +94,10 @@ async function describeFile(path: string): Promise<string | undefined> {
  * @throws When git cannot list the files.
  */
 export async function readSourceState(root: string): Promise<SourceState> {
-  const [staged, changed] = await Promise.all([
+  const [staged, changed, tags] = await Promise.all([
     readGit(root, ["ls-files", "--stage", "-z"]),
     readGit(root, ["ls-files", "--modified", "--others", "--exclude-standard", "-z"]),
+    readGit(root, ["for-each-ref", "--format=%(refname:strip=2) %(objectname)%00", "refs/tags"]),
   ]);
   const state = new Map<string, string>();
   for (const entry of staged) {
@@ -80,5 +117,9 @@ export async function readSourceState(root: string): Promise<SourceState> {
       state.set(path, description);
     }
   });
+  for (const tag of tags.map((entry) => entry.trim()).filter((entry) => entry !== "")) {
+    const [name, id] = tag.split(" ") as [string, string];
+    state.set(`${RELEASE_TAGS}${name}`, id);
+  }
   return state;
 }

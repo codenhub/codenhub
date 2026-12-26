@@ -56,6 +56,11 @@
         "from": "fonts/monomaniac-one/MonomaniacOne-Regular.woff",
         "to": "public/assets/fonts/monomaniac-one/MonomaniacOne-Regular.woff"
       }
-    ]
+    ],
+    "tools": {
+      "inputs": [
+        "packages"
+      ]
+    }
   }
 }

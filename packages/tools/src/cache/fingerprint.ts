@@ -2,20 +2,37 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { parseAssetEntries } from "../assets/manifest.ts";
 import type { Workspace, WorkspacePackage } from "../workspace/discover.ts";
 import { isApplication } from "../workspace/package-role.ts";
 import { WORKSPACE_WIDE_PATHS } from "../workspace/select-packages.ts";
 import { readToolSettings } from "../workspace/tool-settings.ts";
-import type { SourceState } from "./source-state.ts";
+import {
+  readInstallSettings,
+  readInstalledDependencies,
+  type InstalledDependencies,
+} from "./installed-dependencies.ts";
+import { listImportedModules, listRunnerModules } from "./runner-modules.ts";
+import { RELEASE_TAGS, rememberList, type SourceState } from "./source-state.ts";
 
 /** Raised when what a fingerprint covers changes, which turns every earlier entry into a miss. */
-const FINGERPRINT_VERSION = 1;
+const FINGERPRINT_VERSION = 2;
 
 /** What pnpm records of the dependencies it installed, which can differ from the lockfile beside it. */
 const INSTALLED_LOCKFILE = "node_modules/.pnpm/lock.yaml";
 
-/** The tooling that runs every script, without its own tests. */
-const TOOLING_SOURCE = "packages/tools/src/";
+const TOOLS_LOCATION = "packages/tools";
+
+const WORKSPACE_FILE = "pnpm-workspace.yaml";
+
+/**
+ * Files whose changes reach a package through the installed dependencies, which the key covers for
+ * the packages it rests on alone.
+ */
+const DEPENDENCY_RECORDS: ReadonlySet<string> = new Set(["pnpm-lock.yaml", WORKSPACE_FILE]);
+
+/** Names the results `hub` computes itself, such as `check:reference`, rather than by a package script. */
+const COMPUTED_BY_HUB = /^check:/;
 
 /**
  * A build that is one `tsdown` run reads the modules its entries import, and so none of the
@@ -66,13 +83,8 @@ export interface FingerprintContext {
   env?: NodeJS.ProcessEnv;
 }
 
-/**
- * Lists every workspace package a package depends on, directly or through another.
- * @param workspacePackage Package whose dependencies to follow.
- * @param byName Workspace packages by name.
- * @returns The dependencies, without the package itself.
- */
-export function collectDependencies(
+/** Lists every workspace package a package depends on, directly or through another, without the package itself. */
+function collectDependencies(
   workspacePackage: WorkspacePackage,
   byName: ReadonlyMap<string, WorkspacePackage>,
 ): WorkspacePackage[] {
@@ -107,6 +119,45 @@ function declaredInputs(workspacePackage: WorkspacePackage, { state }: Fingerpri
   });
 }
 
+/**
+ * Lists the workspace packages the result of a script rests on, besides the package itself: its
+ * dependencies, and for a result `hub` computes, `hub` and what it depends on.
+ * @param workspacePackage Package the script belongs to.
+ * @param script Script name.
+ * @param workspace Discovered workspace.
+ * @returns The packages, each listed once.
+ */
+export function listFoundations(
+  workspacePackage: WorkspacePackage,
+  script: string,
+  workspace: Workspace,
+): WorkspacePackage[] {
+  const byName = new Map(workspace.packages.map((candidate) => [candidate.name, candidate]));
+  const tools = COMPUTED_BY_HUB.test(script)
+    ? workspace.packages.filter(({ location }) => location === TOOLS_LOCATION)
+    : [];
+  const found = [workspacePackage, ...tools].flatMap((root) => collectDependencies(root, byName));
+  return [...new Set([...found, ...tools])].filter((candidate) => candidate !== workspacePackage);
+}
+
+/** Lists the files of a dependency that the result of a script in `dependents` rests on. */
+function dependencyInputs(
+  dependency: WorkspacePackage,
+  dependents: readonly WorkspacePackage[],
+  context: FingerprintContext,
+): readonly string[] {
+  if (dependency.location !== TOOLS_LOCATION) {
+    return buildInputs(dependency, context);
+  }
+  // `hub` has no build: its source is what a package imports, and what runs the script is listed apart.
+  return [
+    ...[...context.state.keys()].filter((path) => path === `${TOOLS_LOCATION}/package.json`),
+    ...dependents
+      .filter(({ workspaceDependencies }) => workspaceDependencies.includes(dependency.name))
+      .flatMap((dependent) => listImportedModules(dependent, dependency, context.workspace.root, context.state)),
+  ];
+}
+
 /** Lists the packages nested in a package's folder, which are built and changed on their own. */
 function nestedLocations({ location }: WorkspacePackage, workspace: Workspace): string[] {
   return workspace.packages
@@ -115,7 +166,13 @@ function nestedLocations({ location }: WorkspacePackage, workspace: Workspace): 
 }
 
 /** Lists the files of a package that its build reads, which are what a dependent's own result rests on. */
-function buildInputs(workspacePackage: WorkspacePackage, { state, workspace }: FingerprintContext): string[] {
+function buildInputs(workspacePackage: WorkspacePackage, context: FingerprintContext): readonly string[] {
+  return rememberList(context.state, `build ${workspacePackage.location}`, () =>
+    listBuildInputs(workspacePackage, context),
+  );
+}
+
+function listBuildInputs(workspacePackage: WorkspacePackage, { state, workspace }: FingerprintContext): string[] {
   const prefix = `${workspacePackage.location}/`;
   const build = workspacePackage.scripts.build;
   if (build !== undefined && !BUNDLED_BUILD.test(build)) {
@@ -131,29 +188,71 @@ function buildInputs(workspacePackage: WorkspacePackage, { state, workspace }: F
   );
 }
 
-function sharedInputs({ state }: FingerprintContext): string[] {
-  return [...state.keys()].filter(
-    (path) =>
-      WORKSPACE_WIDE_PATHS.includes(path) ||
-      // Tests and builds that scan files skip what it names.
-      path === ".gitignore" ||
-      path === "packages/tools/package.json" ||
-      (path.startsWith(TOOLING_SOURCE) && !TEST_FILE.test(path)),
+/** Lists what every script reads: the repository's configuration and the part of `hub` that runs it. */
+function sharedInputs(script: string, { state, workspace }: FingerprintContext): string[] {
+  const configuration = rememberList(state, "configuration", () =>
+    [...state.keys()].filter(
+      (path) =>
+        (WORKSPACE_WIDE_PATHS.includes(path) && !DEPENDENCY_RECORDS.has(path)) ||
+        // Tests and builds that scan files skip what it names.
+        path === ".gitignore",
+    ),
   );
+  return [...configuration, ...listRunnerModules(script, workspace.root, state)];
 }
 
-/** Reads what the installed dependencies are, or `undefined` when nothing is installed. */
-function readInstalled(root: string): string | undefined {
+/**
+ * Reads what pnpm installed, parsed once for as long as the file stays the same.
+ * @returns The installed dependencies, or `undefined` when nothing is installed.
+ */
+function readInstalled(root: string): InstalledDependencies | undefined {
+  const file = join(root, INSTALLED_LOCKFILE);
+  let text: string;
   try {
-    return createHash("sha256")
-      .update(readFileSync(join(root, INSTALLED_LOCKFILE)))
-      .digest("hex");
+    text = readFileSync(file, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       return undefined;
     }
     throw error;
   }
+  if (lastInstalled?.text !== text) {
+    lastInstalled = { dependencies: readInstalledDependencies(text), text };
+  }
+  return lastInstalled.dependencies;
+}
+
+let lastInstalled: { text: string; dependencies: InstalledDependencies } | undefined;
+
+/**
+ * Describes what an application or an environment reads that no package does.
+ *
+ * Its build copies brand files that `hub assets` fetched and git ignores, so they are read from disk.
+ * A site under `apps/` publishes what the release tags hold. An environment serves its package's
+ * playground and imports its files by path.
+ */
+function applicationInputs(
+  { directory, location, manifest }: WorkspacePackage,
+  { state, workspace }: FingerprintContext,
+): string[] {
+  const placed = parseAssetEntries(manifest, `${location}/package.json`).map(({ to }) => {
+    try {
+      return `${to} ${createHash("sha256")
+        .update(readFileSync(join(directory, to)))
+        .digest("hex")}`;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return `${to} missing`;
+      }
+      throw error;
+    }
+  });
+  const parent = workspace.packages.find((candidate) => location.startsWith(`${candidate.location}/`));
+  const read = parent === undefined ? RELEASE_TAGS : `${parent.location}/`;
+  return [
+    ...placed,
+    ...[...state].filter(([path]) => path.startsWith(read)).map(([path, description]) => `${path} ${description}`),
+  ];
 }
 
 function hasLocalSettings(packages: readonly WorkspacePackage[], root: string): boolean {
@@ -175,11 +274,9 @@ function relevantVariables(env: NodeJS.ProcessEnv, root: string): string[] {
  * the same thing again, in this worktree or in another.
  *
  * It covers the package's files, the files its workspace dependencies are built from, the
- * repository-wide configuration, the tooling, the installed dependencies, the runtime, and the
- * variables compilers read, and what the manifest declares in `codenhub.tools.inputs`.
- *
- * Applications and environments have none: their builds place brand files fetched from
- * coden.agency, and the documentation site reads every package and the release tags.
+ * repository-wide configuration, the tooling that runs the script, the dependencies installed for
+ * those packages, the runtime, the variables compilers read, and what the manifest declares in
+ * `codenhub.tools.inputs`. For an application or an environment it adds {@link applicationInputs}.
  * @param workspacePackage Package the script belongs to.
  * @param script Script name.
  * @param context Workspace, file contents, and environment.
@@ -191,16 +288,9 @@ export function fingerprint(
   context: FingerprintContext,
 ): string | undefined {
   const { state, workspace } = context;
-  const dependencies = collectDependencies(
-    workspacePackage,
-    new Map(workspace.packages.map((candidate) => [candidate.name, candidate])),
-  );
+  const dependencies = listFoundations(workspacePackage, script, workspace);
   const installed = readInstalled(workspace.root);
-  if (
-    isApplication(workspacePackage) ||
-    installed === undefined ||
-    hasLocalSettings([workspacePackage, ...dependencies], workspace.root)
-  ) {
+  if (installed === undefined || hasLocalSettings([workspacePackage, ...dependencies], workspace.root)) {
     return undefined;
   }
   const own =
@@ -211,11 +301,11 @@ export function fingerprint(
     ...own,
     ...declaredInputs(workspacePackage, context),
     ...dependencies.flatMap((dependency) => [
-      ...buildInputs(dependency, context),
+      ...dependencyInputs(dependency, [workspacePackage, ...dependencies], context),
       // Without a build, what the dependency declares is read by its own checks alone.
       ...(dependency.scripts.build === undefined ? [] : declaredInputs(dependency, context)),
     ]),
-    ...sharedInputs(context),
+    ...sharedInputs(script, context),
   ]);
   const hash = createHash("sha256");
   const add = (value: string): void => {
@@ -224,7 +314,18 @@ export function fingerprint(
   add(`codenhub ${FINGERPRINT_VERSION}`);
   add(`${process.version} ${process.platform} ${process.arch}`);
   add(`${workspacePackage.location} ${script} ${workspacePackage.scripts[script] ?? ""}`);
-  add(installed);
+  add(readInstallSettings(readFileSync(join(workspace.root, WORKSPACE_FILE), "utf8")));
+  // `hub` brings the compiler that checks types.
+  add(
+    installed.identify([
+      ".",
+      ...(script === "typecheck" ? [TOOLS_LOCATION] : []),
+      ...[workspacePackage, ...dependencies].map(({ location }) => location),
+    ]),
+  );
+  if (isApplication(workspacePackage)) {
+    applicationInputs(workspacePackage, context).forEach(add);
+  }
   relevantVariables(context.env ?? process.env, workspace.root).forEach(add);
   for (const path of [...inputs].sort()) {
     add(`${path} ${state.get(path)}`);

@@ -50,6 +50,12 @@
         "from": "logo/logo-light.svg",
         "to": "public/assets/logo/logo-light.svg"
       }
-    ]
+    ],
+    "tools": {
+      "inputs": [
+        "packages",
+        "pnpm-workspace.yaml"
+      ]
+    }
   }
 }
