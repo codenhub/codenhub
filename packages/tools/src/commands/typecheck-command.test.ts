@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { parseArguments } from "../cli/parse-arguments.ts";
 import { execute } from "../process/execute.ts";
@@ -14,6 +17,8 @@ vi.mock("../process/execute.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof ProcessExecution>();
   return { ...actual, execute: vi.fn(actual.execute) };
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 function createPackage(name: string, location: string, typecheck: string): WorkspacePackage {
   return {
@@ -119,7 +124,7 @@ describe("createTypecheckCommand", () => {
     );
 
     expect(commands).toEqual([
-      "/repo: tsc -b packages/error/tsconfig.json packages/kbd/tsconfig.json packages/store/tsconfig.json",
+      "/repo: node packages/tools/node_modules/typescript-7/bin/tsc -b packages/error/tsconfig.json packages/kbd/tsconfig.json packages/store/tsconfig.json",
     ]);
   });
 
@@ -130,8 +135,8 @@ describe("createTypecheckCommand", () => {
     );
 
     expect(commands).toEqual([
-      "/repo: tsc -b packages/error/tsconfig.json packages/store/tsconfig.json",
-      "/repo: tsc -b packages/kbd/tsconfig.json",
+      "/repo: node packages/tools/node_modules/typescript-7/bin/tsc -b packages/error/tsconfig.json packages/store/tsconfig.json",
+      "/repo: node packages/tools/node_modules/typescript-7/bin/tsc -b packages/kbd/tsconfig.json",
     ]);
   });
 
@@ -143,7 +148,7 @@ describe("createTypecheckCommand", () => {
 
     expect(commands).toEqual([
       "/repo/apps/docs: astro sync && tsc --noEmit",
-      "/repo: tsc -b packages/error/tsconfig.json",
+      "/repo: node packages/tools/node_modules/typescript-7/bin/tsc -b packages/error/tsconfig.json",
     ]);
   });
 
@@ -249,5 +254,30 @@ describe("a batch whose compiler run fails", () => {
 
     expect(exitCode).toBe(0);
     expect(lines.join("\n")).toContain("2 passed");
+  });
+
+  it("shouldKeepTheCompilerWithinTheSlotsItHolds", async () => {
+    vi.stubEnv("GOMAXPROCS", undefined);
+    await runBatch("", true);
+
+    expect(vi.mocked(execute).mock.lastCall?.[0].env?.GOMAXPROCS).toBe("2");
+  });
+
+  it("shouldLeaveAThreadLimitSetByTheCaller", async () => {
+    vi.stubEnv("GOMAXPROCS", "6");
+    await runBatch("", true);
+
+    expect(vi.mocked(execute).mock.lastCall?.[0].env?.GOMAXPROCS).toBe("6");
+  });
+
+  it("shouldFindTheNativeCompilerWhereTheCommandNamesIt", async () => {
+    const [command = ""] = await planTypecheck([{ package: error, paths: [] }]);
+    const compiler = /node (\S+)/.exec(command)?.[1] ?? "";
+
+    const version = execFileSync(process.execPath, [compiler, "--version"], {
+      cwd: fileURLToPath(new URL("../../../../", import.meta.url)),
+      encoding: "utf8",
+    });
+    expect(version).toMatch(/^Version 7\./);
   });
 });
