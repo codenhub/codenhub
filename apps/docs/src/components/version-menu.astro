@@ -25,20 +25,18 @@ const label = fillMessage(messages.label, { version: active });
     <i aria-hidden="true" class="ic-lucide-chevron-down shell-menu-chevron"></i>
   </summary>
   <ul class="shell-menu-list">
-    {
-      versions.map((version) => (
-        <li>
-          <a
-            aria-current={version.version === active ? "page" : undefined}
-            class="shell-menu-option"
-            href={versionRoute(version, routePath, locale)}
-          >
-            v{version.version}
-            {version.version === active && <i aria-hidden="true" class="ic-lucide-check" />}
-          </a>
-        </li>
-      ))
-    }
+    {versions.map((version) => (
+      <li>
+        <a
+          aria-current={version.version === active ? "page" : undefined}
+          class="shell-menu-option"
+          href={versionRoute(version, routePath, locale)}
+        >
+          v{version.version}
+          {version.version === active && <i aria-hidden="true" class="ic-lucide-check" />}
+        </a>
+      </li>
+    ))}
   </ul>
 </details>
 

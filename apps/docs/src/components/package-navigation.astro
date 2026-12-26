@@ -17,8 +17,7 @@ interface Props {
 }
 
 const { currentPackage, currentRoute, locale = "en", routePath = "" } = Astro.props;
-const activeVersion =
-  currentPackage.archivedVersion ?? currentPackage.versions.find(({ current }) => current)?.version;
+const activeVersion = currentPackage.archivedVersion ?? currentPackage.versions.find(({ current }) => current)?.version;
 const messages = messagesFor(locale);
 const { tabs, tree } = buildPackageSidebar(
   navigationDocuments(currentPackage, locale),
@@ -43,84 +42,78 @@ const isEnglishFallback = (link: NavLink): boolean => link.lang !== locale;
   <div class="package-navigation-title">
     <p class="rail-title">{currentPackage.label}</p>
     <StatusBadge labels={messages.shell.status} status={currentPackage.status} />
-    {
-      activeVersion !== undefined && currentPackage.versions.length > 0 && (
-        <VersionMenu active={activeVersion} locale={locale} routePath={routePath} versions={currentPackage.versions} />
-      )
-    }
+    {activeVersion !== undefined && currentPackage.versions.length > 0 && (
+      <VersionMenu active={activeVersion} locale={locale} routePath={routePath} versions={currentPackage.versions} />
+    )}
   </div>
 
-  {
-    sectionTabs.length > 0 && (
-      <ul class="package-tabs">
-        {sectionTabs.map((tab) => (
-          <li>
-            <a class="package-tab" aria-current={tab.current ? "location" : undefined} href={tab.route}>
-              {/* One literal tag per section: the icons plugin's svg mode only
+  {sectionTabs.length > 0 && (
+    <ul class="package-tabs">
+      {sectionTabs.map((tab) => (
+        <li>
+          <a class="package-tab" aria-current={tab.current ? "location" : undefined} href={tab.route}>
+            {/* One literal tag per section: the icons plugin's svg mode only
                   rewrites an `<i>` whose class is written out in full. */}
-              {tab.id === "guides" && <i aria-hidden="true" class="ic-lucide-book package-tab-icon" />}
-              {tab.id === "reference" && <i aria-hidden="true" class="ic-lucide-code package-tab-icon" />}
-              {tab.id === "changelog" && <i aria-hidden="true" class="ic-lucide-tag package-tab-icon" />}
-              {tab.label}
-            </a>
-          </li>
-        ))}
-        {demoUrl !== undefined && (
-          <li>
-            {/* The demo is another site, so like the shell's cross-surface links it
+            {tab.id === "guides" && <i aria-hidden="true" class="ic-lucide-book package-tab-icon" />}
+            {tab.id === "reference" && <i aria-hidden="true" class="ic-lucide-code package-tab-icon" />}
+            {tab.id === "changelog" && <i aria-hidden="true" class="ic-lucide-tag package-tab-icon" />}
+            {tab.label}
+          </a>
+        </li>
+      ))}
+      {demoUrl !== undefined && (
+        <li>
+          {/* The demo is another site, so like the shell's cross-surface links it
                 opens in a new tab and carries the outbound arrow. */}
-            <a class="package-tab" href={demoUrl} rel="noopener noreferrer" target="_blank">
-              <i aria-hidden="true" class="ic-lucide-monitor-play package-tab-icon" />
-              {messages.demo}
-              <i aria-hidden="true" class="ic-lucide-arrow-up-right package-tab-outbound" />
-            </a>
-          </li>
-        )}
-      </ul>
-    )
-  }
+          <a class="package-tab" href={demoUrl} rel="noopener noreferrer" target="_blank">
+            <i aria-hidden="true" class="ic-lucide-monitor-play package-tab-icon" />
+            {messages.demo}
+            <i aria-hidden="true" class="ic-lucide-arrow-up-right package-tab-outbound" />
+          </a>
+        </li>
+      )}
+    </ul>
+  )}
 
   <ul class="document-list">
-    {
-      tree.map((node) =>
-        node.kind === "link" ? (
-          <li>
-            <a
-              aria-current={node.route === currentRoute ? "page" : undefined}
-              href={node.route}
-              hreflang={isEnglishFallback(node) ? "en" : undefined}
-            >
-              {isEnglishFallback(node) ? <span lang="en">{node.title}</span> : node.title}
-              {isEnglishFallback(node) && <span class="nav-language">({messages.inEnglish})</span>}
-            </a>
-          </li>
-        ) : (
-          <li>
-            <details class="nav-group" open={groupContainsRoute(node, currentRoute)}>
-              <summary>
-                {node.title}
-                <svg aria-hidden="true" class="nav-group-caret" viewBox="0 0 24 24">
-                  <path d="m9 18 6-6-6-6" />
-                </svg>
-              </summary>
-              <ul class="document-sublist">
-                {node.items.map((item) => (
-                  <li>
-                    <a
-                      aria-current={item.route === currentRoute ? "page" : undefined}
-                      href={item.route}
-                      hreflang={isEnglishFallback(item) ? "en" : undefined}
-                    >
-                      {isEnglishFallback(item) ? <span lang="en">{item.title}</span> : item.title}
-                      {isEnglishFallback(item) && <span class="nav-language">({messages.inEnglish})</span>}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          </li>
-        ),
-      )
-    }
+    {tree.map((node) =>
+      node.kind === "link" ? (
+        <li>
+          <a
+            aria-current={node.route === currentRoute ? "page" : undefined}
+            href={node.route}
+            hreflang={isEnglishFallback(node) ? "en" : undefined}
+          >
+            {isEnglishFallback(node) ? <span lang="en">{node.title}</span> : node.title}
+            {isEnglishFallback(node) && <span class="nav-language">({messages.inEnglish})</span>}
+          </a>
+        </li>
+      ) : (
+        <li>
+          <details class="nav-group" open={groupContainsRoute(node, currentRoute)}>
+            <summary>
+              {node.title}
+              <svg aria-hidden="true" class="nav-group-caret" viewBox="0 0 24 24">
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </summary>
+            <ul class="document-sublist">
+              {node.items.map((item) => (
+                <li>
+                  <a
+                    aria-current={item.route === currentRoute ? "page" : undefined}
+                    href={item.route}
+                    hreflang={isEnglishFallback(item) ? "en" : undefined}
+                  >
+                    {isEnglishFallback(item) ? <span lang="en">{item.title}</span> : item.title}
+                    {isEnglishFallback(item) && <span class="nav-language">({messages.inEnglish})</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </li>
+      ),
+    )}
   </ul>
 </nav>

@@ -6,6 +6,7 @@
  */
 import StatusBadge from "@codenhub/site/components/status-badge.astro";
 import { localizeUrl } from "@codenhub/site/locales";
+import type { GetStaticPaths } from "astro";
 import * as bookOpenIcon from "virtual:@codenhub/icons/lucide/book-open";
 import * as bookTextIcon from "virtual:@codenhub/icons/lucide/book-text";
 import * as botIcon from "virtual:@codenhub/icons/lucide/bot";
@@ -23,8 +24,6 @@ import * as plugIcon from "virtual:@codenhub/icons/lucide/plug";
 import * as scaleIcon from "virtual:@codenhub/icons/lucide/scale";
 import * as tagIcon from "virtual:@codenhub/icons/lucide/tag";
 import * as tagsIcon from "virtual:@codenhub/icons/lucide/tags";
-import { decorative } from "../../../lib/icon";
-import type { GetStaticPaths } from "astro";
 
 import CopyButton from "../../../components/copy-button.astro";
 import Entrypoints from "../../../components/entrypoints.astro";
@@ -34,9 +33,11 @@ import BaseLayout from "../../../layouts/base-layout.astro";
 import { describeEntrypoints } from "../../../lib/bundle-breakdown";
 import { catalogPackages, type CatalogPackage } from "../../../lib/catalog";
 import { formatDate } from "../../../lib/format";
+import { decorative } from "../../../lib/icon";
 import { describeRootSize, npmTarballUrl, packageCommand } from "../../../lib/package-facts";
 import { renderReadme, selectReadme } from "../../../lib/readme";
 import { headerConfig } from "../../../site-config";
+
 import "../../../styles/global.css";
 
 export const getStaticPaths = (() =>
@@ -72,10 +73,28 @@ interface Link {
 // Every documentation page exists in every locale, so these keep the reader's language.
 // `llms.txt` is English only (`docs/specs/packages-translations.md`).
 const linkCandidates: (Link | undefined)[] = [
-  links.docs === undefined ? undefined : { href: localizeUrl(links.docs, locale), label: t("package.links.documentation"), icon: decorative(bookOpenIcon), external: false },
-  links.changelog === undefined ? undefined : { href: localizeUrl(links.changelog, locale), label: t("package.links.changelog"), icon: decorative(historyIcon), external: false },
-  links.demo === undefined ? undefined : { href: links.demo, label: t("package.links.demo"), icon: decorative(playIcon), external: false },
-  links.llms === undefined ? undefined : { href: links.llms, label: "llms.txt", icon: decorative(botIcon), external: true },
+  links.docs === undefined
+    ? undefined
+    : {
+        href: localizeUrl(links.docs, locale),
+        label: t("package.links.documentation"),
+        icon: decorative(bookOpenIcon),
+        external: false,
+      },
+  links.changelog === undefined
+    ? undefined
+    : {
+        href: localizeUrl(links.changelog, locale),
+        label: t("package.links.changelog"),
+        icon: decorative(historyIcon),
+        external: false,
+      },
+  links.demo === undefined
+    ? undefined
+    : { href: links.demo, label: t("package.links.demo"), icon: decorative(playIcon), external: false },
+  links.llms === undefined
+    ? undefined
+    : { href: links.llms, label: "llms.txt", icon: decorative(botIcon), external: true },
 ];
 // The first link is the page's main action and keeps its label; the rest are icons with a tooltip.
 const [primaryLink, ...secondaryLinks] = linkCandidates.filter((link): link is Link => link !== undefined);
@@ -93,9 +112,19 @@ const facts: { icon: string; term: string; value: string }[] = [
   },
   ...(releases.lastPublished === undefined
     ? []
-    : [{ icon: decorative(calendarIcon), term: t("package.facts.lastPublished"), value: formatDate(releases.lastPublished.date, locale) }]),
-  ...(entry.license === undefined ? [] : [{ icon: decorative(scaleIcon), term: t("package.facts.license"), value: entry.license }]),
-  ...(rootSize === undefined ? [] : [{ icon: decorative(packageIcon), term: t("package.facts.bundleSize"), value: rootSize }]),
+    : [
+        {
+          icon: decorative(calendarIcon),
+          term: t("package.facts.lastPublished"),
+          value: formatDate(releases.lastPublished.date, locale),
+        },
+      ]),
+  ...(entry.license === undefined
+    ? []
+    : [{ icon: decorative(scaleIcon), term: t("package.facts.license"), value: entry.license }]),
+  ...(rootSize === undefined
+    ? []
+    : [{ icon: decorative(packageIcon), term: t("package.facts.bundleSize"), value: rootSize }]),
   {
     icon: decorative(networkIcon),
     term: t("package.facts.dependencies"),
@@ -133,8 +162,12 @@ const readme = entry.readme === undefined ? undefined : selectReadme(entry.readm
 const readmeHtml = readme === undefined ? undefined : await renderReadme(readme.source, entry.readme!);
 
 const detailTabs = [
-  ...(readmeHtml === undefined ? [] : [{ icon: decorative(bookTextIcon), id: "readme", label: t("package.tabs.readme") }]),
-  ...(entrypoints.length === 0 ? [] : [{ icon: decorative(packageOpenIcon), id: "entrypoints", label: t("package.tabs.entrypoints") }]),
+  ...(readmeHtml === undefined
+    ? []
+    : [{ icon: decorative(bookTextIcon), id: "readme", label: t("package.tabs.readme") }]),
+  ...(entrypoints.length === 0
+    ? []
+    : [{ icon: decorative(packageOpenIcon), id: "entrypoints", label: t("package.tabs.entrypoints") }]),
   { icon: decorative(tagsIcon), id: "releases", label: t("package.tabs.releases") },
 ];
 // The first tab shows without JavaScript; the others wait for a click.
@@ -152,7 +185,8 @@ const isFirstTab = (id: string): boolean => detailTabs[0]?.id === id;
   <main class="www-main" id="main-content">
     <div class="shell-content package-page">
       <a class="package-back" href={routing.localize("/packages/", locale)}>
-        <i aria-hidden="true" class="ic-lucide-arrow-left"></i>{t("package.back")}
+        <i aria-hidden="true" class="ic-lucide-arrow-left"></i>
+        {t("package.back")}
       </a>
 
       <header class="package-header">
@@ -172,24 +206,22 @@ const isFirstTab = (id: string): boolean => detailTabs[0]?.id === id;
           // Secondary links exist only beside a primary one, so this covers both.
           primaryLink !== undefined && (
             <nav aria-label={t("package.linksNav", { name: entry.label })} class="package-links">
-              {
-                secondaryLinks.map((link, index) => (
-                  <span class="tooltip" data-tooltip-position="bottom">
-                    <a
-                      aria-labelledby={`package-link-tip-${index}`}
-                      class="btn ghost edged icon sm"
-                      href={link.href}
-                      rel={link.external ? "noopener noreferrer" : undefined}
-                      target={link.external ? "_blank" : undefined}
-                    >
-                      <Fragment set:html={link.icon} />
-                    </a>
-                    <span class="tooltip-bubble" id={`package-link-tip-${index}`} role="tooltip">
-                      {link.label}
-                    </span>
+              {secondaryLinks.map((link, index) => (
+                <span class="tooltip" data-tooltip-position="bottom">
+                  <a
+                    aria-labelledby={`package-link-tip-${index}`}
+                    class="btn ghost edged icon sm"
+                    href={link.href}
+                    rel={link.external ? "noopener noreferrer" : undefined}
+                    target={link.external ? "_blank" : undefined}
+                  >
+                    <Fragment set:html={link.icon} />
+                  </a>
+                  <span class="tooltip-bubble" id={`package-link-tip-${index}`} role="tooltip">
+                    {link.label}
                   </span>
-                ))
-              }
+                </span>
+              ))}
               <a
                 class="btn primary sm"
                 href={primaryLink.href}
@@ -206,17 +238,15 @@ const isFirstTab = (id: string): boolean => detailTabs[0]?.id === id;
       </header>
 
       <dl aria-label={t("package.facts.label")} class="package-facts">
-        {
-          facts.map(({ icon, term, value }) => (
-            <div class="card soft edgeless p-sm">
-              <dt>
-                <Fragment set:html={icon} />
-                {term}
-              </dt>
-              <dd>{value}</dd>
-            </div>
-          ))
-        }
+        {facts.map(({ icon, term, value }) => (
+          <div class="card soft edgeless p-sm">
+            <dt>
+              <Fragment set:html={icon} />
+              {term}
+            </dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
       </dl>
 
       <section aria-labelledby="install-title" class="package-section">
@@ -226,50 +256,44 @@ const isFirstTab = (id: string): boolean => detailTabs[0]?.id === id;
 
       <section aria-label={t("package.details")} class="package-section" data-package-tabs>
         <div aria-label={t("package.details")} class="www-tablist" role="tablist">
-          {
-            detailTabs.map(({ icon, id, label }, index) => (
-              <button
-                aria-controls={`package-panel-${id}`}
-                aria-selected={index === 0 ? "true" : "false"}
-                class="www-tab"
-                id={`package-tab-${id}`}
-                role="tab"
-                tabindex={index === 0 ? 0 : -1}
-                type="button"
-              >
-                <Fragment set:html={icon} />
-                {label}
-              </button>
-            ))
-          }
+          {detailTabs.map(({ icon, id, label }, index) => (
+            <button
+              aria-controls={`package-panel-${id}`}
+              aria-selected={index === 0 ? "true" : "false"}
+              class="www-tab"
+              id={`package-tab-${id}`}
+              role="tab"
+              tabindex={index === 0 ? 0 : -1}
+              type="button"
+            >
+              <Fragment set:html={icon} />
+              {label}
+            </button>
+          ))}
         </div>
 
-        {
-          readmeHtml !== undefined && (
-            <div
-              aria-labelledby="package-tab-readme"
-              class="package-panel package-readme"
-              id="package-panel-readme"
-              lang={readme?.lang === locale ? undefined : readme?.lang}
-              role="tabpanel"
-              set:html={readmeHtml}
-            />
-          )
-        }
+        {readmeHtml !== undefined && (
+          <div
+            aria-labelledby="package-tab-readme"
+            class="package-panel package-readme"
+            id="package-panel-readme"
+            lang={readme?.lang === locale ? undefined : readme?.lang}
+            role="tabpanel"
+            set:html={readmeHtml}
+          />
+        )}
 
-        {
-          entrypoints.length > 0 && (
-            <div
-              aria-labelledby="package-tab-entrypoints"
-              class="package-panel"
-              hidden={!isFirstTab("entrypoints")}
-              id="package-panel-entrypoints"
-              role="tabpanel"
-            >
-              <Entrypoints bundler={size?.bundler} locale={locale} packageName={entry.name} rows={entrypoints} />
-            </div>
-          )
-        }
+        {entrypoints.length > 0 && (
+          <div
+            aria-labelledby="package-tab-entrypoints"
+            class="package-panel"
+            hidden={!isFirstTab("entrypoints")}
+            id="package-panel-entrypoints"
+            role="tabpanel"
+          >
+            <Entrypoints bundler={size?.bundler} locale={locale} packageName={entry.name} rows={entrypoints} />
+          </div>
+        )}
 
         <div
           aria-labelledby="package-tab-releases"
@@ -278,60 +302,60 @@ const isFirstTab = (id: string): boolean => detailTabs[0]?.id === id;
           id="package-panel-releases"
           role="tabpanel"
         >
-          {
-            releases.history.length === 0 ? (
-              <p class="package-note">{t("package.releases.none")}</p>
-            ) : (
-              <div class="package-table-wrap">
-                <table class="package-table">
-                  <thead>
+          {releases.history.length === 0 ? (
+            <p class="package-note">{t("package.releases.none")}</p>
+          ) : (
+            <div class="package-table-wrap">
+              <table class="package-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t("package.releases.version")}</th>
+                    <th scope="col">{t("package.releases.published")}</th>
+                    <th scope="col">
+                      <span class="visually-hidden">{t("package.releases.actions")}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {releases.history.map((release) => (
                     <tr>
-                      <th scope="col">{t("package.releases.version")}</th>
-                      <th scope="col">{t("package.releases.published")}</th>
-                      <th scope="col">
-                        <span class="visually-hidden">{t("package.releases.actions")}</span>
-                      </th>
+                      <td>
+                        <span class="package-release-version">
+                          <code>{release.version}</code>
+                          {release === latest && <span class="badge primary soft">{t("package.releases.latest")}</span>}
+                          {release.isPrerelease && (
+                            <span class="badge warning soft">{t("package.releases.prerelease")}</span>
+                          )}
+                        </span>
+                      </td>
+                      <td>
+                        <time datetime={release.date}>{formatDate(release.date, locale)}</time>
+                      </td>
+                      <td>
+                        <span class="package-release-actions">
+                          <CopyButton
+                            label={t(properties.isCli ? "package.releases.copyRun" : "package.releases.copyInstall", {
+                              version: release.version,
+                            })}
+                            locale={locale}
+                            text={packageCommand("npm", entry.name, properties.isCli, release.version)}
+                          />
+                          <a
+                            aria-label={t("package.releases.download", { version: release.version })}
+                            class="btn secondary ghost icon sm"
+                            href={npmTarballUrl(entry.name, release.version)}
+                            title={t("package.releases.download", { version: release.version })}
+                          >
+                            <i aria-hidden="true" class="ic-lucide-download" />
+                          </a>
+                        </span>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {releases.history.map((release) => (
-                      <tr>
-                        <td>
-                          <span class="package-release-version">
-                            <code>{release.version}</code>
-                            {release === latest && <span class="badge primary soft">{t("package.releases.latest")}</span>}
-                            {release.isPrerelease && <span class="badge warning soft">{t("package.releases.prerelease")}</span>}
-                          </span>
-                        </td>
-                        <td>
-                          <time datetime={release.date}>{formatDate(release.date, locale)}</time>
-                        </td>
-                        <td>
-                          <span class="package-release-actions">
-                            <CopyButton
-                              label={t(properties.isCli ? "package.releases.copyRun" : "package.releases.copyInstall", {
-                                version: release.version,
-                              })}
-                              locale={locale}
-                              text={packageCommand("npm", entry.name, properties.isCli, release.version)}
-                            />
-                            <a
-                              aria-label={t("package.releases.download", { version: release.version })}
-                              class="btn secondary ghost icon sm"
-                              href={npmTarballUrl(entry.name, release.version)}
-                              title={t("package.releases.download", { version: release.version })}
-                            >
-                              <i aria-hidden="true" class="ic-lucide-download" />
-                            </a>
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )
-          }
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </section>
     </div>

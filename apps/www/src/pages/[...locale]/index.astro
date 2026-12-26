@@ -5,18 +5,19 @@
  * package or version that has not been released.
  */
 import type { GetStaticPaths } from "astro";
-
-import AsciiField from "../../components/ascii-field.astro";
 import * as bookOpenIcon from "virtual:@codenhub/icons/lucide/book-open";
 import * as gaugeIcon from "virtual:@codenhub/icons/lucide/gauge";
 import * as globeIcon from "virtual:@codenhub/icons/lucide/globe";
 import * as tagIcon from "virtual:@codenhub/icons/lucide/tag";
-import { decorative } from "../../lib/icon";
+
+import AsciiField from "../../components/ascii-field.astro";
 import { getTranslator, localeStaticPaths, routing, type Locale } from "../../i18n";
 import BaseLayout from "../../layouts/base-layout.astro";
 import { catalogPackages } from "../../lib/catalog";
 import { formatDate } from "../../lib/format";
+import { decorative } from "../../lib/icon";
 import { headerConfig } from "../../site-config";
+
 import "../../styles/global.css";
 import "../../styles/landing.css";
 
@@ -70,12 +71,17 @@ const ungrouped = catalogPackages.filter((entry) => !areaCandidates.some((area) 
 // An area shows only what has been released; a package no area names still
 // gets listed, under "More", rather than silently missing from the page.
 const areas = [
-  ...areaCandidates.map((area) => ({ ...area, packages: catalogPackages.filter((entry) => area.includes(entry.slug)) })),
+  ...areaCandidates.map((area) => ({
+    ...area,
+    packages: catalogPackages.filter((entry) => area.includes(entry.slug)),
+  })),
   { title: t("home.areas.more.title"), body: t("home.areas.more.body"), packages: ungrouped },
 ].filter((area) => area.packages.length > 0);
 
 const recentReleases = catalogPackages
-  .flatMap((entry) => (entry.releases.lastPublished === undefined ? [] : [{ entry, release: entry.releases.lastPublished }]))
+  .flatMap((entry) =>
+    entry.releases.lastPublished === undefined ? [] : [{ entry, release: entry.releases.lastPublished }],
+  )
   .sort((left, right) => Date.parse(right.release.date) - Date.parse(left.release.date))
   .slice(0, 6);
 
@@ -110,7 +116,9 @@ const principles = [
       <div class="shell-content landing-hero-content">
         <div class="landing-hero-copy">
           <h1 class="landing-display" id="landing-title">
-            {t("home.hero.title")}<br />{t("home.hero.titleEnd")}
+            {t("home.hero.title")}
+            <br />
+            {t("home.hero.titleEnd")}
           </h1>
           <p class="landing-lede">{t("home.hero.lede")}</p>
           <div class="landing-actions">
@@ -130,20 +138,20 @@ const principles = [
     <section aria-labelledby="principles-title" class="landing-section landing-band">
       <div class="shell-content">
         <h2 class="landing-heading" id="principles-title">
-          {t("home.principles.title")}<br />{t("home.principles.titleEnd")}
+          {t("home.principles.title")}
+          <br />
+          {t("home.principles.titleEnd")}
         </h2>
         <ul class="landing-principles">
-          {
-            principles.map((principle) => (
-              <li class="landing-principle">
-                <span aria-hidden="true" class="landing-principle-icon">
-                  <Fragment set:html={principle.icon} />
-                </span>
-                <h3>{principle.title}</h3>
-                <p>{principle.body}</p>
-              </li>
-            ))
-          }
+          {principles.map((principle) => (
+            <li class="landing-principle">
+              <span aria-hidden="true" class="landing-principle-icon">
+                <Fragment set:html={principle.icon} />
+              </span>
+              <h3>{principle.title}</h3>
+              <p>{principle.body}</p>
+            </li>
+          ))}
         </ul>
       </div>
     </section>
@@ -151,67 +159,67 @@ const principles = [
     <section aria-labelledby="areas-title" class="landing-section">
       <div class="shell-content">
         <h2 class="landing-heading" id="areas-title">
-          {t("home.areas.title")}<br />{t("home.areas.titleEnd")}
+          {t("home.areas.title")}
+          <br />
+          {t("home.areas.titleEnd")}
         </h2>
         <div class="landing-areas">
-          {
-            areas.map((area) => (
-              <article class="landing-area">
-                <h3>{area.title}</h3>
-                <p>{area.body}</p>
-                <ul class="landing-area-packages">
-                  {area.packages.map((entry) => (
-                    <li>
-                      <a href={href(`/packages/${entry.slug}/`)} title={entry.description}>
-                        {entry.label}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </article>
-            ))
-          }
+          {areas.map((area) => (
+            <article class="landing-area">
+              <h3>{area.title}</h3>
+              <p>{area.body}</p>
+              <ul class="landing-area-packages">
+                {area.packages.map((entry) => (
+                  <li>
+                    <a href={href(`/packages/${entry.slug}/`)} title={entry.description}>
+                      {entry.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
         </div>
       </div>
     </section>
 
-    {
-      recentReleases.length > 0 && (
-        <section aria-labelledby="releases-title" class="landing-section landing-band">
-          <div class="shell-content landing-releases">
-            <div class="landing-releases-intro">
-              <h2 class="landing-heading" id="releases-title">
-                {t("home.releases.title")}
-                <br />
-                {t("home.releases.titleEnd")}
-              </h2>
-              <a class="landing-link" href={href("/packages/")}>
-                {t("home.releases.all")}
-                <i aria-hidden="true" class="ic-lucide-arrow-right" />
-              </a>
-            </div>
-            <ol class="landing-release-list">
-              {recentReleases.map(({ entry, release }) => (
-                <li>
-                  <a class="landing-release" href={href(`/packages/${entry.slug}/`)}>
-                    <span class="landing-release-label">{entry.label}</span>
-                    <span class="landing-release-name">{entry.name}</span>
-                    <span class="landing-release-version">v{release.version}</span>
-                    <time class="landing-release-date" datetime={release.date}>
-                      {formatDate(release.date, locale)}
-                    </time>
-                  </a>
-                </li>
-              ))}
-            </ol>
+    {recentReleases.length > 0 && (
+      <section aria-labelledby="releases-title" class="landing-section landing-band">
+        <div class="shell-content landing-releases">
+          <div class="landing-releases-intro">
+            <h2 class="landing-heading" id="releases-title">
+              {t("home.releases.title")}
+              <br />
+              {t("home.releases.titleEnd")}
+            </h2>
+            <a class="landing-link" href={href("/packages/")}>
+              {t("home.releases.all")}
+              <i aria-hidden="true" class="ic-lucide-arrow-right" />
+            </a>
           </div>
-        </section>
-      )
-    }
+          <ol class="landing-release-list">
+            {recentReleases.map(({ entry, release }) => (
+              <li>
+                <a class="landing-release" href={href(`/packages/${entry.slug}/`)}>
+                  <span class="landing-release-label">{entry.label}</span>
+                  <span class="landing-release-name">{entry.name}</span>
+                  <span class="landing-release-version">v{release.version}</span>
+                  <time class="landing-release-date" datetime={release.date}>
+                    {formatDate(release.date, locale)}
+                  </time>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+    )}
 
     <section aria-labelledby="cta-title" class="landing-closing">
       <div class="shell-content landing-closing-content">
-        <h2 class="landing-display" id="cta-title">{t("home.closing.title")}</h2>
+        <h2 class="landing-display" id="cta-title">
+          {t("home.closing.title")}
+        </h2>
         <p>{t("home.closing.body")}</p>
         <div class="landing-actions">
           <a class="btn primary landing-cta" href={href("/packages/")}>
@@ -221,7 +229,9 @@ const principles = [
           <button class="btn ghost edged landing-cta" data-open-search type="button">
             <i aria-hidden="true" class="ic-lucide-search"></i>
             {t("home.searchDocs")}
-            <kbd class="kbd landing-cta-kbd" data-landing-shortcut>Ctrl + K</kbd>
+            <kbd class="kbd landing-cta-kbd" data-landing-shortcut>
+              Ctrl + K
+            </kbd>
           </button>
         </div>
       </div>

@@ -31,13 +31,19 @@ const redirectData =
 ---
 
 <BaseLayout description={notFound.description} locale={locale} noindex title={notFound.title}>
-  {redirectData !== undefined && <script id="version-redirects" is:inline set:html={redirectData} type="application/json" />}
+  {redirectData !== undefined && (
+    <script id="version-redirects" is:inline set:html={redirectData} type="application/json" />
+  )}
   <main aria-labelledby="not-found-title" class="section section-content wide" id="main-content">
     <p class="not-found-status">404</p>
-    <h1 class="text-title-lg" id="not-found-title">{notFound.title}</h1>
+    <h1 class="text-title-lg" id="not-found-title">
+      {notFound.title}
+    </h1>
     <p class="not-found-lede">{notFound.lede}</p>
     <p class="not-found-actions">
-      <a class="btn primary" href={packagesHref}>{notFound.browse}</a>
+      <a class="btn primary" href={packagesHref}>
+        {notFound.browse}
+      </a>
     </p>
   </main>
 </BaseLayout>

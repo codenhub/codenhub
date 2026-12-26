@@ -74,23 +74,21 @@ const navLinks = resolveNavLinks(siteConfig, messages.nav);
         width="984"
       />
     </a>
-    {
-      localLinks.length + navLinks.length > 0 && (
-        <nav aria-label={messages.sitesNav} class="shell-nav">
-          {localLinks.map((link) => (
-            <a aria-current={ariaCurrent(link)} class="shell-nav-link" href={link.href}>
-              {link.label}
-            </a>
-          ))}
-          {navLinks.map((link) => (
-            <a class="shell-nav-link" href={link.href} rel="noopener noreferrer" target="_blank">
-              {link.label}
-              <i aria-hidden="true" class="ic-lucide-arrow-up-right shell-nav-link-arrow" />
-            </a>
-          ))}
-        </nav>
-      )
-    }
+    {localLinks.length + navLinks.length > 0 && (
+      <nav aria-label={messages.sitesNav} class="shell-nav">
+        {localLinks.map((link) => (
+          <a aria-current={ariaCurrent(link)} class="shell-nav-link" href={link.href}>
+            {link.label}
+          </a>
+        ))}
+        {navLinks.map((link) => (
+          <a class="shell-nav-link" href={link.href} rel="noopener noreferrer" target="_blank">
+            {link.label}
+            <i aria-hidden="true" class="ic-lucide-arrow-up-right shell-nav-link-arrow" />
+          </a>
+        ))}
+      </nav>
+    )}
     <div class="shell-actions">
       <slot name="actions" />
       <a
@@ -102,19 +100,17 @@ const navLinks = resolveNavLinks(siteConfig, messages.nav);
       >
         <i aria-hidden="true" class="ic-simple-icons-github shell-action-brand"></i>
       </a>
-      {
-        siteConfig.npmUrl !== undefined && (
-          <a
-            aria-label={npmLabel}
-            class="shell-action"
-            href={siteConfig.npmUrl}
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            <i aria-hidden="true" class="ic-simple-icons-npm shell-action-brand"></i>
-          </a>
-        )
-      }
+      {siteConfig.npmUrl !== undefined && (
+        <a
+          aria-label={npmLabel}
+          class="shell-action"
+          href={siteConfig.npmUrl}
+          rel="noopener noreferrer"
+          target="_blank"
+        >
+          <i aria-hidden="true" class="ic-simple-icons-npm shell-action-brand"></i>
+        </a>
+      )}
       <ThemeToggle labels={messages.theme} />
     </div>
   </div>

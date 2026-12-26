@@ -1,4 +1,9 @@
 ---
+import * as bunIcon from "virtual:@codenhub/icons/logos/bun";
+import * as npmIcon from "virtual:@codenhub/icons/logos/npm-icon";
+import * as pnpmIcon from "virtual:@codenhub/icons/logos/pnpm";
+import * as yarnIcon from "virtual:@codenhub/icons/logos/yarn";
+
 /**
  * The command for each package manager, one tab each, with a copy button:
  * installing a library, or running a CLI without installing it. The manager a
@@ -10,10 +15,6 @@
  * @param locale - The page's locale.
  */
 import { getTranslator, type Locale } from "../i18n";
-import * as bunIcon from "virtual:@codenhub/icons/logos/bun";
-import * as npmIcon from "virtual:@codenhub/icons/logos/npm-icon";
-import * as pnpmIcon from "virtual:@codenhub/icons/logos/pnpm";
-import * as yarnIcon from "virtual:@codenhub/icons/logos/yarn";
 import { decorative } from "../lib/icon";
 import { packageCommand } from "../lib/package-facts";
 import CopyButton from "./copy-button.astro";
@@ -41,38 +42,34 @@ const managers = [
 
 <div class="install-tabs" data-install-tabs>
   <div aria-label={t("package.install.packageManager")} class="www-tablist" role="tablist">
-    {
-      managers.map(({ brand, icon }, index) => (
-        <button
-          aria-controls={`install-panel-${brand}`}
-          aria-selected={index === 0 ? "true" : "false"}
-          class="www-tab"
-          data-manager={brand}
-          id={`install-tab-${brand}`}
-          role="tab"
-          tabindex={index === 0 ? 0 : -1}
-          type="button"
-        >
-          <Fragment set:html={icon} />
-          {brand}
-        </button>
-      ))
-    }
-  </div>
-  {
-    managers.map(({ brand, command }, index) => (
-      <div
-        aria-labelledby={`install-tab-${brand}`}
-        class="install-panel"
-        hidden={index !== 0}
-        id={`install-panel-${brand}`}
-        role="tabpanel"
+    {managers.map(({ brand, icon }, index) => (
+      <button
+        aria-controls={`install-panel-${brand}`}
+        aria-selected={index === 0 ? "true" : "false"}
+        class="www-tab"
+        data-manager={brand}
+        id={`install-tab-${brand}`}
+        role="tab"
+        tabindex={index === 0 ? 0 : -1}
+        type="button"
       >
-        <code>{command}</code>
-        <CopyButton class="pill" label={t("package.install.copy")} locale={locale} text={command} />
-      </div>
-    ))
-  }
+        <Fragment set:html={icon} />
+        {brand}
+      </button>
+    ))}
+  </div>
+  {managers.map(({ brand, command }, index) => (
+    <div
+      aria-labelledby={`install-tab-${brand}`}
+      class="install-panel"
+      hidden={index !== 0}
+      id={`install-panel-${brand}`}
+      role="tabpanel"
+    >
+      <code>{command}</code>
+      <CopyButton class="pill" label={t("package.install.copy")} locale={locale} text={command} />
+    </div>
+  ))}
 </div>
 
 <script>

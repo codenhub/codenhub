@@ -1,13 +1,14 @@
 ---
-import type { SiteConfig } from "@codenhub/site/site-config";
-import ShellLayout from "@codenhub/site/layouts/base-layout.astro";
 import LanguageMenu from "@codenhub/site/components/language-menu.astro";
 import LocaleRedirect from "@codenhub/site/components/locale-redirect.astro";
 import SearchPalette from "@codenhub/site/components/search-palette.astro";
+import ShellLayout from "@codenhub/site/layouts/base-layout.astro";
+import type { SiteConfig } from "@codenhub/site/site-config";
 
 import { defaultLocale, localeNames, locales, localizePath, messagesFor, type Locale } from "../i18n";
 import type { PageAlternate, PublicPackage } from "../lib/catalog";
 import { siteConfig } from "../site-config";
+
 import "../styles/global.css";
 
 interface Props {
@@ -69,7 +70,11 @@ const homeHref = wwwPath("/");
 const languageOptions =
   englishRoute === undefined
     ? []
-    : locales.map((target) => ({ locale: target, href: localizePath(target, englishRoute), name: localeNames[target] }));
+    : locales.map((target) => ({
+        locale: target,
+        href: localizePath(target, englishRoute),
+        name: localeNames[target],
+      }));
 // This page in every other locale, for the redirect on English pages.
 const redirectTargets = Object.fromEntries(
   languageOptions.filter((option) => option.locale !== defaultLocale).map((option) => [option.locale, option.href]),
@@ -92,22 +97,22 @@ const localLinks = [{ href: wwwPath("/packages/"), label: messages.packages }];
   title={title}
 >
   {locale === defaultLocale && englishRoute !== undefined && <LocaleRedirect slot="head" targets={redirectTargets} />}
-  {
-    alternates.map((alternate) => (
-      <link
-        href={new URL(alternate.route, siteConfig.siteUrl).href}
-        hreflang={alternate.lang}
-        rel="alternate"
-        slot="head"
-      />
-    ))
-  }
-  <SearchPalette indexUrl={localizePath(locale, "/search-index.json")} messages={messages.shell.search} slot="actions" />
-  {
-    languageOptions.length > 0 && (
-      <LanguageMenu label={messages.language} locale={locale} options={languageOptions} slot="actions" />
-    )
-  }
+  {alternates.map((alternate) => (
+    <link
+      href={new URL(alternate.route, siteConfig.siteUrl).href}
+      hreflang={alternate.lang}
+      rel="alternate"
+      slot="head"
+    />
+  ))}
+  <SearchPalette
+    indexUrl={localizePath(locale, "/search-index.json")}
+    messages={messages.shell.search}
+    slot="actions"
+  />
+  {languageOptions.length > 0 && (
+    <LanguageMenu label={messages.language} locale={locale} options={languageOptions} slot="actions" />
+  )}
   <slot />
   <script>
     import { createCopyController } from "@codenhub/site/copy-feedback";
@@ -120,8 +125,7 @@ const localLinks = [{ href: wwwPath("/packages/"), label: messages.packages }];
       document.documentElement.dataset.codeCopyReady = "true";
       document.addEventListener("click", async (event) => {
         const target = event.target;
-        const copyButton =
-          target instanceof Element ? target.closest<HTMLButtonElement>("[data-code-copy]") : null;
+        const copyButton = target instanceof Element ? target.closest<HTMLButtonElement>("[data-code-copy]") : null;
         if (copyButton === null) {
           return;
         }

@@ -11437,6 +11437,76 @@
         "/"
       ]
     },
+    "circle-dollar-sign-off": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 18v-2\" /><path d=\"M12 6.344V6\" /><path d=\"M15.414 15.414A2 2 0 0 1 14 16H8\" /><path d=\"M16 8h-2.344\" /><path d=\"M19.071 19.071A1 1 0 0 1 4.93 4.93\" /><path d=\"m2 2 20 20\" /><path d=\"M8.357 2.687a10 10 0 0 1 12.956 12.956\" /><path d=\"M8.586 8.586A2 2 0 0 0 10 12h2\" /></g>",
+      "tags": [
+        "currency",
+        "money",
+        "cash",
+        "banknote",
+        "funds",
+        "finance",
+        "payment",
+        "balance",
+        "transaction",
+        "bill",
+        "invoice",
+        "receipt",
+        "fee",
+        "subscription",
+        "price",
+        "cost",
+        "amount",
+        "revenue",
+        "income",
+        "expense",
+        "banking",
+        "exchange",
+        "financial",
+        "economy",
+        "pricing",
+        "prices",
+        "monetization",
+        "marketing",
+        "off",
+        "disable",
+        "hide",
+        "restricted",
+        "turn off",
+        "block",
+        "/",
+        "cancel",
+        "cancelled",
+        "disabled",
+        "inactive",
+        "unavailable",
+        "deactivated",
+        "slash",
+        "blocked",
+        "ban",
+        "prohibited",
+        "forbidden",
+        "disallowed",
+        "hidden",
+        "invisible",
+        "strikethrough",
+        "crossed out",
+        "diagonal line",
+        "remove",
+        "exit",
+        "symbol",
+        "zero",
+        "record",
+        "shape",
+        "wallet",
+        "frozen",
+        "withdrawal",
+        "limit",
+        "premium",
+        "free",
+        "no cost"
+      ]
+    },
     "circle-dollar-sign": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8\" /><path d=\"M12 18V6\" /></g>",
       "tags": [
@@ -12636,6 +12706,46 @@
     "circle-slashed": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"M22 2 2 22\" /></g>"
     },
+    "circle-small-off": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11.666 6.01A6 6 0 0 1 18 12\" /><path d=\"M16.243 16.243a6 6 0 0 1-8.486-8.486\" /><path d=\"m2 2 20 20\" /></g>",
+      "tags": [
+        "shape",
+        "bullet",
+        "gender",
+        "genderless",
+        "off",
+        "disable",
+        "hide",
+        "restricted",
+        "turn off",
+        "block",
+        "/",
+        "cancel",
+        "cancelled",
+        "disabled",
+        "inactive",
+        "unavailable",
+        "deactivated",
+        "slash",
+        "blocked",
+        "ban",
+        "prohibited",
+        "forbidden",
+        "disallowed",
+        "hidden",
+        "invisible",
+        "strikethrough",
+        "crossed out",
+        "diagonal line",
+        "dot",
+        "point",
+        "node",
+        "breakpoint",
+        "toggle",
+        "mute",
+        "diameter"
+      ]
+    },
     "circle-small": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"6\" /></g>",
       "tags": [
@@ -12801,6 +12911,30 @@
         "zero",
         "record",
         "shape"
+      ]
+    },
+    "circles-small": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M13.563 18.896a6 6 0 1 1-8.459-8.459\" /><circle cx=\"15\" cy=\"9\" r=\"6\" /></g>",
+      "tags": [
+        "shape",
+        "coins",
+        "cash",
+        "money",
+        "bullet",
+        "dot",
+        "point",
+        "node",
+        "breakpoint",
+        "collection",
+        "composition",
+        "tokens",
+        "merge",
+        "group",
+        "overlap",
+        "intersection",
+        "venn",
+        "diagram",
+        "multiple"
       ]
     },
     "circuit-board": {
@@ -13693,6 +13827,62 @@
         "insert",
         "addition",
         "added"
+      ]
+    },
+    "clock-x": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 6v6l3.034 1.517\" /><path d=\"M13 21.95A10 10 0 1 1 21.95 13\" /><path d=\"m17 17 5 5\" /><path d=\"m22 17-5 5\" /></g>",
+      "tags": [
+        "clock",
+        "time",
+        "hour",
+        "minute",
+        "second",
+        "timestamp",
+        "timer",
+        "duration",
+        "interval",
+        "frequency",
+        "schedule",
+        "deadline",
+        "pending",
+        "delayed",
+        "watch",
+        "history",
+        "alarm",
+        "x",
+        "remove",
+        "delete",
+        "cancel",
+        "clear",
+        "close",
+        "discard",
+        "dismiss",
+        "erase",
+        "abort",
+        "reject",
+        "canceled",
+        "cancelled",
+        "cancellation",
+        "cross",
+        "times",
+        "ex",
+        "×",
+        "deny",
+        "decline",
+        "refuse",
+        "disabled",
+        "failed",
+        "unavailable",
+        "error",
+        "expire",
+        "expired",
+        "expiry",
+        "expiration",
+        "timeout",
+        "timed out",
+        "invalid",
+        "session",
+        "reservation"
       ]
     },
     "clock": {
@@ -16841,6 +17031,25 @@
         "meat"
       ]
     },
+    "duck": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 7.5h.01\" /><path d=\"M17.744 6H20a2 2 0 0 1 0 4h-2.758\" /><path d=\"M9 18H7a5 5 0 0 1-5-5 1 1 0 0 1 1-1h7.5a.5.5 0 0 0 .3-.9 4.5 4.5 0 1 1 5.117.197A4.75 4.75 0 0 1 20 16a8 6 0 0 1-15.87 1.1\" /></g>",
+      "tags": [
+        "waterfowl",
+        "quack",
+        "feather",
+        "swan",
+        "mallard",
+        "duvet",
+        "nature",
+        "ducky",
+        "rubber duck",
+        "wildlife",
+        "animal",
+        "bird",
+        "fowl",
+        "avian"
+      ]
+    },
     "dumbbell": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z\" /><path d=\"m2.5 21.5 1.4-1.4\" /><path d=\"m20.1 3.9 1.4-1.4\" /><path d=\"M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z\" /><path d=\"m9.6 14.4 4.8-4.8\" /></g>",
       "tags": [
@@ -17023,6 +17232,38 @@
     },
     "edit": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\" /><path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\" /></g>"
+    },
+    "egg-crack": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 2-.902 2.707a.5.5 0 0 0 .121.512l1.928 1.927a.5.5 0 0 1 0 .707l-2.293 2.293a.5.5 0 0 0 0 .707L12 12\" /><path d=\"M12 2C8 2 4 8 4 14a8 8 0 0 0 16 0c0-6-4-12-8-12\" /></g>",
+      "tags": [
+        "bird",
+        "chicken",
+        "nest",
+        "hatch",
+        "shell",
+        "incubate",
+        "soft boiled",
+        "hard",
+        "breakfast",
+        "brunch",
+        "morning",
+        "easter",
+        "life",
+        "chick",
+        "poultry",
+        "oval",
+        "break",
+        "fragile",
+        "damaged",
+        "broken",
+        "cooking",
+        "recipe",
+        "baking",
+        "farm",
+        "surprise",
+        "reveal",
+        "reward"
+      ]
     },
     "egg-fried": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"11.5\" cy=\"12.5\" r=\"3.5\" /><path d=\"M3 8c0-3.5 2.5-6 6.5-6 5 0 4.83 3 7.5 5s5 2 5 6c0 4.5-2.5 6.5-7 6.5-2.5 0-2.5 2.5-6 2.5s-7-2-7-5.5c0-3 1.5-3 1.5-5C3.5 10 3 9 3 8\" /></g>",
@@ -19477,6 +19718,22 @@
         "favourite",
         "save",
         "read later"
+      ]
+    },
+    "folder-box": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8.25 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v.95\" /><path d=\"M12.264 13.752 17 16.5l4.737-2.748\" /><path d=\"M12.995 13.014a2 2 0 0 0-.995 1.73v3.516a2 2 0 0 0 .996 1.73l3 1.74a2 2 0 0 0 2.008 0l3-1.74A2 2 0 0 0 22 18.26v-3.517a2 2 0 0 0-.995-1.73l-3-1.742a2 2 0 0 0-1.892-.064z\" /><path d=\"M17 16.5V22\" /></g>",
+      "tags": [
+        "directory",
+        "cube",
+        "3d",
+        "model",
+        "asset",
+        "object",
+        "package",
+        "archive",
+        "isometric",
+        "cad",
+        "blueprint"
       ]
     },
     "folder-check": {
@@ -21967,6 +22224,19 @@
         "mayonnaise"
       ]
     },
+    "hammer-ball-peen": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m13 14-3-3\" /><path d=\"m18 15 4-4\" /><path d=\"m21.5 11.5-2.207-2.207A1 1 0 0 1 19 8.586V8a4 4 0 0 0-4-4h-.586a1 1 0 0 1-.707-.293l-1.086-1.086a1 1 0 1 0-3 3l1.086 1.086a1 1 0 0 1 .293.707v2.172a1 1 0 0 1-.293.707l-8.086 8.086a1 1 0 0 0 3 3.002l9.027-9.028a1.205 1.205 0 0 1 1.704 0L18.5 14.5\" /></g>",
+      "tags": [
+        "hammer",
+        "mallet",
+        "bumping",
+        "bodywork",
+        "auto",
+        "repair",
+        "machinist",
+        "metalwork"
+      ]
+    },
     "hammer": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9\" /><path d=\"m18 15 4-4\" /><path d=\"m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5\" /></g>",
       "tags": [
@@ -24169,6 +24439,82 @@
         "enabled"
       ]
     },
+    "laptop-minimal-off": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11 4h8a2 2 0 0 1 2 2v8\" /><path d=\"M16 16H5a2 2 0 0 1-2-2V6a2 2 0 0 1 1-1.742\" /><path d=\"m2 2 20 20\" /><path d=\"M2 20h18\" /></g>",
+      "tags": [
+        "computer",
+        "screen",
+        "remote",
+        "off",
+        "disable",
+        "hide",
+        "restricted",
+        "turn off",
+        "block",
+        "/",
+        "cancel",
+        "cancelled",
+        "disabled",
+        "inactive",
+        "unavailable",
+        "deactivated",
+        "slash",
+        "blocked",
+        "ban",
+        "prohibited",
+        "forbidden",
+        "disallowed",
+        "hidden",
+        "invisible",
+        "strikethrough",
+        "crossed out",
+        "diagonal line",
+        "share",
+        "offline",
+        "disconnected",
+        "stop sharing",
+        "sign out",
+        "revoke"
+      ]
+    },
+    "laptop-minimal-x": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m10 8 4 4\" /><path d=\"m14 8-4 4\" /><path d=\"M2 20h20\" /><rect x=\"3\" y=\"4\" width=\"18\" height=\"12\" rx=\"2\" /></g>",
+      "tags": [
+        "computer",
+        "screen",
+        "remote",
+        "x",
+        "remove",
+        "delete",
+        "cancel",
+        "clear",
+        "close",
+        "discard",
+        "dismiss",
+        "erase",
+        "abort",
+        "reject",
+        "canceled",
+        "cancelled",
+        "cancellation",
+        "cross",
+        "times",
+        "ex",
+        "×",
+        "deny",
+        "decline",
+        "refuse",
+        "disabled",
+        "failed",
+        "unavailable",
+        "error",
+        "stop",
+        "disconnected",
+        "unsupported",
+        "end session",
+        "crash"
+      ]
+    },
     "laptop-minimal": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect width=\"18\" height=\"12\" x=\"3\" y=\"4\" rx=\"2\" ry=\"2\" /><line x1=\"2\" x2=\"22\" y1=\"20\" y2=\"20\" /></g>",
       "tags": [
@@ -24676,6 +25022,77 @@
         "chard",
         "cabbage",
         "bok choy"
+      ]
+    },
+    "leather-off": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18.014 12.357a5 5 0 0 1 1.907-4.296c.435-.34.643-.934.396-1.428l-.63-1.259c-.301-.603-1.122-.731-1.763-.522a3 3 0 0 1-3.756-1.87C13.987 2.46 13.554 2 13.002 2h-2.004c-.552 0-.985.46-1.166.982a3 3 0 0 1-.41.783\" /><path d=\"m2 2 20 20\" /><path d=\"M4.897 4.863a1 1 0 0 0-.584.512l-.63 1.26c-.246.494-.038 1.087.396 1.427a5 5 0 0 1 0 7.875c-.434.34-.642.934-.396 1.427l.799 1.598c.309.618 1.152.74 1.774.438a4 4 0 0 1 5.584 2.479.17.17 0 0 0 .319 0 4 4 0 0 1 5.586-2.479c.496.242 1.134.213 1.528-.124\" /></g>",
+      "tags": [
+        "animal hide",
+        "rawhide",
+        "suede",
+        "tanning",
+        "tannery",
+        "material",
+        "fabric",
+        "upholstery",
+        "crafting",
+        "offcut",
+        "repair",
+        "restoration",
+        "conditioning",
+        "armor",
+        "armour",
+        "off",
+        "disable",
+        "hide",
+        "restricted",
+        "turn off",
+        "block",
+        "/",
+        "cancel",
+        "cancelled",
+        "disabled",
+        "inactive",
+        "unavailable",
+        "deactivated",
+        "slash",
+        "blocked",
+        "ban",
+        "prohibited",
+        "forbidden",
+        "disallowed",
+        "hidden",
+        "invisible",
+        "strikethrough",
+        "crossed out",
+        "diagonal line",
+        "animal-free",
+        "cruelty-free",
+        "vegan",
+        "vegan leather",
+        "faux leather",
+        "synthetic leather",
+        "imitation leather"
+      ]
+    },
+    "leather": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M17.924 4.852a3 3 0 0 1-3.756-1.87C13.987 2.46 13.554 2 13.002 2h-2.004c-.552 0-.985.46-1.166.982a3 3 0 0 1-3.755 1.871c-.642-.21-1.463-.082-1.764.522l-.63 1.26c-.246.494-.038 1.087.396 1.427a5 5 0 0 1 0 7.875c-.434.34-.642.934-.396 1.427l.799 1.598c.309.618 1.152.74 1.774.438a4 4 0 0 1 5.584 2.479.17.17 0 0 0 .319 0 4 4 0 0 1 5.586-2.479c.621.303 1.464.181 1.773-.437l.8-1.598c.246-.493.038-1.087-.397-1.427a5 5 0 0 1 0-7.877c.435-.34.643-.934.396-1.428l-.63-1.259c-.301-.603-1.122-.731-1.763-.522\" /></g>",
+      "tags": [
+        "animal hide",
+        "rawhide",
+        "suede",
+        "tanning",
+        "tannery",
+        "material",
+        "fabric",
+        "upholstery",
+        "crafting",
+        "offcut",
+        "repair",
+        "restoration",
+        "conditioning",
+        "armor",
+        "armour"
       ]
     },
     "lectern": {
@@ -31921,6 +32338,24 @@
         "file"
       ]
     },
+    "parallelogram": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 3a1 1 0 0 1 .95 1.314L16.9 19.627A2 2 0 0 1 15 21H3a1 1 0 0 1-.95-1.314L7.1 4.373A2 2 0 0 1 9 3z\" /></g>",
+      "tags": [
+        "shape",
+        "quadrilateral",
+        "math",
+        "skew",
+        "shear",
+        "slant",
+        "oblique",
+        "transform",
+        "geometry",
+        "flowchart",
+        "diagram",
+        "input",
+        "output"
+      ]
+    },
     "parasol": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12.5 11.134 18.196 21\" /><path d=\"M20.425 5.299a10 10 0 0 0-16.941 9.78c.183.563.843.774 1.355.478L20.16 6.711c.512-.296.66-.973.264-1.413\" /><path d=\"M21 21H3\" /></g>",
       "tags": [
@@ -33547,6 +33982,15 @@
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 4.5V4a2 2 0 0 0-2.41-1.957\" /><path d=\"M13.9 8.4a2 2 0 0 0-1.26-1.295\" /><path d=\"M21.7 16.2A8 8 0 0 0 22 14v-3a2 2 0 1 0-4 0v-1a2 2 0 0 0-3.63-1.158\" /><path d=\"m7 15-1.8-1.8a2 2 0 0 0-2.79 2.86L6 19.7a7.74 7.74 0 0 0 6 2.3h2a8 8 0 0 0 5.657-2.343\" /><path d=\"M6 6v8\" /><path d=\"m2 2 20 20\" /></g>",
       "tags": [
         "mouse",
+        "hand",
+        "finger",
+        "point",
+        "pointing",
+        "index finger",
+        "tap",
+        "touch",
+        "click",
+        "select",
         "off",
         "disable",
         "hide",
@@ -33576,7 +34020,16 @@
     "pointer": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M22 14a8 8 0 0 1-8 8\" /><path d=\"M18 11v-1a2 2 0 0 0-2-2 2 2 0 0 0-2 2\" /><path d=\"M14 10V9a2 2 0 0 0-2-2 2 2 0 0 0-2 2v1\" /><path d=\"M10 9.5V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v10\" /><path d=\"M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\" /></g>",
       "tags": [
-        "mouse"
+        "mouse",
+        "hand",
+        "finger",
+        "point",
+        "pointing",
+        "index finger",
+        "tap",
+        "touch",
+        "click",
+        "select"
       ]
     },
     "popcorn": {
@@ -36483,6 +36936,48 @@
         "anomaly"
       ]
     },
+    "search-plus": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15 6h6\" /><path d=\"M18 3v6\" /><path d=\"M18.766 12.926a8 8 0 1 1-6.519-9.828\" /><path d=\"m21 21-4.34-4.34\" /></g>",
+      "tags": [
+        "search",
+        "magnifier",
+        "scan",
+        "scanning",
+        "browsing",
+        "finding",
+        "find",
+        "lookup",
+        "query",
+        "locate",
+        "explore",
+        "discover",
+        "browse",
+        "inspect",
+        "examine",
+        "investigate",
+        "magnifying glass",
+        "lens",
+        "zoom",
+        "inspection",
+        "visual search",
+        "loupe",
+        "enlarge",
+        "plus",
+        "add",
+        "new",
+        "create",
+        "+",
+        "increase",
+        "increment",
+        "extra",
+        "insert",
+        "addition",
+        "added",
+        "quick add",
+        "duplicate",
+        "upsert"
+      ]
+    },
     "search-slash": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m13.5 8.5-5 5\" /><circle cx=\"11\" cy=\"11\" r=\"8\" /><path d=\"m21 21-4.3-4.3\" /></g>",
       "tags": [
@@ -36956,6 +37451,43 @@
     },
     "shield-alert": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" /><path d=\"M12 8v4\" /><path d=\"M12 16h.01\" /></g>"
+    },
+    "shield-arrow-right-enter": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 12h8\" /><path d=\"M4 8V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1v7c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01c-3.231-1.116-6.06-2.868-7.17-5.927\" /><path d=\"m9 15 3-3-3-3\" /></g>",
+      "tags": [
+        "shield",
+        "privacy",
+        "safeguard",
+        "security",
+        "cybersecurity",
+        "secure",
+        "safety",
+        "protection",
+        "protected",
+        "guard",
+        "guardian",
+        "defense",
+        "defence",
+        "defender",
+        "prevention",
+        "in",
+        "inside",
+        "inwards",
+        "input",
+        "incoming",
+        "import",
+        "insert",
+        "entry",
+        "entrance",
+        "ingress",
+        "private endpoint",
+        "private link",
+        "secure access",
+        "zero trust",
+        "inbound",
+        "firewall",
+        "sign in"
+      ]
     },
     "shield-ban": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" /><path d=\"m4.243 5.21 14.39 12.472\" /></g>",
@@ -43902,6 +44434,24 @@
     "table-config": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10.6 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5.6\" /><path d=\"m14.305 19.53.923-.382\" /><path d=\"M15 3v7.6\" /><path d=\"m15.229 16.852-.924-.383\" /><path d=\"m16.852 15.228-.383-.923\" /><path d=\"m16.852 20.772-.383.924\" /><path d=\"m19.148 15.228.383-.923\" /><path d=\"m19.53 21.696-.382-.924\" /><path d=\"m20.773 16.852.922-.383\" /><path d=\"m20.773 19.148.922.383\" /><path d=\"M9 3v18\" /><circle cx=\"18\" cy=\"18\" r=\"3\" /></g>"
     },
+    "table-dictionary": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 15h18\" /><path d=\"M3 9h18\" /><path d=\"M9 3v18\" /><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" /></g>",
+      "tags": [
+        "spreadsheet",
+        "grid",
+        "csv",
+        "xls",
+        "xlsx",
+        "excel",
+        "lookup",
+        "key-value",
+        "vocabulary",
+        "taxonomy",
+        "glossary",
+        "lexicon",
+        "mapping"
+      ]
+    },
     "table-of-contents": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 5H3\" /><path d=\"M16 12H3\" /><path d=\"M16 19H3\" /><path d=\"M21 5h.01\" /><path d=\"M21 12h.01\" /><path d=\"M21 19h.01\" /></g>",
       "tags": [
@@ -45869,6 +46419,25 @@
         "result"
       ]
     },
+    "trowel": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11.612 6.64A1.414 1.414 0 0 0 11 9l6 6a1.414 1.414 0 0 0 2.36-.612l2.602-9.113a1 1 0 0 0-1.237-1.237z\" /><path d=\"M5.627 19.373a1 1 0 0 1-3-3l2.746-2.746a1 1 0 0 1 3 3z\" /><path d=\"M8.379 13.621 9 13a1.414 1.414 0 0 1 2 0 1.414 1.414 0 0 0 2 0l3-3\" /></g>",
+      "tags": [
+        "masonry",
+        "mortar",
+        "bricklaying",
+        "builder",
+        "construction",
+        "tool",
+        "hand tool",
+        "bricklayer",
+        "brick",
+        "cement",
+        "plaster",
+        "plastering",
+        "pointing",
+        "concrete"
+      ]
+    },
     "truck-electric": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 19V7a2 2 0 0 0-2-2H9\" /><path d=\"M15 19H9\" /><path d=\"M19 19h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62L18.3 9.38a1 1 0 0 0-.78-.38H14\" /><path d=\"M2 13v5a1 1 0 0 0 1 1h2\" /><path d=\"M4 3 2.15 5.15a.495.495 0 0 0 .35.86h2.15a.47.47 0 0 1 .35.86L3 9.02\" /><circle cx=\"17\" cy=\"19\" r=\"2\" /><circle cx=\"7\" cy=\"19\" r=\"2\" /></g>",
       "tags": [
@@ -46668,6 +47237,57 @@
         "invitation"
       ]
     },
+    "user-question-mark": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M13.15 15H8a4 4 0 0 0-4 4v2\" /><path d=\"M18.988 21h.01\" /><path d=\"M19 17.5c.5-1 2-1 2-2.5a2 2 0 0 0-2-2 2.5 2.5 0 0 0-2 1\" /><circle cx=\"11\" cy=\"7\" r=\"4\" /></g>",
+      "tags": [
+        "user",
+        "people",
+        "identity",
+        "individual",
+        "personal",
+        "person",
+        "account",
+        "contact",
+        "profile",
+        "member",
+        "client",
+        "participant",
+        "guest",
+        "customer",
+        "username",
+        "help",
+        "assistance",
+        "support",
+        "guide",
+        "tutorial",
+        "manual",
+        "faq",
+        "hint",
+        "query",
+        "unknown",
+        "unidentified",
+        "unspecified",
+        "uncertain",
+        "unsure",
+        "doubt",
+        "undetermined",
+        "missing",
+        "to be determined",
+        "mystery",
+        "question",
+        "question mark",
+        "?",
+        "quiz",
+        "inquiry",
+        "enquiry",
+        "ask",
+        "punctuation",
+        "symbol",
+        "anonymous",
+        "unverified",
+        "verification"
+      ]
+    },
     "user-round-arrow-left": {
       "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m19 16-3 3\" /><path d=\"M2 21a8 8 0 0 1 12.664-6.5\" /><path d=\"M22 19h-6l3 3\" /><circle cx=\"10\" cy=\"8\" r=\"5\" /></g>",
       "tags": [
@@ -47056,6 +47676,57 @@
         "subscribe",
         "invite",
         "invitation"
+      ]
+    },
+    "user-round-question-mark": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M19.99 21H20\" /><path d=\"M20 17.5c.5-1 2-1 2-2.5a2 2 0 0 0-2-2 2.5 2.5 0 0 0-2 1\" /><path d=\"M3 21a8 8 0 0 1 11.021-7.408\" /><circle cx=\"11\" cy=\"8\" r=\"5\" /></g>",
+      "tags": [
+        "user",
+        "people",
+        "identity",
+        "individual",
+        "personal",
+        "person",
+        "account",
+        "contact",
+        "profile",
+        "member",
+        "client",
+        "participant",
+        "guest",
+        "customer",
+        "username",
+        "help",
+        "assistance",
+        "support",
+        "guide",
+        "tutorial",
+        "manual",
+        "faq",
+        "hint",
+        "query",
+        "unknown",
+        "unidentified",
+        "unspecified",
+        "uncertain",
+        "unsure",
+        "doubt",
+        "undetermined",
+        "missing",
+        "to be determined",
+        "mystery",
+        "question",
+        "question mark",
+        "?",
+        "quiz",
+        "inquiry",
+        "enquiry",
+        "ask",
+        "punctuation",
+        "symbol",
+        "anonymous",
+        "unverified",
+        "verification"
       ]
     },
     "user-round-search": {
@@ -48194,6 +48865,24 @@
         "wizard",
         "magician",
         "selection"
+      ]
+    },
+    "wardrobe": {
+      "body": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 2v14\" /><path d=\"M16 9h.01\" /><path d=\"M20 16H4\" /><path d=\"M20 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18\" /><path d=\"M4 20h16\" /><path d=\"M8 9h.01\" /></g>",
+      "tags": [
+        "armoire",
+        "bedroom",
+        "cabinet",
+        "closet",
+        "clothes",
+        "clothing",
+        "apparel",
+        "cupboard",
+        "dresser",
+        "drawer",
+        "shelves",
+        "furniture",
+        "storage"
       ]
     },
     "warehouse-waves": {
@@ -49347,10 +50036,10 @@
     },
     "name": "Lucide",
     "tier": "core",
-    "total": 2509,
+    "total": 2529,
     "upstream": {
       "package": "lucide-static",
-      "version": "1.91.0"
+      "version": "1.95.0"
     },
     "strokeWidth": 2,
     "style": "outlined",

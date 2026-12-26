@@ -1,5 +1,5 @@
 {
-  "bundler": "rolldown@1.5.0",
+  "bundler": "rolldown@1.5.1",
   "entrypoints": {
     ".": {
       "exports": {
@@ -22,10 +22,10 @@
         "all": {
           "files": {
             "dist/result.js": {
-              "bytes": 392,
+              "bytes": 389,
               "declarations": {
-                "all": 334,
-                "ok": 52,
+                "all": 332,
+                "ok": 51,
                 "(top level)": 6
               }
             },
@@ -33,8 +33,8 @@
               "bytes": 17
             }
           },
-          "gzip": 251,
-          "minified": 409
+          "gzip": 252,
+          "minified": 406
         },
         "andThen": {
           "files": {
@@ -115,7 +115,7 @@
               }
             },
             "dist/normalize.js": {
-              "bytes": 2846,
+              "bytes": 2840,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 356,
@@ -133,20 +133,20 @@
                 "isRecord": 58,
                 "getStringField": 57,
                 "appliesTo": 51,
-                "getRecordField": 41
+                "getRecordField": 35
               }
             },
             "dist/registry.js": {
-              "bytes": 1504,
+              "bytes": 1364,
               "declarations": {
-                "createErrorRegistry": 576,
+                "createErrorRegistry": 442,
                 "copyRegistryEntries": 275,
                 "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "(top level)": 10,
@@ -159,8 +159,8 @@
               "bytes": 31
             }
           },
-          "gzip": 4315,
-          "minified": 13822
+          "gzip": 4282,
+          "minified": 13676
         },
         "attempt": {
           "files": {
@@ -205,7 +205,7 @@
               }
             },
             "dist/normalize.js": {
-              "bytes": 2845,
+              "bytes": 2839,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 357,
@@ -223,20 +223,20 @@
                 "isRecord": 58,
                 "getStringField": 57,
                 "appliesTo": 51,
-                "getRecordField": 41
+                "getRecordField": 35
               }
             },
             "dist/registry.js": {
-              "bytes": 1502,
+              "bytes": 1362,
               "declarations": {
-                "createErrorRegistry": 576,
+                "createErrorRegistry": 442,
                 "copyRegistryEntries": 275,
                 "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "(top level)": 10,
@@ -246,12 +246,12 @@
               }
             },
             "dist/result.js": {
-              "bytes": 534,
+              "bytes": 529,
               "declarations": {
-                "attempt": 215,
+                "attempt": 212,
                 "isThenable": 124,
                 "assertCallback": 87,
-                "ok": 53,
+                "ok": 51,
                 "err": 49,
                 "(top level)": 6
               }
@@ -260,8 +260,8 @@
               "bytes": 22
             }
           },
-          "gzip": 4308,
-          "minified": 13546
+          "gzip": 4274,
+          "minified": 13395
         },
         "attemptAsync": {
           "files": {
@@ -306,7 +306,7 @@
               }
             },
             "dist/normalize.js": {
-              "bytes": 2845,
+              "bytes": 2839,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 357,
@@ -324,20 +324,20 @@
                 "isRecord": 58,
                 "getStringField": 57,
                 "appliesTo": 51,
-                "getRecordField": 41
+                "getRecordField": 35
               }
             },
             "dist/registry.js": {
-              "bytes": 1502,
+              "bytes": 1362,
               "declarations": {
-                "createErrorRegistry": 576,
+                "createErrorRegistry": 442,
                 "copyRegistryEntries": 275,
                 "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "(top level)": 10,
@@ -360,8 +360,8 @@
               "bytes": 27
             }
           },
-          "gzip": 4238,
-          "minified": 13293
+          "gzip": 4204,
+          "minified": 13147
         },
         "createAppError": {
           "files": {
@@ -406,7 +406,7 @@
               }
             },
             "dist/normalize.js": {
-              "bytes": 2845,
+              "bytes": 2839,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 357,
@@ -424,20 +424,20 @@
                 "isRecord": 58,
                 "getStringField": 57,
                 "appliesTo": 51,
-                "getRecordField": 41
+                "getRecordField": 35
               }
             },
             "dist/registry.js": {
-              "bytes": 1502,
+              "bytes": 1362,
               "declarations": {
-                "createErrorRegistry": 576,
+                "createErrorRegistry": 442,
                 "copyRegistryEntries": 275,
                 "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "(top level)": 10,
@@ -450,8 +450,8 @@
               "bytes": 28
             }
           },
-          "gzip": 4146,
-          "minified": 13018
+          "gzip": 4114,
+          "minified": 12872
         },
         "createErrorRegistry": {
           "files": {
@@ -474,7 +474,7 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1484,
+              "bytes": 1478,
               "declarations": {
                 "createErrorRegistry": 578,
                 "copyRegistryEntries": 275,
@@ -482,8 +482,8 @@
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -494,8 +494,8 @@
               "bytes": 33
             }
           },
-          "gzip": 1849,
-          "minified": 5858
+          "gzip": 1848,
+          "minified": 5852
         },
         "defineErrors": {
           "files": {
@@ -541,7 +541,7 @@
               }
             },
             "dist/normalize.js": {
-              "bytes": 2848,
+              "bytes": 2842,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 356,
@@ -559,11 +559,11 @@
                 "isRecord": 58,
                 "getStringField": 57,
                 "appliesTo": 51,
-                "getRecordField": 41
+                "getRecordField": 35
               }
             },
             "dist/registry.js": {
-              "bytes": 1842,
+              "bytes": 1836,
               "declarations": {
                 "createErrorRegistry": 578,
                 "freezeRegistry": 338,
@@ -572,8 +572,8 @@
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "(top level)": 10,
@@ -600,7 +600,7 @@
             }
           },
           "gzip": 4523,
-          "minified": 14270
+          "minified": 14258
         },
         "err": {
           "files": {
@@ -645,7 +645,7 @@
               }
             },
             "dist/normalize.js": {
-              "bytes": 2845,
+              "bytes": 2839,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 357,
@@ -663,20 +663,20 @@
                 "isRecord": 58,
                 "getStringField": 57,
                 "appliesTo": 51,
-                "getRecordField": 41
+                "getRecordField": 35
               }
             },
             "dist/registry.js": {
-              "bytes": 1502,
+              "bytes": 1362,
               "declarations": {
-                "createErrorRegistry": 576,
+                "createErrorRegistry": 442,
                 "copyRegistryEntries": 275,
                 "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "(top level)": 10,
@@ -696,8 +696,8 @@
               "bytes": 18
             }
           },
-          "gzip": 4163,
-          "minified": 13063
+          "gzip": 4131,
+          "minified": 12917
         },
         "freezeRegistry": {
           "files": {
@@ -720,7 +720,7 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1828,
+              "bytes": 1822,
               "declarations": {
                 "createErrorRegistry": 578,
                 "freezeRegistry": 338,
@@ -729,8 +729,8 @@
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -743,7 +743,7 @@
             }
           },
           "gzip": 1920,
-          "minified": 6197
+          "minified": 6191
         },
         "getErrorRegistry": {
           "files": {
@@ -766,16 +766,16 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1502,
+              "bytes": 1362,
               "declarations": {
-                "createErrorRegistry": 576,
+                "createErrorRegistry": 442,
                 "copyRegistryEntries": 275,
                 "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "(top level)": 10,
@@ -788,8 +788,8 @@
               "bytes": 30
             }
           },
-          "gzip": 1858,
-          "minified": 5873
+          "gzip": 1817,
+          "minified": 5733
         },
         "isAppError": {
           "files": {
@@ -813,10 +813,10 @@
         "map": {
           "files": {
             "dist/result.js": {
-              "bytes": 88,
+              "bytes": 85,
               "declarations": {
-                "ok": 52,
-                "map": 30,
+                "ok": 51,
+                "map": 28,
                 "(top level)": 6
               }
             },
@@ -824,16 +824,16 @@
               "bytes": 17
             }
           },
-          "gzip": 115,
-          "minified": 105
+          "gzip": 113,
+          "minified": 102
         },
         "mapAsync": {
           "files": {
             "dist/result.js": {
-              "bytes": 99,
+              "bytes": 96,
               "declarations": {
-                "ok": 52,
-                "mapAsync": 41,
+                "ok": 51,
+                "mapAsync": 39,
                 "(top level)": 6
               }
             },
@@ -841,8 +841,8 @@
               "bytes": 22
             }
           },
-          "gzip": 126,
-          "minified": 121
+          "gzip": 125,
+          "minified": 118
         },
         "match": {
           "files": {
@@ -928,9 +928,9 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1823,
+              "bytes": 1683,
               "declarations": {
-                "createErrorRegistry": 576,
+                "createErrorRegistry": 442,
                 "copyRegistryEntries": 276,
                 "createBuckets": 219,
                 "hasRegistryBuckets": 154,
@@ -938,8 +938,8 @@
                 "isMutableErrorRegistry": 86,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "MUTABLE_BUCKET_METHODS": 52,
+                "getSafeProperty": 47,
                 "MUTABLE_DEFINITION_BUCKET_METHODS": 46,
                 "MUTABLE_REGISTRY_METHODS": 46,
                 "READABLE_REGISTRY_METHODS": 46,
@@ -954,8 +954,8 @@
               "bytes": 30
             }
           },
-          "gzip": 1933,
-          "minified": 6194
+          "gzip": 1892,
+          "minified": 6054
         },
         "unwrap": {
           "files": {
@@ -992,17 +992,17 @@
       },
       "files": {
         "dist/create-app-error.js": {
-          "bytes": 5233,
+          "bytes": 5231,
           "declarations": {
             "normalizeAppError": 1041,
-            "resolveAppErrorOptions": 732,
+            "resolveAppErrorOptions": 731,
             "AppErrorImpl": 651,
             "readSerializedAppError": 631,
             "copyJsonValue": 548,
             "lockOwnProperties": 194,
             "isSameClassification": 169,
-            "readSuppliedDetails": 155,
             "resolveFromAppError": 155,
+            "readSuppliedDetails": 154,
             "isPlainObject": 143,
             "createDefinedAppError": 124,
             "(top level)": 106,
@@ -1019,7 +1019,7 @@
           }
         },
         "dist/bucket.js": {
-          "bytes": 4335,
+          "bytes": 4341,
           "declarations": {
             "freezeFeedback": 975,
             "createFeedbackMapBucket": 851,
@@ -1032,18 +1032,19 @@
             "REGEXP_SOURCE_GETTER": 66,
             "isTrailingNoise": 34,
             "normalizeExactErrorIdentifier": 14,
-            "WHITESPACE": 7
+            "WHITESPACE": 7,
+            "(top level)": 6
           }
         },
         "dist/normalize.js": {
-          "bytes": 2851,
+          "bytes": 2845,
           "declarations": {
             "toClassification": 418,
             "getErrorCandidates": 356,
             "getKnownMessageFeedback": 338,
             "resolveDeterministicKnownError": 329,
-            "normalizeError": 313,
-            "resolveHeuristicUnexpectedError": 210,
+            "normalizeError": 314,
+            "resolveHeuristicUnexpectedError": 209,
             "getWrappedErrorCandidates": 150,
             "assertValidMaxDepth": 115,
             "getAliasCode": 102,
@@ -1054,11 +1055,11 @@
             "isRecord": 58,
             "getStringField": 57,
             "appliesTo": 51,
-            "getRecordField": 41
+            "getRecordField": 35
           }
         },
         "dist/registry.js": {
-          "bytes": 2194,
+          "bytes": 2188,
           "declarations": {
             "createErrorRegistry": 578,
             "freezeRegistry": 338,
@@ -1070,10 +1071,10 @@
             "isObject": 58,
             "hasMethods": 55,
             "MUTABLE_BUCKET_METHODS": 53,
-            "getSafeProperty": 53,
             "MUTABLE_REGISTRY_METHODS": 49,
             "READABLE_REGISTRY_METHODS": 49,
             "MUTABLE_DEFINITION_BUCKET_METHODS": 47,
+            "getSafeProperty": 47,
             "READABLE_BUCKET_METHODS": 20,
             "isReadableErrorRegistry": 19,
             "READABLE_DEFINITION_BUCKET_METHODS": 14,
@@ -1111,28 +1112,29 @@
           }
         },
         "(unattributed)": {
-          "bytes": 396
+          "bytes": 397
         },
         "dist/default-message.js": {
-          "bytes": 40,
+          "bytes": 41,
           "declarations": {
-            "DEFAULT_APP_ERROR_MESSAGE": 34,
+            "DEFAULT_APP_ERROR_MESSAGE": 35,
             "(top level)": 6
           }
         }
       },
-      "gzip": 5280,
-      "minified": 17027,
-      "sha256": "e76072dd93d0c6f51325ed3d72a95554c6e2ff7cecd007831a8aeee57529ce33"
+      "gzip": 5290,
+      "minified": 17021,
+      "sha256": "ab41d70dd30a36a9f37957c43836b4077524ebaa2568bf7469c6bfa133dfda14"
     },
     "./registries": {
       "exports": {
         "browserErrorNames": {
           "files": {
             "dist/registries/browser-names.js": {
-              "bytes": 2304,
+              "bytes": 2310,
               "declarations": {
-                "browserErrorNames": 2304
+                "browserErrorNames": 2304,
+                "(top level)": 6
               }
             },
             "dist/bucket.js": {
@@ -1146,10 +1148,9 @@
               }
             },
             "dist/registries/browser-feedback.js": {
-              "bytes": 223,
+              "bytes": 217,
               "declarations": {
-                "MODULE_LOAD_FAILED": 217,
-                "(top level)": 6
+                "MODULE_LOAD_FAILED": 217
               }
             },
             "(unattributed)": {
@@ -1209,7 +1210,7 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1828,
+              "bytes": 1822,
               "declarations": {
                 "createErrorRegistry": 578,
                 "freezeRegistry": 338,
@@ -1218,8 +1219,8 @@
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -1251,15 +1252,16 @@
               "bytes": 34
             }
           },
-          "gzip": 2921,
-          "minified": 9411
+          "gzip": 2920,
+          "minified": 9405
         },
         "httpErrorCodes": {
           "files": {
             "dist/registries/http-codes.js": {
-              "bytes": 1623,
+              "bytes": 1629,
               "declarations": {
-                "httpErrorCodes": 1623
+                "httpErrorCodes": 1623,
+                "(top level)": 6
               }
             },
             "dist/bucket.js": {
@@ -1274,12 +1276,6 @@
             },
             "(unattributed)": {
               "bytes": 28
-            },
-            "dist/registries/messages.js": {
-              "bytes": 6,
-              "declarations": {
-                "(top level)": 6
-              }
             }
           },
           "gzip": 1045,
@@ -1307,7 +1303,7 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1828,
+              "bytes": 1822,
               "declarations": {
                 "createErrorRegistry": 578,
                 "freezeRegistry": 338,
@@ -1316,8 +1312,8 @@
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -1344,7 +1340,7 @@
             }
           },
           "gzip": 2541,
-          "minified": 7975
+          "minified": 7969
         },
         "nodeErrorCodes": {
           "files": {
@@ -1442,7 +1438,7 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1828,
+              "bytes": 1822,
               "declarations": {
                 "createErrorRegistry": 578,
                 "freezeRegistry": 338,
@@ -1451,8 +1447,8 @@
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -1484,8 +1480,8 @@
               "bytes": 31
             }
           },
-          "gzip": 2586,
-          "minified": 9529
+          "gzip": 2585,
+          "minified": 9523
         },
         "supabaseErrorCodes": {
           "files": {
@@ -1577,7 +1573,7 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1828,
+              "bytes": 1822,
               "declarations": {
                 "createErrorRegistry": 578,
                 "freezeRegistry": 338,
@@ -1586,8 +1582,8 @@
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -1628,7 +1624,7 @@
             }
           },
           "gzip": 3967,
-          "minified": 12126
+          "minified": 12120
         }
       },
       "files": {
@@ -1675,7 +1671,7 @@
           }
         },
         "dist/registry.js": {
-          "bytes": 1828,
+          "bytes": 1822,
           "declarations": {
             "createErrorRegistry": 578,
             "freezeRegistry": 338,
@@ -1684,8 +1680,8 @@
             "hasRegistryBuckets": 154,
             "isObject": 58,
             "hasMethods": 55,
-            "getSafeProperty": 53,
             "READABLE_REGISTRY_METHODS": 48,
+            "getSafeProperty": 47,
             "isReadableErrorRegistry": 18,
             "READABLE_BUCKET_METHODS": 14,
             "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -1780,17 +1776,18 @@
         }
       },
       "gzip": 5621,
-      "minified": 20266,
-      "sha256": "35d66637c18fb4bde7d662dac543b97798320db2fd65cc4345b06657895b12f8"
+      "minified": 20260,
+      "sha256": "cc9c28dea5a9bd506fb4e6a54e4f508eac5568a6db66e1f3ccbd188539cc8327"
     },
     "./registries/browser": {
       "exports": {
         "browserErrorNames": {
           "files": {
             "dist/registries/browser-names.js": {
-              "bytes": 2304,
+              "bytes": 2310,
               "declarations": {
-                "browserErrorNames": 2304
+                "browserErrorNames": 2304,
+                "(top level)": 6
               }
             },
             "dist/bucket.js": {
@@ -1804,10 +1801,9 @@
               }
             },
             "dist/registries/browser-feedback.js": {
-              "bytes": 223,
+              "bytes": 217,
               "declarations": {
-                "MODULE_LOAD_FAILED": 217,
-                "(top level)": 6
+                "MODULE_LOAD_FAILED": 217
               }
             },
             "(unattributed)": {
@@ -1867,7 +1863,7 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1828,
+              "bytes": 1822,
               "declarations": {
                 "createErrorRegistry": 578,
                 "freezeRegistry": 338,
@@ -1876,8 +1872,8 @@
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -1910,7 +1906,7 @@
             }
           },
           "gzip": 2910,
-          "minified": 9411
+          "minified": 9405
         }
       },
       "files": {
@@ -1940,7 +1936,7 @@
           }
         },
         "dist/registry.js": {
-          "bytes": 1828,
+          "bytes": 1822,
           "declarations": {
             "createErrorRegistry": 578,
             "freezeRegistry": 338,
@@ -1949,8 +1945,8 @@
             "hasRegistryBuckets": 154,
             "isObject": 58,
             "hasMethods": 55,
-            "getSafeProperty": 53,
             "READABLE_REGISTRY_METHODS": 48,
+            "getSafeProperty": 47,
             "isReadableErrorRegistry": 18,
             "READABLE_BUCKET_METHODS": 14,
             "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -1983,17 +1979,18 @@
         }
       },
       "gzip": 2923,
-      "minified": 9460,
-      "sha256": "c115f898d040e2853ac5da38485fbaac86e1953db65f640deb0392c1a1236385"
+      "minified": 9454,
+      "sha256": "3ffcdd754f34b7ad1b6a28db1cb138c5f33788a296ff49264acd0a5846938dc9"
     },
     "./registries/http": {
       "exports": {
         "httpErrorCodes": {
           "files": {
             "dist/registries/http-codes.js": {
-              "bytes": 1623,
+              "bytes": 1629,
               "declarations": {
-                "httpErrorCodes": 1623
+                "httpErrorCodes": 1623,
+                "(top level)": 6
               }
             },
             "dist/bucket.js": {
@@ -2008,12 +2005,6 @@
             },
             "(unattributed)": {
               "bytes": 28
-            },
-            "dist/registries/messages.js": {
-              "bytes": 6,
-              "declarations": {
-                "(top level)": 6
-              }
             }
           },
           "gzip": 1045,
@@ -2041,7 +2032,7 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1828,
+              "bytes": 1822,
               "declarations": {
                 "createErrorRegistry": 578,
                 "freezeRegistry": 338,
@@ -2050,8 +2041,8 @@
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -2078,7 +2069,7 @@
             }
           },
           "gzip": 2541,
-          "minified": 7975
+          "minified": 7969
         }
       },
       "files": {
@@ -2102,7 +2093,7 @@
           }
         },
         "dist/registry.js": {
-          "bytes": 1828,
+          "bytes": 1822,
           "declarations": {
             "createErrorRegistry": 578,
             "freezeRegistry": 338,
@@ -2111,8 +2102,8 @@
             "hasRegistryBuckets": 154,
             "isObject": 58,
             "hasMethods": 55,
-            "getSafeProperty": 53,
             "READABLE_REGISTRY_METHODS": 48,
+            "getSafeProperty": 47,
             "isReadableErrorRegistry": 18,
             "READABLE_BUCKET_METHODS": 14,
             "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -2139,8 +2130,8 @@
         }
       },
       "gzip": 2548,
-      "minified": 7995,
-      "sha256": "93668caccc19f31ea5f02e0006393180b2631322710400b5f63f25e054194151"
+      "minified": 7989,
+      "sha256": "432d628f091770eecdd48ac6136ee59290b1713e80f6dd1b85845a5480c2e939"
     },
     "./registries/node": {
       "exports": {
@@ -2240,7 +2231,7 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1828,
+              "bytes": 1822,
               "declarations": {
                 "createErrorRegistry": 578,
                 "freezeRegistry": 338,
@@ -2249,8 +2240,8 @@
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -2282,8 +2273,8 @@
               "bytes": 31
             }
           },
-          "gzip": 2586,
-          "minified": 9529
+          "gzip": 2585,
+          "minified": 9523
         }
       },
       "files": {
@@ -2313,7 +2304,7 @@
           }
         },
         "dist/registry.js": {
-          "bytes": 1828,
+          "bytes": 1822,
           "declarations": {
             "createErrorRegistry": 578,
             "freezeRegistry": 338,
@@ -2322,8 +2313,8 @@
             "hasRegistryBuckets": 154,
             "isObject": 58,
             "hasMethods": 55,
-            "getSafeProperty": 53,
             "READABLE_REGISTRY_METHODS": 48,
+            "getSafeProperty": 47,
             "isReadableErrorRegistry": 18,
             "READABLE_BUCKET_METHODS": 14,
             "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -2364,8 +2355,8 @@
           "marginal": 2499
         }
       ],
-      "minified": 9592,
-      "sha256": "7559eaeff880c08a3f47e40cd2286751246a1383c388b6c91ab1ccb4f02ee283"
+      "minified": 9586,
+      "sha256": "b26f5b0bb869385138cbad59a3e1714927783e5c92b132fe2ebacde195cd6ca8"
     },
     "./registries/supabase": {
       "exports": {
@@ -2459,7 +2450,7 @@
               }
             },
             "dist/registry.js": {
-              "bytes": 1828,
+              "bytes": 1822,
               "declarations": {
                 "createErrorRegistry": 578,
                 "freezeRegistry": 338,
@@ -2468,8 +2459,8 @@
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -2510,7 +2501,7 @@
             }
           },
           "gzip": 3963,
-          "minified": 12126
+          "minified": 12120
         }
       },
       "files": {
@@ -2544,7 +2535,7 @@
           }
         },
         "dist/registry.js": {
-          "bytes": 1828,
+          "bytes": 1822,
           "declarations": {
             "createErrorRegistry": 578,
             "freezeRegistry": 338,
@@ -2553,8 +2544,8 @@
             "hasRegistryBuckets": 154,
             "isObject": 58,
             "hasMethods": 55,
-            "getSafeProperty": 53,
             "READABLE_REGISTRY_METHODS": 48,
+            "getSafeProperty": 47,
             "isReadableErrorRegistry": 18,
             "READABLE_BUCKET_METHODS": 14,
             "READABLE_DEFINITION_BUCKET_METHODS": 8,
@@ -2603,8 +2594,8 @@
           "marginal": 5047
         }
       ],
-      "minified": 12174,
-      "sha256": "1c2a6f9ce528a83e6bf19cf091fd9b5cc540e011338384e0eea89afce65f4ea6"
+      "minified": 12168,
+      "sha256": "9f69436650019e266074996a16c60b91e35fc0c4717929d274c5450ef3b5a5e1"
     },
     "./react": {
       "exports": {
@@ -2651,7 +2642,7 @@
               }
             },
             "dist/normalize.js": {
-              "bytes": 2846,
+              "bytes": 2840,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 357,
@@ -2669,20 +2660,20 @@
                 "isRecord": 58,
                 "getStringField": 57,
                 "appliesTo": 51,
-                "getRecordField": 41
+                "getRecordField": 35
               }
             },
             "dist/registry.js": {
-              "bytes": 1502,
+              "bytes": 1362,
               "declarations": {
-                "createErrorRegistry": 576,
+                "createErrorRegistry": 442,
                 "copyRegistryEntries": 275,
                 "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "(top level)": 10,
@@ -2703,8 +2694,8 @@
               "bytes": 65
             }
           },
-          "gzip": 4438,
-          "minified": 13820
+          "gzip": 4406,
+          "minified": 13674
         }
       },
       "files": {
@@ -2749,7 +2740,7 @@
           }
         },
         "dist/normalize.js": {
-          "bytes": 2846,
+          "bytes": 2840,
           "declarations": {
             "toClassification": 418,
             "getErrorCandidates": 357,
@@ -2767,20 +2758,20 @@
             "isRecord": 58,
             "getStringField": 57,
             "appliesTo": 51,
-            "getRecordField": 41
+            "getRecordField": 35
           }
         },
         "dist/registry.js": {
-          "bytes": 1502,
+          "bytes": 1362,
           "declarations": {
-            "createErrorRegistry": 576,
+            "createErrorRegistry": 442,
             "copyRegistryEntries": 275,
             "createBuckets": 219,
             "hasRegistryBuckets": 154,
             "isObject": 58,
             "hasMethods": 55,
-            "getSafeProperty": 53,
             "READABLE_REGISTRY_METHODS": 48,
+            "getSafeProperty": 47,
             "isReadableErrorRegistry": 18,
             "READABLE_BUCKET_METHODS": 14,
             "(top level)": 10,
@@ -2801,9 +2792,9 @@
           "bytes": 65
         }
       },
-      "gzip": 4438,
-      "minified": 13820,
-      "sha256": "5311f8434a6cbbb95685db158206393307728f3a1455215793f37b3f34f4b65a"
+      "gzip": 4406,
+      "minified": 13674,
+      "sha256": "960f03a042501d4457fb315d8728b624326d0df701d06992b0bb213dcbe2df94"
     },
     "./svelte": {
       "exports": {
@@ -2850,7 +2841,7 @@
               }
             },
             "dist/normalize.js": {
-              "bytes": 2845,
+              "bytes": 2839,
               "declarations": {
                 "toClassification": 418,
                 "getErrorCandidates": 357,
@@ -2868,20 +2859,20 @@
                 "isRecord": 58,
                 "getStringField": 57,
                 "appliesTo": 51,
-                "getRecordField": 41
+                "getRecordField": 35
               }
             },
             "dist/registry.js": {
-              "bytes": 1502,
+              "bytes": 1362,
               "declarations": {
-                "createErrorRegistry": 576,
+                "createErrorRegistry": 442,
                 "copyRegistryEntries": 275,
                 "createBuckets": 219,
                 "hasRegistryBuckets": 154,
                 "isObject": 58,
                 "hasMethods": 55,
-                "getSafeProperty": 53,
                 "READABLE_REGISTRY_METHODS": 48,
+                "getSafeProperty": 47,
                 "isReadableErrorRegistry": 18,
                 "READABLE_BUCKET_METHODS": 14,
                 "(top level)": 10,
@@ -2900,8 +2891,8 @@
               "bytes": 37
             }
           },
-          "gzip": 4257,
-          "minified": 13358
+          "gzip": 4225,
+          "minified": 13212
         }
       },
       "files": {
@@ -2946,7 +2937,7 @@
           }
         },
         "dist/normalize.js": {
-          "bytes": 2845,
+          "bytes": 2839,
           "declarations": {
             "toClassification": 418,
             "getErrorCandidates": 357,
@@ -2964,20 +2955,20 @@
             "isRecord": 58,
             "getStringField": 57,
             "appliesTo": 51,
-            "getRecordField": 41
+            "getRecordField": 35
           }
         },
         "dist/registry.js": {
-          "bytes": 1502,
+          "bytes": 1362,
           "declarations": {
-            "createErrorRegistry": 576,
+            "createErrorRegistry": 442,
             "copyRegistryEntries": 275,
             "createBuckets": 219,
             "hasRegistryBuckets": 154,
             "isObject": 58,
             "hasMethods": 55,
-            "getSafeProperty": 53,
             "READABLE_REGISTRY_METHODS": 48,
+            "getSafeProperty": 47,
             "isReadableErrorRegistry": 18,
             "READABLE_BUCKET_METHODS": 14,
             "(top level)": 10,
@@ -2996,9 +2987,9 @@
           "bytes": 37
         }
       },
-      "gzip": 4257,
-      "minified": 13358,
-      "sha256": "34dcb42d33a2349056ef3fd2ef90f796bb7ccdf1b86fb2ea17191a80e975ba10"
+      "gzip": 4225,
+      "minified": 13212,
+      "sha256": "bf56564f593ef2d56308101ec0314689c24e998f7dcc8c8b3a9f168d1647f598"
     }
   }
 }
