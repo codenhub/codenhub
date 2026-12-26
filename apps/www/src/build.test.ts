@@ -10,12 +10,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { siteConfig } from "./site-config";
 
 const appRoot = fileURLToPath(new URL("../", import.meta.url));
-const distRoot = fileURLToPath(new URL("../dist/", import.meta.url));
+/* Not `dist`: this build shows the working tree, where `astro build` shows the
+   released packages, so it would leave the wrong site in place of that one. */
+const outputRoot = fileURLToPath(new URL("../test-results/site/", import.meta.url));
 
 const ICON_CLASS = /\bic-(?:lucide|simple-icons|logos)-[a-z0-9-]+/;
 
 async function listFiles(extension: string): Promise<string[]> {
-  const entries = await readdir(distRoot, { recursive: true, withFileTypes: true });
+  const entries = await readdir(outputRoot, { recursive: true, withFileTypes: true });
   return entries
     .filter((entry) => entry.isFile() && entry.name.endsWith(extension))
     .map((entry) => path.join(entry.parentPath, entry.name));
@@ -29,7 +31,7 @@ async function readAll(extension: string): Promise<string[]> {
 async function readPages(): Promise<Map<string, string>> {
   const pages = new Map<string, string>();
   for (const file of await listFiles(".html")) {
-    const relative = path.relative(distRoot, file).replaceAll("\\", "/");
+    const relative = path.relative(outputRoot, file).replaceAll("\\", "/");
     pages.set(`/${relative.replace(/(^|\/)index\.html$/, "$1")}`, readFileSync(file, "utf8"));
   }
   return pages;
@@ -37,12 +39,12 @@ async function readPages(): Promise<Map<string, string>> {
 
 /** Whether a site path, such as `/pt-BR/` or `/favicon.ico`, has a built file. */
 function isBuilt(sitePath: string): boolean {
-  const file = path.join(distRoot, decodeURIComponent(sitePath));
+  const file = path.join(outputRoot, decodeURIComponent(sitePath));
   return existsSync(sitePath.endsWith("/") ? path.join(file, "index.html") : file);
 }
 
 beforeAll(async () => {
-  await build({ logLevel: "silent", root: appRoot });
+  await build({ logLevel: "silent", outDir: outputRoot, root: appRoot });
 }, 180_000);
 
 describe("icon delivery", () => {
@@ -108,7 +110,7 @@ describe("built pages", () => {
   });
 
   it("lists in the sitemap only addresses that have a built file", async () => {
-    const sitemap = await readFile(path.join(distRoot, "sitemap.xml"), "utf8");
+    const sitemap = await readFile(path.join(outputRoot, "sitemap.xml"), "utf8");
     const addresses = [...sitemap.matchAll(/(?:<loc>|href=")([^<"]+)/g)].map(
       ([, address]) => new URL(address).pathname,
     );
@@ -144,7 +146,7 @@ describe("built pages", () => {
       ["pt-BR/404.html", "Página não encontrada"],
       ["es/404.html", "Página no encontrada"],
     ]) {
-      expect(readFileSync(path.join(distRoot, file), "utf8")).toContain(text);
+      expect(readFileSync(path.join(outputRoot, file), "utf8")).toContain(text);
     }
   });
 });
