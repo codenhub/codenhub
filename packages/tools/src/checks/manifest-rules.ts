@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { BrandUnreachableError, type BrandSource } from "../assets/brand-source.ts";
 import { parseAssetEntries } from "../assets/manifest.ts";
+import { readInputPaths } from "../cache/fingerprint.ts";
+import { readOutputFolders } from "../cache/output-files.ts";
 import { parsePackageMetadata } from "../documentation/package-metadata.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import { expectedHomepage, type ExpectedHomepage } from "../workspace/package-homepage.ts";
@@ -182,10 +184,16 @@ function checkScripts(workspacePackage: WorkspacePackage): Finding[] {
       fail("build-chain", `"${name}" must not chain a build; \`hub\` builds first and chaining it again builds twice.`);
     }
   }
-  try {
-    readPackageTimeoutMs(workspacePackage);
-  } catch (cause) {
-    fail("timeout", (cause as Error).message);
+  for (const [rule, read] of [
+    ["timeout", readPackageTimeoutMs],
+    ["inputs", readInputPaths],
+    ["outputs", readOutputFolders],
+  ] as const) {
+    try {
+      read(workspacePackage);
+    } catch (cause) {
+      fail(rule, (cause as Error).message);
+    }
   }
   return findings;
 }

@@ -2,11 +2,12 @@ import type { OverBudgetDocument } from "../checks/agent-document-budgets.ts";
 import type { CheckExceptions } from "../checks/exceptions.ts";
 import { runCheckRules, type Finding } from "../checks/rule.ts";
 import { mapConcurrent } from "../process/concurrency.ts";
+import { CHECKER_SLOTS } from "../process/machine-slots.ts";
 import { writeMachineResult } from "../reporting/machine-output.ts";
 import type { SummaryRow } from "../reporting/reporter.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
-import type { ScriptCommandOptions } from "./script-command.ts";
+import { openCommandReuse, type ScriptCommandOptions } from "./script-command.ts";
 
 interface PackageReport {
   workspacePackage: WorkspacePackage;
@@ -66,7 +67,10 @@ async function inspectPackages(context: CommandContext): Promise<CheckReport> {
   const { loadCheckExceptions } = await import("../checks/exceptions.ts");
   const { createCheckRules } = await import("../checks/registry.ts");
   const { findOverBudgetAgentDocuments } = await import("../checks/agent-document-budgets.ts");
-  const [exceptions, rules] = [await loadCheckExceptions(context.workspace.root), createCheckRules(context.workspace)];
+  const [exceptions, rules] = [
+    await loadCheckExceptions(context.workspace.root),
+    createCheckRules(context.workspace, openCommandReuse(context)),
+  ];
   const packages = context.selection.targets.map(({ package: workspacePackage }) => workspacePackage);
 
   const reports = await mapConcurrent(packages, context.options.concurrency, async (workspacePackage) => {
@@ -210,15 +214,18 @@ function reportRun(context: CommandContext, report: CheckReport): void {
  * non-compliant package cannot hide the rest. Only errors fail the run;
  * SHOULD-level rules report as warnings, and the exception register waives
  * individual check codes.
- * @param options Lock the inspection runs under.
+ * @param options How the inspection shares the machine with other runs.
  * @returns Command definition ready for registration.
  */
-export function createCheckCommand({ exclusive }: Pick<ScriptCommandOptions, "exclusive"> = {}): CommandDefinition {
+export function createCheckCommand({ withSlots }: Pick<ScriptCommandOptions, "withSlots"> = {}): CommandDefinition {
   return {
     name: "check",
     run: async (context) => {
       const inspect = async (): Promise<CheckReport> => inspectPackages(context);
-      const checkReport = exclusive === undefined ? await inspect() : await exclusive(context.workspace.root, inspect);
+      const checkReport =
+        withSlots === undefined
+          ? await inspect()
+          : await withSlots({ root: context.workspace.root, wanted: CHECKER_SLOTS }, inspect);
       const hasError = checkReport.packages.some(({ findings }) =>
         findings.some(({ severity }) => severity === "error"),
       );

@@ -1,7 +1,8 @@
+import { openReuse, type Reuse } from "../cache/reuse.ts";
 import { withBuildLock, withHeldBuildLock } from "../process/build-lock.ts";
 import { mapConcurrent, mapSeries } from "../process/concurrency.ts";
 import { formatCommand, type CommandSpec, execute, stopProcessTreeAndWait } from "../process/execute.ts";
-import { withHeldMachineLock } from "../process/machine-lock.ts";
+import { type SlotHolder, withSlotHolder } from "../process/machine-slots.ts";
 import { buildScriptSpec } from "../process/script-runner.ts";
 import { shareWorkers, type WorkerPool } from "../process/worker-budget.ts";
 import { prepareCapturedOutput } from "../reporting/captured-output.ts";
@@ -23,6 +24,7 @@ import {
   withWorkspaceDependencies,
 } from "../workspace/dependency-order.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
+import { isApplication } from "../workspace/package-role.ts";
 import { readPackageTimeoutMs } from "../workspace/package-timeout.ts";
 import type { PackageSelection } from "../workspace/select-packages.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
@@ -40,6 +42,12 @@ export interface ScriptCommandOptions {
   script?: string;
   /** Script that must succeed for each package before the main script runs. */
   prerequisite?: string;
+  /**
+   * Whether the prerequisite also runs for the applications and environments among the packages it
+   * covers. A browser run starts them; a unit test or a type check only reads what is imported, and
+   * nothing imports an application.
+   */
+  preparesApplications?: boolean;
   /**
    * Whether the selection expands to workspace dependencies and runs
    * dependency-first.
@@ -77,10 +85,28 @@ export interface ScriptCommandOptions {
    */
   workerPool?: WorkerPool;
   /**
+   * Whether a package whose script passed on the same input before, in this worktree or another, is
+   * reported as passed without running. Never applies to a run narrowed to paths or given tool
+   * arguments, which says nothing about the whole script.
+   */
+  reusesPasses?: boolean;
+  /**
    * Runs the package scripts, but not the builds before them, under a lock, such as the one that
    * keeps browser suites to one run per machine.
    */
   exclusive?<T>(root: string, work: () => Promise<T>): Promise<T>;
+  /**
+   * Shares the machine with the other runs on it, one package at a time: each package's script, but
+   * not the builds before it, runs once it holds as many slots as workers, or as many as other runs
+   * leave it.
+   */
+  withSlots?: SlotHolder;
+}
+
+/** Workers the environment tells the runner to start, or 1 when it says so in a form `hub` does not read. */
+function givenWorkers(pool: WorkerPool | undefined): number {
+  const given = Number(pool === undefined ? undefined : process.env[pool.variable]);
+  return Number.isInteger(given) && given > 0 ? given : 1;
 }
 
 function withWorkerCount(spec: CommandSpec, variable: string, count: number): CommandSpec {
@@ -103,6 +129,8 @@ function collectScriptPackages(
 export interface PackageRun {
   workspacePackage: WorkspacePackage;
   spec: CommandSpec;
+  /** Whether the run was given paths or tool arguments, so its result says nothing about the whole script. */
+  isNarrowed?: boolean;
 }
 
 /** How a batch of package runs should be started and reported. */
@@ -121,6 +149,83 @@ export interface RunSettings {
   timeoutMs?: number;
   /** Whether each run is recorded as a server while it runs, so `hub servers` lists it. */
   registersServers?: boolean;
+  /** What each run holds of the machine while its script runs. */
+  slots?: {
+    hold: SlotHolder;
+    wanted: number;
+    /** Variable that tells the script how many workers its slots allow, unless the environment already sets it. */
+    variable?: string;
+  };
+  /** Results of earlier runs. A run they already answer is reported as passed without starting. */
+  reuse?: Reuse;
+}
+
+/** Row detail of a script that did not run because an earlier run on the same input passed. */
+export const UNCHANGED_DETAIL = "unchanged";
+
+/**
+ * Opens the results of earlier runs for a command.
+ * @param context Command invocation.
+ * @returns The results, or `undefined` when none may be reused.
+ */
+export function openCommandReuse(context: CommandContext): Reuse | undefined {
+  return openReuse(context.workspace, {
+    isFresh: context.options.isFresh,
+    warn: (message) => context.reporter.warn(message),
+  });
+}
+
+/** Packages of a run whose script an earlier run already answers, and the others. */
+export interface PassedSplit {
+  /** Rows of the packages that do not need to run. */
+  passed: ReadonlyMap<string, SummaryRow>;
+  /** Packages left to run. */
+  pending: readonly PackageSelection[];
+}
+
+/**
+ * Finds the packages whose script passed on the same input before. It is asked ahead of the builds
+ * the script needs, so a package with nothing to run needs no build either.
+ * @param context Command invocation.
+ * @param script Script being run.
+ * @param targets Packages the command was asked to act on.
+ * @param reuse Results of earlier runs, or `undefined` to run every package.
+ * @returns The packages split by whether they still have to run.
+ */
+export async function splitPassed(
+  context: CommandContext,
+  script: string,
+  targets: readonly PackageSelection[],
+  reuse: Reuse | undefined,
+): Promise<PassedSplit> {
+  if (reuse === undefined || context.passthrough.length > 0) {
+    return { passed: new Map(), pending: targets };
+  }
+  const answered = await mapConcurrent(
+    targets,
+    context.options.concurrency,
+    async ({ package: workspacePackage, paths }) => paths.length === 0 && reuse.find(workspacePackage, script),
+  );
+  const passed = new Map<string, SummaryRow>();
+  for (const { package: workspacePackage } of targets.filter((_, index) => answered[index])) {
+    const { name } = workspacePackage;
+    passed.set(name, { detail: UNCHANGED_DETAIL, label: name, status: "passed" });
+    context.events?.packageStart({ package: name, script });
+    context.events?.packageEnd({ durationMs: 0, package: name, reused: true, script, status: "passed" });
+  }
+  return { passed, pending: targets.filter(({ package: { name } }) => !passed.has(name)) };
+}
+
+/**
+ * Says how many scripts did not run, since a count of passes alone reads as if they all had.
+ * @param context Command invocation.
+ * @param rows Rows of the run.
+ */
+export function reportUnchanged(context: CommandContext, rows: readonly SummaryRow[]): void {
+  const count = rows.filter(({ detail }) => detail === UNCHANGED_DETAIL).length;
+  if (count > 0) {
+    context.reporter.detail(`  ${count} unchanged since an earlier run passed; \`--fresh\` runs them again.`);
+  }
 }
 
 /**
@@ -198,7 +303,7 @@ export async function runPackageBatch(
   const serversDirectory =
     settings.registersServers === true ? findServersDirectory(context.workspace.root) : undefined;
 
-  const runOne = async ({ spec, workspacePackage }: PackageRun): Promise<void> => {
+  const runOne = async ({ isNarrowed, spec, workspacePackage }: PackageRun): Promise<void> => {
     if (hasFailure && settings.bails) {
       rows.set(workspacePackage.name, {
         detail: "not reached",
@@ -209,6 +314,19 @@ export async function runPackageBatch(
       return;
     }
     context.events?.packageStart({ package: workspacePackage.name, script });
+    const reuse = isNarrowed === true ? undefined : settings.reuse;
+    if ((await reuse?.find(workspacePackage, script)) === true) {
+      rows.set(workspacePackage.name, { detail: UNCHANGED_DETAIL, label: workspacePackage.name, status: "passed" });
+      context.events?.packageEnd({
+        durationMs: 0,
+        package: workspacePackage.name,
+        reused: true,
+        script,
+        status: "passed",
+      });
+      return;
+    }
+    const recordPass = await reuse?.begin(workspacePackage, script);
     if (settings.streams) {
       reporter.blank();
       reporter.step(`${workspacePackage.name} › ${script}`);
@@ -218,28 +336,36 @@ export async function runPackageBatch(
     let wasStopped = false;
     let outcome: Awaited<ReturnType<typeof execute>>;
     try {
-      outcome = await execute(withHeldMachineLock(withHeldBuildLock(spec)), {
-        onSpawn:
-          serversDirectory === undefined
-            ? undefined
-            : (pid) => {
-                entryFile = recordServer(context, serversDirectory, {
-                  command: formatCommand(spec),
-                  package: workspacePackage.name,
-                  pid,
-                  script,
-                  startedAt: new Date().toISOString(),
-                  version: SERVER_ENTRY_VERSION,
-                  worktree: context.workspace.root.replaceAll("\\", "/"),
-                });
-                stopWatching =
-                  entryFile === undefined
-                    ? undefined
-                    : removeServerEntryOnInterrupt(entryFile, async () => stopProcessTreeAndWait(pid));
-              },
-        ...childOutput(context, settings.streams, workspacePackage.name),
-        timeoutMs: timeouts.get(workspacePackage.name),
-      });
+      const start = async (command: CommandSpec): ReturnType<typeof execute> =>
+        execute(withHeldBuildLock(command), {
+          onSpawn:
+            serversDirectory === undefined
+              ? undefined
+              : (pid) => {
+                  entryFile = recordServer(context, serversDirectory, {
+                    command: formatCommand(spec),
+                    package: workspacePackage.name,
+                    pid,
+                    script,
+                    startedAt: new Date().toISOString(),
+                    version: SERVER_ENTRY_VERSION,
+                    worktree: context.workspace.root.replaceAll("\\", "/"),
+                  });
+                  stopWatching =
+                    entryFile === undefined
+                      ? undefined
+                      : removeServerEntryOnInterrupt(entryFile, async () => stopProcessTreeAndWait(pid));
+                },
+          ...childOutput(context, settings.streams, workspacePackage.name),
+          timeoutMs: timeouts.get(workspacePackage.name),
+        });
+      const { slots } = settings;
+      outcome =
+        slots === undefined
+          ? await start(spec)
+          : await slots.hold({ root: context.workspace.root, wanted: slots.wanted }, async (held) =>
+              start(withSlotHolder(slots.variable === undefined ? spec : withWorkerCount(spec, slots.variable, held))),
+            );
     } finally {
       stopWatching?.();
       if (entryFile !== undefined) {
@@ -252,7 +378,9 @@ export async function runPackageBatch(
       reporter.info(`${workspacePackage.name} › ${script} was stopped by \`hub stop\`.`);
       outcome = { ...outcome, didTimeOut: false, isSuccess: true };
     }
-    if (!outcome.isSuccess) {
+    if (outcome.isSuccess) {
+      await recordPass?.();
+    } else {
       hasFailure = true;
     }
     if (!settings.streams && (settings.showsPassing || !outcome.isSuccess)) {
@@ -292,26 +420,34 @@ export async function runPackageBatch(
  *
  * The selection is expanded to the workspace dependencies of the packages that
  * were asked for, because a package cannot type-check or test against a
- * dependency that has not been built.
+ * dependency that has not been built. An application or environment that no package in the run
+ * depends on is left out unless the script starts it.
  * @param context Command invocation.
  * @param prerequisite Script that must succeed first, normally `build`.
  * @param targets Packages the command was asked to act on.
- * @param root Absolute repository root.
+ * @param preparesApplications Whether the script starts applications and environments.
  * @returns Runs in dependency order, empty when `--no-build` was passed.
  */
 export function buildPrerequisiteRuns(
   context: CommandContext,
   prerequisite: string,
   targets: readonly PackageSelection[],
-  root: string,
+  preparesApplications = false,
 ): PackageRun[] {
   if (!context.options.shouldBuild) {
     return [];
   }
-  return collectScriptPackages(context, targets, prerequisite).map<PackageRun>((workspacePackage) => ({
-    spec: buildScriptSpec(workspacePackage, prerequisite, [], root),
-    workspacePackage,
-  }));
+  const collected = collectScriptPackages(context, targets, prerequisite);
+  const imported = new Set(collected.flatMap(({ workspaceDependencies }) => workspaceDependencies));
+  return collected
+    .filter(
+      (workspacePackage) =>
+        preparesApplications || !isApplication(workspacePackage) || imported.has(workspacePackage.name),
+    )
+    .map<PackageRun>((workspacePackage) => ({
+      spec: buildScriptSpec(workspacePackage, prerequisite, [], context.workspace.root),
+      workspacePackage,
+    }));
 }
 
 /**
@@ -487,11 +623,18 @@ async function runScriptCommand(
     return EXIT_FAILURE;
   }
 
+  const reuse = context.options.isDryRun ? undefined : openCommandReuse(context);
+  const { passed, pending } = await splitPassed(
+    context,
+    script,
+    runnable,
+    options.reusesPasses === true ? reuse : undefined,
+  );
   const pathsByName = new Map(runnable.map(({ package: workspacePackage, paths }) => [workspacePackage.name, paths]));
   const runPackages =
     options.includesDependencies === true
-      ? collectScriptPackages(context, runnable, script)
-      : runnable.map(({ package: workspacePackage }) => workspacePackage);
+      ? collectScriptPackages(context, pending, script)
+      : pending.map(({ package: workspacePackage }) => workspacePackage);
   const isInteractive = options.isInteractive === true;
   const concurrency = isInteractive ? 1 : context.options.concurrency;
   // Shared among the packages that will run, not the width asked for: one package
@@ -511,6 +654,7 @@ async function runScriptCommand(
       root,
     );
     return {
+      isNarrowed: context.passthrough.length > 0 || (pathsByName.get(workspacePackage.name) ?? []).length > 0,
       spec:
         options.workerPool === undefined || share.workersPerPackage === undefined
           ? spec
@@ -522,10 +666,10 @@ async function runScriptCommand(
   const prerequisite = options.buildsDependencies === true ? "build" : options.prerequisite;
   const prerequisiteRuns =
     options.buildsDependencies === true
-      ? buildDependencyRuns(context, runnable, script, root)
+      ? buildDependencyRuns(context, pending, script, root)
       : prerequisite === undefined
         ? []
-        : buildPrerequisiteRuns(context, prerequisite, runnable, root);
+        : buildPrerequisiteRuns(context, prerequisite, pending, options.preparesApplications);
   // Preparation runs ahead of the builds: it is the cheaper of the two, and a
   // missing browser should not be reported only after a build has finished.
   const prepareSpecs =
@@ -579,28 +723,46 @@ async function runScriptCommand(
   // do not need to: they run at the requested width and report as `hub build`
   // does, saying nothing unless one fails. `--verbose` keeps them streaming, one
   // at a time, since streaming two at once interleaves their output.
-  const buildSettings: RunSettings =
-    isInteractive && !isVerbose && context.events === undefined
-      ? { ...settings, concurrency: context.options.concurrency, showsPassing: false, streams: false }
-      : settings;
+  const buildSettings: RunSettings = {
+    ...settings,
+    reuse,
+    ...(isInteractive && !isVerbose && context.events === undefined
+      ? { concurrency: context.options.concurrency, showsPassing: false, streams: false }
+      : {}),
+  };
   if (!(await runPrerequisiteRuns(context, prerequisite ?? "", script, prerequisiteRuns, buildSettings))) {
     return EXIT_FAILURE;
   }
 
   if (!settings.streams) {
     reporter.blank();
-    reporter.step(`${script} › ${runs.length} package(s)`);
+    reporter.step(`${script} › ${runs.length + passed.size} package(s)`);
   }
   const startedAt = performance.now();
   // Builds run at the requested width; only the script itself draws on the pool.
   const runBatch = async (): Promise<SummaryRow[]> =>
-    runPackageBatch(context, script, runs, { ...settings, concurrency: share.concurrency });
-  const rows =
-    script === BUILD_SCRIPT
-      ? await withBuildLock(root, runBatch)
-      : options.exclusive === undefined
-        ? await runBatch()
-        : await options.exclusive(root, runBatch);
+    runPackageBatch(context, script, runs, {
+      ...settings,
+      slots:
+        options.withSlots === undefined
+          ? undefined
+          : {
+              hold: options.withSlots,
+              variable: share.workersPerPackage === undefined ? undefined : options.workerPool?.variable,
+              wanted: share.workersPerPackage ?? givenWorkers(options.workerPool),
+            },
+      concurrency: share.concurrency,
+      reuse: script === BUILD_SCRIPT || options.reusesPasses === true ? reuse : undefined,
+    });
+  const ran =
+    runs.length === 0
+      ? []
+      : script === BUILD_SCRIPT
+        ? await withBuildLock(root, runBatch)
+        : options.exclusive === undefined
+          ? await runBatch()
+          : await options.exclusive(root, runBatch);
+  const rows = [...passed.values(), ...ran];
   const hasFailure = rows.some(({ status }) => status === "failed" || status === "timed-out");
 
   reporter.blank();
@@ -610,6 +772,7 @@ async function runScriptCommand(
     reporter.summarize(isVerbose ? rows : rows.filter(({ status }) => status !== "passed"));
   }
   reporter.tally(rows, performance.now() - startedAt);
+  reportUnchanged(context, rows);
   if (skipped > 0) {
     reporter.detail(`  ${skipped} package(s) without a "${script}" script were skipped.`);
   }

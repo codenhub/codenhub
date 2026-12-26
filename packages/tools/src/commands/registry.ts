@@ -50,9 +50,9 @@ const browserLock = async (): Promise<Pick<ScriptSettings, "exclusive">> => {
   return { exclusive: async (root, work) => withBrowserLock(root, work) };
 };
 
-const machineLock = async (): Promise<Pick<ScriptSettings, "exclusive">> => {
-  const { withMachineLock } = await import("../process/machine-lock.ts");
-  return { exclusive: withMachineLock };
+const machineSlots = async (): Promise<Pick<ScriptSettings, "withSlots">> => {
+  const { withMachineSlots } = await import("../process/machine-slots.ts");
+  return { withSlots: withMachineSlots };
 };
 
 const workerPool = async (pool: "test" | "browser"): Promise<Pick<ScriptSettings, "workerPool">> => {
@@ -73,11 +73,13 @@ const COMMANDS: readonly LazyCommand[] = [
   scriptCommand("test", "Run tests, optionally narrowed to files or directories.", async () => ({
     forwardsPaths: true,
     prerequisite: "build",
+    reusesPasses: true,
     ...(await workerPool("test")),
-    ...(await machineLock()),
+    ...(await machineSlots()),
   })),
   scriptCommand("test:browser", "Run browser tests, installing their browsers first.", async () => ({
     forwardsPaths: true,
+    preparesApplications: true,
     prerequisite: "build",
     ...(await installBrowsers()),
     ...(await workerPool("browser")),
@@ -86,6 +88,7 @@ const COMMANDS: readonly LazyCommand[] = [
   scriptCommand("test:browser:watch", "Run browser tests in Playwright's UI mode for one package.", async () => ({
     forwardsPaths: true,
     isInteractive: true,
+    preparesApplications: true,
     prerequisite: "build",
     ...(await installBrowsers()),
   })),
@@ -93,7 +96,7 @@ const COMMANDS: readonly LazyCommand[] = [
     forwardsPaths: true,
     prerequisite: "build",
     ...(await workerPool("test")),
-    ...(await machineLock()),
+    ...(await machineSlots()),
   })),
   scriptCommand("test:watch", "Run tests in watch mode for one package.", async () => ({
     forwardsPaths: true,
@@ -101,7 +104,7 @@ const COMMANDS: readonly LazyCommand[] = [
     prerequisite: "build",
   })),
   {
-    load: async () => (await import("./typecheck-command.ts")).createTypecheckCommand(await machineLock()),
+    load: async () => (await import("./typecheck-command.ts")).createTypecheckCommand(await machineSlots()),
     name: "typecheck",
     summary: "Type-check the selected packages.",
     supportsEvents: true,
@@ -110,6 +113,7 @@ const COMMANDS: readonly LazyCommand[] = [
   scriptCommand("status:npm", "Report published registry metadata."),
   scriptCommand("status:pack", "Report publishable package contents.", async () => ({ prerequisite: "build" })),
   scriptCommand("preview:deploy", "Upload a package as a preview version and print its URL.", async () => ({
+    preparesApplications: true,
     prerequisite: "build",
   })),
   {
@@ -175,7 +179,7 @@ const COMMANDS: readonly LazyCommand[] = [
     usage: "hub publish [targets...] [--from-tag=<tag>] [--dry-run] [--skip-verify]",
   },
   {
-    load: async () => (await import("./check-command.ts")).createCheckCommand(await machineLock()),
+    load: async () => (await import("./check-command.ts")).createCheckCommand(await machineSlots()),
     name: "check",
     summary: "Check packages against the lifecycle and documentation specs.",
     supportsEvents: true,

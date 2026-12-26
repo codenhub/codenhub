@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-20
+last_updated: 2026-12-26
 scope: "@codenhub/tools: the machine-readable output formats, process handling, the published snapshot, and how commands, checks, and generators are added."
 ---
 
@@ -44,11 +44,20 @@ A selection that matches no package prints empty `results` and `passed`. A comma
 
 - `log` is a line of the report a person would read, with its `level`: `step`, `info`, `detail`, `warn`, or `error`. Failures, including a command line that cannot be read, arrive as `error` lines.
 - `output` is a chunk a child process printed, as printed, with its `stream` and the `package` it runs for, when it runs for one. A chunk need not end at a line break. Packages that run at once interleave their chunks, each naming its package; a type-check batch covering several packages names none, since each diagnostic names its file.
-- `package-start` and `package-end` bracket a package's script, including the builds that run first, so a `test` run reports `build` and then `test` for a package. `status` is `passed`, `failed`, `timed-out`, or `skipped`: skipped is a package an earlier failure kept from starting, under `--bail` or among the builds, which always stop at the first failure, or a package of a failed type-check batch that no diagnostic names. When the builds fail, the script does not run and its packages report nothing.
+- `package-start` and `package-end` bracket a package's script, including the builds that run first, so a `test` run reports `build` and then `test` for a package. `status` is `passed`, `failed`, `timed-out`, or `skipped`: skipped is a package an earlier failure kept from starting, under `--bail` or among the builds, which always stop at the first failure, or a package of a failed type-check batch that no diagnostic names. When the builds fail, the script does not run and its packages report nothing. `reused` is `true` when an earlier run on the same input answered and nothing ran, with a `durationMs` of 0 for a pass; it is absent otherwise.
 - `summary` holds the rows of the table a terminal run prints for what did not pass.
 - `end` is the last line of a run that ends on its own, failed or not. A run stopped by a signal or `taskkill`, or that crashes before it can report, ends without one. `command` is the command as typed, empty when the command line could not be read, and `outcome` matches the exit code.
 
 `schemaVersion` follows the rule above. With `--events` no child writes to the terminal, so output is never shortened and nothing a child prints breaks the line format; a child that would have streamed, such as one asked for with `--fix` or `--verbose`, has its output sent as events.
+
+## Reused results
+
+`src/cache/` holds what [Reusing results](../../../../docs/tooling.md#reusing-results) describes. `fingerprint` turns everything a package script reads into one key, from the blob IDs `readSourceState` takes from git's index, hashing only the files that differ from it. `openReuse` looks a key up and records it:
+
+- A build is stored under its key as a copy of its output folders. Each worktree also keeps a stamp per package, in its own Git directory under `codenhub/outputs/`, naming the key and the size and date of every output file, so an output folder that was edited, cleaned, or built outside `hub` is noticed and restored.
+- A pass is an empty file named by its key. A clean result of a slow `hub check` rule is one too, under `check:<rule>` in place of a script name.
+
+When a script starts reading something the key does not cover, add it to `fingerprint`, or to the package's `codenhub.tools.inputs` when only that package reads it, and raise `FINGERPRINT_VERSION` when the meaning of a key changes. A result that cannot be looked up or recorded warns and the script runs; it never fails the run.
 
 ## Process trees
 

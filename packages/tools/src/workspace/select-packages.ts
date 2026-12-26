@@ -12,7 +12,7 @@ const GLOB_CHARACTERS = /[*?[\]{}]/;
  * path beneath that directory. Only root-level files are listed: a `package.json`
  * inside a package belongs to that package.
  */
-const WORKSPACE_WIDE_PATHS: readonly string[] = [
+export const WORKSPACE_WIDE_PATHS: readonly string[] = [
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   "package.json",

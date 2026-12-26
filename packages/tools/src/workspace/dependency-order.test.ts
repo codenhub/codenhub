@@ -68,6 +68,13 @@ describe("withWorkspaceDependencies", () => {
     expect(expanded.indexOf("icons")).toBeLessThan(expanded.indexOf("theme-dev"));
   });
 
+  it("shouldLeaveOutTheNestedEnvironmentsOfADependency", () => {
+    const themeDemo = { ...createPackage("theme-demo", ["theme"]), location: "packages/theme/demo" };
+    const expanded = withWorkspaceDependencies([uiKit], [styles, theme, themeDemo, uiKit]).map(({ name }) => name);
+
+    expect(expanded).toEqual(["styles", "theme", "ui-kit"]);
+  });
+
   it("shouldNotPullInAnUnrelatedPackageThatSharesANamePrefix", () => {
     const themeDev = { ...createPackage("theme-dev", ["absent"]), location: "packages/theme-dev" };
     const expanded = withWorkspaceDependencies([theme], [theme, themeDev]).map(({ name }) => name);

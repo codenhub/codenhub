@@ -1,8 +1,12 @@
+import { type MarkdownSplit, splitMarkdown } from "../cache/formatted-files.ts";
 import { execute, formatCommand, type CommandSpec } from "../process/execute.ts";
 import { prepareCapturedOutput } from "../reporting/captured-output.ts";
 import { childOutput } from "../reporting/events.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext, type CommandDefinition } from "./definition.ts";
 import { resolveToolPaths } from "./root-tool-command.ts";
+
+/** Characters of file names one command line carries; Windows ends one at 32,767. */
+const MAX_LISTED_LENGTH = 20_000;
 
 /** Trailing file extension of a resolved path, `.md` included. */
 const FILE_EXTENSION = /\.[^./\\]+$/;
@@ -62,6 +66,57 @@ async function runFormatter(context: CommandContext, spec: CommandSpec): Promise
   return outcome.isSuccess ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
+/** Looks earlier results up. A failure to do so never fails the run, which then covers every file. */
+async function splitSelected(context: CommandContext, paths: readonly string[]): Promise<MarkdownSplit | undefined> {
+  if (context.options.isDryRun) {
+    return undefined;
+  }
+  try {
+    return await splitMarkdown(context.workspace.root, paths, { isFresh: context.options.isFresh });
+  } catch (error) {
+    context.reporter.warn(`Could not tell which Markdown files changed: ${(error as Error).message}`);
+    return undefined;
+  }
+}
+
+/** Runs Prettier over the Markdown among the paths, except the files it already found formatted. */
+async function formatMarkdown(context: CommandContext, paths: readonly string[]): Promise<number> {
+  const targets = resolveMarkdownTargets(paths);
+  if (targets.length === 0) {
+    return EXIT_SUCCESS;
+  }
+  const split = await splitSelected(context, paths);
+  if (split?.formatted !== undefined && split.formatted > 0) {
+    context.reporter.detail(
+      `  ${split.formatted} Markdown file(s) unchanged since they were found formatted; \`--fresh\` checks them again.`,
+    );
+  }
+  if (split?.pending.length === 0) {
+    return EXIT_SUCCESS;
+  }
+  // The files by name while they fit a command line, and otherwise the globs that cover them.
+  const isListed = split !== undefined && split.pending.join(" ").length <= MAX_LISTED_LENGTH;
+  const exitCode = await runFormatter(context, {
+    args: [
+      context.options.shouldFix ? "--write" : "--check",
+      "--no-error-on-unmatched-pattern",
+      "--log-level",
+      "warn",
+      ...(isListed ? split.pending : targets),
+    ],
+    command: "prettier",
+    cwd: context.workspace.root,
+  });
+  if (exitCode === EXIT_SUCCESS) {
+    try {
+      await split?.record();
+    } catch (error) {
+      context.reporter.warn(`Could not record which Markdown files are formatted: ${(error as Error).message}`);
+    }
+  }
+  return exitCode;
+}
+
 /**
  * Creates the command that formats the selected paths.
  *
@@ -82,9 +137,6 @@ export function createFormatCommand(): CommandDefinition {
         return EXIT_SUCCESS;
       }
 
-      const root = context.workspace.root;
-      const markdown = resolveMarkdownTargets(paths);
-
       // `oxfmt` first, over every path; it ignores Markdown by config, so a
       // Markdown-only selection leaves it with nothing to format, which
       // `--no-error-on-unmatched-pattern` keeps from being a failure.
@@ -96,26 +148,13 @@ export function createFormatCommand(): CommandDefinition {
           ...paths,
         ],
         command: "oxfmt",
-        cwd: root,
+        cwd: context.workspace.root,
       });
 
       // Prettier second, over the Markdown among the paths. Both formatters
       // always run: a failure in one still leaves the other's findings or fixes
       // worth having.
-      const prettierCode =
-        markdown.length === 0
-          ? EXIT_SUCCESS
-          : await runFormatter(context, {
-              args: [
-                context.options.shouldFix ? "--write" : "--check",
-                "--no-error-on-unmatched-pattern",
-                "--log-level",
-                "warn",
-                ...markdown,
-              ],
-              command: "prettier",
-              cwd: root,
-            });
+      const prettierCode = await formatMarkdown(context, paths);
 
       return oxfmtCode === EXIT_SUCCESS && prettierCode === EXIT_SUCCESS ? EXIT_SUCCESS : EXIT_FAILURE;
     },

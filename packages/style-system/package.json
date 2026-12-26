@@ -19,5 +19,15 @@
     "@vitest/coverage-v8": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "codenhub": {
+    "tools": {
+      "inputs": [
+        "packages/icons/scripts",
+        "packages/icons/src",
+        "packages/styles/scripts",
+        "packages/styles/src"
+      ]
+    }
   }
 }

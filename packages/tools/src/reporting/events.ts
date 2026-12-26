@@ -46,6 +46,8 @@ export interface PackageEndEvent {
   script: string;
   status: SummaryStatus;
   durationMs: number;
+  /** Set when the script did not run, because nothing it reads has changed since it passed. */
+  reused?: true;
 }
 
 /** The run ending; always the last line. */

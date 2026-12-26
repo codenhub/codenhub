@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseArguments } from "../cli/parse-arguments.ts";
+import { currentMachine, TEST_WORKER_POOL } from "../process/worker-budget.ts";
 import { createReporter } from "../reporting/reporter.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import type { CommandContext, CommandDefinition } from "./definition.ts";
@@ -172,19 +173,20 @@ describe("listCommands", () => {
   });
 });
 
-describe("the machine lock", () => {
+describe("the share of the machine", () => {
   let root: string;
-  let lock: string;
+  let file: string;
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "hub-machine-lock-"));
-    lock = join(root, "codenhub", "machine-lock.json");
+    root = await mkdtemp(join(tmpdir(), "hub-machine-slots-"));
+    file = join(root, "codenhub", "machine-slots.json");
     await mkdir(join(root, "codenhub"));
-    // The lock is in the system's temporary folder, and this suite may itself run under a held one.
+    // The claims are in the system's temporary folder, and this suite may itself run under a run that holds some.
     for (const variable of ["TMPDIR", "TEMP", "TMP"]) {
       vi.stubEnv(variable, root);
     }
-    vi.stubEnv("CODENHUB_MACHINE_LOCK", undefined);
+    vi.stubEnv("CODENHUB_MACHINE_SLOTS", undefined);
+    vi.stubEnv("VITEST_MAX_WORKERS", undefined);
   });
 
   afterEach(async () => {
@@ -193,17 +195,24 @@ describe("the machine lock", () => {
     await rm(root, { force: true, recursive: true });
   });
 
-  // A package whose scripts each write down the lock and the holder `hub` names to them.
+  interface Seen {
+    claims: { command: string; held: number; pid: number; startedAt: string }[];
+    holder: string | null;
+    workers: string | null;
+  }
+
+  // A package whose scripts each write down the claims and what `hub` hands them.
   async function probePackage(scripts: readonly string[]): Promise<WorkspacePackage> {
     const probe = join(root, "probe.mjs");
     await writeFile(
       probe,
       [
         'import { existsSync, readFileSync, writeFileSync } from "node:fs";',
-        `const lock = ${JSON.stringify(lock)};`,
+        `const file = ${JSON.stringify(file)};`,
         "const seen = {",
-        "  env: process.env.CODENHUB_MACHINE_LOCK ?? null,",
-        '  lock: existsSync(lock) ? JSON.parse(readFileSync(lock, "utf8")) : null,',
+        '  claims: existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).claims : [],',
+        "  holder: process.env.CODENHUB_MACHINE_SLOTS ?? null,",
+        "  workers: process.env.VITEST_MAX_WORKERS ?? null,",
         "};",
         `writeFileSync(${JSON.stringify(root)} + "/seen-" + process.argv[2], JSON.stringify(seen));`,
       ].join("\n"),
@@ -219,9 +228,7 @@ describe("the machine lock", () => {
     };
   }
 
-  async function readSeen(
-    script: string,
-  ): Promise<{ env: string | null; lock: { command: string; pid: number; startedAt: string } }> {
+  async function readSeen(script: string): Promise<Seen> {
     return JSON.parse(await readFile(join(root, `seen-${script.replaceAll(":", "-")}`), "utf8"));
   }
 
@@ -231,16 +238,23 @@ describe("the machine lock", () => {
     return context;
   }
 
+  // The parent of this process stands in for another run: it is alive, and not this one.
+  async function occupy(held: number): Promise<void> {
+    const claim = {
+      command: "hub test in /other",
+      held,
+      id: 1,
+      pid: process.ppid,
+      startedAt: new Date().toISOString(),
+      wanted: held,
+    };
+    await writeFile(file, JSON.stringify({ claims: [claim], version: 1 }));
+  }
+
   it.each(["test", "test:coverage", "typecheck", "check"])(
     "makes %s wait for a run in another checkout, saying which",
     async (name) => {
-      const holder = {
-        command: "hub test in /other",
-        pid: process.pid,
-        startedAt: new Date().toISOString(),
-        version: 1,
-      };
-      await writeFile(lock, JSON.stringify(holder));
+      await occupy(1000);
       const notices: string[] = [];
       vi.spyOn(process.stderr, "write").mockImplementation((chunk) => notices.push(String(chunk)) > 0);
       let hasEnded = false;
@@ -253,14 +267,14 @@ describe("the machine lock", () => {
 
       await vi.waitFor(() => expect(notices).not.toEqual([]), { timeout: 10_000 });
       expect(notices).toEqual([
-        `Waiting for tests, type checking, or compliance checks another run started on this machine to finish: pid ${process.pid}, \`hub test in /other\`.\n`,
+        `Waiting for a share of this machine, in use by pid ${process.ppid}, \`hub test in /other\`.\n`,
       ]);
       expect(hasEnded).toBe(false);
       expect(existsSync(join(root, `seen-${name.replaceAll(":", "-")}`))).toBe(false);
 
-      await rm(lock);
+      await rm(file);
       await expect(run).resolves.toBe(0);
-      expect(existsSync(lock)).toBe(false);
+      expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ claims: [] });
     },
   );
 
@@ -269,31 +283,54 @@ describe("the machine lock", () => {
     async (name) => {
       await expect(resolveCommand(name).run(rootedContext(await probePackage([name])))).resolves.toBe(0);
 
-      const { env, lock: held } = await readSeen(name);
-      expect(held.pid).toBe(process.pid);
-      expect(env).toBe(`${held.pid}@${held.startedAt}`);
-      expect(existsSync(lock)).toBe(false);
+      const { claims, holder } = await readSeen(name);
+      expect(claims).toHaveLength(1);
+      expect(claims[0]?.pid).toBe(process.pid);
+      expect(claims[0]?.command.endsWith(` in ${root}`)).toBe(true);
+      expect(holder).toBe(`${claims[0]?.pid}@${claims[0]?.startedAt}`);
     },
   );
 
-  it.each(["test", "typecheck"])("builds before %s without holding the lock", async (name) => {
-    await expect(resolveCommand(name).run(rootedContext(await probePackage(["build", name])))).resolves.toBe(0);
+  it("tells a suite to start as many workers as the slots it got", async () => {
+    const { capacity } = TEST_WORKER_POOL;
+    const slots = capacity(currentMachine());
+    const context = rootedContext(await probePackage(["test"]));
+    await expect(resolveCommand("test").run(context)).resolves.toBe(0);
+    await expect(readSeen("test")).resolves.toMatchObject({ claims: [{ held: slots }], workers: String(slots) });
 
-    await expect(readSeen("build")).resolves.toEqual({ env: null, lock: null });
+    // Beside another run, it gets half.
+    await occupy(1);
+    await expect(resolveCommand("test").run(context)).resolves.toBe(0);
+    const half = Math.max(1, Math.floor(slots / 2));
+    const { claims, workers } = await readSeen("test");
+    expect(claims.find(({ pid }) => pid === process.pid)?.held).toBe(half);
+    expect(workers).toBe(String(half));
   });
 
-  it.each(["build", "test:browser", "test:watch"])("lets %s run beside the run that holds it", async (name) => {
-    const holder = { command: "hub test in /other", pid: process.pid, startedAt: new Date().toISOString(), version: 1 };
-    await writeFile(lock, JSON.stringify(holder));
-
-    await expect(resolveCommand(name).run(rootedContext(await probePackage([name])))).resolves.toBe(0);
-    expect(JSON.parse(await readFile(lock, "utf8"))).toEqual(holder);
-  });
-
-  it("names the checkout that holds it", async () => {
+  it("leaves a worker count the environment sets alone", async () => {
+    vi.stubEnv("VITEST_MAX_WORKERS", "3");
     await expect(resolveCommand("test").run(rootedContext(await probePackage(["test"])))).resolves.toBe(0);
 
-    expect((await readSeen("test")).lock.command).toMatch(/^hub /);
-    expect((await readSeen("test")).lock.command.endsWith(` in ${root}`)).toBe(true);
+    await expect(readSeen("test")).resolves.toMatchObject({ claims: [{ held: 3 }], workers: "3" });
+
+    // Beside another run it holds less, and still starts what it was told to.
+    await occupy(1);
+    vi.stubEnv("VITEST_MAX_WORKERS", "1000");
+    await expect(resolveCommand("test").run(rootedContext(await probePackage(["test"])))).resolves.toBe(0);
+    await expect(readSeen("test")).resolves.toMatchObject({ workers: "1000" });
+  });
+
+  it.each(["test", "typecheck"])("builds before %s without a share", async (name) => {
+    await expect(resolveCommand(name).run(rootedContext(await probePackage(["build", name])))).resolves.toBe(0);
+
+    await expect(readSeen("build")).resolves.toMatchObject({ claims: [], holder: null });
+  });
+
+  it.each(["build", "test:browser", "test:watch"])("lets %s run beside a run that holds it all", async (name) => {
+    await occupy(1000);
+    const before = await readFile(file, "utf8");
+
+    await expect(resolveCommand(name).run(rootedContext(await probePackage([name])))).resolves.toBe(0);
+    await expect(readFile(file, "utf8")).resolves.toBe(before);
   });
 });

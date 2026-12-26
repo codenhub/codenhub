@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-25
+last_updated: 2026-12-26
 scope: The root script names and what each guarantees, the shared tool configurations, the pinned toolchain, install rules, and how dependency versions are declared.
 ---
 
@@ -39,7 +39,7 @@ Every root script but `prepare` wraps `hub`, described in [Tooling](tooling.md),
 | `pnpm hub`                | `hub`                                            | Any `hub` command, including the occasional ones with no script of their own, such as `hub labels`.                                    |
 | `pnpm prepare`            | `git config core.hooksPath .githooks`            | Runs on install: points git at the committed hooks in `.githooks/`, reporting rather than failing when git cannot.                     |
 
-`pnpm verify` is what CI runs ([CI](ci.md)), so a green local `verify` predicts a green run. The order puts the cheapest checks first, so a formatting slip is reported in a second instead of after the tests. The build comes before type checking and tests because a package that imports another workspace package resolves it through that package's `exports`, which for a built package point at `dist/`: on a fresh clone, as in CI, a type check or a test run before the build cannot resolve the import and fails. Browser suites follow the unit suites, which answer the same question far sooner, and `check` comes last, since a compliance report is worth reading only once the code compiles and passes.
+`pnpm verify` is what CI runs ([CI](ci.md)), so a green local `verify` predicts a green run. Locally it skips what an earlier run already answered for the same content ([Reusing results](tooling.md#reusing-results)), which CI never does. The order puts the cheapest checks first, so a formatting slip is reported in a second instead of after the tests. The build comes before type checking and tests because a package that imports another workspace package resolves it through that package's `exports`, which for a built package point at `dist/`: on a fresh clone, as in CI, a type check or a test run before the build cannot resolve the import and fails. Browser suites follow the unit suites, which answer the same question far sooner, and `check` comes last, since a compliance report is worth reading only once the code compiles and passes.
 
 Keep these names as they are: CI, the git hooks and the agent instructions call them by name. `pnpm format` exists because, when a name matches no script, pnpm runs the program of that name from `PATH`, and on Windows `format` is the system disk formatter.
 

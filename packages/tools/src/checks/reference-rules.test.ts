@@ -8,6 +8,7 @@ import * as referenceGenerator from "../generators/reference-generator.ts";
 import { analyzeReference } from "../generators/reference-generator.ts";
 import type { WorkspacePackage } from "../workspace/discover.ts";
 import { createReferenceRules } from "./reference-rules.ts";
+import { createRememberedResults } from "./remembered-results.test-support.ts";
 
 const [rule] = createReferenceRules();
 
@@ -98,6 +99,31 @@ describe("reference rule run", () => {
     const findings = await rule.run({ package: workspacePackage, includePack: false });
     return findings.filter((finding) => finding.code !== "reference/missing-description");
   }
+
+  it("does not analyze again a reference it found clean on the same sources", { timeout: 30_000 }, async () => {
+    const workspacePackage = await committedFixture("fixture-rule-remembered", {
+      "index.ts": "/**\n * A module.\n * @packageDocumentation\n */\n/** A value. */\nexport const value = 1;\n",
+    });
+    const { reuse } = createRememberedResults();
+    const analyze = vi.spyOn(referenceGenerator, "analyzeReference");
+    const inspect = async () => createReferenceRules(reuse)[0].run({ includePack: false, package: workspacePackage });
+
+    expect(await inspect()).toEqual([]);
+    expect(await inspect()).toEqual([]);
+    expect(analyze).toHaveBeenCalledTimes(1);
+    analyze.mockRestore();
+  });
+
+  it("reports a finding again, warnings included, rather than remember it", { timeout: 30_000 }, async () => {
+    const workspacePackage = await committedFixture("fixture-rule-warned", {
+      "index.ts": "/** A value. */\nexport const value = 1;\n",
+    });
+    const { reuse } = createRememberedResults();
+    const inspect = async () => createReferenceRules(reuse)[0].run({ includePack: false, package: workspacePackage });
+
+    expect(await inspect()).toMatchObject([{ severity: "warning" }]);
+    expect(await inspect()).toMatchObject([{ severity: "warning" }]);
+  });
 
   it("reports an unresolved source dependency with build instructions", { timeout: 30_000 }, async () => {
     const workspacePackage = await createReferenceFixture("fixture-rule-dependency", {

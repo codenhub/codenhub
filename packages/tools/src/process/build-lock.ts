@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
 import type { CommandSpec } from "./execute.ts";
+import { findGitDirectory } from "./git-directory.ts";
 import { withHeldLock, withLock, type LockKind, type LockOptions } from "./lock.ts";
 
 /**
@@ -19,18 +19,9 @@ export interface BuildLockOptions extends LockOptions {
 }
 
 function findLockFile(cwd: string): string | undefined {
-  try {
-    // The worktree's own Git directory, not the shared one: other worktrees build their own files.
-    const gitDirectory = execFileSync("git", ["rev-parse", "--absolute-git-dir"], {
-      cwd,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      windowsHide: true,
-    }).trim();
-    return join(gitDirectory, "codenhub", "build-lock.json");
-  } catch {
-    return undefined;
-  }
+  // The worktree's own Git directory, not the shared one: other worktrees build their own files.
+  const gitDirectory = findGitDirectory(cwd);
+  return gitDirectory === undefined ? undefined : join(gitDirectory, "codenhub", "build-lock.json");
 }
 
 /**

@@ -5,6 +5,7 @@ const GLOBAL_OPTIONS: readonly (readonly [string, string])[] = [
   ["--changed[=<ref>]", "Narrow the selection to packages changed against <ref> (default main)."],
   ["--parallel[=<n>]", "Run up to <n> packages at the same time (default 6, or all with a bare flag)."],
   ["--bail", "Stop after the first failing package."],
+  ["--fresh", "Run everything again instead of reusing the results of unchanged packages."],
   ["--no-build", "Skip prerequisite build steps."],
   ["--no-deps", "Build only the selected packages, not their workspace dependencies."],
   ["--timeout=<seconds>", "Kill a package run after <seconds> (default 600)."],

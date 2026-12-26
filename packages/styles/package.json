@@ -302,6 +302,9 @@
       ]
     },
     "tools": {
+      "outputs": [
+        "tw"
+      ],
       "timeout": 1800
     }
   }

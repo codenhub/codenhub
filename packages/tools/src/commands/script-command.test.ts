@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BROWSER_LOCK_VARIABLE, withBrowserLock } from "../browsers/suite-lock.ts";
 import { parseArguments } from "../cli/parse-arguments.ts";
@@ -442,6 +442,175 @@ describe("createScriptCommand", () => {
     });
   });
 
+  describe("earlier results", () => {
+    let root: string;
+    let lines: string[];
+
+    beforeEach(() => {
+      root = mkdtempSync(join(tmpdir(), "hub-earlier-results-"));
+      lines = [];
+      vi.stubEnv("CI", undefined);
+      for (const variable of ["XDG_CACHE_HOME", "LOCALAPPDATA", "HOME"]) {
+        vi.stubEnv(variable, join(root, ".cache-home"));
+      }
+      write(".gitignore", "node_modules\ndist\n.cache-home\nran.log\n");
+      write("node_modules/.pnpm/lock.yaml", "installed");
+      // Writes what ran where, and the output of a build.
+      write(
+        "script.mjs",
+        `import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+        const [name, ...rest] = process.argv.slice(2);
+        appendFileSync(${JSON.stringify(join(root, "ran.log"))}, [name, ...rest].join(" ") + "\\n");
+        if (name.endsWith(":build")) { mkdirSync("dist", { recursive: true }); writeFileSync("dist/index.js", name); }
+        if (name === "broken:test") { process.exit(1); }`,
+      );
+      execFileSync("git", ["init", "--quiet"], { cwd: root });
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      rmSync(root, { force: true, recursive: true });
+    });
+
+    function write(path: string, content: string): void {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), content);
+    }
+
+    function addPackage(name: string, location: string, workspaceDependencies: string[] = []): WorkspacePackage {
+      write(`${location}/src/index.ts`, name);
+      const run = (script: string): string => `"${process.execPath}" "${join(root, "script.mjs")}" ${name}:${script}`;
+      return {
+        ...createPackage(name, location, workspaceDependencies),
+        directory: join(root, location),
+        scripts: { build: run("build"), test: run("test") },
+      };
+    }
+
+    /** Runs a command on the first packages, and returns what ran, in the order it did. */
+    async function runTest(
+      targets: readonly WorkspacePackage[],
+      {
+        args = [],
+        command = {},
+        paths = [],
+        rest = [],
+      }: {
+        args?: string[];
+        command?: Partial<Parameters<typeof createScriptCommand>[0]>;
+        paths?: string[];
+        rest?: WorkspacePackage[];
+      } = {},
+    ): Promise<{ exitCode: number; ran: string[] }> {
+      rmSync(join(root, "ran.log"), { force: true });
+      lines = [];
+      const parsed = parseArguments(["test", "--parallel=1", ...args]);
+      const exitCode = await createScriptCommand({
+        forwardsPaths: true,
+        name: "test",
+        prerequisite: "build",
+        reusesPasses: true,
+        summary: "Test.",
+        ...command,
+      }).run({
+        options: parsed.options,
+        passthrough: parsed.passthrough,
+        reporter: createReporter({
+          useColor: false,
+          write: (line) => void lines.push(line),
+          writeError: (line) => void lines.push(line),
+        }),
+        selection: {
+          isImplicit: false,
+          targets: targets.map((target) => ({ package: target, paths })),
+          unownedPaths: [],
+        },
+        tokens: [],
+        workspace: { packages: [...targets, ...rest], root },
+      });
+      const log = join(root, "ran.log");
+      return { exitCode, ran: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
+    }
+
+    it("shouldNeitherRunNorBuildForAScriptThatPassedOnTheSameFiles", async () => {
+      const library = addPackage("library", "packages/library");
+      const kit = addPackage("kit", "packages/kit", ["library"]);
+      await expect(runTest([kit], { rest: [library] })).resolves.toEqual({
+        exitCode: 0,
+        ran: ["library:build", "kit:build", "kit:test"],
+      });
+      rmSync(join(root, "packages/library/dist"), { recursive: true });
+
+      await expect(runTest([kit], { rest: [library] })).resolves.toEqual({ exitCode: 0, ran: [] });
+      expect(lines.join("\n")).toContain("1 unchanged since an earlier run passed; `--fresh` runs them again.");
+    });
+
+    it("shouldRunOnlyThePackagesWhoseFilesChanged", async () => {
+      const first = addPackage("first", "packages/first");
+      const second = addPackage("second", "packages/second");
+      await runTest([first, second]);
+      write("packages/second/src/index.ts", "changed");
+
+      await expect(runTest([first, second])).resolves.toEqual({ exitCode: 0, ran: ["second:build", "second:test"] });
+      expect(lines.join("\n")).toContain("2 passed");
+    });
+
+    it("shouldRunAgainAfterAFailure", async () => {
+      const broken = addPackage("broken", "packages/broken");
+      await expect(runTest([broken])).resolves.toMatchObject({ exitCode: 1 });
+
+      await expect(runTest([broken])).resolves.toEqual({ exitCode: 1, ran: ["broken:test"] });
+    });
+
+    it("shouldRunEverythingAgainWithFresh", async () => {
+      const kit = addPackage("kit", "packages/kit");
+      await runTest([kit]);
+
+      await expect(runTest([kit], { args: ["--fresh"] })).resolves.toEqual({
+        exitCode: 0,
+        ran: ["kit:build", "kit:test"],
+      });
+    });
+
+    it.each([
+      ["a path", { paths: ["src/index.test.ts"] }, "src/index.test.ts"],
+      ["a tool argument", { args: ["--", "--bail=1"] }, "--bail=1"],
+    ])("shouldNeitherReuseNorRecordARunNarrowedBy: %s", async (_, narrowing, forwarded) => {
+      const kit = addPackage("kit", "packages/kit");
+      const narrowed = [`kit:test ${forwarded}`];
+      await expect(runTest([kit], narrowing)).resolves.toMatchObject({ ran: ["kit:build", ...narrowed] });
+      await expect(runTest([kit])).resolves.toMatchObject({ ran: ["kit:test"] });
+
+      await expect(runTest([kit], narrowing)).resolves.toMatchObject({ ran: narrowed });
+    });
+
+    it("shouldRunAScriptThatDoesNotReusePasses", async () => {
+      const kit = addPackage("kit", "packages/kit");
+      await runTest([kit], { command: { reusesPasses: false } });
+
+      await expect(runTest([kit], { command: { reusesPasses: false } })).resolves.toMatchObject({ ran: ["kit:test"] });
+    });
+
+    it("shouldBuildAnApplicationOnlyForAScriptThatStartsIt", async () => {
+      const kit = addPackage("kit", "packages/kit");
+      const demo = addPackage("demo", "packages/kit/demo", ["kit"]);
+      const site = addPackage("site", "apps/site", ["kit"]);
+
+      await expect(runTest([site], { rest: [kit, demo] })).resolves.toMatchObject({ ran: ["kit:build", "site:test"] });
+      const { ran } = await runTest([site], { command: { preparesApplications: true }, rest: [kit, demo] });
+      expect(ran).toEqual(["site:build", "site:test"]);
+    });
+
+    it("shouldBuildAnApplicationThatAnotherPackageImports", async () => {
+      const site = addPackage("site", "apps/site");
+      const environment = addPackage("site-dev", "apps/site/dev", ["site"]);
+
+      await expect(runTest([environment], { rest: [site] })).resolves.toMatchObject({
+        ran: ["site:build", "site-dev:test"],
+      });
+    });
+  });
+
   describe("the build lock", () => {
     /**
      * Runs a command in a fresh Git repository whose scripts each write down whether the worktree's
@@ -533,10 +702,10 @@ describe("createScriptCommand", () => {
     it("shouldHoldTheLockForATestRunsBuildsButNotForTheTests", async () => {
       const { seen } = await runRecordingLock(
         { name: "test", prerequisite: "build", summary: "Test." },
-        { library: { build: "library-build" }, site: { build: "site-build", test: "site-test" } },
+        { library: { build: "library-build" }, site: { test: "site-test" } },
       );
 
-      expect(seen["site-build"]?.lock?.pid).toBe(process.pid);
+      expect(seen["library-build"]?.lock?.pid).toBe(process.pid);
       expect(seen["site-test"]).toEqual({ env: null, lock: null });
     });
 
@@ -556,6 +725,7 @@ describe("createScriptCommand", () => {
               { file: browserLock },
             ),
           name: "test:browser",
+          preparesApplications: true,
           prerequisite: "build",
           summary: "Test in browsers.",
         },
