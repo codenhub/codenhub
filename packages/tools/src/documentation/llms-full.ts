@@ -11,6 +11,7 @@ import {
   comparePublicDocumentPaths,
   parseMarkdown,
 } from "./document-policy.ts";
+import { rememberParsed } from "./remember-parsed.ts";
 import { parseTranslationPath } from "./translation-paths.ts";
 
 const SOURCE_MARKER = "<!-- Source: %s -->";
@@ -19,6 +20,8 @@ const CODE_TYPES = new Set(["code", "inlineCode"]);
 const INLINE_TARGET = /(?<prefix>\]\(\s*)(?<target>(?:[^()\s]|\([^()\s]*\))+)/g;
 const DEFINITION_TARGET = /(?<prefix>^ {0,3}\[[^\]\n]+\]:[^\S\n]*)(?<target>\S+)/gm;
 const ATTRIBUTE_TARGET = /(?<prefix>\b(?:href|src)\s*=\s*["'])(?<target>[^"']+)/g;
+/** A target of path characters alone, which cannot open or close a code span, a tag, or a line. */
+const PLAIN_TARGET = /^[\w./:#?&=%~@+,-]*$/;
 const TARGET_PATTERNS = [INLINE_TARGET, DEFINITION_TARGET, ATTRIBUTE_TARGET];
 
 /** One document copied into an `llms-full.txt` compilation. */
@@ -85,7 +88,7 @@ interface MarkdownLinkNode {
  * @returns Normalized targets in document order, without duplicates.
  */
 export function extractCuratedLinkTargets(body: string): string[] {
-  const tree = unified().use(remarkParse).parse(body) as MarkdownLinkNode;
+  const tree = markdownParser.parse(body) as MarkdownLinkNode;
   const definitions = new Map<string, string>();
   const collectDefinitions = (node: MarkdownLinkNode): void => {
     if (node.type === "definition" && node.identifier !== undefined && node.url !== undefined) {
@@ -203,6 +206,9 @@ interface PositionedNode {
   type: string;
 }
 
+const markdownParser = unified().use(remarkParse).freeze();
+const codeRanges = rememberParsed<readonly CodeRange[]>();
+
 /**
  * Locates every code span and code block in a Markdown body.
  *
@@ -212,8 +218,12 @@ interface PositionedNode {
  * @param body Authored Markdown body.
  * @returns Ranges of the body that hold code, ordered by offset.
  */
-function findCodeRanges(body: string): CodeRange[] {
-  const tree = unified().use(remarkParse).parse(body) as PositionedNode;
+function findCodeRanges(body: string): readonly CodeRange[] {
+  return codeRanges.get(body, () => parseCodeRanges(body));
+}
+
+function parseCodeRanges(body: string): CodeRange[] {
+  const tree = markdownParser.parse(body) as PositionedNode;
   const ranges: CodeRange[] = [];
 
   function visit(node: PositionedNode): void {
@@ -257,6 +267,12 @@ export function stripMarkdownCode(body: string): string {
  * @returns Body with its targets rewritten.
  */
 export function rewriteMarkdownTargets(body: string, rewrite: (target: string) => string): string {
+  let isCodeUnmoved = true;
+  const rewriteTarget = (target: string): string => {
+    const rewritten = rewrite(target);
+    isCodeUnmoved &&= rewritten === target || (PLAIN_TARGET.test(target) && PLAIN_TARGET.test(rewritten));
+    return rewritten;
+  };
   const rewriteText = (text: string): string =>
     TARGET_PATTERNS.reduce(
       (current, pattern) =>
@@ -264,19 +280,29 @@ export function rewriteMarkdownTargets(body: string, rewrite: (target: string) =
           const named = groups.at(-1) as { prefix: string; target: string };
           const { prefix, target } = named;
           // CommonMark allows `<...>` around a destination; rewrite the path inside it.
-          return /^<.+>$/.test(target) ? `${prefix}<${rewrite(target.slice(1, -1))}>` : `${prefix}${rewrite(target)}`;
+          return /^<.+>$/.test(target)
+            ? `${prefix}<${rewriteTarget(target.slice(1, -1))}>`
+            : `${prefix}${rewriteTarget(target)}`;
         }),
       text,
     );
 
-  const parts: string[] = [];
+  const movedRanges: CodeRange[] = [];
+  let rewritten = "";
   let cursor = 0;
   for (const { end, start } of findCodeRanges(body)) {
-    parts.push(rewriteText(body.slice(cursor, start)), body.slice(start, end));
+    rewritten += rewriteText(body.slice(cursor, start));
+    movedRanges.push({ end: rewritten.length + end - start, start: rewritten.length });
+    rewritten += body.slice(start, end);
     cursor = end;
   }
-  parts.push(rewriteText(body.slice(cursor)));
-  return parts.join("");
+  rewritten += rewriteText(body.slice(cursor));
+  // Another target in the same place leaves the code around it as it was, so the next rewrite of
+  // the result need not parse it again.
+  if (isCodeUnmoved) {
+    codeRanges.set(rewritten, movedRanges);
+  }
+  return rewritten;
 }
 
 /**

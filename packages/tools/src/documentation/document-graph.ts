@@ -9,6 +9,7 @@ import {
   parsePublicDocumentFrontmatter,
 } from "./document-policy.ts";
 import { getDocumentRoute } from "./package-metadata.ts";
+import { rememberParsed } from "./remember-parsed.ts";
 import { parseTranslationPath, splitTranslatedDocsPath } from "./translation-paths.ts";
 
 interface MarkdownNode {
@@ -166,9 +167,12 @@ function readFrontmatter(
   }
 }
 
+const markdownParser = unified().use(remarkParse).freeze();
+const parsedDocuments = rememberParsed<GraphDocument>();
+
 function parseDocument(path: string, source: string): GraphDocument {
   const { body, frontmatter, unsupported } = readFrontmatter(path, source);
-  const tree = unified().use(remarkParse).parse(body) as MarkdownNode;
+  const tree = markdownParser.parse(body) as MarkdownNode;
   const definitions = new Map<string, string>();
   const links: DocumentLink[] = [];
   const headings: DocumentHeading[] = [];
@@ -233,7 +237,7 @@ export function createDocumentGraph(packageFiles: Record<string, string>): Docum
   );
   const documents = Object.entries(normalizedFiles)
     .filter(([filePath]) => isValidationSurface(filePath))
-    .map(([filePath, source]) => parseDocument(filePath, source))
+    .map(([filePath, source]) => parsedDocuments.get(`${filePath}\0${source}`, () => parseDocument(filePath, source)))
     .sort((left, right) => compareText(left.path, right.path));
   return { documents, files: new Set(Object.keys(normalizedFiles)) };
 }

@@ -290,6 +290,23 @@ describe("renderLlmsFull", () => {
 });
 
 describe("rewriteMarkdownTargets", () => {
+  it("keeps apart the code of a result it rewrites again, wherever the first rewrite moved it", () => {
+    const body = "[a](./a.md) `[code](./a.md)` [b](./a.md)\n\n```md\n[code](./a.md)\n```\n\n[c](./a.md)\n";
+    const once = rewriteMarkdownTargets(body, () => "./a/much/longer/path.md");
+
+    expect(rewriteMarkdownTargets(once, () => "x")).toBe(
+      "[a](x) `[code](./a.md)` [b](x)\n\n```md\n[code](./a.md)\n```\n\n[c](x)\n",
+    );
+  });
+
+  it("finds the code again in a result whose new target closed some", () => {
+    const once = rewriteMarkdownTargets("` [a](./a.md) [b](./b.md)", (target) => (target === "./a.md" ? "`" : target));
+    expect(once).toBe("` [a](`) [b](./b.md)");
+
+    // The backticks now hold ` [a](` as code, which leaves only the last target.
+    expect(rewriteMarkdownTargets(once, () => "x")).toBe("` [a](`) [b](x)");
+  });
+
   it("shouldKeepBalancedParenthesesInsideADestination", () => {
     expect(rewriteMarkdownTargets("[a](guide(v2).md) next)", (target) => target.toUpperCase())).toBe(
       "[a](GUIDE(V2).MD) next)",
