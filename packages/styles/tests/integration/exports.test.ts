@@ -399,7 +399,8 @@ test("tw/ holds stylesheets and their declaration file, nothing else", async () 
    that resolves `exports`, from each file format the mode tells apart. The
    consumer is an in-memory file inside the package, so each specifier
    resolves by package self-reference, through `exports` exactly as it would
-   from `node_modules`. */
+   from `node_modules`. `skipDefaultLibCheck` leaves out only TypeScript's own
+   library files; the package's declarations are still checked. */
 const NODE_MODES = [ts.ModuleKind.Node16, ts.ModuleKind.Node18, ts.ModuleKind.Node20, ts.ModuleKind.NodeNext];
 
 test.each(
@@ -433,6 +434,7 @@ test.each(
       module,
       moduleResolution,
       noEmit: true,
+      skipDefaultLibCheck: true,
       noUncheckedSideEffectImports: true,
       strict: true,
       target: ts.ScriptTarget.ESNext,
@@ -485,6 +487,7 @@ test.each([
       module,
       moduleResolution,
       noEmit: true,
+      skipDefaultLibCheck: true,
       strict: true,
       target: ts.ScriptTarget.ESNext,
       types: [],

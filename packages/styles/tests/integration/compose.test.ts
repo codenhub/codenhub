@@ -69,9 +69,10 @@ async function applied(classes: string): Promise<string> {
 }
 
 async function composed(classes: string): Promise<string> {
-  /* The plugin reads the package for words, and its docs, build and tests name
-     `md:btn-save`, which would write that form too: leave them out. */
-  const content = ["!**/*.md", "!llms*.txt", "!dist/**", "!tests/**"];
+  /* The plugin would read the package for words, and its docs, build and tests
+     name `md:btn-save`, which would write that form too. Reading no file at all
+     also leaves out the scan, most of what each of these tests would cost. */
+  const content = ["!**"];
   const { css } = await postcss([frisket({ presets: [styles()], content })]).process(`.${OWN}{@compose ${classes}}`, {
     from: path.join(packageRoot, "app.css"),
   });
