@@ -15,10 +15,12 @@ async function readOutput(path: string): Promise<string> {
 describe("documentation chrome", () => {
   /* A full site build. It took 80 s alone on a Windows 11 workstation and over
      120 s on a merge-queue runner while other packages' tests ran beside it
-     (#526), so the limit leaves room for a slower machine, not for a hang. */
+     (#526). On a shared server with 8 virtual cores the whole suite took 272 s
+     alone, and the build passed 300 s beside other suites, so the limit leaves
+     room for that. A hang still ends well before the package's 900 s limit. */
   beforeAll(async () => {
     await build({ logLevel: "silent", root: docsRoot });
-  }, 300_000);
+  }, 600_000);
 
   it("includes the package label in package document browser titles", async () => {
     const html = await readOutput("error/index.html");
