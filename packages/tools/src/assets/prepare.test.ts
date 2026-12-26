@@ -38,7 +38,7 @@ describe("planAssetSyncs", () => {
     await expect(planAssetSyncs(root, packages)).resolves.toEqual([]);
   });
 
-  it("builds one hub assets invocation per declaring package", async () => {
+  it("builds one hub assets invocation for every declaring package", async () => {
     const root = await mkdtemp(join(tmpdir(), "codenhub-assets-prepare-"));
     await installHubBinary(root);
     const packages = [
@@ -46,12 +46,17 @@ describe("planAssetSyncs", () => {
         codenhub: { assets: [{ from: "favicon/favicon.ico", to: "public/favicon.ico" }] },
       }),
       createPackage(root, "apps/docs", {}),
+      createPackage(root, "apps/www", { codenhub: { assets: [{ from: "favicon/favicon.ico", to: "favicon.ico" }] } }),
     ];
 
     const specs = await planAssetSyncs(root, packages);
 
     expect(specs).toEqual([
-      { args: ["assets", "@codenhub/demo"], command: join(root, "node_modules", ".bin", BIN_NAME), cwd: root },
+      {
+        args: ["assets", "@codenhub/demo", "@codenhub/www"],
+        command: join(root, "node_modules", ".bin", BIN_NAME),
+        cwd: root,
+      },
     ]);
   });
 

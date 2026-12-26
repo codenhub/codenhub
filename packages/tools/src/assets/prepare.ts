@@ -19,15 +19,15 @@ async function isFile(candidate: string): Promise<boolean> {
 }
 
 /**
- * Builds the asset syncs the selected packages need before `build` or a server script, such as `dev`, runs.
+ * Builds the asset sync the selected packages need before `build` or a server script, such as `dev`, runs.
  *
- * Each sync re-invokes `hub assets <package>` rather than duplicating
+ * It re-invokes `hub assets`, once for all of them so the brand is read once, rather than duplicating
  * {@link syncPackageAssets} as an in-process step: `prepare` only accepts
  * {@link CommandSpec}s, and going through the same command `pnpm hub assets` runs
  * keeps one implementation instead of two.
  * @param root Absolute repository root.
  * @param packages Packages the command selected.
- * @returns One `hub assets` invocation per package that declares `codenhub.assets`.
+ * @returns One `hub assets` invocation naming every package that declares `codenhub.assets`, or none.
  * @throws When no `hub` binary is installed at the workspace root.
  */
 export async function planAssetSyncs(root: string, packages: readonly WorkspacePackage[]): Promise<CommandSpec[]> {
@@ -41,9 +41,5 @@ export async function planAssetSyncs(root: string, packages: readonly WorkspaceP
     throw new Error(`Could not find the \`hub\` binary at ${binary}. Run \`pnpm install\` first.`);
   }
 
-  return candidates.map((workspacePackage) => ({
-    args: ["assets", workspacePackage.name],
-    command: binary,
-    cwd: root,
-  }));
+  return [{ args: ["assets", ...candidates.map(({ name }) => name)], command: binary, cwd: root }];
 }
