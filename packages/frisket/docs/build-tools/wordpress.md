@@ -92,7 +92,7 @@ Run `npx frisket build`. It prints the path and size of `assets/theme.css`, whic
 
 **Classes in your own PHP are found.** A class in a template's HTML, in `post_class( 'card' )`, or in an option such as `'menu_class' => 'nav-list'` needs no entry. Element rules such as `.entry-content blockquote` stay as well, since a template that prints with PHP can print any element, as [Components and template output](../finding-classes.md#components-and-template-output) explains.
 
-**A block template's settings are not read.** In `<!-- wp:post-title {"className":"big-title"} /-->`, the class stands in an HTML comment, which `frisket` skips, so name `.big-title` in `keep`. A block that also writes its HTML in the template, as `<div class="wp-block-group big-title">`, shows it.
+**A block's own classes are found; the ones its other settings make are not.** In `<!-- wp:post-title {"className":"big-title"} /-->`, `frisket` reads `className` and keeps `.big-title`. WordPress also turns settings such as `"align":"wide"` and `"textColor":"primary"` into classes, `alignwide` and `has-primary-color`, which the template never writes. The patterns in `keep` above cover those.
 
 **Posts, plugins, and settings live elsewhere.** A class typed into a block's "Additional CSS class(es)" field is in the database, and a plugin's are in its own folder. Name the first in `keep`. For a plugin whose markup you style, name its templates in `content`, such as `"../../plugins/shop-reviews/templates/**/*.php"`, or its classes in `keep`.
 

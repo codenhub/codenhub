@@ -1131,7 +1131,10 @@ function readMarkup(
       return;
     }
     if (text.startsWith("<!--", i)) {
-      i = endOf(text, "-->", i + 4);
+      const end = endOf(text, "-->", i + 4);
+
+      readBlockSettings(text.slice(i, end), within(piece, i), reading, syntax);
+      i = end;
       continue;
     }
     if (text[i] === "<") {
@@ -1165,6 +1168,43 @@ function readMarkup(
     } else {
       i++;
     }
+  }
+}
+
+// A WordPress block, whose settings are JSON in a comment, as `<!-- wp:post-title {"className":"big-title"} /-->`.
+const BLOCK = /^<!--\s+wp:[^]*-->$/;
+const BLOCK_CLASS = /"className"\s*:\s*(?=")/g;
+// What JSON writes with a backslash that a class name may need: WordPress writes `&`, `<`, `>`, `"`, and `--` by number.
+const JSON_ESCAPE = /\\(?:u([\da-f]{4})|(["\\/]))/gi;
+
+/* Reads the classes in a WordPress block's settings, which WordPress writes on
+   the element it renders. Any other comment shows nothing. The settings are
+   searched rather than parsed, since a theme's PHP may write part of them. */
+function readBlockSettings(comment: string, piece: Piece, reading: Reading, syntax: MarkupSyntax): void {
+  if (!BLOCK.test(comment)) {
+    return;
+  }
+  BLOCK_CLASS.lastIndex = 0;
+  while (BLOCK_CLASS.test(comment)) {
+    const start = BLOCK_CLASS.lastIndex;
+    let end = endOfQuoted(comment, start, syntax, piece);
+
+    while (comment[end - 2] === "\\" && end < comment.length) {
+      end = endOfQuoted(comment, end - 1, syntax, piece);
+    }
+
+    const value = comment.slice(start + 1, end - 1);
+
+    readCodeIn(value, syntax, { reading, piece: within(piece, start + 1) });
+    reading.attributes.add("class");
+    reading.classText.push(
+      value.replace(
+        JSON_ESCAPE,
+        (_, hex?: string, char?: string) => char ?? String.fromCharCode(Number.parseInt(hex!, 16)),
+      ),
+    );
+    // Past the value, so settings PHP never closes are not read again from each key.
+    BLOCK_CLASS.lastIndex = end;
   }
 }
 

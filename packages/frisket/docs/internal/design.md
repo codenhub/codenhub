@@ -93,7 +93,8 @@ For a lowercase tag with no attributes or just a literal `class`, the reader can
 - `<script>` and Astro's `---` front matter hold script; a `<script>` whose `type` is not JavaScript is read as words. `<style>` is skipped, since a property value is a word too.
 - **A `<template>` whose `lang` is not `html` is read as words** in Vue and Svelte files, where `lang` names a language to compile, as Pug. Elsewhere it names one people speak, and the content is markup. The project then renders markup `frisket` does not read, since a word such as `router-link` tells no component from an element.
 - Event handlers and directives (`onclick`, `@click`, `v-if`, `x-data`, `(click)`, `*ngIf`) hold script.
-- Text between tags shows nothing.
+- Text between tags shows nothing, and neither does a comment, except a WordPress block's.
+- **The `className` in a WordPress block's settings holds classes** ([#1195](https://github.com/codenhub/codenhub/issues/1195)). A block theme writes a block as a comment, `<!-- wp:post-title {"className":"big-title"} /-->`, which may be the only place the class stands. The settings are searched for the key, not parsed as JSON, since a pattern's PHP may write part of them. Rejected: the classes WordPress makes from other settings, as `alignwide` from `"align":"wide"`, since each block names its own and the guide's `keep` patterns cover them.
 
 ### Script
 

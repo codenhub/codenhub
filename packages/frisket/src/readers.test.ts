@@ -113,6 +113,52 @@ describe("markup", () => {
     expect(read.classes.size).toBe(0);
   });
 
+  it.each([
+    ["a block of its own", `<!-- wp:post-title {"className":"big-title"} /-->`, "big-title"],
+    ["a block that holds others", `<!-- wp:group {"className":"hero"} --><p>x</p><!-- /wp:group -->`, "hero"],
+    ["settings on several lines", `<!--\n  wp:shop/card {\n    "className" : "card"\n  }\n-->`, "card"],
+    ["a setting inside another", `<!-- wp:shop/card {"title":{"className":"card-title"}} /-->`, "card-title"],
+    ["the last of several", `<!-- wp:shop/card {"a":{"className":"x"},"className":"lead md:mt-2"} /-->`, "md:mt-2"],
+    ["an ampersand as WordPress writes it", `<!-- wp:group {"className":"[\\u0026_p]:mt-0"} -->`, "[&_p]:mt-0"],
+    ["dashes as WordPress writes them", `<!-- wp:group {"className":"m-(\\u002d\\u002dgap)"} -->`, "m-(--gap)"],
+    ["a quote a person escaped", `<!-- wp:group {"className":"content-[\\"x\\"] lead"} -->`, "lead"],
+    ["PHP that writes quotes", `<!-- wp:group {"className":"<?php echo $on ? "open" : "shut"; ?> lead"} -->`, "lead"],
+    ["a class PHP writes", `<!-- wp:group {"className":"<?php echo $on ? "open" : "shut"; ?> lead"} -->`, "shut"],
+  ])("reads a class in the settings of a WordPress block: %s", (_, text, name) => {
+    const { classText, attributes } = readByLanguage("pattern.php", text);
+
+    expect(new Set(findClasses(classText.join("\n"), new Set([name])))).toEqual(new Set([name]));
+    expect(attributes).toContain("class");
+  });
+
+  it("reads the start of a class PHP finishes in a WordPress block's settings", () => {
+    const text = `<!-- wp:group {"className":"tone-<?php echo $tone; ?>"} -->`;
+
+    expect([...readByLanguage("pattern.php", text).prefixes]).toEqual([
+      ...readByLanguage("pattern.php", `<div class="tone-<?php echo $tone; ?>">`).prefixes,
+    ]);
+    expect(readByLanguage("pattern.php", text).prefixes.size).toBe(1);
+  });
+
+  it.each([
+    ["a setting that is no class", `<!-- wp:cover {"align":"wide","textColor":"primary"} /-->`],
+    ["a comment that only names a block", `<!-- the wp:group {"className":"hero"} went here -->`],
+    ["a comment WordPress takes for no block", `<!--wp:group {"className":"hero"} -->`],
+    ["a block whose comment never ends", `<!-- wp:group {"className":"hero"}`],
+    ["what a block's text says", `<!-- wp:group {"alt":"className: hero"} -->`],
+  ])("shows nothing for %s", (_, text) => {
+    const read = shown("page.html", text);
+
+    expect(read.classes).toEqual(new Set());
+    expect(read.elements).toEqual(new Set());
+  });
+
+  it("goes on after a WordPress block whose settings are cut short", () => {
+    const text = `<!-- wp:group {"className":"hero {{ --><p class="lead"></p>`;
+
+    expect(shown("page.html", text).classes).toContain("lead");
+  });
+
   it("reads a class attribute in any case", () => {
     expect(shown("page.html", `<DIV CLASS="badge"></DIV>`).classes).toEqual(new Set(["badge"]));
   });
@@ -1734,6 +1780,23 @@ describe("code nested deep", () => {
     expect(
       await growth((scale) => readByLanguage(file, `${open.repeat(depth * scale)}${close.repeat(depth * scale)}`)),
     ).toBeLessThan(MAX_GROWTH);
+  });
+
+  it.each([
+    ["WordPress blocks", "", `<!-- wp:x {"className":"a"} /-->`, ""],
+    ["WordPress blocks that never end", "", `<!-- wp:x {"className":"a" `, ""],
+    ["classes in one WordPress block", "<!-- wp:x {", `"className":"a",`, "} /-->"],
+    ["classes PHP never closes", "<!-- wp:x {", `"className":"<?php `, "} /-->"],
+    ["classes with template code never closed", "<!-- wp:x {", `"className":"{{ {% `, "} /-->"],
+    ["escaped quotes in a class", `<!-- wp:x {"className":"`, `\\" `, `"} /-->`],
+    ["code in one class", `<!-- wp:x {"className":"`, `<?php echo "a"; ?>`, `"} /-->`],
+  ])("reads many %s in linear time", async (_, open, unit, close) => {
+    for (const file of ["page.php", "page.html"]) {
+      // oxlint-disable-next-line no-await-in-loop -- runs at once would slow each other
+      const grown = await growth((scale) => readByLanguage(file, `${open}${unit.repeat(250 * scale)}${close}`));
+
+      expect(grown, `in ${file}`).toBeLessThan(MAX_GROWTH);
+    }
   });
 
   it("reads unclosed JSX tags with parentheses in linear time (#1109)", async () => {
