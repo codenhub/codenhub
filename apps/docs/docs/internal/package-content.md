@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-20
+last_updated: 2026-12-27
 scope: What the documentation site at docs.codenhub.dev serves and shows from package content.
 ---
 
@@ -55,7 +55,7 @@ Rejected: English ids on translated headings, which need explicit id syntax GitH
 
 ### Language choice
 
-Every CodenHub site shares the visitor's language choice: the language menu saves it in the `codenhub-locale` cookie, scoped to `codenhub.dev` so it reaches `docs.codenhub.dev` (`packages/site/src/locales.ts`). An English page opened from outside CodenHub sends the visitor to the same page in the saved language or, without one, in the first browser language the site offers; where cookies are blocked it does not guess, since a choice of English could not be saved. Navigation between CodenHub pages never redirects, so choosing English sticks. The main site links a package's documentation, changelog, and search in the page's locale, and its package page in a locale shows `README.<locale>.md` when the release carries one, else `README.md`.
+Every CodenHub site shares the visitor's language choice: the language menu saves it in the `codenhub-locale` cookie, scoped to `codenhub.dev` so it reaches `docs.codenhub.dev` (`packages/site/src/locale-cookie.ts`). An English page opened from outside CodenHub sends the visitor to the same page in the saved language or, without one, in the first browser language the site offers; where cookies are blocked it does not guess, since a choice of English could not be saved. Navigation between CodenHub pages never redirects, so choosing English sticks. The main site links a package's documentation, changelog, and search in the page's locale, and its package page in a locale shows `README.<locale>.md` when the release carries one, else `README.md`.
 
 Rejected: `localStorage`, which each origin keeps to itself.
 

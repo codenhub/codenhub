@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { LOCALE_NAMES, localeCookie, localizePath, localizeUrl, pickArrivalLocale, SITE_LOCALES } from "./locales.ts";
+import { LOCALE_NAMES, localizePath, localizeUrl, pickArrivalLocale, SITE_LOCALES } from "./locales.ts";
 
 describe("SITE_LOCALES", () => {
   it("lists English first, then every translation locale, each with a name", () => {
@@ -38,19 +38,5 @@ describe("pickArrivalLocale", () => {
   it("matches the browser's languages by language alone", () => {
     expect(pickArrivalLocale(null, ["fr-FR", "ES-419", "en"])).toBe("es");
     expect(pickArrivalLocale(null, ["de"])).toBeUndefined();
-  });
-});
-
-describe("localeCookie", () => {
-  it("scopes the choice to the shared domain on any CodenHub host", () => {
-    expect(localeCookie("pt-BR", "docs.codenhub.dev", "codenhub.dev")).toBe(
-      "codenhub-locale=pt-BR; Path=/; Max-Age=31536000; SameSite=Lax; Domain=codenhub.dev",
-    );
-    expect(localeCookie("es", "codenhub.dev", "codenhub.dev")).toContain("; Domain=codenhub.dev");
-  });
-
-  it("keeps the choice to the current host elsewhere, where the domain would be rejected", () => {
-    expect(localeCookie("es", "localhost", "codenhub.dev")).not.toContain("Domain");
-    expect(localeCookie("es", "evilcodenhub.dev", "codenhub.dev")).not.toContain("Domain");
   });
 });

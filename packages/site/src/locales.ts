@@ -1,6 +1,6 @@
 /**
- * The languages every CodenHub site is offered in, and how a visitor's choice
- * of one is remembered across them.
+ * The languages every CodenHub site is offered in. How a visitor's choice of
+ * one is remembered across them is in `locale-cookie.ts`.
  *
  * English is the source language and lives at each site's root; every other
  * locale is a translation locale (`docs/specs/packages-translations.md`,
@@ -23,16 +23,6 @@ export const LOCALE_NAMES: Readonly<Record<SiteLocale, string>> = {
   "pt-BR": "Português (Brasil)",
   es: "Español",
 };
-
-/**
- * The cookie the language menu saves a visitor's choice in. A cookie rather
- * than `localStorage`, which each origin keeps to itself: scoped to the shared
- * parent domain, one choice reaches `codenhub.dev` and `docs.codenhub.dev`.
- */
-export const LOCALE_COOKIE = "codenhub-locale";
-
-/** The domain every CodenHub site is served under, which the locale cookie is scoped to. */
-export const LOCALE_COOKIE_DOMAIN = "codenhub.dev";
 
 /**
  * Prefixes a root-relative path with a locale, leaving English at the root.
@@ -84,18 +74,4 @@ export function pickArrivalLocale(
     }
   }
   return undefined;
-}
-
-/**
- * The `document.cookie` assignment that saves a locale choice for a year.
- * Scoped to `domain` when the page is served under it, and to the current host
- * otherwise (local builds, previews), where a foreign `Domain` would be rejected.
- * @param locale The chosen locale.
- * @param hostname This page's host name.
- * @param domain The shared parent domain.
- * @returns The cookie string.
- */
-export function localeCookie(locale: string, hostname: string, domain: string): string {
-  const scope = hostname === domain || hostname.endsWith(`.${domain}`) ? `; Domain=${domain}` : "";
-  return `${LOCALE_COOKIE}=${encodeURIComponent(locale)}; Path=/; Max-Age=31536000; SameSite=Lax${scope}`;
 }

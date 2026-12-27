@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-17
+last_updated: 2026-12-27
 scope: "@codenhub/site: what it provides to the three deploy surfaces and the contract each host must satisfy."
 ---
 
@@ -19,7 +19,7 @@ Through `exports`, as source:
 - `./components/language-menu.astro` — the header's language menu: a `<details>` of plain links to the page in each language the host passes as `options`, in that order, the current `locale` marked. A click saves the chosen locale in the shared `codenhub-locale` cookie. Both apps list every locale, since every page of both exists in each. It is built from the `.shell-menu` classes in `styles.css` and `./popover-menu`.
 - `./popover-menu` — `enhancePopoverMenu(menu)`, the close behavior of a `<details>` menu of links styled with `.shell-menu`, `.shell-menu-trigger`, `.shell-menu-list`, and `.shell-menu-option`: an animated close, and closing on an outside click or Escape. The menu works without it. Used by the language menu and by `apps/docs`'s version selector.
 - `./components/locale-redirect.astro` — an inline head script for an English page: a visitor arriving from outside CodenHub goes to the `targets` URL of their saved locale, or of the first browser language the site offers. Navigation between CodenHub pages, including a click on "English" in the menu, does not redirect.
-- `./locales` — `SITE_LOCALES`, `LOCALE_NAMES`, `DEFAULT_LOCALE`, the locale cookie's name and domain, `localeCookie()`, `localizePath()`, `localizeUrl()`, and `pickArrivalLocale()`, which the redirect script mirrors. Both apps take their locale list and names from here, built from `TRANSLATION_LOCALES`, so a locale is added in one place.
+- `./locales` — `SITE_LOCALES`, `LOCALE_NAMES`, `DEFAULT_LOCALE`, `localizePath()`, `localizeUrl()`, and `pickArrivalLocale()`, which the redirect script mirrors. Both apps take their locale list and names from here, built from `TRANSLATION_LOCALES`, so a locale is added in one place.
 - `./components/search-palette.astro` — the documentation search: a header trigger, a `Ctrl`/`⌘ K` shortcut through `@codenhub/kbd`, and a modal that fetches the index from its `indexUrl` prop on first open and resolves each result's route against that URL. `apps/docs` passes its own locale's `search-index.json`; `apps/www` passes the documentation site's absolute URL for the page's locale, which `apps/docs/public/_headers` allows cross-origin. A failed load is not cached, so the next keystroke retries it.
 - `./search` — `searchDocumentation(entries, query)` and the `SearchEntry` type the palette reads. `apps/docs` builds the index from its own catalog with that type; the fuzzy matching and highlight helpers stay internal to this package.
 - `./nav` — `resolveNavLinks(siteConfig)`, the header's cross-surface link list. Pure: takes a `SiteConfig`, returns link/label pairs, touches nothing. `site-header.astro` calls it internally; a non-Astro host calls it too, and renders the result in its own markup — see `docs/internal/vanilla-host-markup.md`.

@@ -3,7 +3,7 @@ import { scriptHash } from "../csp.ts";
 /**
  * Sends a visitor arriving at an English page to the same page in their
  * language: the one they chose in any CodenHub site's language menu (the
- * locale cookie, `../locales.ts`), else the first of their browser's languages
+ * locale cookie, `../locale-cookie.ts`), else the first of their browser's languages
  * the site has. Render it in the head of English pages only.
  *
  * Inline so it runs before first paint, which is also why it mirrors
@@ -19,7 +19,8 @@ import { scriptHash } from "../csp.ts";
  * @param targets - This page in every other locale, by locale.
  */
 import code from "../inline/locale-redirect.js?raw";
-import { LOCALE_COOKIE, LOCALE_COOKIE_DOMAIN, SITE_LOCALES } from "../locales.ts";
+import { LOCALE_COOKIE, LOCALE_COOKIE_DOMAIN } from "../locale-cookie.ts";
+import { SITE_LOCALES } from "../locales.ts";
 
 interface Props {
   targets: Readonly<Record<string, string>>;
