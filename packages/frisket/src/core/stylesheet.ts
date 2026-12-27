@@ -215,6 +215,13 @@ export async function loadStylesheets(sources: readonly Source[], onNotice?: (no
   await Promise.all(sources.map((source) => stylesheetOf(source)?.load(sources, onNotice)));
 }
 
+const NO_VARIANTS: VariantTable = { table: {}, conflicts: new Map() };
+
+// What expanding `css`, which holds no `@compose`, gives.
+function withoutCompose(css: string): Expanded {
+  return { css, forms: "", composed: [] };
+}
+
 /** Where a plain stylesheet's text comes from, and how its paths read. */
 export interface StylesheetOptions {
   /** The file as the build names it, beside the files it reads, as `paths` reads it. */
@@ -276,7 +283,7 @@ export class CssFile implements Source {
   #composed: readonly ComposedRules[] = [];
   // What the last load expanded from: its sources, their variants, the classes it composes, and the stacks it wrote.
   #sources: readonly Source[] = [];
-  #variants: VariantTable = { table: {}, conflicts: new Map() };
+  #variants: VariantTable = NO_VARIANTS;
   #composedNames: ReadonlySet<string> = new Set();
   #stacks: ReadonlySet<string> = new Set();
 
@@ -355,6 +362,14 @@ export class CssFile implements Source {
     return new Set([...this.#classes, ...this.#refused.keys()]);
   }
 
+  /**
+   * Whether it takes words {@link claimed} does not list, each a class it composes under more than
+   * one variant, as `md:hover:btn-save`, so only {@link isClass} tells whether a word is its own.
+   */
+  takesStacks(): boolean {
+    return this.#composedNames.size > 0;
+  }
+
   /** What its rules keep as a CSS module: what each class composes, and its global classes. */
   module(): ModuleRules {
     this.#rules ??= moduleRulesOf(this.#read());
@@ -407,7 +422,10 @@ export class CssFile implements Source {
     for (const line of unclosedBlockLines(original, read)) {
       onNotice?.(`${file}:${line}: a block opened here is never closed; frisket closed it at the end of the file.`);
     }
-    const variants = variantTable(sources);
+    /* Only `@compose` reads the other sources: each of thousands of stylesheets that hold none
+       would otherwise read them all, which grows with the square of their number. */
+    const isComposing = hasCompose(read);
+    const variants = isComposing ? variantTable(sources) : NO_VARIANTS;
     const unwritable = new Map<string, Error>();
     const composedFrom = new Set<Source>();
     const copied: ComposedRules[] = [];
@@ -416,23 +434,25 @@ export class CssFile implements Source {
     /* Every composed class under every variant, which the trim keeps only
        where a page names it, as it does the file's other classes. One it
        cannot write fails only then. */
-    const expanded = await expandParts(read, {
-      file,
-      /* Its own classes come after the other sources', as an unlisted stylesheet's do, so they
-         come once wherever the list puts it; a compiled one's too, though it composes for no other. */
-      sources: sources.filter((other) => other !== this),
-      asWritten: read,
-      rebase(css, giver, name) {
-        if (giver !== undefined) {
-          copied.push({ name, source: giver, css });
-        }
+    const expanded = isComposing
+      ? await expandParts(read, {
+          file,
+          /* Its own classes come after the other sources', as an unlisted stylesheet's do, so they
+             come once wherever the list puts it; a compiled one's too, though it composes for no other. */
+          sources: sources.filter((other) => other !== this),
+          asWritten: read,
+          rebase(css, giver, name) {
+            if (giver !== undefined) {
+              copied.push({ name, source: giver, css });
+            }
 
-        return toHere(css, giver);
-      },
-      under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)!.variants[0]!),
-      stacked: stacks,
-      refuse: (candidate, message) => unwritable.set(candidate, new Error(message)),
-    });
+            return toHere(css, giver);
+          },
+          under: (candidate) => !variants.conflicts.has(formOf(candidate, variants)!.variants[0]!),
+          stacked: stacks,
+          refuse: (candidate, message) => unwritable.set(candidate, new Error(message)),
+        })
+      : withoutCompose(read);
 
     for (const [variant, conflict] of variants.conflicts) {
       for (const name of expanded.composed) {
@@ -536,7 +556,7 @@ export class CssFile implements Source {
 
   // Whether `word` is a class this stylesheet composes under more than one variant, as `md:hover:btn-save`.
   #isStack(word: string): boolean {
-    if (this.#composedNames.size === 0) {
+    if (!this.takesStacks()) {
       return false;
     }
 
@@ -562,7 +582,7 @@ export class CssFile implements Source {
       if (hasCompose(read)) {
         throw new Error(`${this.name} uses @compose, which only the frisket command and plugins expand.`);
       }
-      this.#use(read, { css: read, forms: "", composed: [] });
+      this.#use(read, withoutCompose(read));
     }
 
     return this.#tree!;

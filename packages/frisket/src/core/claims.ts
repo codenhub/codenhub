@@ -86,6 +86,40 @@ interface ListedModule {
 
 export const NOTHING: Shown = { classes: new Set(), names: new Set(), patterns: [] };
 
+/* How a word's sources are found, each by its place in the list: the plain stylesheets that list
+   it among their classes, and every source that must be asked, a package's, and a stylesheet that
+   composes classes under stacked variants. Asking each of thousands of stylesheets about each word
+   would grow with the square of their number. */
+interface Listing {
+  readonly places: ReadonlyMap<string, readonly number[]>;
+  readonly asked: readonly number[];
+}
+
+function listingOf(sources: readonly Source[]): Listing {
+  const places = new Map<string, number[]>();
+  const asked: number[] = [];
+
+  for (const [place, source] of sources.entries()) {
+    const stylesheet = stylesheetOf(source);
+
+    if (stylesheet === undefined || stylesheet.takesStacks()) {
+      asked.push(place);
+      continue;
+    }
+    for (const word of ask(source, () => stylesheet.claimed())) {
+      const listed = places.get(word);
+
+      if (listed === undefined) {
+        places.set(word, [place]);
+      } else {
+        listed.push(place);
+      }
+    }
+  }
+
+  return { places, asked };
+}
+
 /* Which sources claim each word a project's files hold, asked of every source
    once, and what a file shows before they are asked. A run of class-role text
    no source claims is read again by its parts, which `findTokenClasses` does,
@@ -94,6 +128,8 @@ export const NOTHING: Shown = { classes: new Set(), names: new Set(), patterns: 
 export class Claims {
   readonly sources: readonly Source[];
   readonly #claims = new Map<string, Source[]>();
+  // Which sources claim a word without being asked, and which are asked about each one.
+  #listing: Listing | undefined;
   // The classes each run of class-role text names, as the sources claim them now.
   readonly #tokenClasses = new Map<string, readonly string[]>();
   /** Whether a file's mentions of custom properties and words count, for `dropUnreferenced`. */
@@ -148,6 +184,7 @@ export class Claims {
   /** Forgets which sources claim which words, after a source's classes changed. */
   forget(): void {
     this.#claims.clear();
+    this.#listing = undefined;
     this.#tokenClasses.clear();
     this.#ownFiles = undefined;
     this.#modules = undefined;
@@ -251,7 +288,14 @@ export class Claims {
     let claimed = this.#claims.get(word);
 
     if (claimed === undefined) {
-      claimed = this.sources.filter((source) => ask(source, () => source.isClass(word)));
+      const { places, asked } = (this.#listing ??= listingOf(this.sources));
+
+      claimed = [
+        ...(places.get(word) ?? []),
+        ...asked.filter((place) => ask(this.sources[place]!, () => this.sources[place]!.isClass(word))),
+      ]
+        .toSorted((a, b) => a - b)
+        .map((place) => this.sources[place]!);
       this.#claims.set(word, claimed);
     }
 
