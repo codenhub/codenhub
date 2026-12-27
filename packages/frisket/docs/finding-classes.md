@@ -38,7 +38,7 @@ The rest of this page explains the parts of that answer. [`why` and `check`](why
 - an `id` value is an id;
 - a `class` value holds classes.
 
-So `<table>` keeps `table { … }` but not `.table`. Prose, comments, and keywords keep nothing.
+So `<table>` keeps `table { … }` but not `.table`. Prose, comments, and keywords keep nothing, except the `className` in a [WordPress block](build-tools/wordpress.md#what-to-know), whose settings are written as an HTML comment.
 
 Take the shop's dropdown button:
 
