@@ -57,7 +57,10 @@ const NON_BUILD_ROOT_FILES = new Set([
 ]);
 
 /** Directories at a package's root that no site build reads from the working tree. */
-const NON_BUILD_ROOT_DIRECTORIES = ["bench/", "docs/", "playground/", "tests/"];
+const NON_BUILD_ROOT_DIRECTORIES = ["bench/", "docs/", "tests/"];
+
+/** Directory at a package's root that only the package's own demo builds from. */
+const PLAYGROUND_DIRECTORY = "playground/";
 
 const README_TRANSLATION = /^README\.[^/]+\.md$/;
 
@@ -96,12 +99,24 @@ function dependencyClosure(app: WorkspacePackage, workspace: Workspace): Set<str
   return names;
 }
 
+function buildsDemoOf(owner: WorkspacePackage, inputs: ReadonlySet<string>, workspace: Workspace): boolean {
+  const demo = workspace.packages.find(({ location }) => location === `${owner.location}/demo`);
+  return demo !== undefined && inputs.has(demo.name);
+}
+
 function affects(site: DeployedSite, inputs: ReadonlySet<string>, workspace: Workspace, path: string): boolean {
   if (SITE_WIDE_PATHS.has(path) || site.alsoReads?.test(path) === true) {
     return true;
   }
   const owner = findOwningPackage(workspace.packages, path);
-  return owner !== undefined && inputs.has(owner.name) && !isNonBuildFile(path.slice(owner.location.length + 1));
+  if (owner === undefined || !inputs.has(owner.name)) {
+    return false;
+  }
+  const packagePath = path.slice(owner.location.length + 1);
+  if (isNonBuildFile(packagePath)) {
+    return false;
+  }
+  return !packagePath.startsWith(PLAYGROUND_DIRECTORY) || buildsDemoOf(owner, inputs, workspace);
 }
 
 /**
@@ -109,7 +124,8 @@ function affects(site: DeployedSite, inputs: ReadonlySet<string>, workspace: Wor
  *
  * A site is affected by its own files and by those of every workspace package it depends on,
  * read from the manifests, so a dependency added to an app becomes a trigger in the same
- * change. Paths no build reads from the working tree are ignored.
+ * change. Paths no build reads from the working tree are ignored. A package's `playground/`
+ * counts only for a site that builds that package's demo, which may use it as its page.
  * @param workspace Discovered workspace.
  * @param changedPaths Repository-relative POSIX paths.
  * @param sites Sites to consider. Defaults to {@link DEPLOYED_SITES}.
