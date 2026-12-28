@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { findBlockedInline } from "@codenhub/site/csp";
@@ -163,6 +163,19 @@ describe("documentation chrome", () => {
     );
 
     expect(blocked).toEqual(pages.map((page) => ({ page, blocked: [] })));
+  });
+
+  /* The language menu's script once carried 3.6 MB of build tooling, through one
+     import of a constant (#1204). The largest script here is about 10 KB. */
+  it("sends no script larger than 50 KB", async () => {
+    const assets = new URL("_astro/", outputRoot);
+    const scripts = (await readdir(assets)).filter((name) => name.endsWith(".js"));
+    const sizes = await Promise.all(
+      scripts.map(async (name) => ({ name, bytes: (await stat(new URL(name, assets))).size })),
+    );
+
+    expect(sizes).not.toEqual([]);
+    expect(sizes.filter(({ bytes }) => bytes > 50_000)).toEqual([]);
   });
 
   it("sends the header logo and its one nav link to codenhub.dev", async () => {
