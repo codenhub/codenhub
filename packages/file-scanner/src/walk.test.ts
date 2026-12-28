@@ -125,7 +125,6 @@ const SYNTAX = [
   "[unclosed.txt",
   "*.TXT2",
   "caf?.txt",
-  "x**/y.txt",
   "cache/",
   "nested/a/**/b.txt",
   "nested/**/b*c/d.txt",
@@ -176,8 +175,6 @@ const SYNTAX_FILES = [
   "notes.txt2",
   "cafe.txt",
   "café.txt",
-  "xa/y.txt",
-  "xa/b/y.txt",
   "cache/c.txt",
   "sub/cache",
   "nested/a/b.txt",
@@ -204,6 +201,14 @@ describe("walkProject: the files git lists", () => {
     // The case is not empty: some files are left out and some are not.
     expect(listed).toContain("keep.log");
     expect(listed).not.toContain("app.log");
+  });
+
+  // Git before 2.52 also leaves out `xa/b/y.txt`, a bug fixed in git/git@1940a02dc1, so the
+  // expected list is written out rather than read from the installed Git.
+  it("reads `**` beside other characters as a `*`, which stops at a slash", async () => {
+    await writeTree(folder, { ".gitignore": "x**/y.txt\n", "xa/y.txt": "x", "xa/b/y.txt": "x", "xa/z.txt": "x" });
+
+    expect(walked(folder)).toEqual([".gitignore", "xa/b/y.txt", "xa/z.txt"]);
   });
 
   it("takes a deeper .gitignore over a higher one, and never reads into a folder left out", async () => {
