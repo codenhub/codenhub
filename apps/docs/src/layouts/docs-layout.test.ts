@@ -10,18 +10,69 @@ const docsRoot = fileURLToPath(new URL("../../", import.meta.url));
    released packages, so it would leave the wrong site in place of that one. */
 const outputRoot = new URL("../../test-results/site/", import.meta.url);
 
+/* The pages the tests below read, by package, as globs under its `docs/`; each comes with its
+   translations. Building every page took most of a 300 s limit on a server with 8 virtual cores
+   (#1200), and took longer with each page added. A package's `index` is required. */
+const BUILT_PAGES = {
+  components: "**/*",
+  crypto: "{index,errors}",
+  error: "{index,caveats,reference/**/*}",
+  icons: "{index,changelog/**/*}",
+  jwt: "{index,errors,reference/**/*}",
+  styles: "{index,integrating/{index,tailwind},usage/{index,buttons,customizing}}",
+  theme: "{index,reference/**/*}",
+  toaster: "{index,reference/**/*}",
+  validation: "index",
+};
+
+const MANIFESTS_GLOB = '"../../../../packages/**/package.json"';
+const PAGES_GLOB = '"../../../../packages/**/docs/**/*.md"';
+
+/**
+ * Narrows the globs `catalog.ts` finds pages with to {@link BUILT_PAGES}, and leaves out the
+ * release snapshot an earlier `astro build` left: this build shows none of it, but Vite would
+ * compile every page there. The documentation integration still checks every package's
+ * documentation, so an invalid page left out here fails the build all the same.
+ */
+function buildOnlyTestedPages() {
+  return {
+    name: "docs-layout-test-pages",
+    enforce: "pre" as const,
+    transform(code: string, id: string) {
+      if (!id.endsWith("/src/lib/catalog.ts")) {
+        return undefined;
+      }
+      if (!code.includes(MANIFESTS_GLOB) || !code.includes(PAGES_GLOB)) {
+        throw new Error("catalog.ts no longer has the globs this test narrows, so it would build every page.");
+      }
+      const pages = Object.entries(BUILT_PAGES).flatMap(([name, glob]) =>
+        ["", "{pt-BR,es}/"].map((locale) => `"../../../../packages/${name}/docs/${locale}${glob}.md"`),
+      );
+      return {
+        code: code
+          .replace(MANIFESTS_GLOB, `"../../../../packages/{${Object.keys(BUILT_PAGES).join(",")}}/package.json"`)
+          .replace(PAGES_GLOB, pages.join(", "))
+          .replaceAll("/.codenhub-published-docs/", "/.no-published-docs/"),
+        map: null,
+      };
+    },
+  };
+}
+
 async function readOutput(path: string): Promise<string> {
   return readFile(new URL(path, outputRoot), "utf8");
 }
 
 describe("documentation chrome", () => {
-  /* A full site build. It took 80 s alone on a Windows 11 workstation and over
-     120 s on a merge-queue runner while other packages' tests ran beside it
-     (#526). On a shared server with 8 virtual cores the whole suite took 272 s
-     alone, and the build passed 300 s beside other suites, so the limit leaves
-     room for that. A hang still ends well before the package's 900 s limit. */
+  /* The limit is far above what the build takes, since other suites may share the machine; a hang
+     still ends well before the package's 900 s limit. */
   beforeAll(async () => {
-    await build({ logLevel: "silent", outDir: fileURLToPath(outputRoot), root: docsRoot });
+    await build({
+      logLevel: "silent",
+      outDir: fileURLToPath(outputRoot),
+      root: docsRoot,
+      vite: { plugins: [buildOnlyTestedPages()] },
+    });
   }, 600_000);
 
   it("includes the package label in package document browser titles", async () => {
