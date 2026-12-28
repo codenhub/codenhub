@@ -54,7 +54,9 @@ test("gives a dialog room for its text and keeps the page behind it legible", as
 
 test("keeps toasts at the viewport corner and clickable while a dialog is open", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Simulate Async Work (2s)" }).click();
+  // A toast that never dismisses itself: one that does is gone by the time a busy machine gets to
+  // look for it, which read as a toast lost to the dialog (codenhub/codenhub#934).
+  await page.getByRole("button", { name: "Show Persistent Loader" }).click();
   await page.getByRole("button", { name: "Confirm Dialog" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
 

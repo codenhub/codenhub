@@ -97,7 +97,11 @@ let activeLoader: ToastHandle | null = null;
 
 document.getElementById("btn-loading")?.addEventListener("click", () => {
   activeLoader?.dismiss();
-  activeLoader = toast.loading("Processing payment gateway request...", getOptions());
+  activeLoader = toast.loading("Processing payment gateway request...", {
+    ...getOptions(),
+    // A loader stays until dismissed, whatever the page's Auto Dismiss box says.
+    autoDismiss: false,
+  });
 });
 
 document.getElementById("btn-loading-sim")?.addEventListener("click", async () => {
