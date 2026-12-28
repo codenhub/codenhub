@@ -76,11 +76,17 @@ describe("findAffectedSites", () => {
     "packages/shared/playwright.config.ts",
     "packages/shared/tsconfig.test.json",
     "packages/shared/bench/render.ts",
-    "packages/shared/playground/index.html",
+    "packages/base/playground/index.html",
+    "packages/shared/playground/index.test.ts",
     "apps/site/AGENTS.md",
     "apps/site/astro-config.test.ts",
   ])("ignores %s, which no site build reads from the working tree", (path) => {
     expect(affected(path)).toEqual([]);
+  });
+
+  it("selects only the sites that build a package's demo when its playground changed", () => {
+    expect(affected("packages/shared/playground/index.html")).toEqual(["gallery"]);
+    expect(affected("packages/shared/playground/shared/page.ts")).toEqual(["gallery"]);
   });
 
   it("still selects a site for build files that share a name with ignored ones", () => {
