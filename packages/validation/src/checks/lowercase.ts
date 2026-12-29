@@ -14,6 +14,7 @@ import type { Check, Message } from "../core/types";
  * @param message - Wording for the issue.
  * @returns A check of strings.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function lowercase(message?: Message): Check<string> {
   return rule((text) => text === text.toLowerCase(), "invalid_format", { format: "lowercase" }, message);
 }

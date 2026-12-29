@@ -60,7 +60,7 @@ export interface Base64Options extends MessageOptions {
  *
  * @throws {TypeError} When `url` is not a boolean.
  */
-export const base64 = ((...args: unknown[]) => {
+export const base64: Factory<string, Base64Options> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<Base64Options, string>(args, "url");
   const { url, message } = options;
   assertOption("url", url, "boolean");
@@ -72,5 +72,5 @@ export const base64 = ((...args: unknown[]) => {
       checks,
     ),
     { kind: "format", format: "base64", options, checks },
-  );
-}) as Factory<string, Base64Options>;
+  ) as never;
+};

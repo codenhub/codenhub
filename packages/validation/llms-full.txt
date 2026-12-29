@@ -179,6 +179,8 @@ Options are read once, when the validator is created. An option that makes no se
 - A child that is not a function, such as `object({ name: undefined })` after an import that resolved to nothing. Every composer checks the validators and callbacks it is given, and names the wrong one.
 - An option name the validator does not know, such as `string({ mni: 2 })`, which throws `TypeError: Unknown option mni`. Ignored, it would leave unset the limit it was meant to set. TypeScript reports such a name too, but not for options read from configuration, typed loosely or written in JavaScript.
 
+The factory has to run to throw. Vite 8, Rollup and webpack leave out of a production build a schema that nothing uses, so a mistake in one shows in development or in a test that imports it, not in the built app.
+
 An option given as `undefined` is no option. So a limit that may be missing can be passed directly: `string({ max: limit })`.
 
 ## Reading the result
@@ -1733,7 +1735,7 @@ Things to know about asynchronous validation:
 - **Do not put the input in an issue.** No `params` value, and no `message` built from the input. Issues are logged, and inputs are passwords and tokens.
 - **Do not throw for bad input.** Return `false` or a list of issues from a test, or `fail` from a validator. Throw only for a mistake in how a validator was set up, and do it when it is created, not when it runs.
 - **Do not modify the input.** Return a new value from `pass` when a validator changes it.
-- **Do not make a validator when a module loads unless the call is marked pure.** `export const postcode = format(...)` runs when the module loads, so a bundler keeps it even in a program that never uses it. That is harmless in an app. A library of validators that wants each one dropped when unused writes `export const postcode = /* @__PURE__ */ format(...)`.
+- **In a library, mark a validator made when a module loads as pure.** `export const postcode = format(...)` runs when the module loads. Vite 8, Rollup and webpack drop it from a program that never uses it, but esbuild keeps it, and every bundler keeps a call of `postcode()` whose result nothing uses. That is harmless in an app. A library of validators that wants each one dropped everywhere writes `export const postcode = /* @__PURE__ */ format(...)`.
 
 ## Testing a validator
 

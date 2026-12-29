@@ -37,6 +37,7 @@ import type { StandardSchemaV1 } from "./standard-schema";
  * throws one too when the entry of `messages` that words an issue is neither text nor a function that
  * returns text.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function standard<TValidator extends AnyValidator>(
   validator: TValidator,
   messages: Messages = englishMessages,

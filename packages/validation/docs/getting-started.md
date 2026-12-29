@@ -46,6 +46,8 @@ Options are read once, when the validator is created. An option that makes no se
 - A child that is not a function, such as `object({ name: undefined })` after an import that resolved to nothing. Every composer checks the validators and callbacks it is given, and names the wrong one.
 - An option name the validator does not know, such as `string({ mni: 2 })`, which throws `TypeError: Unknown option mni`. Ignored, it would leave unset the limit it was meant to set. TypeScript reports such a name too, but not for options read from configuration, typed loosely or written in JavaScript.
 
+The factory has to run to throw. Vite 8, Rollup and webpack leave out of a production build a schema that nothing uses, so a mistake in one shows in development or in a test that imports it, not in the built app.
+
 An option given as `undefined` is no option. So a limit that may be missing can be passed directly: `string({ max: limit })`.
 
 ## Reading the result

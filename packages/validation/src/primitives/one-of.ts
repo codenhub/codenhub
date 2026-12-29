@@ -51,6 +51,7 @@ export function oneOf<const T extends readonly LiteralValue[] | EnumLike>(
   values: T,
   ...rest: AsyncRest<ValuesOf<T>, MessageOptions>
 ): AsyncSchema<ValuesOf<T>, ValuesOf<T>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function oneOf(values: readonly LiteralValue[] | EnumLike, ...rest: unknown[]): AnyValidator {
   // Text would be read as a list of its characters. `Object(value) === value` holds for objects alone.
   // A `Set` or any other object of a class would be read as an enum with no members.

@@ -39,6 +39,7 @@ import type { StandardJSONSchemaV1, StandardSchemaV1 } from "./standard-schema";
  * @returns A validator that is also a Standard Schema and a Standard JSON Schema.
  * @throws {TypeError} When `validator` is not a function, or `messages` is not a message map.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function standardJsonSchema<TValidator extends AnyValidator>(
   validator: TValidator,
   messages: Messages = englishMessages,

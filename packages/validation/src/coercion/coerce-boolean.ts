@@ -23,7 +23,9 @@ const FALSE_WORDS = new Set(["false", "0", "no", "off"]);
  *
  * @returns A validator that produces a boolean.
  */
-export const coerceBoolean = ((...args: unknown[]) =>
+export const coerceBoolean: Factory<boolean, MessageOptions, boolean | number | string> = /* @__NO_SIDE_EFFECTS__ */ (
+  ...args: unknown[]
+) =>
   coercing("boolean", boolean(...(args as [])), args, (input) => {
     if (typeof input === "boolean") {
       return [input];
@@ -33,4 +35,4 @@ export const coerceBoolean = ((...args: unknown[]) =>
     }
     const word = String(input).trim().toLowerCase();
     return TRUE_WORDS.has(word) ? [true] : FALSE_WORDS.has(word) ? [false] : undefined;
-  })) as Factory<boolean, MessageOptions, boolean | number | string>;
+  }) as never;

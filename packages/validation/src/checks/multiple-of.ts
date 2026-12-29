@@ -68,6 +68,7 @@ const isMultipleOf = (value: number, step: number): boolean => {
  * @throws {TypeError} When `step` is not a number.
  * @throws {RangeError} When `step` is not a positive finite number.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function multipleOf(step: number, message?: Message): Check<number> {
   if (typeof step !== "number") {
     throw new TypeError(`multipleOf needs a number, received ${step === null ? "null" : typeof step}`);

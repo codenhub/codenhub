@@ -15,8 +15,12 @@ const isSymbol = (input: unknown): boolean => typeof input === "symbol";
  * symbol()("id"); // { ok: false, ... }, code "invalid_type"
  * ```
  */
-export const symbol = ((...args: unknown[]) => {
+export const symbol: Factory<symbol, MessageOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<MessageOptions, symbol>(args);
   const { message } = options;
-  return toValidator(leaf("symbol", isSymbol, message, checks), { kind: "symbol", options, checks }, TYPE_WORDS);
-}) as Factory<symbol, MessageOptions>;
+  return toValidator(
+    leaf("symbol", isSymbol, message, checks),
+    { kind: "symbol", options, checks },
+    TYPE_WORDS,
+  ) as never;
+};

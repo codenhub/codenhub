@@ -20,7 +20,7 @@ const MAX_PORT = 65_535;
  * url({ port: optional(port()) }); // a URL's port is a number, or absent
  * ```
  */
-export const port = ((...args: unknown[]) => {
+export const port: Factory<number, MessageOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<MessageOptions, number>(args);
   const { message } = options;
   return formatted(
@@ -33,5 +33,5 @@ export const port = ((...args: unknown[]) => {
       checks,
     ),
     { kind: "format", format: "port", options, checks },
-  );
-}) as Factory<number, MessageOptions>;
+  ) as never;
+};

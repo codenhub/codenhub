@@ -21,6 +21,7 @@ const NOT_BLANK_PATTERN = /[^\s\p{Cf}\u115F\u1160\u2800\u3164\uFFA0]/u;
  * @param message - Wording for the issue.
  * @returns A check of strings.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function nonBlank(message?: Message): Check<string> {
   return rule((text) => NOT_BLANK_PATTERN.test(text), "invalid_format", { format: "nonBlank" }, message);
 }

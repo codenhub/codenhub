@@ -36,6 +36,7 @@ export function required<TValidator extends AnyValidator<object>>(
   validator: TValidator,
   ...rest: AsyncRest<AllRequired<Infer<TValidator>>, MessageOptions>
 ): AsyncSchema<AllRequired<Infer<TValidator>>, AllRequired<InferInput<TValidator>>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function required(validator: AnyValidator, ...rest: unknown[]): AnyValidator {
   return mapping("required", validator, unwrapped, rest);
 }

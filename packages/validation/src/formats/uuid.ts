@@ -28,7 +28,7 @@ export interface UuidOptions extends MessageOptions {
  * @throws {TypeError} When `version` is not a number.
  * @throws {RangeError} When `version` is not an integer from 1 to 8.
  */
-export const uuid = ((...args: unknown[]) => {
+export const uuid: Factory<string, UuidOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<UuidOptions, string>(args, "version");
   const { version, message } = options;
   assertOption("version", version, "number");
@@ -50,5 +50,5 @@ export const uuid = ((...args: unknown[]) => {
       checks,
     ),
     { kind: "format", format: "uuid", options, checks },
-  );
-}) as Factory<string, UuidOptions>;
+  ) as never;
+};

@@ -56,6 +56,7 @@ export function validator<TReturn extends Validated, TInput = unknown>(
 ): [Extract<TReturn, PromiseLike<unknown>>] extends [never]
   ? Schema<ValidatedValue<TReturn>, TInput>
   : AsyncSchema<ValidatedValue<TReturn>, TInput>;
+/* @__NO_SIDE_EFFECTS__ */
 export function validator(validate: (input: unknown) => unknown): unknown {
   assertFunction("validate", validate);
   const taken = (result: ValidationResult<unknown>): unknown => {

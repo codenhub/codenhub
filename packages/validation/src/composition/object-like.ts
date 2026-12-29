@@ -47,6 +47,7 @@ export function objectLike<TShape extends Shape>(
   shape: TShape,
   ...rest: AsyncRest<InferShape<TShape>, MessageOptions>
 ): AsyncSchema<InferShape<TShape>, InferShapeInput<TShape>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function objectLike(shape: Shape, ...rest: unknown[]): AnyValidator {
   assertShape(shape);
   // The shape is read once, so changing it after the validator is made changes nothing.

@@ -26,6 +26,7 @@ import { formatFactory } from "../formats/text-format";
  * @throws {TypeError} When `name` is not text or `test` is not a function, and, from the validator,
  * when `test` returns a promise, which would accept every value: a rule that waits is a check.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function format(name: string, test: (text: string) => boolean): Factory<string, MessageOptions> {
   assertText("format(name)", name);
   assertFunction("test", test);

@@ -67,6 +67,7 @@ export function map<TKey extends AnyValidator, TValue extends AnyValidator>(
   value: TValue,
   ...rest: AsyncRest<Map<Infer<TKey>, Infer<TValue>>, SizeOptions & MessageOptions>
 ): AsyncSchema<Map<Infer<TKey>, Infer<TValue>>, Map<InferInput<TKey>, InferInput<TValue>>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function map(key: AnyValidator, value: AnyValidator, ...rest: unknown[]): AnyValidator {
   // A key's issues stay relative to the key, so they are held behind an issue of the map.
   const runKey = runOf(key, "key");

@@ -45,6 +45,7 @@ export function pick<TValidator extends AnyValidator<object>, const TKey extends
   Picked<Infer<TValidator>, TKey>,
   Picked<InferInput<TValidator>, TKey & ListedKey<InferInput<TValidator>>>
 >;
+/* @__NO_SIDE_EFFECTS__ */
 export function pick(validator: AnyValidator, keys: readonly unknown[], ...rest: unknown[]): AnyValidator {
   return picking("pick", validator, keys, true, rest);
 }

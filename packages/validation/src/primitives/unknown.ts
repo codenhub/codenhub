@@ -16,8 +16,12 @@ const always = (): boolean => true;
  * const serializable = unknown(check((value) => JSON.stringify(value) !== undefined, "Must be serializable"));
  * ```
  */
-export const unknown = ((...args: unknown[]) => {
+export const unknown: Factory<unknown, MessageOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<MessageOptions, unknown>(args);
   const { message } = options;
-  return toValidator(leaf("unknown", always, message, checks), { kind: "unknown", options, checks }, TYPE_WORDS);
-}) as Factory<unknown, MessageOptions>;
+  return toValidator(
+    leaf("unknown", always, message, checks),
+    { kind: "unknown", options, checks },
+    TYPE_WORDS,
+  ) as never;
+};

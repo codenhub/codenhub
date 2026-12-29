@@ -52,6 +52,7 @@ export function checkFields<T extends object, const TKey extends keyof T & strin
   test: (value: Pick<T, TKey>) => boolean | PromiseLike<boolean>,
   issue?: IssueInput | Message,
 ): AsyncCheck<T>;
+/* @__NO_SIDE_EFFECTS__ */
 export function checkFields(
   keys: readonly string[],
   test: (value: never) => boolean | PromiseLike<boolean>,

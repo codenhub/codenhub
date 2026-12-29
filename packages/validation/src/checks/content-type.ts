@@ -56,6 +56,7 @@ const matches = (bytes: Uint8Array, signature: readonly (number | undefined)[]):
  * neither text nor a function.
  * @throws {RangeError} When `types` is empty.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function contentType(types: readonly string[], message?: Message): AsyncCheck<GlobalFile> {
   assertList("types", types, "media types");
   if (types.length === 0) {

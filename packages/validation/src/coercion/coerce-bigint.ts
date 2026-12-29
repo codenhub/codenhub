@@ -30,7 +30,9 @@ const LEADING_PATTERN = /^[+-]?0*/;
  * @throws {TypeError} When a bound is not a bigint, such as the number `0` where `0n` was meant.
  * @throws {RangeError} When no bigint can satisfy the bounds together.
  */
-export const coerceBigint = ((...args: unknown[]) => {
+export const coerceBigint: Factory<bigint, BigintOptions, bigint | number | string> = /* @__NO_SIDE_EFFECTS__ */ (
+  ...args: unknown[]
+) => {
   const strict = bigint(...(args as []));
   // The bounds the strict validator copied, so a getter in the options cannot give the shortcut others.
   const { min, max, gt, lt }: BigintOptions = describe(strict)?.options ?? {};
@@ -54,5 +56,5 @@ export const coerceBigint = ((...args: unknown[]) => {
     const isNegative = text.startsWith("-");
     const isBounded = isNegative ? min !== undefined || gt !== undefined : max !== undefined || lt !== undefined;
     return [isBounded && digits > width ? (isNegative ? -beyond : beyond) : BigInt(text)];
-  });
-}) as Factory<bigint, BigintOptions, bigint | number | string>;
+  }) as never;
+};

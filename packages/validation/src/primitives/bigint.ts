@@ -48,7 +48,7 @@ const isBigint = (input: unknown): boolean => typeof input === "bigint";
  * @throws {TypeError} When a bound is not a bigint, such as the number `0` where `0n` was meant.
  * @throws {RangeError} When no bigint can satisfy the bounds together.
  */
-export const bigint = ((...args: unknown[]) => {
+export const bigint: Factory<bigint, BigintOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<BigintOptions, bigint>(args, "min max gt lt");
   const { min, max, gt, lt, message } = options;
   for (const [name, bound] of Object.entries({ min, max, gt, lt })) {
@@ -85,5 +85,5 @@ export const bigint = ((...args: unknown[]) => {
     ),
     { kind: "bigint", options, checks },
     SIZE_WORDS,
-  );
-}) as Factory<bigint, BigintOptions>;
+  ) as never;
+};

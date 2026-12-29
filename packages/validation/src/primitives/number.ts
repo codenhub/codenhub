@@ -79,7 +79,7 @@ const isNumber = (input: unknown): boolean => typeof input === "number" && Numbe
  * that hold numbers but no whole one, such as `{ int: true, gt: 1, lt: 2 }`, are not caught here, and
  * reject every input.
  */
-export const number = ((...args: unknown[]) => {
+export const number: Factory<number, NumberOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<NumberOptions, number>(args, "min max gt lt int safeInt clamp");
   const { min, max, gt, lt, int, safeInt, message } = options;
   const range: unknown = options.clamp;
@@ -168,5 +168,5 @@ export const number = ((...args: unknown[]) => {
   );
   // The range the validator clamps to, and not the caller's object, which may change after.
   const read = clamp === undefined ? options : Object.freeze({ ...options, clamp: Object.freeze(clamp) });
-  return toValidator(run, { kind: "number", options: read, checks }, WORDS);
-}) as Factory<number, NumberOptions>;
+  return toValidator(run, { kind: "number", options: read, checks }, WORDS) as never;
+};

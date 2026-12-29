@@ -50,6 +50,7 @@ export type Branded<T, TName extends string> = T extends null | undefined
  * given is one, and a plain validator when it was written by hand.
  * @throws {TypeError} When `validator` is not a function or `name` is not text.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function brand<TValidator extends AnyValidator, const TName extends string>(
   validator: TValidator,
   name: TName,

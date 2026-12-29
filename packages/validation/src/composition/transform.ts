@@ -63,6 +63,7 @@ export function transform<T, R, TInput = unknown>(
   validator: AnyValidator<T, TInput>,
   convert: (value: T) => R,
 ): AsyncSchema<Awaited<R>, TInput>;
+/* @__NO_SIDE_EFFECTS__ */
 export function transform<T, R>(
   validator: AnyValidator<T>,
   convert: (value: T) => R | PromiseLike<R>,

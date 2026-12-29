@@ -39,6 +39,7 @@ const CUT_WORDS: readonly Word[] = [wordSize];
  */
 export function unique<T extends LiteralValue>(by?: undefined, message?: Message): Check<readonly T[]>;
 export function unique<T>(by: (item: T) => unknown, message?: Message): Check<readonly T[]>;
+/* @__NO_SIDE_EFFECTS__ */
 export function unique<T>(by?: (item: T) => unknown, message?: Message): Check<readonly T[]> {
   if (by !== undefined) {
     assertFunction("by", by);

@@ -38,7 +38,9 @@ const NONZERO_DIGIT_PATTERN = /[1-9]/;
  * no number can satisfy the bounds together, or `clamp`
  * has a `NaN` bound, a minimum above its maximum, or a range whose every value breaks a bound.
  */
-export const coerceNumber = ((...args: unknown[]) =>
+export const coerceNumber: Factory<number, NumberOptions, number | string> = /* @__NO_SIDE_EFFECTS__ */ (
+  ...args: unknown[]
+) =>
   coercing("number", number(...(args as [])), args, (input) => {
     if (typeof input === "number") {
       return [input];
@@ -58,4 +60,4 @@ export const coerceNumber = ((...args: unknown[]) =>
     return Number.isFinite(converted) && (!Number.isInteger(converted) || Number.isSafeInteger(converted))
       ? [converted]
       : undefined;
-  })) as Factory<number, NumberOptions, number | string>;
+  }) as never;

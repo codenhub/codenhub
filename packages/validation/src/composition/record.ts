@@ -116,6 +116,7 @@ export function record<TKey extends AnyValidator<string>, TValue extends AnyVali
   value: TValue,
   ...rest: AsyncRest<InferRecord<Extract<Infer<TKey>, string>, Infer<TValue>>, SizeOptions & MessageOptions>
 ): AsyncSchema<InferRecord<Extract<Infer<TKey>, string>, Infer<TValue>>, InferRecordInput<TKey, TValue>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function record(key: AnyValidator, value: AnyValidator, ...rest: unknown[]): AnyValidator {
   // A key's issues stay relative to the key, so they are held behind an issue of the record.
   const runKey = runOf(key, "key");

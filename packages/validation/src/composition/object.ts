@@ -268,6 +268,7 @@ export function object<TShape extends Shape>(
   shape: TShape,
   ...rest: AsyncRest<InferObject<TShape>, MessageOptions>
 ): AsyncSchema<InferObject<TShape>, InferObjectInput<TShape>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function object(shape: Shape, ...rest: unknown[]): AnyValidator {
   return objectOf(shape, rest);
 }

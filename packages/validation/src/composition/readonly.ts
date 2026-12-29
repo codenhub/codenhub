@@ -64,6 +64,7 @@ type BrandOf<T> = T extends { readonly "~brand": infer TBrand } ? { readonly "~b
  * @returns A validator that produces the same value, frozen, typed read-only.
  * @throws {TypeError} When `validator` is not a validator of this copy of the package.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function readonly<TValidator extends AnyValidator>(
   validator: TValidator,
 ): Composed<TValidator, ReadonlyOutput<Infer<TValidator>>, InferInput<TValidator>> {

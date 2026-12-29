@@ -123,6 +123,7 @@ function bigintIn(value: unknown, seen = new Set<object>()): (string | number)[]
  * @throws {TypeError} When `validator` is not a function, a part of it cannot be written back, or `json`
  * is given a `bigint` to write.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function encode<TValidator extends AnyValidator>(
   validator: TValidator,
   value: Infer<TValidator>,

@@ -53,6 +53,7 @@ export function searchParams<TValidator extends AnyValidator>(
   validator: TValidator,
   ...rest: AsyncRest<Infer<TValidator>, SearchParamsOptions>
 ): AsyncSchema<Infer<TValidator>, string | Iterable<[string, string]>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function searchParams(validator: AnyValidator, ...rest: unknown[]): AnyValidator {
   const runInner = runOf(validator, "validator");
   const [options, checks] = split<SearchParamsOptions, unknown>(rest, "repeated");

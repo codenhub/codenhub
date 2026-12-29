@@ -92,7 +92,7 @@ const readTypes = (types: readonly string[] | undefined): readonly string[] | un
  * @throws {TypeError} When `minSize` or `maxSize` is not a number, `types` is not a list of media types, or a
  * check is not a function.
  */
-export const file = ((...args: unknown[]) => {
+export const file: Factory<GlobalFile, FileOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<FileOptions, GlobalFile>(args, "minSize maxSize types");
   const { minSize, maxSize, message } = options;
   if (minSize !== undefined) {
@@ -130,5 +130,5 @@ export const file = ((...args: unknown[]) => {
     return finish === undefined ? input : finish(input, checks as readonly AsyncCheck<never>[], message);
   };
   run.w = runner?.w;
-  return toValidator(run, { kind: "file", options, checks }, SIZE_WORDS);
-}) as Factory<GlobalFile, FileOptions>;
+  return toValidator(run, { kind: "file", options, checks }, SIZE_WORDS) as never;
+};

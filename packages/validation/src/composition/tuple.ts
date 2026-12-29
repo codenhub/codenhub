@@ -101,6 +101,7 @@ export function tuple<
   items: TItems,
   ...rest: AsyncRest<InferTuple<TItems, TRest>, TupleOptions<TRest>>
 ): AsyncSchema<InferTuple<TItems, TRest>, InferTupleInput<TItems, TRest>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function tuple(items: readonly AnyValidator[], ...args: unknown[]): AnyValidator {
   const [options, checks] = split<TupleOptions<AnyValidator | undefined>, unknown[]>(args, "rest max");
   const { rest, max, message } = options;

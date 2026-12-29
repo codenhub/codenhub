@@ -33,6 +33,7 @@ export function looseObject<TShape extends Shape>(
   shape: TShape,
   ...rest: AsyncRest<InferObject<TShape>, MessageOptions>
 ): AsyncSchema<InferObject<TShape>, InferObjectInput<TShape>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function looseObject(shape: Shape, ...rest: unknown[]): AnyValidator {
   return objectOf(shape, rest, "passthrough", PASSTHROUGH);
 }
