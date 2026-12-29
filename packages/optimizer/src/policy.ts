@@ -29,6 +29,8 @@ export const policy = {
   maxBatches: 100,
   cachedImports: 2048,
   allocationRounds: 7,
+  /** How ./paired-trial.ts alternates two builds in one process. */
+  slice: { rounds: 60, ms: 1, minCalls: 5, maxCalls: 20_000, warmupCalls: 20_000, warmupMs: 100, warmupSliceMs: 4 },
   frequent: 0.02,
   occasional: 0.05,
   margin: 2,

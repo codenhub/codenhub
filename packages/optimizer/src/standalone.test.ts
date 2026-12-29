@@ -18,7 +18,7 @@ it("runs an installed ESM build and its trial process outside the workspace", as
     const local = (name: string) => fileURLToPath(new URL(name, import.meta.url));
     await symlink(await realpath(local("../node_modules/rolldown")), join(modules, "rolldown"), "junction");
     await build({
-      entryPoints: [local("index.ts"), local("trial.ts")],
+      entryPoints: [local("index.ts"), local("trial.ts"), local("paired-trial.ts")],
       platform: "node",
       format: "esm",
       bundle: true,
