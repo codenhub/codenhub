@@ -208,8 +208,8 @@ catalogs:
       specifier: ^0.13.0
       version: 0.13.0
     '@fontsource-variable/inter':
-      specifier: ^5.3.2
-      version: 5.3.2
+      specifier: ^6.0.0
+      version: 6.0.0
     '@playwright/test':
       specifier: ~1.63.0
       version: 1.63.0
@@ -430,7 +430,7 @@ importers:
         version: link:../../packages/tools
       '@fontsource-variable/inter':
         specifier: 'catalog:'
-        version: 5.3.2
+        version: 6.0.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -2184,8 +2184,8 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@fontsource-variable/inter@5.3.2':
-    resolution: {integrity: sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A==}
+  '@fontsource-variable/inter@6.0.0':
+    resolution: {integrity: sha512-sMmOXLk3u91uicB3uoUosbHxmCsVDkUmoLLWerjtW84E7GM7+l7UWnL88QpLGBu+Q+LSVGRUAke1POLzaTCFng==}
 
   '@gerrit0/mini-shiki@3.23.0':
     resolution: {integrity: sha512-bEMORlG0cqdjVyCEuU0cDQbORWX+kYCeo0kV1lbxF5bt4r7SID2l9bqsxJEM0zndaxpOUT7riCyIVEuqq/Ynxg==}
@@ -6018,7 +6018,7 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@fontsource-variable/inter@5.3.2': {}
+  '@fontsource-variable/inter@6.0.0': {}
 
   '@gerrit0/mini-shiki@3.23.0':
     dependencies:
