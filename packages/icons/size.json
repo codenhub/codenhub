@@ -78,27 +78,26 @@
         "generateBaseCss": {
           "files": {
             "dist/packages/style-system/src/index.js": {
-              "bytes": 1701,
+              "bytes": 1693,
               "declarations": {
-                "VARIANTS": 948,
-                "(top level)": 694,
+                "VARIANTS": 946,
+                "(top level)": 688,
                 "LAYERS": 59
               }
             },
             "dist/generator/css-generator.js": {
-              "bytes": 1533,
+              "bytes": 1529,
               "declarations": {
                 "baseRules": 646,
                 "onHoverRules": 210,
                 "keyframes": 208,
                 "motionRule": 155,
-                "inIconsLayer": 69,
+                "inIconsLayer": 80,
                 "SIZES": 66,
                 "generateBaseCss": 56,
                 "sizeRule": 52,
-                "LAYER_STATEMENTS": 30,
+                "LAYER_ORDER": 30,
                 "ICONS_LAYER": 20,
-                "VARIANT_ORDER": 15,
                 "(top level)": 6
               }
             },
@@ -114,8 +113,8 @@
               }
             }
           },
-          "gzip": 1714,
-          "minified": 4969
+          "gzip": 1733,
+          "minified": 4957
         },
         "generateFamilyCss": {
           "files": {
@@ -130,10 +129,10 @@
               }
             },
             "dist/packages/style-system/src/index.js": {
-              "bytes": 1701,
+              "bytes": 1693,
               "declarations": {
-                "VARIANTS": 948,
-                "(top level)": 694,
+                "VARIANTS": 946,
+                "(top level)": 688,
                 "LAYERS": 59
               }
             },
@@ -158,17 +157,16 @@
               }
             },
             "dist/generator/css-generator.js": {
-              "bytes": 1392,
+              "bytes": 1388,
               "declarations": {
                 "generateFamilyCss": 525,
                 "generateIconCss": 314,
                 "escapeSelectorClass": 255,
                 "renderMaskSvg": 92,
-                "inIconsLayer": 69,
+                "inIconsLayer": 80,
                 "renderBrandPaint": 66,
-                "LAYER_STATEMENTS": 30,
+                "LAYER_ORDER": 30,
                 "ICONS_LAYER": 20,
-                "VARIANT_ORDER": 15,
                 "(top level)": 6
               }
             },
@@ -198,8 +196,8 @@
               }
             }
           },
-          "gzip": 3279,
-          "minified": 7799
+          "gzip": 3274,
+          "minified": 7787
         },
         "generateIconSetCss": {
           "files": {
@@ -207,7 +205,7 @@
               "bytes": 11574
             },
             "dist/generator/css-generator.js": {
-              "bytes": 4133,
+              "bytes": 4160,
               "declarations": {
                 "iconSetCss": 1194,
                 "baseRules": 653,
@@ -221,14 +219,14 @@
                 "motionRule": 156,
                 "variantKey": 104,
                 "renderMaskSvg": 92,
-                "inIconsLayer": 71,
+                "inIconsLayer": 82,
                 "SIZES": 66,
                 "renderBrandPaint": 66,
                 "sizeRule": 53,
                 "generateIconSetCss": 39,
-                "LAYER_STATEMENTS": 31,
+                "VARIANT_ORDER": 34,
+                "LAYER_ORDER": 31,
                 "ICONS_LAYER": 20,
-                "VARIANT_ORDER": 18,
                 "(top level)": 12
               }
             },
@@ -290,19 +288,11 @@
               }
             }
           },
-          "gzip": 8007,
-          "minified": 21818
+          "gzip": 8017,
+          "minified": 21845
         },
         "getIconCssProps": {
           "files": {
-            "dist/packages/style-system/src/index.js": {
-              "bytes": 1701,
-              "declarations": {
-                "VARIANTS": 948,
-                "(top level)": 694,
-                "LAYERS": 59
-              }
-            },
             "dist/core/render.js": {
               "bytes": 1616,
               "declarations": {
@@ -324,14 +314,12 @@
               }
             },
             "dist/generator/css-generator.js": {
-              "bytes": 712,
+              "bytes": 680,
               "declarations": {
                 "getIconCssProps": 385,
                 "getIconMaskUrl": 137,
                 "renderMaskSvg": 92,
-                "renderBrandPaint": 66,
-                "LAYER_STATEMENTS": 17,
-                "VARIANT_ORDER": 15
+                "renderBrandPaint": 66
               }
             },
             "dist/core/class-names.js": {
@@ -353,19 +341,11 @@
               "bytes": 29
             }
           },
-          "gzip": 2028,
-          "minified": 4640
+          "gzip": 1396,
+          "minified": 2907
         },
         "getIconMaskUrl": {
           "files": {
-            "dist/packages/style-system/src/index.js": {
-              "bytes": 1701,
-              "declarations": {
-                "VARIANTS": 948,
-                "(top level)": 694,
-                "LAYERS": 59
-              }
-            },
             "dist/core/render.js": {
               "bytes": 1616,
               "declarations": {
@@ -402,20 +382,18 @@
               }
             },
             "dist/generator/css-generator.js": {
-              "bytes": 258,
+              "bytes": 226,
               "declarations": {
                 "getIconMaskUrl": 135,
-                "renderMaskSvg": 91,
-                "LAYER_STATEMENTS": 17,
-                "VARIANT_ORDER": 15
+                "renderMaskSvg": 91
               }
             },
             "(unattributed)": {
               "bytes": 28
             }
           },
-          "gzip": 1869,
-          "minified": 4185
+          "gzip": 1238,
+          "minified": 2452
         },
         "renderAttributionBanner": {
           "files": {
@@ -546,7 +524,7 @@
           "bytes": 11583
         },
         "dist/generator/css-generator.js": {
-          "bytes": 5269,
+          "bytes": 5296,
           "declarations": {
             "iconSetCss": 1197,
             "baseRules": 656,
@@ -563,15 +541,15 @@
             "getIconMaskUrl": 138,
             "variantKey": 104,
             "renderMaskSvg": 92,
-            "inIconsLayer": 71,
+            "inIconsLayer": 83,
             "renderBrandPaint": 68,
             "SIZES": 66,
             "generateBaseCss": 58,
             "sizeRule": 54,
             "generateIconSetCss": 39,
-            "LAYER_STATEMENTS": 32,
+            "VARIANT_ORDER": 34,
+            "LAYER_ORDER": 31,
             "ICONS_LAYER": 21,
-            "VARIANT_ORDER": 18,
             "(top level)": 12
           }
         },
@@ -666,9 +644,9 @@
           }
         }
       },
-      "gzip": 9789,
-      "minified": 27304,
-      "sha256": "a683c7d74c89abd0f2bdf597b2ae2015822dfc6a797e20be18facad8ad9a3309"
+      "gzip": 9796,
+      "minified": 27331,
+      "sha256": "868025720d2682d807880405643c6c4ddb91d3036c0a23c2b1a16a1cfd2aae05"
     },
     "./tailwind": {
       "exports": {
@@ -796,14 +774,6 @@
                 "(top level)": 10
               }
             },
-            "dist/packages/style-system/src/index.js": {
-              "bytes": 1701,
-              "declarations": {
-                "VARIANTS": 948,
-                "(top level)": 694,
-                "LAYERS": 59
-              }
-            },
             "dist/core/render.js": {
               "bytes": 1616,
               "declarations": {
@@ -833,15 +803,13 @@
               }
             },
             "dist/generator/css-generator.js": {
-              "bytes": 784,
+              "bytes": 752,
               "declarations": {
                 "getIconCssProps": 385,
                 "getIconMaskUrl": 137,
                 "renderMaskSvg": 92,
                 "SIZES": 66,
                 "renderBrandPaint": 66,
-                "LAYER_STATEMENTS": 17,
-                "VARIANT_ORDER": 15,
                 "(top level)": 6
               }
             },
@@ -880,8 +848,8 @@
               "bytes": 55
             }
           },
-          "gzip": 8771412,
-          "minified": 29108465
+          "gzip": 8770681,
+          "minified": 29106732
         }
       },
       "files": {
@@ -1007,14 +975,6 @@
             "(top level)": 10
           }
         },
-        "dist/packages/style-system/src/index.js": {
-          "bytes": 1701,
-          "declarations": {
-            "VARIANTS": 948,
-            "(top level)": 694,
-            "LAYERS": 59
-          }
-        },
         "dist/core/render.js": {
           "bytes": 1616,
           "declarations": {
@@ -1044,15 +1004,13 @@
           }
         },
         "dist/generator/css-generator.js": {
-          "bytes": 784,
+          "bytes": 752,
           "declarations": {
             "getIconCssProps": 385,
             "getIconMaskUrl": 137,
             "renderMaskSvg": 92,
             "SIZES": 66,
             "renderBrandPaint": 66,
-            "LAYER_STATEMENTS": 17,
-            "VARIANT_ORDER": 15,
             "(top level)": 6
           }
         },
@@ -1091,16 +1049,16 @@
           "bytes": 55
         }
       },
-      "gzip": 8771412,
-      "minified": 29108465,
-      "sha256": "76cf3fc9b10e99ba175bb8cb2f64097eab748f63bea68bae84b516446d3ea33c"
+      "gzip": 8770681,
+      "minified": 29106732,
+      "sha256": "79894870c570bb57fe781d24b189d8262a3fd991e7b170ee414b0441471a6431"
     },
     "./frisket": {
       "exports": {
         "default": {
           "files": {
             "dist/frisket.js": {
-              "bytes": 13104,
+              "bytes": 13131,
               "declarations": {
                 "IconRegistry": 1992,
                 "iconSetCss": 1187,
@@ -1134,8 +1092,8 @@
                 "variantKey": 103,
                 "renderAttributes": 95,
                 "renderMaskSvg": 92,
+                "inIconsLayer": 80,
                 "setStrokeWidth": 76,
-                "inIconsLayer": 69,
                 "SIZES": 66,
                 "UNPAINTED_CONTAINERS": 66,
                 "renderBrandPaint": 66,
@@ -1151,7 +1109,8 @@
                 "PAINT_ATTRIBUTE": 36,
                 "generateUsedIconSetCss": 36,
                 "VALID_ATTRIBUTE_NAME": 33,
-                "LAYER_STATEMENTS": 30,
+                "VARIANT_ORDER": 33,
+                "LAYER_ORDER": 30,
                 "OBLIGATION_ORDER": 29,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_MODIFIER": 26,
@@ -1162,7 +1121,6 @@
                 "NAME": 21,
                 "ICONS_LAYER": 20,
                 "PACKAGE": 20,
-                "VARIANT_ORDER": 17,
                 "DEFAULT_FILL": 9
               }
             },
@@ -1170,13 +1128,13 @@
               "bytes": 1139
             }
           },
-          "gzip": 5461,
-          "minified": 14243
+          "gzip": 5466,
+          "minified": 14270
         },
         "icons": {
           "files": {
             "dist/frisket.js": {
-              "bytes": 13104,
+              "bytes": 13131,
               "declarations": {
                 "IconRegistry": 1992,
                 "iconSetCss": 1187,
@@ -1210,8 +1168,8 @@
                 "variantKey": 103,
                 "renderAttributes": 95,
                 "renderMaskSvg": 92,
+                "inIconsLayer": 80,
                 "setStrokeWidth": 76,
-                "inIconsLayer": 69,
                 "SIZES": 66,
                 "UNPAINTED_CONTAINERS": 66,
                 "renderBrandPaint": 66,
@@ -1227,7 +1185,8 @@
                 "PAINT_ATTRIBUTE": 36,
                 "generateUsedIconSetCss": 36,
                 "VALID_ATTRIBUTE_NAME": 33,
-                "LAYER_STATEMENTS": 30,
+                "VARIANT_ORDER": 33,
+                "LAYER_ORDER": 30,
                 "OBLIGATION_ORDER": 29,
                 "STYLE_ATTRIBUTE": 27,
                 "STROKE_MODIFIER": 26,
@@ -1238,7 +1197,6 @@
                 "NAME": 21,
                 "ICONS_LAYER": 20,
                 "PACKAGE": 20,
-                "VARIANT_ORDER": 17,
                 "DEFAULT_FILL": 9
               }
             },
@@ -1246,13 +1204,13 @@
               "bytes": 1137
             }
           },
-          "gzip": 5462,
-          "minified": 14241
+          "gzip": 5467,
+          "minified": 14268
         }
       },
       "files": {
         "dist/frisket.js": {
-          "bytes": 13104,
+          "bytes": 13131,
           "declarations": {
             "IconRegistry": 1992,
             "iconSetCss": 1187,
@@ -1286,8 +1244,8 @@
             "variantKey": 103,
             "renderAttributes": 95,
             "renderMaskSvg": 92,
+            "inIconsLayer": 80,
             "setStrokeWidth": 76,
-            "inIconsLayer": 69,
             "SIZES": 66,
             "UNPAINTED_CONTAINERS": 66,
             "renderBrandPaint": 66,
@@ -1303,7 +1261,8 @@
             "PAINT_ATTRIBUTE": 36,
             "generateUsedIconSetCss": 36,
             "VALID_ATTRIBUTE_NAME": 33,
-            "LAYER_STATEMENTS": 30,
+            "VARIANT_ORDER": 33,
+            "LAYER_ORDER": 30,
             "OBLIGATION_ORDER": 29,
             "STYLE_ATTRIBUTE": 27,
             "STROKE_MODIFIER": 26,
@@ -1314,7 +1273,6 @@
             "NAME": 21,
             "ICONS_LAYER": 20,
             "PACKAGE": 20,
-            "VARIANT_ORDER": 17,
             "DEFAULT_FILL": 9
           }
         },
@@ -1322,9 +1280,9 @@
           "bytes": 1150
         }
       },
-      "gzip": 5465,
-      "minified": 14254,
-      "sha256": "f85d5455c454e2a6176b4eb864191d4d0c5acf4108c5938faaaaec87a7352dfe"
+      "gzip": 5470,
+      "minified": 14281,
+      "sha256": "5f09afaac162c131426036bc077dae4dbca65f7773265276499699038422d4fc"
     },
     "./play": {
       "exports": {

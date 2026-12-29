@@ -190,9 +190,7 @@ export function generateBaseCss(options?: BaseCssOptions): string {
 // The layer every icon rule is written into (docs/specs/css-packages.md, "Cascade layers").
 const ICONS_LAYER = "utilities.icons";
 
-/* The four layers, then the sublayers of `utilities`, families first, so the
-   order does not depend on which stylesheet or source a page meets first. */
-const LAYER_STATEMENTS = `@layer ${LAYERS.join(",")};\n@layer utilities.families,${ICONS_LAYER};`;
+const LAYER_ORDER = /* @__PURE__ */ LAYERS.join(",");
 
 /**
  * Rem sizes of the size axis, `ic-xs` to `ic-xl`, which the Tailwind plugin registers too.
@@ -215,7 +213,10 @@ export const SIZES: Readonly<Record<string, string>> = {
  */
 function inIconsLayer(rules: string, unlayered = ""): string {
   const before = unlayered === "" ? "" : `${unlayered}\n\n`;
-  return `${LAYER_STATEMENTS}\n\n${before}@layer ${ICONS_LAYER} {\n${rules}\n}`;
+  /* The four layers, then the sublayers of `utilities`, families first, so the
+     order does not depend on which stylesheet or source a page meets first. */
+  const statements = `@layer ${LAYER_ORDER};\n@layer utilities.families,${ICONS_LAYER};`;
+  return `${statements}\n\n${before}@layer ${ICONS_LAYER} {\n${rules}\n}`;
 }
 
 function keyframes(p: string): string {
@@ -427,7 +428,7 @@ export function generateUsedIconSetCss(
   return iconSetCss(classes, registry, options, true);
 }
 
-const VARIANT_ORDER = Object.keys(VARIANTS);
+const VARIANT_ORDER = /* @__PURE__ */ Object.keys(VARIANTS);
 
 /**
  * Where a class under `variants` sorts, as frisket sorts a rule-written

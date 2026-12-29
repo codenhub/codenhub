@@ -1,6 +1,6 @@
 ---
 status: APPROVED
-last_updated: 2026-12-24
+last_updated: 2026-12-29
 scope: `@codenhub/icons` package test strategy.
 ---
 
@@ -44,6 +44,7 @@ These run against the built package, as a consumer installs it.
 
 - `family-css.test.ts` and `tw-entry.test.ts` read the stylesheets and the `/tw` entry the build writes. They are skipped rather than failed when the build output is absent, since `pnpm verify` builds before it tests and a bare `pnpm test` need not.
 - `family-data.test.ts` checks the generated family data as a whole.
+- `tree-shaking.test.ts` bundles one export at a time with Vite and holds that rendering one icon carries no table only the stylesheet generator reads. A constant made by a call when a module loads needs `/* @__PURE__ */`, or every program that imports the module carries it.
 - `vite-plugin-order.test.ts` builds with the Vite plugin behind a compiler listed ahead of it, as Astro registers its own.
 - `stacked-variants.test.ts` is the exception: it runs against the source, not the build. It holds the generator's stacked classes to the nesting and order frisket writes for a rule-written preset under the same variants, through the published `frisket` build API.
 
