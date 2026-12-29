@@ -5,6 +5,7 @@ import type { Plugin } from "rolldown";
 import { parseAst } from "rolldown/parseAst";
 
 import { analyzePureModule, annotatePure, type ImportedPure } from "./annotate-pure.ts";
+import { readDeclaredPrivate, type DeclaredPrivate } from "./declared-private.ts";
 import { factor, type Expression } from "./factor.ts";
 import { hoistInvariants } from "./hoist-invariants.ts";
 import { manglePrivate } from "./mangle-private.ts";
@@ -135,6 +136,7 @@ export async function planModuleVariants(
   files: readonly string[],
   root: string,
   sideEffectFree = true,
+  sources?: string,
 ): Promise<Variant[]> {
   const eligible: { file: string; path: string; code: string; statements: Statements; exports: Map<string, string> }[] =
     [];
@@ -150,6 +152,8 @@ export async function planModuleVariants(
     }),
   );
   eligible.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const hasClass = eligible.some(({ code }) => /\bclass\b/u.test(code));
+  const declaredPrivate = sources !== undefined && hasClass ? await readDeclaredPrivate(sources) : undefined;
 
   const pureByFile = new Map<string, { bindings: Set<string>; functions: Set<string> }>();
   if (sideEffectFree) {
@@ -189,6 +193,7 @@ export async function planModuleVariants(
       mod.statements,
       sideEffectFree ? resolveImportedPure(mod.file, mod.statements, pureByFile) : undefined,
       sideEffectFree,
+      declaredPrivate,
     ),
   );
 }
@@ -210,6 +215,7 @@ function planVariantsFromParsed(
   statements: Statements,
   importedPure?: ImportedPure,
   sideEffectFree = true,
+  declaredPrivate?: DeclaredPrivate,
 ): Variant[] {
   const variants: Variant[] = [];
   const split = sideEffectFree ? partition(file, code, statements) : undefined;
@@ -293,14 +299,14 @@ function planVariantsFromParsed(
       }
     }
   }
-  const mangled = manglePrivate(code, statements);
+  const mangled = manglePrivate(code, statements, declaredPrivate);
   if (mangled) {
     add(
       "mangle-private",
       new Map([[file, mangled.code]]),
       mangled.records,
       mangled.names,
-      (s) => manglePrivate(s)?.code,
+      (s) => manglePrivate(s, undefined, declaredPrivate)?.code,
     );
   }
   const embedded = minifyEmbedded(code, statements);

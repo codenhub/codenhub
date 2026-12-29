@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-20
+last_updated: 2026-12-29
 scope: How `@codenhub/optimizer` and `hub optimize` find smaller JavaScript bundles and check what a change costs callers at startup and on every use.
 ---
 
@@ -28,7 +28,7 @@ For an entry whose package declares `sideEffects: false`, or lists only styleshe
 - **`split`**: partitions the module's top-level declaration graph into virtual modules, isolating exports from impure siblings while keeping cycles together, shared dependencies single for reference identity, and mutable bindings in the original module.
 - **`factor`** (and `split+factor`): shares the constant fields and string prefixes of repeated primitive-literal objects through a local constructor, each occurrence still its own object. A constructor adds initialization work and compression may already remove the repetition; check both costs.
 - **`evaluate`** (and `split+evaluate`): interprets calls to local single-return functions with literal or earlier `const` primitive arguments from the syntax tree, without running the package, and skips what it cannot reproduce exactly. Literal data can let a bundler drop an unused record, but expanding a table can repeat keys and grow the bundle, which the search then discards.
-- **`mangle-private`**: converts internal-only members of confined, unexported classes to ES `#private`, so minifiers shorten them.
+- **`mangle-private`**: converts to ES `#private`, so minifiers shorten them, the members TypeScript declares `private`, which it reads from the package's `src` because a build erases the keyword, and the internal-only members of confined, unexported classes. The change slows loading and breaks behind a `Proxy`, as [the traps](../../AGENTS.md#traps) measure, so weigh its bytes against a startup measurement.
 - **`minify-embedded`**: strips comments and insignificant whitespace from multi-line embedded CSS and syntax-verified inline JavaScript literals.
 - **`hoist`**: lifts stateless invariant allocations, such as `new TextEncoder()` or a constant `Intl` formatter, out of function bodies into module bindings. Unlike the size-only passes, it is kept whenever any consumer's emitted code changes, so fixtures can measure a steady-state speedup the size does not show.
 
@@ -49,6 +49,8 @@ The experiments never modify or annotate a published build. Platform substitutio
 ### Consumer bundles
 
 Built output is measured with the [bundle size](../../../../docs/specs/packages-bundle-size.md) settings, except that dynamic imports stay inline, since the bundles are also run: the whole entry, each runtime export, and selected combinations. For each, the report gives minified UTF-8 bytes, the output hash, gzip and Brotli bytes with encoder versions and settings, and the largest changes by file and declaration. Every delta comes from two fresh builds, because a release's `size.json` can describe older code.
+
+An app that builds a value once and never reads it, such as an unused validation schema, still ships the code behind it when the bundler cannot tell that the call does nothing else. The report lists the exported functions whose call stays when its result is unused, with the bytes each brings on its own, leaving out those that return nothing, a promise, or an iterator, since they are called for what they do. It proves nothing about the rest: mark a function with `/* @__NO_SIDE_EFFECTS__ */` in source only when it does nothing but build its result, and never one that throws on purpose, such as an assertion.
 
 For a signup form, bundle `object`, `string`, `number`, and `optional`, then add `email`: the cost of `email` is the second bundle minus the first. Adding standalone export sizes would count shared helpers repeatedly. Negative deltas are shown, since minification can make a larger import set smaller.
 
@@ -136,7 +138,7 @@ As a proposed margin, a trade is worth review only when the one-time saving cove
 
 ## Report and acceptance criteria
 
-The report includes both build identifiers, fixture and toolchain hashes, runtime and machine details, policy, raw timing samples, units, uncertainty, and the reason for each conclusion. It stores synthetic fixture identifiers and aggregate results, never caller inputs or environment secrets, and keeps timing samples apart from reproducible size records. Replaying a saved report with the same policy yields the same conclusions. When several outcomes apply, rejection wins, then inconclusive, then review. An inconclusive reason still names every import the change grows, such as `Grows createStore.`, so a growth that would call for review never hides behind noisy timing. If no required fixture shrinks and no calibrated steady-state (`perCall`) speedup is shown, the report says no improvement.
+The report includes both build identifiers, fixture and toolchain hashes, runtime and machine details, policy, raw timing samples, units, uncertainty, and the reason for each conclusion. It stores synthetic fixture identifiers and aggregate results, never caller inputs or environment secrets, and keeps timing samples apart from reproducible size records. Replaying a saved report with the same policy yields the same conclusions. When several outcomes apply, rejection wins, then inconclusive, then review. An inconclusive reason still names every import the change grows, such as `Grows createStore.`, so a growth that would call for review never hides behind noisy timing, and the import whose gzip size grows most while its minified size does not, as sharing repeated text can cause. If no required fixture shrinks and no calibrated steady-state (`perCall`) speedup is shown, the report says no improvement.
 
 - **Recommend** a smaller fixture, or a calibrated `perCall` speedup with no bundle growth, when all required checks pass, every workload fits its limits, and no time regression or growth of another required bundle is shown.
 - **Review** a mixed result, such as a slower operation that meets the margin or a `perCall` speedup that grows a bundle or slows another phase, naming the consumers who gain and lose. A failed margin rules out recommending the trade for that workload.

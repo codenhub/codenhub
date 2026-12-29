@@ -28,6 +28,7 @@ export function declaresScriptsSideEffectFree(sideEffects: unknown): boolean {
 
 function project({ directory, manifest }: Build, imports?: SizeImports): Project {
   const peers = Object.keys(manifest.peerDependencies ?? {});
+  const sources = join(directory, "src");
   return {
     name: manifest.name as string,
     entries: Object.fromEntries(
@@ -39,6 +40,7 @@ function project({ directory, manifest }: Build, imports?: SizeImports): Project
           file: join(directory, target),
           peers,
           sideEffectFree: declaresScriptsSideEffectFree(manifest.sideEffects),
+          ...(existsSync(sources) ? { sources } : {}),
         },
       ]),
     ),
@@ -63,6 +65,14 @@ async function loadFixtures(file: string, imports: SizeImports) {
     return { ...fixture, names };
   });
   return { fixtures: resolved, applications };
+}
+
+const MAX_UNUSED_CALLS = 5;
+
+export function describeUnusedCalls(calls: readonly { name: string; minified: number }[]): string {
+  const listed = calls.slice(0, MAX_UNUSED_CALLS).map(({ name, minified }) => `${name} (${minified} B)`);
+  const more = calls.length > listed.length ? ` and ${calls.length - listed.length} more` : "";
+  return `Kept when a call's result is unused: ${listed.join(", ")}${more}. Mark a function that only builds its result with /* @__NO_SIDE_EFFECTS__ */.`;
 }
 
 function render(context: CommandContext, report: Awaited<ReturnType<typeof optimize>>) {
@@ -105,6 +115,9 @@ function render(context: CommandContext, report: Awaited<ReturnType<typeof optim
     if (entry.searchSkipped) {
       reporter.info(`  ${entry.searchSkipped}`);
     }
+    if (entry.unusedCalls.length) {
+      reporter.info(`  ${describeUnusedCalls(entry.unusedCalls)}`);
+    }
     for (const candidate of entry.candidates) {
       reporter.info(
         `  Try ${candidate.kind}${candidate.declarations.length ? " " + candidate.declarations.join(", ") : ""}${candidate.records ? " (" + candidate.records + " records)" : ""} in ${candidate.path.join(" -> ")} (${candidate.outcome})`,
@@ -116,7 +129,7 @@ function render(context: CommandContext, report: Awaited<ReturnType<typeof optim
         const before = entry.working[index];
         const after = candidate.sizes[index];
         reporter.info(
-          `    ${names.join(", ") || "whole entry"}  ${before.minified} -> ${after.minified} B (${delta} B), gzip ${after.gzip} B, Brotli ${after.brotli} B`,
+          `    ${names.join(", ") || "whole entry"}  ${before.minified} -> ${after.minified} B (${delta} B), gzip ${before.gzip} -> ${after.gzip} B, Brotli ${after.brotli} B`,
         );
         const retained = before.files[candidate.file]?.declarations;
         if (retained) {

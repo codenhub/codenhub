@@ -188,4 +188,64 @@ describe("manglePrivate", () => {
     expect(result!.code).toContain("this.sharedState");
     expect(result!.code).not.toContain("#sharedState");
   });
+
+  describe("with members TypeScript declares private", () => {
+    const declared = new Map([["Toaster", new Set(["activeToasts", "removeOldest", "name"])]]);
+
+    it("converts them on an exported class that hands itself out, and leaves its other members alone", () => {
+      const source = [
+        "class Toaster {",
+        "  activeToasts = [];",
+        "  constructor(name) { this.name = name; register(this); }",
+        "  removeOldest() { this.activeToasts.shift(); }",
+        "  showToast(toast) { this.removeOldest(); this.lastShown = toast; }",
+        "}",
+        "export { Toaster };",
+      ].join("\n");
+
+      expect(manglePrivate(source)).toBeUndefined();
+      const result = manglePrivate(source, undefined, declared);
+      expect(result).toMatchObject({ names: ["Toaster"], records: 3 });
+      expect(result!.code).toContain("this.#removeOldest(); this.lastShown = toast;");
+      expect(result!.code).toContain("#activeToasts = [];");
+      expect(result!.code).toContain("constructor(name) { this.#name = name; register(this); }");
+      expect(result!.code).toContain("showToast(toast)");
+    });
+
+    it.each([
+      ["class declared in the export", "export class Toaster {", "}"],
+      ["class with a base", "class Toaster extends Base {", "} export { Toaster };"],
+    ])("converts them on a %s", (_label, open, close) => {
+      const source = `${open} removeOldest() { return this.activeToasts; } activeToasts = 1; ${close}`;
+      expect(manglePrivate(source, undefined, declared)!.code).toContain(
+        "#removeOldest() { return this.#activeToasts; } #activeToasts = 1;",
+      );
+    });
+
+    it.each([
+      ["read from another object", "sameAs(other) { return other.activeToasts; }"],
+      ["taken out of an object", "sameAs({ activeToasts }) { return activeToasts; }"],
+      ["reached by a string", 'count() { return this["activeToasts"]; }'],
+      ["tested by name", 'count() { return "activeToasts" in this; }'],
+      ["read where this is something else", "count() { return function () { return this.activeToasts; }; }"],
+    ])("keeps a member %s", (_label, method) => {
+      const source = `class Toaster { name = 1; removeOldest() { return this.name + this.activeToasts; } activeToasts = 1; ${method} } export { Toaster };`;
+      const { code, records } = manglePrivate(source, undefined, declared)!;
+      expect(records).toBe(2);
+      expect(code).not.toContain("#activeToasts");
+      expect(code).toContain("this.#name + this.activeToasts");
+    });
+
+    it("converts them beside a computed key, which TypeScript never lets name a private member", () => {
+      const source =
+        "class Toaster { name = 1; removeOldest() {} activeToasts = 1; reset(key) { this[key] = 1; } } export { Toaster };";
+      expect(manglePrivate(source, undefined, declared)!.records).toBe(3);
+    });
+
+    it("keeps every member of a class that calls eval", () => {
+      const source =
+        'class Toaster { name = 1; removeOldest() {} activeToasts = 1; run() { return eval("this.name"); } } export { Toaster };';
+      expect(manglePrivate(source, undefined, declared)).toBeUndefined();
+    });
+  });
 });

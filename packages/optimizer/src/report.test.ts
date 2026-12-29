@@ -5,10 +5,10 @@ import { brotliCompressSync, constants } from "node:zlib";
 
 import { afterEach, expect, it, vi } from "vitest";
 
-import { analyze, complementaryPairs, encoding, measureCode, search, type Candidate } from "./analysis.ts";
+import { analyze, complementaryPairs, encoding, hash, measureCode, search, type Candidate } from "./analysis.ts";
 import * as runner from "./benchmark.ts";
 import * as browser from "./browser.ts";
-import { optimize } from "./report.ts";
+import { optimize, type Project } from "./report.ts";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -212,6 +212,73 @@ it("names the imports a change grows in the reason, whatever else leaves it inco
   const [entry] = (await optimize({ entries: { ".": before } }, { entries: { ".": after } })).entries;
   expect(entry.outcome).toBe("inconclusive");
   expect(entry.reason).toBe("Check the source change, types and contract suites before adopting. Grows extra, large.");
+});
+
+it("names the import whose compressed size a change grows while its minified size falls", async () => {
+  const before = await fixture();
+  const after = await fixture();
+  const random = (length: number, seed: string) =>
+    Array.from({ length: Math.ceil(length / 64) }, (_, i) => hash(seed + i))
+      .join("")
+      .slice(0, length);
+  await writeFile(
+    before.file,
+    `export const small="${"s".repeat(400)}";\nexport const large="${"l".repeat(900)}";\nexport const extra="same";`,
+  );
+  await writeFile(
+    after.file,
+    `export const small="${random(100, "s")}";\nexport const large="${random(300, "l")}";\nexport const extra="same";`,
+  );
+  const [entry] = (await optimize({ entries: { ".": before } }, { entries: { ".": after } })).entries;
+  const size = (sizes: typeof entry.working) => sizes.find(({ names }) => names.join() === "large")!.gzip;
+  expect(entry.reason).toContain("Check the source change, types and contract suites before adopting. Grows gzip of ");
+  // Every changed import grows: the whole entry, both exports, and both together.
+  expect(entry.reason).toMatch(/Grows gzip of 4 imports, most (?:the whole entry|small \+ large) \(\+\d+ B\)\.$/u);
+  const single = { ...before, combinations: [] };
+  await writeFile(before.file, `export const large="${"l".repeat(900)}";`);
+  await writeFile(after.file, `export const large="${random(300, "l")}"; export const other=1;`);
+  const [one] = (await optimize({ entries: { ".": single } }, { entries: { ".": { ...after, combinations: [] } } }))
+    .entries;
+  expect(size(one.working)).toBeGreaterThan(size(one.baseline));
+  expect(one.reason).toContain("Grows gzip of ");
+});
+
+it("lists the functions whose unused call an app would still ship, largest first", async () => {
+  const entry = await fixture();
+  await writeFile(
+    entry.file,
+    `const seen=[]; const make=(kind)=>{seen.push(kind);return {kind}};
+    export const small=()=>make("small");
+    export const large=()=>make("${"l".repeat(300)}");
+    export const marked=/* @__NO_SIDE_EFFECTS__ */()=>make("marked");`,
+  );
+  const project = { entries: { ".": { ...entry, combinations: [] } } };
+  const [result] = (await optimize(project, project)).entries;
+  const size = (name: string) => result.working.find(({ names }) => names.join() === name)!;
+  expect(result.unusedCalls).toEqual(
+    ["large", "small"].map((name) => ({ name, minified: size(name).minified, gzip: size(name).gzip })),
+  );
+});
+
+it("proposes #private for members the source declares private, which built code no longer shows", async () => {
+  const entry = await fixture();
+  const members = "  currentLongLabel = 1;\n  incrementCachedCounter() { return this.currentLongLabel++; }";
+  await writeFile(
+    entry.file,
+    `class Runner {\n${members}\n  run() { return this.incrementCachedCounter(); }\n}\nexport { Runner };`,
+  );
+  const project: Project = { entries: { ".": { ...entry, combinations: [] } } };
+  expect((await optimize(project, project)).entries[0].candidates).toEqual([]);
+  const sources = join(entry.root, "src");
+  await mkdir(sources);
+  await writeFile(
+    join(sources, "runner.ts"),
+    "export class Runner { private currentLongLabel = 1; private incrementCachedCounter() {} run() {} }",
+  );
+  project.entries["."] = { ...project.entries["."], sources };
+  const [candidate] = (await optimize(project, project)).entries[0].candidates;
+  expect(candidate).toMatchObject({ kind: "mangle-private", declarations: ["Runner"], records: 2 });
+  expect(candidate.changes.every(({ delta }) => delta! < 0)).toBe(true);
 });
 
 it("measures what declaring no side effects would save, naming the modules imports would stop running", async () => {

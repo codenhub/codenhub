@@ -1,5 +1,7 @@
 import { parseAst } from "rolldown/parseAst";
 
+import type { DeclaredPrivate } from "./declared-private.ts";
+
 type Statements = ReturnType<typeof parseAst>["body"];
 type AnyNode = { type: string; start: number; end: number; [key: string]: unknown };
 
@@ -40,10 +42,12 @@ function walkAll(node: AnyNode, visit: (current: AnyNode, parent?: AnyNode, pare
 }
 
 // Convert internal-only fields and methods on unexported, unsubclassed classes to ES `#private`
-// so downstream minifiers can shorten them to single-character private names.
+// so downstream minifiers can shorten them to single-character private names. TypeScript already keeps
+// other code away from a member it declares private, so those convert on any class.
 export function manglePrivate(
   code: string,
   parsed?: Statements,
+  declaredPrivate: DeclaredPrivate = new Map(),
 ): { code: string; names: string[]; records: number } | undefined {
   const statements = parsed ?? parseAst(code).body;
   const exported = new Set<string>();
@@ -51,6 +55,8 @@ export function manglePrivate(
   const subclassesOf = new Map<string, Set<string>>();
   const classExternalProps = new Map<string, Set<string>>();
   const stringProps = new Set<string>();
+  // Names reached without a dot, as in `this["name"]` or `"name" in this`, which no `#private` member answers to.
+  const quotedProps = new Set<string>();
   const classes: { name: string; node: AnyNode }[] = [];
 
   function addClassExternal(className: string, propName: string): void {
@@ -73,6 +79,9 @@ export function manglePrivate(
         const inner = statement.declaration;
         if ((inner.type === "ClassDeclaration" || inner.type === "FunctionDeclaration") && inner.id) {
           exported.add(inner.id.name);
+          if (inner.type === "ClassDeclaration" && declaredPrivate.has(inner.id.name)) {
+            classes.push({ name: inner.id.name, node: inner as unknown as AnyNode });
+          }
         } else if (inner.type === "VariableDeclaration") {
           for (const decl of inner.declarations) {
             if (decl.id.type === "Identifier") {
@@ -89,6 +98,9 @@ export function manglePrivate(
         exported.add(decl.name);
       } else if (decl.type === "ClassDeclaration" && decl.id) {
         exported.add(decl.id.name);
+        if (declaredPrivate.has(decl.id.name)) {
+          classes.push({ name: decl.id.name, node: decl as unknown as AnyNode });
+        }
       }
       continue;
     }
@@ -222,6 +234,10 @@ export function manglePrivate(
         typeof (node.property as AnyNode).value === "string"
       ) {
         stringProps.add((node.property as AnyNode).value as string);
+        quotedProps.add((node.property as AnyNode).value as string);
+      }
+      if (node.type === "BinaryExpression" && node.operator === "in" && (node.left as AnyNode).type === "Literal") {
+        quotedProps.add(String((node.left as AnyNode).value));
       }
       if (
         node.type === "Literal" &&
@@ -388,10 +404,13 @@ export function manglePrivate(
   let totalMembers = 0;
 
   for (const { name, node } of classes) {
-    if (exported.has(name) || escapedClasses.has(name) || node.superClass) {
-      continue;
-    }
-    if (extended.has(name) && !subclassesOf.has(name)) {
+    const declared = declaredPrivate.get(name);
+    let isConfined =
+      !exported.has(name) &&
+      !escapedClasses.has(name) &&
+      !node.superClass &&
+      (!extended.has(name) || subclassesOf.has(name));
+    if (!isConfined && !declared) {
       continue;
     }
     const externalProps = classExternalProps.get(name) ?? new Set<string>();
@@ -403,6 +422,7 @@ export function manglePrivate(
     const existingPrivate = new Set<string>();
     const thisRefs = new Map<string, AnyNode[]>();
     const reboundProps = new Set<string>();
+    const foreignProps = new Set<string>();
     let unsafe = false;
 
     for (const member of members) {
@@ -454,9 +474,24 @@ export function manglePrivate(
             reboundProps.add((p.key as AnyNode).name as string);
           }
         } else {
-          unsafe = true;
-          return;
+          // `keyof` leaves out what TypeScript declares private, so a computed key names no such member either.
+          isConfined = false;
         }
+      }
+      if (current.type === "ObjectPattern") {
+        for (const p of current.properties as AnyNode[]) {
+          if (p.type === "Property" && (p.key as AnyNode).type === "Identifier") {
+            foreignProps.add((p.key as AnyNode).name as string);
+          }
+        }
+      }
+      if (
+        current.type === "MemberExpression" &&
+        !current.computed &&
+        (current.object as AnyNode).type !== "ThisExpression" &&
+        (current.property as AnyNode).type === "Identifier"
+      ) {
+        foreignProps.add((current.property as AnyNode).name as string);
       }
       if (
         current.type === "MemberExpression" &&
@@ -505,17 +540,15 @@ export function manglePrivate(
     const candidates = new Set<string>([...declaredMethods.keys(), ...declaredFields.keys(), ...assignedFields]);
     const privateNames: string[] = [];
     for (const propName of candidates) {
-      if (
-        propName.length <= 2 ||
-        RESERVED_MEMBERS.has(propName) ||
-        existingPrivate.has(propName) ||
-        externalProps.has(propName) ||
-        stringProps.has(propName) ||
-        reboundProps.has(propName)
-      ) {
+      if (propName.length <= 2 || existingPrivate.has(propName) || reboundProps.has(propName)) {
         continue;
       }
-      privateNames.push(propName);
+      const isDeclaredPrivate = declared?.has(propName) && !foreignProps.has(propName) && !quotedProps.has(propName);
+      const isInternal =
+        isConfined && !RESERVED_MEMBERS.has(propName) && !externalProps.has(propName) && !stringProps.has(propName);
+      if (isDeclaredPrivate || isInternal) {
+        privateNames.push(propName);
+      }
     }
 
     if (privateNames.length < 2) {
