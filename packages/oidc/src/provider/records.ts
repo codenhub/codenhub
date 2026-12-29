@@ -54,11 +54,11 @@ const REFRESH_TOKEN_OPTIONAL: OptionalFields<RefreshTokenRecord> = {
 };
 
 /** The optional fields of each record the store keeps, for the conformance cases. */
-export const OPTIONAL_FIELDS = Object.freeze({
-  interaction: Object.freeze(Object.keys(INTERACTION_OPTIONAL)),
-  code: Object.freeze(Object.keys(CODE_OPTIONAL)),
-  accessToken: Object.freeze(Object.keys(ACCESS_TOKEN_OPTIONAL)),
-  refreshToken: Object.freeze(Object.keys(REFRESH_TOKEN_OPTIONAL)),
+export const OPTIONAL_FIELDS = /* @__PURE__ */ Object.freeze({
+  interaction: /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.keys(INTERACTION_OPTIONAL)),
+  code: /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.keys(CODE_OPTIONAL)),
+  accessToken: /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.keys(ACCESS_TOKEN_OPTIONAL)),
+  refreshToken: /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.keys(REFRESH_TOKEN_OPTIONAL)),
 });
 
 /** What a field of a store record holds: a string, a finite number, an array of strings, or an object of strings. */

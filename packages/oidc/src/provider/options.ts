@@ -434,7 +434,7 @@ function readScopes(scopes: unknown): ReadonlyMap<string, readonly string[]> {
 }
 
 const SUBJECT_TYPES: readonly string[] = ["public", "pairwise"];
-const PUBLIC_ONLY: readonly string[] = Object.freeze(["public"]);
+const PUBLIC_ONLY: readonly string[] = /* @__PURE__ */ Object.freeze(["public"]);
 
 /** Reads the subject types to publish: a non-empty list of `public` and `pairwise`, each once. */
 function readSubjectTypes(subjectTypes: unknown): readonly string[] {
@@ -457,7 +457,7 @@ function readSubjectTypes(subjectTypes: unknown): readonly string[] {
   return Object.freeze(types as string[]);
 }
 
-const OPAQUE: AccessTokenFormat = Object.freeze({ format: "opaque" });
+const OPAQUE: AccessTokenFormat = /* @__PURE__ */ Object.freeze({ format: "opaque" });
 const OPAQUE_OPTIONS = { format: true } as const;
 const JWT_OPTIONS = { format: true, audience: true } as const;
 
@@ -588,10 +588,14 @@ function readMetadata(metadata: unknown): Readonly<Record<string, unknown>> {
   return deepFreeze(copy);
 }
 
-const EMPTY_METADATA: Readonly<Record<string, unknown>> = Object.freeze({});
+const EMPTY_METADATA: Readonly<Record<string, unknown>> = /* @__PURE__ */ Object.freeze({});
 
-const GRANT_TYPES: readonly string[] = Object.freeze(["authorization_code", "refresh_token", "client_credentials"]);
-const CLIENT_AUTH_METHODS: readonly string[] = Object.freeze([
+const GRANT_TYPES: readonly string[] = /* @__PURE__ */ Object.freeze([
+  "authorization_code",
+  "refresh_token",
+  "client_credentials",
+]);
+const CLIENT_AUTH_METHODS: readonly string[] = /* @__PURE__ */ Object.freeze([
   "client_secret_basic",
   "client_secret_post",
   "client_secret_jwt",
@@ -599,7 +603,13 @@ const CLIENT_AUTH_METHODS: readonly string[] = Object.freeze([
   "none",
 ]);
 /** The `prompt` values of OpenID Connect Core §3.1.2.1, and `create` of Initiating User Registration via OpenID Connect 1.0. */
-const PROMPTS: readonly Prompt[] = Object.freeze(["none", "login", "consent", "select_account", "create"]);
+const PROMPTS: readonly Prompt[] = /* @__PURE__ */ Object.freeze([
+  "none",
+  "login",
+  "consent",
+  "select_account",
+  "create",
+]);
 
 /** The discovery members the `metadata` option may narrow. */
 const NARROWABLE_MEMBERS: readonly string[] = [
