@@ -1,6 +1,6 @@
 ---
 status: DRAFT
-last_updated: 2026-12-13
+last_updated: 2026-12-29
 scope: `@codenhub/toaster` direction.
 ---
 
@@ -14,7 +14,7 @@ Durable direction for `@codenhub/toaster`. The repo-wide roadmap is `docs/roadma
 
 A bundle that calls only `toast("…")` may cost at most **9.5 KB gzipped** (9,500 bytes). `tests/integration/tree-shaking.test.ts` enforces the ceiling on every test run, bundling with tsdown and gzipping at Node's default level, which lands within 1% of the `toast` export in `size.json`.
 
-- **Why 9.5 KB**: it is reachable by trimming the core without giving up behavior the package keeps. The ceiling sits at the target rather than at the measured size so that a fix or small feature does not need a budget change; it stops a regression of more than about 400 bytes.
+- **Why 9.5 KB**: it is reachable by trimming the core without giving up behavior the package keeps. The ceiling sits at the target rather than at the measured size so that a fix or small feature does not need a budget change; it stops a regression of more than about 750 bytes.
 - **Why not 8 KB**: getting to about 8 KB also needs dropping focus restoration on dismiss and the auto-dismiss pause in background tabs, accessibility and behavior the package keeps.
 - **Why a test, not the publish check**: `hub publish` compares `size.json` with a fresh measurement but has no limits, and a per-package limit there would be new tooling surface. A test fails where the regression is made, not at release.
 
