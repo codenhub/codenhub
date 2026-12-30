@@ -38,14 +38,16 @@ const AUTH_METHODS = new Set([
 ]);
 
 const GRANT_TYPES: ReadonlySet<unknown> = new Set<GrantType>(["authorization_code", "client_credentials"]);
-const DEFAULT_GRANT_TYPES: readonly GrantType[] = Object.freeze(["authorization_code"]);
+const DEFAULT_GRANT_TYPES: readonly GrantType[] = /* @__PURE__ */ Object.freeze(["authorization_code"]);
 
 /**
  * The members of the objects this package defines inside a record. Unlike the record itself, which may be a whole
  * database row (scope.md decision 95), these hold nothing but what the provider reads, so a misspelt member such as
  * `ttl.acessToken` is refused instead of leaving the provider's lifetime in place (decision 105).
  */
-const TTL_MEMBERS: Readonly<Record<string, true>> = Object.fromEntries(CLIENT_TTL_NAMES.map((name) => [name, true]));
+const TTL_MEMBERS: Readonly<Record<string, true>> = /* @__PURE__ */ Object.fromEntries(
+  /* @__PURE__ */ CLIENT_TTL_NAMES.map((name) => [name, true]),
+);
 const BACKCHANNEL_LOGOUT_MEMBERS: Readonly<Record<string, true>> = { uri: true, sessionRequired: true };
 
 const CLIENT_REQUIREMENT = "must be an object whose clientId is the one looked up";
