@@ -52,6 +52,7 @@ export function optional<TValidator extends AnyValidator>(
   validator: TValidator,
   value: Fallback<Exclude<Infer<TValidator>, undefined>>,
 ): Composed<TValidator, Exclude<Infer<TValidator>, undefined>, InferInput<TValidator> | undefined>;
+/* @__NO_SIDE_EFFECTS__ */
 export function optional(validator: AnyValidator, value?: Fallback<unknown>): AnyValidator {
   const runInner = runOf(validator, "validator");
   assertUnshared("A default object", value);

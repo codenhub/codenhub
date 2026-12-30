@@ -73,6 +73,7 @@ export function extend<TValidator extends AnyValidator<object>, TShape extends S
   shape: TShape,
   ...rest: AsyncRest<Extended<Infer<TValidator>, TShape>, MessageOptions>
 ): AsyncSchema<Extended<Infer<TValidator>, TShape>, ExtendedInput<InferInput<TValidator>, TShape>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function extend(validator: AnyValidator, shape: Shape, ...rest: unknown[]): AnyValidator {
   return extending(validator, shape, rest);
 }

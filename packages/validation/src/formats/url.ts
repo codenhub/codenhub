@@ -225,6 +225,7 @@ export function url<const TOptions extends UrlOptions>(
 ): Composed<UrlParts<TOptions>, string, string>;
 export function url(...checks: AsyncCheck<string>[]): AsyncSchema<string, string>;
 export function url(options: UrlOptions, ...checks: AsyncCheck<string>[]): AsyncSchema<string, string>;
+/* @__NO_SIDE_EFFECTS__ */
 export function url(...rest: unknown[]): AnyValidator {
   const [options, checks] = split<UrlOptions, string>(rest, "protocols credentials host port path query repeated");
   const {

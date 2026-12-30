@@ -23,7 +23,11 @@ import { coercing } from "./coerce";
  * @throws {TypeError} When `min`, `max` or `length` is not a number, `case` is not `"lower"` or `"upper"`, or a
  * check is not a function.
  */
-export const coerceString = ((...args: unknown[]) =>
+export const coerceString: Factory<
+  string,
+  StringOptions,
+  string | number | bigint | boolean
+> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) =>
   coercing("string", string(...(args as [])), args, (input) =>
     typeof input === "string" ||
     (typeof input === "number" && Number.isFinite(input)) ||
@@ -31,4 +35,4 @@ export const coerceString = ((...args: unknown[]) =>
     typeof input === "boolean"
       ? [String(input)]
       : undefined,
-  )) as Factory<string, StringOptions, string | number | bigint | boolean>;
+  ) as never;

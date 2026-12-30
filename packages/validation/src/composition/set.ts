@@ -53,6 +53,7 @@ export function set<TItem extends AnyValidator>(
   item: TItem,
   ...rest: AsyncRest<Set<Infer<TItem>>, SizeOptions & MessageOptions>
 ): AsyncSchema<Set<Infer<TItem>>, Set<InferInput<TItem>>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function set(item: AnyValidator, ...rest: unknown[]): AnyValidator {
   const runItem = runOf(item, "item");
   const [options, checks] = split<SizeOptions & MessageOptions, Set<unknown>>(rest, SIZE_OPTIONS);

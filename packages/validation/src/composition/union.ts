@@ -50,6 +50,7 @@ export function union<const TOptions extends readonly [AnyValidator, ...AnyValid
   options: TOptions,
   ...rest: AsyncRest<Infer<TOptions[number]>, MessageOptions>
 ): AsyncSchema<Infer<TOptions[number]>, InferInput<TOptions[number]>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function union(options: readonly AnyValidator[], ...rest: unknown[]): AnyValidator {
   assertList("options", options);
   // Copied, so changing the list after the validator is made changes nothing.

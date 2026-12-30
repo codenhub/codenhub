@@ -20,6 +20,7 @@ import { NO_WORDS } from "../core/words";
  * @returns A validator that produces the wrapped type, `null` or `undefined`.
  * @throws {TypeError} When `validator` is not a validator of this copy of the package.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function nullish<TValidator extends AnyValidator>(
   validator: TValidator,
 ): Composed<TValidator, Infer<TValidator> | null | undefined, InferInput<TValidator> | null | undefined> {

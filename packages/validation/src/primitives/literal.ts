@@ -32,6 +32,7 @@ export function literal<const T extends LiteralValue>(
   value: T,
   ...rest: AsyncRest<T, MessageOptions>
 ): AsyncSchema<T, T>;
+/* @__NO_SIDE_EFFECTS__ */
 export function literal(value: LiteralValue, ...rest: unknown[]): AnyValidator {
   // An object or a function equals only itself, so the literal would reject every value parsed from input.
   if (Object(value) === value) {

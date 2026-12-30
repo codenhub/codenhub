@@ -21,6 +21,7 @@ import { NO_WORDS } from "../core/words";
  * @returns A validator that produces the wrapped type, or `null`.
  * @throws {TypeError} When `validator` is not a validator of this copy of the package.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function nullable<TValidator extends AnyValidator>(
   validator: TValidator,
 ): Composed<TValidator, Infer<TValidator> | null, InferInput<TValidator> | null> {

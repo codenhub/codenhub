@@ -26,7 +26,7 @@ export interface TimeOptions extends MessageOptions {
  * @throws {TypeError} When `precision` is not a number.
  * @throws {RangeError} When `precision` is not an integer from 0 to 9.
  */
-export const time = ((...args: unknown[]) => {
+export const time: Factory<string, TimeOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<TimeOptions, string>(args, "precision");
   const { precision, message } = options;
   const pattern = new RegExp(
@@ -37,5 +37,5 @@ export const time = ((...args: unknown[]) => {
   return formatted(
     stringFormat("time", (text) => (pattern.test(text) ? text : undefined), message, checks),
     { kind: "format", format: "time", options, checks },
-  );
-}) as Factory<string, TimeOptions>;
+  ) as never;
+};

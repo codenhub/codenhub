@@ -15,8 +15,8 @@ const nothing = (): boolean => false;
  * never()(1); // { ok: false, ... }, params { expected: "never", received: "number" }
  * ```
  */
-export const never = ((...args: unknown[]) => {
+export const never: Factory<never, MessageOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<MessageOptions, never>(args);
   const { message } = options;
-  return toValidator(leaf("never", nothing, message, checks), { kind: "never", options, checks }, TYPE_WORDS);
-}) as Factory<never, MessageOptions>;
+  return toValidator(leaf("never", nothing, message, checks), { kind: "never", options, checks }, TYPE_WORDS) as never;
+};

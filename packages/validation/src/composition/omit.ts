@@ -38,6 +38,7 @@ export function omit<TValidator extends AnyValidator<object>, const TKey extends
   keys: readonly TKey[],
   ...rest: AsyncRest<Omitted<Infer<TValidator>, TKey>, MessageOptions>
 ): AsyncSchema<Omitted<Infer<TValidator>, TKey>, Omitted<InferInput<TValidator>, TKey>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function omit(validator: AnyValidator, keys: readonly unknown[], ...rest: unknown[]): AnyValidator {
   return picking("omit", validator, keys, false, rest);
 }

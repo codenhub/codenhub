@@ -119,6 +119,7 @@ export function tagged<const TKey extends string, const TVariants extends Varian
   variants: TVariants & CheckedVariants<TKey, TVariants>,
   ...rest: AsyncRest<InferTagged<TKey, TVariants>, MessageOptions>
 ): AsyncSchema<InferTagged<TKey, TVariants>, InferTaggedInput<TKey, TVariants>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function tagged(key: string, variants: Variants, ...rest: unknown[]): AnyValidator {
   assertText("tagged(key)", key);
   assertShape(variants, "variants");

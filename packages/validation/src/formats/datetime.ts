@@ -61,7 +61,7 @@ export interface DatetimeOptions extends MessageOptions {
  * @throws {TypeError} When `offset` or `local` is not a boolean, or `precision` is not a number.
  * @throws {RangeError} When `precision` is not an integer from 0 to 9.
  */
-export const datetime = ((...args: unknown[]) => {
+export const datetime: Factory<string, DatetimeOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<DatetimeOptions, string>(args, "offset local precision");
   const { offset, local, precision, message } = options;
   assertOption("offset", offset, "boolean");
@@ -84,5 +84,5 @@ export const datetime = ((...args: unknown[]) => {
       checks,
     ),
     { kind: "format", format: "datetime", options, checks },
-  );
-}) as Factory<string, DatetimeOptions>;
+  ) as never;
+};

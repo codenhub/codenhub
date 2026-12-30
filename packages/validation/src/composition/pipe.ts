@@ -30,6 +30,7 @@ type Output<TValidators extends readonly AnyValidator[]> = TValidators extends r
  * @returns A validator that produces what the last one produces.
  * @throws {TypeError} When no validator is given or one is not a validator of this copy of the package.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function pipe<const TValidators extends readonly [AnyValidator, ...AnyValidator[]]>(
   ...validators: TValidators
 ): Composed<TValidators[number], Output<TValidators>, InferInput<TValidators[0]>> {

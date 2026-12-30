@@ -13,6 +13,7 @@ import type { Check, Message } from "../core/types";
  * @param message - Wording for the issue.
  * @returns A check of numbers.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function nonZero(message?: Message): Check<number> {
   return rule((value) => value !== 0, "invalid_value", { type: "number", format: "nonZero" }, message);
 }

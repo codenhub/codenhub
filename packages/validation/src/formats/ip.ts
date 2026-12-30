@@ -128,7 +128,7 @@ export function toIpAddress(text: string, version: "v4" | "v6" | undefined): str
  *
  * @throws {TypeError} When `version` is given and is not `"v4"` or `"v6"`.
  */
-export const ip = ((...args: unknown[]) => {
+export const ip: Factory<string, IpOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<IpOptions, string>(args, "version");
   const { version, message } = options;
   if (version !== undefined && version !== "v4" && version !== "v6") {
@@ -137,5 +137,5 @@ export const ip = ((...args: unknown[]) => {
   return formatted(
     stringFormat(version === undefined ? "ip" : `ip${version}`, (text) => toIpAddress(text, version), message, checks),
     { kind: "format", format: "ip", options, checks },
-  );
-}) as Factory<string, IpOptions>;
+  ) as never;
+};

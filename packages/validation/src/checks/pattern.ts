@@ -19,6 +19,7 @@ import type { Check, Message } from "../core/types";
  * @returns A check of strings.
  * @throws {TypeError} When `expression` is not a regular expression.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function pattern(expression: RegExp, message?: Message): Check<string> {
   // Checked with the built-in getter, so a regular expression from another realm, such as an iframe, is
   // one too, and an object that merely has `source` and `flags` is not.

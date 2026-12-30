@@ -30,6 +30,7 @@ export type Constructor<T = unknown> = abstract new (...args: never[]) => T;
  */
 export function instanceOf<T>(target: Constructor<T>, ...rest: Rest<T, MessageOptions>): Schema<T, T>;
 export function instanceOf<T>(target: Constructor<T>, ...rest: AsyncRest<T, MessageOptions>): AsyncSchema<T, T>;
+/* @__NO_SIDE_EFFECTS__ */
 export function instanceOf(target: Constructor, ...rest: unknown[]): AnyValidator {
   assertFunction("target", target);
   // `instanceof` treats a `Symbol.hasInstance` of null or undefined as absent and tests the prototype, and

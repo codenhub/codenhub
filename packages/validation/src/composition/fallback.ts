@@ -46,6 +46,7 @@ type Replacement<T> = [Extract<T, AnyFunction>] extends [never]
  * @returns A validator that produces the wrapped type and never fails.
  * @throws {TypeError} When `validator` is not a validator of this copy of the package, or `value` is an object or an array.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function fallback<TValidator extends AnyValidator>(
   validator: TValidator,
   value: Replacement<Infer<TValidator>>,

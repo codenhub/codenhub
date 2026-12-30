@@ -111,6 +111,7 @@ export function email<const TOptions extends EmailOptions>(
 ): Composed<EmailParts<TOptions>, string, string>;
 export function email(...checks: AsyncCheck<string>[]): AsyncSchema<string, string>;
 export function email(options: EmailOptions, ...checks: AsyncCheck<string>[]): AsyncSchema<string, string>;
+/* @__NO_SIDE_EFFECTS__ */
 export function email(...rest: unknown[]): AnyValidator {
   return emailOf(rest, toPlainEmailAddress);
 }

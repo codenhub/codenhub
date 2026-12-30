@@ -36,6 +36,7 @@ export function func<T extends AnyFunction = (...args: unknown[]) => unknown>(
 export function func<T extends AnyFunction = (...args: unknown[]) => unknown>(
   ...rest: AsyncRest<T, MessageOptions>
 ): AsyncSchema<T, T>;
+/* @__NO_SIDE_EFFECTS__ */
 export function func(...rest: unknown[]): AnyValidator {
   const [options, checks] = split<MessageOptions, AnyFunction>(rest);
   const { message } = options;

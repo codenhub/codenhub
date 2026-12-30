@@ -55,6 +55,7 @@ export function array<TItem extends AnyValidator>(
   item: TItem,
   ...rest: AsyncRest<Infer<TItem>[], ArrayOptions>
 ): AsyncSchema<Infer<TItem>[], InferInput<TItem>[]>;
+/* @__NO_SIDE_EFFECTS__ */
 export function array(item: AnyValidator, ...rest: unknown[]): AnyValidator {
   const runItem = runOf(item, "item");
   const [options, checks] = split<ArrayOptions, unknown[]>(rest, "min max length");

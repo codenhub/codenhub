@@ -406,6 +406,7 @@ export function intersection<TLeft extends AnyValidator, TRight extends AnyValid
   right: TRight,
   ...rest: AsyncRest<Infer<TLeft> & Infer<TRight>, MessageOptions>
 ): AsyncSchema<Infer<TLeft> & Infer<TRight>, InferInput<TLeft> & InferInput<TRight>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function intersection(left: AnyValidator, right: AnyValidator, ...rest: unknown[]): AnyValidator {
   const runLeft = runOf(left, "left");
   const runRight = runOf(right, "right");

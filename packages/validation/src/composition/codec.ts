@@ -62,6 +62,7 @@ export interface Conversions<TInput extends AnyValidator, TOutput extends AnyVal
  * @throws {TypeError} When `input` or `output` is not a validator of this copy of the package, `conversions` is not a plain object, or
  * its `decode` or `encode` is not a function; and when validating, if `decode` returns a promise.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function codec<TInput extends AnyValidator, TOutput extends AnyValidator>(
   input: TInput,
   output: TOutput,

@@ -96,6 +96,7 @@ export function check<T>(
   test: (value: T) => CheckAnswer | PromiseLike<CheckAnswer>,
   issue?: IssueInput | Message,
 ): AsyncCheck<T>;
+/* @__NO_SIDE_EFFECTS__ */
 export function check<T>(
   test: (value: T) => CheckAnswer | PromiseLike<CheckAnswer>,
   issue: IssueInput | Message = {},

@@ -17,6 +17,7 @@ import type { Check, Message } from "../core/types";
  * @throws {TypeError} When `value` is not text, such as a variable that is not set, or `message` is
  * neither text nor a function.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function endsWith(value: string, message?: Message): Check<string> {
   assertText("endsWith(value)", value);
   return rule((text) => text.endsWith(value), "invalid_format", { format: "endsWith", value }, message);

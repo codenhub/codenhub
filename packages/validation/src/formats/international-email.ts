@@ -32,6 +32,7 @@ export function internationalEmail<const TOptions extends EmailOptions>(
 ): Composed<EmailParts<TOptions>, string, string>;
 export function internationalEmail(...checks: AsyncCheck<string>[]): AsyncSchema<string, string>;
 export function internationalEmail(options: EmailOptions, ...checks: AsyncCheck<string>[]): AsyncSchema<string, string>;
+/* @__NO_SIDE_EFFECTS__ */
 export function internationalEmail(...rest: unknown[]): AnyValidator {
   return emailOf(rest, toEmailAddress, true);
 }

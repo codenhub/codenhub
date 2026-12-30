@@ -56,7 +56,7 @@ const readBound = (name: string, bound: Date | undefined): number | undefined =>
  * @throws {TypeError} When `min` or `max` is not a `Date`.
  * @throws {RangeError} When `min` or `max` is an invalid `Date`, or `min` is after `max`.
  */
-export const date = ((...args: unknown[]) => {
+export const date: Factory<Date, DateOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<DateOptions, Date>(args, "min max");
   // Bounds are read as times now and reported as new Dates, so neither changing the options later
   // nor changing a reported bound can move them.
@@ -86,5 +86,5 @@ export const date = ((...args: unknown[]) => {
     ),
     { kind: "date", options, checks },
     SIZE_WORDS,
-  );
-}) as Factory<Date, DateOptions>;
+  ) as never;
+};

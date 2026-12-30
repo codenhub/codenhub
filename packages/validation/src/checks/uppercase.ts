@@ -14,6 +14,7 @@ import type { Check, Message } from "../core/types";
  * @param message - Wording for the issue.
  * @returns A check of strings.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function uppercase(message?: Message): Check<string> {
   return rule((text) => text === text.toUpperCase(), "invalid_format", { format: "uppercase" }, message);
 }

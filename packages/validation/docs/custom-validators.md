@@ -244,7 +244,7 @@ Things to know about asynchronous validation:
 - **Do not put the input in an issue.** No `params` value, and no `message` built from the input. Issues are logged, and inputs are passwords and tokens.
 - **Do not throw for bad input.** Return `false` or a list of issues from a test, or `fail` from a validator. Throw only for a mistake in how a validator was set up, and do it when it is created, not when it runs.
 - **Do not modify the input.** Return a new value from `pass` when a validator changes it.
-- **Do not make a validator when a module loads unless the call is marked pure.** `export const postcode = format(...)` runs when the module loads, so a bundler keeps it even in a program that never uses it. That is harmless in an app. A library of validators that wants each one dropped when unused writes `export const postcode = /* @__PURE__ */ format(...)`.
+- **In a library, mark a validator made when a module loads as pure.** `export const postcode = format(...)` runs when the module loads. Vite 8, Rollup and webpack drop it from a program that never uses it, but esbuild keeps it, and every bundler keeps a call of `postcode()` whose result nothing uses. That is harmless in an app. A library of validators that wants each one dropped everywhere writes `export const postcode = /* @__PURE__ */ format(...)`.
 
 ## Testing a validator
 

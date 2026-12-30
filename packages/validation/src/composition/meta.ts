@@ -98,6 +98,7 @@ const RULES: Readonly<Record<string, readonly [test: (value: unknown) => boolean
  * @throws {TypeError} When `validator` is not a function, `given` is not a plain object, or a key of it is
  * unknown or not of its type.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function meta<TValidator extends AnyValidator>(validator: TValidator, given: Meta): TValidator {
   assertFunction("validator", validator);
   if (!isPlainObject(given)) {

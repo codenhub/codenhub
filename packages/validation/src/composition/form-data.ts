@@ -70,6 +70,7 @@ export function formData<TValidator extends AnyValidator>(
   validator: TValidator,
   ...rest: AsyncRest<Infer<TValidator>, FormDataOptions>
 ): AsyncSchema<Infer<TValidator>, GlobalFormData>;
+/* @__NO_SIDE_EFFECTS__ */
 export function formData(validator: AnyValidator, ...rest: unknown[]): AnyValidator {
   const runInner = runOf(validator, "validator");
   const [options, checks] = split<FormDataOptions, unknown>(rest, "repeated");

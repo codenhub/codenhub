@@ -281,6 +281,38 @@ export const check = tagged("type", { a: object({ a: string() }), b: object({ b:
   },
 ];
 
+// Exports whose call does work or throws on purpose, so a bundler must keep it: `assert` throws on input that fails.
+const KEPT_CALLS = ["assert"];
+// Exports that make no validator, check or format, and so carry no mark.
+const NOT_FACTORIES = [
+  "audit",
+  "describe",
+  "fail",
+  "flatten",
+  "formatIssue",
+  "formatPath",
+  "is",
+  "pass",
+  "toJsonSchema",
+];
+// Formats that `formatFactory` returns. A bundler cannot see what a call returned, so it keeps a call of one.
+const MADE_BY_A_CALL = [
+  "creditCard",
+  "cuid2",
+  "domain",
+  "duration",
+  "hex",
+  "hostname",
+  "isoDate",
+  "jwt",
+  "mac",
+  "nanoid",
+  "phone",
+  "semver",
+  "slug",
+  "ulid",
+];
+
 const workspace = mkdtempSync(join(tmpdir(), "validation-size-"));
 
 /** Bundles a scenario the way a consumer's build would and returns the gzipped size of the output. */
@@ -333,5 +365,47 @@ describe("bundle size", { timeout: 30_000 }, () => {
       measure(scenarios.find((scenario) => scenario.name === "email") as Scenario),
     ]);
     expect(single).toBeLessThan(everything / 3);
+  });
+
+  /** Bundles one module per name, each calling that export and using nothing it returns, and gives each output. */
+  const bundleUnusedCalls = async (names: readonly string[]): Promise<Map<string, string>> => {
+    const directory = mkdtempSync(join(workspace, "unused-"));
+    const outDir = join(directory, "out");
+    const entry = Object.fromEntries(names.map((name) => [name, join(directory, `${name}.js`)]));
+    for (const [name, file] of Object.entries(entry)) {
+      // Nothing runs, so the missing arguments never throw.
+      writeFileSync(file, `import { ${name} } from "${distEntry}"; const unused = ${name}(); export const used = 1;`);
+    }
+    await build({
+      config: false,
+      entry,
+      outDir,
+      format: "esm",
+      platform: "neutral",
+      minify: true,
+      dts: false,
+      clean: false,
+      logLevel: "silent",
+    });
+    return new Map(names.map((name) => [name, readFileSync(join(outDir, `${name}.js`), "utf8")]));
+  };
+
+  it("drops a validator, check or format nothing uses", async () => {
+    const functions = Object.entries((await import(distEntry)) as Record<string, unknown>)
+      .filter(([name, value]) => typeof value === "function" && !name.endsWith("Message"))
+      .map(([name]) => name);
+    const factories = functions.filter((name) => ![...KEPT_CALLS, ...NOT_FACTORIES, ...MADE_BY_A_CALL].includes(name));
+
+    const outputs = await bundleUnusedCalls(factories);
+
+    // A new factory without the mark is named here. Dropped, only the `used` export stays.
+    expect([...outputs].flatMap(([name, output]) => (output.length > 60 ? [name] : []))).toEqual([]);
+    expect(factories.length).toBeGreaterThan(70);
+  });
+
+  it("keeps a call that throws on purpose", async () => {
+    const outputs = await bundleUnusedCalls(KEPT_CALLS);
+
+    expect([...outputs].flatMap(([name, output]) => (output.length > 500 ? [name] : []))).toEqual(KEPT_CALLS);
   });
 });

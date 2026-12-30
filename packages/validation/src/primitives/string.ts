@@ -53,7 +53,7 @@ const isString = (input: unknown): boolean => typeof input === "string";
  * @throws {TypeError} When `min`, `max` or `length` is not a number, `case` is not `"lower"` or `"upper"`, `trim`
  * is not a boolean, or a check is not a function.
  */
-export const string = ((...args: unknown[]) => {
+export const string: Factory<string, StringOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<StringOptions, string>(args, "min max length trim case");
   const { min, max, length, trim, case: letterCase, message } = options;
   assertSizeOptions(options, "Length");
@@ -81,5 +81,5 @@ export const string = ((...args: unknown[]) => {
           return value;
         },
   );
-  return toValidator(run, { kind: "string", options, checks }, SIZE_WORDS);
-}) as Factory<string, StringOptions>;
+  return toValidator(run, { kind: "string", options, checks }, SIZE_WORDS) as never;
+};

@@ -57,6 +57,7 @@ export function partial<TValidator extends AnyValidator<object>>(
   validator: TValidator,
   ...rest: AsyncRest<AllOptional<Infer<TValidator>>, MessageOptions>
 ): AsyncSchema<AllOptional<Infer<TValidator>>, AllOptional<InferInput<TValidator>>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function partial(shape: Shape | AnyValidator, ...rest: unknown[]): Shape | AnyValidator {
   if (typeof shape === "function") {
     return mapping("partial", shape, optional, rest);

@@ -35,7 +35,7 @@ const toCidr = (text: string, version: "v4" | "v6" | undefined): string | undefi
  *
  * @throws {TypeError} When `version` is given and is not `"v4"` or `"v6"`.
  */
-export const cidr = ((...args: unknown[]) => {
+export const cidr: Factory<string, IpOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<IpOptions, string>(args, "version");
   const { version, message } = options;
   if (version !== undefined && version !== "v4" && version !== "v6") {
@@ -44,5 +44,5 @@ export const cidr = ((...args: unknown[]) => {
   return formatted(
     stringFormat(version === undefined ? "cidr" : `cidr${version}`, (text) => toCidr(text, version), message, checks),
     { kind: "format", format: "cidr", options, checks },
-  );
-}) as Factory<string, IpOptions>;
+  ) as never;
+};

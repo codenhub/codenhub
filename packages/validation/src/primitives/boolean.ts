@@ -17,11 +17,11 @@ const isBoolean = (input: unknown): input is boolean => typeof input === "boolea
  * boolean({ message: "Choose yes or no" });
  * ```
  */
-export const boolean = ((...args: unknown[]) => {
+export const boolean: Factory<boolean, MessageOptions> = /* @__NO_SIDE_EFFECTS__ */ (...args: unknown[]) => {
   const [options, checks] = split<MessageOptions, boolean>(args);
   return toValidator(
     leaf("boolean", isBoolean, options.message, checks),
     { kind: "boolean", options, checks },
     TYPE_WORDS,
-  );
-}) as Factory<boolean, MessageOptions>;
+  ) as never;
+};

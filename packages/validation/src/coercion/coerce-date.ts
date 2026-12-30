@@ -77,7 +77,9 @@ const readIso = (text: string, isUtc: boolean): Date | undefined => {
  * @throws {TypeError} When `min` or `max` is not a `Date`, or `zoneless` is given and is not `"utc"`.
  * @throws {RangeError} When `min` or `max` is an invalid `Date`, or `min` is after `max`.
  */
-export const coerceDate = ((...args: unknown[]) => {
+export const coerceDate: Factory<Date, CoerceDateOptions, Date | number | string> = /* @__NO_SIDE_EFFECTS__ */ (
+  ...args: unknown[]
+) => {
   const [first, ...checks] = args;
   // `zoneless` is this validator's own, so `date` is given the rest, and rejects an option it does not know.
   const { zoneless, ...options }: Record<string, unknown> = isPlainObject(first) ? first : {};
@@ -98,5 +100,5 @@ export const coerceDate = ((...args: unknown[]) => {
     const parsed = typeof input === "string" ? readIso(input.trim(), isUtc) : undefined;
     return parsed === undefined ? undefined : [parsed];
   };
-  return coercing("valid date", strict, args, convert, isUtc ? { zoneless } : undefined);
-}) as Factory<Date, CoerceDateOptions, Date | number | string>;
+  return coercing("valid date", strict, args, convert, isUtc ? { zoneless } : undefined) as never;
+};

@@ -26,6 +26,7 @@ import { TYPE_WORDS } from "../core/words";
  * @throws {TypeError} When `expected` is not text or `accepts` is not a function, and, from the
  * validator, when `accepts` returns a promise, which would accept every value: a rule that waits is a check.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function guard<T>(expected: string, accepts: (input: unknown) => input is T): Factory<T, MessageOptions> {
   assertText("guard(expected)", expected);
   assertFunction("accepts", accepts);

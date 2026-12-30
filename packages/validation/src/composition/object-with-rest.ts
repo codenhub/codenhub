@@ -43,6 +43,7 @@ export function objectWithRest<TShape extends Shape, TRest extends AnyValidator>
   rest: TRest,
   ...args: AsyncRest<InferObject<TShape, TRest>, MessageOptions>
 ): AsyncSchema<InferObject<TShape, TRest>, InferObjectInput<TShape, TRest>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function objectWithRest(shape: Shape, rest: AnyValidator, ...args: unknown[]): AnyValidator {
   // Undefined would pass here, then throw on the first unlisted key, since the rest is run only then.
   assertFunction("rest", rest);

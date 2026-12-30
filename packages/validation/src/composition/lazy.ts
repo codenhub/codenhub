@@ -211,6 +211,7 @@ export function lazy<TValidator extends AnyValidator>(
   getter: () => TValidator,
   ...rest: AsyncRest<Infer<TValidator>, LazyOptions>
 ): AsyncSchema<Infer<TValidator>, InferInput<TValidator>>;
+/* @__NO_SIDE_EFFECTS__ */
 export function lazy(getter: () => AnyValidator, ...rest: unknown[]): AnyValidator {
   assertFunction("getter", getter);
   const [options, checks] = split<LazyOptions, unknown>(rest, "maxDepth maxCalls");

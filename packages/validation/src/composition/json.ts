@@ -47,6 +47,7 @@ export function json<TValidator extends AnyValidator>(
   validator: TValidator,
   ...rest: AsyncRest<Infer<TValidator>, MessageOptions>
 ): AsyncSchema<Infer<TValidator>, string>;
+/* @__NO_SIDE_EFFECTS__ */
 export function json(...args: unknown[]): AnyValidator {
   // A function in first place is the validator of the parsed value, and an object or no argument at all
   // is the options. Anything else, such as an import that resolved to null or a key with no validator,
