@@ -1307,6 +1307,7 @@ Return to the [Overview](docs/index.md) for the full reading path, or look up in
 ## Changed
 
 - Lucide now has 2,529 icons, up from 2,509, and `pointer` and `pointer-off` are redrawn (`lucide-static` 1.95.0). No icon is removed.
+- An app that imports only `getIconCssProps` or `getIconMaskUrl` gets a bundle about 1.7 KB smaller (0.6 KB gzipped), without a table of variants only the stylesheet generator reads.
 
 ## Fixed
 
