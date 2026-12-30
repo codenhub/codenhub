@@ -1,6 +1,6 @@
 ---
 status: IMPLEMENTED
-last_updated: 2026-12-20
+last_updated: 2026-12-29
 scope: Internal engine architecture, invariants, and implementation design for @codenhub/toaster.
 ---
 
@@ -113,3 +113,11 @@ The two entries share helpers (ids, `layer-host.ts`) but neither imports the oth
 - **Promise outcome options**: `success` and `error` take `ToastOptions` without `position`, `margin`, `role`, and `type`.
   - **Why**: the result is the loading toast updated in place, so it keeps its stack, and the outcome sets its type and role; accepting those four options would mean ignoring them silently.
   - **Rejected**: honoring `position` and `margin` by moving the toast to another stack mid-flight, which no consumer asked for and which `update()` does not support either.
+
+### 9. Short Private Names in the Built Files
+
+- The build shortens the names of `private` class members in `dist/*.js`, such as `this.scheduleAutoDismiss` to a one- or two-letter name. The sources, the type declarations, comments, and every public name stay as written. `scripts/short-private-names.mjs` does it, as a plugin in `tsdown.config.ts`.
+  - **Why**: minifiers leave property names alone, because they cannot tell which ones other code reads, so every long private name reached the page. Shortening them takes 3.7 KB minified and 480 bytes gzipped off a toast-only bundle, and it loads and runs no slower.
+  - **Which names**: only a name the sources use for nothing but a private member. One that is also an option, a variable, a string, or a public member anywhere in the package, such as `config` or `element`, stays long, because telling the uses apart would take the type checker. Each short name stands for one long name across all the built files, so a subclass never reuses a name of its parent.
+  - **Cost**: a stack trace or a debugger shows the short names, and the published package carries no source map to undo them.
+  - **Rejected**: ES `#private` members, which minifiers do shorten, but which made the package load about 4% slower and throw when an instance is read through a `Proxy`, as Vue's `reactive()` does; the bundler's own `mangleProps`, which refuses a build with more than one output file, and in its standalone form removes comments and the `@__PURE__` marks that let a bundler drop an unused `dialog`; and short names in the sources, which would make the code unreadable.
