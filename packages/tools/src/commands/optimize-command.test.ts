@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parseArguments } from "../cli/parse-arguments.ts";
 import { createReporter } from "../reporting/reporter.ts";
 import { EXIT_FAILURE, EXIT_SUCCESS, type CommandContext } from "./definition.ts";
-import { createOptimizeCommand, declaresScriptsSideEffectFree } from "./optimize-command.ts";
+import { createOptimizeCommand, declaresScriptsSideEffectFree, describeUnusedCalls } from "./optimize-command.ts";
 
 async function runOptimize(argv: readonly string[]) {
   const { options, passthrough } = parseArguments(["optimize", "--dry-run", ...argv]);
@@ -57,6 +57,15 @@ describe("hub optimize", () => {
     const { exitCode, errors } = await runOptimize(["--app=a.mjs", "--app=b.mjs"]);
     expect(exitCode).toBe(EXIT_FAILURE);
     expect(errors).toContain("Supply one trusted ESM entry with --app=<entry>.");
+  });
+
+  it("prints the largest unused calls and counts the rest", () => {
+    const calls = ["a", "b", "c", "d", "e", "f", "g"].map((name, i) => ({ name, minified: 70 - i }));
+    const advice = "Mark a function that only builds its result with /* @__NO_SIDE_EFFECTS__ */.";
+    expect(describeUnusedCalls(calls)).toBe(
+      `Kept when a call's result is unused: a (70 B), b (69 B), c (68 B), d (67 B), e (66 B) and 2 more. ${advice}`,
+    );
+    expect(describeUnusedCalls(calls.slice(0, 5))).toContain("e (66 B). Mark");
   });
 
   it.each([

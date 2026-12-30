@@ -34,10 +34,12 @@ const readSourceMaps: Plugin = {
 
 export interface BundleOptions {
   stripAnnotations?: boolean;
+  /** Only to read what tree shaking keeps: every measured size is minified. */
+  minify?: false;
 }
 
-/** Bundles one entry the way every measurement does, and returns the single minified chunk. */
-async function bundleMinified(
+/** Bundles one entry the way every measurement does, and returns the single chunk. */
+async function bundleChunk(
   input: string,
   peers: readonly string[],
   plugins: Plugin[],
@@ -66,7 +68,7 @@ async function bundleMinified(
       codeSplitting: false,
       ...(options?.stripAnnotations ? { comments: { annotation: false } } : {}),
       format: "esm",
-      minify: true,
+      minify: options?.minify ?? true,
       sourcemap: "hidden",
       // Absolute sources, so attribution never depends on the working
       // directory rolldown would otherwise make them relative to.
@@ -87,15 +89,47 @@ export async function bundleConsumer(
   options?: BundleOptions,
 ): Promise<OutputChunk> {
   if (names === undefined) {
-    return bundleMinified(file, peers, [...plugins, readSourceMaps], options);
+    return bundleChunk(file, peers, [...plugins, readSourceMaps], options);
   }
-  const specifiers = names.map((name) => (IDENTIFIER.test(name) ? name : JSON.stringify(name))).join(", ");
-  return bundleMinified(
+  return bundleVirtual(`export { ${specifiers(names)} } from ${JSON.stringify(file)};`, peers, plugins, options);
+}
+
+function specifiers(names: readonly string[], local = (name: string, _index: number) => name): string {
+  return names
+    .map((name, index) => {
+      const imported = IDENTIFIER.test(name) ? name : JSON.stringify(name);
+      const alias = local(name, index);
+      return alias === name ? imported : `${imported} as ${alias}`;
+    })
+    .join(", ");
+}
+
+/**
+ * Bundles a module that calls each export and drops the result, tree shaken but readable. A call that stays carries
+ * `marker` and the index of its export's name as its argument, whatever the bundler renamed the function to.
+ */
+export async function bundleCalls(file: string, peers: readonly string[], names: readonly string[]) {
+  const marker = "codenhub-unused-call-";
+  const imports = specifiers(names, (_name, index) => `call${index}`);
+  const calls = names.map((_name, index) => `call${index}("${marker}${index}");`).join("\n");
+  const { code } = await bundleVirtual(`import { ${imports} } from ${JSON.stringify(file)};\n${calls}`, peers, [], {
+    minify: false,
+  });
+  return { code, marker };
+}
+
+function bundleVirtual(
+  source: string,
+  peers: readonly string[],
+  plugins: Plugin[],
+  options?: BundleOptions,
+): Promise<OutputChunk> {
+  return bundleChunk(
     VIRTUAL_ENTRY,
     peers,
     [
       {
-        load: (id) => (id === VIRTUAL_ENTRY ? `export { ${specifiers} } from ${JSON.stringify(file)};` : null),
+        load: (id) => (id === VIRTUAL_ENTRY ? source : null),
         name: "codenhub-size-export",
         resolveId: (id) => (id === VIRTUAL_ENTRY ? id : null),
       },

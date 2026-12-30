@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { hash } from "./analysis.ts";
 import { diagnostics, type Memory, type Runtime } from "./diagnostics.ts";
-import { batchesFor, decide, isSample, policy, type Budget, type Pair } from "./policy.ts";
+import { batchesFor, decide, isSample, median, policy, type Budget, type Pair, type Sample } from "./policy.ts";
 
 export interface Fixture {
   id: string;
@@ -20,7 +20,12 @@ export interface Fixture {
   };
 }
 
-const runner = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "./trial.ts" : "./trial.js", import.meta.url));
+type Side = "before" | "after";
+type Fresh = Omit<Sample, "perCall">;
+
+const extension = import.meta.url.endsWith(".ts") ? "ts" : "js";
+const soloRunner = fileURLToPath(new URL(`./trial.${extension}`, import.meta.url));
+const pairedRunner = fileURLToPath(new URL(`./paired-trial.${extension}`, import.meta.url));
 
 // Children run on this executable. Name no host, user or path.
 function runtime(): Runtime {
@@ -72,18 +77,18 @@ export async function benchmark(
     };
     let reference: string | undefined;
     let batches = 1;
-    function trial(file: string, probe = false) {
-      const args = [runner, file, path, String(index), String(batches)];
-      if (probe) {
-        args.unshift("--expose-gc");
-      }
-      const child = spawnSync(process.execPath, args, {
+    function spawn(args: string[]) {
+      return spawnSync(process.execPath, args, {
         cwd: directory,
         encoding: "utf8",
         timeout: timeoutMs,
         windowsHide: true,
         env: { ...process.env, NODE_DISABLE_COMPILE_CACHE: "1" },
       });
+    }
+    function trial(file: string, probe = false) {
+      const args = [soloRunner, file, path, String(index), String(batches)];
+      const child = spawn(probe ? ["--expose-gc", ...args] : args);
       if (child.status === 2 && file === right) {
         return { matches: false, memory: null };
       }
@@ -102,6 +107,42 @@ export async function benchmark(
         }
         reference ??= fingerprint;
         return { sample, memory: typeof memory === "object" ? memory : null, matches: reference === fingerprint };
+      } catch {
+        return;
+      }
+    }
+    const steadyCalls: number[] = [];
+    // Both builds in one process: a fresh start for the one loaded first, and the time per call of each.
+    function pairedTrial(candidate: string, loadedFirst: Side) {
+      const child = spawn([pairedRunner, left, candidate, path, String(index), loadedFirst]);
+      if (child.status === 2 && candidate === right) {
+        return { matches: false } as const;
+      }
+      if (child.status !== 0) {
+        return;
+      }
+      try {
+        const { fresh, perCall, calls, fingerprints } = JSON.parse(child.stdout) as {
+          fresh: Fresh;
+          perCall: Record<Side, number>;
+          calls: number;
+          fingerprints: Record<Side, string>;
+        };
+        if (!isSample({ ...fresh, perCall: perCall.before }) || !isSample({ ...fresh, perCall: perCall.after })) {
+          return;
+        }
+        steadyCalls.push(calls);
+        const matches = fingerprints.before === reference && fingerprints.after === reference;
+        return matches ? ({ matches, fresh, perCall } as const) : ({ matches } as const);
+      } catch {
+        return;
+      }
+    }
+    function freshStart(candidate: string, side: Side) {
+      const child = spawn([pairedRunner, left, candidate, path, String(index), side, "fresh"]);
+      try {
+        const { fresh } = JSON.parse(child.stdout) as { fresh: Fresh };
+        return isSample({ ...fresh, perCall: 0 }) ? fresh : undefined;
       } catch {
         return;
       }
@@ -143,20 +184,21 @@ export async function benchmark(
     for (const pairs of cachedCal ? [comparison] : [calibration, comparison]) {
       const candidate = pairs === calibration ? left : right;
       for (let i = 0; i < policy.pairs; i++) {
-        const reverse = i % 2 === 1;
-        const first = trial(reverse ? candidate : left);
-        const second = trial(reverse ? left : candidate);
-        if (!first || !second) {
-          return { ...meta, outcome: "inconclusive", reason: "Fixture did not run or validate." };
-        }
-        if (!first.matches || !second.matches || !first.sample || !second.sample) {
+        const [first, second]: Side[] = i % 2 ? ["after", "before"] : ["before", "after"];
+        const paired = pairedTrial(candidate, first);
+        if (paired && !paired.matches) {
           return { ...meta, contract: "failed", ...decide({ ...meta, contract: "failed" }) };
         }
-        pairs.push(
-          reverse
-            ? { baseline: second.sample, candidate: first.sample }
-            : { baseline: first.sample, candidate: second.sample },
-        );
+        const other = paired && freshStart(candidate, second);
+        if (!other) {
+          const reason = "Fixture did not run or validate with both builds in one process.";
+          return { ...meta, outcome: "inconclusive", reason };
+        }
+        const [original, changed] = first === "before" ? [paired.fresh, other] : [other, paired.fresh];
+        pairs.push({
+          baseline: { ...original, perCall: paired.perCall.before },
+          candidate: { ...changed, perCall: paired.perCall.after },
+        });
       }
       if (pairs === calibration && reference !== undefined) {
         calibrationCache?.set(calKey, { batches, calibration: [...calibration], reference });
@@ -177,7 +219,10 @@ export async function benchmark(
     return {
       ...meta,
       contract,
-      diagnostics: diagnostics(batches, [], comparison, memory, runtime(), cachedImport),
+      diagnostics: {
+        ...diagnostics(batches, [], comparison, memory, runtime(), cachedImport),
+        calls: median(steadyCalls),
+      },
       ...decide({ ...meta, contract }),
     };
   } finally {

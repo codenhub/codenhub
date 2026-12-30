@@ -6,6 +6,7 @@ import { analyzeApplication, type Application } from "./application.ts";
 import { benchmark, type CalibrationEntry, type Fixture } from "./benchmark.ts";
 import type { BrowserCase, measureBrowsers } from "./browser.ts";
 import { policy } from "./policy.ts";
+import { findUnusedCalls } from "./unused-calls.ts";
 
 export interface Project {
   name?: string;
@@ -34,6 +35,33 @@ function observations() {
 }
 
 const sizes = (consumers: Consumer[]) => consumers.map((consumer) => consumer.size);
+const importLabel = (names: string[]) => (names.length ? names.join(" + ") : "the whole entry");
+
+/** Names the import that pays most for a change which only shrinks before compression, as repeated text does. */
+function growsCompressed(before: Consumer[], after: Consumer[]): string | undefined {
+  const previous = new Map(before.map(({ size }) => [JSON.stringify(size.names), size]));
+  const growth = after.flatMap(({ size }) => {
+    const base = previous.get(JSON.stringify(size.names));
+    const bytes = base && size.minified <= base.minified ? size.gzip - base.gzip : 0;
+    return bytes > 0 ? [{ label: importLabel(size.names), bytes }] : [];
+  });
+  if (!growth.length) {
+    return undefined;
+  }
+  const { label, bytes } = growth.reduce((most, item) => (item.bytes > most.bytes ? item : most));
+  return growth.length === 1
+    ? `Grows gzip of ${label} (+${bytes} B).`
+    : `Grows gzip of ${growth.length} imports, most ${label} (+${bytes} B).`;
+}
+
+/** What an app ships for each export it calls without using the result, largest first. */
+async function measureUnusedCalls(entry: Entry, consumers: Consumer[]) {
+  const singles = new Map(consumers.flatMap(({ size }) => (size.names.length === 1 ? [[size.names[0], size]] : [])));
+  const names = await findUnusedCalls(entry.file, entry.peers ?? [], [...singles.keys()]);
+  return names
+    .map((name) => ({ name, minified: singles.get(name)!.minified, gzip: singles.get(name)!.gzip }))
+    .sort((a, b) => b.minified - a.minified || (a.name < b.name ? -1 : 1));
+}
 
 async function compareConsumers(
   entry: string,
@@ -137,9 +165,8 @@ async function compareConsumers(
     before.length === after.length && after.every((consumer, i) => consumer.size.sha256 === before[i].size.sha256);
   const outcome = removed.length || rejection ? "reject" : identical && !incomplete ? "no improvement" : "inconclusive";
   // Inconclusive evidence outranks review, so a grown import would otherwise go unmentioned.
-  const grown = changes.flatMap(({ names, delta }) =>
-    delta !== null && delta > 0 ? [names.length ? names.join(" + ") : "the whole entry"] : [],
-  );
+  const grown = changes.flatMap(({ names, delta }) => (delta !== null && delta > 0 ? [importLabel(names)] : []));
+  const heavier = growsCompressed(before, after);
   const reason = removed.length
     ? "Removed runtime export."
     : (rejection?.reason ??
@@ -148,7 +175,7 @@ async function compareConsumers(
         (identical
           ? "Identical emitted bundles."
           : "Check the source change, types and contract suites before adopting.")
-      }${grown.length ? ` Grows ${grown.join(", ")}.` : ""}`);
+      }${grown.length ? ` Grows ${grown.join(", ")}.` : ""}${heavier ? ` ${heavier}` : ""}`);
   return { changes, removed, outcome, reason, timings, timingPeers: [...timingPeers].sort() };
 }
 
@@ -197,8 +224,11 @@ export async function optimize(baseline: Project, working: Project, workloads?: 
     const searchSkipped = oversized
       ? `Entry exceeds ${encoding.largeBundleBytes} B minified; search skipped and Brotli used quality ${encoding.largeBrotliQuality}.`
       : undefined;
+    const [found, unusedCalls] = oversized
+      ? [[], []]
+      : await Promise.all([search(options, after, encoded), measureUnusedCalls(options, after.consumers)]);
     const candidates = [];
-    for (const candidate of oversized ? [] : await search(options, after, encoded)) {
+    for (const candidate of found) {
       const { file, declarations, path, consumers } = candidate;
       candidates.push({
         kind: candidate.kind,
@@ -218,6 +248,7 @@ export async function optimize(baseline: Project, working: Project, workloads?: 
       working: sizes(after.consumers),
       missing: after.missing,
       ...(searchSkipped ? { searchSkipped } : {}),
+      unusedCalls,
       ...comparison,
       candidates,
     };

@@ -16,6 +16,8 @@ export interface Entry {
   peers?: readonly string[];
   /** Only opt in when the project declares unused modules safe to drop. */
   sideEffectFree?: boolean;
+  /** The directory of TypeScript the entry was built from, for what a build erases, such as `private`. */
+  sources?: string;
   /** Ordered import lists. Each additional name is measured against its prefix. */
   combinations?: readonly (readonly string[])[];
 }
@@ -209,7 +211,7 @@ export async function search(
     .sort();
   const sources = new Map<Candidate, Variant>();
   const seen = new Set<string>();
-  const plans = await planModuleVariants(modules, entry.root, Boolean(entry.sideEffectFree));
+  const plans = await planModuleVariants(modules, entry.root, Boolean(entry.sideEffectFree), entry.sources);
   for (const variant of plans) {
     const file = resolve(entry.root, variant.file);
     const requireSaving = variant.kind !== "hoist";
