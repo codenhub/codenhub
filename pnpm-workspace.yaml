@@ -52,7 +52,7 @@ catalog:
   react: ^19.0.0
   react-dom: ^19.0.0
   rolldown: 1.5.1
-  sass: ^1.109.0
+  sass: ^2.3.0
   tailwindcss: ^4.3.5
   tsdown: ^0.23.11
   typedoc: ^0.28.20
